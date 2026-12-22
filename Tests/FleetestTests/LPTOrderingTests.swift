@@ -92,10 +92,34 @@ final class LPTOrderingTests: XCTestCase {
         items: [ScenarioRunItem], logs: [String]
     ) {
         var logs: [String] = []
-        let result = LPTOrdering.apply(items, project: project, defaultPlatform: "android",
-                                       enabled: enabled, historyRuns: historyRuns,
+        let result = LPTOrdering.apply(items, history: LPTHistory(projectRoot: project.rootURL, runs: historyRuns),
+                                       defaultPlatform: "android", enabled: enabled,
                                        machine: machine, log: { logs.append($0) })
         return (result, logs)
+    }
+
+    // MARK: - 実績の共有
+
+    /// 投入順と残り見積もりが同じ `LPTHistory` を使う間、走査は1回だけ(後から増えた記録は見えない)
+    func testHistoryIsScannedOnceAndSharedAfterOrdering() throws {
+        try writeRecord(scenarioID: "A", durationMs: 1_000)
+        let history = LPTHistory(projectRoot: project.rootURL, runs: 5)
+        _ = LPTOrdering.apply([item("A"), item("B")], history: history, defaultPlatform: "android",
+                              enabled: true, log: { _ in })
+        try writeRecord(scenarioID: "B", durationMs: 2_000, runID: "20260730-000000Z-TEST-0002")
+        XCTAssertEqual(history.records().map(\.scenarioID), ["A"], "2回目に読み直している")
+        XCTAssertEqual(LPTHistory(projectRoot: project.rootURL, runs: 5).records().map(\.scenarioID), ["A", "B"],
+                       "新しい run は新しい記録を読む")
+    }
+
+    /// 並べ替えをしない run(`--no-lpt`・`--work-queue` の子)でも、残り見積もりは同じ history から実績を読める
+    func testDisabledOrderingLeavesTheHistoryReadable() throws {
+        try writeRecord(scenarioID: "A", durationMs: 1_000)
+        let history = LPTHistory(projectRoot: project.rootURL, runs: 0)
+        XCTAssertEqual(history.runs, 1, "1 未満は 1 に丸める")
+        _ = LPTOrdering.apply([item("A"), item("B")], history: history, defaultPlatform: "android",
+                              enabled: false, log: { _ in })
+        XCTAssertEqual(history.records().map(\.scenarioID), ["A"])
     }
 
     // MARK: - 導入直後(実績なし)

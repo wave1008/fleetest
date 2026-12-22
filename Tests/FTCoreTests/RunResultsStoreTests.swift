@@ -673,6 +673,74 @@ final class RunResultsStoreTests: XCTestCase {
         XCTAssertFalse(record?.host.isEmpty ?? true)
     }
 
+    // MARK: - 新しい順の打ち切りと runID の下限
+
+    private func addRun(_ name: String, startedAt: String, recordedID: String? = nil,
+                        schemaVersion: Int = RunRecordSchema.current) {
+        RunResultsStore.writeMeta(
+            makeMeta(runID: recordedID ?? name, startedAt: startedAt, schemaVersion: schemaVersion),
+            runDir: RunResultsStore.runDir(resultsDir: resultsDir, runID: name))
+    }
+
+    func testRunIDDateReadsOnlyTheIssuedShape() {
+        XCTAssertEqual(RunResultsStore.runIDDate("20260315-120102Z-abcd1234"),
+                       ISO8601DateFormatter().date(from: "2026-03-15T12:01:02Z"))
+        for name in ["", "backup", "20260315-120102", "20260315-120102X-abcd", "20260315-120102Zabcd", "20261315-120102Z-abcd"] {
+            XCTAssertNil(RunResultsStore.runIDDate(name), name)
+        }
+    }
+
+    /// 全件を読んで並べた先頭と同じ(壊れた最新・新しすぎる版・窓の外・時刻でない名前・月またぎ)
+    func testNewestRunsEqualsTheHeadOfTheFullScan() throws {
+        addRun("20260131-230000Z-00000001", startedAt: "2026-01-31T23:00:00Z")
+        addRun("20260201-010000Z-00000002", startedAt: "2026-02-01T01:00:00Z")
+        addRun("20260202-010000Z-00000003", startedAt: "2026-02-02T01:00:00Z")
+        addRun("20260203-010000Z-00000004", startedAt: "2026-02-03T01:00:00Z",
+               schemaVersion: RunRecordSchema.current + 1)
+        addRun("202602-copy", startedAt: "2026-02-02T12:00:00Z", recordedID: "20260202-120000Z-00000005")
+        let broken = RunResultsStore.runDir(resultsDir: resultsDir, runID: "20260204-010000Z-00000006")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: broken.appendingPathComponent("run.json"))
+
+        XCTAssertEqual(RunResultsStore.newestRuns(resultsDir: resultsDir, limit: 10).map(\.runID),
+                       ["20260202-120000Z-00000005", "20260202-010000Z-00000003",
+                        "20260201-010000Z-00000002", "20260131-230000Z-00000001"])
+        for since in [nil, ISO8601DateFormatter().date(from: "2026-02-01T12:00:00Z")] {
+            let full = RunResultsStore.scanRuns(resultsDir: resultsDir, since: since)
+            for limit in 0...6 {
+                XCTAssertEqual(
+                    RunResultsStore.newestRuns(resultsDir: resultsDir, since: since, limit: limit).map(\.runID),
+                    RunResultsQuery.recentRuns(full, limit: limit).map(\.runID), "limit=\(limit)")
+            }
+        }
+    }
+
+    /// 古い名前の run に「読めば先頭に来る ID」を入れておき、出てこないこと = 読んでいないことを見る
+    func testNewestRunsStopsReadingOnceTheLimitIsFilled() throws {
+        addRun("20260101-010000Z-00000001", startedAt: "2026-01-01T01:00:00Z",
+               recordedID: "20990101-000000Z-ffffffff")
+        addRun("20260102-010000Z-00000002", startedAt: "2026-01-02T01:00:00Z")
+        XCTAssertEqual(RunResultsStore.newestRuns(resultsDir: resultsDir, limit: 1).map(\.runID),
+                       ["20260102-010000Z-00000002"])
+        XCTAssertEqual(try ResultsLogReport.resolveRun(resultsDir: resultsDir, projectName: "SampleApp",
+                                                       requestedRunID: "latest").runID,
+                       "20260102-010000Z-00000002")
+    }
+
+    /// 下限は余裕を引いてから掛け、時刻でない名前は落とさない。startedAt は全部窓の内側なので、消えた run = 読まなかった run
+    func testPruneByRunIDKeepsTheMarginAndUnreadableNames() throws {
+        let inside = "2026-03-20T00:00:00Z"
+        addRun("20260310-000000Z-00000001", startedAt: inside)
+        addRun("20260319-000000Z-00000002", startedAt: inside)
+        addRun("202603-copy", startedAt: inside)
+        let since = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-19T12:00:00Z"))
+        XCTAssertEqual(
+            RunResultsStore.scanRuns(resultsDir: resultsDir, since: since, prunesByRunID: true).map(\.runID),
+            ["202603-copy", "20260319-000000Z-00000002"])
+        XCTAssertEqual(RunResultsStore.scanRuns(resultsDir: resultsDir, since: since).count, 3, "既定は全部読む")
+        XCTAssertEqual(RunResultsStore.runIDPruneMargin, 86_400)
+    }
+
     // MARK: - 読み飛ばし理由ごとの警告(skipWarningLines)
 
     /// 理由が1つも無ければ何も言わない

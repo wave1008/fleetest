@@ -28,6 +28,8 @@ final class MultiTargetRunnerTests: XCTestCase {
         let reacquireResult = LockedValue<Bool>(false)
         /// 取り直しの口の中で呼ぶ処理(順序を作るテスト用)
         let onReacquire = LockedValue<(@Sendable () -> Void)?>(nil)
+        /// 外す口の中で呼ぶ処理(順序を作るテスト用)
+        let onOut = LockedValue<(@Sendable () -> Void)?>(nil)
         let logs = LockedValue<[String]>([])
         var coordinator: MultiTargetCoordinator!
 
@@ -68,7 +70,10 @@ final class MultiTargetRunnerTests: XCTestCase {
                     onLaunch.withLock { $0 }?()
                 },
                 log: { [self] line in logs.withLock { $0.append(line) } },
-                onMachineOut: { [self] machine, code in outMachines.withLock { $0.append((machine, code)) } },
+                onMachineOut: { [self] machine, code in
+                    outMachines.withLock { $0.append((machine, code)) }
+                    onOut.withLock { hook in defer { hook = nil }; return hook }?()
+                },
                 tryReacquire: { [self] machine in
                     reacquireCalls.withLock { $0.append(machine) }
                     onReacquire.withLock { $0 }?()
@@ -464,6 +469,39 @@ final class MultiTargetRunnerTests: XCTestCase {
         XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0])
         XCTAssertEqual(h.coordinator.unreachableMachines, [0])
         XCTAssertEqual(h.launches.withLock { $0.filter { $0.machine == 0 }.count }, 1, "取れていないのに起こした")
+    }
+
+    /// ロックを外している間に他の子が終わっても、試し直す出来事を失わない
+    func testAChildEndingWhileTheLockIsBeingReleasedStillRetriesTheMachine() {
+        let h = unreachableHarness()
+        h.reacquireResult.withLock { $0 = true }
+        h.coordinator.start()
+        let first0 = h.launches.withLock { $0.first { $0.machine == 0 }! }
+        let first1 = h.launches.withLock { $0.first { $0.machine == 1 }! }
+        h.onOut.withLock { $0 = { h.finish(first1.unit, 1) } }
+        h.finish(first0.unit, 0, code: RemoteDispatchExit.unreachable, drain: false)
+        XCTAssertEqual(h.reacquireCalls.withLock { $0 }, [0], "外している間の出来事で試し直していない")
+    }
+
+    /// 2台を試し直すとき、1台目が取れたら2台目の ssh を待たずに配る
+    func testEachRetakenMachineIsFedBeforeTheNextRetry() {
+        let h = Harness(machines: 3, lanes: ["T0": [0], "T1": [1], "T2": [2], "T3": [0, 1], "T4": [0, 1]],
+                        scenarios: ["T0": 9, "T1": 9, "T2": 9, "T3": 2, "T4": 2], order: ["T0", "T1", "T2", "T3", "T4"])
+        h.reacquireResult.withLock { $0 = true }
+        h.coordinator.start()
+        XCTAssertEqual(Set(h.launched), ["T0@0", "T1@1", "T2@2"])
+        h.finish("T0", 0, code: RemoteDispatchExit.unreachable, drain: false)
+        let launchedAtRetry = LockedValue<[Int]>([])
+        h.onReacquire.withLock { $0 = { let n = h.launched.count; launchedAtRetry.withLock { $0.append(n) } } }
+        h.reacquireResult.withLock { $0 = false }
+        h.finish("T1", 1, code: RemoteDispatchExit.unreachable, drain: false)   // 0 の試し直しは取れない
+        launchedAtRetry.withLock { $0 = [] }
+        h.reacquireResult.withLock { $0 = true }
+        h.finish("T2", 2)
+        XCTAssertEqual(h.reacquireCalls.withLock { $0.suffix(2) }, [0, 1])
+        let counts = launchedAtRetry.withLock { $0 }
+        XCTAssertEqual(counts.count, 2)
+        XCTAssertGreaterThan(counts.last ?? 0, counts.first ?? 0, "1台目に配る前に2台目の取り直しへ進んだ")
     }
 
     /// 125(中身の不一致)は試し直さない

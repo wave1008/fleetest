@@ -282,7 +282,7 @@ tr '\n' '\0' < /tmp/suite.txt | xargs -0 \
 | guarded | Int? | **occlusion-guard(誤った緑の検査)が run 全体で `occlusionFlip` の `visibilityGuardActive` 判定を通ったステップ数**(run 横断合計)。**分母は occlusionFlip に実際に入った回数であって、`visibilityGuardActive` が true になった回数(検査対象の候補数)ではない** —— tap 等のアクションは `occlusionFlip` を通らないのでこの欄には数えない(`select` は可視性検証に入るので数える)。足切り(型・ラベル・インク)で FM を呼ばずに素通りした回も、`occlusionFlip` の入口ガードは通っているのでここに数える。1度もガードに入らなかった run では省略(0 は書かない) |
 | guardSkipped | Int? | `guarded` のうち、FM が判定を返せず(死活・ブレーカ・呼び出しの枠の待ち・常駐プロセスに届かない・安全判定による拒否)素通りした回(`visibility-guard-skipped`)。**`guarded` が1件以上ある run では、0件でも必ず書く**(欄が無い=観測なし、0=観測したが起きなかった、を混ぜない)。`guarded` が省略された run では同じく省略 |
 | guardStaleFrame | Int? | `guarded` のうち、絵が古いまま撮り直しても stale で素通りした回(`stale-screenshot`。古いと判定した絵とバイト同一のままなら、次のステップでも古いと扱う。exists・テキスト比較は古い間は待って撮り直し、締め切りまで古いままだった回だけ素通りする。findImage / findImages / existImage で古い絵を待って撮り直した回にも立つ)。`guardSkipped` と同じ 0/nil の規律 |
-| runGroup | String? | **同じ実行から分かれた run を束ねる鍵**。デバイスが複数の機械にまたがるプロファイルは機械ごとに別 run(別 runID・別 machine・リモートは向こうの時計)になるので、`profile` と開始時刻では同じ実行かどうか決められない。ファンアウトの親が1回だけ発行し、手元の子にもリモートの子にも同じ値が入る。**単機の run と 2026-08-26 より前の記録では欠落**(束ねる相手が居ない) |
+| runGroup | String? | **同じ実行から分かれた run を束ねる鍵**。デバイスが複数の機械にまたがるプロファイルは機械ごとに別 run(別 runID・別 machine・リモートは向こうの時計)になるので、`profile` と開始時刻では同じ実行かどうか決められない。ファンアウトの親が1回だけ発行し、手元の子にもリモートの子にも同じ値が入る。形は runID と同じで、拡張のテストセッションの一覧は**runID の日時が鍵の1時間前より古い run を束に入れない**(時計がそれより遅れた機械の run は単独のセッションとして並ぶ)。**単機の run と 2026-08-26 より前の記録では欠落**(束ねる相手が居ない) |
 | effectiveSettings | EffectiveSettingsRecord? | **その run で実際に効いていた判定系の設定**(プロファイルの値そのものではなく、`--set heal=…`/`--set fmTextVisibilityCheck=…` 等の CLI 上書きを反映した後の実効値)。下記の4フィールドを常に持つ。**欄が無い = この版より前の記録**であって、FM が無効だった意味ではない(fmDead 等と同じく「無い」と「false」を混ぜない) |
 | setOverrides | [String: String]? | **この run に効いた `--set <key>=<value>` の上書き**(キーは実行プロファイル JSON のキーそのもの、値は型を問わず文字列化したもの。例 `{"scenarioTimeout": "3", "iosMode": "xcuitest"}`)。上書きが無い run では省略(空辞書ではなく無し)。**打ち切り run(`--set scenarioTimeout=…` で短くした run 等)を insights/flaky の集計から機械的に外すための欄** —— この欄が無い記録では、`--set` で打ち切った run と通常の失敗が見分けられない(この版より前の記録は全て欄が無い) |
 | interrupted | Bool? | **この run が SIGINT/SIGTERM/SIGHUP(拡張の「テストを中断」・端末の Ctrl-C・`kill <pid>`・ssh の切断等)を受けたか**。**供給段(デバイス・ブリッジの用意)の最中の中断も含む**(受け付けは記録の開始直後から)。true の run は途中で打ち切られており、残っていたシナリオは `"the run was interrupted (SIGINT/SIGTERM) before this scenario started"` という理由で failed に数えられる。false は書かない(既存レコードと同じ形)。**始まらなかったシナリオは `skipKind: "interrupted"` で記録され、`results insights`・flaky の判定と成功率(`results summary` / `devices`)からは外れる**(中断のたびに回帰の疑いを並べない・止めただけの run で成功率を下げない)。`results list` は件数の後に ` (interrupted)` を付ける(`abortReason` のある run は ` (aborted)`)。2026-09-11 より前の記録には無い(それより前は中断で finishedAt 自体が欠落していた) |
@@ -852,6 +852,7 @@ machineHealth の行しか要らないので、**プロジェクトごとの行*
 同じ run の中で同じ単位を複数の端末が書いたとき(`--broadcast`)は `failed` を優先し、後の `passed` で上書きしない(run の ID で見分ける)。
 `variants/` はディレクトリなので、ID の記録を読む側(拡張の `lastResults.ts`)はファイルだけを読む。`variants` を消したプロファイルは ID の記録が
 今まで通り上書きされ、`variants/` の下は残っても読まない。バリアントの無い run は今のまま(`<profile>/<ID>` に `passed` / `failed` だけ)。
+**ID の記録は必ず rename で置き換える** —— 拡張はプロファイルのディレクトリの更新時刻が同じなら前回の読みを使い回すので、その場で上書きした変更は映らない。
 
 ## git での扱い
 

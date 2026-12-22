@@ -78,15 +78,29 @@ public enum RenderCollapse {
         guard matchesOrientation(pngData: pngData, screen: screen),
               let area = appArea(elements: elements, screen: screen, keyboard: keyboard) else { return nil }
         let texts = textElements(in: elements, screen: screen, appArea: area)
-        guard !texts.isEmpty else { return nil }
-        if isUniform(pngData: pngData, region: area, screen: screen) == true {
+        // 復号は1枚 約15ms。領域と要素の測定は同じ復号済みの絵を使い回す(一色のときの `isUniformBlank` だけは別に復号する)
+        guard !texts.isEmpty, let image = RegionInk.decode(pngData) else { return nil }
+        if isUniform(image: image, region: area, screen: screen) == true {
             return BlankFrameDetector.isUniformBlank(pngData: pngData) && systemBarsDrawn != false
                 ? .wholeScreenBlank(textElements: texts.count) : .blankAppArea(textElements: texts.count)
         }
         guard texts.count >= minimumTextElements, inkThreshold > 0 else { return nil }
-        let inks = texts.compactMap { RegionInk.luminanceStdDev(pngData: pngData, frame: $0.frame, screen: screen) }
-        guard inks.count >= minimumTextElements, inks.allSatisfy({ $0 < inkThreshold }) else { return nil }
-        return .noTextDrawn(textElements: inks.count)
+        return undrawnCount(texts, inkThreshold: inkThreshold, minimum: minimumTextElements) {
+            RegionInk.luminanceStdDev(image: image, frame: $0.frame, screen: screen)
+        }.map { .noTextDrawn(textElements: $0) }
+    }
+
+    /// どの要素にも構造が無いなら、測れた要素の数。1つでも閾値以上なら nil(答えが決まるので残りは測らない)。
+    /// 測れない要素(`ink` が nil)は数えない。測れた数が `minimum` 未満なら nil
+    static func undrawnCount(_ texts: [ElementInfo], inkThreshold: Double, minimum: Int,
+                             ink: (ElementInfo) -> Double?) -> Int? {
+        var measured = 0
+        for text in texts {
+            guard let value = ink(text) else { continue }
+            if value >= inkThreshold { return nil }
+            measured += 1
+        }
+        return measured >= minimum ? measured : nil
     }
 
     /// アプリの領域。上はいちばん上の要素の上端(ステータスバーより下 = `StepExecutor.blankAppAreaFact` と同じ導き方)と
@@ -138,9 +152,11 @@ public enum RenderCollapse {
 
     /// 領域の格子のセル平均が全部同じ色か。読めなければ nil
     static func isUniform(pngData: Data, region: FTRect, screen: FTRect) -> Bool? {
-        guard let source = CGImageSourceCreateWithData(pngData as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil), screen.width > 0, screen.height > 0
-        else { return nil }
+        RegionInk.decode(pngData).flatMap { isUniform(image: $0, region: region, screen: screen) }
+    }
+
+    static func isUniform(image: CGImage, region: FTRect, screen: FTRect) -> Bool? {
+        guard screen.width > 0, screen.height > 0 else { return nil }
         let sx = Double(image.width) / screen.width
         let sy = Double(image.height) / screen.height
         let rect = CGRect(x: (region.x - screen.x) * sx, y: (region.y - screen.y) * sy,

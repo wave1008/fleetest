@@ -166,6 +166,79 @@ final class RemoteDispatchLockConditionalReleaseTests: XCTestCase {
         XCTAssertFalse(RemoteRunDispatcher.isTransportFailure(ShellError.argumentContainsNUL(index: 1)))
     }
 
+    private func exitOfFirstRoundTrip(_ probe: @escaping () throws -> Shell.Result) async throws -> Int32 {
+        try await RemoteRunDispatcher.refusalAsExit {
+            _ = try RemoteRunDispatcher.reachOutput(sshTarget: "ci@runner", probe)
+            return 0
+        }
+    }
+
+    /// 最初の1往復が届かなかった(ssh の 255・打ち切り)とき、子は 122 で終わる。1 だと配り手がシナリオの失敗と読み、
+    /// 届かないマシンへ配り続ける
+    func testFirstRoundTripThatNeverArrivedExitsUnreachable() async throws {
+        let refused = try await exitOfFirstRoundTrip { Shell.Result(status: 255, output: "Connection timed out during banner exchange") }
+        XCTAssertEqual(refused, RemoteDispatchExit.unreachable)
+        let timedOut = try await exitOfFirstRoundTrip { throw ShellError.timedOut(args: ["ssh"], seconds: 120) }
+        XCTAssertEqual(timedOut, RemoteDispatchExit.unreachable)
+        XCTAssertThrowsError(try RemoteRunDispatcher.reachOutput(sshTarget: "ci@runner") {
+            Shell.Result(status: 255, output: "banner exchange")
+        }) {
+            let text = $0.localizedDescription
+            XCTAssertTrue(text.contains("cannot reach ci@runner over ssh (status 255)") && text.contains("banner exchange"), text)
+        }
+    }
+
+    /// 届いた上での失敗(向こうのコマンドの非 0)と、ssh を起こせない失敗は「届かなかった」と言わない
+    func testFirstRoundTripThatArrivedOrNeverLaunchedIsNotUnreachable() async throws {
+        for status: Int32 in [1, 126, 127] {
+            do {
+                let code = try await exitOfFirstRoundTrip { Shell.Result(status: status, output: "x") }
+                XCTFail("status \(status) は投げるはず(終了コード \(code) に写った)")
+            } catch RemoteDispatchError.remoteSetupFailed {}
+        }
+        do {
+            _ = try await exitOfFirstRoundTrip { throw ShellError.argumentContainsNUL(index: 1) }
+            XCTFail("投げるはず")
+        } catch ShellError.argumentContainsNUL {}
+        let passed = try await exitOfFirstRoundTrip { Shell.Result(status: 0, output: "/Users/ci") }
+        XCTAssertEqual(passed, 0)
+    }
+
+    /// `resolveLayout` がその分類を通す(素の `Shell.run` の結果を自前で投げ直さない)
+    func testResolveLayoutGoesThroughTheReachClassification() throws {
+        let body = try XCTUnwrap(Self.functionBody("func resolveLayout()", in: try Self.source()))
+        XCTAssertTrue(body.contains("let output = try Self.reachOutput(sshTarget: host.sshTarget) {"))
+        XCTAssertFalse(body.contains("cannot reach"))
+    }
+
+    /// 残ったかもしれないロックを控える配線: 取得が切れた・解放が届かなかったときに控え、次の取得の前に外し直す。
+    /// 外し直しは控えと同じ中身のときだけ(無条件に消すと、その間に取った別の run のロックを消す)
+    func testLeftoverLocksAreNotedAndReclaimed() throws {
+        let path = #filePath.replacingOccurrences(of: "Tests/FleetestTests/RemoteDispatchLockConditionalReleaseTests.swift",
+                                                  with: "Sources/fleetest/RemoteRunDispatcher+DispatchLock.swift")
+        let source = try String(contentsOfFile: path, encoding: .utf8)
+        let acquire = try XCTUnwrap(Self.functionBody("func acquireDispatchLock(layout:", in: source))
+        XCTAssertEqual(acquire.components(separatedBy: "noteLock(uncertain: true)").count - 1, 3)
+        XCTAssertEqual(acquire.components(separatedBy: "noteLock(uncertain: false)").count - 1, 2)
+        XCTAssertTrue(acquire.contains("try reclaimLeftoverLock()"))
+        XCTAssertFalse(acquire.contains("remoteSetupFailed(\n                    \"cannot reach"))
+        let release = try XCTUnwrap(Self.functionBody("func releaseDispatchLock(layout:", in: source))
+        XCTAssertTrue(release.contains("markUncertain(target: host.sshTarget)"))
+        let reclaim = try XCTUnwrap(Self.functionBody("func reclaimLeftoverLock()", in: source))
+        XCTAssertTrue(reclaim.contains("releaseIfUnchangedCommand(home: left.home, observedInfo: observed)"))
+    }
+
+    /// 適合チェックのワークスペースと Xcode の一覧も、届かなかったときは「届かなかった」と分ける
+    func testEveryCompatibilityProbeSeparatesUnreachable() throws {
+        let source = try Self.source()
+        let check = try XCTUnwrap(Self.functionBody("private func checkCompatibility(", in: source))
+        XCTAssertTrue(check.contains("dispatcher.probeRemote(\"workspace\")"))
+        XCTAssertTrue(check.contains("? RemoteDispatchError.unreachable([detail])"))
+        XCTAssertTrue(check.contains(".failed(detail: unreached.detail, transport: true)"))
+        let xcode = try XCTUnwrap(Self.functionBody("private func resolveXcodeSelection(", in: source))
+        XCTAssertTrue(xcode.contains("if probe.isTransportFailure, pin == nil { return .failure("))
+    }
+
     /// defer が外すのは「未決定」だけ。「残す」と判断したロックを関数末尾で外すと、後始末中の run に次の run が重なる
     func testExitReleasesOnlyUndecidedLock() {
         XCTAssertTrue(RemoteRunDispatcher.LockDisposition.undecided.releasesAtExit)

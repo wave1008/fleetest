@@ -868,8 +868,7 @@ public struct BridgeLauncher: Sendable {
             portByPID[pid] = port
         }
         guard !portByPID.isEmpty else { return [] }
-        // **ps は 1 回だけ**(pid ごとに spawn すると、monitor が 2 秒間隔でこれを呼ぶので
-        // 常駐ブリッジ本数 × 0.5 回/秒のプロセス生成になる)。
+        // **ps は 1 回だけ**(理由は `portsByUDID`)。
         // **`ps -p <pid列>` を使ってはいけない**: 範囲外の pid が 1 つ混じるとエラーになり
         // **生きている分も含めて出力が空になる**(pid ファイルは壊れた値を持ち得る)。
         // 全プロセス列挙して pid で引く方がゴミ値に強い
@@ -882,11 +881,6 @@ public struct BridgeLauncher: Sendable {
         return ports.sorted()
     }
 
-    /// portsMatching を複数 UDID 分まとめて引く(`ps` は 1 回だけ)。
-    /// **/status に未応答=announce 前のランナーもここには映る**のが要点。provision の
-    /// 「同一デバイスに 2 本目の XCUITest ランナーを立てない」判定はこれを使う
-    /// (announce 済みブリッジしか見ない scanRunningBridges では、別プロセスが起動した直後の
-    /// ランナーが見えず、空きポートに 2 本目を立てて OS の 1 デバイス 1 ランナー制約で全滅する)。
     /// 指定の端末で動いている、**別の実在するワークスペースの** XCUITest ランナー(UDID → プロセスの申告)。
     /// 自分の台帳(pid ファイル)では見えず、`/status` に答えないときは HTTP の走査にも映らないものを、
     /// プロセスの起動引数から拾う(`BridgeOwnership.runnerProcess`)。申告先が消えたもの(孤児)は数えない
@@ -904,6 +898,11 @@ public struct BridgeLauncher: Sendable {
         return result
     }
 
+    /// portsMatching を複数 UDID 分まとめて引く(`ps` は 1 回だけ)。
+    /// **/status に未応答=announce 前のランナーもここには映る**のが要点。provision の
+    /// 「同一デバイスに 2 本目の XCUITest ランナーを立てない」判定はこれを使う
+    /// (announce 済みブリッジしか見ない scanRunningBridges では、別プロセスが起動した直後の
+    /// ランナーが見えず、空きポートに 2 本目を立てて OS の 1 デバイス 1 ランナー制約で全滅する)。
     public static func portsByUDID(_ udids: [String], repoRoot: URL) -> [String: [UInt16]] {
         let stateDir = repoRoot.appendingPathComponent(".fleetest")
         guard !udids.isEmpty,
@@ -919,7 +918,8 @@ public struct BridgeLauncher: Sendable {
             portByPID[pid] = port
         }
         guard !portByPID.isEmpty else { return [:] }
-        // portsMatching と同じ理由で `ps` は全列挙 1 回(`ps -p <pid列>` はゴミ pid 1 つで全滅する)
+        // **`ps` は全列挙 1 回**(monitor が 2 秒間隔でこれを呼ぶので、pid や UDID ごとに spawn すると本数 × 0.5 回/秒の
+        // プロセス生成になる)。`ps -p <pid列>` を使わない理由は portsMatching
         guard let ps = try? Shell.run(["ps", "-ax", "-ww", "-o", "pid=,command="]).outputIfSucceeded else { return [:] }
         var result: [String: [UInt16]] = [:]
         for (pid, command) in parsePidCommandLines(ps) {
@@ -1162,6 +1162,7 @@ public struct BridgeLauncher: Sendable {
             try Task.checkCancellation()
             // 呼び手の run が止まったら待たない(37周目 duo F1: シナリオのビルドが落ちた後も 180 秒待ち、dispatch.lock を約5分持った)
             if isStopped() { throw LauncherError.abandoned }
+            var statusError: Error?
             do {
                 let status = try await client.status()
                 // **答えたのが別の台のランナーなら成功にしない**(実測: 同じポートに別のシミュレータのランナーが
@@ -1188,6 +1189,7 @@ public struct BridgeLauncher: Sendable {
                 }
             } catch {
                 lastError = error
+                statusError = error
             }
             let text = try? String(contentsOf: logPath, encoding: .utf8)
             let runnerPid = Self.runnerPid(at: pidPath)
@@ -1247,7 +1249,9 @@ public struct BridgeLauncher: Sendable {
                 blocker = detected
                 log("⏳ \(detected)")
             }
-            try await Task.sleep(nanoseconds: 2_000_000_000)
+            try await BridgeStartupWait.pauseUntilNextCycle(
+                isListening: BridgeStartupWait.awaitsListener(after: statusError, physical: physical)
+                    ? { [port] in BridgeDiscovery.connectProbe(port: port, repoRoot: nil) == .connected } : nil)
         }
         // **締切後にもう一度読む**: xcodebuild は諦めた時点で初めて理由をログに書くことがある
         // (ロック中の deviceprep エラーは実測でそう)。ループ内の読み取りだけでは

@@ -221,11 +221,13 @@ public enum SimulatorCatalog {
     /// UDID 指定が最優先、次に name(= シミュレータの名前)+OS(候補複数なら起動中→OS降順の先頭)。
     /// kind=physical は devices(シミュレータ一覧)を見ず devicectl 側へ委譲する
     /// (呼び出し側は分岐を書かずに済む。実機は「常に booted」として扱う)
-    public static func resolve(spec: DeviceSpec,
-                               in devices: [SimDeviceInfo]) throws -> SimDeviceInfo {
+    /// `physicalDevices` を渡すのは複数台を続けて解決する呼び手だけ(既定は呼ぶたびに新しく読む)
+    public static func resolve(
+        spec: DeviceSpec, in devices: [SimDeviceInfo],
+        physicalDevices: () throws -> [IOSPhysicalDeviceInfo] = { try IOSPhysicalDeviceCatalog.devices() }
+    ) throws -> SimDeviceInfo {
         if spec.isPhysical {
-            let device = try IOSPhysicalDeviceCatalog.resolve(
-                spec: spec, in: IOSPhysicalDeviceCatalog.devices())
+            let device = try IOSPhysicalDeviceCatalog.resolve(spec: spec, in: physicalDevices())
             return SimDeviceInfo(udid: device.udid, name: device.name, os: device.os,
                                  booted: true, physical: true,
                                  wired: device.transport == "wired")

@@ -5,6 +5,7 @@
 // - afterRun は全部の子が終わった後。写しは hub の確定済みの最終の値
 
 import FTCore
+import FTRemote
 import Foundation
 
 /// フックの子プロセスを中断(SIGINT / SIGTERM)で止める登録簿。発行元は `RunInterruptState` を持たない(2回目の中断で
@@ -135,16 +136,21 @@ final class RunHookParent: @unchecked Sendable {
         }
     }
 
-    /// 全部の子が終わった後の afterRun。走らせない条件は `RunWideHookPlan.afterRunVerdict`
+    /// 全部の子が終わった後の afterRun。走らせない条件は `RunWideHookPlan.afterRunVerdict`。
+    /// **届かなかった(122)機械は数えない** —— 向こうの run を始めていないので、片付けの下でテストが動いていることは無い。
+    /// 125(中身の不一致)は除かず、異常終了として止める
     func finish(hub: RunMemoHub, beforeRun: Task<RunHookOutcome, Never>, childExitCodes: [Int32],
                 interrupted: Bool) async {
         _ = await beforeRun.value
         let log = log, interrupt = interrupt
         await RunHookFlow.finish(
-            context, runMemo: hub.finalValues(), childExitCodes: childExitCodes,
+            context, runMemo: hub.finalValues(),
+            childExitCodes: Self.codesOfStartedRuns(childExitCodes),
             interrupted: interrupted || interrupt.isStopped,
             registerChildProcess: { interrupt.register($0) }, log: { log($0) })
     }
+
+    static func codesOfStartedRuns(_ codes: [Int32]) -> [Int32] { codes.filter { $0 != RemoteDispatchExit.unreachable } }
 }
 
 /// 1台のマシンだけの run(`run` / `api run` の各実行経路。親とつながっていない run)の beforeRun / afterRun。

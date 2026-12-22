@@ -88,6 +88,8 @@ struct RemoteRunDispatcher {
     /// `--tool-rev`: 照合の手元の値(要約・向きの基点)を作業ツリーでなくこのコミットから求める
     /// (`RemoteCompat.localTool` の1箇所)。シナリオ(TestProjects/)の転送は変わらず作業ツリーから
     var toolRev: String? = nil
+    /// 親(`DispatchPrelock.live`)だけが渡す。nil = 1回のディスパッチ(残ったロックは次のディスパッチが死んだ pid として回収する)
+    var lockLeftovers: DispatchLockLeftovers? = nil
 
     /// **中断済みならまだ何も走っていない前提で無条件にロックを外して抜ける**。
     /// `performDispatch` から2回呼ぶ ―― ロック取得の直後と、
@@ -356,20 +358,17 @@ struct RemoteRunDispatcher {
     func resolveLayout() throws -> (layout: RemoteLayout, session: RemoteSessionInfo?) {
         log("==> checking compatibility with \(host.sshTarget)")
         // 期限なしだと刺さった ssh で永久に待つ(sshCapture と同じ 120 秒)
-        let result = try Shell.run(
-            sshBase + [host.sshTarget, "echo $HOME; \(RemoteProbe.consoleUserCommand); id -un; "
-                + "sysctl -n machdep.cpu.brand_string 2>/dev/null; sysctl -n hw.ncpu 2>/dev/null; "
-                + RemoteProbe.hardwareUUIDCommand],
-            timeout: Self.sshCaptureTimeoutSeconds)
-        guard result.status == 0 else {
-            throw RemoteDispatchError.remoteSetupFailed(
-                "cannot reach \(host.sshTarget) over ssh (status \(result.status))"
-                + " — check the host name and keys; BatchMode disables password prompts\n\(result.tail)")
+        let output = try Self.reachOutput(sshTarget: host.sshTarget) {
+            try Shell.run(
+                sshBase + [host.sshTarget, "echo $HOME; \(RemoteProbe.consoleUserCommand); id -un; "
+                    + "sysctl -n machdep.cpu.brand_string 2>/dev/null; sysctl -n hw.ncpu 2>/dev/null; "
+                    + RemoteProbe.hardwareUUIDCommand],
+                timeout: Self.sshCaptureTimeoutSeconds)
         }
-        guard let session = RemoteProbe.parseSessionInfo(result.output) else {
+        guard let session = RemoteProbe.parseSessionInfo(output) else {
             // 想定外の出力(古い macOS 等): ログイン判定はスキップするが $HOME は必須のまま
-            let firstLine = (result.output.split(separator: "\n", maxSplits: 1,
-                                                 omittingEmptySubsequences: false).first ?? "")
+            let firstLine = (output.split(separator: "\n", maxSplits: 1,
+                                          omittingEmptySubsequences: false).first ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !firstLine.isEmpty else {
                 throw RemoteDispatchError.remoteSetupFailed(
@@ -387,6 +386,21 @@ struct RemoteRunDispatcher {
         }
         return (RemoteLayout(base: RemoteLayout.resolveBase(remoteDirRaw, home: session.home),
                              issuer: try resolveLayoutIssuer(), home: session.home), session)
+    }
+
+    /// 最初の1往復の出力(終了 0 のときだけ返す)。**届かなかった(ssh の 255・打ち切り)ときだけ `.unreachable`(終了 122)で投げる** ——
+    /// `remoteSetupFailed`(終了 1)にすると、複数対象の配り手がシナリオの失敗と読み、届かないマシンへ次々に配って対象を赤にする。
+    /// 届いた上での非 0 は `remoteSetupFailed`
+    static func reachOutput(sshTarget: String, _ probe: () throws -> Shell.Result) throws -> String {
+        let result: Shell.Result
+        do { result = try probe() } catch where isTransportFailure(error) {
+            throw RemoteDispatchError.unreachable(["cannot reach \(sshTarget) over ssh (\(error.localizedDescription))"])
+        }
+        guard result.status != 0 else { return result.output }
+        let detail = "cannot reach \(sshTarget) over ssh (status \(result.status))"
+            + " — check the host name and keys; BatchMode disables password prompts\n\(result.tail)"
+        if result.status == sshOwnFailureStatus { throw RemoteDispatchError.unreachable([detail]) }
+        throw RemoteDispatchError.remoteSetupFailed(detail)
     }
 
     /// ディスパッチ単位の一意ディレクトリ名(reports/junit の隔離・回収後の削除に使う)
@@ -412,7 +426,7 @@ struct RemoteRunDispatcher {
         let localToolResult = LockedValue<Result<RemoteCompat.LocalTool, Error>?>(nil)
         let toolProbeResult = LockedValue<RemoteCompat.ProbeOutcome?>(nil)
         let xcodeResult = LockedValue<(XcodeSelection.Outcome, RemoteCompat.ProbeOutcome?)?>(nil)
-        let workspaceResult = LockedValue<Result<String, Error>?>(nil)
+        let workspaceResult = LockedValue<RemoteCompat.ProbeOutcome?>(nil)
         DispatchQueue.concurrentPerform(iterations: 4) { branch in
             let dispatcher = me.value
             switch branch {
@@ -430,8 +444,15 @@ struct RemoteRunDispatcher {
                 // Xcode の選択(RR-7)。**適合照合(toolchain probe)より前に解決する**
                 // —— refused なら toolchain は照会しない、選べた場合はその DEVELOPER_DIR を toolchain probe に
                 // 使わせる(ambient のまま照合すると、あとで run が選ぶ Xcode と食い違いうる)
-                let xcodeOutcome = dispatcher.resolveXcodeSelection(layout: layout)
+                let xcodeOutcome: XcodeSelection.Outcome
                 var toolchainProbe: RemoteCompat.ProbeOutcome?
+                switch dispatcher.resolveXcodeSelection(layout: layout) {
+                case .success(let outcome): xcodeOutcome = outcome
+                case .failure(let unreached):
+                    // 一覧が届かなかった: ambient の Xcode で照合すると「中身が違う」と言いうるので、照会の失敗として渡す
+                    xcodeResult.withLock { $0 = (.ambient, .failed(detail: unreached.detail, transport: true)) }
+                    return
+                }
                 if case .refused(let reason) = xcodeOutcome {
                     _ = reason   // 投げるのは下の直列の評価(順を変えない)
                 } else {
@@ -442,7 +463,7 @@ struct RemoteRunDispatcher {
                 }
                 xcodeResult.withLock { $0 = (xcodeOutcome, toolchainProbe) }
             default:
-                let value = Result { try dispatcher.sshCapture(
+                let value = dispatcher.probeRemote("workspace") { try dispatcher.sshCapture(
                     "test -f \(RemoteShell.quote(layout.workDir))/Package.swift && echo yes || echo no") }
                 workspaceResult.withLock { $0 = value }
             }
@@ -491,7 +512,12 @@ struct RemoteRunDispatcher {
         // 任せると、その前の rsync が users/<issuer>/work/TestProjects/… を部分的に作ってしまい、
         // 後から remote setup してもプロジェクト作成がディレクトリ存在でスキップされて壊れる
         // (RR-12 の既知の罠と同型。実ディスパッチで確認)
-        let workspaceProbe = try workspaceResult.withLock { $0! }.get()
+        let workspaceOutcome = workspaceResult.withLock { $0! }
+        guard let workspaceProbe = workspaceOutcome.capturedValue else {
+            let detail = "workspace: \(workspaceOutcome.failureDetail ?? "")"
+            throw workspaceOutcome.isTransportFailure
+                ? RemoteDispatchError.unreachable([detail]) : RemoteDispatchError.remoteSetupFailed(detail)
+        }
         guard workspaceProbe.trimmingCharacters(in: .whitespacesAndNewlines) == "yes" else {
             throw RemoteDispatchError.remoteSetupFailed(
                 "no runner workspace at \(layout.workDir) on \(host.sshTarget)"
@@ -577,15 +603,16 @@ struct RemoteRunDispatcher {
         return PrebuiltScenarios.args(remotePath: remotePath, originRoot: Self.packageRoot(of: project).path)
     }
 
-    /// **1回だけ**(probeRemote のような引き直しは無い)。失敗は「列挙できなかった」と同じ扱いで
-    /// ambient に倒す(空の候補一覧なら XcodeSelection.resolve が .ambient を返す) ——
-    /// 見えないだけで運用を止めない(候補が実在するのに一致しないケースだけを refused にする)
-    private func resolveXcodeSelection(layout: RemoteLayout) -> XcodeSelection.Outcome {
+    /// **届いた上での失敗は「列挙できなかった」と同じ扱いで ambient に倒す**(空の候補一覧なら XcodeSelection.resolve が
+    /// .ambient を返す)—— 見えないだけで運用を止めない(候補が実在するのに一致しないケースだけを refused にする)。
+    /// 失敗を返すのは、pin が無く、届かなかったときだけ(pin があれば一覧は要らない)
+    private func resolveXcodeSelection(layout: RemoteLayout) -> Result<XcodeSelection.Outcome, SSHTransportFailure> {
         let pin = registeredEntry?.developerDir
-        let listing = (try? sshCapture(XcodeSelection.listCommand)) ?? ""
-        let installed = XcodeSelection.parse(listing)
-        return XcodeSelection.resolve(
-            localFingerprint: ToolchainFingerprint.current(), installed: installed, pin: pin)
+        let probe = probeRemote("Xcode list") { try sshCapture(XcodeSelection.listCommand) }
+        if probe.isTransportFailure, pin == nil { return .failure(SSHTransportFailure(detail: probe.failureDetail ?? "")) }
+        let installed = XcodeSelection.parse(probe.capturedValue ?? "")
+        return .success(XcodeSelection.resolve(
+            localFingerprint: ToolchainFingerprint.current(), installed: installed, pin: pin))
     }
 
     private func remoteToolchainFingerprint(developerDir: String?) throws -> String {

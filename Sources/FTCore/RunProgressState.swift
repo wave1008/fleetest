@@ -64,6 +64,8 @@ actor RunProgressState {
     private var finished = false
     /// 残り見積もり(DS-18.4)の実績表(ms)。空 = 実績ゼロ → etaSeconds は常に nil
     private let estimates: [RunProgressEstimate.ScenarioKey: Double]
+    /// 残りを出さない(pulled)。未着手の本数を知らないので、出すと実行中の分だけの値になる
+    private let omitsEta: Bool
     /// 未着手ジョブの多重集合(件数)。同じ (scenarioID, platform) が複数残ることがある
     /// (broadcast は同じシナリオが複数レーンぶん残る)。scenarioStarted で1減らし、
     /// 再キュー(laneIdled)でまた1増やす
@@ -72,7 +74,7 @@ actor RunProgressState {
     init(pid: Int32, runID: String?, runGroup: String?, issuer: String?, project: String,
         profile: String?, startedAt: Date, total: Int,
         estimates: [RunProgressEstimate.ScenarioKey: Double] = [:],
-        pendingScenarios: [RunProgressEstimate.ScenarioKey] = [],
+        pendingScenarios: [RunProgressEstimate.ScenarioKey] = [], omitsEta: Bool = false,
         supply: RunSupplyProgress? = nil,
         owner: String? = RunProgressRecord.ownerFromEnvironment(),
         jobID: String? = JobMembership.jobIDFromEnvironment(),
@@ -89,6 +91,7 @@ actor RunProgressState {
         self.startedAt = ISO8601DateFormatter().string(from: startedAt)
         self.total = total
         self.estimates = estimates
+        self.omitsEta = omitsEta
         self.pendingCounts = Dictionary(grouping: pendingScenarios, by: { $0 }).mapValues(\.count)
         self.write = write
         self.remove = remove
@@ -126,7 +129,7 @@ actor RunProgressState {
             profile: profile, startedAt: startedAt, total: total, done: done, failed: failed, actions: actions,
             requeued: requeuedCount, laneDropouts: laneDropoutsCount,
             // コンパイル待ち・動画の切り出しの間は残りを出さない(読み手は受信時点の値から秒読みするので、出すと待ちの間に減っていく)
-            etaSeconds: ocrCompileWaiters > 0 || videoClips != nil ? nil : currentEtaSeconds(),
+            etaSeconds: omitsEta || ocrCompileWaiters > 0 || videoClips != nil ? nil : currentEtaSeconds(),
             lanes: lanesByKey.values.sorted { $0.key < $1.key },
             phase: ocrCompileWaiters > 0 ? "compiling" : "running",
             supply: supply?.snapshot() ?? [], videoClips: videoClips,

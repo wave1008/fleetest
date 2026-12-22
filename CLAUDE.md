@@ -303,7 +303,7 @@ grep やシェル(`cat`)で見るだけのとき・新しいファイルを読�
   検出器」と区別できない** → MN-4.11。注入は**観測と公表の経路だけ**を通し、
   回復・除外のような**デバイスを触る動作は撃たない**(`FrozenVerdict.isInjectedOnly`)
 - **「観測」と「配信(表示の最適化)」を同じループに書かない**。抑制は配信段だけに効かせ、
-  観測は cadence を落として続ける(`ApiMonitorCommand.capturePlan` = 純粋関数)
+  観測は間を空けて続ける(`ApiMonitorCommand.capturePlan`。例外 `captureIsUnused`)
 - **新しい検知はまず警告から**入れる
 
 ### テストを足すとき

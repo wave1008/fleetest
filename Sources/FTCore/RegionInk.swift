@@ -12,8 +12,16 @@ public enum RegionInk {
     /// frame(pt)領域の輝度標準偏差(0〜約128)。nil = 画像/領域が不正。
     /// screen(pt)からスクショ(px)へのスケールを求めて px 領域を切り出す(Retina 対応)。
     public static func luminanceStdDev(pngData: Data, frame: FTRect, screen: FTRect) -> Double? {
-        guard let src = CGImageSourceCreateWithData(pngData as CFData, nil),
-              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        decode(pngData).flatMap { luminanceStdDev(image: $0, frame: frame, screen: screen) }
+    }
+
+    /// 同じ絵の何か所も測る呼び手が復号を1回で済ませるための口。復号は最初の描画まで遅れ、同じ CGImage の2回目からは払わない
+    static func decode(_ pngData: Data) -> CGImage? {
+        guard let src = CGImageSourceCreateWithData(pngData as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(src, 0, nil)
+    }
+
+    static func luminanceStdDev(image img: CGImage, frame: FTRect, screen: FTRect) -> Double? {
         let sx = Double(img.width) / (screen.width == 0 ? Double(img.width) : screen.width)
         let sy = Double(img.height) / (screen.height == 0 ? Double(img.height) : screen.height)
         let rect = CGRect(x: frame.x * sx, y: frame.y * sy,

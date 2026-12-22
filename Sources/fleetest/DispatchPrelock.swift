@@ -42,6 +42,8 @@ final class DispatchPrelock {
             throw DispatchPrelockError.tryAcquireUnsupported
         }
         var log: (String) -> Void
+        /// 外せたか分からないロックを、もう一度外す手続き(`DispatchLockLeftovers`)。`releaseAll` だけが使う
+        var leftoverReleases: () -> [() -> Void] = { [] }
     }
 
     enum DispatchPrelockError: Error { case tryAcquireUnsupported }
@@ -51,8 +53,7 @@ final class DispatchPrelock {
     private var held: [(machine: DispatchOrder.Machine, release: Release)] = []
     /// 中断(SIGINT/SIGTERM)で親が即死して解放の defer が飛ばされないようにする観測。
     /// 登録そのもの(signal(…, SIG_IGN))が defer の実行を保証する(RemoteRunDispatcher.dispatch の
-    /// 同じ仕掛け)。**do-nothing ではなくなった** —— `interruptFlag` を立てる側も兼ねる
-    /// (下の `abortIfInterrupted`)
+    /// 同じ仕掛け)。`interruptFlag` を立てる側も兼ねる(下の `abortIfInterrupted`)
     private var interruptRelay: InterruptRelay?
     /// 中断済みの印(シグナル用スレッドと acquireInOrder のループが別スレッドなので lock で守る。
     /// RemoteRunDispatcher.DispatchInterruptFlag / LocalDispatchLock.InterruptFlag と同型 ——
@@ -72,7 +73,10 @@ final class DispatchPrelock {
     private let interruptFlag = InterruptFlag()
 
     /// 機械ラベル → 子の環境へ入れる印の値。**取れた機械だけ**が載る
-    private(set) var markers: [String: String] = [:]
+    var markers: [String: String] { markerBox.value }
+    /// **releaseLock とは別の錠で守る** —— `tryAcquire` は releaseLock を握ったまま ssh を待つので、同じ錠で読むと
+    /// 別の機械の子の起動が、取り直しの ssh(届かない相手なら最大 120 秒)を待つ
+    private let markerBox = LockedValue<[String: String]>([:])
     /// 取れたロックの宛先 → その宛先の印を配ったラベル(別名は同じ宛先に並ぶ)
     private var labelsByHost: [String: Set<String>] = [:]
     /// 子が終わったラベルとその終了コード(nil = 不明)
@@ -120,7 +124,7 @@ final class DispatchPrelock {
             if abortIfInterrupted() { return false }
             machinesByLabel[machine.machine] = machine
             if let marker = markerByHost[machine.host] {
-                markers[machine.machine] = marker
+                markerBox.withLock { $0[machine.machine] = marker }
                 labelsByHost[machine.host, default: []].insert(machine.machine)
                 continue
             }
@@ -128,8 +132,11 @@ final class DispatchPrelock {
                 let (marker, release) = try actions.acquire(machine)
                 held.append((machine, release))
                 markerByHost[machine.host] = marker
-                markers[machine.machine] = marker
-                labelsByHost[machine.host, default: []].insert(machine.machine)
+                // 先に試して取れなかった別名にも配る(印が無いと、その子は親の握ったロックに断られる)
+                for label in machinesByLabel.values.filter({ $0.host == machine.host }).map(\.machine) {
+                    markerBox.withLock { $0[label] = marker }
+                    labelsByHost[machine.host, default: []].insert(label)
+                }
             } catch {
                 // 拒否の記録を取り消す: ここは捕まえて残りの機械で続けるので、このプロセスは拒否で終わらない(DispatchRefusalReport)
                 DispatchRefusalReport.clear()
@@ -152,7 +159,7 @@ final class DispatchPrelock {
             + " — releasing \(held.count) already-held lock(s) and starting no sub-run")
         releaseAll()
         // 印も捨てる(外したロックを「親が持っている」と子へ渡さない)
-        markers.removeAll()
+        markerBox.withLock { $0.removeAll() }
         return true
     }
 
@@ -199,15 +206,6 @@ final class DispatchPrelock {
             + " so it has no protection against two runs waiting on each other")
     }
 
-    /// 握ったぶんだけ逆順に解放する。**親が defer から呼ぶ**(成功・失敗・中断のいずれでも)。
-    /// 二重に呼んでも無害(held が既に空なら何もしない)。
-    ///
-    /// `exitCodes`: この run で各機械へ配った子の終了コード(machine ラベルで引く。
-    /// `DeviceMachineRunner`/`ApiRunMachineFanout` の outcomes から作る)。**省略時(既定 `[:]`)は
-    /// 全機械が「終了コード不明」の扱いになる** —— 子をまだ1つも起こしていない中断時の解放
-    /// (`abortIfInterrupted`)や、この引数をまだ渡していない呼び手(`FleetRunner`)はこちらに落ちる。
-    /// 受け手側(`RemoteRunDispatcher.releaseDispatchLockAsParent`)は「不明」を「正常終了」と
-    /// 混同せず安全側(生死を確かめてから外す)に倒すので、省略しても壊れない
     /// **1つのラベルへ配った子が終わった時点で、その宛先のロックを外す**(全部の子を待たない ——
     /// 待つと、早く終わった機械も一番遅い子が終わるまで握られ、他の run や align が入れない)。
     /// 同じ宛先を指す別名のラベルがあれば、**それらの子が全部終わってから**外す。
@@ -233,17 +231,29 @@ final class DispatchPrelock {
         release(afterChildOf: label, exitCode: exitCode)
     }
 
-    /// **一度外した機械のロックを、待たずに1回だけ取り直す**(取れたら true)。印を配った機械で、今は握っていないものだけ。
+    /// **一度外した機械のロックを、待たずに1回だけ取り直す**(取れたら true)。取得の対象にした機械で、今は握っていないものだけ。
+    /// 最初に取れなかった機械にはここで印ができるので、呼び手は子を起こす時に `marker(for:)` を読む(起動前の写しだと、
+    /// 印の無い子が自分でロックを取りに行き、親の握ったロックに断られる)。
     ///
     /// **待たない・列に並ばないのが不変条件**: 全順序(`acquireInOrder`)の外から、他の機械のロックを握ったまま取りに行く形なので、
     /// 待つと「A が①を握って②を待ち、B が②を握って①を待つ」循環を作れる。待たなければ hold-and-wait が成り立たず、
     /// 取れなかった側が引くだけで循環は作れない。取れたらこのラベルの解放済みの印だけ消す(別名の印は残して合成に使う)
+    ///
+    /// **同じ宛先の別名に印の無いものがあれば取らない** —— その別名の次の子は自分でロックを取りに行き、親の握ったロックに
+    /// 断られて(終了 1)シナリオの失敗と数えられる
     func tryAcquire(machine label: String) -> Bool {
         releaseLock.lock(); defer { releaseLock.unlock() }
-        guard !closed, let machine = machinesByLabel[label], markers[label] != nil,
-              !held.contains(where: { $0.machine.host == machine.host }) else { return false }
+        guard !closed, let machine = machinesByLabel[label],
+              !held.contains(where: { $0.machine.host == machine.host }),
+              !machinesByLabel.values.contains(where: {
+                  $0.host == machine.host && $0.machine != label && marker(for: $0.machine) == nil
+              }) else { return false }
         do {
-            let (_, release) = try actions.tryAcquire(machine)
+            let (marker, release) = try actions.tryAcquire(machine)
+            if self.marker(for: label) == nil {
+                markerBox.withLock { $0[label] = marker }
+                labelsByHost[machine.host, default: []].insert(label)
+            }
             held.append((machine, release))
             // 取り直したラベルの分だけ消す(別名の分は残す = 取り直して使わずに外すとき、別名の終わりを待って run の終わりまで握らない)
             finishedCodes.removeValue(forKey: label)
@@ -254,6 +264,9 @@ final class DispatchPrelock {
             return false
         }
     }
+
+    /// 子へ渡す印の今の値(`tryAcquire` が別スレッドから足しうる)。取り直しの最中でも待たずに返る
+    func marker(for label: String) -> String? { markerBox.withLock { $0[label] } }
 
     /// 同じ宛先を共有した子たちの終了コードを1つにする(純粋関数)。**1つでも不明・異常があればそれ**
     /// (受け手 `releaseDispatchLockAsParent` が生死を確かめてから外す)、全部が正常(0/1)なら 1 優先
@@ -267,11 +280,23 @@ final class DispatchPrelock {
         return codes.contains(1) ? 1 : 0
     }
 
+    /// 残りを逆順に解放する。親が defer から呼ぶ(二重に呼んでも無害)。終了コードは `release(afterChildOf:)` で控えた分と
+    /// `exitCodes` を、同じ宛先の別名ごと合成する。どちらにも無いラベルは不明(nil)で、受け手が生死を確かめてから外す
     func releaseAll(exitCodes: [String: Int32] = [:]) {
         releaseLock.lock(); defer { releaseLock.unlock() }
+        // 今から外すロックの失敗は数えない・2回目の呼び出し(呼び手の defer)でも撃ち直さない(同じ相手へ同じ待ちを払うだけ)
+        let leftovers = closed ? [] : actions.leftoverReleases()
         closed = true
-        for entry in held.reversed() { entry.release(exitCodes[entry.machine.machine]) }
+        for entry in held.reversed() {
+            // 別名の子の終わりも見る(取得したラベルだけを見ると、別名の sub-run がまだ生きているかもしれないのに外す)
+            let labels = labelsByHost[entry.machine.host] ?? [entry.machine.machine]
+            entry.release(Self.combinedExitCode(labels.sorted().flatMap { label -> [Int32?] in
+                let codes = [finishedCodes[label], exitCodes[label].map(Optional.some)].compactMap { $0 }
+                return codes.isEmpty ? [nil] : codes
+            }))
+        }
         held.removeAll()
+        for release in leftovers { release() }
         interruptRelay?.stop()
         interruptRelay = nil
     }
@@ -299,6 +324,7 @@ final class DispatchPrelock {
         let entries = LocalConfig.load().remoteHosts ?? []
         let factsDir = RemoteHostFactsStore.dir(project: project)
         let localHost = RunRecorder.currentMachine()
+        let leftovers = DispatchLockLeftovers()
         // UUID の採取も取得も**同じ dispatcher**(= 子とまったく同じ ssh の組み立て)を通す
         func dispatcher(for machine: DispatchOrder.Machine, waitLock: Int?, force: Bool) throws -> RemoteRunDispatcher {
             let resolved = try RemoteHostResolver.resolve(rawHost: machine.machine,
@@ -306,7 +332,7 @@ final class DispatchPrelock {
             return RemoteRunDispatcher(
                 host: resolved.hostSpec, remoteDirRaw: resolved.remoteDirRaw,
                 localRepoRoot: try RepoRoot.find(), mode: mode,
-                forceLock: force, waitLock: waitLock, hostLabel: machine.machine)
+                forceLock: force, waitLock: waitLock, hostLabel: machine.machine, lockLeftovers: leftovers)
         }
         // 取得(待つ) と 取り直し(待たない)は waitLock だけが違う
         // `force` は取得だけが run の `--force-lock` を渡す。**取り直しは奪わない**(他の run が握っているロックを後から奪わない)
@@ -357,7 +383,18 @@ final class DispatchPrelock {
             acquire: { machine in try take(machine, waitLock: waitLockProvider(), force: forceLock) },
             // 待たない(waitLock nil = 取れなければ即拒否)・チケットで列を通る点は取得と同じ
             tryAcquire: { machine in try take(machine, waitLock: nil, force: false) },
-            log: log)
+            log: log,
+            leftoverReleases: {
+                leftovers.uncertainMachines.map { label in
+                    {
+                        let machine = DispatchOrder.Machine(machine: label, host: label, hardwareUUID: nil)
+                        do { try dispatcher(for: machine, waitLock: nil, force: false).reclaimLeftoverLock() } catch {
+                            log("warning: the dispatch lock this run left on \(label) could not be released"
+                                + " (\(error.localizedDescription)) — the next dispatch from this Mac reclaims it")
+                        }
+                    }
+                }
+            })
     }
 
     /// この run がロックを取りに行く機械のラベル。**手元(`local`)も含める** ——

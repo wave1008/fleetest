@@ -92,9 +92,8 @@ struct MCPResultsRequest: Sendable, Equatable {
         }
         switch query {
         case "list":
-            let runs = RunResultsStore.scanRuns(resultsDir: resultsDir, since: sinceDate)
-            return ResultsRendering.list(
-                RunResultsQuery.recentRuns(runs, limit: limit ?? ResultsRendering.defaultListLimit))
+            return ResultsRendering.list(RunResultsStore.newestRuns(
+                resultsDir: resultsDir, since: sinceDate, limit: limit ?? ResultsRendering.defaultListLimit))
         case "summary":
             let records = scannedEntries().map(\.record)
             // 照合は CLI の `results summary --scenario` と同じ(クラス名で全メソッド = ScenarioSelection.selects)

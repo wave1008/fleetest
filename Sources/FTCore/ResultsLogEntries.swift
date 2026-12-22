@@ -27,7 +27,7 @@ public enum ResultsLogReport {
                                   requestedRunID: String) throws -> (runID: String, runDir: URL) {
         let resolvedRunID: String
         if requestedRunID == "latest" {
-            guard let latest = RunResultsStore.scanRuns(resultsDir: resultsDir).last else {
+            guard let latest = RunResultsStore.newestRuns(resultsDir: resultsDir, limit: 1).first else {
                 throw ResultsLogError(message: "no runs found for project: \(projectName)")
             }
             resolvedRunID = latest.runID

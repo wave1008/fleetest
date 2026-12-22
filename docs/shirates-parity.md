@@ -247,7 +247,7 @@ fleetest の Swift DSL は **Shirates(Classic)に準拠**している(コマン�
 | (fleetest の追加)`@RunOnSingleMachine` | — | 🟢 クラスのシナリオを1台のマシンに寄せる(DR-206・RR-8.3)。クラスに付けられる置き方の属性は3つのうち1つだけ・`@TestClass` と同じクラスにだけ付ける |
 | (fleetest の追加)`@RunOnSingleDevice` | — | 🟢 クラスのシナリオを1台のデバイスに寄せる(DR-206・RR-8.3)。全 `@Test` の実効の対象 OS が同じであること(違えばコンパイルエラー) |
 | (fleetest の追加)`@RunInOrder` | — | 🟢 クラスのシナリオを1台のデバイスで `@Order` の順に流す(DR-206・RR-8.3)。全 `@Test` に `@Order`(重複不可・整数リテラルだけ)が必須・全 `@Test` の実効の対象 OS が同じであること |
-| (fleetest の追加)`@RunHooks` / `beforeRun()` / `afterRun()` | — | 🟢 **run 全体で1回**(1回の run × 1プロジェクト)・スケジューリングを行うマシンで走る(DR-209)。デバイスもテスト用サーバー(compose.yaml)も使えない(run メモ・`httpRequest`・`data()` / `account()` 等だけ)。`beforeRun` の失敗は run を止め、`afterRun` は全マシンが正常に終わったときだけ走り合否に数えない。`--fleet` は断る。`ft_batch` は受けない |
+| (fleetest の追加)`@RunHooks` / `beforeRun()` / `afterRun()` | — | 🟢 **run 全体で1回**(1回の run × 1プロジェクト)・スケジューリングを行うマシンで走る(DR-209)。デバイスもテスト用サーバー(compose.yaml)も使えない(run メモ・`httpRequest`・`data()` / `account()` 等だけ)。`beforeRun` の失敗は run を止め、`afterRun` は全マシンが正常に終わったとき(届かず始まらなかったマシンは数えない)だけ走り合否に数えない。`--fleet` は断る。`ft_batch` は受けない |
 | (対応なし) | `tearDownDevice()` | デバイス単位の片付け: そのデバイスでそのクラスのシナリオが1本でも走っていれば、デバイスがキューを掃き切った後に1回(専用のプロセス)。結果は run ログとレポートに残り、合否には数えない。離脱・中断したデバイスでは走らない |
 
 ## データストレージ・キャッシュ

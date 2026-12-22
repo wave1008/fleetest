@@ -655,11 +655,11 @@ Flutter / RN の SUT の `Info.plist` も同じ(ソース)。
     `serial` を `adb devices` の接続一覧で確認する分岐が要る
   - **iOS 実機の `/status` は device に機種名("iPhone")を返す**。実行プロファイルのデバイス名
     (例「iPhone wave(実機)」)と一致しないため、名前照合では永久に connected にならない。
-    ランナープロセスの `-destination id=<UDID>` で帰属を決める(`BridgeLauncher.portsMatching`)
+    ランナープロセスの `-destination id=<UDID>` で帰属を決める(`BridgeLauncher.portsByUDID`)
   - LAN 経由の実機ブリッジは 127.0.0.1 に居ないので、ポートスキャンは `.endpoint` を見る
   - **`ps -p <pid列>` を使ってはいけない**: 範囲外の pid が 1 つ混じるとエラーになり、
     **生きている分も含めて出力が空になる**(pid ファイルは壊れた値を持ち得る)。全プロセスを
-    列挙して pid で引く。また monitor は 2 秒間隔でこれを呼ぶので、pid ごとに `ps` を spawn すると
+    列挙して pid で引く。また monitor は 2 秒間隔で全デバイスぶんを引くので、pid ごとに `ps` を spawn すると
     常駐ブリッジ本数 × 0.5 回/秒のプロセス生成になる(1 回にまとめる)
 - `api installed-devices` は `ios.physicalDevices` / `android.physicalDevices` に接続中の実機を返す
   (既存の `devices` / `avds` はシミュレータ・AVD のまま)。

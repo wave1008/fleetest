@@ -134,6 +134,87 @@ final class RenderCollapseTests: XCTestCase {
         XCTAssertEqual(StepExecutor.renderCollapseRetakeSeconds, 1.0)
     }
 
+    // MARK: - 測る回数と復号
+
+    /// `inks` の順に答える測り手を渡し、答えと測った回数を返す
+    private func undrawn(_ inks: [Double?]) -> (count: Int?, calls: Int) {
+        let frames = inks.indices.map { FTRect(x: 0, y: Double($0) * 10, width: 100, height: 10) }
+        let targets = elements(textFrames: frames).filter { $0.type == "staticText" }
+        var calls = 0
+        let count = RenderCollapse.undrawnCount(targets, inkThreshold: 12, minimum: 3) { element in
+            calls += 1
+            return inks[element.ref - 1]
+        }
+        return (count, calls)
+    }
+
+    /// 1つ描けていると分かったら残りを測らない(答えには出ないので回数で見る)。全部が無地なら全部測る
+    func testMeasuringStopsAtTheFirstDrawnText() {
+        for (inks, count, calls) in [([40, 0, 0, 0], nil, 1), ([0, 40, 0, 0], nil, 2),
+                                     ([0, 0, 0, 40], nil, 4), ([0, 0, 0, 0], 4, 4)] as [([Double?], Int?, Int)] {
+            let result = undrawn(inks)
+            XCTAssertEqual(result.count, count, "\(inks)")
+            XCTAssertEqual(result.calls, calls, "\(inks)")
+        }
+    }
+
+    /// 閾値ちょうどは描けている側
+    func testInkExactlyAtTheThresholdCountsAsDrawn() {
+        XCTAssertNil(undrawn([0, 0, 0, 12]).count)
+        XCTAssertEqual(undrawn([0, 0, 0, 11.999]).count, 4)
+    }
+
+    /// 測れない要素は数えず、測れた数で下限を見る。測れない要素の後も見続ける
+    func testUnmeasurableTextsAreNotCounted() {
+        XCTAssertEqual(undrawn([nil, 0, 0, 0]).count, 3)
+        XCTAssertNil(undrawn([nil, 0, 0]).count)
+        XCTAssertNil(undrawn([nil, 0, 0, 0, 40]).count)
+    }
+
+    /// 1つの復号済みの絵を使い回しても、PNG から毎回測るのと同じ値(縮小描画の後の切り抜きも含む)
+    func testSharedImageGivesTheSameValuesAsThePNG() throws {
+        let png = Self.png(shapes: [button], inked: [texts[1]])
+        let image = try XCTUnwrap(RegionInk.decode(png))
+        let area = FTRect(x: 0, y: 60, width: 400, height: 690)
+        let blankPart = FTRect(x: 0, y: 500, width: 400, height: 200)
+        for _ in 0..<2 {
+            for region in [area, blankPart] {
+                XCTAssertEqual(RenderCollapse.isUniform(image: image, region: region, screen: screen),
+                               RenderCollapse.isUniform(pngData: png, region: region, screen: screen))
+            }
+            // 倍率 1 以外・画面の外へはみ出す枠・画面の外の枠(nil)も通す
+            let half = FTRect(x: 0, y: 0, width: 200, height: 400)
+            for frame in texts + [button, FTRect(x: 350, y: 80, width: 100, height: 60),
+                                  FTRect(x: 900, y: 0, width: 10, height: 10)] {
+                for screen in [screen, half] {
+                    XCTAssertEqual(RegionInk.luminanceStdDev(image: image, frame: frame, screen: screen),
+                                   RegionInk.luminanceStdDev(pngData: png, frame: frame, screen: screen), "\(frame)")
+                }
+            }
+        }
+        XCTAssertEqual(RenderCollapse.isUniform(image: image, region: area, screen: screen), false)
+        XCTAssertEqual(RenderCollapse.isUniform(image: image, region: blankPart, screen: screen), true)
+    }
+
+    /// `judge` の領域と要素の測定は1回だけ復号した絵を使い、PNG を受ける版(呼ぶたびに復号する)を使わない
+    /// (一色のときの `isUniformBlank` だけは別)。戻っても答えは同じなのでソースで見る
+    func testJudgeDecodesThePNGOnce() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTCore/RenderCollapse.swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let start = try XCTUnwrap(text.range(of: "public static func judge("))
+        let end = try XCTUnwrap(text.range(of: "static func undrawnCount(", range: start.upperBound..<text.endIndex))
+        let body = text[start.upperBound..<end.lowerBound]
+        XCTAssertEqual(body.components(separatedBy: "RegionInk.decode(").count - 1, 1)
+        XCTAssertFalse(body.contains("luminanceStdDev(pngData:"))
+        XCTAssertFalse(body.contains(" isUniform(pngData:"))
+    }
+
+    func testUnreadablePNGIsNotJudged() {
+        XCTAssertNil(judge(Data()))
+        XCTAssertNil(judge(Data([1, 2, 3])))
+    }
+
     // MARK: - 実行機
 
     private func executor(screenshots: [Data], enabled: Bool = true) -> (StepExecutor, FakeAppDriver) {

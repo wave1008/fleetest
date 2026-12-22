@@ -1,6 +1,5 @@
 // run 進捗の残り見積もり(段5。DS-18.4)。純粋関数のみ —— I/O は呼び手
-// (RunOrchestrator.run。同じファイル内で RunResultsStore.scanRecords + LPTScheduler.durations を
-// 読む)が持つ。ここでは「実績の表 + 未着手/実行中の集合」から makespan の下界を1つ計算するだけ。
+// (RunOrchestrator.run。実績は `LPTHistory` の記録から作る)が持つ。ここでは「実績の表 + 未着手/実行中の集合」から makespan の下界を1つ計算するだけ。
 //
 // 式は DS-18.4 のまま(水増ししない・新しい定数を置かない):
 //   残り = Σ(未着手の推定) + Σ(実行中レーンの max(0, 推定 − そのシナリオの経過))

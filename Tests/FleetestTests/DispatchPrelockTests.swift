@@ -558,7 +558,7 @@ final class DispatchPrelockTests: XCTestCase {
             log: { _ in }))
         prelock.acquireInOrder(machines: ["M1Max", "M1mini"])
         XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"), "握っている機械を取り直した")
-        XCTAssertFalse(prelock.tryAcquire(machine: "Unknown"), "印の無い機械を取った")
+        XCTAssertFalse(prelock.tryAcquire(machine: "Unknown"), "対象にしていない機械を取った")
         XCTAssertTrue(tried.isEmpty)
         prelock.release(machine: "M1Max", exitCode: RemoteDispatchExit.unreachable)
         refuse = true
@@ -588,6 +588,167 @@ final class DispatchPrelockTests: XCTestCase {
         prelock.releaseAll()
         XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"))
         XCTAssertEqual(tried, 0, "閉じた後にロックを取りに行った")
+    }
+
+    /// 最初に取れなかった機械も試し直せて、取れたら握ったまま子へ印を配る(外してから子に取らせると、間に他の run が入る)
+    func testAMachineThatNeverGaveItsLockIsHeldAndGetsAMarker() {
+        var released: [Int32?] = []
+        var refuse = true
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { Self.keys($0) },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { _ in throw DispatchPrelock.DispatchPrelockError.tryAcquireUnsupported },
+            tryAcquire: { machine in
+                if refuse { throw DispatchPrelock.DispatchPrelockError.tryAcquireUnsupported }
+                return (machine.host, { released.append($0) })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["M1Max"])
+        XCTAssertNil(prelock.marker(for: "M1Max"))
+        XCTAssertFalse(prelock.tryAcquire(machine: "M1Max"))
+        XCTAssertNil(prelock.marker(for: "M1Max"))
+        refuse = false
+        XCTAssertTrue(prelock.tryAcquire(machine: "M1Max"), "最初に取れなかった機械が run の最後まで戻れない")
+        XCTAssertNotNil(prelock.marker(for: "M1Max"), "印が無いと、子が親の握ったロックに断られる")
+        XCTAssertEqual(released, [], "取れたロックを子へ渡す前に外した")
+        prelock.release(machine: "M1Max", exitCode: RemoteDispatchExit.unreachable)
+        prelock.releaseAll()
+        XCTAssertEqual(released, [RemoteDispatchExit.unreachable], "外し忘れか二重の解放")
+    }
+
+    /// 同じ宛先の別名に印の無いものがあれば取り直さない(その別名の次の子が、親の握ったロックに断られる)
+    func testAMachineWithAnUnmarkedAliasIsNotTakenBack() {
+        var taken = 0
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { $0.map { DispatchOrder.Machine(machine: $0, host: "shared.local", hardwareUUID: nil) } },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { _ in throw DispatchPrelock.DispatchPrelockError.tryAcquireUnsupported },
+            tryAcquire: { machine in
+                taken += 1
+                return (machine.host, { _ in })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["L1", "L2"])
+        XCTAssertFalse(prelock.tryAcquire(machine: "L1"))
+        XCTAssertFalse(prelock.tryAcquire(machine: "L2"))
+        XCTAssertEqual(taken, 0)
+    }
+
+    /// 先に試した別名が取れず後の別名が取れたとき、両方へ印を配る(印の無い子は親の握ったロックに断られる)
+    func testAnAliasThatFailedFirstStillGetsTheMarker() {
+        var attempts = 0
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { $0.map { DispatchOrder.Machine(machine: $0, host: "shared.local", hardwareUUID: "U") } },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in
+                attempts += 1
+                if attempts == 1 { throw DispatchPrelock.DispatchPrelockError.tryAcquireUnsupported }
+                return (machine.host, { _ in })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["L1", "L2"])
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(prelock.markers, ["L1": "shared.local", "L2": "shared.local"])
+        prelock.releaseAll()
+    }
+
+    /// run の終わりの解放は、同じ宛先の別名の終わりも見る(124 = 向こうの run がまだ生きているかもしれない)
+    func testReleaseAllCarriesTheAbnormalCodeOfAnAlias() {
+        var codes: [Int32?] = []
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { $0.map { DispatchOrder.Machine(machine: $0, host: "shared.local", hardwareUUID: "U") } },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in (machine.host, { codes.append($0) }) },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["L1", "L2"])
+        prelock.release(machine: "L2", exitCode: 124)
+        prelock.releaseAll(exitCodes: ["L1": 0])
+        XCTAssertEqual(codes, [124])
+    }
+
+    /// 外せたか分からないロックは run の終わりにもう一度外す。その場で外し損ねた分は数えない(同じ相手へ二度待たない)
+    func testReleaseAllRetriesOnlyEarlierLeftovers() {
+        var left: [String] = ["B"]
+        var log: [String] = []
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { $0.map { DispatchOrder.Machine(machine: $0, host: $0, hardwareUUID: $0) } },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in (machine.host, { _ in log.append("release \(machine.machine)"); left.append(machine.machine) }) },
+            log: { _ in },
+            leftoverReleases: { left.map { label in { log.append("again \(label)") } } }))
+        prelock.acquireInOrder(machines: ["A"])
+        prelock.releaseAll()
+        XCTAssertEqual(log, ["release A", "again B"])
+        prelock.releaseAll()   // 呼び手は defer でもう一度呼ぶ
+        XCTAssertEqual(log, ["release A", "again B"])
+    }
+
+    /// 本番の配線: 控えを dispatcher へ渡し、run の終わりに外し直す(どちらも既定値があり、落としてもコンパイルが通る)
+    func testLiveWiresTheLeftovers() throws {
+        let path = #filePath.replacingOccurrences(of: "Tests/FleetestTests/DispatchPrelockTests.swift",
+                                                  with: "Sources/fleetest/DispatchPrelock.swift")
+        let src = try String(contentsOfFile: path, encoding: .utf8)
+        XCTAssertTrue(src.contains("lockLeftovers: leftovers)"))
+        XCTAssertTrue(src.contains("leftovers.uncertainMachines.map"))
+        XCTAssertTrue(src.contains(".reclaimLeftoverLock()"))
+    }
+
+    /// 控えは「外せたか分からない」と印を付けたものだけを外し直しに出す
+    func testLeftoversListOnlyUncertainLocks() {
+        let box = DispatchLockLeftovers()
+        let info = RemoteDispatchLockInfo.now(issuerHost: "h", pid: 1, issuer: "i")
+        box.note(target: "u@a", .init(machine: "A", home: "/Users/u", info: info, uncertain: false))
+        XCTAssertNil(box.uncertain(target: "u@a"))
+        box.markUncertain(target: "u@a")
+        XCTAssertEqual(box.uncertain(target: "u@a")?.info, info)
+        XCTAssertEqual(box.uncertainMachines, ["A"])
+        box.markUncertain(target: "u@b")   // 握っていないものは増えない
+        XCTAssertEqual(box.uncertainMachines, ["A"])
+        box.forget(target: "u@a")
+        XCTAssertEqual(box.uncertainMachines, [])
+    }
+
+    /// 取り直しの ssh を待っている間も、別の機械の印はすぐ読める(読めないとその機械の子の起動が止まる)
+    func testMarkersAreReadableWhileARetakeIsWaiting() {
+        let entered = DispatchSemaphore(value: 0)
+        let proceed = DispatchSemaphore(value: 0)
+        let prelock = DispatchPrelock(actions: DispatchPrelock.Actions(
+            keys: { $0.map { DispatchOrder.Machine(machine: $0, host: $0 + ".local", hardwareUUID: $0) } },
+            probeHardwareUUID: Self.noProbe,
+            acquire: { machine in (machine.host, { _ in }) },
+            tryAcquire: { machine in
+                entered.signal()
+                proceed.wait()
+                return (machine.host, { _ in })
+            },
+            log: { _ in }))
+        prelock.acquireInOrder(machines: ["A", "C"])
+        prelock.release(machine: "A", exitCode: 0)
+        let shared = UncheckedTransfer(prelock)
+        let retaken = expectation(description: "retake")
+        Thread.detachNewThread {
+            XCTAssertTrue(shared.value.tryAcquire(machine: "A"))
+            retaken.fulfill()
+        }
+        entered.wait()
+        let read = expectation(description: "marker")
+        Thread.detachNewThread {
+            XCTAssertEqual(shared.value.marker(for: "C"), "C.local")
+            read.fulfill()
+        }
+        wait(for: [read], timeout: 10)
+        proceed.signal()
+        wait(for: [retaken], timeout: 10)
+        prelock.releaseAll()
+    }
+
+    /// 印は子を起こす時に読む(起動前に写すと、取り直した機械の子へ渡らない)
+    func testMultiTargetReadsTheMarkerWhenItStartsAChild() throws {
+        let path = #filePath.replacingOccurrences(of: "Tests/FleetestTests/DispatchPrelockTests.swift",
+                                                  with: "Sources/fleetest/MultiTargetRunner.swift")
+        let src = try String(contentsOfFile: path, encoding: .utf8)
+        XCTAssertTrue(src.contains("let marker = sharedPrelock.value.marker(for: group.machineLabel)"))
+        XCTAssertFalse(src.contains("held.lockMarkers"))
     }
 
     /// 取り直しは `--force-lock` で奪わない: 本番の `tryAcquire` の口は force を false で `take` へ渡す(ソース走査)

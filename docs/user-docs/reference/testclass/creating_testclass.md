@@ -139,7 +139,7 @@ class RunWide {
 - **A failing `beforeRun()` stops the run**: no scenario runs, the run ends with exit code 1 and the reason in the run's result, and it is not recorded as a failed test. With `--target` over several projects, only the scenarios of that project stop; the other projects continue, the exit code is 1, and the JUnit report gets a failed `beforeRun` testcase for each failing project.
 - **Time limit**: `beforeRun()` and `afterRun()` are cut off at the run profile's `scenarioTimeout` (the longest among the profiles; `@Test(scenarioTimeout:)` does not count) and then count as failed.
 - **`afterRun()` runs when it can**: after every machine has finished its work (including each `afterAll()`), even if `beforeRun()` failed or tests failed (a red run) — so it can clean up what a half-done `beforeRun()` created. It is skipped **only** in
-  an interrupted run or when a machine's run ended abnormally (the run prints "afterRun did not run: ..."). Its result is written to the log and a report but is not counted in the test results.
+  an interrupted run or when a machine's run ended abnormally (the run prints "afterRun did not run: ..."; a machine that could not be reached over ssh and never started does not count). Its result is written to the log and a report but is not counted in the test results.
   Do not make cleanup a precondition of a pass.
 - **To record a value the run used**, call `readRunMemo("key")` in `afterRun()`. The value it reads is written as a step line (`readRunMemo "key" → "value"`)
   in the run log and the report. You do not need a value assertion (such as `thisIsNotEmpty`) just to leave the record.

@@ -1364,10 +1364,12 @@ struct ApiRunCommand: AsyncParsableCommand {
         }
 
         // 長いシナリオを先に流すと末尾の遊休が減る(LPTOrdering。--no-lpt で元の ID 順)
+        // --work-queue の子は並べない(カタログの並びは配る順に効かない。RR-8.1)
+        let lptHistory = LPTHistory(projectRoot: project.rootURL,
+                                    runs: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns)
         let lptItems = LPTOrdering.apply(variantPlan.items(of: selected),
-                                      project: project, defaultPlatform: defaultPlatform,
-                                      enabled: !common.noLPT,
-                                      historyRuns: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns,
+                                      history: lptHistory, defaultPlatform: defaultPlatform,
+                                      enabled: !common.noLPT && !common.workQueue,
                                       log: { logStderr($0) })
         let items = resolved.responseMeasurement
             ? ResponseMeasurementRepeat.expand(lptItems, count: resolved.responseRepeat) : lptItems
@@ -1409,7 +1411,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             project: project, workers: workers, resolved: resolved, reportDir: reportDirURL,
             recorder: recorder, repoRoot: repoRoot, leaseStateDir: leaseStateDir, supplyLease: supplyLease,
             profile: resolved.runName,
-            progressHistoryRuns: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns,
+            progressHistory: lptHistory,
             interruptState: interruptState,
             lateWorkers: iosWorkersTask.map { task in
                 (platforms: Set(["ios"]), provider: { @Sendable in

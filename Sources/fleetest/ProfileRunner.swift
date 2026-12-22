@@ -519,8 +519,10 @@ enum ProfileRunner {
         // 見積りが未宣言のシナリオを iOS にだけ数えるので、倒す先の台は用意されていない
         let defaultPlatform = resolved.undeclaredScenarioPlatform
         // 長いシナリオを先に流すと末尾の遊休が減る(実績は platform 別。--no-lpt で素の ID 順)
-        items = LPTOrdering.apply(items, project: project, defaultPlatform: defaultPlatform,
-                                  enabled: lpt, historyRuns: lptHistoryRuns, log: { ConsoleOut.out($0) })
+        // --work-queue の子は並べない(カタログの並びは配る順に効かない。RR-8.1)
+        let lptHistory = LPTHistory(projectRoot: project.rootURL, runs: lptHistoryRuns)
+        items = LPTOrdering.apply(items, history: lptHistory, defaultPlatform: defaultPlatform,
+                                  enabled: lpt && !workQueue, log: { ConsoleOut.out($0) })
         if resolved.responseMeasurement {
             items = ResponseMeasurementRepeat.expand(items, count: resolved.responseRepeat)
         }
@@ -556,7 +558,7 @@ enum ProfileRunner {
         let orchestrator = ProfileRunOrchestrator.make(
             project: project, workers: workers + eagerIOSWorkers, resolved: resolved, reportDir: reportDir,
             recorder: recorder, repoRoot: repoRoot, leaseStateDir: leaseStateDir, supplyLease: supplyLease,
-            profile: profileName, progressHistoryRuns: lptHistoryRuns, interruptState: interruptState,
+            profile: profileName, progressHistory: lptHistory, interruptState: interruptState,
             lateWorkers: hasLateIOS ? (platforms: Set(["ios"]), provider: { @Sendable [iosTask = prepared.iosTask] in
                 await iosTask?.value ?? []
             }) : nil,

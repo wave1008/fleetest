@@ -4,9 +4,9 @@
 // 子はマシン × 対象ごとに `--work-queue` で起こし、対象ごとの `DynamicDispatcher` がシナリオを1本ずつ配る(RR-8.1)。
 //
 // - 対象(unit)の ID は "<project>/<profile>"、マシンは全対象のグループから作る一覧の添字(Int)
-// - マシンは同時に1つの子だけ。dispatch.lock は使う全マシンを最初に `DispatchPrelock` で取り、最後まで手放さない
-//   (例外: 異常終了・適合チェック拒否でそのマシンを以後使わないと決めたときだけ、その場でそのマシンの分を外す = `onMachineOut`。
-//   `.finished` なだけのマシンは起こし直しうるので外さない)
+// - マシンは同時に1つの子だけ。dispatch.lock は使う全マシンを最初に `DispatchPrelock` で取り、最後まで持つ。
+//   途中で外すのは、異常終了・適合チェックの拒否・届かなかったマシンだけ(`onMachineOut`)。届かなかった・最初に届かず取れなかった
+//   マシンは、他のマシンの子が終わるたびに待たずに取り直す(`tryReacquire`)。`.finished` なだけのマシンは起こし直しうるので外さない
 // - 同じ (対象, マシン) の子は1回だけ起こす(DynamicDispatcher は終わったエントリの要求を無視するので、起こし直すと返事が来ない)
 
 import ArgumentParser
@@ -267,6 +267,7 @@ enum MultiTargetRunner {
 
                 // 3. 対象ごとの配り手
                 var units: [TargetUnit] = []
+                var historyByProject: [String: LPTHistory] = [:]
                 for target in resolvedTargets {
                     let id = "\(target.project.name)/\(target.profile)"
                     let all = listed[target.project.name] ?? []
@@ -320,8 +321,11 @@ enum MultiTargetRunner {
                         if let machine = machineLabels.firstIndex(of: group.machineLabel) { entryByMachine[machine] = index }
                     }
                     let targetCandidacy = candidacy
+                    let history = historyByProject[target.project.name] ?? LPTHistory(
+                        projectRoot: target.project.rootURL, runs: lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns)
+                    historyByProject[target.project.name] = history
                     let inputs = DeviceMachineRunner.estimationInputs(
-                        project: target.project, groups: target.groups, lptHistoryRuns: lptHistoryRuns)
+                        project: target.project, groups: target.groups, history: history)
                     let estimate = DeviceMachineRunner.dynamicEstimator(inputs: inputs, groups: target.groups)
                     let targetID = id
                     let targetGroups = target.groups
@@ -378,7 +382,6 @@ enum MultiTargetRunner {
         let parentInterrupt = held.parentInterrupt
 
         let binary = FleetRunner.selfBinaryPath()
-        let lockMarkers = held.lockMarkers
         let dispatchStart = Date()
 
         // run 全体のロック(RR-8.5)のサーバー: **プロジェクトごとに1つ**(ロックの範囲は run × プロジェクト。キーは別のプロジェクトと混ざらない)。
@@ -435,6 +438,8 @@ enum MultiTargetRunner {
                         codes: codes, started: true, hasUnhanded: !unit.dispatcher.unhandedUnits.isEmpty,
                         interrupted: interrupted))
         }
+        // DispatchPrelock の解放・取り直し・印の読みは内部で守られている(複数の子の終了スレッドから呼ばれる)
+        let sharedPrelock = UncheckedTransfer(prelock)
         let launch: MultiTargetCoordinator.Launch = { targetID, machine, finished in
             guard let unit = targetByID[targetID], let entry = unit.entryByMachine[machine] else { finished(127); return }
             let group = unit.groups[entry]
@@ -475,7 +480,7 @@ enum MultiTargetRunner {
                     unit.traits, machine: group.machine, deviceNames: group.deviceNames))
             let dispatcher = unit.dispatcher
             let memoHub = unit.memoHub
-            let marker = lockMarkers[group.machineLabel]
+            let marker = sharedPrelock.value.marker(for: group.machineLabel)
             let heal = unit.healCollection
             Task {
                 let started = Date()
@@ -503,8 +508,6 @@ enum MultiTargetRunner {
                 finished(code)
             }
         }
-        // DispatchPrelock の解放は内部の releaseLock で直列化されている(複数の子の終了スレッドから呼ばれる)
-        let sharedPrelock = UncheckedTransfer(prelock)
         let labelsForPrelock = machineLabels
         let coordinator = MultiTargetCoordinator(
             units: specs, machineCount: machineLabels.count, overheadMs: overheadByMachine,
@@ -530,7 +533,7 @@ enum MultiTargetRunner {
         let results = outcomes.withLock { $0 }
         var lastExit: [String: Int32] = [:]
         for outcome in results { lastExit[machineLabels[outcome.machine]] = outcome.exitCode }
-        // afterRun(プロジェクトごとに1回。そのプロジェクトの全対象の全マシンの子が正常に終わったときだけ。条件は RunWideHookPlan)。
+        // afterRun(プロジェクトごとに1回。そのプロジェクトの子が、届かなかった分(122)を除いて全部正常に終わったときだけ。条件は RunWideHookPlan)。
         // **ロックを持ったまま**走らせる(1台の run と同じ。解放は下の releaseAll)。
         // beforeRun が失敗したプロジェクトは1本も流れていないので、配れなかった分・結果の無い分を失敗として数えない
         var hookFailedProjects: Set<String> = []
@@ -860,12 +863,14 @@ final class MultiTargetCoordinator: Sendable {
         } else if exitCode != 0 && exitCode != 1 {
             log("⚠️ machine #\(machine) ended abnormally (exit \(exitCode)) while running \(unit); no further work goes to it")
         }
+        // **配り直しより先に外す**: 後に回すと、外す前や外している間に他の子が終わったとき、このマシンを試し直す出来事を失う
         if isOut { onMachineOut(machine, exitCode) }
         // 先に今空いたマシンへ配り(ssh を待たせない)、そのあと試し直す。試し直しの間は run を終えない(`retrying`)
         let candidates = beginRetry(excluding: machine)
         reconsider()
-        if !candidates.isEmpty {
-            let kept = retry(candidates)
+        // 1台ずつ配る(次の台の ssh を待つ間、取れた台を遊ばせない)
+        for candidate in candidates {
+            let kept = retry([candidate])
             reconsider()
             releaseRetakenButUnused(kept)
         }

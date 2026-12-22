@@ -199,7 +199,7 @@ enum InAppSettle {
 /// 待つのは「木は変わったのに、画素がまだ操作前のまま」のときだけ。**遷移の完了は待たない**
 /// (ユーザー決定: a11y が整定し描画に反映されたらすぐ撮る。ループするアニメーションで毎回上限まで
 /// 待つ形を作らない)。画素の比較は低解像度の指紋(描画だけで約 12ms。フルの screenshot は PNG への
-/// 変換込みで約 120ms)。**門は目印から自己申告した `uiFramework` の `isSelfRendered`**
+/// 変換のぶん、その数倍かかる)。**門は目印から自己申告した `uiFramework` の `isSelfRendered`**
 /// (SwiftUI / UIKit / RN では何もしない)。**層の型では判定できない** —— Compose の `CMPMetalLayer` は
 /// `CAMetalLayer` の子孫ではなく素の `CALayer` の子クラス(同日の実測: `CMPMetalLayer < CALayer`)。
 /// 描画の内部(`nextDrawable` 等)の差し替えも Compose では1件も記録できなかった

@@ -2254,7 +2254,7 @@ final class FTInAppBridge {
 
     private func handleScreenshot() throws -> InAppHTTPServer.Response {
         awaitRenderCatchUp()
-        return try mainSync {
+        let image: UIImage = try mainSync {
             guard let key = self.keyWindow() else {
                 throw InAppError(409, "no key window")
             }
@@ -2262,17 +2262,21 @@ final class FTInAppBridge {
             // 別 UIWindow のモーダルが**写らない**画像を証跡として残すことになる
             // (木は載せるようになったのに画像だけ食い違う)
             let windows = Self.backToFront(Self.visibleWindows(keyWindow: key))
-            let renderer = UIGraphicsImageRenderer(bounds: key.bounds)
-            let image = renderer.image { _ in
+            // XCUITest ブリッジの絵と同じ 8bit sRGB にする。既定(automatic)は 16bit Display P3 の PNG になり、
+            // 符号化もホストの復号も数倍かかる
+            let format = UIGraphicsImageRendererFormat.preferred()
+            format.preferredRange = .standard
+            return UIGraphicsImageRenderer(bounds: key.bounds, format: format).image { _ in
                 for window in windows {
                     window.drawHierarchy(in: window.frame, afterScreenUpdates: false)
                 }
             }
-            guard let png = image.pngData() else {
-                throw InAppError(500, "PNG encoding failed")
-            }
-            return .png(png)
         }
+        // 符号化はメインの外(UIImage は不変)。応答を返すまで次の要求は読まれないので、操作との順序は変わらない
+        guard let png = image.pngData() else {
+            throw InAppError(500, "PNG encoding failed")
+        }
+        return .png(png)
     }
 
     /// メインで呼ぶ。**操作を起こす経路は `tapByRef` と `performSettlingIfMoved` の2つ**で、どちらも

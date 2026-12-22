@@ -7,6 +7,30 @@ import FTCore
 import FTRemote
 import Foundation
 
+/// 1つの親(`DispatchPrelock.live`)が各宛先に置いたロックの控えと、**外せたか分からないもの**(解放の ssh が届かなかった・
+/// 取得の ssh が途中で切れた)。控えないと、向こうに残った自分の生きた pid のロックに自分の取り直しが断られ続け、
+/// run の終わりにも外れない。外し直しは控えと同じ中身のときだけ(`releaseIfUnchangedCommand`)—— 届かなかったと見えた解放が
+/// 実は効いていて、別の run が取った後かもしれない
+final class DispatchLockLeftovers: Sendable {
+    struct Entry: Equatable, Sendable {
+        let machine: String
+        let home: String
+        let info: RemoteDispatchLockInfo
+        var uncertain: Bool
+    }
+    private let entries = LockedValue<[String: Entry]>([:])
+
+    func note(target: String, _ entry: Entry) { entries.withLock { $0[target] = entry } }
+    /// 握っていると控えたロックの解放が届かなかった
+    func markUncertain(target: String) { entries.withLock { $0[target]?.uncertain = true } }
+    func forget(target: String) { entries.withLock { $0[target] = nil } }
+    func entry(target: String) -> Entry? { entries.withLock { $0[target] } }
+    func uncertain(target: String) -> Entry? { entries.withLock { $0[target].flatMap { $0.uncertain ? $0 : nil } } }
+    var uncertainMachines: [String] {
+        entries.withLock { $0.values.filter(\.uncertain).map(\.machine).sorted() }
+    }
+}
+
 extension RemoteRunDispatcher {
     // MARK: - 2. 同一ホストへの二重ディスパッチ防止(RR-5)
 
@@ -38,8 +62,21 @@ extension RemoteRunDispatcher {
         // catchUp: 登録より前(上の resolveLayout の ssh の間)に来た中断も見て、待機列で待たずに抜ける
         let relay = InterruptRelay.observing(catchUp: true) { interruptFlag.mark() }
         defer { relay.stop() }
-        try acquireDispatchLock(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)
+        try acquireDispatchLockReclaimingOnCut(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)
         return layout
+    }
+
+    /// 取得の ssh が切れて残ったかもしれないロックを、その場で1回だけ外してから投げ直す。残すと、印の無い子が
+    /// 生きた親の pid のロックに断られ、終了 1(シナリオの失敗)で終わり続ける。前からの控えで断られた回は撃ち直さない(二度待つだけ)
+    func acquireDispatchLockReclaimingOnCut(layout: RemoteLayout, runGroup: String?,
+                                            interruptFlag: DispatchInterruptFlag) throws {
+        let hadLeftover = lockLeftovers?.uncertain(target: host.sshTarget) != nil
+        do {
+            try acquireDispatchLock(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)
+        } catch {
+            if !hadLeftover { try? reclaimLeftoverLock() }
+            throw error
+        }
     }
 
     /// 向こうの run が**始まっていない・正常に終わった**と終了コードから確定するか(生死を確かめずに外してよい)。
@@ -111,6 +148,11 @@ extension RemoteRunDispatcher {
         let info = RemoteDispatchLockInfo.now(
             issuerHost: ProcessInfo.processInfo.hostName, pid: ProcessInfo.processInfo.processIdentifier,
             issuer: LocalConfig.resolveIssuerId())
+        try reclaimLeftoverLock()
+        func noteLock(uncertain: Bool) {
+            lockLeftovers?.note(target: host.sshTarget, .init(
+                machine: hostLabel ?? host.sshTarget, home: layout.home, info: info, uncertain: uncertain))
+        }
         let ticket = RemoteDispatchQueue.resolveTicket(
             environment: ProcessInfo.processInfo.environment, issuer: LocalConfig.resolveIssuerId(),
             runGroup: runGroup, pid: ProcessInfo.processInfo.processIdentifier, now: Date())
@@ -119,19 +161,34 @@ extension RemoteRunDispatcher {
                 + " (any dispatch it was protecting may still be running)")
             // 奪う側が列に残り続けないよう、先に自分のチケットを消す
             dequeueTicket(layout: layout, ticket: ticket)
-            _ = try sshCapture(RemoteDispatchLock.forceAcquireCommand(home: layout.home, info: info))
+            do {
+                _ = try sshCapture(RemoteDispatchLock.forceAcquireCommand(home: layout.home, info: info))
+            } catch {
+                guard Self.isTransportFailure(error) else { throw error }
+                noteLock(uncertain: true)
+                throw RemoteDispatchError.unreachable(["cannot reach \(host.sshTarget) over ssh (\(describe(error)))"])
+            }
+            noteLock(uncertain: false)
             return false
         }
         var announcedKeptLock = false
         var elapsed = 0
         while true {
-            let result = try Shell.run(sshBase + [host.sshTarget,
+            let result: Shell.Result
+            do {
+                result = try Shell.run(sshBase + [host.sshTarget,
                                                   RemoteDispatchQueue.enqueueAndTryAcquireCommand(
-                                                    home: layout.home, ticket: ticket, info: info)])
+                                                    home: layout.home, ticket: ticket, info: info)],
+                                       timeout: Self.sshCaptureTimeoutSeconds)
+            } catch where Self.isTransportFailure(error) {
+                noteLock(uncertain: true)
+                throw RemoteDispatchError.unreachable(["cannot reach \(host.sshTarget) over ssh (\(describe(error)))"])
+            }
             // 到達不能は待って直る種類の失敗ではない。**チケットを消しに行かない**(向こうへ届かない)
-            guard result.status != 255 else {
-                throw RemoteDispatchError.remoteSetupFailed(
-                    "cannot reach \(host.sshTarget) over ssh (status 255)\n\(result.tail)")
+            guard result.status != Self.sshOwnFailureStatus else {
+                noteLock(uncertain: true)
+                throw RemoteDispatchError.unreachable([
+                    "cannot reach \(host.sshTarget) over ssh (status \(result.status))\n\(result.tail)"])
             }
             guard let outcome = RemoteDispatchQueue.parseOutcome(result.output, ticket: ticket) else {
                 // 並べなかった/シェルのエラーで判定語が読めない ―― 既存のエラー経路へ倒す
@@ -147,6 +204,7 @@ extension RemoteRunDispatcher {
             switch outcome {
             case .acquired:
                 // 向こうで自分のチケットは消えている(enqueueAndTryAcquireCommand が消す)
+                noteLock(uncertain: false)
                 return elapsed > 0
             case .waiting(let p, let t, let h), .held(let p, let t, let h):
                 position = p
@@ -451,10 +509,34 @@ extension RemoteRunDispatcher {
         // 取っていないロックは外さない(外すと親のロックが消え、後続の run が割り込む)
         guard !parentHoldsThisLock else { return }
         do {
-            _ = try sshCapture(RemoteDispatchLock.releaseCommand(home: layout.home))
+            // 控えがあれば中身が同じときだけ消す。届かなかったと見えた解放が遅れて効いても、その後に取られたロックを消さない
+            if let info = lockLeftovers?.entry(target: host.sshTarget)?.info, let observed = RemoteDispatchLock.encode(info) {
+                _ = try sshCapture(RemoteDispatchLock.releaseIfUnchangedCommand(home: layout.home, observedInfo: observed))
+            } else {
+                _ = try sshCapture(RemoteDispatchLock.releaseCommand(home: layout.home))
+            }
+            lockLeftovers?.forget(target: host.sshTarget)
         } catch {
+            lockLeftovers?.markUncertain(target: host.sshTarget)
             log("warning: failed to release the dispatch lock on \(host.sshTarget)"
-                + " (\(error.localizedDescription)) — clear it manually if the next dispatch is refused")
+                + " (\(error.localizedDescription)) — "
+                + (lockLeftovers == nil ? "" : "if this run is still going, it releases it again later; otherwise the next dispatch reclaims it; ")
+                + "clear it manually if the next dispatch is refused")
+        }
+    }
+
+    /// 外せたか分からない自分のロックを、控えと同じ中身のときだけ外す。控えが無ければ何もしない。届かなければ控えを残して投げる
+    func reclaimLeftoverLock() throws {
+        guard let left = lockLeftovers?.uncertain(target: host.sshTarget),
+              let observed = RemoteDispatchLock.encode(left.info) else { return }
+        do {
+            let output = try sshCapture(RemoteDispatchLock.releaseIfUnchangedCommand(home: left.home, observedInfo: observed))
+            lockLeftovers?.forget(target: host.sshTarget)
+            if RemoteDispatchLock.releasedIfUnchanged(output) {
+                log("==> released the dispatch lock this run had left on \(host.sshTarget)")
+            }
+        } catch where Self.isTransportFailure(error) {
+            throw RemoteDispatchError.unreachable(["cannot reach \(host.sshTarget) over ssh (\(describe(error)))"])
         }
     }
 }

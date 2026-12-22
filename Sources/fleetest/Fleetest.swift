@@ -1682,9 +1682,10 @@ struct RunScenarios: AsyncParsableCommand {
                              recorder: RunRecorder?, interruptState: RunInterruptState
     ) async -> (failed: Int, skipped: Int, interrupted: Bool, summary: RunSummary) {
         let defaultPlatform = resolvedPlatform
-        let items = LPTOrdering.apply(rawItems, project: project, defaultPlatform: defaultPlatform,
+        let lptHistory = LPTHistory(projectRoot: project.rootURL,
+                                    runs: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns)
+        let items = LPTOrdering.apply(rawItems, history: lptHistory, defaultPlatform: defaultPlatform,
                                       enabled: !common.noLPT,
-                                      historyRuns: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns,
                                       log: { ConsoleOut.out($0) })
         let androidItems = items.filter { ($0.info.platform ?? defaultPlatform) == "android" }
         let portList = iosPorts.map(String.init).joined(separator: ", ")
@@ -1730,9 +1731,8 @@ struct RunScenarios: AsyncParsableCommand {
                                            recordingConfig: recordingConfig,
                                            // このパス(プロファイル無し run)は writeRunProgress を
                                            // 注入しない(DS-18.1: 注入は2経路だけ)ので
-                                           // 残り見積もりの実績も読まれない。値自体は LPTOrdering.apply
-                                           // (直前)と揃える —— 将来ここへ注入するときに窓がズレない
-                                           progressHistoryRuns: common.lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns,
+                                           // 残り見積もりの実績も読まれない
+                                           progressHistory: lptHistory,
                                            // デバイス定義が無くブリッジを作り直せない = 残ったアラートは警告だけ
                                            clearResidualSystemAlert: { worker in
                                                return await ProfileWorkerFactory.clearResidualSystemAlert(

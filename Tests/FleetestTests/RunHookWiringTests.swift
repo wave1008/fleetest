@@ -3,7 +3,9 @@
 
 import Foundation
 import XCTest
+import FTRemote
 import FTTestSupport
+@testable import fleetest
 
 final class RunHookWiringTests: XCTestCase {
     private var sources: URL {
@@ -112,6 +114,17 @@ final class RunHookWiringTests: XCTestCase {
         let refusal = try XCTUnwrap(fleet.range(of: "RunWideHookPlan.fleetRefusal"))
         let firstEntry = try XCTUnwrap(fleet.range(of: "DispatchTicketIssuer.issue("))
         XCTAssertLessThan(refusal.lowerBound, firstEntry.lowerBound, "--fleet の断りは最初のエントリを起こす前に置く")
+    }
+
+    /// 届かなかった機械(122)は向こうの run を始めていないので、afterRun を止めない。確かめられない終わり(124)は残す
+    func testUnreachableMachineDoesNotStopAfterRun() {
+        XCTAssertEqual(RunHookParent.codesOfStartedRuns([0, RemoteDispatchExit.unreachable, 1]), [0, 1])
+        XCTAssertEqual(RunHookParent.codesOfStartedRuns([RemoteDispatchExit.runUnconfirmed]), [RemoteDispatchExit.runUnconfirmed])
+    }
+
+    /// `finish` がその除外を通す(素の終了コードを渡すと、届かなかった1台で afterRun が止まる)
+    func testFinishExcludesUnreachableMachines() throws {
+        XCTAssertTrue(try text("fleetest/RunHookParent.swift").contains("childExitCodes: Self.codesOfStartedRuns(childExitCodes)"))
     }
 
     func testHookDecisionsLiveOnlyInRunHookPlan() throws {

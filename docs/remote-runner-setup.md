@@ -761,7 +761,7 @@ FileVault 有効のランナーは**再起動のたびに誰かが解錠+ログ�
 
 | 症状・メッセージ | 原因 | 対処 |
 |---|---|---|
-| `cannot reach … over ssh` | 鍵で入れない / ホスト名違い | ステップ1(`BatchMode=yes` でパスワードは聞けない) |
+| `cannot reach … over ssh`(`run --runner` は終了コード 122) | 鍵で入れない / ホスト名違い / ランナー機が応答しない | ステップ1(`BatchMode=yes` でパスワードは聞けない) |
 | `cannot reach … over ssh` だが**ランナー機の前では sshd が動いている** | macOS の「すべての着信接続をブロック」が ON / ルーター側でポートが閉じている | ランナー機で `sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getblockall` を確認(`disabled` であること)。手元から `nc -z -G5 <ホスト> <ポート>` で層を切り分ける |
 | `must not contain ':'` / 非標準ポートを指定できない | 宛先にポートを書いた(`host:2222`) | `~/.ssh/config` の Host エイリアスに畳んで、そのエイリアスを宛先にする(「別のネットワーク(ルーター越し)のランナー」) |
 | `remote setup` が preflight で warn 終了(exit 2) | ランナー機に人手の項目が残っている | 出力に列挙された操作を行い、同じコマンドを再実行(冪等) |

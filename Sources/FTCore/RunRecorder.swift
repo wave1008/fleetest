@@ -545,7 +545,8 @@ public final class RunRecorder: @unchecked Sendable {
 
     /// ファンアウトの親が1回だけ発行する束ね鍵(RunMetaRecord.runGroup)。**形式は runID と同じ**
     /// (辞書順=時系列順。親は run ディレクトリを作らないので runID とは衝突しない)。
-    /// 子はこれを `--run-group` で受け取って**そのまま**書く —— 各機械が自分で作ると束にならない
+    /// 子はこれを `--run-group` で受け取って**そのまま**書く —— 各機械が自分で作ると束にならない。
+    /// 拡張の recordingsStore.ts(groupFloor)は runID が先頭の日時(UTC)の1時間前より古い run を束に入れない
     public static func makeRunGroupID() -> String {
         makeRunID()
     }
@@ -555,7 +556,7 @@ public final class RunRecorder: @unchecked Sendable {
     /// どの機械の run かは記録の `host` 欄が持ち、画面は machine へ読み替える)。
     /// 複数マシンが同じ results/ へ書いても衝突しない一意性は、マシン名の代わりに
     /// 乱数を 8hex(2^32)にして担保する。構造に依存する読み手は
-    /// 先頭の日時 prefix だけ(RunResultsStore.runDir / recordingsStore.ts)
+    /// 先頭の `yyyyMMdd-HHmmssZ-` だけ(RunResultsStore.runDir・runIDDate / recordingsStore.ts)
     private static func makeRunID() -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"

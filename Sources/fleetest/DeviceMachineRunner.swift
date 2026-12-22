@@ -373,7 +373,7 @@ enum DeviceMachineRunner {
         // 子が全員終わった時点の値で仕分ける(後の走査の間に来た中断で、本物の欠落・配れなかった分を中断に読み替えない)。
         // 配り手の印を立てるのも中断の購読だけなので、静的・動的とも同じ値
         let interruptedWhileChildrenRan = interruptedAtLastExit.value
-        // afterRun(全部の子が正常に終わったときだけ。条件は RunWideHookPlan)。**ロックを持ったまま**走らせる(1台の run と同じ。
+        // afterRun(届かなかった子(122)を除く全部の子が正常に終わったときだけ。条件は RunWideHookPlan)。**ロックを持ったまま**走らせる(1台の run と同じ。
         // 解放は下の releaseAll)。beforeRun が失敗した run は1本も流れていないので、配れなかった分・結果の無い分を
         // 失敗として数えない(専用の終わり方 = 中断とも混ぜない)。中断で止められた beforeRun は失敗ではない(下で 130 に寄せる)
         if let hookParent, let beforeRun {
@@ -686,12 +686,13 @@ enum DeviceMachineRunner {
 
     static func estimationInputs(project: TestProject, groups: [Group],
                                  lptHistoryRuns: Int?) -> EstimationInputs {
-        let historyRuns = max(1, lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns)
-        let resultsDir = RunResultsStore.resultsDir(projectRoot: project.rootURL)
-        let since = RunResultsStore.lptHistorySince()
-        let records = RunResultsStore.scanRecords(resultsDir: resultsDir, since: since,
-                                                  maxObservationsPerScenario: historyRuns)
-        let durations = LPTScheduler.durations(from: records)
+        estimationInputs(project: project, groups: groups, history: LPTHistory(
+            projectRoot: project.rootURL, runs: lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns))
+    }
+
+    /// 同じプロジェクトの対象を何度も見積もる呼び手(MultiTargetRunner)は `history` を共有して走査を1回にする
+    static func estimationInputs(project: TestProject, groups: [Group], history: LPTHistory) -> EstimationInputs {
+        let durations = LPTScheduler.durations(from: history.records())
         let unknown = durations.isEmpty ? FleetRunner.unknownDurationUnitWeight
             : (durations.map(\.medianMs).sorted()[durations.count / 2])
         // facts はディスパッチのたびに RemoteRunDispatcher が書く。初回(キャッシュ無し)は
@@ -722,7 +723,7 @@ enum DeviceMachineRunner {
         saveLocalHostFacts(project: project, hardware: localHardware, groups: groups)
         let machineContext = FleetSplit.MachineContext(
             entryMachines: entryMachines, entryFixedOffsetsMs: entryFixedOffsetsMs,
-            machineDurations: LPTScheduler.machineDurations(from: records),
+            machineDurations: LPTScheduler.machineDurations(from: history.records()),
             entryFallbackFactors: entryFallbackFactors)
         // 実績ゼロ = unknown が単位重みのときは固定費を落とす(FleetRunner と同じ理由)
         return EstimationInputs(
@@ -838,7 +839,8 @@ enum DeviceMachineRunner {
         let resultsDir = RunResultsStore.resultsDir(projectRoot: project.rootURL)
         func scan(since window: Date?) -> RecordedScenarios {
             let metas = (window == nil ? windowlessMetas(resultsDir: resultsDir, runGroup: runGroup)
-                         : RunResultsStore.scanRuns(resultsDir: resultsDir, since: window).filter { $0.runGroup == runGroup })
+                         : RunResultsStore.scanRuns(resultsDir: resultsDir, since: window, prunesByRunID: true)
+                            .filter { $0.runGroup == runGroup })
                 .filter { profile == nil || $0.profile == profile }
             var result = RecordedScenarios()
             for meta in metas {

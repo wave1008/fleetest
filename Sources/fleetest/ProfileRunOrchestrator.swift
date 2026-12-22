@@ -62,7 +62,7 @@ enum ProfileRunOrchestrator {
     static func make(
         project: TestProject, workers: [RunWorker], resolved: ResolvedProfile, reportDir: URL,
         recorder: RunRecorder?, repoRoot: URL, leaseStateDir: URL?, supplyLease: SupplyLeaseHolder?,
-        profile: String, progressHistoryRuns: Int, interruptState: RunInterruptState,
+        profile: String, progressHistory: LPTHistory, interruptState: RunInterruptState,
         lateWorkers: (platforms: Set<String>, provider: @Sendable () async -> [RunWorker])?,
         supply: RunSupplyProgress,
         /// 親が観測した台の性質(レーン名で引く。参加しなかった台の結論の入力。宣言が無い run は空)
@@ -167,7 +167,7 @@ enum ProfileRunOrchestrator {
             // (先に消すと片付けの間マシンが空いて見える。死んだ pid の控えは読み手が弾く)
             removeRunProgress: {},
             supplyProgress: supply,
-            progressHistoryRuns: progressHistoryRuns,
+            progressHistory: progressHistory,
             clearResidualSystemAlert: { worker in
                 return await ProfileWorkerFactory.clearResidualSystemAlert(
                     worker: worker, profile: (resolved, repoRoot))

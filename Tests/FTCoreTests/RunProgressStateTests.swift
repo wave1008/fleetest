@@ -337,6 +337,21 @@ final class RunProgressStateTests: XCTestCase {
         XCTAssertNil(journal.writes.last?.lanes.first?.expectedSeconds)
     }
 
+    /// 残りを出さない run(pulled)でも expectedSeconds は記録に残る(DR-21)。未着手の本数を知らないので残りは常に nil
+    func testOmittedEtaStillRecordsExpectedSeconds() async {
+        let journal = Journal()
+        let key = RunProgressEstimate.ScenarioKey(scenarioID: "05_検索", variant: nil, platform: "ios")
+        let state = RunProgressState(
+            pid: 4242, runID: "r1", runGroup: nil, issuer: nil, project: "p", profile: nil, startedAt: Date(), total: 0,
+            estimates: [key: 70_100], omitsEta: true,
+            write: { journal.recordWrite($0) }, remove: { journal.recordRemove() })
+        await state.laneJoined(key: "UDID-A", name: "iPhone 17-01", platform: "ios")
+        await state.growTotal()
+        await state.scenarioStarted(laneKey: "UDID-A", scenario: "05_検索", variant: nil, at: Date())
+        XCTAssertEqual(journal.writes.last?.lanes.first?.expectedSeconds, 71)
+        XCTAssertTrue(journal.writes.allSatisfy { $0.etaSeconds == nil })
+    }
+
     /// 待機中のレーン(join 直後・再キュー後・完了直後)は expectedSeconds も nil
     func testIdleLanesHaveNilExpectedSeconds() async {
         let journal = Journal()

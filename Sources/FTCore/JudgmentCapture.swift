@@ -3,7 +3,7 @@
 //
 // inapp-boost モードの主ドライバ(in-app)の絵はアプリ自身の window だけで、キーボードもシステムアラートも写らない
 // (覆われた要素を「見えている」と読む = 誤った緑)。毎回 XCUITest で撮ると判定のたびに数百 ms 増える
-// (in-app 約 45〜125ms)ので、**覆いがあると分かっているときだけ**画面全体の絵(fallbackDriver)にする:
+// (in-app 約 50〜65ms)ので、**覆いがあると分かっているときだけ**画面全体の絵(fallbackDriver)にする:
 //   - キーボード: 判定に使う木が申告している(`KeyboardWait.isShown`。往復なし)
 //   - システムアラート: CAE フェーズごとに1回 SpringBoard に聞いた答え(`GET /systemalert` 約 73ms)。
 //     `UIApplication.applicationState` は端末で割れて使えない(SystemUIGate の doc)

@@ -166,7 +166,7 @@ sleep/wake の分岐にしか無く、guest restart で戻った機は run が�
 - **陽性対照を常設テストにする**(`FrozenPositiveControlTests`: 注入 → run 前トリアージが
   `DeviceFrozenStore` へ公表 → モニターが凍結と言う → 注入を外すと消える)
 - **呼び出し側の不変条件も純粋関数にして固定する**(`ApiMonitorCommand.capturePlan` =
-  「抑制中でも観測は続く」。`MonitorFrozenWiringTests`)
+  「抑制中でも観測は続く」。run 中で絵を使わない台は除く = `captureIsUnused`。`MonitorFrozenWiringTests` / `MonitorCycleReadsTests`)
 
 デバイス上での確認手順(この3つを通して初めて「動いた」と言える):
 

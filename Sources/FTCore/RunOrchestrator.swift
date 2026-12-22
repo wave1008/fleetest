@@ -179,12 +179,9 @@ public final class RunOrchestrator: Sendable {
     private let removeRunProgress: (@Sendable () -> Void)?
     /// 準備中の端末ごとの供給の段階(台帳の supply)。nil = 台帳を書かない経路
     private let supplyProgress: RunSupplyProgress?
-    /// 残り見積もり(DS-18.4)の実績を読む件数(シナリオ1本あたり)。
-    /// **FTCore は fleetest ターゲットの `LPTOrdering` を参照できない**ため、呼び出し側が
-    /// 同じ run の `LPTOrdering.apply` に渡したのと同じ値(`lptHistoryRuns ?? LPTOrdering.defaultHistoryRuns`)
-    /// をそのまま渡す —— ETA が LPT の並べ替えと違う窓の実績を読むと、同じ run 内で
-    /// 「並び順」と「残り時間」が別々の実績集合を見ることになる
-    private let progressHistoryRuns: Int
+    /// 残り見積もり(DS-18.4)の実績。呼び出し側は**同じ run の `LPTOrdering.apply` に渡したもの**を渡す ——
+    /// 別に作ると走査が2回になり、「並び順」と「残り時間」が別々の実績集合を見る
+    private let progressHistory: LPTHistory
     /// run() の頭で構築し、その run の間だけ生きる(run をまたいで使い回さない)。
     /// 並行ワーカーが開始する前に一度だけ代入し、以降は読むだけ(TestingSlots 等と違い actor に
     /// しないのは、生成が run() の単一箇所に閉じているため)
@@ -408,7 +405,7 @@ public final class RunOrchestrator: Sendable {
                 writeRunProgress: (@Sendable (RunProgressRecord) -> Void)? = nil,
                 removeRunProgress: (@Sendable () -> Void)? = nil,
                 supplyProgress: RunSupplyProgress? = nil,
-                progressHistoryRuns: Int,
+                progressHistory: LPTHistory,
                 clearResidualSystemAlert: (@Sendable (RunWorker) async -> String?)?,
                 prepareBeforeScenario: (@Sendable (RunWorker) async -> String?)?,
                 restoreOrientationAtRunEnd: (@Sendable (RunWorker) async -> String?)? = nil,
@@ -457,7 +454,7 @@ public final class RunOrchestrator: Sendable {
         self.writeRunProgress = writeRunProgress
         self.removeRunProgress = removeRunProgress
         self.supplyProgress = supplyProgress
-        self.progressHistoryRuns = progressHistoryRuns
+        self.progressHistory = progressHistory
         self.cleanupRetiredWorker = cleanupRetiredWorker
         self.reviveWorker = reviveWorker
         self.checkLaneDisplay = checkLaneDisplay
@@ -676,7 +673,7 @@ public final class RunOrchestrator: Sendable {
             total = 0
             queueKey = { $0.platform }
             drainInfo = { platform, _ in (platform, nil, "no usable workers") }
-            // 残り見積もりは出さない(自分の持ち分が分からない)
+            // 残り見積もりは出さない(自分の持ち分が分からない。`RunProgressState.omitsEta`)
         case .broadcast(let lanes):
             let plan = BroadcastPlan.make(items: items, lanes: lanes)
             for item in plan.unassigned {
@@ -714,17 +711,10 @@ public final class RunOrchestrator: Sendable {
         // run 進捗の記帳(DS-18)。**total はここで確定した値のまま動かさない**
         // (再キュー・失敗で変えない。RunProgressRecord.total の宣言参照)
         if writeRunProgress != nil || removeRunProgress != nil {
-            // 残り見積もり(DS-18.4)。読むのは run 開始時に1回だけ。LPTOrdering.apply と同じ実績源
-            // (RunResultsStore.scanRecords → LPTScheduler.durations)だが **machine 優先はしない**
+            // 残り見積もり(DS-18.4)。記録は LPTOrdering.apply と共有するが **machine 優先はしない**
             // (preferringMachine 無し。手元の run の見積もりに他機の実績を混ぜるかは別の設計判断)
-            let resultsDir = RunResultsStore.resultsDir(projectRoot: project.rootURL)
-            let since = RunResultsStore.lptHistorySince()
-            // LPTOrdering.apply と同じ下限(0/負値を渡されても「実績なし」に安全側で倒れる。
-            // FleetRunner.runSplit の historyRuns 節と同じ)
-            let records = RunResultsStore.scanRecords(
-                resultsDir: resultsDir, since: since,
-                maxObservationsPerScenario: max(1, progressHistoryRuns))
-            let durations = LPTScheduler.durations(from: records)
+            // pulled でも読む: レーンの expectedSeconds(DR-21)がこの表を引く
+            let durations = LPTScheduler.durations(from: progressHistory.records())
             let estimateTable = RunProgressEstimate.estimateTable(
                 durations: durations, scenarios: runnableScenarios)
 
@@ -733,7 +723,7 @@ public final class RunOrchestrator: Sendable {
                 runID: recorder?.runID, runGroup: recorder?.runGroup,
                 issuer: LocalConfig.resolveIssuerId(), project: project.name, profile: profile,
                 startedAt: Date(), total: total,
-                estimates: estimateTable, pendingScenarios: runnableScenarios,
+                estimates: estimateTable, pendingScenarios: runnableScenarios, omitsEta: isPulled,
                 supply: supplyProgress, write: writeRunProgress, remove: removeRunProgress)
         }
 

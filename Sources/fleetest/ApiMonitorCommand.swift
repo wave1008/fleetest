@@ -11,8 +11,8 @@
 //
 // suppressFrames プロトコル(デバイスタイルがストリーミング表示中はタイル側のポーリングを
 // 止めるため): stdin に {"cmd":"suppressFrames","devices":["<id>",...]}。devices は抑制対象の
-// 全置換(差分ではない)。省略/null は空集合(全デバイス再開)。抑制中デバイスはスクショ取得〜
-// monitorFrame emit をスキップするが monitorDevices は全デバイス分 emit する。
+// 全置換(差分ではない)。省略/null は空集合(全デバイス再開)。抑制中デバイスは monitorFrame を emit せず、
+// 撮影は観測のために間隔を空けて続ける(run 中で絵を使わない台は撮らない。capturePlan)。monitorDevices は全デバイス分 emit する。
 //
 // storageRefresh プロトコル: stdin に {"cmd":"storageRefresh","id":<正の整数>}(1回きりの指示。ダッシュボードの
 // 「ストレージ使用を更新」。id は拡張が押した時刻で振る)。ストレージを測るのはこの指示を受けたときだけ
@@ -205,6 +205,7 @@ struct ApiMonitorCommand: AsyncParsableCommand {
         var lastHoldActive = false
         // 直近サイクルで id 衝突により落とした合成デバイスの警告(変化したときだけ出す)
         var lastSkipped: Set<String> = []
+        var physicalListingUnread = false
         // その機械の dispatch.lock を毎周期読んで monitorLock を出す。**ランナー機の文脈かで
         // 分岐しない** —— ロックは機械に1本で、リモートへのディスパッチも
         // ローカル run も同じ1本を取る(CLAUDE.md「1マシンで同時に走る run は1本」)ので、
@@ -342,9 +343,15 @@ struct ApiMonitorCommand: AsyncParsableCommand {
             let cycleStart = ContinuousClock.now
 
             // --profile 指定時はスコープを絞る意図のため未登録デバイスは合成しない
+            let physicalListing = Self.PhysicalDeviceListing()
             let (observed, skipped) = await Self.determineStates(
                 targets: ownedTargets, includeUnregistered: profile == nil,
-                includeUnregisteredPhysical: !hidePhysical)
+                includeUnregisteredPhysical: !hidePhysical,
+                listing: physicalListing, knownIOSUDIDs: confirmed.compactMapValues(\.iosUdid))
+            if let line = Self.listingTransitionLine(result: physicalListing.result,
+                                                     unread: &physicalListingUnread) {
+                logStderr(line)
+            }
             // **変わったときだけ出す** —— 毎周期そのまま出すと同じ行が永久に流れ続ける。
             // 空へ戻った回も1行出す(出さないと「直ったのか、まだ衝突しているのか」が読めない)
             let skippedNow = Set(skipped)
@@ -554,6 +561,14 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                 }
             }
 
+            // run 中の台は受動観測の記憶を**撮るかどうかと無関係に**毎周期捨てる(撮った回だけ捨てると、
+            // 撮らない台に run 前の確定が残り、run 終了の瞬間に ❄️ が出る)
+            let inRunIDs = Set(zip(states, observedInfos).filter { $0.1.inRun }.map { $0.0.target.id })
+            for id in inRunIDs {
+                frozenDebounce.forget(id: id)
+                staleFrames.forget(id: id)
+            }
+
             // 未登録 iOS シミュレータはブリッジが無い(iosPort == nil のまま connected にするため。
             // unregisteredStates 参照)ので、ブリッジ /screenshot を前提とするこの経路には乗らない
             let eligible = states.filter { state in
@@ -582,10 +597,14 @@ struct ApiMonitorCommand: AsyncParsableCommand {
             let simctlPicked = simctlPickID.flatMap { id in
                 simctlCandidates.first { $0.target.id == id }
             }
-            // **観測段と配信段の分かれ目はここだけ**。抑制(拡張のタイルがストリーミング表示中)は
-            // `deliver` にしか効かない —— 観測まで止めると凍結判定が丸ごと死ぬ(実害)
+            let unusedIDs = Set(eligible.filter {
+                Self.captureIsUnused(state: $0, inRun: inRunIDs.contains($0.target.id), streamRows: processRows)
+            }.map(\.target.id))
+            // **観測段と配信段の分かれ目はここだけ**。抑制は配信だけを止め、観測は間隔を空けて続ける(止めると凍結判定が死ぬ)。
+            // 例外は run 中で絵を使わない台(`captureIsUnused`)だけ
             let plan = Self.capturePlan(ids: eligible.map(\.target.id),
                                         suppressed: { control.isFrameSuppressed($0) },
+                                        unused: { unusedIDs.contains($0) },
                                         lastProbeAt: &lastFrozenProbeAt)
             var deliverIDs = Set(plan.filter(\.deliver).map(\.id))
             var plannedIDs = Set(plan.map(\.id))
@@ -1063,9 +1082,13 @@ struct DeviceRuntimeState {
     /// iOS 実機の USB 接続か(devicectl の transportType == "wired")。仮想・Android・不明は nil
     /// (mergedDevices の WiFi 分身の抑制にだけ使う)
     let wired: Bool?
+    /// iOS 実機の一覧(devicectl)をこの周期で読めなかった。state の offline は「未接続」の観測ではない
+    /// (`keepingKnownReachability`)
+    let iosListingUnread: Bool
 
     init(target: MonitorTarget, state: String, detail: String,
-        iosPort: UInt16?, androidSerial: String?, iosUdid: String? = nil, wired: Bool? = nil) {
+        iosPort: UInt16?, androidSerial: String?, iosUdid: String? = nil, wired: Bool? = nil,
+        iosListingUnread: Bool = false) {
         self.target = target
         self.state = state
         self.detail = detail
@@ -1073,6 +1096,7 @@ struct DeviceRuntimeState {
         self.androidSerial = androidSerial
         self.iosUdid = iosUdid
         self.wired = wired
+        self.iosListingUnread = iosListingUnread
     }
 
     /// health・renderMode・inRun・recording・frozen は monitor ループだけが知る状態のため引数で受け取る

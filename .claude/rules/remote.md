@@ -167,8 +167,8 @@ paths:
   **①照合(toolchain probe)と run は同じ解決を1回だけ通す**(別々に解決すると、照合した Xcode と
   実際に走る Xcode が食い違い、**緑のまま別の Xcode で走る**。`RemoteDeveloperDirWiringTests` が
   走査で固定)/ **②ちょうど1件一致のときだけ採る**(登録簿の pin > build 一致 > 製品版一致。
-  0個・複数は候補を並べて拒否し、手近な Xcode へ黙って倒さない)/ **③候補を列挙できなければ
-  ambient**(見えないだけで運用を止めない)/ **④モニターには効かせない**
+  0個・複数は候補を並べて拒否し、手近な Xcode へ黙って倒さない)/ **③届いた上で候補を列挙できなければ
+  ambient**(見えないだけで運用を止めない。届かなかったときは ambient に倒さず 122。pin があれば pin で進む)/ **④モニターには効かせない**
   (`remoteExecCommand` の既定は nil。観測は dispatch.lock の**外**で常時 simctl を撃つので、
   版の違う simctl を同じ CoreSimulatorService に当てない)。**拒否の文言は原因で分ける** ——
   一致0個は「その Xcode を入れる」・複数は「pin する」で**対処が逆**。

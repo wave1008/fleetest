@@ -96,7 +96,7 @@ WebDriverAgent と同じ原理を最小構成で自作する(iOS)。Android に�
   申告しているとき**と**そのフェーズの照会(`GET /systemalert`。フェーズごとに1回・触る操作の照会の答えも使う)で
   アラートが前面にあったとき**だけ `fallbackDriver` で撮る(`FTCore.JudgmentCapture` /
   `StepExecutor.judgmentScreenshot`)。screenLooksLike / screenIs の FM は1回で数秒かかるので常に画面全体。
-  毎回 XCUITest で撮らないのは、可視性検証が既定で有効で、検証のたびに数百 ms(in-app 約 45〜125ms)増えるため。
+  毎回 XCUITest で撮らないのは、可視性検証が既定で有効で、検証のたびに数百 ms(in-app 約 50〜65ms)増えるため。
   画面全体の絵には in-app の絵の追いつき待ち(`InAppRenderCatchUp`)が効かないが、xcuitest モードと同じ条件で、
   可視性検証は見えないと判定した回に撮り直して待つ。見逃すもの: 通知バナー等の他の覆い・フェーズの途中で出たアラート
 - **起動元の自己申告と doctor の刈り取り**: 3ブリッジとも `/status` で起動元
@@ -155,7 +155,8 @@ XCUITest で絶対上限を外せない理由は MN-49.1(桁外れの秒数で `
 (DS-10「キーボードの観測と `hideKeyboard`」)。Android は `hideKeyboard` を
 ホスト側の戻るキーで実現するのでルートを持たない。
 
-InApp の `GET /screenshot` は `drawHierarchy(afterScreenUpdates: false)` で可視の窓を奥から重ねて描くが、
+InApp の `GET /screenshot` の PNG は XCUITest ブリッジと同じ 8bit sRGB で、符号化はメインスレッドの外で行う(v375)。
+`drawHierarchy(afterScreenUpdates: false)` で可視の窓を奥から重ねて描くが、
 **自前描画のアプリ(`uiFramework` の `isSelfRendered` = Compose / Flutter)では、a11y の木が絵より先に進む**
 —— CMP の起動後の初回訪問で、タップが返ってから 0.27〜0.45 秒のあいだ切り替え前の絵がバイト同一で返った
 (2026-09-19 実測。2回目の訪問・SwiftUI では起きない。**XCUITest ブリッジでも起きるが直していない** = FD-3)。その絵で findImage / imageIs /

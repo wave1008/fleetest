@@ -1,11 +1,11 @@
 // LPT 投入順の適用(過去実績の読み込み + 並べ替え)。
 // 並べ替えの規則そのものは FTCore の LPTScheduler(純関数・単体テスト済み)にあり、
-// ここは「どの実績を読むか」だけを決める。
+// ここは実績(`LPTHistory`)を渡して並べ替えるだけ。
 //
 // 実績は結果 JSON(TestProjects/<p>/results/runs/**/scenarios/*.json)の durationMs。
-// 範囲を二重に絞る:
+// 読む範囲は次のように絞る:
 //   - 直近 RunResultsStore.lptHistoryDays 日: 古い実績はアプリもシナリオも変わっていて代表値にならない
-//   - **シナリオごとに直近 maxRuns 観測**: 結果 JSON は run × シナリオ数で増え続ける(実測で
+//   - **シナリオごとに直近 `LPTHistory.runs` 観測**: 結果 JSON は run × シナリオ数で増え続ける(実測で
 //     1 プロジェクト 3,500〜4,500 件)。毎 run 全件読むと run の固定費になるため上限を付ける
 //     (中央値の代表性は 5 観測で十分)。**数えるのは run ではなくシナリオごとの観測**
 //     (RunResultsStore.scanRecords の maxObservationsPerScenario)。run で数えると、
@@ -34,27 +34,17 @@ enum LPTOrdering {
     /// - defaultPlatform: platform 未指定シナリオが走る platform。実績は platform ごとに
     ///   分けて集計するため、ここが RunOrchestrator.run の defaultPlatform とズレると
     ///   別 platform の実績で並べてしまう。
-    /// - historyRuns: シナリオ1本あたり新しい方から何件の実績を読むか。1 未満は 1 に丸める
-    ///   (0 や負値を渡されても「実績なし = 元の順序」で安全側に倒れる)。
+    /// - history: この run の実績。残り見積もりへも同じものを渡す(走査は1回)。
     /// - machine: 中央値の算出で優先する machine(既定は RunRecorder.currentMachine() =
     ///   この呼び出しが走っている機械自身)。同一 machine の実績が無いシナリオは全 machine 混合の
     ///   中央値へフォールバックする。
-    static func apply(_ items: [ScenarioRunItem], project: TestProject, defaultPlatform: String,
-                      enabled: Bool, historyRuns: Int = defaultHistoryRuns,
+    static func apply(_ items: [ScenarioRunItem], history: LPTHistory, defaultPlatform: String,
+                      enabled: Bool,
                       machine: String = RunRecorder.currentMachine(),
                       log: (String) -> Void) -> [ScenarioRunItem] {
         guard enabled, items.count > 1 else { return items }
 
-        let resultsDir = RunResultsStore.resultsDir(projectRoot: project.rootURL)
-        let since = RunResultsStore.lptHistorySince()
-        let maxRuns = max(1, historyRuns)
-        // 窓は **シナリオごとの観測数**で数える(RunResultsStore.scanRecords の
-        // maxObservationsPerScenario)。run 数で数えると、調査中の 1 シナリオだけの run が窓を
-        // 食い潰して直前のフル run の実績が丸ごと消える(フル E2E で iOS 側が
-        // 軒並み `1/N with history` になった実例がある)。混在プロジェクトの platform 押し出しも
-        // 同時に解ける —— 観測は (scenarioID, platform) ごとに数えるため
-        let records = RunResultsStore.scanRecords(resultsDir: resultsDir, since: since,
-                                                  maxObservationsPerScenario: maxRuns)
+        let records = history.records()
         guard !records.isEmpty else { return items }
 
         let durations = LPTScheduler.durations(from: records, preferringMachine: machine)
@@ -70,7 +60,7 @@ enum LPTOrdering {
                 || known.contains("\($0.info.id)\u{1}\u{1}\(platform)")
         }.count
         log("🔀 LPT ordering: \(withHistory)/\(items.count) with history"
-            + " (up to \(maxRuns) run(s) per scenario in the last \(Int(RunResultsStore.lptHistoryDays)) day(s), "
+            + " (up to \(history.runs) run(s) per scenario in the last \(Int(RunResultsStore.lptHistoryDays)) day(s), "
             + "descending per-platform median (same-machine runs preferred); "
             + "scenarios without history go first)")
         return ordered

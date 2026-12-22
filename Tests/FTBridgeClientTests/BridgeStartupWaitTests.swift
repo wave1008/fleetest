@@ -5,6 +5,64 @@ import XCTest
 @testable import FTBridgeClient
 import FTCore
 
+/// 空きポートを選んでおき、`startListening()` で待ち受けて `/status` に答えるスタブ(bind だけして listen しないポートは
+/// 接続を断らず時間切れになるので、待受の開始まで何も開かない)
+private final class LateStatusStub: Sendable {
+    private let body: String
+    private let loop = LockedValue<AcceptLoop?>(nil)
+    let port: UInt16
+    /// 待受の開始から、最初の HTTP 要求を読むまで(中身の無い接続は数えない)
+    let askedAfter = LockedValue<Duration?>(nil)
+
+    init(status: StatusResponse) throws {
+        body = String(decoding: try JSONEncoder().encode(status), as: UTF8.self)
+        port = try TestPorts.withNoListener()
+    }
+
+    func startListening() throws {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = port.bigEndian
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        let bound = withUnsafePointer(to: &addr) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bound == 0, listen(fd, 16) == 0 else {
+            let code = errno
+            close(fd)
+            throw Failure.socket(code)
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        let accepting = try AcceptLoop(listener: fd, name: "LateStatusStub") { [body, askedAfter] client in
+            defer { close(client) }
+            // 受けた接続は待ち受けの O_NONBLOCK を引き継ぐ。戻さないと、要求が届く前の read が空で返る
+            _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
+            var noSigPipe: Int32 = 1
+            setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            guard read(client, &buffer, buffer.count) > 0 else { return true }
+            let elapsed = clock.now - start
+            askedAfter.withLock { if $0 == nil { $0 = elapsed } }
+            let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+            _ = response.withCString { write(client, $0, strlen($0)) }
+            return true
+        }
+        loop.value = accepting
+    }
+
+    func stop() { loop.value?.stop() }
+
+    enum Failure: Error { case socket(Int32) }
+}
+
 final class BridgeStartupWaitTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
@@ -37,6 +95,91 @@ final class BridgeStartupWaitTests: XCTestCase {
 
     func testSuiteMarkerIsTheXCTestLine() {
         XCTAssertEqual(BridgeStartupWait.suiteStartedMarker, "Test Suite 'All tests' started")
+    }
+
+    // MARK: - 周の間の待ち方
+
+    func testPauseIntervalsArePinned() {
+        XCTAssertEqual(BridgeStartupWait.cycleInterval, .seconds(2))
+        XCTAssertEqual(BridgeStartupWait.listenPollInterval, .milliseconds(200))
+    }
+
+    /// 待受が始まったら周の残りを待たない
+    func testPauseEndsWhenTheListenerAppears() async throws {
+        var looks = 0
+        let clock = ContinuousClock()
+        let start = clock.now
+        try await BridgeStartupWait.pauseUntilNextCycle(cycle: .seconds(60), poll: .milliseconds(20)) {
+            looks += 1
+            return looks == 3
+        }
+        XCTAssertEqual(looks, 3)
+        XCTAssertLessThan(clock.now - start, .seconds(30))
+    }
+
+    /// 待受が始まらなければ1周ぶん待つ(ps・ログの全文読みの周期を縮めない)
+    func testPauseLastsTheWholeCycleWithoutAListener() async throws {
+        let clock = ContinuousClock()
+        var start = clock.now
+        var looks = 0
+        try await BridgeStartupWait.pauseUntilNextCycle(cycle: .milliseconds(300), poll: .milliseconds(50)) {
+            looks += 1
+            return false
+        }
+        XCTAssertGreaterThanOrEqual(clock.now - start, .milliseconds(300))
+        XCTAssertGreaterThanOrEqual(looks, 2, "周の間に見直していない")
+        XCTAssertLessThanOrEqual(looks, 8, "間隔を置かずに見ている")
+        start = clock.now
+        try await BridgeStartupWait.pauseUntilNextCycle(cycle: .milliseconds(300), poll: .milliseconds(50), isListening: nil)
+        XCTAssertGreaterThanOrEqual(clock.now - start, .milliseconds(300))
+    }
+
+    func testPauseStopsOnCancellation() async {
+        let task = Task {
+            try await BridgeStartupWait.pauseUntilNextCycle(cycle: .seconds(60), poll: .seconds(60)) { false }
+        }
+        task.cancel()
+        do {
+            try await task.value
+            XCTFail("キャンセルされた待ちが普通に返った")
+        } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+    }
+
+    /// 誰かが待ち受けているポート(別のデバイスのランナー・詰まったランナー・準備中)と実機では見張らない
+    func testOnlyARefusedSimulatorPortIsWatched() {
+        let context = DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false)
+        let refused = DriverError.bridgeConnectionRefused(context: context, detail: "refused")
+        XCTAssertTrue(BridgeStartupWait.awaitsListener(after: refused, physical: false))
+        XCTAssertFalse(BridgeStartupWait.awaitsListener(after: refused, physical: true))
+        XCTAssertFalse(BridgeStartupWait.awaitsListener(after: nil, physical: false), "答えたが ready でない")
+        XCTAssertFalse(BridgeStartupWait.awaitsListener(
+            after: DriverError.bridgeUnreachable(context: context, detail: "timed out"), physical: false))
+        XCTAssertFalse(BridgeStartupWait.awaitsListener(
+            after: LauncherError.portInUse(port: 8123, holder: "another device"), physical: false))
+    }
+
+    /// 実際の待ち(waitUntilReady)が、待受の始まりから1周待たずに /status を撃つ。答えは別のデバイスの ready にして、
+    /// 起動の成功(simctl の設定)へ進ませない
+    func testStatusIsAskedSoonAfterTheRunnerStartsListening() async throws {
+        let root = try makeRepo()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stub = try LateStatusStub(status: StatusResponse(
+            ready: true, device: "sim", osVersion: "-", sessionBundleID: nil, bridge: "xcuitest", udid: "OTHER"))
+        defer { stub.stop() }
+        let launcher = BridgeLauncher(repoRoot: root, device: "00000000-0000-0000-0000-000000000000",
+                                      port: stub.port, physical: false)
+        let opening = Task {
+            try await Task.sleep(for: .milliseconds(200))
+            try stub.startListening()
+        }
+        do {
+            try await launcher.waitUntilReady(timeout: 30, isStopped: { stub.askedAfter.value != nil })
+            XCTFail("別のデバイスの応答で ready になった")
+        } catch LauncherError.abandoned {}
+        try await opening.value
+        let delay = try XCTUnwrap(stub.askedAfter.value)
+        // 1周(2秒)待つ版は約 1.8 秒。負荷で延びても赤にしない幅を取る
+        XCTAssertLessThan(delay, .milliseconds(1500), "待受の始まりから /status まで \(delay)")
     }
 
     // MARK: - ランナーアプリの起動(ログが無音の間の進み)

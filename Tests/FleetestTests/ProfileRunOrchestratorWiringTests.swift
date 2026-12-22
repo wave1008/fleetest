@@ -38,6 +38,28 @@ final class ProfileRunOrchestratorWiringTests: XCTestCase {
         }
     }
 
+    /// LPT の実績は run に1つ: 投入順と残り見積もりへ同じ `LPTHistory` を渡す(別に作ると走査が2回になる)。
+    /// 並べ替えを省く `--work-queue` の条件も2経路で揃える
+    func testBothRunPathsShareOneHistoryBetweenOrderingAndEstimates() throws {
+        for (path, enabled) in zip(Self.callers, ["enabled: lpt && !workQueue,",
+                                                  "enabled: !common.noLPT && !common.workQueue,"]) {
+            let text = try Self.codeWithoutComments(path)
+            XCTAssertEqual(count("LPTHistory(", in: text), 1, path)
+            XCTAssertEqual(count(" history: lptHistory,", in: text), 1, path)
+            XCTAssertEqual(count("progressHistory: lptHistory,", in: text), 1, path)
+            XCTAssertEqual(count(enabled, in: text), 1, path)
+        }
+        let orchestrator = try Self.codeWithoutComments("Sources/FTCore/RunOrchestrator.swift")
+        XCTAssertEqual(count("progressHistory.records()", in: orchestrator), 1)
+        XCTAssertEqual(count("omitsEta: isPulled,", in: orchestrator), 1, "pulled が実行中の分だけの残りを出す")
+        XCTAssertEqual(count("scanRecords(", in: orchestrator), 0, "共有の history を通さずに実績を読んでいる")
+        // 親は対象のループの外で持つ(対象ごとに作ると同じプロジェクトを読み直す)
+        let parent = try Self.codeWithoutComments("Sources/fleetest/MultiTargetRunner.swift")
+        XCTAssertEqual(count("var historyByProject: [String: LPTHistory] = [:]\n                for target in resolvedTargets {", in: parent), 1)
+        XCTAssertEqual(count("historyByProject[target.project.name] ?? LPTHistory(", in: parent), 1)
+        XCTAssertEqual(count("groups: target.groups, history: history)", in: parent), 1)
+    }
+
     /// 供給で合流しなかった台を DR-214 の「落ちた台」へ記帳する配線。宣言したデバイスの一覧を渡さないと、
     /// 合流できなかった台が居ない扱いになり、全部が別の台で対象外 = 0 本実行の緑になる
     func testPlannedLanesAreHandedToTheOrchestratorAndRegisteredAfterSupply() throws {

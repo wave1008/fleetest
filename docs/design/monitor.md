@@ -51,7 +51,8 @@ VSCode 拡張のデバイスモニターの設計。
   従来どおりポーリングへ(`onFailure`)。フォールバック状態はパネル単位のメモリ(開き直しでリセット)
 - **monitor のスクショポーリング抑制**: タイルがストリーミング表示中のデバイスは、拡張が
   `suppressFrames`(stdin 制御)で monitor 側の生成ごと止める(受信後の間引きは競合吸収の
-  安全弁として残置)。契約は `Sources/fleetest/ApiMonitorCommand.swift` 冒頭
+  安全弁として残置)。凍結の観測のための撮影は間隔を空けて続け、**run 中の台だけ撮らない**(絵を判定に使わないため。
+  配信ヘルパーの居ない Android は画面の読み出しを絶やさないよう撮り続ける = `captureIsUnused`)。契約は `Sources/fleetest/ApiMonitorCommand.swift` 冒頭
 - **壊れたレコードを webview へ流さない**: 長さ前置きのバイナリ列は helper が書き込み途中で死ぬと
   境界がズレ、以降**自力復帰せず**ゴミの寸法+非 JPEG を吐き続ける。v1 パーサは寸法・長さの足切りと
   JPEG SOI 照合で desync を検出し、未知 KIND と同じく helper を kill して張り直す
@@ -1023,7 +1024,10 @@ CLI 実行・他人の run・ランナー機で直に打たれた run は `inRun
 **見積もるのは run を走らせているプロセス自身**。他人の実績は手元に無いので、手元では原理的に計算できない。
 
 - 材料は LPT がすでに使っているもの —— `RunResultsStore.scanRecords` → `LPTScheduler.durations`
-  (`(scenarioID, platform)` ごとの中央値)。**2つ目の実装を作らない**。読むのは run 開始時に1回
+  (`(scenarioID, platform)` ごとの中央値)。**2つ目の実装を作らない**。走査は1プロセスの run に1回で、投入順と
+  見積もりが同じ `LPTHistory` を共有する
+- **複数マシンへ動的に割り振る run の子(`ScenarioDispatch.pulled`)は `etaSeconds` を省く**(未着手の本数を知らない)。
+  実績は読む —— レーンの `expectedSeconds`(DR-21)が引く
 - **値は makespan の下界**(新しい定数を置かない):
 
   ```

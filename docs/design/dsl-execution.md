@@ -363,7 +363,7 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
 - **確定**: 見つかったら 1 秒待って撮り直し、**まだ見つかるときだけ**「screen rendering check (before launchApp | at the end of the scenario …)」の
   失敗ステップを記録してシナリオを中断する。文言は事実だけ(一色 / N 個の文字要素のどれも描かれていない・1 秒あけた2枚・最後に描画を確認してから
   画面を見ずに通った検証 N 件の名前)
-- **費用**: 画素で文字を確認した検証が無い区間だけ、スクリーンショット1枚(Simulator で約 100〜115ms)。E2E の iOS 実行の 15%(直近3日)
+- **費用**: 画素で文字を確認した検証が無い区間だけ、スクリーンショット1枚(Simulator で inapp-boost は約 50〜65ms・xcuitest は約 110ms)。E2E の iOS 実行の 15%(直近3日)
 - **公表だけの構成(Android Emulator・iOS Simulator の自前描画以外)も同じ区間で木とスクリーンショットを1組読む**(見つかった回だけ 1 秒あけた撮り直し)。公表の判定は、緑の経路では区切りだけ、可視性検証では赤が確定した時点だけ(poll の途中の1枚で公表しない)
 - **状態の公表(警告。DR-42)**: 白紙(`blank` = 一色)と文字消え(`textless`)は凍結(❄️)とは別の状態として
   `FTCore.DeviceScreenStateStore`(`.fleetest/screen-state-<デバイス鍵>.json`。鍵は `DeviceFrozenStore` と同じ)に公表し、モニターが

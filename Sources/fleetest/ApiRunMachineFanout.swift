@@ -328,7 +328,7 @@ enum ApiRunMachineFanout {
         // 子が全員終わった時点の値で仕分ける(後の解放・多重化の待ちの間に来た中断で、本物の欠落を中断に読み替えない。
         // DeviceMachineRunner.run と同じ)。配り手の印・registry の取り消しを立てるのも中断の購読だけ
         let interruptedWhileChildrenRan = interruptedAtLastExit.value
-        // afterRun(全部の子が正常に終わったときだけ。条件は RunWideHookPlan)。**ロックを持ったまま**走らせる(1台の run と同じ。
+        // afterRun(届かなかった子(122)を除く全部の子が正常に終わったときだけ。条件は RunWideHookPlan)。**ロックを持ったまま**走らせる(1台の run と同じ。
         // 解放は下の releaseAll)。beforeRun が失敗した run は1本も流れていないので、配れなかった分・終わりを知らせなかった分を
         // 失敗として数えない(専用の終わり方 = 中断とも混ぜない)。中断で止められた beforeRun は失敗ではない(下で 130 に寄せる)
         if let hookParent, let beforeRun {

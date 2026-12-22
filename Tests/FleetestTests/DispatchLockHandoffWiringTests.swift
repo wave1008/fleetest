@@ -49,7 +49,10 @@ final class DispatchLockHandoffWiringTests: XCTestCase {
         let text = try source("Sources/fleetest/RemoteRunDispatcher.swift")
         let entry = try XCTUnwrap(text.range(of: "func acquireDispatchLockAsParent"))
         let body = text[entry.lowerBound...].prefix(600)
-        XCTAssertTrue(body.contains(
+        XCTAssertTrue(body.contains("try acquireDispatchLockReclaimingOnCut(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)"))
+        // 切れたときに外し直すだけの包み。中は子と同じ取得
+        let wrapper = try XCTUnwrap(text.range(of: "func acquireDispatchLockReclaimingOnCut"))
+        XCTAssertTrue(text[wrapper.lowerBound...].prefix(600).contains(
             "try acquireDispatchLock(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)"),
             "親が独自の取得を書いている(待機列を通らない経路ができる)")
         XCTAssertTrue(body.contains("resolveLayout()"),

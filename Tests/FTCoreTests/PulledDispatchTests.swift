@@ -8,6 +8,15 @@ final class PulledDispatchTests: XCTestCase {
         ScenarioRunItem(info: ScenarioInfo(id: id, title: id, platform: platform), variant: nil)
     }
 
+    /// 配られる run は残りの本数を知らないので、残り見積もりを出さない(出すと手元のカタログ全件ぶんの長い値になる)。
+    /// 進行の記録はワーカーが要るのでソースの形で固定する
+    func testPulledRunOmitsTheEta() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FTCore/RunOrchestrator.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("omitsEta: isPulled,"))
+    }
+
     /// 配り手の偽物。返す ID の列を順に返し、聞かれた (platform, lane) を控える
     private final class FakeSource: ScenarioPullSource {
         private let replies: LockedValue<[String?]>
@@ -197,7 +206,7 @@ final class PulledDispatchTests: XCTestCase {
             project: TestProject(name: "Pulled", rootURL: root), workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
-            progressHistoryRuns: 1, clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
+            progressHistory: LPTHistory(projectRoot: root, runs: 1), clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
         let source = FakeSource(["A"])
         async let started = Self.startedTotal(orchestrator)
         let summary = await orchestrator.run(items: [item("A"), item("B")], defaultPlatform: "ios",
@@ -220,7 +229,7 @@ final class PulledDispatchTests: XCTestCase {
             project: TestProject(name: "Pulled", rootURL: root), workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
-            progressHistoryRuns: 1, clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
+            progressHistory: LPTHistory(projectRoot: root, runs: 1), clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
         let source = FakeSource([])
         orchestrator.requestInterrupt()
         _ = await orchestrator.run(items: [item("A")], defaultPlatform: "ios", dispatch: .pulled(source: source))

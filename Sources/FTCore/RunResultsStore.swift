@@ -366,37 +366,108 @@ public enum RunResultsStore {
         return .included
     }
 
-    /// since/until は startedAt(ISO8601)でフィルタ。両方 nil なら全件
-    public static func scanRuns(resultsDir: URL, since: Date? = nil, until: Date? = nil) -> [RunMetaRecord] {
+    /// run フォルダ名の先頭 `yyyyMMdd-HHmmssZ-`(UTC。RunRecorder が発番)の時刻。その形でなければ nil
+    static func runIDDate(_ name: String) -> Date? {
+        let b = Array(name.utf8.prefix(17))
+        guard b.count == 17, b[8] == UInt8(ascii: "-"), b[15] == UInt8(ascii: "Z"), b[16] == UInt8(ascii: "-")
+        else { return nil }
+        func part(_ from: Int, _ count: Int) -> String { String(decoding: b[from..<from + count], as: UTF8.self) }
+        return canonicalISO8601ZDate(
+            "\(part(0, 4))-\(part(4, 2))-\(part(6, 2))T\(part(9, 2)):\(part(11, 2)):\(part(13, 2))Z")
+    }
+
+    /// `prunesByRunID` が since から引く余裕[秒]。runID と startedAt は同じプロセスが続けて採るので差は普通 1 秒未満。
+    /// 間に時計合わせやスリープが挟まる分として 1 日(増えるのは 1 日分の run.json の読みだけ)
+    static let runIDPruneMargin: TimeInterval = 24 * 60 * 60
+
+    /// `scanRuns(since:)` を新しい順に並べた先頭 `limit` 件を、そろった所で読むのを止めて返す。
+    /// 時刻の形でない名前は並びの位置が分からないので必ず読む。読み飛ばしの警告は**読んだ範囲の件数だけ**
+    /// (全体の件数が要る呼び手は `scanRuns`)
+    public static func newestRuns(resultsDir: URL, since: Date? = nil, limit: Int) -> [RunMetaRecord] {
+        guard limit > 0 else { return [] }
+        let decoder = JSONDecoder()
+        let formatter = ISO8601DateFormatter()
+        let sinceKey = since.map(windowKey)
+        var skipped = SkipCounts()
+        var dated: [URL] = []
+        var undated: [URL] = []
+        for monthDir in relevantMonthDirs(resultsDir: resultsDir, since: since, until: nil) {
+            for runDir in runDirs(in: monthDir) {
+                if runIDDate(runDir.lastPathComponent) == nil { undated.append(runDir) } else { dated.append(runDir) }
+            }
+        }
+        dated.sort { $0.lastPathComponent > $1.lastPathComponent }
+        var results: [RunMetaRecord] = []
+        for runDir in dated {
+            if results.count >= limit { break }
+            if let meta = readMeta(runDir: runDir, decoder: decoder, since: since, until: nil, sinceKey: sinceKey,
+                                   untilKey: nil, formatter: formatter, skipped: &skipped) {
+                results.append(meta)
+            }
+        }
+        for runDir in undated {
+            if let meta = readMeta(runDir: runDir, decoder: decoder, since: since, until: nil, sinceKey: sinceKey,
+                                   untilKey: nil, formatter: formatter, skipped: &skipped) {
+                results.append(meta)
+            }
+        }
+        warnSkipped(skipped, kind: "run.json")
+        return Array(results.sorted { $0.runID > $1.runID }.prefix(limit))
+    }
+
+    /// run.json 1件を読み、版と窓を通ったものだけ返す(scanRuns と newestRuns が共有する)
+    private static func readMeta(runDir: URL, decoder: JSONDecoder, since: Date?, until: Date?,
+                                 sinceKey: String?, untilKey: String?, formatter: ISO8601DateFormatter,
+                                 skipped: inout SkipCounts) -> RunMetaRecord? {
+        guard let data = try? Data(contentsOf: runDir.appendingPathComponent("run.json")),
+              let meta = try? decoder.decode(RunMetaRecord.self, from: data) else {
+            skipped.decodeFailure += 1
+            return nil
+        }
+        guard meta.schemaVersion <= RunRecordSchema.current else {
+            skipped.schemaTooNew += 1
+            return nil
+        }
+        switch windowMatch(startedAt: meta.startedAt, since: since, until: until,
+                           sinceKey: sinceKey, untilKey: untilKey, formatter: formatter) {
+        case .included: return meta
+        case .excluded: return nil
+        case .unparseable:
+            skipped.windowStartedAtUnparseable += 1
+            return nil
+        }
+    }
+
+    /// since/until は startedAt(ISO8601)でフィルタ。両方 nil なら全件。
+    /// - prunesByRunID: 名前の時刻が since より `runIDPruneMargin` を超えて古い run を読まない。読み飛ばしの警告の
+    ///   件数が減るので、件数を人が見る `results list`(記録の移行の確かめ)では使わない
+    public static func scanRuns(resultsDir: URL, since: Date? = nil, until: Date? = nil,
+                                prunesByRunID: Bool = false) -> [RunMetaRecord] {
         let decoder = JSONDecoder()
         let formatter = ISO8601DateFormatter()
         let sinceKey = since.map(windowKey)
         let untilKey = until.map(windowKey)
+        let floor = prunesByRunID ? since?.addingTimeInterval(-runIDPruneMargin) : nil
         var results: [RunMetaRecord] = []
         var skipped = SkipCounts()
         for monthDir in relevantMonthDirs(resultsDir: resultsDir, since: since, until: until) {
             for runDir in runDirs(in: monthDir) {
-                let metaURL = runDir.appendingPathComponent("run.json")
-                guard let data = try? Data(contentsOf: metaURL),
-                      let meta = try? decoder.decode(RunMetaRecord.self, from: data) else {
-                    skipped.decodeFailure += 1
-                    continue
-                }
-                guard meta.schemaVersion <= RunRecordSchema.current else {
-                    skipped.schemaTooNew += 1
-                    continue
-                }
-                switch windowMatch(startedAt: meta.startedAt, since: since, until: until,
-                                   sinceKey: sinceKey, untilKey: untilKey, formatter: formatter) {
-                case .included: results.append(meta)
-                case .excluded: continue
-                case .unparseable: skipped.windowStartedAtUnparseable += 1
+                if let floor, let named = runIDDate(runDir.lastPathComponent), named < floor { continue }
+                if let meta = readMeta(runDir: runDir, decoder: decoder, since: since, until: until,
+                                       sinceKey: sinceKey, untilKey: untilKey, formatter: formatter,
+                                       skipped: &skipped) {
+                    results.append(meta)
                 }
             }
         }
         warnSkipped(skipped, kind: "run.json")
         return results.sorted { $0.runID < $1.runID }
     }
+
+    /// 遡る run ディレクトリ数の上限倍率(`maxObservationsPerScenario` または、`countingPlatform` 指定時は `maxRuns` の何倍まで見るか)。
+    /// 8 = 上限 5 なら 40 run。プロファイルを交互に回しても直前のフル run 群には十分届き、
+    /// 結果 JSON 全件(1 プロジェクト 3,500〜4,500 件)を毎 run 読む事故は防げる
+    public static let observationScanLimitFactor = 8
 
     /// - maxRuns: 新しい方から何 run 分だけ読むか(nil = 全件)。結果 JSON は run ×シナリオ数で
     ///   増え続け、実測でも 1 プロジェクト 3,500〜4,500 件に達する。代表値が要るだけの用途
@@ -409,11 +480,6 @@ public enum RunResultsStore {
     ///   が窓から押し出されて実績ゼロになる(実害: E2E-Flutter/android の投入順が崩れ壁時計 +10s。
     ///   PT-3.7)。返すレコード自体は絞らない(呼び出し側が platform 別に
     ///   集計するので、混在 run の他 platform 分は無害)。
-    /// 遡る run ディレクトリ数の上限倍率(`maxObservationsPerScenario` または、`countingPlatform` 指定時は `maxRuns` の何倍まで見るか)。
-    /// 8 = 上限 5 なら 40 run。プロファイルを交互に回しても直前のフル run 群には十分届き、
-    /// 結果 JSON 全件(1 プロジェクト 3,500〜4,500 件)を毎 run 読む事故は防げる
-    public static let observationScanLimitFactor = 8
-
     /// - maxObservationsPerScenario: 指定すると窓を **run 数ではなく (scenarioID, platform) ごとの
     ///   観測数**で決める(maxRuns / countingPlatform とは併用しない)。run 数で数えると
     ///   **1シナリオだけの run**(調査中のピンポイント実行)が窓を食い潰し、直前のフル run の実績が

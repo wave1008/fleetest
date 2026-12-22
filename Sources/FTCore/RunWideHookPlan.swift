@@ -41,9 +41,10 @@ public enum RunWideHookPlan {
         case skip(reason: String)
     }
 
-    /// afterRun を走らせるか。**全マシンの子が正常に(終了コード 0 / 1 で)終わり、run が中断されていないときだけ**走らせる
+    /// afterRun を走らせるか。**渡された子の終了コードが全部 0 / 1 で、run が中断されていないときだけ**走らせる
     /// (子が異常に終わった = 向こうの run の終わりを確かめられない。まだ動いているテストの下で片付けを撃たない側に倒す。
-    /// 取りこぼしの回収は作らない = DR-209)。1台の run は子が無いので `childExitCodes` は空
+    /// 取りこぼしの回収は作らない = DR-209)。1台の run は子が無いので `childExitCodes` は空。
+    /// 届かなかった子(122)は呼び手が除いて渡す(`RunHookParent.codesOfStartedRuns`)
     public static func afterRunVerdict(childExitCodes: [Int32], interrupted: Bool) -> AfterVerdict {
         if interrupted { return .skip(reason: "the run was interrupted") }
         if let abnormal = childExitCodes.first(where: { $0 != 0 && $0 != 1 }) {

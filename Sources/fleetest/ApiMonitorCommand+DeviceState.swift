@@ -23,10 +23,14 @@ extension ApiMonitorCommand {
     /// list-devices(--profile 指定時と同様スコープを絞る意図)は既定 false のまま。
     /// `skipped`(id 衝突で落とした合成デバイス)は**返すだけ** —— 常駐監視は毎周期ここを通るので、
     /// その場で出すと原因が残る間ずっと同じ行が流れ続ける(呼び手が変化を見て出す)
+    /// `listing` は1回の判定ごとに作り直して渡す(使い回すと古い一覧を読み続ける)。呼び手は戻った後に読めたかを見る。
+    /// `knownIOSUDIDs`(ターゲット id → 直前の確定値)は一覧を読めない周期に spec の Identifier を解くためだけに使う
     static func determineStates(targets: [MonitorTarget],
                                 repoRoot: URL? = try? RepoRoot.find(),
                                 includeUnregistered: Bool = false,
-                                includeUnregisteredPhysical: Bool = true)
+                                includeUnregisteredPhysical: Bool = true,
+                                listing: PhysicalDeviceListing = PhysicalDeviceListing(),
+                                knownIOSUDIDs: [String: String] = [:])
         async -> (states: [DeviceRuntimeState], skipped: [String]) {
         async let bridgeStatusesTask = scanBridgeStatuses(repoRoot: repoRoot)
         let simCatalog = (try? SimulatorCatalog.devices()) ?? []
@@ -66,33 +70,39 @@ extension ApiMonitorCommand {
         let bridgeStatuses = await bridgeStatusesTask
         let bootCompleted = await bootCompletedTask
 
+        // 実機の一覧(devicectl)とランナーの照合(ps)は台数によらず周期に1回ずつ
+        // 登録済みの実機は毎周期読む。合成ぶん(下の physicalInventory)も同じ結果を使う
+        if targets.contains(where: { $0.platform == "ios" && $0.spec.isPhysical }) { _ = try? listing.devices() }
+        // **接続中の実機も合成する**(unregisteredStates の doc)。列挙元は api installed-devices と
+        // 同じ(iOS=IOSPhysicalDeviceCatalog / Android=adb の serial)。
+        // includeUnregisteredPhysical == false(モニターの「実機を隠す」)では実機の列挙ごと飛ばす
+        let physicalSerials: Set<String> = includeUnregistered && includeUnregisteredPhysical
+            ? connectedSerials.filter { AndroidPhysicalness.known(serial: $0) != false } : []
+        let inventory: PhysicalInventory? = includeUnregistered && includeUnregisteredPhysical
+            ? physicalInventory(serials: physicalSerials, listing: listing) : nil
+        let physicalIOS = inventory?.ios ?? []
+        let hardwareUDIDs = registeredHardwareUDIDs(
+            targets: targets, listed: (try? listing.result?.get()) ?? [], cached: physicalIOS, known: knownIOSUDIDs)
+        let iosBridgePorts = repoRoot.map { root in
+            respondingPorts(
+                BridgeLauncher.portsByUDID(
+                    Set(hardwareUDIDs.values).union(physicalIOS.map(\.udid)).sorted(), repoRoot: root),
+                bridgeStatuses: bridgeStatuses)
+        } ?? [:]
+
         let registeredStates = targets.map { target in
             target.platform == "ios"
                 ? iosState(target: target, catalog: simCatalog, bridgeStatuses: bridgeStatuses,
-                           repoRoot: repoRoot)
+                           listing: listing, hardwareUDID: hardwareUDIDs[target.id],
+                           iosBridgePorts: iosBridgePorts)
                 : androidState(target: target, runningAVDs: runningAVDs,
                                connectedSerials: connectedSerials, bootCompleted: bootCompleted)
         }
         guard includeUnregistered else { return (registeredStates, []) }
 
-        let registeredIosUdids = Set(registeredStates.compactMap { $0.iosUdid })
-        // **接続中の実機も合成する**(unregisteredStates の doc)。列挙元は api installed-devices と
-        // 同じ(iOS=IOSPhysicalDeviceCatalog / Android=adb の serial)。ブリッジの有無は登録済みと
-        // 同じ判定(BridgeLauncher.portsMatching + /status が返ったポート)で決める
-        // includeUnregisteredPhysical == false(モニターの「実機を隠す」)では実機の列挙ごと飛ばす
-        let physicalSerialsForInventory: Set<String> = includeUnregisteredPhysical
-            ? connectedSerials.filter { AndroidPhysicalness.known(serial: $0) != false } : []
-        let inventory: PhysicalInventory? = includeUnregisteredPhysical
-            ? physicalInventory(serials: physicalSerialsForInventory) : nil
-        let physicalIOS = inventory?.ios ?? []
-        var iosBridgePorts: [String: UInt16] = [:]
-        for device in physicalIOS {
-            let ports = repoRoot.map { BridgeLauncher.portsMatching(udid: device.udid, repoRoot: $0) } ?? []
-            if let port = ports.first(where: { bridgeStatuses[$0] != nil }) {
-                iosBridgePorts[device.udid] = port
-            }
-        }
-        let physicalSerials = physicalSerialsForInventory
+        // 一覧を読めなかった登録済みの実機は iosUdid が無いので、解いた UDID でも除く
+        // (控えの一覧に残る同じ端末が、未登録としてもう1枚出る)
+        let registeredIosUdids = Set(registeredStates.compactMap { $0.iosUdid }).union(hardwareUDIDs.values)
         let androidPhysicalNames = inventory?.androidNames ?? [:]
         let (unregistered, skipped) = unregisteredStates(
             simCatalog: simCatalog, runningAVDs: runningAVDs, bootCompleted: bootCompleted,
@@ -234,11 +244,9 @@ extension ApiMonitorCommand {
         return (states, skipped)
     }
 
-    /// 接続中の実機の列挙(devicectl + adb getprop)は **毎サイクル叩かない** —— 実測で
-    /// 0.5〜1 秒かかり、既定 2 秒周期の監視ループには重すぎる(シミュレータの一覧は simctl 1回で
-    /// 済むのと違い、実機は端末ごとに問い合わせが要る)。**繋ぎ替えは分単位の出来事**なので
-    /// TTL で足りる。**新しい serial を見つけたら TTL を待たずに引き直す**(繋いだ端末が
-    /// 30 秒出てこないと「認識しない」と読めてしまう)
+    /// **未登録の実機を合成するためだけの列挙**(devicectl + adb getprop)は毎サイクル叩かない(0.5〜1 秒かかり、2 秒周期には重い)。
+    /// 登録済みの iOS 実機がある周期は devicectl を読むので、その一覧も控えへ取り込む(`updatedInventory`)。
+    /// TTL を待たずに引き直すのは新しい serial を見つけたとき(繋いだ端末が 30 秒出ないと「認識しない」と読める)
     static let physicalInventoryTTLSeconds: TimeInterval = 30
     struct PhysicalInventory {
         let ios: [IOSPhysicalDeviceInfo]
@@ -257,18 +265,93 @@ extension ApiMonitorCommand {
         return !serials.isSubset(of: Set(cache.androidNames.keys))
     }
 
-    private static func physicalInventory(serials: Set<String>) -> PhysicalInventory {
+    /// 1周期の中で devicectl の一覧を1回だけ読む控え(**失敗も控える** = 台数ぶん締切まで待たない)。
+    /// 周期ごとに作り直す(単発の list-devices / device-stream も呼ぶたびに新しく読む)
+    final class PhysicalDeviceListing {
+        private let read: () throws -> [IOSPhysicalDeviceInfo]
+        /// nil = この周期ではまだ読んでいない
+        private(set) var result: Result<[IOSPhysicalDeviceInfo], Error>?
+
+        init(read: @escaping () throws -> [IOSPhysicalDeviceInfo] = { try IOSPhysicalDeviceCatalog.devices() }) {
+            self.read = read
+        }
+
+        func devices() throws -> [IOSPhysicalDeviceInfo] {
+            if let result { return try result.get() }
+            let fresh = Result { try read() }
+            result = fresh
+            return try fresh.get()
+        }
+
+        /// 読もうとして失敗した(= 端末が未接続だと言える材料が無い)
+        var isUnread: Bool {
+            if case .failure = result { return true }
+            return false
+        }
+    }
+
+    /// 合成する iOS 実機。**読めなかったら前回の一覧を保つ**(空に畳むと、繋がっている端末が一覧から消える)
+    static func inventoryIOS(listed: Result<[IOSPhysicalDeviceInfo], Error>?,
+                             cached: [IOSPhysicalDeviceInfo]?) -> [IOSPhysicalDeviceInfo] {
+        if case .success(let devices) = listed { return devices.filter(\.connected) }
+        return cached ?? []
+    }
+
+    /// 登録済みの実機のハードウェア UDID(ターゲット id → UDID)。spec には devicectl の Identifier も書けるが、ランナーの
+    /// 起動引数と一覧の重複除去はハードウェア UDID で見る。読めた一覧 → 控え → 直前の確定値 → spec の順
+    static func registeredHardwareUDIDs(targets: [MonitorTarget], listed: [IOSPhysicalDeviceInfo],
+                                        cached: [IOSPhysicalDeviceInfo],
+                                        known: [String: String]) -> [String: String] {
+        var result: [String: String] = [:]
+        for target in targets where target.platform == "ios" && target.spec.isPhysical {
+            guard let udid = target.spec.udid else { continue }
+            let match = (listed + cached).first { $0.udid == udid || $0.deviceCtlIdentifier == udid }
+            result[target.id] = match?.udid ?? known[target.id] ?? udid
+        }
+        return result
+    }
+
+    /// 一覧を読めない状態の**始まりと終わりだけ**の1行。読まなかった周期(result == nil)は状態を変えない
+    static func listingTransitionLine(result: Result<[IOSPhysicalDeviceInfo], Error>?, unread: inout Bool) -> String? {
+        switch result {
+        case .failure(let error) where !unread:
+            unread = true
+            let reason = error.localizedDescription.split(whereSeparator: \.isNewline).joined(separator: " ")
+            return "[monitor] Could not read the list of physical iOS devices"
+                + " (keeping what was last known about them): \(reason)"
+        case .success where unread:
+            unread = false
+            return "[monitor] The list of physical iOS devices is readable again"
+        default:
+            return nil
+        }
+    }
+
+    /// UDID → /status が返ったブリッジのポート(複数なら最小)
+    static func respondingPorts(_ portsByUDID: [String: [UInt16]],
+                                bridgeStatuses: [UInt16: StatusResponse]) -> [String: UInt16] {
+        portsByUDID.compactMapValues { $0.first { bridgeStatuses[$0] != nil } }
+    }
+
+    private static func physicalInventory(serials: Set<String>, listing: PhysicalDeviceListing) -> PhysicalInventory {
         physicalInventoryLock.lock()
         defer { physicalInventoryLock.unlock() }
-        if let cache = physicalInventoryCache, !needsRefresh(cache: cache, serials: serials, now: Date()) {
-            return cache
-        }
-        let inventory = PhysicalInventory(
-            ios: ((try? IOSPhysicalDeviceCatalog.devices()) ?? []).filter(\.connected),
-            androidNames: androidModelNames(serials: serials),
-            takenAt: Date())
+        let inventory = updatedInventory(cached: physicalInventoryCache, serials: serials, listing: listing)
         physicalInventoryCache = inventory
         return inventory
+    }
+
+    /// 次の控え。TTL 内でもこの周期に読めた一覧は取り込む(捨てると、抜いた端末が次に読めなかった周期に
+    /// 古い控えから戻る)。takenAt は進めない(進めると Android の名前と未登録の列挙の引き直しが来なくなる)
+    static func updatedInventory(cached: PhysicalInventory?, serials: Set<String>, listing: PhysicalDeviceListing,
+                                 now: Date = Date()) -> PhysicalInventory {
+        if let cached, !needsRefresh(cache: cached, serials: serials, now: now) {
+            return PhysicalInventory(ios: inventoryIOS(listed: listing.result, cached: cached.ios),
+                                     androidNames: cached.androidNames, takenAt: cached.takenAt)
+        }
+        _ = try? listing.devices()
+        return PhysicalInventory(ios: inventoryIOS(listed: listing.result, cached: cached?.ios),
+                                 androidNames: androidModelNames(serials: serials), takenAt: now)
     }
 
     /// 実機の表示名(`ro.product.model`)。**取れなければ空**にして呼び出し側が serial を使う。
@@ -303,8 +386,7 @@ extension ApiMonitorCommand {
 
     /// 1サイクルぶんの「撮る/配る」判断。
     /// **純粋関数として切り出してある**のは、「配信を抑制しても観測は続く」という不変条件を
-    /// 単体テストで固定するため(MonitorFrozenWiringTests)。この不変条件が壊れたのが
-    /// 凍結カウンタ恒久 0 の実害で、当時は判断がループ本体に埋まっていて誰も試せなかった
+    /// 単体テストで固定するため(MonitorFrozenWiringTests。例外は run 中で絵を使わない台 = `captureIsUnused`)
     struct CaptureDecision: Equatable {
         let id: String
         /// webview へフレームを配るか。**撮るかどうかとは独立**
@@ -334,10 +416,13 @@ extension ApiMonitorCommand {
     /// - 非抑制: 毎サイクル撮って配る
     /// - 抑制中: `probeInterval` 間隔で**撮るだけ**(配らない)
     ///
+    /// - 抑制中で `unused`(`captureIsUnused`): 撮らない
+    ///
     /// `lastProbeAt` は「撮ると決めた」デバイスだけ更新する(撮らなかった回で時計を進めると
     /// 間隔が延び続ける)
     static func capturePlan(ids: [String],
                             suppressed: (String) -> Bool,
+                            unused: (String) -> Bool = { _ in false },
                             lastProbeAt: inout [String: Date],
                             probeInterval: TimeInterval = frozenProbeIntervalSeconds,
                             now: Date = Date()) -> [CaptureDecision] {
@@ -348,11 +433,22 @@ extension ApiMonitorCommand {
                 plan.append(CaptureDecision(id: id, deliver: true))
                 continue
             }
+            if unused(id) { continue }
             if let last = lastProbeAt[id], now.timeIntervalSince(last) < probeInterval { continue }
             lastProbeAt[id] = now
             plan.append(CaptureDecision(id: id, deliver: false))
         }
         return plan
+    }
+
+    /// 抑制中の1枚を撮っても使い道が無いか。run 中は受動観測を捨てる(`frozenVerdict` の inRun)ので絵は判定に使われない。
+    /// **Android は配信ヘルパーが画面を読み続けているときだけ** —— `-gpu host` の Emulator は画面の読み出しが
+    /// 途絶えると凍結しやすく(PT-7)、パネルを隠した・ライブ更新を切った run ではこの1枚が唯一の定期の読み出しになる
+    static func captureIsUnused(state: DeviceRuntimeState, inRun: Bool,
+                                streamRows: [LocalStreamHolder.ProcessRow]) -> Bool {
+        guard inRun else { return false }
+        guard state.target.platform == "android" else { return true }
+        return streamIdentity(state).map { !LocalStreamHolder.helpers(for: $0, in: streamRows).isEmpty } ?? false
     }
 
     /// simctl で撮る対象か(抑制の判定は呼び出し側)。**候補の選定と、順繰りの時計を残すかの
@@ -473,8 +569,16 @@ extension ApiMonitorCommand {
         confirmed: inout [String: ConfirmedDeviceState],
         onDowngrade logDowngrade: (String) -> Void
     ) -> [DeviceRuntimeState] {
-        observed.map { state in
-            let id = state.target.id
+        // 降格・booted の確定も UDID と USB 接続かを残す(次に一覧を読めない周期が引き継ぐ)。offline は繋がりを忘れる
+        func settled(_ state: DeviceRuntimeState) -> ConfirmedDeviceState {
+            let reachable = state.state != "offline"
+            return ConfirmedDeviceState(
+                state: state.state, detail: state.detail, iosPort: nil, androidSerial: nil,
+                iosUdid: reachable ? state.iosUdid : nil, wired: reachable ? state.wired : nil, missStreak: 0)
+        }
+        return observed.map { observation in
+            let id = observation.target.id
+            let state = keepingKnownReachability(observation, confirmed: confirmed[id])
             if state.state == "connected" {
                 confirmed[id] = ConfirmedDeviceState(
                     state: "connected", detail: state.detail,
@@ -483,16 +587,12 @@ extension ApiMonitorCommand {
                 return state
             }
             guard var current = confirmed[id], current.state == "connected" else {
-                confirmed[id] = ConfirmedDeviceState(
-                    state: state.state, detail: state.detail,
-                    iosPort: nil, androidSerial: nil, iosUdid: nil, wired: nil, missStreak: 0)
+                confirmed[id] = settled(state)
                 return state
             }
             current.missStreak += 1
             if current.missStreak >= connectedDowngradeMissThreshold {
-                confirmed[id] = ConfirmedDeviceState(
-                    state: state.state, detail: state.detail,
-                    iosPort: nil, androidSerial: nil, iosUdid: nil, wired: nil, missStreak: 0)
+                confirmed[id] = settled(state)
                 logDowngrade(
                     "[monitor] Lost the connection to \(id)" +
                     " (demoted after \(connectedDowngradeMissThreshold) consecutive /status failures: \(state.state))")
@@ -508,27 +608,49 @@ extension ApiMonitorCommand {
         }
     }
 
+    /// **実機の一覧を読めなかった周期は「未接続」の観測ではない** —— 直前に繋がっていた端末は繋がっているとみなす。
+    /// ブリッジの無応答は別に観測しているので、connected からの降格(→ booted)は従来どおり数える
+    static func keepingKnownReachability(_ state: DeviceRuntimeState,
+                                         confirmed: ConfirmedDeviceState?) -> DeviceRuntimeState {
+        guard state.iosListingUnread, let confirmed, confirmed.state != "offline" else { return state }
+        if state.state == "connected" {
+            return DeviceRuntimeState(target: state.target, state: state.state, detail: state.detail,
+                                      iosPort: state.iosPort, androidSerial: nil,
+                                      iosUdid: state.iosUdid, wired: confirmed.wired)
+        }
+        return DeviceRuntimeState(target: state.target, state: "booted", detail: state.detail,
+                                  iosPort: nil, androidSerial: nil,
+                                  iosUdid: confirmed.iosUdid ?? state.target.spec.udid, wired: confirmed.wired)
+    }
+
     /// iOS: ブリッジ(127.0.0.1:port)の /status が応答 → connected。
     /// 応答しないが simctl 上で Booted → booted。それ以外 → offline
-    private static func iosState(
+    static func iosState(
         target: MonitorTarget, catalog: [SimDeviceInfo],
-        bridgeStatuses: [UInt16: StatusResponse], repoRoot: URL? = nil
+        bridgeStatuses: [UInt16: StatusResponse],
+        listing: PhysicalDeviceListing, hardwareUDID: String?, iosBridgePorts: [String: UInt16]
     ) -> DeviceRuntimeState {
         let sim: SimDeviceInfo
         do {
-            sim = try SimulatorCatalog.resolve(spec: target.spec, in: catalog)
+            sim = try SimulatorCatalog.resolve(spec: target.spec, in: catalog, physicalDevices: listing.devices)
         } catch {
+            let unread = target.spec.isPhysical && listing.isUnread
+            // 一覧が読めなくても、この端末のランナーが /status に答えていれば繋がっている
+            if unread, let udid = hardwareUDID, let port = iosBridgePorts[udid] {
+                return DeviceRuntimeState(target: target, state: "connected",
+                                          detail: "port \(port)", iosPort: port, androidSerial: nil,
+                                          iosUdid: udid, iosListingUnread: true)
+            }
             return DeviceRuntimeState(target: target, state: "offline",
                                       detail: error.localizedDescription,
-                                      iosPort: nil, androidSerial: nil)
+                                      iosPort: nil, androidSerial: nil, iosListingUnread: unread)
         }
         // 実機は /status の device が機種名("iPhone")で返り、実行プロファイルのデバイス名
         // (例「iPhone wave(実機)」)と一致しない。名前照合では永久に connected にならないので、
         // ランナープロセスの -destination id=<UDID> で帰属を決める。resolve が通っている
         // = 接続済みなので、ブリッジが無くても booted(未接続なら上の catch で offline)
         if target.spec.isPhysical {
-            let ports = repoRoot.map { BridgeLauncher.portsMatching(udid: sim.udid, repoRoot: $0) } ?? []
-            if let port = ports.first(where: { bridgeStatuses[$0] != nil }) {
+            if let port = iosBridgePorts[sim.udid] {
                 return DeviceRuntimeState(target: target, state: "connected",
                                           detail: "port \(port)", iosPort: port,
                                           androidSerial: nil, iosUdid: sim.udid, wired: sim.wired)
