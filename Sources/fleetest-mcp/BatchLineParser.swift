@@ -498,7 +498,8 @@ enum BatchStepResolver {
         switch value {
         case .string(let s), .dotIdent(let s):
             guard stringKeys.contains(dictKey) else {
-                throw ResolveError(message: mismatch(command, displayName, "\"\(s)\""))
+                throw ResolveError(message: mismatch(command, displayName, "\"\(s)\"")
+                    + unquoteRemedy(dictKey: dictKey, value: value))
             }
             raw[dictKey] = s
         case .number(let n):
@@ -513,11 +514,11 @@ enum BatchStepResolver {
             } else if doubleKeys.contains(dictKey) {
                 raw[dictKey] = n
             } else {
-                throw ResolveError(message: mismatch(command, displayName, "\(n)"))
+                throw ResolveError(message: mismatch(command, displayName, "\(n)") + quoteRemedy(dictKey: dictKey))
             }
         case .bool(let b):
             guard boolKeys.contains(dictKey) else {
-                throw ResolveError(message: mismatch(command, displayName, "\(b)"))
+                throw ResolveError(message: mismatch(command, displayName, "\(b)") + quoteRemedy(dictKey: dictKey))
             }
             raw[dictKey] = b
         }
@@ -525,5 +526,28 @@ enum BatchStepResolver {
 
     private static func mismatch(_ command: String, _ displayName: String, _ got: String) -> String {
         "\(command)'s \"\(displayName)\" does not accept \(got)."
+    }
+
+    /// 引用符を外せば通る値(`repeat: '2'`)のときだけ、外し方を言う。**外した形を実際に構文解析して確かめる**
+    /// (`Double(".5")`・`Int("+2")` は通るが、行の構文では数値として読めない)
+    private static func unquoteRemedy(dictKey: String, value: BatchLineValue) -> String {
+        guard case .string(let s) = value, let args = try? BatchLineParser.parse("x \(s)").args,
+              args.count == 1, args[0].label == nil else { return "" }
+        let fits: Bool
+        switch args[0].value {
+        case .number(let n): fits = intKeys.contains(dictKey) ? Int(exactly: n) != nil : doubleKeys.contains(dictKey) && n.isFinite
+        case .bool: fits = boolKeys.contains(dictKey)
+        case .string, .dotIdent: fits = false
+        }
+        return fits ? " Write it without quotes: \(s), not '\(s)'." : ""
+    }
+
+    /// 引用符で囲めば意図どおりになる欄 = 画面へ打つ・画面の文字と比べる自由な文字列だけ。`selector` / `scrollFrame` は入れない
+    /// (`tap 12` は ref のつもりで書かれ、`'12'` にするとラベル「12」の別の要素を押す)・選択肢の欄(`scroll` 等)も囲んでも通らない
+    private static let freeTextKeys: Set<String> = ["text", "linkText", "value", "detect", "dismiss"]
+
+    /// 値は綴りを保たない(`09` は 9.0 で届く)ので、直した形は綴らない
+    private static func quoteRemedy(dictKey: String) -> String {
+        freeTextKeys.contains(dictKey) ? " Put the value in quotes." : ""
     }
 }

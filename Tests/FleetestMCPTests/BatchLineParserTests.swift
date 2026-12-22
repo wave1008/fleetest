@@ -377,6 +377,29 @@ final class BatchLineParserTests: XCTestCase {
         }
     }
 
+    /// 引用符の過不足は、直し方まで言う(`repeat: '2'` が「does not accept "2"」だけで、直し方が分からなかった)
+    func testQuotingMistakesNameTheFix() {
+        func message(_ command: String, _ line: String) -> String {
+            do { _ = try resolve(command: command, line: line); return "(accepted)" } catch {
+                return (error as? BatchStepResolver.ResolveError)?.message ?? "\(error)"
+            }
+        }
+        XCTAssertTrue(message("scrollDown", "scrollDown repeat: '2'").hasSuffix("Write it without quotes: 2, not '2'."))
+        XCTAssertTrue(message("tap", "tap '#a' holdSeconds: '1.5'").hasSuffix("Write it without quotes: 1.5, not '1.5'."))
+        XCTAssertTrue(message("type", "type '#a' 'x' replace: 'false'").hasSuffix("Write it without quotes: false, not 'false'."))
+        XCTAssertTrue(message("type", "type '#a' 123").hasSuffix("Put the value in quotes."))
+        // 引用符を外しても通らない値・囲むと別の意味になる欄(ref のつもりの数・選択肢)には言わない
+        for (command, line) in [("scrollDown", "scrollDown repeat: 'two'"), ("scrollDown", "scrollDown repeat: '2.5'"),
+                                ("scrollDown", "scrollDown repeat: .up"), ("type", "type '#a' 'x' replace: 'yes'"),
+                                ("tap", "tap '#a' holdSeconds: '.5'"), ("scrollDown", "scrollDown repeat: '+2'"),
+                                ("tap", "tap '#a' holdSeconds: '0x10'"), ("tap", "tap 12"), ("tap", "tap '#a' scroll: true"),
+                                ("scrollTo", "scrollTo '#a' scrollFrame: 54")] {
+            let text = message(command, line)
+            XCTAssertTrue(text.contains("does not accept"), text)
+            XCTAssertFalse(text.contains("quotes"), text)
+        }
+    }
+
     // MARK: - settle:
 
     func testSettleFalseReachesTheStepOnEveryBuilderThatTakesIt() throws {
