@@ -91,12 +91,12 @@ Scripts/mcp-bench.sh --task cmp-scroll-find --repeat 5 \
 | `ios-authoring-fix-drift` | authoring | **作成フロー**: 古くなったシナリオ(手前の id のずれ + 見出しの期待値違い)を直して通す。**回す前に触って直せる**ので、`ft_run_scenario` の返し方の差は出にくい(対照) |
 | `ios-authoring-fix-late` | authoring | **作成フロー**: 起動から5〜6手先の**最後の段**で送信ボタンの id がずれている。手で再現するより回して失敗時の要素一覧を読むほうが安い = `ft_run_scenario` の失敗の返し方が手数に出る盤面 |
 | `android-authoring-fix-late` | authoring | `ios-authoring-fix-late` の **Android 版**(E2EAppAndroid・エミュレータ)。失敗の返し方の効果が OS に依らないかを見る |
-| `ios-authoring-heal-late` | authoring | **作成フロー**: fix-late と同じずれに、**アプリがまだ古い id だった頃の指紋の控え**を同梱(`fixture/fleetest/`)。heal を付けると自己修復で通る。修復に頼らない形へ直して heal 無しで通すまでを測る(`ft_apply_heal` のような確定の口が要るかの判断材料)。合否に `mustNotContain`(古い id)と `lastRunMustNotContain`(🔧)を使う |
+| `ios-authoring-heal-late` | authoring | **作成フロー**: fix-late と同じずれに、**アプリがまだ古い id だった頃の指紋の控え**を同梱(`fixture/fleetest/`)。heal を付けると自己修復で通る。修復に頼らない形へ直して heal 無しで通すまでを測る(`ft_apply_heal` のような確定の口が要るかの判断材料。**測って不採用** = Bench/measurements.md 2026-09-25(4))。合否に `mustNotContain`(古い id)と `lastRunMustNotContain`(🔧)を使う |
 | `ios-authoring-add-expectations` | authoring | **作成フロー**: 操作だけで expectation が空の下書き(`ft_draft_scenario` が返す形)に検証を書き足して通す。書いた検証が合っているかをその場で確かめる手段(`ft_verify` 等)が手数に出るかを測る盤面。**ft_verify は測って不採用**(Bench/measurements.md 2026-09-25(2)(3)) |
 | `ios-authoring-add-expectations-controls` | authoring | **作成フロー**: 同じく検証を書き足すが、**素直に書くと外れる検証**がある(自作チェックボックスの `checkIsON` は a11y で読めない・スライダーの value は `50%`)。その場で確かめる手段が効く余地のある盤面(エージェントは書く前に木を読んで落とし穴を避けた) |
 
-自前 SUT の4つは**対照**(盤面が契約で固定されているので手数のブレが小さい)。
-`maps-route` だけが実アプリで、**自前 SUT は実アプリの形を代表しない**(遮蔽・積み重なり・
+自前 SUT の `cmp-*` は**対照**(盤面が契約で固定されているので手数のブレが小さい)。
+`maps-*`・`and-maps-*`・`*-settings-*`・`and-chat-newconv`・`and-form-wifi` が実アプリで、**自前 SUT は実アプリの形を代表しない**(遮蔽・積み重なり・
 中身外しは実アプリでだけ出る。`Tests/Fixtures/RealAppSnapshots/README.md` 参照)。
 **両方を見ること** —— 対照だけだと実アプリの難しさが測れず、実アプリだけだと盤面のブレを
 注記の効果と取り違える。
@@ -245,11 +245,13 @@ adb -s <serial> reverse tcp:8791 tcp:8791   # 以後 http://localhost:8791/<盤�
 | 実: J1順位表(iOS) | 1163B | 19% |
 | **`and-browser-dupgrid`(盤面)** | **926B** | **21%** |
 
-**タスクは2つある**。`and-browser-dupgrid` は**読み取りだけ**(1スナップショットで解ける)で、
+**タスクは4つある**。`and-browser-dupgrid` は**読み取りだけ**(1スナップショットで解ける)で、
 2026-08-16 の計測では注記の有無で手数が1手も動かなかった —— ただし**この注記の用途
 (重複する値から1つを選んで操作する)を通っていない**。用途を通すのは
 `and-browser-dupgrid-tap`(大阪の降水確率をタップさせる。`20%` は4地点にあるので、
 当てずっぽうは別のトークンになって失敗する = 成否そのものが信号になる)。
+残りの2つは、`and-browser-dupgrid-multitap` が ref の再利用、`and-browser-dupgrid-selector` が
+シナリオを書く側のセレクタの品質を測る。
 
 **Chrome の初回ダイアログは先に消しておく**(通知の許可・プライバシーサンドボックス)。
 消し忘れると手数がその始末に食われ、注記の差が埋もれる(実際に踏んだ)。

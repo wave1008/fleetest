@@ -65,7 +65,7 @@ The settings of a run profile are in [Run profile settings](../project/run_profi
 | `results insights` | Detect things worth attention: regressions, consecutive failures, failures with a non-assertion signature, and stale selectors | `--since`, `--json` | [Analyzing results (fleetest results, dashboard)](../running/results_analysis.md) |
 | `results log <runID>` | Print a run's per-scenario execution log (`events/*.ndjson`). The run ID can also be `latest` | `--scenario`, `--raw` | Same as above |
 | `results frames <runID>` | Cut frames out of a scenario's recording into one PNG contact sheet, each labelled with the recording time and the step running then (default: the first failed step and the 5 seconds before it) | `--scenario` (required), `--device`, `--steps`, `--seconds-before`, `--every`, `--out`, `--json` | Same as above |
-| `clean` | Delete old recordings, event logs, reports, logs, Simulator attachments and xcresult bundles. Any category above 90% of its limit is swept back down to 90% | `--dry-run`, `--recordings`, `--event-logs`, `--reports`, `--logs` | [Maintenance for long-term use](../../in_action/maintenance.md) |
+| `clean` | Delete old recordings, event logs, reports, logs, Simulator attachments and xcresult bundles. Any category above 90% of its limit is swept back down to 90% | `--dry-run`, `--recordings`, `--event-logs`, `--reports`, `--logs`, `--device-captures` (Simulator attachments), `--xcresult` | [Maintenance for long-term use](../../in_action/maintenance.md) |
 
 ### Showing waiting runs with a job
 
@@ -161,7 +161,7 @@ bridge port; default 8123) and `--serial` (the Android device; optional when onl
 | `remote setup <runner>` | Provision a runner machine to receive `--runner` dispatches (idempotent) | `--remote-dir`, `--skip-verify` | [Adding a Mac](../../fleet/adding_mac.md) |
 | `remote machines` | Manage the machine registry (local alias to SSH destination). Child commands: `list` (default), `add`, `remove` | `add <machine> --host <destination>` | [Remote runs](../../fleet/remote_runners.md) |
 | `remote status` | Show reachability, login state, git revision, toolchain and free disk space of the runner machines | `--runner`, `--fm`, `--json` | Same as above |
-| `remote align` | Fetch, checkout and build the local HEAD revision on a runner (the align step of `remote setup` alone) | `--remote-dir` | Same as above |
+| `remote align` | Send the local working tree, including uncommitted changes, to a runner and build it there (the align step of `remote setup` alone). With `--tool-rev`, send that commit instead | `--remote-dir`, `--tool-rev` | Same as above |
 | `remote exec <runner> -- <args>` | Run `fleetest <args>` on a runner machine and relay its output and exit code | `--remote-dir` (before the `--`) | Same as above |
 | `remote clean` | Stop orphaned bridges and Simulators and delete results, reports and dispatch leftovers older than `--keep-days` on runner machines | `--runner`, `--keep-days`, `--dry-run` (only list what would be deleted), `--ignore-lock` (kills a running run) | Same as above |
 | `remote unlock` | Release a dispatch lock that a dead dispatch left behind (never releases a lock whose run is still alive unless `--force`) | `--runner`, `--force` | Same as above |

@@ -124,7 +124,7 @@
 
 ### キーボードの検証(keyboardIsShown, keyboardIsNotShown)
 - [表示 / 非表示はブリッジが申告する枠で決まる](../commands/keyboard_assertion_ja.md#注意点) — 枠が画面の外なら非表示で、どちらも不明なときは失敗します。iOS の xcuitest モードでは閉じたことを確定できないことがあるので、閉じた確認は inapp-boost モード(または Android)で書きます。
-- [keyboardIsNotShown は notExist と同じ「無い」の検証](../commands/keyboard_assertion_ja.md#注意点) — アプリを止めた後は注記 `absence-checked-on-another-app` 付きで通り、`home()` / `back()` / `appSwitcher()` で離れた後はアプリが前面に戻るまで失敗にします。
+- [keyboardIsNotShown は notExist と同じ「無い」の検証](../commands/keyboard_assertion_ja.md#注意点) — アプリを止めた後は注記 `absence-on-stopped-app`(iOS)/ `absence-checked-on-another-app`(Android)付きで通り、`home()` / `back()` / `appSwitcher()` で離れた後はアプリが前面に戻るまで失敗にします。
 
 ### launchApp, restartApp, terminateApp, openURL
 - [launchApp は起動済みでも常にプロセスを終了して起動し直す](../commands/launch_app_ja.md#注意点) — 前面化ではないので、どの呼び出しもエントリー画面から始まります。ただし前の画面を復元するアプリ(OS の標準アプリの連絡先・メモ等)は復元されるので、直後に一覧へ戻す手順を置きます。
@@ -133,7 +133,7 @@
 - [iOS の inapp-boost で他のアプリを launchApp / restartApp すると失敗する](../commands/launch_app_ja.md#注意点) — in-app ブリッジは別のアプリを駆動できません。そのアプリの手順は別のシナリオに分けます。
 - [fleetest 自身のブリッジは launchApp / restartApp の対象にできない](../commands/launch_app_ja.md#注意点) — ブリッジの ID を渡すと何も送らずに失敗します。
 - [既定アプリは実行プロファイルの app → アプリプロファイル → platform の順で決まる](../commands/launch_app_ja.md#注意点) — `@TestClass` に `app:` は書けないので、同じシナリオを別プロファイルで回すとアプリが変わります。複数のアプリを扱うなら bundle ID を渡すか、アプリごとの実行プロファイルを使います。
-- [terminateApp() の後の条件と「無い」の検証は止めた答えになる](../commands/launch_app_ja.md#注意点) — `ifCanSelect` / `select` は「無い」(注記 `the app was stopped by terminateApp`)、`notExist` / `countIs(…, 0)` / `keyboardIsNotShown` は注記 `absence-checked-on-another-app` 付きで通ります。
+- [terminateApp() の後の条件と「無い」の検証は止めた答えになる](../commands/launch_app_ja.md#注意点) — `ifCanSelect` / `select` は「無い」(注記 `the app was stopped by terminateApp`)、`notExist` / `countIs(…, 0)` / `keyboardIsNotShown` は注記 `absence-on-stopped-app`(iOS)/ `absence-checked-on-another-app`(Android)付きで通ります。
 - [Android の openURL は、対象アプリが URL を受けられないとき package なしで配る](../commands/launch_app_ja.md#注意点) — 別のアプリのスキームはそのアプリへ届く(iOS と同じ)。`openURL` のステップに `open-url-sent-without-package`、対象アプリが戻る前にそのアプリの画面で通った `exist` / `tap` に `opened-url-landed-on-another-app` の注記が付く。
 - [openURL はプロセスを再起動しない](../commands/launch_app_ja.md#注意点) — 起動済みのアプリへディープリンクを届ける用途です。`launchApp(url:)` は先に再起動します。
 - [ブラウザでは openURL で開いたページが履歴に積まれないことがある](../commands/launch_app_ja.md#注意点) — 戻る・進むの検証はリンクかアドレスバーで移ります。

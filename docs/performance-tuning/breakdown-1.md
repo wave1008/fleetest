@@ -240,7 +240,7 @@ iOS レーン稼働846秒の6.4%。`occlusionInkThreshold` と `OcclusionEligibi
 
 - テキストの可視性検証(occlusion-guard)は 2026-07-28 から**実行プロファイル既定 OFF**
   だったが、**2026-09-03 に既定 ON へ変更**(DR-113)。発火が増えて律速になったら:
-  `occlusionInkThreshold` を上げる(per-step の逃げ道は `requireVisible: false`)
+  `occlusionInkThreshold` を上げる(per-step の逃げ道は `visibility: .any`)
 - **失敗シナリオを直すと FM コストも自動的に減る**(発生源が偏っているため)
 
 ### PT-3.5.1 FM 1回あたりのレイテンシ(2026-09-03 実測・M1Max / M1Ultra)

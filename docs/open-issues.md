@@ -64,7 +64,7 @@
 - 観測(M1Max -01・E2E-iOS・inapp-boost・1/2): `iosAlertHandler(alert: "*写真ライブラリ*", button: "許可しない")` → `rotateTo(.landscape)` → `tap("#btn_request_photos")` → 前半は「登録が一致したがボタンが枠の外」、後半が上の案内。2回目は緑(ビルドの競合の run)
 - 原因の観測: 未観測
 
-### OI-907 xcuitest モードの `type(…, replace: true)` が1回 5.2〜5.8 秒かかる(素の `type` は約 1.8 秒・実機 iPhone SE3)
+### OI-907 xcuitest モードの `type(…, replace: true)` が1回 5.2〜5.8 秒かかる(`replace: false` の `type` は約 1.8 秒・実機 iPhone SE3)
 - 状態: 再現済み
 - 確認: 277728cb7(2026-12-21)
 - 属性: 要測定・デバイスで採る
@@ -75,8 +75,6 @@
 出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r2 pios F2
 - 観測(実機 iPhone SE3・xcuitest・MCP 8/8・DSL 2/2): 結果 JSON の所要 5476 ms・5800 ms
 - 原因の観測: 未観測
-- 直した部分(2026-12-21): 前半(消灯中の失敗文が「この画面に無い」と言う)は直した —— 消灯・ロックを見たときは本文で先に言う(`lockScreenHint`)
-- 測定(2026-12-21・コードの読み): 「may have crashed」は失敗の後のプロセスの照会(`pidof`)が空を返したときに出る。2回目の直後の `pidof` は生存 = 照会の瞬間だけ空だったか、照会自体が消灯中に失敗したかを分ける材料が今の記録に無い。照会の終了コードと出力を trace へ残す口を足してから測る(`logcat -b events` の `am_kill` も併せて見る)
 
 ### OI-892 画面の下に半分はみ出した時刻ピッカーのホイールへの `ft_set_picker_value` が別のホイール(下の都市の NumberPicker)を動かし、失敗文は別のホイールの値を「stopped at 'Tokyo'」と言う(MCP・実機 Pixel 3a。DSL は先に画面へ入れるので出ない)
 - 状態: 再現済み
@@ -153,15 +151,15 @@
 - 属性: 要測定・デバイスで採る
 - 運用: 回避不可 — 案内どおり `withScrollDown(scrollFrame: "#list_queue")` に包んでも同じく赤(1/1)
 - 優先度: 中 — 普通の書き方で誤った赤・従えない対処文(対象はモーダルの中の一覧にある)
-- 費用: 重 — 見込み・不確か: 払いが効かない理由(届け先・座標系・全面のシートの窓)を木と trace から分けられていない
+- 費用: 重 — 見込み・不確か: SwiftUI の全面のシートの形は直した(56187b308)。残りの2形(E2EY-CMP の折りたたみヘッダ・E2EX-RN の半分のシート)が同じ原因かは未確認
 
 出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r1 ilocal F5・imax(既知の再発の記録)・r3 ilocal F6
 - 観測: ilocal F5(手元 -03・E2EY-iOS の #nav_player(A9)・横向きでシートを出した状態・3/3): `tap("#queue_row_20", scroll: .down)` → `element not found after 3 scroll(s) (nothing moved at all during the search): id=queue_row_20 — a modal view or popup layer at (0,0 874x402) is open and left 1 element group(s) out of the tree (UITransitionView …) [… swipe inside the only scroll area (0,52 874x350): nothing moved]` + `If the target is behind it, close the modal …` と `consider wrapping the step in withScrollDown(scrollFrame: "#list_queue")`。包んだ形(S0035)も `moved 0 of 350`。trace: `[swipe] swipe-up bridge-default main`・`[container-redirect-swipe] swipe-up 437,282>437,140 main`、どの読みも `top=queue_row_00@52`。答え合わせ: 同じ端末・同じ画面で MCP の `ft_scroll_to`(XCUITest の払い)は #list_queue を `moved 354 of 402` で5回送る。同じ run の横向きのホームの一覧は in-app の払いで送れる。imax(r1 既知の再発・-02): 横向き `tap("#queue_row_05", scroll: .down)` が「nothing moved at all」で赤(3/3)・失敗文は対象の居るシート自身を「modal … close the modal」と言う。MCP の `ft_scroll_to "#queue_row_08"` は1回の払いで届く
 - 原因の観測: 材料不足 — 事実は trace の `moved 0`・同じ座標系の XCUITest の払いでは動く・横向きのホームの一覧は in-app で動く、の3つ。in-app の払いが #list_queue に効かない理由は分けられていない / 12/15 に再現 3/3(E2EY-iOS・横向き・inapp-boost)— 足した in-app の払いの注記「in-app swipe moved nothing: target …」は、ブリッジが応答に載せているのにホストの notes・trace・失敗文のどこにも出なかった(口がホストへ届いていない)。trace は `bridge-default` 2本と `container-redirect-swipe 437,282>437,140`、`modal-gate scrollables=0,52.3 874x349.7`、`reason=content-unmoving` / 12/15 に in-app の払いの注記を足跡で読んだ(2/2)— 払いは UpdateCoalescingCollectionView (0,125 874x276)・content 874x2300 を実際に動かしている(offset 0>157・157>314・314>456)が、ホストの読みは `top=queue_row_00@52 ids -0 +0` のままで、木の容器は `0,52.3 874x349.7`(枠が違う)。払いが木の #list_queue でなく別の一覧に入っている疑い(推測) / 12/15 に払いの届け先の注記で確定(SwiftUI の形)— in-app の払いは候補のスクロールビューから面積の最小を選んでいて、全面のシートの一覧でなく背面の NavigationStackHostingController の一覧へ入っていた。指の点を hitTest した先の祖先の候補を優先する直し(ブリッジ 359)で、払いはシートの #list_queue(owner=PresentationHostingController)に入り、found・3本で届いた(2/2・反例の入れ子と普通の一覧は縦横とも ✅)。その後の赤は、シートを開いたまま背面の結果欄を読む測定シナリオ側の期待による
-- 直し方: 原因を測る — in-app の払いの届け先(どのビューに合成タッチが入ったか)をブリッジの記録に残して取る。失敗文は対象がモーダルの中の一覧に居るときに「モーダルを閉じよ」と言わない
+- 直し方: 残りの2形の払いの届け先を足跡の注記(target・owner)で読む。失敗文は対象がモーダルの中の一覧に居るときに「モーダルを閉じよ」と言わない
 - 追記(2026-12-08・探索 r3 ilocal F6): 別の画面(手元 iPhone 18 Pro(iOS 27.2)-01〜-03・inapp-boost・E2EY-CMP の「折りたたみヘッダとタブ」・3/3): `tap("#nav_tab_header", scroll: .down)` → `rotateTo(.landscape)` → `tap("#tab_likes")` → `tap("#like_30", scroll: .down)` ❌「element not found after 2 scroll(s) (nothing moved at all …) … round 1: not in the tree (moved 0 of 402) …」。ヘッダが広がったままタブが画面の下端 (y 354〜402) に押し出された状態で、失敗時の in-app の木にはスクロールの容器が1つも無い(縦の一覧は画面の外)。XCUITest の木(MCP)は `scrollView scroll (0,0 874x402)` を持ち、`ft_swipe finger: up` で like_26〜 → like_32〜 へ送れた(ただし MCP 側はヘッダが縮んだ状態からの確かめ)。縦向きの同じシナリオは 3/3 緑。in-app の払いをどこへ撃ったかは記録に無い(材料不足)
 - 再発(2026-12-09・探索 r3 im4): 縦・RN の形 — E2EX-RN(iOS・-02)のボトムシート(半分開き)で `tap("#row_sheet_17", scroll: .down)` と `exist("#row_sheet_20", scroll: .down)` が「element not found after 3 scroll(s) (nothing moved at all during the search) … swipe inside the only scroll area (0,374 402x500): nothing moved」→「If the target is behind it, close the modal (dismiss the dialog) first」+「expand the sheet first」で赤(2/2・run-20261209-062955-188d04dd の Im49c_XRN)。対象はモーダルの中 = 「閉じよ」は従えない。スイートの 03_ボトムシートは `withScrollDown(scrollFrame: "#list_sheet")` で書いてある。E2EX-Flutter(-01)の同じ手順は ✅ 2/2
-- 次の一手(2026-12-11): 今の道具では採れない — 失敗文・足跡に in-app の払いの届け先(合成したタッチがどのビューに入ったか)が出ない。in-app ブリッジの払いの記録に届け先のビューのクラスと枠を足す(ブリッジの版上げ)
+- 次の一手(2026-12-11。口は 56187b308 で足した): 当時の道具では採れない — 失敗文・足跡に in-app の払いの届け先(合成したタッチがどのビューに入ったか)が出ない。in-app ブリッジの払いの記録に届け先のビューのクラスと枠を足す(ブリッジの版上げ)
 - 再発(2026-12-13・探索 r2 iultra): M1Ultra -02・E2EY-iOS のシートを半分に開いて横へ(1/1・run-20261213-033814-a0610cc8)— `tap("#queue_row_15", scroll: .down)` が「nothing moved at all … a modal view or popup layer at (0,0 874x402) is open … swipe inside the only scroll area (0,52 874x350): nothing moved」+「close the modal」で赤。同じ画面で MCP の `ft_scroll_to "#queue_row_15"` は3回の払いで届く
 - 再発(2026-12-14・探索 r2 iultra F1): M1Ultra の iPhone 18 Pro(iOS 27.2)・E2EY-iOS のシートを半分に開いて横へ(3/3)— `tap("#queue_row_14", scroll: .down)` と `withScrollDown(scrollFrame: "#list_queue")` が「nothing moved at all … (moved 0 of 350)」+「close the modal」で赤。同じ状態で MCP の `ft_scroll_to` と xcuitest モードの DSL(1回)は届く
 - 次の一手: 残りの形(E2EY-CMP の折りたたみヘッダの横向き・E2EX-RN の半分開きのシート)を、払いの注記(target・owner)を読みながら再現させ、同じ届け先の誤りかを分ける
@@ -178,7 +176,7 @@
 - 観測: 手元 iPhone 18 Pro(iOS 27.2)-01〜-03・inapp-boost・E2E-CMP のライフサイクル画面・横向き・4/4(同じ切り抜きに毎回同じ文): `rotateTo(.landscape)` → `openURL("fte2ecmp://screen/lifecycle?tag=x&n=2")` → `select("#txt_last_deeplink").textIs("deeplink=…")` ❌「text visibility check failed (on screen): present in the tree but not visually visible [textMismatch] the on-device model, reading the area enlarged, read "100% natural, 100% safe, 100% effective", not the expected text observed="100% natural, 100% safe, 100% effective" — the element's centre is outside the scroll container …」。添付の切り抜きは白地にタブのボタンの紫の上端と文字の欠片だけ。要素 (78,322 392x24) はタブ(y 334〜)の下に潜っている
 - 原因の観測: 材料不足 — FM の転写が切り抜きに無い文を返したことまでは切り抜きとの照合で観測。なぜその文を返したか・OCR 段が何を読んだかは記録に無い / 12/15 に全数で見分けた — 結果 JSON の可視性検証の赤で等倍と拡大の転写が食い違った 22 件(異なる 16 組)のうち、類似度(空白除去・小文字化の編集距離比)0.4 未満は 9 組で、残る切り抜きを見た分は字の欠片を作り話で読んだ回。0.4 以上の 7 組は欠片を近い字で読んだ回(`bottom-vw7` / `bottom-ww7` 等)。0.31〜0.50 に空きがあるが根拠は 16 組だけ
 - 直し方: 原因を測る — 失敗の記録に OCR 段の読みも残し、FM の転写と食い違う回の扱い(「FM は当てにならない読みを返した」と言う・幾何の理由を主に言う)を決める。FM の判定の段は fm-occlusion.md の規律に従う
-- 直し(2026-12-08・未コミット): textMismatch の失敗文に、同じ切り抜きを OCR 段が読んでいればその読み(`; OCR read "…" there` / `; OCR found no text there`)を並べる(`ocrReadingFact`。判定は変えない)。**残り**: FM が切り抜きに無い文を返した理由と、OCR と食い違う回を「当てにならない読み」と言うかの判定(見分ける材料が無い)
+- 直し(2026-12-08・1917ff593): textMismatch の失敗文に、同じ切り抜きを OCR 段が読んでいればその読み(`; OCR read "…" there` / `; OCR found no text there`)を並べる(`ocrReadingFact`。判定は変えない)。**残り**: FM が切り抜きに無い文を返した理由と、OCR と食い違う回を「当てにならない読み」と言うかの判定(見分ける材料が無い)
 - 一部を直した(2026-12-11): OCR が1行以上読み、その読みと FM の転写が文字を1つも共有しないときだけ、失敗文にOCR の読みの後ろに「it shares no character with the on-device model's reading, so the observed text may not be what is drawn there」を添える(`ocrReadingFact`。どちらが誤りかは言わない・判定は変えない)。**残り**: OCR が空の回(この項目の元の観測)は、FM だけが薄い字を読めた回と FM が作った回を同じ材料で見分けられない = 材料不足
 - 材料(2026-12-11・探索 r4 imax F1・M1Max・CMP の iOS・横向き・3/3): deeplink 表示の行(`#txt_last_deeplink`)がタブに潜る形の可視性検証の赤で、trace に `fmTranscript "100% FREE"` と `fmEnlargedTranscript "100% natural, 100% safe, 100% effective"` が並ぶ。cropDump の PNG はタブの紫の上端だけでどちらの文字も無く、OCR は空 = 通常の読みと拡大の読みが別々の作り話。失敗文の observed= には拡大の読みだけが載る。縦向きの CMP(2/2)と横向きの RN・Flutter(各 2/2)は緑。直し方の候補: 2つの読みが食い違い OCR も空の回は observed= に載せない(読みの信頼を言えない)。原因(なぜ FM が作るか)は対象外
 - 次の一手: 実装済み(56187b308。`TranscriptMatch.disagreeingReadingsSimilarity = 0.4`・`readingsDisagree`・StepExecutor+VisibilityPipeline.swift:1011-1027 の「(no observed text is given: the reading at normal size and the enlarged one disagree)」)。デバイスでの文言の確認は未(この Mac の FM が死んでいる)。FM の生きた機械で元の形を回し、失敗文に observed= が載らず食い違いの文が出ることを確かめたら閉じる
@@ -351,7 +349,7 @@
   - r2 ilocal F2(手元 -03・E2EX-iOS のボトムシート・横向き・1/1): シートを開いたまま `tap("#btn_open_sheet", scroll: .up)` ❌ `… a modal view or popup layer at (0,0 874x402) is open …` / `If the target is behind it, close the modal …` / `A scroll area matching this direction is declared on screen (scrollFrame: "#list_sheet") — consider wrapping the step in withScrollUp(scrollFrame: "#list_sheet") …` = モーダルの裏と言った同じ失敗文でモーダルの中の容器を勧める(メニューの形は出さない)。原因は推測(モーダルの案内と申告された容器の案内が独立に足される筋書き)
   - 直し方への追記: 前面の窓・覆い・キーボードの裏と判っているときは、逆向き(`scroll: .up`)・`maxSwipes`・`waitSeconds:`・覆いの中の `scrollFrame:` の案内を出さない。見出しは「見つからない」でなく「裏にある・キーボードの下にある」にする
 - 追記(2026-12-08・探索 r3 ilocal F5): 読み込み中(骨組みの行・押せない 8 行)の一覧の形(手元 iPhone 18 Pro(iOS 27.2)-01〜-03・inapp-boost・E2EY-CMP の「読み込みの状態」・4/4): `tap("#btn_reload")` → `tap("#row_l_25", scroll: .down)` ❌「… [search: …; swipe inside the only scroll area (0,268 402x572): nothing moved] / Raising maxSwipes will not help; the opposite direction was not searched … / A scroll area matching this direction is declared on screen (scrollFrame: "#list_loading") — consider wrapping the step in withScrollDown(scrollFrame: "#list_loading") { } to search inside it instead of the whole screen. / If the screen was still loading …, add waitSeconds: …」。失敗時の要素一覧の `[8] other id=list_loading scroll (0,268 402x572)` は払った唯一の容器と同じ枠 = 既にその中を払っている(従っても変わらない)。効く対処(waitSeconds:)は最後の行。案内を出す側の条件はコード未読。直すなら、払った枠と名指す容器が同じなら scrollFrame の案内を出さず、木の行が全部押せない(骨組み)回は waitSeconds の案内を先に出す。同じ画面で tap だけが待たない形は 12/08 に直した(DR-291)
-- 直し(2026-12-08・未コミット): ①同じ注記の繰り返し(失敗文の括弧書きと driverFallback の二重 = `droppingNote`・探索の足跡の同じ周への重ね書き = `appendingTraceNote`)②対象が木に居て覆い・キーボードの下のまま終わった回の逆向き・maxSwipes・scrollFrame・複数容器・キーボードの scrollFrame の案内(`coveredStopDropsDirectionAdvice`)③キーボードの下で見つけたのに見出しが not found(`scrollSearchUnderKeyboard` →「element stayed covered」+ hideKeyboard())④払った唯一の容器と同じ枠の scrollFrame の案内(`excludingSwept`)は直した。**残り**: 前面のダイアログ・窓の裏で対象が木に居ない形(r1 aultra F1・alocal F5)は窓の申告が失敗文に載らない経路(`ownDialogSearchGate` が全画面の窓を断らない理由)が未読 = 材料不足。モーダルの裏と言いながらモーダルの中の容器を勧める形(r2 ilocal F2)は、対象がモーダルの中の一覧に居る反例と見分ける材料が無いので据え置き。骨組みの行の回に waitSeconds を先に出す案は一般化の材料が無い
+- 直し(2026-12-08・1917ff593): ①同じ注記の繰り返し(失敗文の括弧書きと driverFallback の二重 = `droppingNote`・探索の足跡の同じ周への重ね書き = `appendingTraceNote`)②対象が木に居て覆い・キーボードの下のまま終わった回の逆向き・maxSwipes・scrollFrame・複数容器・キーボードの scrollFrame の案内(`coveredStopDropsDirectionAdvice`)③キーボードの下で見つけたのに見出しが not found(`scrollSearchUnderKeyboard` →「element stayed covered」+ hideKeyboard())④払った唯一の容器と同じ枠の scrollFrame の案内(`excludingSwept`)は直した。**残り**: 前面のダイアログ・窓の裏で対象が木に居ない形(r1 aultra F1・alocal F5)は窓の申告が失敗文に載らない経路(`ownDialogSearchGate` が全画面の窓を断らない理由)が未読 = 材料不足。モーダルの裏と言いながらモーダルの中の容器を勧める形(r2 ilocal F2)は、対象がモーダルの中の一覧に居る反例と見分ける材料が無いので据え置き。骨組みの行の回に waitSeconds を先に出す案は一般化の材料が無い
 - 直し(2026-12-09): RN の形(r1 alocal F5)の原因はコード — `ScrollStartCover.floatingWindow` は上下いっぱいの窓を浮いた窓と数えない(分割画面・3ボタンナビの窓と分けるため)ので、画面いっぱいの RN の Modal は関所の外で、払いは窓の中へ撃たれる。探索が1度も動かず、アプリ自身のダイアログの窓の申告(`ownDialogHint`)があるときは、失敗文の1行目に窓を名指し、「裏にあるなら先に閉じる」を最初の対処の行にした(他の案内は対象が窓の中の一覧に居る場合に要るので残す)。窓の申告がある浮いた窓の形(r1 aultra F1 の View・CMP)も同じ文になる。**残り**: 窓の行が無い Flutter のダイアログ(OI-200 と同じ材料なし)と、iOS のモーダルの中の容器を勧める形(r2 ilocal F2。反例と見分ける材料なし)。デバイス: Pixel 4a・E2E-RN のダイアログ画面・縦で、`tap("#btn_show_dialog")` → `tap("#btn_maybe_dialog", scroll: .down, maxSwipes: 2)` の失敗文の1行目に窓(frame 0,0 1080x2340)が載り、2行目が「close the dialog first」になった(1/1・2026-12-09)
 - 追記(2026-12-09・探索 r1 alocal F1・amax F3): 同型 — 覆いを名指さない・自己矛盾の対処文
   - r1 alocal F1(手元 emulator-5554 / -5556・E2EX-RN の「メニュー」画面・横向き・`#btn_open_menu` で開いたまま(木に全面の `button "Close menu" (0,0 2856x1280)`)・6/6 = DSL 1・MCP 5): `tap("#field_fruit", scroll: .down, maxSwipes: 3)` → `element not found: id=field_fruit — a full-screen touchable button "Close menu" … was in front when the search began, and after 1 scroll(s) it was gone, so the search stopped … (the target was in the tree but under button "Close menu", which scrolling in this direction did not clear — nothing was touched) [search: round 0: (48,609 2760x168) under button "Close menu"] (the swipe started on button "Close menu" …)` + `If the target is behind it, close it first; …` + `Close or collapse the cover, or scroll so that the target comes out from under it`。「払いの後に覆いが消えた」と「この向きに払っても覆いは晴れなかった」を同じ文で言い、対処に「払って対象を覆いの下から出せ」(全面の覆い・既に消えた)を足す。終わった木は `#txt_menu_result = menu=dismissed`(払いがメニューを閉じた)・対象 `#field_fruit` は見えている。期待は、止めた理由(覆いが払いで消えた)を 1 つだけ言う。round 0 で対象が木にあり全面の覆いの下なら払わずに断る方が筋(払いがメニューを閉じる副作用を残した)。原因は推測(覆いの見張り(DR-277 の止め)の文と、覆いの下の対象の文(stayed covered 系)が両方付いた筋書き。どの段が文を足したかは未読)。a31ef12d8 の止めの文との合流
@@ -547,6 +545,8 @@
 出典: 探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r4 amax F1・F2
 - 観測(M1Max Emulator -01・E2E-Android・DSL 3/3 + E2E-RN 1/1): `wait(8)` の間に `adb shell input keyevent 26` → `tap("#btn_tap_counter")` ❌「cannot resolve the locator … if it is not on this screen at all, neither waiting nor scrolling helps」+ ⚠️「the screen was off or locked when this scenario failed」。`textIs` は「element not found」。1/2 で「⚠️ The app process is not running — it may have crashed」(2回目の直後の `pidof` は生存・mCurrentFocus=NotificationShade)
 - 原因の観測: 未観測
+- 直した部分(2026-12-21): 前半(消灯中の失敗文が「この画面に無い」と言う)は直した —— 消灯・ロックを見たときは本文で先に言う(`lockScreenHint`)
+- 測定(2026-12-21・コードの読み): 「may have crashed」は失敗の後のプロセスの照会(`pidof`)が空を返したときに出る。2回目の直後の `pidof` は生存 = 照会の瞬間だけ空だったか、照会自体が消灯中に失敗したかを分ける材料が今の記録に無い。照会の終了コードと出力を trace へ残す口を足してから測る(`logcat -b events` の `am_kill` も併せて見る)
 
 ### OI-641 Android の横向きで、入力欄に焦点が残ったまま(type → hideKeyboard の後)の探索の払いがキーボードを出し直す(RN は全画面の入力ビューで木が消える周を「動いた」と数えて 8 本を使い切る・notExist は「cannot decide absence … hideKeyboard()」で赤・Flutter は notExist ✅ の後にキーボードが出たまま残る)
 - 状態: 再現済み
@@ -554,18 +554,18 @@
 - 属性: 要測定・測る口を足す
 - 運用: 回避不可 — 所見に避ける書き方は無い(対処文の hideKeyboard() は直前に済んでおり、もう一度呼んでも同じ探索がまた開く)。縦向きでは出ない
 - 優先度: 中 — 普通の書き方で誤った赤・検証のステップが画面を変えて黙る(次のステップの誤った赤の元)
-- 費用: 重 — 見込み・不確か: どの払いがキーボードを開くか(既定の払いの座標)が記録に無い
+- 費用: 重 — 見込み・不確か: どの払いがキーボードを開くかを、足跡の座標(56187b308 で足した)と欄の枠で照らすところから
 
 出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r2 amax F1・F2・F3
 - 観測: M1Max の Pixel 10 Pro(Android 17)・E2E のテキスト入力画面・横向き
   - F1(E2E-RN・-01・1/1・焦点なしの対照 2/2 で起きない): `type("#field_single","Q",replace:true)` → `clearInput` → `hideKeyboard()` の後の `type("#field_multiline", "m1", scroll: .down)` ❌ `element not found after 8 scroll(s): … round 1: not in the tree (moved ? of 1280 — no element in common with the previous read); keyboard on screen and no swipe path fits above it: closed it before swiping; round 2: … (moved ? …)` が 8 周交互。trace `[swipe] swipe-up bridge-default` → `read r1 … top=none ids -15 +0` → キーボードを閉じて `[swipe] swipe-up 1428,960>1428,296` → `read r2 … ids -0 +15` の繰り返し・`contentEverMoved=false`・`swipes=8`。失敗文に「nothing moved」「Raising maxSwipes will not help」が無い。対照(焦点なし)は 2 本で「nothing moved at all」
   - F2(E2E-RN・横 8/8(-01 3/3・-03 5/5)・縦 0/2): `type("#field_single","a")` → `hideKeyboard()` → `keyboardIsNotShown()` ✅ → `notExist("#no_such_id_amax", scroll: .down, maxSwipes: 3)` ❌ `cannot decide absence: … the screen tree had 0 elements at every read until the timeout, and the soft keyboard covers most of the screen (2700x1124 of 2856x1280): a full-screen keyboard … Close the keyboard first (hideKeyboard()), then check again.` に、同じ行の子で `⚠️ absence was verified only over the part that was swiped …`(赤なのに緑の注記)。trace は F1 と同じ交互で、既定の払いで終わって 0 要素の木を読んだ。E2EX-RN「入力の種類」(縦に送れる一覧)の横向きでは焦点ありでも 0/2
   - F3(E2E-Flutter・-02・横 5/5・縦 0/5): F2 と同じ手順で `notExist ✅`(notes なし)→ `keyboardIsNotShown ❌ keyboard is still shown (timeout 5s)`。trace `[swipe] swipe-up bridge-default` → `read r1 … ids -0 +0 moved=3/max72` → `[swipe] swipe-up 1428,444>1428,173` ×2(木は残る)
-- 原因の観測: 観測済み(trace) — 既定の払い `bridge-default` の直後の読みでアプリの id が全部消え、座標つきの払いの後に戻る、の交互(RN)。直前の keyboardIsNotShown ✅ と直後の ❌ の間にあるのは notExist の払いだけ(Flutter)。既定の払いがキーボードを出す仕組み(始点が焦点の残る #field_single の帯 765–897 に乗り、指を離した時に EditText が IME を出す)は推測 — 既定の払いはブリッジが画面の中心の x と 0.5±span/2 の y で撃つ(AndroidRunner/src/com/example/ftbridge/BridgeRouter.java:508・521。span はホストが送る)が、座標は trace に出ず span の値も未確認。Flutter でどの払いが開いたかは材料不足 / RN の横向きで 1/1。払いの始点 y=896 が #field_single の帯(以前の記録で 765〜897)に入り、直後の読みで木が消え(ids -15)、次の払いで戻る(+15)を 8 周。今回の run では欄の枠は採っていない
-- 直し方: 原因を測る — 既定の払いの座標(span)を trace に残し、始点が焦点の残る入力欄の帯に乗るかを確かめる。直すなら払いの始点を焦点の残る入力欄の上に置かない・払いで開いたキーボードを閉じてから読む・木が消えた周を「動いた」と数えない(contentEverMoved=false なら「nothing moved」で早く止める)・赤と「払った範囲だけで確かめた」の注記を同じステップに並べない
+- 原因の観測: 観測済み(trace) — 既定の払い `bridge-default` の直後の読みでアプリの id が全部消え、座標つきの払いの後に戻る、の交互(RN)。直前の keyboardIsNotShown ✅ と直後の ❌ の間にあるのは notExist の払いだけ(Flutter)。既定の払いがキーボードを出す仕組み(始点が焦点の残る #field_single の帯 765–897 に乗り、指を離した時に EditText が IME を出す)は推測 — 既定の払いはブリッジが画面の中心の x と 0.5±span/2 の y で撃つ(AndroidRunner/src/com/example/ftbridge/BridgeRouter.java:508・521。span はホストが送らず、ブリッジの既定 = 縦 0.4・横 0.6)。当時の trace には座標が無かった(56187b308 から `span=` と始点・終点が出る)。Flutter でどの払いが開いたかは材料不足 / RN の横向きで 1/1。払いの始点 y=896 が #field_single の帯(以前の記録で 765〜897)に入り、直後の読みで木が消え(ids -15)、次の払いで戻る(+15)を 8 周。今回の run では欄の枠は採っていない
+- 直し方: 原因を測る — trace に出る既定の払いの始点が焦点の残る入力欄の帯に乗るかを確かめる。直すなら払いの始点を焦点の残る入力欄の上に置かない・払いで開いたキーボードを閉じてから読む・木が消えた周を「動いた」と数えない(contentEverMoved=false なら「nothing moved」で早く止める)・赤と「払った範囲だけで確かめた」の注記を同じステップに並べない
 - 再発(2026-12-09): r1 aultra — View の E2E-Android・tap の探索: 横向きで `tap("#field_single")`(全画面の入力ビュー)→ `tap("#btn_input_submit", scroll: .down)` ❌ `element not found after 3 scroll(s) … round 0: … keyboard on screen and no swipe path fits above it: closed it before swiping; round 1: not in the tree (moved ? of 1280 — no element in common with the previous read); round 2: … (moved 0 of 1280); round 2: …(同じ行が 2 回)`。この画面は横向きで送信が画面外・容器は送れない(SUT の配置)なので赤は正しい。round 1 の「moved ?」は焦点の残る欄でキーボードが出直した周。-01 で 1/1(run 20261208-19075x の Aultra9_KbA)
 - 再発(2026-12-09・探索 r2 phys): 実機 Pixel 4a(Android 13)の横向きで `type("h8")` → `pressEnter()` → `tap("#field_multiline", scroll: .down)` ❌「keyboard on screen and no swipe path fits above it: closed it before swiping; … moved ? … moved 0 of 1080」(Pixel 4a 1/1・run 20261208-202652Z-2edd0c83 + Pixel 3a 1/1・run 20261208-203700Z-e728eacf)
-- 次の一手: 払いの trace に始点の下の要素(焦点の残る欄か)を記録して採る
+- 次の一手: 払いの座標は trace に出るようになった(56187b308。`span=` と `~<始点>><終点>`)。同じ手順を回し、始点が焦点の残る欄の枠に入るかを木と照らす
 
 ### OI-692 Pixel 4a(実機・Android 13)の横向き(全画面の入力ビュー)で、パスワード欄へのセレクタなしの `type` が「no-input-focus: nothing has input focus … the IME window is in front」の 500 で赤(人はそのまま打てる)
 - 状態: 再現済み
@@ -895,9 +895,9 @@
 - 状態: 経路確定
 - 確認: 4d5d05670(2026-12-09)
 - 属性: 要測定・再現待ち
-- 運用: 回避可 — 素の `type`・焦点が数字の欄・縦向きは ✅。対象が単一行の欄なら ✅
+- 運用: 回避可 — 縦向きは ✅。横向きでは素の `type`・単一行の欄・`scroll: .up` でも出た(下の追記)
 - 優先度: 低 — 回避可。誤った失敗・事実と違う帰属(名指す相手が中心に無い)・従えない対処文
-- 費用: 重 — 見込み・不確か: `/touchlands` が BackButton を答えた理由(バーの当たり判定が戻るボタンへ回る?)が材料不足
+- 費用: 重 — 見込み・不確か: 名指しの直しは入れた(56187b308)が再現せず未確認。残りは払いの行き過ぎ
 
 出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r1 iultra F2
 - 観測: M1Ultra iPhone 18 Pro(iOS 27.2)-02・-03・E2EX-iOS(SwiftUI)「入力の種類」・横向き・inapp-boost。パスワードに焦点・`scroll: .down` で 5/5(-02 で type 3 回・tap 1 回、-03 で type 1 回)。対照: 素の `type` 1/1 ✅・`scroll: .up` 1/1 ✅・焦点が数字の欄 1/1 ✅・姓の欄 1/1 ✅・縦向きのパスワード 1/1 ✅・対象が単一行の欄(`#field_bottom`・`#field_first`)の `scroll: .down` は各 1/1 ✅ = 横向き × パスワード欄の焦点 × 複数行の欄(textView)に限る。手順(run 20261208-191132Z-0a13cb59 ほか): `launchApp()` → `rotateTo(.landscape)` → `tap("#nav_inputs", scroll: .down)` → `type("#field_password", "abc")` → `type("#field_multiline", "a\nb", scroll: .down)` → `did not touch id=field_multiline: the app's hit test says a touch at its position lands on #BackButton, not on the target … Scrolling in the step's scroll: direction did not bring the target out.` / `If #BackButton is part of a sheet or panel, close or collapse it first; otherwise scroll the list until the target is clear of #BackButton`
@@ -905,7 +905,7 @@
 - 払いの行き過ぎ: 払う前の木(MCP)は `#field_multiline (84,226 706x64)`・キーボード `(75,178 724x224)`・バーの下端 78 = 欄が丸ごと入る窓は y 78〜178 の 100pt(欄の高さ 64)。払い 1 本(437,282→437,101 = 181pt)で欄の上端は 226 → 44.7 へ約 181pt 動き、窓を通り越してバーの下へ入った(必要な移動は 48〜84pt)
 - 期待: 払いで行き過ぎたなら戻す/見えている部分を押す(素の type はそれで ✅)。断るなら中心に居る相手(ナビゲーションバー)を言い、対処は「反対向き(`scroll: .up`)」を言う。「シートやパネルなら閉じよ」は BackButton に従えない
 - 原因の観測: 観測済み(断りの経路まで)— `Sources/FTCore/StepExecutor+PreTouch.swift:529-538` の `/touchlands` の答えが中心 (437,77) で BackButton を返し、`touchLandsOnUnrelatedElement` がそれで断った(文言がこの分岐のもの)。払いの行き過ぎは観測済み。BackButton が答えられた理由は材料不足 / 12/15 に再現(E2EX-iOS・横向き・Simulator)— 欄の中心 (437,70.7) は navigationBar (0,24 874x54) の下。`/touchlands` は receiver=NavigationBarContentView・`lands=[9,8]`(BackButton・navigationBar)。BackButton の枠 (38,24 44x44) は中心を含まない。`InAppTouchLands.swift` の `hit === anchor || hit.isDescendant(of: anchor)` で、BackButton の `nearestView` がバー全体の NavigationBarContentView になり lands に入る。バーに覆われているという判断は正しく、名指しだけが誤り / 12/15 にブリッジで lands を「枠が中心を含む要素」に絞る直しを確かめた(E2EX-iOS・横向き・inapp-boost 3/3)— BackButton の名指しは消えたが、撃つ前に断っていた形が撃つ形に変わり、打鍵が `#field_bottom` に入って「another input field (#field_bottom) changed instead … not re-sent」の赤になった(断りの材料を削った = 悪化)。ブリッジの直しは外した / 12/15 に名指しの直し(ホストで lands のうち枠が中心を含む要素を名指す。断る判定は変えない)を入れて確かめたが 0/2 で再現せず(払いの始点が 437,163 で、断られず found で ✅)
-- 直し方: 原因を測る — 払いの距離を窓の高さで抑える箇所(払いの行き過ぎ)と、`/touchlands` の答えが中心でなくバー全体を指す理由を測る
+- 直し方: 原因を測る — 払いの距離を窓の高さで抑える箇所(払いの行き過ぎ)。`/touchlands` の答えがバー全体を指す理由は 12/15 に観測済み(上)
 - 関係: 1821e423e の直しの近傍(キーボード × 探索)。「nothing moved」の形は別件(直した)
 - 追記(2026-12-09・探索 r2 imax): 別の形 — 焦点が下の欄(パスワード欄ではない)にあるときも出る。M1Max iPhone 18 Pro -02・E2EX-iOS・横向き・1/1: `type("#field_multiline", "p\nq", scroll: .up)` が「the app's hit test says a touch at its position lands on #BackButton」で赤(欄 (84,29 706x64) の中心は BackButton の枠 (16,62 44x44) の外)。「横向き × パスワード欄の焦点 × 複数行の欄」の限定は外れる(`scroll: .up` でも出た)。運用欄の回避は `scroll: .up` が今回の赤で崩れたので外した
 - 追記(2026-12-10・探索 r1 iultra F1): 別の形 — 払いを経ない素の `type`・単一行の欄でも出る(OI-682 の「素の type は ✅・単一行の欄なら ✅」の限定が外れる)。M1Ultra iPhone 18 Pro(iOS 27.2)-01〜-03・E2EX-iOS「入力の種類」・横向き・inapp-boost: `type("#field_bottom", "zz", scroll: .down)`(キーボードが出たまま・一覧は下端へ)→ `exist("#field_auto")` ✅(注記なし)→ `type("#field_auto", "Ja")` ❌「did not touch id=field_auto: the app's hit test says a touch at its position lands on #BackButton …」6/6。`scroll: .up` を付けても 2/2 で同じ赤 +「The search never moved the content … (e.g. one scroll in the step's direction)」(対象が最初から木に居て探索が「見つかった」で即終わる = ツールがその向きに送っていないのに送れと言う)。`type("#field_first", "up", scroll: .up)` も 5/5 で同じ形(探索が欄をバーの下端ぎりぎりで止めた = 払いの行き過ぎと同じ)。失敗時の木 `textField id=field_auto (78,53 718x34)`・`navigationBar (0,24 874x54)`・`BackButton (38,24 44x44)` = 中心 (437,70) は BackButton の外。欄の下端 y 78〜87 は見えている(絵で確認)。xcuitest モードの同じ素の type は 3/3 で「another input field (#field_bottom) changed instead … not re-sent」で赤(焦点のある別の欄に "Ja" が入る副作用が残る)。原因の観測: 断りの経路(`touchLandsOnUnrelatedElement`)まで観測・`/touchlands` が BackButton を答える理由は材料不足(OI-682 と同じ)。`exist` と `type` で「見えている」の判断が割れる点も期待に足す
@@ -918,13 +918,13 @@
 - 属性: 要測定・再現待ち
 - 運用: 回避可かは未確認 — 所見に避ける書き方は無い。tap の側は ✅(ジェスチャ帯の中を押した注記つき)
 - 優先度: 中 — 普通の書き方で誤った赤(DSL 3/3)
-- 費用: 重 — 見込み・不確か: 見切れに数えない理由(枠の切り詰め)が推測
+- 費用: 重 — 見込み・不確か: 直しは入れた(56187b308)が、再発せず効いたかを判定できていない
 
 出典: 探索的テスト(2026-12-08・版 efe36d5e7・`_work/explore-20261208/`)の r1 alocal F3
 - 観測: 手元 Pixel 10 Pro(Android 17)-01・E2EY-Android の入れ子スクロール・縦・DSL 3/3: `withScrollDown { exist("#card_8_02") }`・`exist("#card_8_00")` / `exist("#card_8_02")` → `exist ❌ text visibility check failed (on screen): present in the tree but not visually visible [notRendered] … observed=""`。失敗時の木 `#shelf_8 (0,2648 1280x136)`・`#card_8_00 (48,2660 420x124)`(本来の高さは 360)。スクリーンショットではカードの上端の帯だけが見え、文字は画面の下の外。MCP の `ft_scroll_to "#card_8_00"` も高さ 81〜88 の所で止まる(4/4)。`#card_5_00`・`#card_9_00` は全体が見える所で止まる(払いの止まり位置で棚が下端に掛かったときだけ・MCP 計 8 回中 6 回)。横向きでは `#card_2_00` が `(204,1199 420x9)` で `scrolled to`(3 回中 1 回)。横向きの `tap("#card_2_00", scroll: .down)` は ✅ だが注記で「the element lies entirely inside the Android bottom gesture band … the target is clipped to a thin sliver at the edge of its container」と言う。対照: CMP・RN・Flutter の同じ `ft_scroll_to` は見えるところで止まる = View だけ
 - 原因の観測: 推測 — Android の木は見えている部分に切り詰めた枠を出すので、カードの枠(高さ 124)は画面にも `#shelf_8`(高さ 136)にもはみ出さず、`TapTargetGeometry.isClippedByViewport`(TapTargetGeometry+TouchAdvisory.swift)の比べ方では見切れに数えない筋書き。容器が棚か(OI-597 と同じ入口か)は未確認 / 12/15 に再現(DSL 2/2・MCP 2/2・Emulator)— ブリッジは容器の縁で見えている部分に切り詰めた枠(`card_8_00 (48,2703 420x81)`・`#list_nested` の下端 2784)を出し、探索はそれを見つかったとして止める。続けて送ると `420x360` に戻る = 一覧はまだ送れた / 12/15 の直しの後、emulator で 5 回回して 0/5 で再発せず(5 回とも全体の高さの枠で止まった)。直しが効いたかは判定できていない
 - 直し方: 原因を測る — 止まった回の木で、カードの枠・棚の枠と見切れの判定の入力を取る(Android の枠の切り詰めは OI-484 の形)。直すなら縦の探索は対象を縦に見える位置まで寄せてから検証する
-- 次の一手: 縦の探索の「見つかった」に「枠の端が容器の端に接し、容器がまだ送れるなら止まらず送る」を足す(兄弟の高さとの比較は SUT の形に寄るので使わない)。固定コーパスの全数で前後を突き合わせる
+- 次の一手: 「枠の端が容器の端に接し、容器がまだ送れると申告しているなら止まらず送る」は実装済み(56187b308。`ContainerEndSliver.shouldKeepSending`)。同じ画面で棚が下端に掛かる回を待ち、送り続けて全体が見える所で止まることを確かめる
 
 ### OI-831 iOS(inapp-boost)で探索が端に着いた後の逆向きの掃き寄せの最中にアプリが消えると、失敗文は普通の「見つからない」で「the scroll area reached its end … Raising maxSwipes will not help」と言い、アプリが居ないことは ⚠️ 行だけ
 - 状態: 経路確定
@@ -1069,7 +1069,7 @@
 - 状態: 再現済み
 - 確認: ac3b32b62(2026-11-24)
 - 属性: 要測定・再現待ち
-- 運用: 再実行で吸収 — 手元の同じ OS の Emulator では緑
+- 運用: 再実行で吸収 — 手元の同じ OS の Emulator では緑。実機 Pixel 4a の横向きの CMP の形は毎回出るので当たらない(下の 12/07 の再発)
 - 優先度: 低 — 1回・リモートの1台だけ
 - 費用: 重 — 見込み: 1回・リモート1台のみ。測る口は148で入り、出るのを待つ
 
@@ -1077,7 +1077,7 @@
 - 直しの見込み(未測定): `setTextAppendingAt` / `setTextAppending` は最初の ACTION_SET_TEXT が受理されたノードを控えて以後はそのノードだけを読む・撃つ形にした(二重入力の予防が目的)。控えたノードを固定するので「見つけ直し」自体が要らなくなり、この症状も消える見込み。控えを取り直せない(refresh が false)まま期限が来たときだけ、従来の文言 + refindFacts で赤になる。測ってから消す
 - 観測: s_contacts_and(M1Max の Pixel 10 Pro(Android 17) Emulator)の `type ".textField&&placeholder=名||.textField[3]" "タロウ"` が `cannot type into the field that was tapped (the field could not be found again after ACTION_SET_TEXT was accepted, 4000ms waited; read back "", refresh ok, ACTION_SET_TEXT accepted 2 times, the IME window is in front …)` で赤。失敗時の木では名の欄が `value="タロウ" ph="名"`、よみがなの欄にも `value="タロウ"`(入力で画面が変わった)。手元の同じ OS の Emulator は緑。作成者の「入力でプレースホルダが消えて指し直せない」は誤り(入力後の木にも `ph="名"` があり、見つけ直しはセレクタを使わない)
 - 材料: 見つけ直しは `AndroidRunner/…/InputInjector.java` の `findEditable(root, shortId, x, y, bounds)`。id の無い欄はタップ座標で追う。どの候補を拾った(拾えなかった)かの記録は無い
-- 次の一手: 見つけ直しの候補の数と座標を注記に残す口を足し、次に出たとき「座標が外れたのか・欄が作り直されたのか」を分ける
+- 次の一手: 見つけ直しの候補の数と座標を失敗文に残す口は足した(Android ブリッジ 148 の `refindFacts`)。次に出たとき「座標が外れたのか・欄が作り直されたのか」を分ける
 - 処理(2026-11-24): 次の一手(見つけ直しの候補を注記に残す口)は Android のブリッジの変更なので、次の Android ブリッジの版上げで入れる(147 は要素の出どころの申告 = DR-230 だけで上げ、同乗させていない)
 - 処理(2026-11-25・Android ブリッジ 148): 欄を1つも引けなかった周回にも、見つけ直しの候補の事実(findEditable が拾うもの)を失敗文に載せるようにした。次に出たら失敗文で「座標が外れたのか・欄が作り直されたのか」を分ける
 - 照合(2026-11-25 夜・`fleetest/TestProjects` と `_work` の 11/24 以降の結果・ログを全数): 同じ文言は 11/24 の元の1回だけ(新しい発生なし)。Android ブリッジ 148 の材料(見つけ直しの候補の事実)は出たときに読む
@@ -1131,7 +1131,7 @@
 - 状態: 再現済み
 - 確認: 667a5a9 + 作業ツリー(2026-11-20)
 - 属性: 要測定・再現待ち・低頻度
-- 運用: 回避可 — 空の欄なら replace を外す
+- 運用: 回避可 — 空の欄なら `replace: false` を付ける
 - 優先度: 中 — docs の書き方で赤
 - 費用: 重 — 見込み: 単独 6/6・負荷下 48/48 で再現せず、観測は並行11本の時の2回だけ
 
@@ -1178,8 +1178,8 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - ②im4 F5(M4Max・1/1): `fleetest remote lock M4Max --holder-pid 79455` の後に `--wait-lock` 無しの `fleetest run --runner M4Max …` → `Error: remote setup failed: another dispatch is already running on this remote host (started by … pid 79455 …) — wait for it to finish, run `fleetest remote unlock …` if it is your own dispatch that died, or pass --force-lock if it is stuck (RR-5)`。握っているのは dispatch でなく `remote lock`(DR-280)で、pid はこの Mac で生きている。`--wait-lock` は案内に無い(`--wait-lock 90` で待って走ることは 1/1 で確認)。1行目に対処も混ざる
   - ③phys F6(SE3・xcuitest・E2E-iOS(SwiftUI)・横向き・DSL 1/1): `type("#field_single", "cd")` の後の `select("#txt_echo_single").textIs("single=cd")` → `element not found: id=txt_echo_single (the soft keyboard is up. If this app shrinks its window above it (Compose Multiplatform does), what sat below it drops out of the tree) / Close it first (hideKeyboard()) …`。同じ画面の ft_snapshot では一覧が押し上げられ `#txt_ime_action` が y=-4、その上の `#txt_echo_single` は木に無い(キーボードの上の画面の外)= 対象はキーボードの下ではなく画面の上へ出ている
 - 原因の観測: ①観測済み(コード)+ 材料不足 — `CoveringHint.coveringHintResult`(`Sources/FTCore/CoveringHint.swift`) が `OcclusionSuspicion.covering` の幾何で選んだ要素を名指す(StepExecutor+Assert.swift:112 のコメントに「過検出寄りなので判定は変えず、文言を足すだけ」)。この画面で板が選ばれた理由(木の順・面積)は材料不足。②材料不足(文言の出どころは読んでいない)。③材料不足(なぜ木から外れたか・文言の分岐は読んでいない)
-- 直し方: 原因を測る — ①板が候補に選ばれた入力を取り、押せたばかりの対象・背景の板を覆いと名指さない(括弧は1行目から外す = DR-283)②握り手の種類(remote lock / dispatch)を見分けて言い、待つなら `--wait-lock <秒>` を案内する ③文言の分岐を読み、上へ押し出された形では上下を言わない
-- 直し(2026-12-08・未コミット): ①覆いの名指しの括弧を1行目から次の行へ移した(`coveringHintNoted` を `FailureTextLayout.remedyLine` で返し、呼び手を `composed` に)。背景の板を名指さない判定は入れていない(木の順で手前と読む理由をデバイスの木で見ていない = fm-occlusion.md)②`--wait-lock` 無しのリモートの断りに「Pass --wait-lock <seconds> …」を2行目で案内する。握り手の種類(dispatch / `remote lock`)はロックの控えに欄が無く言い分けていない(欄を足すと控えの形式と版の変更 = DR-5)③「上へ押し出されて画面の上の外へ出る」形も括弧で言う(DSL・MCP)。上下を幾何で言い分けてはいない(元の位置が木に無い)。**残り**: ①の背景の板の名指しと②の握り手の種類
+- 直し方(当初。直した分と残りは下): 原因を測る — ①板が候補に選ばれた入力を取り、押せたばかりの対象・背景の板を覆いと名指さない(括弧は1行目から外す = DR-283)②握り手の種類(remote lock / dispatch)を見分けて言い、待つなら `--wait-lock <秒>` を案内する ③文言の分岐を読み、上へ押し出された形では上下を言わない
+- 直し(2026-12-08・1917ff593): ①覆いの名指しの括弧を1行目から次の行へ移した(`coveringHintNoted` を `FailureTextLayout.remedyLine` で返し、呼び手を `composed` に)。背景の板を名指さない判定は入れていない(木の順で手前と読む理由をデバイスの木で見ていない = fm-occlusion.md)②`--wait-lock` 無しのリモートの断りに「Pass --wait-lock <seconds> …」を2行目で案内する。握り手の種類(dispatch / `remote lock`)はロックの控えに欄が無く言い分けていない(欄を足すと控えの形式と版の変更 = DR-5)③「上へ押し出されて画面の上の外へ出る」形も括弧で言う(DSL・MCP)。上下を幾何で言い分けてはいない(元の位置が木に無い)。**残り**: ①の背景の板の名指しと②の握り手の種類
 - 再発(2026-12-09・探索 r2 im4): 背景の板を覆いと名指す括弧(`(the target is covered by #pad_swipe / #pad_map)`)が、E2E-iOS・E2E-CMP のマップ画面の検証の赤に毎回付く(約 15 回)
 - 追記(2026-12-09・探索 r2 imax): hideKeyboard の失敗文で「Enter was not sent: did not press Enter: …」と did not が二重に続く(E2EX-iOS / E2EX-CMP の数字欄・各 1/1)
 - 一部を直した(2026-12-09・5e430bba7 の後): `hideKeyboard` の失敗文で「Enter was not sent: did not press Enter: …」と否定が2回並ぶ形を直した。remote lock の失敗文は1行目を事実だけにし、対処を2行目へ分けた(手元のロックの文も同じ形にした)。残り: 背景の板を覆いと名指す括弧・上へ押し出された対象を「キーボードの下」と言う形・ロックの握り手の種類(控えの形式を変える必要がある)
@@ -1218,13 +1218,13 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 属性: 要測定・再現待ち
 - 運用: 合否に響かない — 赤は正しい(対象は画面に無い・画面の外)。従えない対処文と事実と違う言い方だけ
 - 優先度: 低 — 文言(従えない対処文)
-- 費用: 軽 — 見込み: 候補(`directionMatchedScrollFrameCandidate`)から対象自身と入力欄を外す条件1つ。「specified」は内部で scrollFrame を埋めた箇所を読むところから
+- 費用: 軽 — 見込み: 入力欄の除外と「specified」の言い分けは直した(下)。残りは入力欄でない対象自身を候補から外す条件1つ
 
 出典: 探索的テスト(2026-12-10・版 e09150b34・`_work/explore-20261210/`)の r1 ilocal F2・imax F2
 - 観測(ilocal F2): 手元 iPhone 18 Pro(iOS 27.2)-03・E2E-iOS(SwiftUI)のテキスト入力・横向き・キーボードあり・1/1(Ilocal1_KB.S0080): `type("#field_single","ab")` → `back()`(戻らない)→ `exist("#nav_input", scroll: .up)` ❌ の末尾「A scroll area matching this direction is declared on screen (scrollFrame: "#field_multiline") — consider wrapping the step in withScrollUp(scrollFrame: "#field_multiline") { } …」。`#nav_input` はホームのボタンでこの画面に無い・`#field_multiline` は入力欄(textView)
 - 観測(imax F2): M1Max iPhone 18 Pro -01・E2E-RN のテキスト入力・横向き・2/2: `tap("#field_single")` → `type("xy")` → `hideKeyboard()` → `tap("#field_multiline")` ❌「element not brought onto the screen after 3 scroll(s) (nothing moved at all …): id=field_multiline (the target was in the tree at (79,379 716x64) with its centre outside the screen …) … (the specified scrollFrame resolved but leaves nothing to move, so the whole screen was swiped) …」+「… withScrollDown(scrollFrame: "#field_multiline") { } …」(report scenario-20261210-034631-945-Imax1_B_T05.md)
 - 原因の観測: 一部 — 「specified」の文は `Sources/FTCore/StepExecutor+ScrollFrame.swift:363〜367` が `step.scrollFrame != nil || step.scrollFrameRect != nil` のときに立てる = 書き手が書いていないのにこのステップでは内部で scrollFrame が埋まっていた(どこで埋めたかは未読 = 推測)。案内は `StepExecutor+ScrollSearchMessages.swift` が `result?.directionMatchedScrollFrameCandidate` をそのまま言う(候補に対象自身・入力欄が入る条件は未読 = 材料不足)
-- 直し方: 原因を測る — 候補を作る箇所と、scrollFrame を内部で埋める箇所を読む。直すなら候補から対象自身を外し、入力欄(textField / textView)を探索の容器に数えない(複数行の欄は中身がスクロールしても、別の要素の入れ物ではない)。「specified」は書き手が渡したときだけ言う
+- 直し方(当初。入力欄と「specified」は下の 12/11 で直した): 原因を測る — 候補を作る箇所と、scrollFrame を内部で埋める箇所を読む。直すなら候補から対象自身を外し、入力欄(textField / textView)を探索の容器に数えない(複数行の欄は中身がスクロールしても、別の要素の入れ物ではない)。「specified」は書き手が渡したときだけ言う
 - 関係: 12/08 r2 ilocal2 の「入力欄を scrollFrame に勧める」(当時は台帳に載せていない)の別の形
 - 一部を直した(2026-12-11): 入力欄(`SnapshotRenderer.textInputTypes`)を scrollFrame の候補から外し(唯一の容器の枝は数える前に外す)、書き手が scrollFrame を書いていない回は「the specified scrollFrame」でなく「the scroll frame in use」と言う。**残り**: 入力欄でない対象自身を勧める形は観測が無く材料なし
 - 検証の所要(2026-12-11): コードの読み・直し・単体テスト・約 40 分

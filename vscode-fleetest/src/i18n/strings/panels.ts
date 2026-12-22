@@ -194,8 +194,8 @@ export const panelsStrings = {
     en: "Keep app animations (off by default; keeping them lengthens settling waits and can make tests unstable)",
   },
   "panels.runProfile.responseMeasurementLabel": {
-    ja: "レスポンス計測モード(実験的。Android 実機 1 台のみ。アニメーションを残し、FM・OCR の可視性検証と録画を止めます)",
-    en: "Response measurement mode (experimental; one Android physical device only; keeps animations and turns off FM/OCR visibility checks and recording)",
+    ja: "レスポンス計測モード(実験的。Android か iOS の実機 1 台のみ。アニメーションを残し、FM・OCR の可視性検証と録画を止めます)",
+    en: "Response measurement mode (experimental; one Android or iOS physical device only; keeps animations and turns off FM/OCR visibility checks and recording)",
   },
   "panels.runProfile.responseRepeatLabel": { ja: "計測の繰り返し回数", en: "Measurement repeat count" },
   "panels.runProfile.responseRepeatTitle": {

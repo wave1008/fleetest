@@ -38,7 +38,7 @@ over USB in the fleetest run profile ios-physical"). The AI assistant does not d
    brew install libimobiledevice
    ```
    Without it, fleetest talks to the device over Wi-Fi (LAN) even when it is connected over USB. Over LAN each round trip
-   is about 10 times slower and the connection can drop midway. The bridge is also opened to the same LAN
+   is about 10 times slower and the connection can drop midway. The screen contents and the token also cross the LAN unencrypted
    ([Network exposure and security](../security/network_security.md)).
 2. **Sign in to Xcode with your Apple ID**: Xcode → Settings → Accounts. Installing the test bridge on the device
    needs a development signature.

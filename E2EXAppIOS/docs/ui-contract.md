@@ -7,7 +7,7 @@ tag 定数は `Sources/Tags.swift`(値は母体の表と byte 一致)。
 - bundle id: `com.ftester.e2ex.ios`(Compose 版 `com.ftester.e2ex` と共存できる)
 - 表示名: `FT E2EX iOS`
 - ディープリンク: 持たない(URL Types 無し)
-- 実装: 全画面 SwiftUI(この SUT は UIKit を要する部品が無い)
+- 実装: SwiftUI。UIKit は固有部品の画面のコレクションビューだけ
 - 検証範囲: このタスクはビルド確認まで(シミュレータでの実地確認はスコープ外)。
   「未検証」と書いた項目は SwiftUI/UIKit の既知の挙動に基づく記載で、実機・シミュレータでの
   確認は今後の課題
@@ -34,7 +34,7 @@ tag 定数は `Sources/Tags.swift`(値は母体の表と byte 一致)。
 |---|---|---|
 | ページャ | `TabView(.page)` | 同一 |
 | ボトムシート | `.sheet` + `.presentationDetents([.medium, .large])` | 同一。dismiss 判定は `onDismiss` で「選択せずに閉じたか」を自前管理 |
-| メニュー | `Menu` / `Picker(.pickerStyle: .menu)` | **未検証**: `Menu`/`Picker(.menu)` は `UIMenu` 経由でポップアップを描くため、項目に付けた `.accessibilityIdentifier`(`menu_item_*` / `opt_fruit_*`)が AX ツリーへ届くかは SwiftUI の公開 API では保証されない。届かない場合はラベル文字列(`コピー`/`共有`/`削除`/`りんご`/`バナナ`/`さくらんぼ`)で引く。`field_fruit` は Picker 本体に付けてあり届く想定 |
+| メニュー | `Menu` / `Picker(.pickerStyle: .menu)` | **未検証**: `Menu`/`Picker(.menu)` は `UIMenu` 経由でポップアップを描くため、メニュー項目に付けた `.accessibilityIdentifier`(`menu_item_*`)が AX ツリーへ届くかは SwiftUI の公開 API では保証されない。届かない場合はラベル文字列(`コピー`/`共有`/`削除`)で引く。**果物の候補には id を付けていない**(`opt_fruit_*` は存在しない。ラベル `りんご`/`バナナ`/`さくらんぼ` で引く)。`field_fruit` は Picker 本体に付けてあり届く想定 |
 | 日付ピッカー | `.sheet` + `DatePicker(.graphical)` | 初期値 2026-01-15 は UTC カレンダーで固定(表示・読み出しとも `.environment(\.timeZone, UTC)`)。iOS の `DatePicker` は必ず値を持つため **`date=null` は発生しない**(母体は Compose の「未選択で OK」を想定するが iOS 側の契約から外れる) |
 | ドロワー | (省略) | 上記参照 |
 | 引っ張って更新 | `List` + `.refreshable` | 同一。Compose 側にある `#box_refresh` 相当のコンテナ id は無い(List 自体が容器) |
@@ -68,6 +68,16 @@ tag 定数は `Sources/Tags.swift`(値は母体の表と byte 一致)。
 | 無限スクロール | `List` + 末尾行の `.onAppear` | 同一。0.8 秒後に 20 行追加(最大 100) |
 | ピンチで拡大 | `MagnificationGesture` + `scaleEffect` | **`MagnifyGesture` ではなく `MagnificationGesture` を使用**(前者は iOS 17+ 限定 API で、本 SUT の deployment target iOS 16.0 に合わない。挙動は同一)。パンは `DragGesture` を `simultaneousGesture` で追加 |
 | 固有部品 | `UICollectionViewCompositionalLayout`(`UIViewControllerRepresentable`)/ `.popover` / `.sheet` + `.presentationDetents([.fraction(0.25)])` | **`btn_detent`・`btn_detent_tapped` は契約が id を明記しないため独自に追加**(全タップ可能要素に id を付ける方針への補完。echo `native=detent:tapped` は契約どおり)。`.popover` は iPhone では adaptive presentation によりシート状に表示されうる(iOS 標準の既定挙動。見た目の差はテスト対象外) |
+
+### 固有部品の画面の `#id` と echo
+
+echo は `#txt_native_result`(初期 `native=none`)。
+
+| 部品 | `#id` | echo |
+|---|---|---|
+| `UICollectionView`(compositional layout) | `#cv_item_0` … `#cv_item_4`(`アイテム 0` …) | `native=collection:<番号>` |
+| `.popover` | `#btn_popover` = `ポップオーバーを開く` → `#btn_popover_ok` = `OK` | `native=popover:ok` |
+| 小さい detent のシート | `#btn_detent` = `小さいシートを開く` → `#btn_detent_tapped` = `タップする` | `native=detent:tapped` |
 
 ## ビルド
 

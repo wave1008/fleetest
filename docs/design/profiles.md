@@ -218,8 +218,8 @@ targeting = bundletool にしか決められない。feature module を足した
 `devices` の1要素:
 - `platform`(必須): `"ios"` / `"android"`
 - `machine`: **そのデバイスがある機械**(ホスト名ではなく `fleetest remote machines` の
-  マシン名 = このマシンだけのエイリアス)。手元は `"local"`(ツールは常に明示して書く。
-  既定は無い)。書けるのはマシン名だけ(ssh の宛先は書けない)
+  マシン名 = このマシンだけのエイリアス)。手元は `"local"`(省略も手元。
+  ツールは常に明示して書く)。書けるのはマシン名だけ(ssh の宛先は書けない)
 - `name`(必須): デバイスの名前。**一意なのは (machine, name)** なので、別の機械に同名の
   デバイスが居てよい(1つの実行プロファイルで手元とリモートを同時に回せる)
 - `enabled`: `false` なら一覧に残すが走らせない(拡張のチェックボックス)。省略 = 走らせる
@@ -358,10 +358,10 @@ Android 実機はグローバル設定が**永続的に**書き換わるので�
 うち4台は入力で戻った)。予防として1回だけ入力を入れる。**デバイスあたり1回**なので実行時間への
 影響はほぼゼロ。UI は「プロファイル」タブの実行プロファイル設定。
 
-**XCUITest ランナーはタップ・ダブルタップ・長押しの前の quiescence 待ちを既定で飛ばし、整定は木の観察で行う**(操作後の
-`captureSettled`。DR-57)。**撃つ前は、XCTest の操作の前の待ちを閾値(アプリプロファイルの `ios.stableBeforeTouchSeconds`・既定 0.65s)を上限に呼び、
-知らせが来なければ木の署名が閾値だけ変わらないのを見てから撃つ**(ホストがヘッダ `X-FT-Stable-Before-Touch` で閾値を送る。`StableBeforeTouch`。DR-340)。**スワイプ(スクロールを含む)は待ちを残す**(慣性の終わりを木では
+**XCUITest ランナーは、操作の後の整定を木の観察で行う**(`captureSettled`。DR-57)。**タップ・ダブルタップ・長押しを撃つ前は、XCTest の操作の前の待ちを閾値(アプリプロファイルの `ios.stableBeforeTouchSeconds`・既定 0.65s)を上限に呼び、
+知らせが来なければ木の署名が閾値だけ変わらないのを見てから撃つ**(ホストがヘッダ `X-FT-Stable-Before-Touch` で閾値を送る。`StableBeforeTouch`。DR-340)。**スワイプ(スクロールを含む)とドラッグは XCTest の前後の待ちを残す**(慣性の終わりを木では
 見届けられない = E2E-RN S0090 が 6 回中 4 回落ちた)が、操作の間は待ちの上限を 6 秒に縮める(`QuiescenceWait.quiescenceCapSeconds`)。
+**撃つ前に閾値までに XCTest の知らせが来なかった回だけ、`/swipe`・`/drag` の前後の待ちを木の止まりで決める**(各 3 秒で打ち切り。DR-343)。
 **DSL の `settle: false`(コマンド1回だけ、操作後の整定をすべて飛ばす)**: スワイプ(スクロールを含む)・/drag・/pinch・/rotate・/systemui/*・アプリスイッチャー・ホームの XCTest の待ちは
 `settle: false` のときだけ飛ばし、それ以外は上限 6s に縮める(/drag と /systemui/* も縮める: 縮めないと、知らせを返さないアプリで 60s 止まってランナーが起動し直される。走査 `RunnerQuiescenceCapCoverageTests` が上限の外の操作を落とす。/type・/clear の中の焦点のタップは待ちを飛ばす = 直後の打鍵の前の待ちと二重になり、/type 1回が 24s でホストの上限 20s を超えるため。/type の中だけ操作の**後**の待ち(isPreEvent == false)も飛ばす = `QuiescenceWait.capping(skipPostEvent:)`。完了は読み返しが値で確かめるので二重で、知らせを返さないアプリで /type が 7.8〜12.9s → 0.9〜1.8s)(/type・/clear・/pressEnter は前の待ちを飛ばさないが、待ちの上限だけ 6s に縮める = `QuiescenceWait.capping`。キーボード出現待ちを quiescence に頼るため飛ばせないが、上限が無いと落ち着かないアプリでは打鍵ごとに XCTest 既定の 60s を待つ)。契約:
 - **ワイヤ**: ホストが該当ステップの実行中、ブリッジへの HTTP リクエストに `X-FT-Settle: 0` を付ける(`BridgeAPI.settleHeader`)。
@@ -563,8 +563,8 @@ DeviceBooter.defaultLocale(実行プロファイルの locale が届くのは wi
   内部的には CLI と同じ `fleetest api ...` サブコマンドを呼ぶため、解決ロジック(ProfileResolver 等)
   は CLI と共通(詳細は [vscode-fleetest/README.md](../../vscode-fleetest/README.md))
 - MCP: `ft_list_scenarios` / `ft_run_scenario` に `project` / `profile` 引数、`ft_list_projects` 追加。
-  ft_run_scenario は 1 シナリオ実行なので profile からはシナリオの platform に合う先頭デバイス・
-  heal・reportDir のみ利用(シナリオを書いている途中の確認用。results/・録画・setup/teardown は持たない)
+  ft_run_scenario は profile からシナリオの platform に合うデバイス1台を選び、実行設定(`ScenarioExecutionSettings`)と
+  reportDir を適用する(シナリオを書いている途中の確認用。results/・録画・setup/teardown は持たない)
 - **MCP は既定で FM と Vision を使わない**(DR-61。Vision のコンパイルも起こさない)。`ft_run_scenario` は
   `MCPServer.withoutFMAndVision`(FM 全体・OCR の段・checkIsON の分類器の優先を切る)、`ft_start_run` は
   `--set` の4キー(run の開始時の `compile-ocr` もこれで起きない。別の機械へも `--set` が届く)と、手元の子へ効く

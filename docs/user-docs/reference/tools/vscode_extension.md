@@ -52,8 +52,8 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
   (yellow) — device is up but the bridge hasn't attached yet; **Not started**
   (gray) — device is down.
 - Right-click a tile to start or stop that one device (`fleetest api start-device`/`stop-device`).
-  Device operations run one at a time through a shared queue, so queued tiles show a
-  "Waiting..." badge.
+  Device operations go through a shared queue: up to two devices per machine at the same time,
+  while starting or stopping all devices runs on its own. Queued tiles show a "Waiting..." badge.
 - Toolbar buttons start/stop every device in view and restart the monitor process.
 - The toolbar charts (MEM / CPU / GPU / Vision / FM) show the Mac's load and the call counts of image analysis (Vision)
   and Foundation Models (FM). When FM becomes unusable, the FM chart turns gray and **N/A** appears

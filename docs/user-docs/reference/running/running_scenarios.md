@@ -41,6 +41,8 @@ fleetest clone itself, `swift run fleetest` does the same.
 | `--lpt-history-runs <n>` | Number of past runs to read for LPT ordering (default 5) |
 | `--runner <runner>` / `--fleet <fleet>` | Dispatch to a runner machine or a fleet of machines over SSH (see [Remote runs](../../fleet/remote_runners.md)) |
 | `--wait-lock <seconds>` | When another run is active on this Mac, queue up and wait for up to this many seconds instead of failing right away |
+| `--force-lock` | Take over the run lock (this Mac's or a runner machine's) even though another run holds it, instead of failing right away. Use it only when the holder is stuck: if that run is still alive, the two runs use the same devices. Needs `--profile`, `--runner` or `--fleet`, and cannot be combined with `--wait-lock` |
+| `--remote-timeout <seconds>` | Time limit for the whole dispatch to a runner machine (default: sized automatically from the number of scenarios) |
 | `--device <name>` | Run on only that device of the run profile (repeatable). Also narrows `--broadcast` |
 | `--all-machines` | When a `--device` name matches devices on more than one machine, run on every matching machine instead of refusing (requires `--device`) |
 | `--align` | Before dispatching to one runner machine (`--runner <machine>`), bring the runner's fleetest clone to this machine's working tree (or `--tool-rev`) and build it — what `fleetest remote align <runner>` does, in the same command. Does nothing when the runner already matches. When this machine is behind the runner or the two have diverged, it stops without touching the runner (update this machine instead); it also stops when it cannot read the runner's state, and `--tool-rev` skips this check (you named the version). Only for a dispatch to one runner machine: a local run, `--fleet`, `--target` and a run spread over several machines reject it |
@@ -58,7 +60,7 @@ Run `fleetest run --help` for the full, current list.
 in `Package.swift` (profiles, reports and self-healing are borrowed from an existing project via
 `--project`). Useful for a throwaway scenario you do not want to add to the project yet. Accepts
 `--project`, `--profile`, `--scenario`, `--set` (e.g. `--set heal=true`), `--report-dir`,
-`--port`, `--app-id`, and `--platform`/`--serial`.
+`--port`, `--app-id`, `--wait-lock`, and `--platform`/`--serial`.
 
 ## Exit code and failure semantics
 

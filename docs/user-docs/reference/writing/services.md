@@ -70,7 +70,7 @@ The syntax is the same as compose.
   `labels`, `networks`.
 - Top level: `networks` and `volumes`. `version` and `x-*` are ignored (fleetest prints one line saying so).
 - **What you cannot write**: `restart`, `privileged`, `cap_add`, `network_mode`, `extra_hosts`, a bind of an arbitrary
-  host path (you can bind only below `scripts/` and `data/`; `scripts/` is read-only) and external networks. An
+  host path (you can bind only below `scripts/` and `data/`; `scripts/` is read-only) and external networks. With Apple Container you cannot declare extra networks (`networks`) either. An
   unknown key or type is refused with the offending part named, and the run does not start.
 
 ## Rules
@@ -79,18 +79,19 @@ The syntax is the same as compose.
   closed network, build the image beforehand and point to it with `image:`.) The exception is the domains listed in `sandbox.allowedDomains` in
   this Mac's settings, reached through fleetest's proxy (the containers receive `HTTP_PROXY` / `HTTPS_PROXY` /
   `NO_PROXY`). See [Network access from scenarios](network_access.md) for the entries.
-- **Published ports (`ports`) are bound to `127.0.0.1` only** (physical devices: see below).
+- **Published ports (`ports`) are bound to `127.0.0.1` only** (physical devices: see below). Write the `127.0.0.1:` part too, as in
+  `"127.0.0.1:8080:8080"`; an entry without it is refused.
 - **An image is pulled only when it is not on this Mac.** The runtime pulls it directly, so the first pull needs
   outside network access. An image you built yourself with `container build` / `docker build` is used as it is when you
   write the same name in `image:` (it is not pulled). See [Preparing the servers your app depends on](../../own_app/preparing_server.md).
 - **`build:`** The context must be below `scripts/`, or in a place you list in this Mac's settings with
-  `"services": {"buildSources": ["<dir>", …]}` (mounted read-only for the build). A build whose inputs have not
+  `"services": {"buildSources": ["<dir>", …]}` (mounted read-only for the build). With Apple Container the path cannot start with `/private/`. A build whose inputs have not
   changed is not repeated. **Apple Container builds inside a builder VM that starts with 2 CPUs and 2 GB of memory**;
   a Gradle or Maven build can crawl or stall there. Give it more once, before the run:
   `container builder stop && container builder start --cpus 6 --memory 8g` (fleetest does not change it).
 - **Write a `healthcheck`.** Without one, a service is considered usable as soon as it has started.
 - **A service that another one waits for with `service_completed_successfully`** (an initialisation container) runs in
-  the foreground, and its exit code decides: non-zero and the run does not start.
+  the foreground, and its exit code decides: non-zero and the run does not start. It can be on at most one network.
 - **Named volumes remain between runs.** Delete them with `fleetest services reset`. Do not rely on leftover data: each test prepares its own range ([Where to put test data](test_data_placement.md)).
 - **If a service fails to start or its healthcheck fails, the run stops without executing any scenario** and prints
   the tail of the failed service's log.

@@ -97,7 +97,7 @@
     },
     "ocrTextVisibilityCheck": {
       "type": "boolean",
-      "description": "OCR を使ったテキストの可視性検証(occlusion guard の前段。既定 true)。false で従来どおり FM だけで判定する。fmTextVisibilityCheck が false の run では guard 自体が走らないため効かない。",
+      "description": "OCR によるテキストの可視性検証を有効にするか(既定 true)。fmTextVisibilityCheck とは独立で、どちらかが true なら検証が走る(両方 false なら走らない)。false にすると FM だけで判定する。",
       "default": true
     },
     "screenLooksLike": {
@@ -117,7 +117,7 @@
     },
     "fastReplace": {
       "type": "boolean",
-      "description": "空の欄への入力を高速化するか(既定 true)。type の置き換え(既定)の前の消去を、打つ前に読んだ木で欄が空と分かったときだけ省く。false のときはシナリオ側の指定に関わらず常に消す。",
+      "description": "空の欄への入力を高速化するか(既定 true)。type の置き換え(既定)の前の消去を、入力の直前に読んだ画面で欄が空と分かったときだけ省く。false のときはシナリオ側の指定に関わらず常に消す。",
       "default": true
     },
     "reportDir": {
@@ -166,7 +166,7 @@
     "orientation": {
       "type": "string",
       "enum": ["portrait", "landscape"],
-      "description": "各シナリオで最初の launchApp / restartApp の直後に1回だけ rotateTo する向き(rotateTo と同じ値)。シナリオの終わりに元の向きへ戻す。2回目以降の起動では回さない。省略 = 向きに触らない。"
+      "description": "各シナリオで launchApp / restartApp のたびに、その直後に rotateTo する向き(rotateTo と同じ値)。シナリオの終わりに、最初に回す前の向きへ戻す。省略 = 向きに触らない。"
     },
     "appearance": {
       "type": "string",
@@ -235,7 +235,7 @@
     },
     "responseMeasurement": {
       "type": "boolean",
-      "description": "レスポンス計測モード(実験的。既定 false)。Android 実機 1 台だけが対象で、有効なデバイスが 1 台・kind=physical・Android でなければエラー。アニメーションを残し(enableAnimations を true に固定)、fmTextVisibilityCheck・ocrTextVisibilityCheck・screenLooksLike・record・ホスト負荷による減速を止める(これらを true に明示するとエラー)。run の間はモニターを止める。--broadcast・--fleet・--split とは併用できない。",
+      "description": "レスポンス計測モード(実験的。既定 false)。Android か iOS の実機 1 台だけが対象で、有効なデバイスが 1 台・kind=physical でなければエラー。iOS は xcuitest モードで走る(iosMode やデバイスの mode に inapp-boost を明示するとエラー)。アニメーションを残し(enableAnimations を true に固定)、fmTextVisibilityCheck・ocrTextVisibilityCheck・screenLooksLike・record・ホスト負荷による減速を止める(FM・OCR・record のキーを true に明示するとエラー)。run の間はモニターを止める。--broadcast・--fleet・--split とは併用できない。",
       "default": false
     },
     "responseRepeat": {
@@ -257,9 +257,9 @@
     },
     "recordBitrateKbps": {
       "type": "integer",
-      "description": "録画のビットレート(kbps、既定 1500)。record が true のときのみ意味を持つ。",
+      "description": "録画のビットレート(kbps、既定 1000)。record が true のときのみ意味を持つ。",
       "exclusiveMinimum": 0,
-      "default": 1500
+      "default": 1000
     },
     "recordFullResolution": {
       "type": "boolean",
@@ -268,7 +268,7 @@
     },
     "remoteControl": {
       "type": "object",
-      "description": "リモート実行の制御。ワークスペース(リモートのマシンへ運ぶ資材の置き場)。テストの前後で実行するスクリプトは、その scripts/setup.sh・scripts/teardown.sh が存在すれば自動的に実行される(宣言は不要)。",
+      "description": "リモート実行の制御。ワークスペース(リモートのマシンへ運ぶ資材の置き場)。テストの前後で実行するスクリプトは、その scripts/run-setup.sh・scripts/run-teardown.sh が存在すれば自動的に実行される(宣言は不要)。",
       "additionalProperties": true,
       "properties": {
         "workspace": {

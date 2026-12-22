@@ -65,7 +65,7 @@ fleetest のクローン内で作業している場合は `swift run fleetest` �
 | `results insights` | 注意すべき兆候(退行・連続失敗・アサーション以外の失敗・古くなったセレクタ)を検出する | `--since`・`--json` | [結果の分析](../running/results_analysis_ja.md) |
 | `results log <runID>` | run のシナリオごとの実行ログ(`events/*.ndjson`)を表示する。runID に `latest` も使える | `--scenario`・`--raw` | 同上 |
 | `results frames <runID>` | シナリオの録画からフレームを切り出し、録画時刻とそのとき実行中のステップを添えた PNG 1枚のコンタクトシートにする(既定は最初に失敗したステップと、その直前の5秒) | `--scenario`(必須)・`--device`・`--steps`・`--seconds-before`・`--every`・`--out`・`--json` | 同上 |
-| `clean` | 古い録画・実行ログ・レポート・ログ・Simulator の添付・xcresult を削除する。上限の 90% を超えたカテゴリを 90% まで掃除する | `--dry-run`・`--recordings`・`--event-logs`・`--reports`・`--logs` | [長く使うためのメンテナンス](../../in_action/maintenance_ja.md) |
+| `clean` | 古い録画・実行ログ・レポート・ログ・Simulator の添付・xcresult を削除する。上限の 90% を超えたカテゴリを 90% まで掃除する | `--dry-run`・`--recordings`・`--event-logs`・`--reports`・`--logs`・`--device-captures`(Simulator の添付)・`--xcresult` | [長く使うためのメンテナンス](../../in_action/maintenance_ja.md) |
 
 ### ジョブで待機中の run を見せる
 
@@ -159,7 +159,7 @@ MCP の `ft_*` ツール([MCP サーバー](./mcp_server_ja.md))と同じ操作�
 | `remote setup <マシン>` | リモートの Mac を `--runner` の送り先として用意する(冪等) | `--remote-dir`・`--skip-verify` | [Mac を追加する](../../fleet/adding_mac_ja.md) |
 | `remote machines` | マシンの登録(手元の別名 → SSH の宛先)を扱う。子コマンドは `list`(既定)・`add`・`remove` | `add <マシン> --host <宛先>` | [リモート実行](../../fleet/remote_runners_ja.md) |
 | `remote status` | ランナー機の到達性・ログイン状態・git の版・ツールチェーン・空きディスクを表示する | `--runner`・`--fm`・`--json` | 同上 |
-| `remote align` | 手元の HEAD の版をランナー機で fetch・checkout・ビルドする(`remote setup` の版合わせの段だけ) | `--remote-dir` | 同上 |
+| `remote align` | 手元の作業ツリー(コミットしていない変更を含む)をランナー機へ送ってビルドする(`remote setup` の版合わせの段だけ)。`--tool-rev` を付けると、代わりにそのコミットを送る | `--remote-dir`・`--tool-rev` | 同上 |
 | `remote exec <マシン> -- <引数>` | ランナー機で `fleetest <引数>` を実行し、出力と終了コードを中継する | `--remote-dir`(`--` の前に書く) | 同上 |
 | `remote clean` | ランナー機の残ったブリッジ・Simulator を止め、`--keep-days` より古い結果・レポート等を消す | `--runner`・`--keep-days`・`--dry-run`(消す対象を並べるだけ)・`--ignore-lock`(実行中の run を止める) | 同上 |
 | `remote unlock` | 死んだ dispatch が残したロックを解く(生きている run のロックは `--force` なしでは解かない) | `--runner`・`--force` | 同上 |

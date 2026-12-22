@@ -1,6 +1,6 @@
 # ft_e2ex_rn
 
-fleetest の E2E テスト対象アプリ(SUT)。React Native 0.86(New Architecture 有効) + TypeScript。
+fleetest の E2E テスト対象アプリ(SUT)。React Native 0.87(New Architecture 有効) + TypeScript。
 `E2EAppRN` とは別の SUT で、共通契約の画面は持たない —— React Native の**定番ライブラリ**
 (react-navigation・reanimated・gesture-handler・bottom-sheet・paper 等)を
 `E2EXAppCMP`(Compose Multiplatform)と同じ 15 画面構成で並べ、部品ごとの癖を拾う。

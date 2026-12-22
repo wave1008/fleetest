@@ -36,8 +36,8 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   呼び手が info の値を渡していることは `ScenarioTimeoutOverrideWiringTests`(ソース走査)が固定する
 - **シナリオの打ち切りは2系統**(`ScenarioHost.run`。どちらも SIGTERM → 2 秒 → SIGKILL・`timedOut: true`・
   先に `TimeoutGuard` を取った側だけが打つ。`--debug` では両方とも無効):
-  - **出力の途切れ(idle)**: 子の stdout / stderr の出力の間隔が `ScenarioIdleBudget`(2 × `commandTimeout` =
-    1ステップの上限 + 失敗時の証跡の上限)+ **いま開いている** `deadlineExclusion` の上限 + **子が申告した待ち**
+  - **出力の途切れ(idle)**: 子の stdout / stderr の出力の間隔が `ScenarioIdleBudget`(2 ×(`commandTimeout` +
+    `commandCancelUnwindSeconds`)= 1ステップの上限 + 失敗時の証跡の上限)+ **いま開いている** `deadlineExclusion` の上限 + **子が申告した待ち**
     (`FTCore.IdleAllowance` → `idleAllowance` イベント。canSelect 系の waitSeconds・httpRequest・doUntilTrue。
     入れ子は最大を採る。締め切りからは差し引かない)の上限を超えたら止める(`FTCore.ScenarioIdleWatch`)。
     長さの分からない素の Swift(procedure の中など)は申告しない = 250 秒を超えて黙れば止まる(利用者向けに明記)。行は `⏱ The scenario produced no output for <S>s (allowed <A>s = …) and was killed`。

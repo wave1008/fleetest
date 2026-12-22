@@ -42,7 +42,7 @@ Claude Code では、セットアップがこの欄に `"alwaysLoad": true` も�
 |---|---|
 | `platform` | `ios`(既定)または `android` |
 | `project` | テストプロジェクト名 |
-| `profile` | 実行プロファイル名(`profiles/runs/<name>`)。`ft_run_scenario` と同じデバイスを動かす(iOS のモードは [iOS のモード選択](#ios-のモード選択)) |
+| `profile` | 実行プロファイル名(`profiles/runs/<name>`)。`ft_run_scenario` と同じデバイスを動かす(iOS のモードは [iOS のモード選択](#ios-のモード選択))。`udid` / `serial` / `port` とは併用できない |
 | `udid` | iOS デバイスの UDID(Simulator・実機とも。`ft_list_devices` で取得) |
 | `serial` | Android デバイスのシリアル番号 |
 | `port` | iOS ブリッジのポート(通常は省略して `udid` を渡す。どちらも無く、まだデバイスを指していないセッションでは起動中のブリッジを使う) |
@@ -63,7 +63,7 @@ Claude Code では、セットアップがこの欄に `"alwaysLoad": true` も�
 | `ft_tap` / `ft_type` / `ft_swipe` / `ft_long_press` | 画面操作 — タップ・入力(`pressEnter: true` で入力後 Enter/IME まで実行する。`ft_type` は既定で欄の内容を置き換える(読み返し付き。`ft_clear_input` + `ft_type` の2手より安い。追記するときは `replace: false`))・スワイプ・長押し。`selector`(シナリオの行と同じ構文・同じ解決を、撮り直したツリーで行う)を優先する。取るのは `ft_tap` / `ft_type` / `ft_long_press` / `ft_double_tap` / `ft_clear_input` / `ft_set_picker_value` / `ft_set_slider_value` で、`ft_swipe` は取らない(コンテナは `scrollFrame`)。再描画で ref が古くなっても外れず、その手がそのままシナリオの行になる。`ref`・座標とは併用できず、一致が無ければ呼び出しは失敗して何も実行されず(アプリの手前にアラートがあればそのアラートの名前を挙げる)、複数一致ならシナリオの行が選ぶ1つを実行する(応答がそう言う。iOS ではモードによってツリーが違うので、xcuitest モードで数えたスコープ無しの `[n]` や複数一致の先頭は、既定の inapp-boost モードで回すシナリオでは別の要素になりうる)。ref は実行する直前に撮り直して照合する(動いていれば今の位置へ送り直し、消えていれば実行せずに理由を返す。スクロール残像は警告つきで実行する)。ref を実行する操作は「その操作を再現するセレクタ」を返す(`tap [40] done (selector: #btn_add)`。ref はセッション限りの番号でシナリオには書けないため。安定したセレクタが無ければ「無い」と言う)。操作系のツールは `snapshotAfter: true` で操作後の要素一覧まで一緒に返す(`waitFor` を併せて渡せば、目的のセレクタが出るまで待つ。その場で書き換わる画面は `waitForChange: true`)。`ft_tap` は `linkText` で段落の中のリンクを押す(シナリオの `tap(selector, linkText:)` と同じ。ツリーで要素になっていない文字は OCR で探すので、`fmAndVision: true` のときだけ)。長押しの秒数は `holdSeconds` |
 | `ft_scroll_to` | セレクタが出るまでスクロールして、撮り直した要素一覧を返す。`scrollFrame:` には `scroll` 印のコンテナのセレクタのほか、**任意の要素の ref**(その frame を帯として使う。Compose のチップ列・カルーセル向け)も渡せる |
 | `ft_batch` | 複数の操作/スクロール手を1回の呼び出しにまとめ、1回の承認で実行する |
-| `ft_rotate` | デバイスを回転し、新しい向きの要素一覧を返す。回転前の ref は解決しなくなる。シナリオの `rotateTo()` と違い終了時に向きを戻さないので、次の作業へ渡す前に自分で戻す |
+| `ft_rotate` | デバイスを回転し、新しい向きの要素一覧を返す。回転前の ref は位置ではなく要素の同一性で照合し直すので、返った一覧の新しい ref を使う。シナリオの `rotateTo()` と違い終了時に向きを戻さないので、次の作業へ渡す前に自分で戻す |
 | `ft_fold` | 折りたたみ端末を畳む/開く(状態 "fold" / "unfold"、またはヒンジ角) |
 | `ft_navigate` | 戻る / ホーム / タスク切替 |
 | `ft_hide_keyboard` | ソフトキーボードを閉じる(Android は戻る操作。iOS はキーボードの上の空いた所をタップし、閉じなければ失敗にする。Return は送らない) |

@@ -765,7 +765,7 @@ window/transition/animator の `*_scale` はチューニングノブではなく
        (SwiftUI `.contextMenu`)を開き、メニュー項目を accessibilityActivate でタップする完全フローを
        Simulator で確認済み。
      - screenshot: `drawHierarchy` → PNG、45ms。
-     - **ホスト統合(モード選択+lifecycle)= 完成**: machine プロファイルのデバイスに
+     - **ホスト統合(モード選択+lifecycle)= 完成**: 実行プロファイルの `devices[]` に
        `mode`("xcuitest" / "inapp-boost")を持たせ、`mode=inapp-boost` のときサブプロセスが
        `InAppDriver`(launch=simctl 再起動+dylib 注入、他は HTTP で `BridgeClient` へ委譲)を使う。
        provisioner は注入起動済みブリッジを /status スキャンで発見・再利用、不足分は

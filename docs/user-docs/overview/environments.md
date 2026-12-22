@@ -8,7 +8,7 @@
 
 | Target | Requirement |
 |---|---|
-| Machine and OS | A Mac with Apple silicon, macOS 26+ |
+| Machine and OS | A Mac with Apple silicon (Intel Macs are not supported), macOS 26+ |
 | Xcode | Xcode 27.2+ (<https://apps.apple.com/app/xcode/id497799835>) |
 | Homebrew | Homebrew (<https://brew.sh/>) |
 | VSCode | VSCode (<https://code.visualstudio.com/docs/setup/mac>) |

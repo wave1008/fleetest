@@ -370,8 +370,8 @@ fleetest remote status --runner <ユーザー>@<ホスト>
 ```
 
 ```
-HOST          REACHABLE  LOGIN  REV          TOOLCHAIN     RUNTIME             FM  BINARY  FREE
-user@mac2     yes        yes    ✅ 9655a21…  ✅ Xcode27…   ✅ iOS 27.0: 24A434  -   yes     412 GB
+HOST          REACHABLE  LOGIN  REV          TOOLCHAIN     RUNTIME             FM  BINARY  FREE    LOCK
+user@mac2     yes        yes    ✅ 9655a21…  ✅ Xcode27…   ✅ iOS 27.0: 24A434  -   yes     412 GB  free
 ```
 
 `TOOLCHAIN` は3値: **✅** = 発行側の製品版に一致する Xcode がランナーで選べている /
@@ -782,7 +782,7 @@ FileVault 有効のランナーは**再起動のたびに誰かが解錠+ログ�
 | `unknown package` | クローンのディレクトリ名を変えた | `~/fleetest-runner/fleetest` に戻す |
 | `no running emulator for AVD …` | `--profile` の run が Android のエミュレータを起動しようとして失敗した | AVD が存在するか・ディスクとメモリに空きがあるかを見て、ステップ6 の `devices up` で単体で起こして原因を見る |
 | `no runner workspace at …`(exit 91) | あなたの issuerId の作業場所がまだ無い(未 setup / issuerId が変わった) | `fleetest remote setup <ランナー>` を1回。issuerId は明示設定にする(「複数人でフリートを共有する」) |
-| シナリオが0本 / 見つからない | プロジェクト名が手元と違う | ステップ2 の `--name` を手元と揃える |
+| シナリオが0本 / 見つからない | プロジェクト名が手元と違う | ステップ2 の `--project`(手で入れたなら `install.sh` の `--name`)を手元と揃える |
 | `app package not found at …` | 手元の `appPath` にアプリが無い(未ビルド・パス違い) | 手元でアプリをビルドするか `appPath` を直す(ステップ4。アプリは手元から運ばれる) |
 | `.apks` のインストールで `needs bundletool` | ランナー機に bundletool が無い | ランナー機で `brew install bundletool`（`.apks` を使うときだけ要る。単一 `.apk` なら不要） |
 | `Couldn't fetch updates from remote repositories` / `Recv failure: Operation timed out` | ランナー機の回線が細く SPM の依存取得が落ちた | 再実行する（取得済みは残るので数回で通る）。事前に `swift package resolve` を通しておくと確実 |

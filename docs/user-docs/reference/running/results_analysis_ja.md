@@ -40,9 +40,9 @@ run ごとに Markdown の要約(失敗を先頭に、各シナリオのレポ�
 | `fleetest results log <runID> [--scenario <id>]` | run のシナリオごとの実行ログ —— [シナリオの実行ログを読む](#シナリオの実行ログを読む)を参照 |
 | `fleetest results frames <runID> --scenario <id>` | シナリオの録画からフレームを切り出し、録画時刻とそのとき実行中のステップを添えた PNG 1枚のコンタクトシートにします(既定は最初に失敗したステップと、その直前の5秒)。ほかのオプション: `--device`・`--steps`・`--seconds-before`・`--every`・`--out`・`--json` |
 
-すべて `--project` を受け付け、`log` 以外は `--since <期間>`(`30d`/`12h` のような相対値、または
-`YYYY-MM-DD` —— その日の **UTC** 0時。表の時刻はローカル時刻。既定 `90d`)と単一行 JSON で出す `--json` も受け付けます。正確なフラグは
-`fleetest results <サブコマンド> --help` で確認してください。どのサブコマンドも `--variant <名前>` を受け付け、実行プロファイルの `variants` に宣言したそのバリアントの記録だけに絞ります(`variants` の無い run の記録にバリアントは無いので、除かれます)。
+すべて `--project` を受け付けます。`log` と `frames` 以外は、`--since <期間>`(`30d`/`12h` のような相対値、または
+`YYYY-MM-DD` —— その日の **UTC** 0時。表の時刻はローカル時刻。既定 `90d`)と `--variant <名前>` も受け付けます。`--variant` は、実行プロファイルの `variants` に宣言したそのバリアントの記録だけに絞ります(`variants` の無い run の記録にバリアントは無いので、除かれます)。`log` 以外は、単一行 JSON で出す `--json` も受け付けます。正確なフラグは
+`fleetest results <サブコマンド> --help` で確認してください。
 
 ## シナリオの実行ログを読む
 

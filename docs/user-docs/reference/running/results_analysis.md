@@ -40,9 +40,9 @@ Each run also writes a Markdown summary (failures first, links to each scenario 
 | `fleetest results log <runID> [--scenario <id>]` | A run's per-scenario execution log — see [Reading a scenario's execution log](#reading-a-scenarios-execution-log) |
 | `fleetest results frames <runID> --scenario <id>` | Cuts frames out of the scenario's recording into one PNG contact sheet, each labelled with the recording time and the step running then (default: the first failed step and the 5 seconds before it). Other options: `--device`, `--steps`, `--seconds-before`, `--every`, `--out`, `--json` |
 
-All of them accept `--project`, and (except `log`) `--since <period>` (a relative value like
-`30d`/`12h`, or `YYYY-MM-DD` — midnight **UTC** of that date, while the tables show local time; default `90d`) and `--json` for single-line JSON output. Run
-`fleetest results <subcommand> --help` for the exact flags. Every subcommand also accepts `--variant <name>` to keep only the records of that variant declared in the run profile's `variants` (records of runs without variants have none, so they are left out).
+All of them accept `--project`. All except `log` and `frames` also accept `--since <period>` (a relative value like
+`30d`/`12h`, or `YYYY-MM-DD` — midnight **UTC** of that date, while the tables show local time; default `90d`) and `--variant <name>`, which keeps only the records of that variant declared in the run profile's `variants` (records of runs without variants have none, so they are left out). All except `log` accept `--json` for single-line JSON output. Run
+`fleetest results <subcommand> --help` for the exact flags.
 
 ## Reading a scenario's execution log
 

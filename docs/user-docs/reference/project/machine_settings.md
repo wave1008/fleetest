@@ -16,7 +16,9 @@ type, default, meaning and the page that covers it in detail.
 - **An unknown key or broken JSON stops with an error before the scenario starts.** It stops for an unknown key inside
   the `sandbox`, `hooks` or `services` section, and when the file as a whole is not valid JSON (so that a restriction you
   added is never silently dropped). For example, `"sandbox": { "allowedDomain": [...] }` (a missing `s`) is caught as an error.
-- **A misspelled top-level key (such as `redactAccountValues`) is silently ignored.** After writing one, confirm the `***` by following
+- **A misspelled top-level key (such as `redactAccountValues`) is silently ignored.** A value of the wrong type in any key
+  (for example a string where a number is expected) is worse: every setting outside `sandbox`, `hooks` and `services` goes back to
+  its default, also without a warning. After writing one, confirm the `***` by following
   [Checking what a test leaves behind](../../security/test_outputs.md).
 - **Settings take effect from the next scenario launch.** No restart is needed.
 

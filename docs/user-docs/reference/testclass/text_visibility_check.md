@@ -12,7 +12,7 @@ matched in the tree is actually drawn on screen, and fails the step when it is n
 - Settings: `fmTextVisibilityCheck` (default `true`) and `ocrTextVisibilityCheck` (default `true`) in the run
   profile ([Run profile settings](../project/run_profile.md))
 - Per step, pass `visibility:`: the default `.visible` checks for a drawn element, `.any` skips the check, and `.hidden` checks that the element is not drawn (`exist` / `select` only)
-- Only text elements are checked by reading their text. For buttons, images and the like, it only looks at whether the element is off the screen or covered by an element in front
+- Reading the text applies mainly to text elements. An element with exactly one text child of the same label is checked through that child, and on iOS list rows without a text child and buttons that draw their own title (UIKit and React Native in inapp-boost mode) are read too. Other buttons, images and the like fail when they are off the screen; when an element in front covers them, only a note is left and the result does not change
 
 It only checks whether the text is visible. Whether the value is the expected one is guaranteed by the
 tree check, so a different value is not its concern.
@@ -27,7 +27,7 @@ and the check runs while either is on. With both on (the default):
    the OCR reading (or, if nothing is legible, the amount of ink in the region) are matched against the
    expected text. **The step passes if either reads the expected text** and fails only when both find it not
    visible (reading the text is direct evidence it is drawn, while failing to read it also happens on a misread).
-3. When FM is unavailable (FM failing, or macOS 26), the same rules are applied to the **OCR reading alone**. On-device OCR is macOS 27+ only, so on macOS 26 neither stage can read text: the check can only fail on geometry or a blank region (no ink); otherwise it passes without confirming the text is drawn, and the step carries the note `visual-text-check-unsupported`.
+3. When FM is unavailable (FM failing, or macOS 26), the same rules are applied to the **OCR reading alone**. On-device OCR is macOS 27+ only, so on macOS 26 neither stage can read text: the check fails only when the element's position alone shows it is not visible (off the screen, for example). Otherwise, even when the text region is blank, it passes without confirming the text is drawn, and the step carries the note `visual-text-check-unsupported`.
 
 With FM turned off (`fmTextVisibilityCheck: false`) the OCR reading alone decides; with OCR turned off
 (`ocrTextVisibilityCheck: false`) FM alone decides.
@@ -120,11 +120,11 @@ left. FM judges those. Where FM is unavailable, they pass unverified.
   the tab bar, or a list squashed flat in landscape so the rows are not drawn). A reading that differs only in upper/lower case or in glyphs OCR easily confuses (`o` and `0`; `l`, `i`, `|` and `1`) does not fail (for example, a drawn "yo1" read as "Y01"). A row where no text is read at all (an icon, an image, or a plain colour box drawn without text) does not fail. With the OCR check turned off (`ocrTextVisibilityCheck: false`) this check does not run. Buttons are not checked this way (an icon button's label is a description that is not drawn).
 - In iOS's default mode (inapp-boost), the check normally uses the picture the app draws itself (it is faster). That picture
   shows neither the keyboard nor system alerts (permission requests and the like), so the whole screen is captured
-  (through XCUITest) only when the element tree reports the keyboard, or when a system alert was in front the first time
-  it was checked in that phase (`condition` / `action` / `expectation`; checked once per phase). Covers that are neither the keyboard nor
+  (through XCUITest) only when the element tree reports the keyboard, when a system alert was in front the first time
+  it was checked in that phase (`condition` / `action` / `expectation`; checked once per phase), or when the app is found not to be in the foreground. Covers that are neither the keyboard nor
   an alert (a notification banner, for example), and an alert that appears in the middle of a phase, are missed (it shows
   from the next phase on).
-- When the screenshot is black everywhere except the bottom edge (the home indicator or navigation bar),
+- When the screenshot is black everywhere except the top edge (the status bar) and the bottom edge (the home indicator or navigation bar),
   the picture was not captured or the display is frozen, so the check is skipped (the result JSON note
   `blank-screenshot`).
 - When the text sits inside a WebView, nothing covers it in the element tree, and its area of the
@@ -140,7 +140,7 @@ left. FM judges those. Where FM is unavailable, they pass unverified.
 
 On an iOS Simulator the app's drawing can break and stay broken until the app is relaunched, while the element tree still looks normal. The app area becomes a single colour, or shapes are drawn but no text at all. A check that only reads the element tree would pass on such a screen. When an assertion passes without the text visibility check having confirmed by pixels that text is drawn, the tool takes one screenshot at the next checkpoint (right before `launchApp` / `restartApp` / `clearAppData` / `terminateApp`, before `afterEach`, and at the end of the scenario). If the screenshot is still a single colour, or none of the text elements in the tree is drawn (at least 3 of them), after a retake 1 second later, the scenario fails with a step named `screen rendering check (…)`. The message lists the facts: what was seen, and the names of the checks that passed without looking at the screen.
 
-What to do: run the scenario again. If it keeps failing, relaunch the app (or restart the Simulator) and check that the app draws normally. This check does not run on physical devices or Android, and the tool does not say what caused the broken drawing.
+What to do: run the scenario again. If it keeps failing, relaunch the app (or restart the Simulator) and check that the app draws normally. This check fails a scenario only for Compose and Flutter apps and for apps whose UI framework cannot be identified. For SwiftUI, UIKit and React Native apps it leaves a warning instead of failing, and it does not fail scenarios on physical devices or Android. The tool does not say what caused the broken drawing.
 
 ### Link
 - [index](../../index.md)

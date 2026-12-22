@@ -8,7 +8,7 @@
 
 | 対象 | 要件 |
 |---|---|
-| マシンと OS | Apple silicon の Mac、macOS 26+ |
+| マシンと OS | Apple silicon の Mac(Intel Mac は対象外)、macOS 26+ |
 | Xcode | Xcode 27.2以降(<https://apps.apple.com/jp/app/xcode/id497799835>) |
 | Homebrew | Homebrew(<https://brew.sh/ja/>) |
 | VSCode | VSCode(<https://code.visualstudio.com/docs/setup/mac>) |

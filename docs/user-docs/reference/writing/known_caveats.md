@@ -124,7 +124,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### Keyboard assertion (keyboardIsShown, keyboardIsNotShown)
 - [Unknown keyboard state is never "hidden"](../commands/keyboard_assertion.md#notes) — `keyboardIsNotShown` can fail with "cannot determine the keyboard state" in iOS xcuitest mode; use inapp-boost or Android when you must confirm hiding.
-- [`keyboardIsNotShown` is an absence check, like `notExist`](../commands/keyboard_assertion.md#notes) — after the scenario stopped the app it passes with the note `absence-checked-on-another-app`; after `home()` / `back()` / `appSwitcher()` it is refused until the app is back in front.
+- [`keyboardIsNotShown` is an absence check, like `notExist`](../commands/keyboard_assertion.md#notes) — after the scenario stopped the app it passes with the note `absence-on-stopped-app` on iOS or `absence-checked-on-another-app` on Android; after `home()` / `back()` / `appSwitcher()` it is refused until the app is back in front.
 
 ### launchApp, restartApp, terminateApp, openURL
 - [`launchApp` always terminates first](../commands/launch_app.md#notes) — it never just foregrounds the app, so every call starts at the entry screen. Apps that restore their previous screen (OS stock apps such as Contacts and Notes) are the exception: put steps right after it that return to the list.
@@ -133,7 +133,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [iOS inapp-boost: other apps fail mid-scenario](../commands/launch_app.md#notes) — the in-app bridge cannot drive another app; put steps on other apps (such as Settings) in a separate scenario under a profile naming that app.
 - [fleetest's own bridge cannot be the target](../commands/launch_app.md#notes) — passing the bridge's ID to `launchApp` / `restartApp` fails without sending anything.
 - [Default app resolution](../commands/launch_app.md#notes) — an omitted `appID` resolves from the run profile, app profile, then platform app; `@TestClass` has no `app:`, so running the same scenario under another profile changes the app; with several apps, pass the bundle ID or use a per-app profile.
-- [After `terminateApp()`, conditions and absence checks give the stopped answer](../commands/launch_app.md#notes) — `ifCanSelect` / `select` are "not found" (note `the app was stopped by terminateApp`), `notExist` / `countIs(…, 0)` / `keyboardIsNotShown` pass with `absence-checked-on-another-app`.
+- [After `terminateApp()`, conditions and absence checks give the stopped answer](../commands/launch_app.md#notes) — `ifCanSelect` / `select` are "not found" (note `the app was stopped by terminateApp`), `notExist` / `countIs(…, 0)` / `keyboardIsNotShown` pass with the note `absence-on-stopped-app` on iOS or `absence-checked-on-another-app` on Android.
 - [Android `openURL` sends without a package when the target app cannot handle the URL](../commands/launch_app.md#notes) — another app's scheme reaches that app (as on iOS); the `openURL` step gets `open-url-sent-without-package`, and a passing `exist` / `tap` on that app's screen before the target app is back gets `opened-url-landed-on-another-app`.
 - [`openURL` does not restart the process](../commands/launch_app.md#notes) — use it for deep links to an open app, and `launchApp(url:)` to restart then deliver.
 - [In a browser, `openURL` may not add the page to the history](../commands/launch_app.md#notes) — to check back and forward, move with a link or the address bar.

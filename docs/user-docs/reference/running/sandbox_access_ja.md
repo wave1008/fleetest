@@ -24,10 +24,11 @@
 | プロジェクト・作業フォルダ・fleetest 本体のクローンの `.fleetest/`、`~/.fleetest/` | fleetest の状態の記録。ただし、次の run やデバイスの用意で fleetest 本体が読んで実行・配布するもの(`hooks/`・ブリッジの台帳・`DerivedData*` など)は書けません |
 | `~/Library/Logs/fleetest`・`~/Library/Caches/fleetest` | ログ、Apple Intelligence の呼び出しの直列化 |
 | `~/Library/Caches/<シナリオ実行バイナリ名>`・`~/Library/HTTPStorages/<シナリオ実行バイナリ名>` | 画像照合のモデルのキャッシュ、`URLSession` の既定の保存先 |
+| macOS のユーザーごとの一時領域のうち、`model_*.mlmodelc`・`CreateMLModels/`・`TemporaryItems/NSIRD_<シナリオ実行バイナリ名>_*` と、キャッシュ領域の `<シナリオ実行バイナリ名>/` | 画像分類のモデルの学習とコンパイル、macOS がファイルを置き換えるときの作業場所、描画のキャッシュ |
 | シナリオが使っている Simulator の全アプリのデータ(テスト対象以外のアプリも含む) | `clearAppData` がデータを消すため(他の Simulator のものは書けません)。この中でシナリオができるのは普通のファイルの削除と書き込みだけで、フォルダ・シンボリックリンク・ハードリンクは作れません |
 
 **書けない場所の例**: シナリオのソースとプロジェクトの他のファイル、fleetest 本体のクローン(`.fleetest/` を除く)、ホームの他の場所、
-`/tmp`、`NSTemporaryDirectory()` や `FileManager.default.temporaryDirectory` が返す場所
+`/tmp`、`NSTemporaryDirectory()` や `FileManager.default.temporaryDirectory` が返す場所(上の表の例外を除く)
 (書くと「You don’t have permission」で失敗します)。
 
 ## 読めるフォルダ
@@ -62,7 +63,7 @@
 
 | 宛先 | 可否 |
 |---|---|
-| この Mac の localhost(ブリッジなど) | 繋がります。adb サーバー(既定 5037)・Emulator のポート(5554〜5585)・TCP で公開した Docker の API(2375 / 2376)だけは閉じています |
+| この Mac の localhost(ブリッジなど) | 繋がります。adb サーバー(既定 5037)・Emulator のポート(5554〜5585)・TCP で公開した Docker の API(2375 / 2376)だけは閉じています(Emulator の gRPC のポートは閉じていません) |
 | Wi-Fi で繋いだ iOS 実機のブリッジ | この Mac の `localhost` にある fleetest 本体の中継を通って繋がります(USB のトンネルと同じ形)。中継は、そのシナリオが動いている間だけ、その実機のブリッジにだけ繋ぎます。実機以外のホストへは繋がりません |
 | `sandbox.allowedDomains` に書いた宛先 | fleetest 本体のプロキシを経由して繋がります |
 | それ以外(インターネット・社内 LAN) | 繋がりません |

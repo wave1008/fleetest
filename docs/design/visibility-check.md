@@ -24,7 +24,7 @@
 - **Tier-1 インクの足切り**を通って「訊く」と決まった crop だけが、OCR の段(DS-24.2)と FM の段(DS-24.3)へ進む
 
 **FM の失敗は素通りになるが、黙らない**: FM 失敗時に nil を返して素通りする契約(DS-1.1)はこの検証にも掛かる。
-そのため **FM に訊いたのに判定が返らなかったステップ**に `StepNote.visibilityGuardSkipped`(`visibility-guard-skipped`)を立て、
+そのため **FM に訊いたのに判定が返らず、OCR の読みでも可視と決まらなかったステップ**(OCR だけで赤にした回と、判定できずに通した回)に `StepNote.visibilityGuardSkipped`(`visibility-guard-skipped`)を立て、
 結果 JSON の `notes` から run 横断で数えられる(立てるのは FM まで到達した回だけ。マスタースイッチ OFF・
 macOS 26・インクゲートで省いた回は「訊く必要が無かった」)。run 単位の公表は DS-5.4。
 
@@ -39,7 +39,7 @@ FM の段に届く crop の大半がここで片付く(実測は OG-5.17・PT-3.
    FM の段(`fmTextVisibilityCheck`)が使えるときは丸ごと読めなかった回を**全部** FM に回し、
    `OCROnlyVisibility.merge` で**見えていると読めた側を採る**(赤は両方が見えないと言った回だけ。割れた回は注記
    `ocr-read-what-fm-missed` / `fm-read-what-ocr-missed`。OG-5.22)。FM の段が無い・使えないときは
-   `OCROnlyVisibility` の判定だけで赤にする
+   `OCROnlyVisibility` の判定だけで赤にする。**例外は iOS の文字の子の無い行**(DS-24.6 の V4・V17): FM の前に OCR の読みだけで赤か緑を決める
 2. **一致は完全含有だけ**(先頭一致を許すと、部分的に覆われて残りだけ読めた回を通してしまい誤った緑になる)
 3. **読ませる言語は期待文字列から決め、言語補正は日本語の集合でだけ掛ける**
    (`RegionText.languages(for:)` / `usesLanguageCorrection(for:)`。ASCII の期待値に日本語モデルを載せると
@@ -81,9 +81,9 @@ ID に LC_UUID が入るので、`ScenarioHost.build` が ID を製品名に揃�
 
 OCR で読めなかった crop に FM が答えるが、**FM に期待文字列は
 渡さない**。訊くのは「何が描かれているか」(転写 1 欄・prompt は定数)だけで、可否は `FTCore.TranscriptMatch`
-が期待文字列と突き合わせて決める(含む / 先頭 2 文字以上の切り詰め / 5 文字以上なら len÷5 の誤読・先頭文字
-必須 / 末尾だけ = covered / 空 = notRendered / 無関係 = textMismatch)。等倍で読めなければ 2 倍で読み直し、
-転写が 1 文字差で惜しいときだけ OCR に丸ごと読めたかを確かめる(素通りの向きだけ)。期待文字列を渡して
+が期待文字列と突き合わせて決める(含む / 先頭だけ = 省略記号か読めた割合 > 0.5 なら緑・以下なら赤 / len÷5 文字までの誤読(5 文字以上のとき。
+転写が期待より短ければ先頭の文字が必須)/ 中ほどだけ(2 文字以上)= 緑 / 末尾だけ(2 文字以上)= covered / 空 = notRendered / 無関係 = textMismatch)。等倍で読めなければ 2 倍で読み直し、
+転写が惜しいとき(差が max(1, len÷5) 文字まで = `TranscriptMatch.isNearMiss`)だけ OCR に丸ごと読めたかを確かめる(素通りの向きだけ)。期待文字列を渡して
 「見えるか」を訊く形にしない(空白・別の文字の crop でも期待文字列を写して visible=true と答える
 おうむ返しになる。OG-5.18・MN-19)。
 
@@ -94,11 +94,11 @@ OCR で読めなかった crop に FM が答えるが、**FM に期待文字列�
 launch storyboard(全画素同一)ということが起きる。負荷の高いランナーでは描画が既定の待ち窓に
 間に合わず、occlusion-guard が**正しく**「見えていない」と言って赤になる(実測: crop 265x100 が
 全画素 (255,255,255))。そこで launch 系コマンドの直後だけ `StepExecutor.firstFrameGatePending` を
-一度きり立て、**最初に FM の可視性判定が返った回**で消費する(可視でも消費 = 描画済みなら猶予は
+一度きり立て、**最初に FM か OCR だけの判定(`OCROnlyVisibility`)が可視・不可視を決めた回**で消費する(可視でも消費 = 描画済みなら猶予は
 要らない)。不可視かつ crop の `RegionInk.luminanceStdDev` が **`StepExecutor.firstFrameBlankStdDevCeiling`
 (= 1.0。8-bit 輝度の量子化1段階未満 = ディザ・圧縮の揺らぎしか無く構造が無い、の定義であって
 調整値ではない)未満**なら、そのステップの deadline を
-**一度だけ**同じ式(`step.timeout ?? FlowStep.defaultWaitSeconds`)で延ばして待ち直し、
+**一度だけ**同じ式(`step.timeout ?? tunables.defaultTimeout`)で延ばして待ち直し、
 `first-frame-pending` を立てる。延ばしても一様色のままなら従来どおり赤にして `first-frame-timeout`
 を添える。**通る経路は増やさない**(flip は返し続ける) —— 変えるのは待つ長さだけなので、
 誤った緑は1つも作らない。**上限を厳密 0 にしない**(M1Max の launch storyboard は min=253 / max=255 = stdDev ≈ 0.1 で、0 では猶予が付かず赤になる。
@@ -133,17 +133,19 @@ occlusion-guard の FM 判定を、
 | V1 | 入口 | `visibilityGuardActive` が偽 | 緑 | なし(`guardEnteredThisStep` も立てない) | 残す |
 | V2 | 画面外・細すぎる枠 | 中心が画面外(`offscreenScrollGateCentre`)。または Android で押せる非文字の要素の短辺が床(`minimumVisibleTapExtent` × `pointScale`)未満(`OcclusionEligibility.unreadableSliver`・DR-231) | 赤(offscreen / 見えている幅が小さい) | `guardEnteredThisStep` | 残す |
 | V3 | 覆いの下 | 塗り順が本物の木で `coveredTouch` が tooThin | 次へ | `coveredByFrontElement` | — |
+| V3 | 覆いの下(塗り順が本物でない木) | Android で Flutter の VM サービスの塗り順では覆いが手前(`coveredInPaintRanks`)/ 重なる要素の文字が対象の枠に OCR で読めた(`coverReadOnScreen`。OCR の段が無効・未 ready なら読まない) | 次へ | `coveredByFrontElementFromSemantics` / `coveredByFrontElementReadOnScreen` | — |
 | V4 | 行の確かめの判定 | iOS・OCR の段あり・文字の子の無い行 | 次へ(V17 で決める) | 最後の判定で `rowLabelNotRead` を付け外し | — |
 | V5 | 文字の子へ | 同じラベルの文字の子が1つ | 次へ(以降は子を見る) | — | — |
 | V6 | 段なし | FM の段も OCR の段も無い | 緑 | — | 残す |
 | V7 | 退化枠 | 幅か高さが 1 未満・期待が空 | 緑 | — | 残す |
 | V8 | 枠の復元 | Compose が削った枠 | 次へ | `a11yFrameRestored` | — |
-| V9 | 対象の足切り | `OcclusionEligibility.eligible` が偽 | 緑 | キーボードが中心を覆えば `under-soft-keyboard-not-checked`(絵を撮る前の緑の出口すべて) | 残す |
+| V9 | 対象の足切り | `OcclusionEligibility.eligible` が偽(V4 の行と、題を自分で描くと申告したボタン = `drawsOwnTitle` は型で落とさない) | 緑 | キーボードが中心を覆えば `under-soft-keyboard-not-checked`(絵を撮る前の緑の出口すべて) | 残す |
+| V9 | 説明だけのラベル | `DescriptionOnlyLabel.skipsDrawnTextCheck` | 緑 | `descriptionOnlyLabelNotChecked` | 残す |
 | V9 | 文字の1行より低い枠(iOS だけ) | `OcclusionEligibility.tooShortForText`(高さ < `minimumVisibleTapExtent` × scale。Web は除く) | 緑 | `frame-too-short-for-text-not-checked`。iOS の枠は画面で切られない = 文字は申告の枠の外(入力バーの欄の枠が高さ 2pt で来る・画像地図のリンク)。Android は低いのが可視域で切られた結果なので絵で確かめる | 残す |
 | V9 | 縁で切れた押せる要素 | `OcclusionEligibility.isClippedAtEdgeUnread`(押せる・文字の型でない・Web でない・ラベルが描かれうる文字を含む + `touchesScrollEdge` か画面の端に枠がまたがり見える面積が半分以下) | 緑(足切りで素通りしたものに注記だけ) | `edge-cut-label-not-checked`。ボタンに畳まれた文字は絵で読まれず、Android の枠は可視域で切られて元の高さが木に無い。縁に接しただけの行(先頭・末尾)でも立つ警告。固定コーパス 55 枚で 19 件 | 残す |
 | V10 | 古い絵(新規撮影) | 撮り直しても `StaleFrameDetector` が古い | 緑 | 期待が OCR で読めれば `staleFrameTextVisible`、読めなければ `staleScreenshot`・`knownStaleGuardImageHash`・`guardFrameStaleThisEval` | 残す |
 | V11 | 既知の古い絵 | 前に古いと見た絵のまま(使い回しの絵を含む) | 緑 | V10 と同じ | 残す |
-| V12 | インクの足切り | 幾何の疑いなし・容器の縁でない・閾値 > 0・stdDev ≥ 閾値 | 緑 | 文字の型なら `pixelsShowedTextThisStep`・`lastGreenTextByElement` | **残す** |
+| V12 | インクの足切り | 幾何の疑いなし・容器の縁でない・キーボードが中心を覆っていない・閾値 > 0・stdDev ≥ 閾値 | 緑 | 文字の型なら `pixelsShowedTextThisStep`・`lastGreenTextByElement` | **残す** |
 | V13 | 黒い絵 | `isBlackApartFromSystemBars` | 緑 | `blankScreenshot` | 残す |
 | V14 | WebView の取り逃し | 木で覆われていない・WebView の内側が一色 | 緑 | `webViewCaptureBlank` | 残す |
 | V15 | OCR のコンパイル待ち | OCR の段あり・未 ready・詰まりなし | 次へ | `ocrCompileWaited` / `ocrCompileCapped`(待ちは締め切りから差し引く) | — |
@@ -151,8 +153,8 @@ occlusion-guard の FM 判定を、
 | V17 | 行 | V4 が真 | 読めた文字に期待が無ければ赤、他は緑 | (V4 の注記) | 残す |
 | V18 | FM が使えない | FM の段なし・画像入力なし・無回答の注入 | `OCROnlyVisibility`: 可視 → 緑 / 不可視 → 赤 / 判定不能 → 緑 | 可視は `pixelsShowedTextThisStep`・部分の注記、不可視の notRendered は `lastNotRenderedFrame`、OCR も非対応なら `visualTextCheckUnsupported`、判定不能でキーボードが中心を覆えば `under-soft-keyboard-not-checked` | 可視・不可視で消費、判定不能は残す |
 | V19 | 判定の控え | 同じ絵・枠・期待(`VisibilityVerdictMemo`) | 次へ(FM を呼ばない) | — | — |
-| V20 | FM 無回答 | FM が nil を返した | V18 と同じ(控えない) | `visibilityGuardSkipped` を加える | V18 と同じ |
-| V21 | 空の転写の確かめ | FM 不可視・転写が空・領域に構造 | OCR の確認か訊き直しで読めたら緑、他は次へ | `ocrReadWhatFMMissed` / `fmEmptyTranscriptOnInk`・`fmReaskedEmptyTranscript`(控えを読めた答えへ・同じ絵に1回 = `reaskedEmptyTranscripts`)/ 失敗文の事実 | 読めたら消費 |
+| V20 | FM 無回答 | FM が nil を返した | V18 と同じ(控えない) | 不可視・判定不能なら `visibilityGuardSkipped` を加える(OCR で可視なら立てない) | V18 と同じ |
+| V21 | 空の転写の確かめ | FM 不可視・転写が空・領域に構造 | ①OCR の段がオンで近道の読みが無ければ OCR で確かめ ②それで読めない・OCR の段がオフなら FM に訊き直す(計測中は訊かない)。読めたら緑、他は次へ | ①`ocrReadWhatFMMissed` ②`fmEmptyTranscriptOnInk`・`fmReaskedEmptyTranscript`(控えを読めた答えへ・同じ絵に1回 = `reaskedEmptyTranscripts`)/ 次へは `fmEmptyTranscriptOnInk` と失敗文の事実 | 読めたら消費 |
 | V22 | 突き合わせ | 以降すべて | `OCROnlyVisibility.merge` で可視なら緑 | 割れた注記・部分の注記・`pixelsShowedTextThisStep`・全部見えたら `lastGreenTextByElement` | 可視で消費(不可視の消費は V23・V24 の出口が運ぶ) |
 | V23 | 前の値の古い絵 | FM の文字が同じ要素の1つ前の緑の値 | 緑 | `staleScreenshot`・`knownStaleGuardImageHash`・`guardFrameStaleThisEval` | 不可視として消費 |
 | V24 | FM の赤 | 上のどれでもない | 赤(on screen) | notRendered なら `lastNotRenderedFrame` | 不可視として消費 |
@@ -160,7 +162,7 @@ occlusion-guard の FM 判定を、
 **待ちのループ側**(`executeAssertExists` / `executeAssertTextComparison` が同じ判定 `GuardDeadlineExtension.decide` を呼ぶ):
 赤が締め切りを跨いだら、①遅い木の撮り直し(`SlowSnapshotBudget`)②門が一様な絵を見た回(`firstFrameBlankObserved`・`first-frame-pending`)
 ③1回目のガード評価が締め切りを跨いだ回(`guardCostExtended`)の順に、それぞれ1回だけ締め切りを延ばす。
-`select`(`StepExecutor+Actions`)は延長せず、見えないと出た回だけ木と絵を1回撮り直す。
+`select`(`StepExecutor+VisibilitySelection.swift` の `chooseSelectTarget`)は延長せず、見えないと出た回だけ木と絵を1回撮り直す。
 
 **表から見える未決の点**(挙動は変えずに残してある。直すなら原因を観測してから): 門は「判定が出た回に消費」
 (DS-24.4)だが、V12・V16(可視と決まった緑)と V2・V10・V11 は消費しない。門は次の launch まで残り、後の

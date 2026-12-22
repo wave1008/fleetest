@@ -29,8 +29,8 @@ CLAUDE.md「ビルド・検証」からの詳細分。コマンドと最重要�
 - デバイス供給の競合(モニターと run が同じデバイスを取り合う)
 - iOS が `never joined the run` / 「the in-app bridge did not respond in time」で供給に失敗したら
 - macOS / Xcode ベータの整合
-- テストが接続拒否(「ドライバへの接続が拒否されました」)で全滅したら
-- ワーカーが「ブリッジ接続不能のため離脱しました」で落ちたら
+- テストが接続拒否(「Connection to the driver was refused」)で全滅したら
+- ワーカーが「an unreachable bridge」で離脱したら
 - iOS の Compose・Flutter が「文字が描かれていない」「screen rendering check」で全滅したら
 - テストが「Application is not running」で全滅したら
 - FM 呼び出しの許可枠(FMCallSlots)

@@ -72,8 +72,8 @@ DS-10 の前半は dsl-syntax.md。
 - **「手前かどうか」は `PaintOrder` の1箇所で決める**(MCP の `RefGuard` と共有)。
   ツリーの並び順は描画順ではない —— Google マップは地図の chrome をシートより**後**に出すのに
   描画はシートが手前で、ツリー順の近似では**シートの裏に潜った chrome を1件も拾えなかった**。
-  ブリッジが `ElementInfo.z` を申告する木(Android)では本物の塗り順、持たない木(iOS)では
-  従来どおりツリー順へ落ちる。実測(固定コーパスの Android 5画面): 疑いの総数 153→108(−29%)・
+  両方の要素が `ElementInfo.z` を持てば z で、持たなければツリー順で決める。**z が本物の塗り順と言えるのは `PaintOrder.isReal` が真の木だけ**
+  (iOS = 全要素が z を持つ = in-app の UIKit・RN / Android = 自前描画でないと分かっているアプリ。Flutter・Compose の z は木の順と同じ)。実測(固定コーパスの Android 5画面): 疑いの総数 153→108(−29%)・
   塗り順に起因する見逃し 8→0。**疑いが減ることには実利がある** —— `geometric` は FM を呼ぶかの
   前段で、FM は許可枠で制限される共有資源だから(PT-3.5)
 - **撃つ前に言える「たぶん何も起きない」は注記にする**(`TapTargetGeometry`。
@@ -158,9 +158,9 @@ DS-10 の前半は dsl-syntax.md。
   これが無いと 2 ステップ目は同じ古い絵を古いと言えず、その絵で判定して赤にする)。ループの無い select は素通りのまま。
   **判定は新規撮影のときだけ**(`guardScreenshot` の 200ms キャッシュ供給は同一 Data を返すため、
   比較すると木の揺れで必ず偽 stale になる)。`FrozenVerdict` には接続しない(凍結判定の定義元は
-  あちらのまま。これはスクショ経路のローカルな鮮度確認)。**絵が下端の帯(ホームインジケータ /
+  あちらのまま。これはスクショ経路のローカルな鮮度確認)。**絵が上端のステータスバーの帯と下端の帯(ホームインジケータ /
   ナビゲーションハンドル)を除いて真っ黒なら判定の根拠にせず素通り**する(`StepNote.blankScreenshot`・
-  `BlankFrameDetector.isBlackApartFromBottomStrip`)。FM も OCR も黒い絵には「描かれていない」と答えるので、
+  `BlankFrameDetector.isBlackApartFromSystemBars`)。FM も OCR も黒い絵には「描かれていない」と答えるので、
   撮れていない絵・固まった表示が赤になる。凍結の確定(回復を撃つ `uniformBlank`)には使わない
 - **pressEnter は焦点の合図を待ってから撃つ**(`FocusWait` を MCP `awaitFocus` と共有)。
   木のどこかの `focused` 申告か `keyboardShown` を合図に最大 1.5s。合図が無ければ警告注記+実行
@@ -295,7 +295,7 @@ DS-10 の前半は dsl-syntax.md。
     ⑦ **いちばん内側の入れ物より外の枠**(`enclosesAnInnerWrapper`。z が無いブリッジだけ。`#HomeView` が `#MapsSearchTextField` を覆う扱いになる)。
     **⑤の「奥/手前」はブリッジの申告(`ElementInfo.z`)が最優先で、無ければツリー順へ落ちる**。ツリー順は production で裏返る(Google マップは地図の chrome をシートより後に出すのに描画はシートが手前で、
     シートの裏の `#mylocation_button` を無警告でタップして Chrome が起動した)。Android は `getDrawingOrder()` を根から積んで `SnapshotBuilder.assignPaintOrder` が通し番号にして送る
-    (段ごとの値ではホストで合成できない —— 出力ツリーは中間ノードを間引くので共通祖先が残っていない)。iOS は描画順を読む API が無いのでツリー順のままで、⑦の推測が要る。
+    (段ごとの値ではホストで合成できない —— 出力ツリーは中間ノードを間引くので共通祖先が残っていない)。iOS は in-app の木の全要素が UIView のとき(UIKit・RN)だけビュー階層の前順 + `layer.zPosition` の通し番号を送る。それ以外の iOS の木(SwiftUI・Compose・Flutter・WebView の DOM が混じる木・XCUITest)は z を持たずツリー順のままで、⑦の推測が要る。
     **z があるときは⑥⑦を使わない**(真値がある場に当て推量を混ぜると真値を打ち消す)。
     **①を③より先に見る**(③の包含判定は 1pt の差で外れるほど際どい: 閉じる `y483..521` 対 残像 `y484..536`)。本物の遮蔽は一部しか重ならないことが多い。
     **③に「画面規模」の条件が付くのは、包含を無条件に容器と読むと逆側へ倒れるから**: app bar の下へ潜り込んだ行はまさに「丸ごと包まれる」形で、除外するとタップしても何も起きないのに警告も出ない。

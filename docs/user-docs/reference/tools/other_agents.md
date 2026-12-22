@@ -84,7 +84,7 @@ FT_TOOL_ROOT = "<ABS_TOOL_ROOT>"
 
 Codex asks for approval every time it calls an MCP tool (dozens of times while exploring screens,
 and non-interactive `codex exec` rejects them all). The recommended setting **lets calls through without approval
-but asks before the real run, `ft_start_run`, and before starting services, `ft_services`** ):
+but asks before the real run, `ft_start_run`, and before starting services, `ft_services`**:
 
 ```toml
 [mcp_servers.fleetest]

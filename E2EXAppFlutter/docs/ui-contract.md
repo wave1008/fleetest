@@ -136,6 +136,18 @@
 - **入力の種類: 数字キーパッド欄は `FilteringTextInputFormatter.digitsOnly` で数字以外を弾く**
   (`keyboardType: TextInputType.number` だけでは物理キーボード等からの非数字入力を防げないため)
 
+### 固有部品の画面の `#id` と echo
+
+echo は `#txt_native_result`(初期 `native=none`)。
+
+| 部品 | `#id` | echo |
+|---|---|---|
+| `Hero` | `#btn_hero` = `Hero で開く` → 遷移先の `#btn_hero_back` | `native=hero:opened`(開くときに出す) |
+| `CupertinoSwitch` | `#sw_cupertino` | `native=cupertino_switch:on` / `cupertino_switch:off` |
+| `CupertinoPicker` | `#picker_cupertino`(`S` / `M` / `L`) | `native=cupertino_picker:<値>` |
+| `PlatformView` | `#native_label`(ラベル `ネイティブのラベル`) | (無し) |
+| 確認のボタン | `#btn_platform_view_seen` = `ネイティブビューを確認` | `native=platform_view:shown` |
+
 ## ビルド
 
 ```sh

@@ -6,27 +6,27 @@
 - bundle id / applicationId: `com.ftester.e2ey.rn`
 - 表示名: `FT E2EY RN`・ホームのタイトル `E2EY ホーム`
 - ディープリンク: 持たない
-- 実測環境: RN 0.86.2・TypeScript・New Architecture(Fabric)
+- 実測環境: RN 0.86.2(測った当時の版。下の表は今の `package-lock.json` の版)・TypeScript・New Architecture(Fabric)
 - シェル: `@react-navigation/native-stack`。ヘッダのタイトルが `#txt_screen_title`
 
 ## 画面 → 使った部品
 
 | 画面 | 部品 | 版 |
 |---|---|---|
-| A1 入れ子スクロール | core `FlatList` + 横の `FlatList horizontal`(`windowSize={3}` で画面外のカードを木から外す) | RN 0.86.2 |
-| A2 反転チャット | core `FlatList inverted` + `maintainVisibleContentPosition`(`minIndexForVisible: 1` + `autoscrollToTopThreshold`)+ `KeyboardAvoidingView` | RN 0.86.2 |
-| A3 読み込みの状態 | core `FlatList`(`onScroll` で末尾を判定)+ 灰色の骨組み(無効の `Pressable`) | RN 0.86.2 |
+| A1 入れ子スクロール | core `FlatList` + 横の `FlatList horizontal`(`windowSize={3}` で画面外のカードを木から外す) | RN 0.87.1 |
+| A2 反転チャット | core `FlatList inverted` + `maintainVisibleContentPosition`(`minIndexForVisible: 1` + `autoscrollToTopThreshold`)+ `KeyboardAvoidingView` | RN 0.87.1 |
+| A3 読み込みの状態 | core `FlatList`(`onScroll` で末尾を判定)+ 灰色の骨組み(無効の `Pressable`) | RN 0.87.1 |
 | A4 スワイプの操作 | `react-native-gesture-handler/ReanimatedSwipeable`(右・左のアクション)+ `Gesture.Pan`(返信行) | gesture-handler 2.33.0 / reanimated 4.7.0 |
-| A5 選択モード | core `FlatList` + `Pressable`(`onLongPress`・`accessibilityState.selected`) | RN 0.86.2 |
-| A6 文中リンク | 入れ子の `Text`(`onPress`・`accessibilityRole="link"`) | RN 0.86.2 |
-| A7 PIN と OTP | 透明の `TextInput`(`number-pad`)を箱の上に重ねる + 自前キーパッド | RN 0.86.2 |
-| A8 戻るの横取り | `@react-navigation/native` の `usePreventRemove`(+ `beforeRemove`) | native 7.4.1 |
+| A5 選択モード | core `FlatList` + `Pressable`(`onLongPress`・`accessibilityState.selected`) | RN 0.87.1 |
+| A6 文中リンク | 入れ子の `Text`(`onPress`・`accessibilityRole="link"`) | RN 0.87.1 |
+| A7 PIN と OTP | 透明の `TextInput`(`number-pad`)を箱の上に重ねる + 自前キーパッド | RN 0.87.1 |
+| A8 戻るの横取り | `@react-navigation/native` の `usePreventRemove`(+ `beforeRemove`) | native 7.5.0 |
 | A9 引き伸ばせるシート | `@gorhom/bottom-sheet`(非モーダルの `BottomSheet`・`snapPoints` 三段・`BottomSheetFlatList`) | 5.2.14 |
 | A10 スクロールで隠れるバー | core `FlatList` の `onScroll` + `react-native-reanimated`(`translateY`) | reanimated 4.7.0 |
 | A11 折りたたみヘッダとタブ | `react-native-collapsible-tab-view`(`Tabs.Container` + `MaterialTabBar` + `Tabs.FlatList`) | 8.0.1(新規追加・版固定) |
-| A12 高さの揃わないグリッド | `@shopify/flash-list` の `masonry`(`numColumns={2}`) | 2.3.2 |
-| A13 半分覆われた行 | core `View` + `Pressable`(覆うボタンは `position: 'absolute'` で行の兄弟・後から描いて手前) | RN 0.86.2 |
-| A16 下端の棚 | core `ScrollView`(`onLayout` で高さを測り空きを決める)+ 横の `FlatList`(高さ 120) | RN 0.86.2 |
+| A12 高さの揃わないグリッド | `@shopify/flash-list` の `masonry`(`numColumns={2}`) | 2.3.3 |
+| A13 半分覆われた行 | core `View` + `Pressable`(覆うボタンは `position: 'absolute'` で行の兄弟・後から描いて手前) | RN 0.87.1 |
+| A16 下端の棚 | core `ScrollView`(`onLayout` で高さを測り空きを決める)+ 横の `FlatList`(高さ 120) | RN 0.87.1 |
 
 `react-native-collapsible-tab-view` は peer が `react-native-reanimated >= 3.8.1`・`react-native-pager-view`・
 `@shopify/flash-list`(すべて既存)で、New Architecture のビルドは通る。**デバイス上の実挙動は未確認**

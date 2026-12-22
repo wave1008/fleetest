@@ -24,11 +24,12 @@ There are other places that are writable because fleetest itself uses them (they
 | `.fleetest/` in the project, the work folder and the fleetest clone, `~/.fleetest/` | fleetest's state. Things fleetest itself reads and runs or distributes in the next run or when preparing devices (such as `hooks/`, the bridge ledgers and `DerivedData*`) are not writable |
 | `~/Library/Logs/fleetest`, `~/Library/Caches/fleetest` | Logs, serializing Apple Intelligence calls |
 | `~/Library/Caches/<scenario binary name>`, `~/Library/HTTPStorages/<scenario binary name>` | Model cache for image matching, the default store of `URLSession` |
+| In macOS's per-user temporary area, `model_*.mlmodelc`, `CreateMLModels/` and `TemporaryItems/NSIRD_<scenario binary name>_*`; in the per-user cache area, `<scenario binary name>/` | Training and compiling image classification models, the work area macOS uses when replacing files, rendering caches |
 | App data of all apps on the Simulator the scenario is using (including apps other than the one under test) | So that `clearAppData` can delete data (other Simulators' data is not writable). Inside it a scenario can delete and write ordinary files only: creating folders, symbolic links and hard links is refused |
 
 **Examples of places you cannot write**: the scenario sources and other project files, the fleetest clone (except its `.fleetest/`), the rest
 of your home folder, `/tmp`, and the location returned by `NSTemporaryDirectory()` or
-`FileManager.default.temporaryDirectory` (writing fails with "You don’t have permission").
+`FileManager.default.temporaryDirectory`, except for the entries in the table above (writing fails with "You don’t have permission").
 
 ## Readable folders
 
@@ -64,7 +65,7 @@ them for secrets. Put secrets a scenario needs in this Mac's file for
 
 | Destination | Reachable? |
 |---|---|
-| This Mac's localhost (bridges and so on) | Yes. Only the adb server (5037 by default), the Emulator ports (5554–5585) and Docker's API published on TCP (2375 / 2376) are closed |
+| This Mac's localhost (bridges and so on) | Yes. Only the adb server (5037 by default), the Emulator ports (5554–5585) and Docker's API published on TCP (2375 / 2376) are closed (the Emulator's gRPC port is not) |
 | The bridge of a physical iOS device connected over Wi-Fi | Yes, through fleetest's relay on this Mac's `localhost` (the same shape as a USB tunnel). The relay exists only while that scenario runs and connects only to that device's bridge. No other host is reachable |
 | Destinations listed in `sandbox.allowedDomains` | Yes, through fleetest's proxy |
 | Anything else (the internet, the company LAN) | No |

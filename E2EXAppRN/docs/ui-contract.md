@@ -7,30 +7,30 @@
 - bundle id / applicationId: `com.ftester.e2ex.rn`
 - 表示名: `FT E2EX RN`
 - ディープリンク: 持たない
-- 実測環境: RN 0.86.2・TypeScript・New Architecture(Fabric)
+- 実測環境: RN 0.86.2(測った当時の版。下の表は今の `package-lock.json` の版)・TypeScript・New Architecture(Fabric)
 
 ## 画面 → ライブラリ対応
 
 | 画面 | 主なライブラリ | 版 |
 |---|---|---|
-| シェル(ヘッダー・戻る) | `@react-navigation/native` + `native-stack`(`react-native-screens`) | native 7.4.1 / native-stack 7.19.2 / screens 4.28.0 |
+| シェル(ヘッダー・戻る) | `@react-navigation/native` + `native-stack`(`react-native-screens`) | native 7.5.0 / native-stack 7.20.0 / screens 4.29.0 |
 | ページャ | `react-native-pager-view` | 6.9.1 |
 | ボトムシート | `@gorhom/bottom-sheet`(`BottomSheetModal` + `BottomSheetFlatList`) | 5.2.14 |
 | メニュー・果物ドロップダウン | `react-native-paper`(`Menu`, `Menu.Item`, `TextInput`) | 5.15.3 |
 | 日付ピッカー | `@react-native-community/datetimepicker` | 8.6.0 |
-| ドロワー | `@react-navigation/drawer`(+ `react-native-reanimated` / `react-native-gesture-handler`) | drawer 7.14.2 |
-| 引っ張って更新 | `FlatList` + `RefreshControl`(RN core) | RN 0.86.2 |
+| ドロワー | `@react-navigation/drawer`(+ `react-native-reanimated` / `react-native-gesture-handler`) | drawer 7.14.3 |
+| 引っ張って更新 | `FlatList` + `RefreshControl`(RN core) | RN 0.87.1 |
 | スナックバー | `react-native-paper`(`Snackbar`) | 5.15.3 |
-| グリッド | `FlatList numColumns={3}`(RN core) | RN 0.86.2 |
+| グリッド | `FlatList numColumns={3}`(RN core) | RN 0.87.1 |
 | スワイプで削除 | `react-native-gesture-handler`(`Swipeable`) | 2.33.0 |
-| タブ | `@react-navigation/material-top-tabs`(`react-native-tab-view` 内蔵)+ `@react-navigation/bottom-tabs` | material-top-tabs 7.7.2 / bottom-tabs 7.19.2 / tab-view 4.3.2 |
-| アニメーション | `react-native-reanimated`(`FadeIn`/`FadeOut`/`SlideInDown`/`SlideOutUp`) | 4.7.0(+ `react-native-worklets` 0.13.0) |
+| タブ | `@react-navigation/material-top-tabs`(`react-native-tab-view` 内蔵)+ `@react-navigation/bottom-tabs` | material-top-tabs 7.8.0 / bottom-tabs 7.20.0 / tab-view 4.3.3 |
+| アニメーション | `react-native-reanimated`(`FadeIn`/`FadeOut`/`SlideInDown`/`SlideOutUp`) | 4.7.1(+ `react-native-worklets` 0.13.0) |
 | ツールチップ | `react-native-paper`(`Tooltip`, `IconButton`) | 5.15.3 |
 | チップと分割ボタン | `react-native-paper`(`Chip`, `SegmentedButtons`)+ `@react-native-community/slider` | paper 5.15.3 / slider 5.2.1 |
 | 検索バー | `react-native-paper`(`Searchbar`) | 5.15.3 |
-| 引数付き遷移 | `@react-navigation/native-stack`(route params) | 7.19.2 |
+| 引数付き遷移 | `@react-navigation/native-stack`(route params) | 7.20.0 |
 
-`react-native-safe-area-context` 5.10.0(iOS pod)/ 5.5.2(npm 指定範囲)は全画面のシェルが使う。
+`react-native-safe-area-context` 5.10.1(npm の指定範囲は `^5.5.2`)は全画面のシェルが使う。
 アイコンは `react-native-vector-icons` を使わず、`PaperProvider` の `settings.icon` と各部品の
 `icon` 関数プロパティにカスタム `Text` グリフを渡している(ビルド安定性優先。フォントリンク不要)。
 
@@ -189,12 +189,12 @@ scripts/build-android.sh  # dist/android/ft-e2ex-rn-release.apk (Release)
 | ピンチで拡大 | `react-native-gesture-handler`(`Gesture.Pinch()` + `Gesture.Pan()` を `Gesture.Simultaneous`)+ `react-native-reanimated`(共有値・`runOnJS` で JS 側へ小数1桁を反映) |
 | 固有部品 | `@shopify/flash-list`(`FlashList`)+ core `Modal`(非全画面・transparent)+ core `Switch` |
 
-`@shopify/flash-list` 2.3.2 を新規に追加した(New Architecture 前提の v2 系。iOS 側にネイティブ pod は
+`@shopify/flash-list`(2.3.3)を新規に追加した(New Architecture 前提の v2 系。iOS 側にネイティブ pod は
 増えない = 純 JS + Fabric 標準コンポーネントで完結する。`ios/Podfile.lock` に対応エントリが無いことで確認済み)。
 他の画面はすべて既存インストール済みのライブラリ(`react-native-reanimated` / `react-native-gesture-handler` /
 `react-native-paper` / `@react-native-community/datetimepicker`)で足りた。
 
-`docs/ui-contract-wave2.md` からの既知の逸脱:
+`E2EXAppCMP/docs/ui-contract-wave2.md` からの既知の逸脱:
 
 - **並べ替えは定番のサードパーティ製ドラッグ並べ替えライブラリを使わない**。
   `react-native-draggable-flatlist` 等は New Architecture(Fabric)前提での保守状況が薄く未検証のため、
@@ -214,3 +214,13 @@ scripts/build-android.sh  # dist/android/ft-e2ex-rn-release.apk (Release)
 - **`#btn_toast` は Android だけに存在する**(契約どおり)。トーストに対応する core API が iOS に無い
 - **固有部品の `FlashList` は仮想化される**ため、50 行のうち実際に木へ乗るのは画面に収まる分だけ
   (`row_i_*` 等ほかの `FlatList` 系画面と同じ特性。契約はこれを妨げない)
+
+### 固有部品の画面の `#id` と echo
+
+echo は `#txt_native_result`(初期 `native=none`)。
+
+| 部品 | `#id` | echo |
+|---|---|---|
+| `FlashList`(50 行) | `#flash_row_00` … `#flash_row_49`(`行 00` …) | `native=flash:30` |
+| core `Modal` | `#btn_modal_open` = `モーダルを開く` → `#btn_modal_ok` = `OK` | `native=modal:ok` |
+| core `Switch` | `#sw_core` | `native=switch:on` / `switch:off` |

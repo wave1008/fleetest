@@ -67,7 +67,7 @@ volumes:
   `stop_grace_period`・`working_dir`・`user`・`mem_limit`・`cpus`・`tmpfs`・`init`・`platform`・`labels`・`networks`。
 - トップレベル: `networks` と `volumes`。`version` と `x-*` は無視します(無視したことを1行知らせます)。
 - **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・ホストの任意パスの bind
-  (bind できるのは `scripts/` と `data/` の下だけ。`scripts/` は読み取り専用)・外部ネットワーク。知らないキーや型は、
+  (bind できるのは `scripts/` と `data/` の下だけ。`scripts/` は読み取り専用)・外部ネットワーク。Apple Container では、追加のネットワーク(`networks`)も書けません。知らないキーや型は、
   何が駄目かを示して拒否します(run は始まりません)。
 
 ## 規則
@@ -76,16 +76,16 @@ volumes:
   ビルドしたイメージを `image:` で指してください。)例外は、この Mac の設定 `sandbox.allowedDomains` に書いたドメインで、
   fleetest のプロキシ経由で出ます(コンテナには `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` が入ります)。
   書き方は[シナリオから外部へ通信する](network_access_ja.md)にあります。
-- **公開ポート(`ports`)は `127.0.0.1` だけに束縛します**(実機は下の節)。
+- **公開ポート(`ports`)は `127.0.0.1` だけに束縛します**(実機は下の節)。`"127.0.0.1:8080:8080"` のように `127.0.0.1:` まで書いてください。省くと拒否されます。
 - **イメージは、手元に無いときだけ取得します。** 取得はランタイムが直接行うので、初回は外へのネットワークが必要です。自分で `container build` / `docker build` したイメージも、同じ名前を `image:` に書けばそのまま使います(取得しません)。流れは[アプリが依存するサーバーを用意する](../../own_app/preparing_server_ja.md)にあります。
 - **`build:`** の context は `scripts/` の下か、この Mac の設定 `"services": {"buildSources": ["<dir>", …]}` に書いた
-  場所に置きます(読み取り専用でマウントしてビルドします)。ビルドの入力が変わっていなければ再ビルドしません。
+  場所に置きます(読み取り専用でマウントしてビルドします)。Apple Container では、`/private/` で始まるパスは使えません。ビルドの入力が変わっていなければ再ビルドしません。
   **Apple Container のビルドは、既定で 2 CPU・メモリ 2 GB のビルダー VM の中で動きます。** Gradle や Maven のビルドは
   そこでは極端に遅くなったり止まったりします。run の前に一度だけ増やしてください:
   `container builder stop && container builder start --cpus 6 --memory 8g`(fleetest は変更しません)。
 - **`healthcheck` を書いてください。** 無いと、「起動した」時点で使えるとみなします。
 - **`service_completed_successfully` で待たれる側**(初期化のコンテナ)は前面で実行され、終了コードで決着します。
-  0 以外なら run は始まりません。
+  0 以外なら run は始まりません。このサービスに書けるネットワークは1つまでです。
 - **名前付きボリュームは run をまたいで残ります。** 消すのは `fleetest services reset` です。残ったデータに頼らず、テストが自分の範囲のデータを自分で用意します([テストデータの置き方](test_data_placement_ja.md))。
 - **起動や healthcheck に失敗すると、run はシナリオを1本も実行せずに止まり**、失敗したサービスのログの末尾を出します。
 - **`run-setup.sh` が失敗したとき・run が赤で終わったときは、各サービスのログの末尾を保存します**(run の結果の

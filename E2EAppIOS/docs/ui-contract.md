@@ -18,13 +18,15 @@ tag 定数は `Sources/Tags.swift` に集約する(値は共通契約の表と b
 
 ## 実装方式(どの画面が SwiftUI で、どこが UIKit か)
 
-型語彙のカバレッジを稼ぐため、次の2画面だけ UIKit を混ぜる。他は SwiftUI。
+型語彙のカバレッジを稼ぐため、次の画面だけ UIKit を混ぜる。他は SwiftUI。
 
 | 画面 | 実装 | ツリー上の型 |
 |---|---|---|
 | テキスト入力 | `UITextField` / `UITextView`(UIViewRepresentable) | `textField` / `secureTextField` / `textView` |
 | スクロール | `UITableView`(UIViewRepresentable) | `table` + 行ごとに `clickable` |
 | 飛び越し | `UIScrollView` + 行の `UIButton`(UIViewRepresentable) | `scrollView` + 行ごとに `button` |
+| キーボードの覆い | `UIScrollView`(UIViewRepresentable) | `scrollView` |
+| WebView | `WKWebView`(UIViewRepresentable) | `webView` |
 | それ以外 | SwiftUI | `button` / `staticText` / `switch` / `slider` / `other` |
 
 ## Compose 版との差分(実スナップショットで採取。2026-07-23・iPhone 17 Pro/iOS 27.0)
@@ -102,7 +104,7 @@ keyboard focus を持つ要素として見えず無言 no-op になる**。だ�
   提供する)ため、**DOM を JS で読む**(`InAppWebViewDOM`)。この SUT は uikit ホストなので
   DOM 経路が有効 = WebView 画面でも in-app の速度が出る。
 - 中身が a11y に現れるまで **約 2.3 秒**(内蔵 HTML・2026-07-29 実測)。
-- HTML の `id` は **identifier に来ない**。`aria-label` は label に来る。
+- HTML の `id` は a11y(xcuitest)の **identifier に来ない**(in-app の DOM 経路では `#id` になる)。`aria-label` は label に来る。
 - 空の `<input>` は WebKit が **placeholder を AXValue に入れて返す**(UIKit の入力欄は入れない)。
   ブリッジが `value == placeholderValue` を空へ正規化するので、
   スナップショットは `ph="WebView 入力" empty` になる(2026-08-06 / protocol 53)。
@@ -123,11 +125,11 @@ xcuitest モードで逆走査を確かめる witness(`TestProjects/E2E-iOS/scen
 
 ## ホームの `#nav_heal` / `#nav_diagnostics` は**意図して下部タブに重ねてある**
 
-11 行が 1 画面に収まらず、`#nav_heal` (16,788 370x62) が下部タブ `#tab_controls` の下に着地し、
+13 行が 1 画面に収まらず、`#nav_heal` (16,788 370x62) が下部タブ `#tab_controls` の下に着地し、
 `#nav_diagnostics` は画面外に出る。**直さないこと** —— MCP の
 「上に描かれた要素に覆われている」警告(`RefGuard.overlayCovering`)の唯一の生きた witness で、
-E2E-CMP の飛び越し画面と同じ役割を持つ。この2つを叩くシナリオは `_disabled/` にしか無いので
-通常実行には影響しない(母体の契約 `E2EAppCMP/docs/ui-contract.md` §ホームタブ にも記載)。
+E2E-CMP の飛び越し画面と同じ役割を持つ。`#nav_diagnostics` を押すシナリオは `scroll: .down` で
+送ってから押し、`#nav_heal` を押すシナリオは無いので、通常実行には影響しない(母体の契約 `E2EAppCMP/docs/ui-contract.md` §ホームタブ にも記載)。
 
 ## ビルド
 

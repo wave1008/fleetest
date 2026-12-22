@@ -114,7 +114,7 @@ Android 標準の `Snackbar.LENGTH_LONG`(約2.75秒)/ `LENGTH_SHORT`(約1.5秒)�
 | ピンチで拡大 | 自前 `ImageView` サブクラス(`PinchZoomImageView`。`ScaleGestureDetector` + 簡易パン) |
 | 固有部品 | `Spinner` / `NumberPicker` / `MotionLayout`(`androidx.constraintlayout.motion.widget`)/ `DatePicker`(`datePickerMode="spinner"`・`calendarViewShown=false`。`#date_picker_native`)/ `TimePicker`(`timePickerMode="spinner"`・12 時間制。`#time_picker_native`)/ `NumberPicker` 3種(一周しない数・文字の値・連動する2本。id の付いた `FrameLayout` の箱 `#box_nowrap` / `#box_size` / `#box_country` / `#box_city` に1本ずつ) |
 
-`docs/ui-contract-wave2.md` からの逸脱(すべて「id が存在しない」方向、または表内の書式で
+`E2EXAppCMP/docs/ui-contract-wave2.md` からの逸脱(すべて「id が存在しない」方向、または表内の書式で
 明記されていない初期値を実装で決めた方向):
 
 - **`#btn_time_ok` / `#btn_time_cancel` は存在しない**。`MaterialTimePicker` のボタンはライブラリ内部
@@ -156,6 +156,21 @@ Android 標準の `Snackbar.LENGTH_LONG`(約2.75秒)/ `LENGTH_SHORT`(約1.5秒)�
 - **固有部品の `MotionLayout` はボタン駆動の片道遷移**(`OnSwipe` は使わない。契約が求めるのは
   「ボタンで起動」で、ジェスチャ入力は要求されていない)。完了時の echo は契約どおり常に
   `native=motion:end`
+
+### 固有部品の画面の `#id` と echo
+
+echo は `#txt_native_result`(初期 `native=none`)。
+
+| 部品 | `#id` | echo |
+|---|---|---|
+| `Spinner` | `#spinner_native`(候補 `A` / `B` / `C` は別ウィンドウの無名の行 = ラベルで指す) | `native=spinner:B` |
+| `NumberPicker`(0〜9) | id は木に出ない(`.pickerWheel[1]`) | `native=number_picker:7` |
+| `MotionLayout` | `#btn_motion` = `動かす` | `native=motion:end` |
+| ホイール形の `DatePicker` | `#date_picker_native`(初期 2026-01-31) | `native=date_picker:YYYY-MM-DD` |
+| ホイール形の `TimePicker`(12 時間制) | `#time_picker_native`(初期 23:58) | `native=time_picker:HH:MM`(24 時間表記) |
+| 一周しない `NumberPicker`(0〜20) | `#box_nowrap >> .pickerWheel`(初期 2) | `native=nowrap:<値>` |
+| 文字の `NumberPicker` | `#box_size >> .pickerWheel`(初期 M) | `native=size:<値>` |
+| 連動する `NumberPicker` 2本 | `#box_country >> .pickerWheel` / `#box_city >> .pickerWheel`(初期 Japan / Osaka) | `native=place:<国>/<都市>` |
 
 ## ビルド
 

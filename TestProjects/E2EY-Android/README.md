@@ -5,7 +5,7 @@ Android 版。対象アプリは `E2EYAppAndroid/`(View/XML + Material Component
 `E2EYAppCMP/docs/ui-contract.md`、この SUT の差分は `E2EYAppAndroid/docs/ui-contract.md`。
 利用者向けの書き方の正典は `docs/user-docs/reference/writing/ui_component_patterns_ja.md`。
 
-- シナリオは `01_ナビゲーション` と、画面ごとに 1 ファイル(`51_入れ子スクロール` 〜 `62_高さの揃わないグリッド`。番号 = 契約の A1〜A12)
+- シナリオは `01_ナビゲーション` と、画面ごとに 1 ファイル(`51_入れ子スクロール` 〜 `64_下端の棚`。`51`〜`63` = 契約の A1〜A13、`64` = A16)
 - `@Draft("既知の制約: …" / "調査中: …")` のシナリオはツールの制約に当たるもの(既定の実行から外れる。名指しで回すと再現する)
 - 回すのは `Scripts/e2ey.sh`(プロファイルは -01〜-08 の8台。同名のデバイスが各機にあるので `--on M1Ultra` でも同じプロファイルで回る)
 - アプリのビルド: `E2EYAppAndroid/scripts/build-android.sh` → `E2EYAppAndroid/dist/android/ft-e2ey-android-debug.apk`

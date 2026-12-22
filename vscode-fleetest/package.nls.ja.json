@@ -1,7 +1,7 @@
 {
   "fleetest.extension.description": "fleetest (Swift 製モバイル UI テストツール) のシナリオをツリー表示・実行するための VS Code 拡張",
   "fleetest.config.binaryPath.description": "fleetest CLI バイナリのパス。相対パスはワークスペースルート基準で解決されます。パスが存在しない場合(fleetest をグローバル導入した外部パッケージ等)は PATH から fleetest を探します。",
-  "fleetest.config.project.description": "対象のテストプロジェクト名(TestProjects/<name> の <name>)。空の場合は自動判定します(TestProjects/ 直下がプロジェクト1つならそれを使用、複数ある場合は選択を促します)。",
+  "fleetest.config.project.description": "対象のテストプロジェクト名(TestProjects/<name> の <name>)。空の場合は自動判定します(TestProjects/ 直下がプロジェクト1つならそれを使用、複数ある場合は project1 があればそれを使用し、無ければ選択を促します)。",
   "fleetest.config.profile.description": "使用する実行プロファイル名(TestProjects/<project>/profiles/runs/<name>.json の <name>)。実行・デバッグ実行はこのプロファイルでデバイスとアプリを決めます(起動していない Simulator / Emulator の起動とアプリの自動インストールを含みます)。空のまま実行(dry-run を除く)すると、プロジェクトに実行プロファイルが1つだけならそれを選んでここへ保存します。デバイスモニターの監視対象と「デバイスを全て起動」「全て終了」の対象も、このプロファイルのデバイスに絞られます(空の場合、監視は全デバイス・一括操作は全実行プロファイルのデバイスの和集合)。切り替えても稼働中のデバイスは止まりません。",
   "fleetest.config.platform.description": "対象プラットフォーム(fleetest.profile が空の場合のみ使用)。",
   "fleetest.config.port.description": "ブリッジ接続ポート。0 の場合は指定しません(既定値を使用。fleetest.profile が空の場合のみ使用)。",
@@ -19,7 +19,7 @@
   "fleetest.config.androidStreamEnabled.description": "Android 実機/エミュレータのライブ操作で画面を映像ストリーミング(fleetest-androidstream)で更新します。無効の場合やヘルパー未ビルド・adb 未検出の場合はポーリングにフォールバックします。",
   "fleetest.config.streamCodec.description": "デバイス画面ストリーミングのコーデック。h264(既定)は WebCodecs によるハードウェアデコードを使います。問題が出る環境では mjpeg(従来方式)へ切り替えてください。",
   "fleetest.config.autoRepairBridge.description": "ブリッジ無応答(connected だったデバイスが booted のまま復帰しない状態が続く)を検出したら、実行中のレーンが無い間に限り start-device で自動修復を試みます。",
-  "fleetest.config.autoRepairDeviceHealth.description": "Android エミュレータのゲスト OS 異常(Wi-Fi 無効・時計のずれ)を検出したとき、Wi-Fi 再有効化→再起動の順で自動修復を試みます。",
+  "fleetest.config.autoRepairDeviceHealth.description": "Android エミュレータのゲスト OS 異常(Wi-Fi 無効・時計のずれ・画面の凍結)を検出したとき、自動修復を試みます。Wi-Fi 無効は再有効化→再起動の順、時計のずれは再起動、画面の凍結は画面の消灯と点灯→映像の配信のやり直し→CPU 描画での再起動の順です。",
   "fleetest.config.showOnlyFailedTests.description": "Test Explorer のツリーを失敗したテストだけに絞り込みます(未実施・成功のテストは非表示)。Test Explorer タイトルバーのフィルターボタンでも切り替えられます。",
   "fleetest.config.language.description": "拡張の UI 表示言語。auto は VS Code の表示言語に追従します(ja 系なら日本語、それ以外は英語)。",
   "fleetest.config.updateCheck.description": "auto: 起動時(1日1回まで)に fleetest の更新有無を確認し、あれば通知します。確認するだけで取り込みは行いません(取り込みは /fleetest-update)。off: 確認しません。",

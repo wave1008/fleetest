@@ -106,8 +106,8 @@ FM を呼ぶときの原則(4K コンテキスト対策):
 │  ├─ FTFoundationModels        : FoundationModels エージェント層               │
 │  │   ├─ ReplayAssist      (画面検証。ロケータ修復は FM を使わない DS-10) │
 │  │   └─ OcclusionVerifier / FMDoctor / TestbaseDrafter               │
-│  ├─ FTDSL          : Swift DSL(DS-10)/ セレクタ式 / ロケータの指紋 │
-│  ├─ FTCore          : AppDriver プロトコル / StepExecutor(実行機) / 判定の型 │
+│  ├─ FTDSL          : Swift DSL(DS-10)/ ロケータの指紋 │
+│  ├─ FTCore          : AppDriver プロトコル / StepExecutor(実行機) / セレクタ式 / 判定の型 │
 │  ├─ FTBridgeClient  : iOS ブリッジへの HTTP クライアント・起動管理  │
 │  └─ FTAndroid        : AndroidDriver + Android ブリッジ管理        │
 └──────────────┬─────────────────────────────┬───────────────────────┘
@@ -127,7 +127,7 @@ FM を呼ぶときの原則(4K コンテキスト対策):
 **`AppDriver` プロトコル**が唯一のプラットフォーム境界。iOS ブリッジ(Runner/)・Android
 ブリッジ(AndroidRunner/)・InApp ブリッジは共通コア 13 エンドポイント(status/session/
 snapshot/tap/type/clear/pressEnter/swipe/press/doubletap/pinch/screenshot/terminate)を
-共有しつつ、XCUITest は 34、Android は 23、InApp は 18 という差分がある(追加分の内訳は DS-4.3 の表)(唯一の正は `Tests/FTCoreTests/BridgeContractTests.swift` のルート表で、DS-4.3 の表はその写し)。
+共有しつつ、XCUITest は 38、Android は 29、InApp は 21 という差分がある(追加分の内訳は DS-4.3 の表)(唯一の正は `Tests/FTCoreTests/BridgeContractTests.swift` のルート表で、DS-4.3 の表はその写し)。
 `FTFoundationModels` / `FTCore` / `FTDSL` はプラットフォーム非依存のまま両OSで動く
 (ブリッジ設計の詳細は DS-4、Swift DSL の詳細は DS-10)。
 

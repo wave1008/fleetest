@@ -68,8 +68,8 @@ paths:
   受け手に届かない)。**`api results` の出力キャッシュ**(`<project>/.fleetest/results-cache/`。
   鍵は引数 + 実行ファイル + run ごとの stat 2回・`--since` は「窓から落ちた記録が無い」条件で厳密判定・
   確認は `--no-cache` との一致)も同ページ
-- **`--since` / `--until` の文法は `FTCore.TimeBoundParse` が唯一の定義元**(docs/results-json.md
-  §`--since`/`--until` の文法)。時刻境界を取るオプションを新設するときは必ずここを通す
+- **`--since` の文法は `FTCore.TimeBoundParse` が唯一の定義元**(docs/results-json.md
+  §`--since` の文法)。時刻境界を取るオプションを新設するときは必ずここを通す
 - **保持容量の掃除は run の完了後に背景の別プロセスで**(`RunCompletionSweep.spawn` →
   `fleetest clean --background`。**テストの実行時間に含めない** = DR-80。開始時に置く・
   run の中で同期に走らせる形へ戻さない)。起こすのは**結果を書く3経路**(`Fleetest.swift` の

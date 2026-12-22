@@ -222,8 +222,8 @@ Android は intent に package を明示するので影響しないが、**契�
 | `#btn_input_submit` | Button | `送信` | `#txt_input_submitted` を更新 |
 | `#txt_input_submitted` | Text | `submitted=<v>` 初期 `submitted=-` | |
 | `#btn_input_clear` | Button | `入力クリア` | 3フィールドと echo を初期状態へ(`ime=0` を含む) |
-| `#field_wrapped` | (容器) | — | **Android だけが持つ**。id は**容器**に付き、**中身の入力欄に id は無い**(Material の TextInputLayout / TextInputEditText と同じ形)。容器は clickable でタップを吸うが**入力フォーカスは中身へ移らない** —— `tap("#field_wrapped")` → `type("…")` が成立することの witness |
-| `#txt_echo_wrapped` | Text | `wrapped=<v>` 初期 `wrapped=` | **Android だけが持つ**。`#field_wrapped` の中身の入力値 |
+| `#field_wrapped` | (容器) | — | **E2EAppAndroid だけが持つ**。id は**容器**に付き、**中身の入力欄に id は無い**(Material の TextInputLayout / TextInputEditText と同じ形)。容器は clickable でタップを吸うが**入力フォーカスは中身へ移らない** —— `tap("#field_wrapped")` → `type("…")` が成立することの witness |
+| `#txt_echo_wrapped` | Text | `wrapped=<v>` 初期 `wrapped=` | **E2EAppAndroid だけが持つ**。`#field_wrapped` の中身の入力値 |
 
 **IME アクション(`#field_single`)**: Enter / 送信キーで発火し `#txt_ime_action` が +1 される
 (シナリオ 12 が `pressEnter()` と `type("…\n")` の両方で検証する)。
@@ -454,8 +454,8 @@ iOS では XCUITest の2タッチを間欠的に取りこぼす(2026-09-24 実�
 | `#btn_always_disabled` | Button | `無効ボタン` | **常に disabled**。押しても何も起きない |
 | `#btn_toggle_target` | Button | `切替対象` | **`#cb_agree` が true のときだけ enabled**(初期 disabled)。押しても何も起きない |
 | `#btn_controls_reset` | Button | `コントロールリセット` | 全て初期値へ。**コントロール画面(縦スクロール)の最下段** —— 画面が短い端末では折り返しの下に入り木に載らないので、シナリオからは `tap(sel, scroll: .down)` で撃ち、**直後に `scrollToTop()` で先頭へ戻す**(下端に留まると上部の `#txt_*` を読む後続が同じ理由で落ちる) |
-| `#btn_enables_late` | Button | `あとで有効` | **Android だけが持つ**。画面に入ってから **1.5 秒間だけ disabled**、その後 enabled。押すと `#txt_late_result` が `late=tapped`。要素は最初から木に居るので `waitForDisplay` では待ち切れない = **`tap` が操作可能になるまで待つ**ことの witness |
-| `#txt_late_result` | Text | `late=<v>` 初期 `late=-` | **Android だけが持つ**。v ∈ `-`/`tapped` |
+| `#btn_enables_late` | Button | `あとで有効` | **E2EAppAndroid だけが持つ**。画面に入ってから **1.5 秒間だけ disabled**、その後 enabled。押すと `#txt_late_result` が `late=tapped`。要素は最初から木に居るので `waitForDisplay` では待ち切れない = **`tap` が操作可能になるまで待つ**ことの witness |
+| `#txt_late_result` | Text | `late=<v>` 初期 `late=-` | **E2EAppAndroid だけが持つ**。v ∈ `-`/`tapped` |
 
 **disabled の 2 ボタンは `enabledIsTrue`/`enabledIsFalse` の検証材料**(fleetest 側の唯一の disabled 供給源)。
 - **無効でもアクセシビリティツリーから消さない**(消えると「要素が見つかりません」になり
@@ -634,11 +634,10 @@ iOS/CMP は文字列定数、Android/Flutter はアセット)。ネットワー�
 
 **この画面だけ規約が違う。読む前に必ずここを読むこと**:
 
-- **`#id` は使えない**(確定仕様。将来も `#id` には載せない)。HTML の `id` 属性は
-  iOS/Android とも a11y の identifier に現れない(2026-07-29 に4経路で実測)。
-  Android は **Chromium が `viewIdResourceName` にも extras bundle にも HTML id を出さない**
-  (WebView 124 / Android 15 で実測、2026-07-29)。**指せるのは表示テキストと `aria-label` と型だけ**。
-  だから他の画面と違い、以下の表は tag ではなく**ラベル**を主キーにしている。
+- **`#id` は経路と WebView の版で出たり出なかったりする**(下の表。`aria-label` と表示テキストと型は
+  どの経路でも出る)。iOS の in-app と Android の DOM 経路は HTML の `id` がそのまま `#id` になる。
+  a11y 経路は iOS(XCUITest)と WebView 124 では出ず、Android の WebView 150 以降だけ `viewIdResourceName` に出る。
+  だからシナリオは `#id` だけに頼らず、以下の表も tag ではなく**ラベル**を主キーにしている。
 - **コンテナも `#wv_container` では引けない**(Android の WebView ノードは resource-id を
   持たない)。スコープを切るときは型セレクタ `.webView` を使う。
 - **リンクは2要素に分かれて出る**(`.link` と、その中の `.staticText`。両 OS 共通)。
@@ -695,7 +694,7 @@ bench では使わない —— Bench/README.md)。**触るときの制約が2�
 **値のセルは Android でも iOS でも木に出る**(ブリッジ版 61 以降)。見出し行だけが
 `aria-hidden` で出ない = 上の検知の witness。
 
-**格子の最終行と `#wv_icon` は、DOM 経路の2規則の唯一の witness**(2026-08-13。版 66):
+**DOM 経路の2規則と、その witness**(2026-08-13。版 66):
 
 **8/16 の行の `<td><span>19</span> / <span>24</span></td>`** が、DOM 経路の
 「**インラインだけの容器は1ノードへ畳む**」規則の唯一の witness(版 66)。

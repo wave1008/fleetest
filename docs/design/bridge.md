@@ -50,7 +50,6 @@ WebDriverAgent と同じ原理を最小構成で自作する(iOS)。Android に�
   appearance/audio/biometrics/voiceover だけ)ので、**設定するのは人**。
   ロックされたまま起動しようとした場合は `IOSPhysicalDeviceLock` と
   `IOSDeviceTransport.blockingCondition` が名指しで止める。
-  処理中(`inFlight > 0`)は撃たない(accept スレッドと XCUITest を同時に叩かないため)
 - **容器推定は scrollable 申告の祖先を優先する**: `ContainerGeometry.clippingContainer` は
   「同じ深さの子を2つ以上持つ直近の祖先」を容器とみなす規則(Compose iOS は xcuitest で scrollable を
   申告できないための近似)だが、申告のある木ではそれが**カード**を容器に選ぶ(カルーセル > カード >
@@ -151,8 +150,9 @@ Android は 60 秒に丸める。in-app の `/drag`・`/pinch` も超えたら 4
 XCUITest で絶対上限を外せない理由は MN-49.1(桁外れの秒数で `testmanagerd` が合成列を
 作り続けて数百 GB に膨らむ)。
 
-`/hidekeyboard` は iOS の2実装だけが持つが、**中身は 501 を返すだけ**(`hideKeyboard` の iOS 経路はホスト側が
-木から決めてタップするのでこのルートを使わない。DS-10「キーボードの観測と `hideKeyboard`」)。Android は `hideKeyboard` を
+`/hidekeyboard` は iOS の2実装だけが持つ。**XCUITest は 501 を返すだけ**。**in-app は焦点が React Native か Flutter の入力欄のときだけ
+ファーストレスポンダを外して閉じ**(閉じたかを確かめ、出たままなら 500)、それ以外の欄は 501 を返してホストが背景のタップ → Enter へ進む
+(DS-10「キーボードの観測と `hideKeyboard`」)。Android は `hideKeyboard` を
 ホスト側の戻るキーで実現するのでルートを持たない。
 
 InApp の `GET /screenshot` は `drawHierarchy(afterScreenUpdates: false)` で可視の窓を奥から重ねて描くが、
@@ -596,9 +596,10 @@ Android の整定判定は**スナップショットの画面サイズ**で行�
   `lastSnapshots` と `refGenerations` は**前の機の木**、`launchedBundleIDs` は
   **前の機で起動したアプリ**のまま生き残る(古い ref が別の機の木を起点に解決され、
   `ft_open_url` が前の機のアプリへ配送する)。**出力がずれるだけの記憶と違い、これは操作が
-  別物へ届く型**なので後始末を1箇所に固める。**`nextRefBase` だけは残す**(単調増加の不変条件。
+  別物へ届く型**なので後始末を1箇所に固める。**`nextRefBase` は残す**(単調増加の不変条件。
   0 へ戻すと捨てた世代と同じ base が再配布され、世代管理が防いでいる「番号は同じだが別要素」を
-  後始末の側から作る)。版ズレ拒否は `drivers[key]` だけを nil にするので、`driver(_:)` の
+  後始末の側から作る)。**同じ機の接続断**(`forgetConnection`)では、設定した iOS モードと udid も残す
+  (`keepingIOSMode: true`。捨てると明示した xcuitest が次の ft_launch で既定に戻る。機の入れ替わりでは残さない)。版ズレ拒否は `drivers[key]` だけを nil にするので、`driver(_:)` の
   iOS 生成側でも **udid の変化**(port ではなく機そのもの)を見て同じ後始末を撃つ
 - **版ズレは既定で拒否**。MCP の出力はシナリオへ書く文字列を
   供給するためにあるので、**古いブリッジの出す古い注記から誤ったセレクタが書き込まれる**ほうが
@@ -829,7 +830,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
     判定は `MCPServer.looksUnchanged` を再利用し、起点はループより前で捕まえる(`recordSnapshot` が上書きするため)。**断定はしない**(縁に着いていて正当に動かない回がある)
   - **codegen はバッチが実行できる全アクションを書き戻せる**(`scrollDown/Up/Left/Right` の `case "scroll"` が無く `// (unsupported step: …)` に落ちて「通ったバッチは1:1でシナリオ行になる」契約が破れた)
 - **引数語彙は操作系の全ツールで揃える**: 長押しは `holdSeconds`(DSL の `tap(holdSeconds:)` と同語彙。旧 `duration` は黙って既定値へ落とさず改名を案内して拒否)、
-  `snapshotAfter`/`waitFor`/`timeout`/`expandBulk`/`interactiveOnly` は操作系ツール(tap/type/drag/swipe/double_tap/press/pinch/navigate/open_url)全部に載せる
+  `snapshotAfter`/`waitFor`/`waitSeconds`/`expandBulk`/`interactiveOnly` は操作系ツール(`ft_tap`・`ft_type`・`ft_drag`・`ft_swipe`・`ft_double_tap`・`ft_long_press`・`ft_pinch`・`ft_gesture`・`ft_navigate`・`ft_open_url`・`ft_launch`・`ft_clear_input`・`ft_hide_keyboard`・`ft_set_picker_value`・`ft_set_slider_value`)全部に載せる
   (無いツールだけ毎回 ft_snapshot の1往復=承認1回を余計に払う)。`ft_open_url` は開いた先を見るためなので往復が必ず1回増える。**1行目の文面は `snapshotAfter` の有無で出し分ける**
   (木を返すのに「後で撮り直せ」と言うのは矛盾)。集合は `MCPServerToolDefinitionsTests` が守る。**繰り返し載るプロパティ説明は短文に留め、ニュアンスは initialize の instructions へ1本化**
   (`MCPServer.serverInstructions`。プロパティ側に書くと全ツールへ複製され毎セッションのコンテキスト費用になる)
@@ -1012,9 +1013,10 @@ iOS ブリッジと区別なく扱える。
 - **常駐 instrumentation**: `am instrument -w` でデバイス内にバックグラウンド常駐させ、
   HTTP サーバ(BridgeInstrumentation)を内蔵する。`AndroidBridge.swift` が初回操作時に
   自動インストール・自動起動するためセットアップ手順は不要
-- **共通コア13 + 追加10(23)**: DS-4.3 の共通コア(status/session/snapshot/
+- **共通コア13 + 追加16(29)**: DS-4.3 の共通コア(status/session/snapshot/
   tap/type/clear/pressEnter/swipe/press/doubletap/pinch/screenshot/terminate)に `POST /locale`・
-  `POST /settle`・`POST /gesture`・`POST /hold`・`POST /waitForSettle`・応答時間計測の4本・`POST /scrollAction` を加えて話す(**`/scrollAction` は Android だけ**:
+  `POST /settle`・`POST /gesture`・`POST /hold`・`POST /waitForSettle`・応答時間計測の4本・`POST /scrollAction`・
+  `POST /quiet`・`POST /pickerStep`・`POST /pickerType`・`POST /sliderSet`・`POST /sliderStep`・`POST /semanticsorder` を加えて話す(**`/scrollAction` は Android だけ**:
   端送りの1本を a11y のスクロール操作で送る。指のドラッグは端を越えた余りが SwipeRefreshLayout 等の親へ渡り
   引っ張って更新になるため。宛先は指を置く点を含み軸が合う最小の scrollable、軸が分からなければ送らず
   ホストが従来のドラッグへ落ちる。契約は BridgeOperations.ScrollActionRequest。iOS 固有の drag/appswitcher/home/hidekeyboard/

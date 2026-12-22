@@ -11,7 +11,7 @@
 | `select(sel, visibility:waitSeconds:scroll:maxSwipes:)` | 要素を取得します。`exist` と違い**検証ではない**ので、レポートに検証ステップとして残りません。値の読み出し(`.text`/`.value`/`.id`)や検証コマンドへのチェーンの起点に使います。見つからなければ失敗させず**空要素**を返すので、呼び出し側は `.isEmpty`/`.isNotEmpty` で分岐します。あることを保証したいなら `exist` を使ってください。`visibility:` で、同じセレクタに一致した要素のどれを取得するかを決めます(既定の `.visible` は描かれている要素、`.any` は確認せずに最初の要素、`.hidden` は描かれていない要素)。「見えない」と判定したときは、画面を1回撮り直してから決めます(画面が切り替わる途中の1枚で空を返さないため)。 |
 | `select(sel, scroll: .noScroll)` | `withScrollDown { }` ブロックの中でも、現在画面だけで解決します。 |
 | `select(sel).tap(holdSeconds:maxGestureSeconds:settle:)` | 取得した要素をタップします。セレクタから引き直してタップするので `tap(sel)` と同じ挙動です。`findImage` / `findImages` で取得した要素は、見つけた枠の中心を座標でタップします(見つからなかった画像要素は失敗します)。 |
-| `select(sel).type(text, replace:settle:waitSeconds:)` | 取得した要素へ入力します。セレクタから引き直すので `type(sel, text)` と同じ挙動です。取得できていない要素では失敗します。`findImage` / `findImages` で取得した要素には入力できません(先に `.tap()` してから `type(text)` と書きます)。入力するだけなら `type(sel, text)` と書けば足ります。 |
+| `select(sel).type(text, replace:fastReplace:settle:waitSeconds:)` | 取得した要素へ入力します。セレクタから引き直すので `type(sel, text)` と同じ挙動です。取得できていない要素では失敗します。`findImage` / `findImages` で取得した要素には入力できません(先に `.tap()` してから `type(text)` と書きます)。入力するだけなら `type(sel, text)` と書けば足ります。 |
 | `lastElement` | **直前に取得した要素**(引数なし)。要素を1つに定めて解決したコマンド(`select`/`exist`/`tap`/`type`/`waitForDisplay`/テキスト・値の検証など)が通るたびに差し替わります。値は取得した時点で固定された値で、その後のスクロールやタップでは更新されません。 |
 
 セレクタを取るコマンドはどれも(`scrollFrame:` を除く。こちらは文字列だけ)、セレクタ文字列の代わりに型付きセレクタ `Sel` を取れます([型付きセレクタ](../selector/typed_selector_ja.md))。

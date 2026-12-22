@@ -19,7 +19,7 @@ tag 定数は `src/tags.ts` に集約する(値は共通契約の表と byte 一
   警戒した再送リトライを一度入れたが、ホストの openURL 確認ダイアログ自動了承が真因を解消済みで
   リトライは不要と実測確認済み(2026-08-09)** —— 再送を残すと `#btn_back` 後も遅延到達した再送が
   `resolveDeepLinkScreen` を再適用し、ホームへ戻れなくなる(戻る操作を上書きする)実害があった。
-- 実測環境: RN 0.86.2・TypeScript・**New Architecture(Fabric)**・iPhone 17 Pro iOS 27.0 Simulator /
+- 実測環境: RN 0.86.2(測った当時の版。今の版は `package.json`)・TypeScript・**New Architecture(Fabric)**・iPhone 17 Pro iOS 27.0 Simulator /
   Pixel 9 Android 15 Emulator(2026-08-08)。旧 Architecture(Paper/Bridge)は未検証
 
 ## RN で `#id` を出すための必須設定
@@ -144,7 +144,7 @@ Flutter(in-app では `other`)とも違い、新しい型分岐をホスト側�
   interop マーカー(`WebViewDOMSnapshot.isInteropHosted`・版59)に登録してあり、
   **inapp-boost モードでは WebView 画面ごと XCUITest ブリッジへ委譲される**(CMP/Flutter と同じ扱い)。
   利用者の書き分けは要らない
-- Android/iOS とも `#id` が効かない・`.link` と `.staticText` が分かれて出る等の**規約は
+- `#id` が出るかは経路と WebView の版しだい・`.link` と `.staticText` が分かれて出る等の**規約は
   `E2EAppCMP/docs/ui-contract.md` の WebView 節と共通**(RN 固有の追加規約は無い)
 
 ## 画面回転

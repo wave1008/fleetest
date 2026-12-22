@@ -45,7 +45,7 @@ iOS 側 `Runner/FleetestRunnerUITests/BridgeRouter.swift`)なので、ホスト�
 ## type(ref) の注入先解決(v12)
 
 `/type` に ref があるとき、ブリッジは中心をタップした後 **タップ点にある editable ノードそのもの**
-(`InputInjector.setTextAppendingAt`)へ SET_TEXT する(期限 2s 内で focus 到達待ち+拒否リトライ)。
+(`InputInjector.setTextAppendingAt`)へ SET_TEXT する(期限 4s 内で focus 到達待ち+拒否リトライ)。
 findFocus ベースにしない理由: 直前に別フィールドがフォーカスを保持していると、フォーカス遷移が
 負荷で遅れた実行で旧フィールドへ誤追記する(hello123secret42 事故。v9〜v11 で段階的に判明)。
 ホスト側(AndroidDriver.type)も ref をブリッジまで通す(tap+ref:nil に分解すると

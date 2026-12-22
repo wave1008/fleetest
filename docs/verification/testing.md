@@ -528,7 +528,7 @@ fleetest run --runner M1Ultra --align --profile <P> --scenario <S>            # 
 (`SweepHarnessTests`。`swift test` で毎回走る):
 
 - 画面ごとの検知件数を基準値と突き合わせる(`testDetectionCountsMatchTheBaseline`)
-- タップ対象に対する警告率の上限 20%(`testWarningDensityStaysLow`)——
+- タップ対象に対する警告率の上限 30%(`testWarningDensityStaysLow`)——
   **新しい検知が雑音になっていないかを自分で採点する**ための枠
 - 採り直しは `FT_SWEEP_BASELINE=1 swift test --filter SweepHarnessTests/testPrintBaselines`
   (貼り付け用の1行と、**何が発火したかの明細**が出る)

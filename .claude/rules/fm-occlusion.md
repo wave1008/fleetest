@@ -171,7 +171,7 @@ paths:
   `StepExecutor.fmVisibilityCheckEnabled`)。**FM の段が使えるときは OCR の赤でも FM に回し**、
   `OCROnlyVisibility.merge` で**見えていると読めた側を採る**(赤は両方が見えないと言った回だけ。割れた回は
   注記 `ocr-read-what-fm-missed` / `fm-read-what-ocr-missed` で率を見る。`measure` では突き合わせない)。
-  **FM の段より前に OCR の赤で返す分岐を置かない**(`OCROnlyVisibilityWiringTests`)。FM の段が無い
+  **FM の段より前に OCR の赤で返す分岐を置かない**(`OCROnlyVisibilityWiringTests`。例外は iOS の文字の子の無い行 = `stageRowByOCR` だけ)。FM の段が無い
   (fmTextVisibilityCheck off・delegate 無し)/ 使えない(実呼び出しの失敗・`FT_FAKE_FM_NO_VERDICT=1`)ときは
   OCR の判定だけで決める —— 近道が既に読んだ行を `TranscriptMatch.judge` に通し、行が無ければインク量(`occlusionInkThreshold`)で
   「描かれていない / 判定不能」を分ける(`FTCore.OCROnlyVisibility`。**追加の OCR は撃たない**)。

@@ -6,7 +6,7 @@ tag 定数は `Sources/Tags.swift`(ホームの `nav_*`・`#txt_screen_title`・
 
 - bundle id: `com.ftester.e2ey.ios`
 - 表示名: `FT E2EY iOS`・ディープリンクは持たない
-- 最小 iOS 17.0(`scrollPosition(id:)` / `scrollTargetBehavior` / `onChange` の2引数形を使う)・Swift 言語モードは E2EX 版を踏襲して 5
+- 最小 iOS 18.0(`onScrollGeometryChange` / `scrollPosition(id:)` / `scrollTargetBehavior` / `onChange` の2引数形を使う)・Swift 言語モードは E2EX 版を踏襲して 5
 - 検証範囲: ビルドまで。デバイスでの実地確認は未実施(「未確認」と書いた項目)
 
 ## シェル

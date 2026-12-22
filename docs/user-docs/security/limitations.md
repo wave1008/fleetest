@@ -9,7 +9,7 @@ The sandbox exists to protect this Mac. It does not stop the following.
 | Not stopped | Description |
 |---|---|
 | Operations on the app under test and its accounts | Deleting, purchasing, sending and so on are the test itself, so they are not blocked. Check the contents of scenarios you received from others before running them |
-| Services on this Mac's localhost | To reach the bridges, every localhost port is open (only the adb server, the Emulator and Docker's TCP API ports are closed). If a service listening there has weak authentication, a scenario can go through it to run things outside the sandbox (see the list below) |
+| Services on this Mac's localhost | To reach the bridges, every localhost port is open (only the adb server, the Emulator and Docker's TCP API ports are closed). However, the Emulator's gRPC port is not closed, and reading the file that holds its access token is not blocked either. Also, if a service listening on localhost has weak authentication, a scenario can go through it to run things outside the sandbox (see the list below) |
 | Bridges of other devices | Bridges of other devices on the same Mac are reachable too, so a scenario can read and drive other devices' screens |
 | Exfiltration through the device | Contents of files a scenario could read can be sent to the device as input to the app. Nothing stops the app from sending it out |
 | Reading secrets that are not in the list | The read denial is a list of the usual places and is not exhaustive. Add places to `sandbox.denyRead` |

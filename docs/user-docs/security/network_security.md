@@ -15,8 +15,8 @@ How the files and destinations that test code (scenarios) can reach are restrict
 | iOS Simulator bridge (XCUITest / in-app) | `127.0.0.1` inside the device only. The Simulator shares its host's network stack, so your machine can reach it | Not needed (loopback) |
 | Android bridge (physical device and Emulator alike) | **Loopback inside the device only.** Reached from your machine through a dynamic local port that `adb forward` opens | Not needed (loopback) |
 | Android Emulator gRPC | `127.0.0.1` | A Bearer token the Emulator itself issues once per boot |
-| **Physical iPhone, USB path (default, recommended)** | An iproxy (libimobiledevice) USB tunnel. **Stays entirely on loopback** | Not needed (loopback) |
-| **Physical iPhone, LAN path** | **All of the device's network interfaces.** Reachable from the same LAN | **Token required** (see below) |
+| **Physical iPhone, USB path (default, recommended)** | On the Mac, an iproxy (libimobiledevice) USB tunnel on `127.0.0.1` only. **The bridge on the device listens on all interfaces, as on the LAN path**, so its port is reachable from the same LAN if the device is also on Wi-Fi | **Token required** (see below) |
+| **Physical iPhone, LAN path** | **All of the device's network interfaces.** Reachable from the same LAN. The traffic is unencrypted HTTP | **Token required** (see below) |
 | Published ports from compose.yaml (a run of a project that has `scripts/compose.yaml`) | Normally `127.0.0.1`. `0.0.0.0` for a run with a physical-device lane and for `services up --physical` | Not needed |
 | fleetest's proxy (Apple Container, when `allowedDomains` is set) | The gateway IP of the container network | Not needed (it relays only to the `allowedDomains` destinations) |
 | Remote Login (SSH) on the runner machine. Turned on there only when you use remote runs | Port 22 of the runner machine | Key-based authentication |
@@ -34,19 +34,23 @@ How the files and destinations that test code (scenarios) can reach are restrict
 - **The in-app bridge is never bundled into a production build.** It is injected at launch via
   `DYLD_INSERT_LIBRARIES` and is not linked into the app's binary.
 
-## Token authentication for the LAN path
+## Token authentication for physical iPhones
 
 - Each time the bridge starts, the host generates a **32-byte random value** and passes it to the
-  test runner on the device as an environment variable (via the test-run configuration file).
+  bridge on the device as an environment variable (via the test-run configuration file for the XCUITest bridge, and via the
+  arguments of `devicectl`, the command that launches the app, for the in-app bridge).
 - Every request from your machine carries it in an `X-FT-Token` header. **A mismatch returns
   401** without touching the device at all. The comparison is constant-time.
-- **The bridge cannot open on all interfaces without a token** — the runner refuses to start if
+- **The bridge cannot open on all interfaces without a token** — the bridge refuses to start if
   one is missing.
 - The token lives in `.fleetest/bridge-<port>.endpoint` (at the work folder's root, not inside a
-  `TestProjects/<project>/`) and **never passes through
-  arguments or environment variables to other processes on this Mac** (so it does not show up in `ps`).
-- **This protects against a third party on the same LAN.** The loopback path has no
-  authentication at all — anyone who can log into that Mac already has equivalent access.
+  `TestProjects/<project>/`).
+  **With the in-app bridge on a physical device (inapp-boost mode), it appears in the arguments of `devicectl` while the app is
+  being launched**, so other processes on this Mac can see it with `ps`.
+- **This keeps a third party on the same LAN from driving the bridge.** The bridges of virtual devices and Android (loopback)
+  have no authentication at all — anyone who can log into that Mac already has equivalent access.
+- **The token does not encrypt the traffic.** On the LAN path both the token and the screen contents travel over plain HTTP,
+  so anyone who can capture traffic on the LAN can read them. Traffic on the USB path does not cross the LAN.
 
 ## Outbound traffic
 
@@ -59,7 +63,7 @@ How the files and destinations that test code (scenarios) can reach are restrict
   on to that assistant's model provider (this is the AI assistant's traffic, not fleetest's; with a local LLM nothing leaves
   your machine).
 - Outbound traffic happens **only during setup, updates, the update check (once a day by the VSCode extension, with
-  `git ls-remote`), and when Android system images are downloaded**. **Nothing goes out while tests run** (except what a
+  `git ls-remote`), when Android system images are downloaded, and when the bridge for a physical iPhone is built (signing)**. **Nothing goes out while scenarios run** (except what a
   scenario sends to destinations listed in `sandbox.allowedDomains`, and the images a run of a project with compose.yaml pulls
   from a container registry (docker.io etc.) when they are not on the Mac; the relay image is also built from alpine on docker.io.
   An image you built yourself and wrote in `image:` is not pulled. On a closed network, load images first with
@@ -74,6 +78,7 @@ How the files and destinations that test code (scenarios) can reach are restrict
 | 8 VSCode extension dependencies | `registry.npmjs.org` | Building the extension |
 | `node@26` (to build the VSCode extension), `libimobiledevice` | Homebrew's distribution hosts | Setup |
 | Android system images and command-line tools | `dl.google.com` | Creating an Emulator, installing Android SDK tools |
+| Signing and provisioning profiles for physical iPhones | Apple's developer services (contacted by Xcode) | Building the bridge for a physical iPhone (including when a run restarts and builds it at its start) |
 | Container images (when you use compose.yaml) | A container image registry (docker.io) | Start of a run, `fleetest services pull` |
 
 **By volume the Swift dependencies dominate** — not the fleetest repository itself. The Android
@@ -112,7 +117,7 @@ traffic a scenario sends out. What allows a scenario's outbound traffic per dest
 ### Company firewalls
 
 While tests run, fleetest itself does not go outside (except for scenarios connecting to `allowedDomains`). It goes
-outside only for installation and updates; the destinations are in "Outbound traffic" above, and how to run in a closed
+outside only for installation, updates, building the bridge for a physical iPhone and the like; the destinations are in "Outbound traffic" above, and how to run in a closed
 network is in "Closed networks (no internet access)" below.
 
 ## Closed networks (no internet access)
@@ -120,7 +125,7 @@ network is in "Closed networks (no internet access)" below.
 ### Option A (recommended): allow HTTPS to the destinations above
 
 Five destinations need to be reachable (`raw.githubusercontent.com`, `github.com`,
-`registry.npmjs.org`, Homebrew's distribution hosts, and `dl.google.com` if you use Android), plus a container image registry (docker.io) if you use compose.yaml. Since there is no telemetry and **nothing
+`registry.npmjs.org`, Homebrew's distribution hosts, and `dl.google.com` if you use Android), plus Apple's developer services if you use a physical iPhone and a container image registry (docker.io) if you use compose.yaml. Since there is no telemetry and **nothing
 goes out while tests run**, this is usually straightforward to justify in an exemption request.
 **No extra configuration is needed on the tool side.**
 
@@ -167,7 +172,9 @@ runner machines too.
 ## Decisions to make operationally
 
 1. **Install `brew install libimobiledevice` on every Mac that uses a physical iPhone.** This
-   switches it to the USB tunnel and removes the LAN exposure entirely (communication is also faster).
+   switches it to the USB tunnel, so the screen contents and the token no longer cross the LAN (communication is also faster).
+   The port on the device still listens on all interfaces (token required); to make it unreachable from the LAN, turn off the
+   device's Wi-Fi or put it on the VLAN below.
 2. If a Wi-Fi-connected physical device must be used anyway, **put the test devices and runner
    machines on a segregated VLAN.**
 3. On a closed network, first check whether the **Option A destinations can be allowed** (Option A

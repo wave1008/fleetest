@@ -65,8 +65,9 @@
 
 - `#btn_open_sheet`: `シートを開く` → `ModalBottomSheet`(skipPartiallyExpanded = false の既定)
 - シートの中: `#txt_sheet_title` = `シートの見出し`、`#btn_sheet_opt_1..3` = `選択肢 1..3`、
-  その下に `LazyColumn` の行 `#row_sheet_00..29` = `シート行 00..29`(押すと echo)。一覧そのものに `#list_sheet`
-  (半分開きのシートでは画面中央がシートの縁に当たるので、探索は `scrollFrame: "#list_sheet"` で指す)
+  その下に `LazyColumn` の行 `#row_sheet_00..29` = `シート行 00..29`(押すと echo)。一覧そのものの `#list_sheet` は
+  **E2EXAppIOS と E2EXAppRN だけが持つ**(CMP・Android・Flutter には無い。半分開きのシートでは画面中央がシートの縁に
+  当たるので、持つ SUT の探索は `scrollFrame: "#list_sheet"` で指す)
 - 選択肢/行を押すとシートを閉じて echo: `#txt_sheet_result` = `sheet=opt2` / `sheet=row17`
 - スクリム・下スワイプ・戻るで閉じたら `sheet=dismissed`。初期 `sheet=none`
 
@@ -200,6 +201,16 @@
 | 無限スクロール | `LazyColumn` + `snapshotFlow { listState.layoutInfo }` による末尾検知・追加読み込み |
 | ピンチで拡大 | `Modifier.transformable` + `graphicsLayer` |
 | 固有部品 | M3 `HorizontalMultiBrowseCarousel` / `NavigationRail` / `BottomSheetScaffold` |
+
+### 固有部品の画面の `#id` と echo
+
+echo は `#txt_native_result`(初期 `native=none`)。
+
+| 部品 | `#id` | echo |
+|---|---|---|
+| `HorizontalMultiBrowseCarousel` | `#carousel_item_0` … `#carousel_item_4`(`Item 0` …) | `native=carousel:<番号>` |
+| `NavigationRail` | `#rail_item_home` = `ホーム` / `#rail_item_search` = `探す` / `#rail_item_settings` = `設定` | `native=rail:home` / `rail:search` / `rail:settings` |
+| `BottomSheetScaffold`(96dp だけ常に覗くシート) | `#bss_peek_button` = `ピークのボタン` | `native=bss:tapped` |
 
 `docs/ui-contract-wave2.md` からの逸脱:
 
