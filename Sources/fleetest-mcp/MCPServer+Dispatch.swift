@@ -689,7 +689,7 @@ extension MCPServer {
         let callID = nextCallID
         nextCallID += 1
         let watchdog = SlowCallWatchdog.start(callID: callID, tool: tool)
-        defer { watchdog.finish() }
+        defer { watchdog.finish(); noteScopes[callID] = nil }
         return try await Self.$currentCallID.withValue(callID) { try await Self.$currentTool.withValue(tool) {
             // **全呼び出しの段階の内訳を記録へ残す**(応答に出すのは `elapsedBreakdownSeconds` 以上だけ)。
             // 15 秒未満の差(iOS の ft_launch 6.3 秒 / Android 1.2 秒)の理由を測る材料が無かった
@@ -849,7 +849,7 @@ extension MCPServer {
             if let note = takeUIFrameworkUnknownNote(args: resolved) {
                 content = [["type": "text", "text": note]] + content
             }
-            if let note = screenOffAfterCallNote(tool: tool, args: resolved) {
+            if let note = await screenOffAfterCallNote(tool: tool, args: resolved) {
                 content = [["type": "text", "text": note]] + content
             }
             // ドライバの供給で溜まったプロファイル警告(複数台の「先頭を使う」等)を、それを生んだ呼び出し自身の応答で吐く。
@@ -862,14 +862,14 @@ extension MCPServer {
                                     breakdown: SlowCallWatchdog.breakdown(minimumSeconds: 0))
         }
         // モニターの実行中のランプ用に、呼び出しの進行中だけ印を立てる(lease とは別の印。MCPDeviceLease の `.active`)
-        if Self.holdsDeviceLease(tool), let stateDir = deviceLeaseStateDir {
-            if let deviceKey = leaseDeviceKey(args: resolved) {
-                MCPDeviceLease.beginCall(stateDir: stateDir, key: deviceKey, pid: ProcessInfo.processInfo.processIdentifier)
-            }
+        // 消すのは自分が立てた印だけ(別のデバイスの呼び出しが同時に走る)
+        let activeKey = Self.holdsDeviceLease(tool) ? leaseDeviceKey(args: resolved) : nil
+        if let stateDir = deviceLeaseStateDir, let activeKey {
+            MCPDeviceLease.beginCall(stateDir: stateDir, key: activeKey, pid: ProcessInfo.processInfo.processIdentifier)
         }
         defer {
-            if let stateDir = deviceLeaseStateDir {
-                MCPDeviceLease.endCall(stateDir: stateDir, pid: ProcessInfo.processInfo.processIdentifier)
+            if let stateDir = deviceLeaseStateDir, let activeKey {
+                MCPDeviceLease.endCall(stateDir: stateDir, key: activeKey, pid: ProcessInfo.processInfo.processIdentifier)
             }
         }
         do {
@@ -903,11 +903,11 @@ extension MCPServer {
                 + (coveredHint.isEmpty ? Self.systemAlertBlockedHint(cause) : coveredHint)
                 + Self.accessibilityOutageHint(cause)
                 + (runNote.map { " " + $0 } ?? "")
-                + (screenOffAfterCallNote(tool: tool, args: resolved).map { " " + $0 } ?? "")
+                + (await screenOffAfterCallNote(tool: tool, args: resolved).map { " " + $0 } ?? "")
                 + (unknownArgumentNote.isEmpty ? "" : " " + unknownArgumentNote)
             let note = bridgeStarted.started ? Self.bridgeStartedForUDIDNote + "\n" : ""
             guard !hint.isEmpty || !note.isEmpty else { throw error }
-            throw MCPError(note + error.localizedDescription + hint)
+            throw MCPError(note + Self.withoutScenarioAlertAdvice(error.localizedDescription) + hint)
         }
     }
 
@@ -1654,7 +1654,7 @@ extension MCPServer {
 }
 
 /// call() 1 回の中で「畳み込みがランナーを起動し直した」かの印。閉包(畳み込み)と応答の組み立ての間で受け渡すだけ
-/// (MCPServer の呼び出しは直列 = 同じ呼び出しの中でしか触らない)
+/// (呼び出しごとに作る = 同じ呼び出しの中でしか触らない)
 final class BridgeStartedInThisCall {
     var started = false
 

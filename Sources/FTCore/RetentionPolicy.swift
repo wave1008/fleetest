@@ -73,8 +73,8 @@ public struct RetentionPolicy: Codable, Sendable, Equatable {
     /// 尽きたら古い日のぶんから消える
     public static let defaultReportsMaxBytes: Int64 = 2000 * 1_048_576
 
-    /// 100 MiB。ブリッジのログはポートごとに1本で起動のたびに作り直すので、量はポート数で頭打ち
-    /// (実測: 35 本で 10.3 MB・1 本最大 1.3 MB)。
+    /// 100 MiB。ブリッジのログはポートごとに今の1本と前の `LogGenerations.kept` 世代だけなので、量はポート数で頭打ち
+    /// (実測: 今の世代 35 本で 10.3〜17.4 MB・1 本最大 1.3 MB = 全世代が埋まって約 70 MB)。
     /// 尽きたら古いログファイルから消える(生きているブリッジのログは消さない)
     public static let defaultLogsMaxBytes: Int64 = 100 * 1_048_576
 

@@ -65,6 +65,9 @@ paths:
   1行ずつ)と `.fleetest/mcp-slow-calls.log`(60 秒を超えた呼び出しの段階とブリッジへ出している要求。
   `SlowCallWatchdog`)で、サーバに届いたか・応答を書いたかを先に分ける。JSON にできない応答は捨てずに同じ id でエラーを返す
   (`MCPServer.send`)→ MN-79
+- **別のデバイスへの呼び出しは並行に進む**(DR-362。`MCPServer+Concurrency.swift`)。await をまたいで持ち越す状態は、デバイスの鍵(`sessions`)か
+  呼び出しの番号ごとに持つ(サーバ全体で1つの変数に置くと、別のデバイスの呼び出しに書き換えられる)。サーバの状態を `Task {}` / `Task.detached` から触らない
+  (直列の列の外で動く)。ブロッキングの子プロセスは `BlockingWork.offPool` で列の外へ出す(列を塞ぐと、もう片方のデバイスの待ちが締め切りを過ぎる)。ツールを足したら `concurrentTools` に載せるかを決める(載せなければ単独で走る)。切り分けは `FT_MCP_CONCURRENT_DEVICES=0`
 - **診断のために外部コマンドを撃つ経路も、協調スレッドプールにブロッキングを載せない**
   (ft_status の udid 診断が全ポートへ `lsof` を同時に撃ってプールを塞ぎ、200 秒返らなくなった。
   台帳から候補を絞る → `ps` 1 回 + `isBound` 数本で 1.2 秒)→ MN-27

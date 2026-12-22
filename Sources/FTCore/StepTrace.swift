@@ -80,6 +80,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// DSL の tap が撃つ点を決めた木で、その点を含む要素を木の順の後ろ(= 手前に描かれる側)から最大5件(`point`・`target`・`n` = 含む要素の総数・`c1`〜`c5` = `<型> <id> <枠> "<ラベル>"`)。
     /// 撃った瞬間に何が点にあったかを測る口(OI-768。判定には使わない)
     case tapPointStack = "tap-point-stack"
+    /// XCUITest ランナーが、押す前に画面が止まるのを木で待った時間(`ms`。`OKResponse.stableWaitMs`)。押すたびに1つ・XCTest の知らせで済んだ回は無い。
+    /// 測る口(判定には使わない)
+    case touchSettleWait = "touch-settle-wait"
     /// type の読み返しの打ち直しの消去の前後(`before` = 消す前の値・`afterClear` = 消した後の値・`via` = in-app / xcuitest・`outcome` = cleared / residual。
     /// 値は先頭だけ)。打ち直しが欄を消し切ったかを測る口(DR-322)
     case typeRetypeClear = "type-retype-clear"

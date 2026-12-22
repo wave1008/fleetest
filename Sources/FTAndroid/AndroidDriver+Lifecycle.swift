@@ -48,7 +48,9 @@ extension AndroidDriver {
             package = nil
             sentWithoutPackage = true
         }
-        let result = try adb(try Self.amStartArgs(url: url, package: package))
+        let startArgs = try Self.amStartArgs(url: url, package: package)
+        let driver = UncheckedTransfer(self)
+        let result = try await Self.offCooperativePool { try driver.value.adb(startArgs) }
         guard result.status == 0, !Self.amStartIndicatesFailure(output: result.output) else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: Self.openURLFailureText(tail: result.tail, bundleID: sentWithoutPackage ? bundleID : nil))
@@ -359,12 +361,10 @@ extension AndroidDriver {
         defer { restoreRotationSettings(lockBefore) }
         // ランチャーと同じ intent(MAIN/LAUNCHER)で前面へ出す。monkey の intent は action・category が無く、既存タスクの root と
         // 一致せず standard の Activity が積まれる。起動口を解決できないときだけ monkey
-        let result: Shell.Result
-        if let component = try launcherComponent(bundleID: bundleID) {
-            result = try adb(try Self.launcherStartArguments(component: component))
-        } else {
-            result = try adb(try Self.activateMonkeyArguments(bundleID: bundleID))
-        }
+        let startArgs = try launcherComponent(bundleID: bundleID).map { try Self.launcherStartArguments(component: $0) }
+            ?? Self.activateMonkeyArguments(bundleID: bundleID)
+        let driver = UncheckedTransfer(self)
+        let result = try await Self.offCooperativePool { try driver.value.adb(startArgs) }
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "failed to bring the app to the foreground: \(Self.monkeyFailureDetail(result.tail))")

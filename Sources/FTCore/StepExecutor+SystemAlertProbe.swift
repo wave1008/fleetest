@@ -48,7 +48,7 @@ extension StepExecutor {
         let advice = SystemUIGate.unregisteredAdvice(SystemUIGate.describeUnregistered(probe),
                                                       title: probe.title,
                                                       currentAppDisplayName: expectedAppDisplayName,
-                                                      inAppBridge: primaryCaptureOmitsSystemUI)
+                                                      inAppBridge: primaryCaptureOmitsSystemUI, guidance: unregisteredAlertGuidance)
         return .failed(FailureTextLayout.appending(" — " + advice, to: message))
     }
     /// 待ちの周回でアラートを聞く間隔の下限。根拠: 打ち切りが遅れるのは最大この長さ(12 秒 → 約 1 秒)で、本物の待ちに足す照会は
@@ -116,7 +116,7 @@ extension StepExecutor {
             systemAlertAdvisoryThisStep = SystemUIGate.unregisteredAdvice(
                 SystemUIGate.describeUnregistered(probe), title: probe.title,
                 currentAppDisplayName: expectedAppDisplayName,
-                inAppBridge: primaryCaptureOmitsSystemUI)
+                inAppBridge: primaryCaptureOmitsSystemUI, guidance: unregisteredAlertGuidance)
         }
     }
 }

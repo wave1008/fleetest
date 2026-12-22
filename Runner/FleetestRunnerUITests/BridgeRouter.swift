@@ -85,6 +85,8 @@ final class BridgeRouter {
     private var treeSettledAfterAction = false
     /// 直前の `waitUntilStableBeforeTouch` が上限まで待ったときの注記(`touchNote` が読んで消す)
     private var stableWaitNote: String?
+    /// 押す前の待ちが木を読んだ回の所要(`OKResponse.stableWaitMs`)
+    private var stableWaitMs: Int?
 
     /// この snapshot 1回に適用する要素上限(`?max=`)。**要求ごとに handleSnapshot が入れ直す**
     /// ので持ち越しは起きない(接続は1本ずつ順に処理される = 別要求と混ざらない)
@@ -1027,6 +1029,7 @@ final class BridgeRouter {
     @discardableResult
     private func waitUntilStableBeforeTouch(_ app: XCUIApplication, skip: Bool) -> Captured? {
         stableWaitNote = nil
+        stableWaitMs = nil
         guard !skip else { return nil }
         if stableBeforeTouchFresh { treeHistory = StableBeforeTouch.History() }
         let threshold = stableBeforeTouchSeconds
@@ -1035,6 +1038,7 @@ final class BridgeRouter {
         // 測る口: 知らせが来ずに木へ回った回だけ1行(まれ。回った後の所要は次の行が無ければ閾値+読み)
         NSLog("[fleetest] stable-before-touch: no idle notification within %.2fs — checking the tree", threshold)
         var lastCapture: Captured?
+        defer { stableWaitMs = Int(Date().timeIntervalSince(entered) * 1000) }
         if !waitForStableTree(app, threshold: threshold, since: entered, label: "stable-before-touch",
                               whileForeground: false, onCapture: { lastCapture = $0 }) {
             stableWaitNote = StableBeforeTouch.capNote
@@ -1158,6 +1162,11 @@ final class BridgeRouter {
         return notes.isEmpty ? nil : notes.joined(separator: "; ")
     }
 
+    /// タップ・ダブルタップ・長押しの応答(注記と、押す前の待ちの所要)
+    private func touchResponse(hitAreaMiss: TapHitAreaMiss? = nil) -> BridgeHTTPServer.Response {
+        .json(OKResponse(note: touchNote(), hitAreaMiss: hitAreaMiss, stableWaitMs: stableWaitMs))
+    }
+
     private func handleTap(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(TapRequest.self, body)
         let app = try requireForegroundAppForGesture()
@@ -1172,7 +1181,7 @@ final class BridgeRouter {
         // アプリが主画面以外の画面(Duo の内側)に出ているときは XCUICoordinate が届かない(DisplayRouting)
         if let display = DisplayRouting.target(for: app) {
             try CoordinatePinch.tap(at: point, display: display, touchSeconds: Self.doubleTapTouchDuration)
-            return .json(OKResponse(note: touchNote(), hitAreaMiss: moved))
+            return touchResponse(hitAreaMiss: moved)
         }
         // 非公開 API が無い Xcode では下の XCUICoordinate へ縮退する。
         // **セッションが SpringBoard のタップは直接合成に乗せない** —— 相手がシステム UI そのもの(inapp-boost モードの
@@ -1193,7 +1202,7 @@ final class BridgeRouter {
             try CoordinatePinch.tapOnMainScreen(
                 at: point, touchSeconds: Self.tapTouchDuration,
                 orientation: orientation)
-            return .json(OKResponse(note: touchNote(), hitAreaMiss: moved))
+            return touchResponse(hitAreaMiss: moved)
         }
         // 縮退経路の計測: `tap()` は「イベント合成」と「暗黙の quiescence 待ち」の両方を含む1呼び出しで、
         // ホスト側の actionMs からは分解できない。quiescence 側だけ swizzle 経由で数え、
@@ -1212,7 +1221,7 @@ final class BridgeRouter {
             NSLog("[fleetest] tapTiming total=%.0f quiesce=%.0f synth=%.0f", totalMs,
                   QuiescenceWait.quiescenceMs, totalMs - QuiescenceWait.quiescenceMs)
         }
-        return .json(OKResponse(note: touchNote(), hitAreaMiss: moved))
+        return touchResponse(hitAreaMiss: moved)
     }
 
     /// typeText("\n") は XCUITest 内部で Return キー相当に落ちる(ソフトキーボードの改行/送信
@@ -1522,13 +1531,13 @@ final class BridgeRouter {
                 ],
                 name: "fleetest doubletap",
                 orientation: synthesisOrientation(), display: display, systemUI: false)
-            return .json(OKResponse(note: touchNote()))
+            return touchResponse()
         }
         try QuiescenceWait.around(skip: skipSettle, skipByDefault: true) {
             ResponseMeasurement.noteInjection()
             coordinate(app, point).doubleTap()
         }
-        return .json(OKResponse(note: touchNote()))
+        return touchResponse()
     }
 
     /// 各タッチの接触時間[秒]。実測 2026-09-24 でこの長さのときだけ RN の PanResponder が拾った
@@ -1875,13 +1884,13 @@ final class BridgeRouter {
         if let display = DisplayRouting.target(for: app) {
             try CoordinatePinch.synthesize(fingers: [[(point: point, offset: 0), (point: point, offset: req.duration)]],
                                            name: "fleetest press", orientation: .portrait, display: display, systemUI: false)
-            return .json(OKResponse(note: touchNote()))
+            return touchResponse()
         }
         try QuiescenceWait.around(skip: skipSettle, skipByDefault: true) {
             ResponseMeasurement.noteInjection()
             coordinate(app, point).press(forDuration: req.duration)
         }
-        return .json(OKResponse(note: touchNote()))
+        return touchResponse()
     }
 
     /// 指を置いたら応答を返し、duration 秒後に離れる(契約は BridgeDTO.HoldRequest)。/press は離すまで

@@ -140,6 +140,30 @@ public enum SystemUIGate {
         return !(title.contains("“\(name)”") || title.contains("\"\(name)\""))
     }
 
+    /// ブリッジの断りの文言が末尾に付けるシナリオ向けの案内(使い方は `StepExecutor.bridgeAlertHandlerAdvice`)
+    public static let bridgeAlertHandlerAdvice = "; in a scenario, iosAlertHandler closes it automatically"
+
+    /// SpringBoard のシートを出さないための答え方(シナリオ向け。ft_batch は `alertButton` に差し替える)
+    public static let denyButtonAdvice = "with its deny button (iosAlertHandler)"
+
+    /// 横向きで出たアラートのボタンを押せなかったときの対処の結び(シナリオ向け。宣言を書けない ft_batch は「縦向きで出す」だけに差し替える)
+    /// DSL の書き方(ft_batch は括弧の無い形に差し替える)
+    public static let rotateToPortraitCall = "rotateTo(.portrait)"
+    public static let raiseInPortrait = "raise it in portrait"
+    public static let registerOrRaiseInPortrait = "register iosAlertHandler before the step that raises the alert, or " + raiseInPortrait
+
+    /// 登録の無いアラートへの対処の言い方。**呼び手の書ける手段で言う**(ft_batch の1回の呼び出しに iosAlertHandler は書けない)。
+    /// `registration` = 事実の文の続き(登録の口を持たない呼び手は空)・`remedy` = 対処の行
+    public struct AlertGuidance: Sendable, Equatable {
+        public let registration: String
+        public let remedy: String
+        public init(registration: String, remedy: String) { self.registration = registration; self.remedy = remedy }
+
+        public static let scenario = AlertGuidance(
+            registration: " and no iosAlertHandler is registered for it",
+            remedy: "Register iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it, or dismiss it in the scenario")
+    }
+
     /// 登録が無いのに前面に出ていたときの助言(操作を止めない側の文言。失敗文言にも足す)。
     /// `title`/`currentAppDisplayName` は 「前の run の残りかも」判断材料(`mayBeLeftover`)——
     /// 両方揃わなければ何も足さない
@@ -147,9 +171,9 @@ public enum SystemUIGate {
     /// 「in-app ブリッジが背面に届く」は事実でなく、言わない(渡し忘れをコンパイルで止める = 既定値なし)
     public static func unregisteredAdvice(_ described: String?, title: String? = nil,
                                           currentAppDisplayName: String? = nil,
-                                          inAppBridge: Bool) -> String {
+                                          inAppBridge: Bool, guidance: AlertGuidance) -> String {
         let what = described.map { "a system alert (\($0))" } ?? "a system alert"
-        var message = "\(what) is in front of the app and no iosAlertHandler is registered for it"
+        var message = "\(what) is in front of the app" + guidance.registration
         if inAppBridge {
             message += " — the in-app bridge still reaches the app behind it, but a person could not"
         }
@@ -158,8 +182,7 @@ public enum SystemUIGate {
                 + " a previous scenario or run — it will not go away just because the requesting"
                 + " app is terminated, and stays until something answers it"
         }
-        return message + FailureTextLayout.remedyLine(
-            "Register iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it, or dismiss it in the scenario")
+        return message + FailureTextLayout.remedyLine(guidance.remedy)
     }
 
     /// 登録が一致して押したが、押す手が失敗した事実(`StepExecutor.dismissSystemAlert` が控える)

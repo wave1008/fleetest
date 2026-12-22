@@ -199,6 +199,14 @@ final class SystemAlertWatchlistTests: XCTestCase {
 }
 
 final class SystemUIGateTests: XCTestCase {
+    /// ランナーの断りの文(別ターゲット = 定数を共有できない)が `bridgeAlertHandlerAdvice` で終わること。ずれると MCP の言い直しが黙って効かなくなる
+    func testTheRunnerRefusalEndsWithTheSharedAdvice() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/InterruptionGuard.swift"), encoding: .utf8)
+        let joined = source.replacingOccurrences(of: #""\s*\n\s*\+ ""#, with: "", options: .regularExpression)
+        XCTAssertTrue(joined.contains(SystemUIGate.bridgeAlertHandlerAdvice + "\""))
+    }
+
 
     /// **申告が present:true のときだけ**覆われている扱い。nil(ランナーが居ない構成)は
     /// 判定しない —— ここを「nil も怪しい」に倒すと in-app ブリッジ単独と Android で操作が止まる
@@ -305,7 +313,7 @@ final class SystemUIGateTests: XCTestCase {
         let withHint = SystemUIGate.unregisteredAdvice(
             "\"Allow “FT E2E Flutter” to access your photo library?\"",
             title: "Allow “FT E2E Flutter” to access your photo library?",
-            currentAppDisplayName: "FT E2E iOS", inAppBridge: true)
+            currentAppDisplayName: "FT E2E iOS", inAppBridge: true, guidance: .scenario)
         XCTAssertTrue(withHint.contains("left over"), withHint)
         XCTAssertTrue(withHint.contains("does not go away") || withHint.contains("will not go away"),
                       withHint)
@@ -313,17 +321,17 @@ final class SystemUIGateTests: XCTestCase {
         let sameApp = SystemUIGate.unregisteredAdvice(
             "\"Allow “FT E2E iOS” to access your photo library?\"",
             title: "Allow “FT E2E iOS” to access your photo library?",
-            currentAppDisplayName: "FT E2E iOS", inAppBridge: true)
+            currentAppDisplayName: "FT E2E iOS", inAppBridge: true, guidance: .scenario)
         XCTAssertFalse(sameApp.contains("left over"), sameApp)
 
-        let noAppName = SystemUIGate.unregisteredAdvice("何かのアラート", inAppBridge: true)
+        let noAppName = SystemUIGate.unregisteredAdvice("何かのアラート", inAppBridge: true, guidance: .scenario)
         XCTAssertFalse(noAppName.contains("left over"), noAppName)
     }
 
     /// xcuitest モードでは「in-app bridge が背面に届く」と言わない
     func testUnregisteredAdviceMentionsTheInAppBridgeOnlyForInApp() {
-        XCTAssertTrue(SystemUIGate.unregisteredAdvice("a", inAppBridge: true).contains("in-app bridge"))
-        XCTAssertFalse(SystemUIGate.unregisteredAdvice("a", inAppBridge: false).contains("in-app bridge"))
+        XCTAssertTrue(SystemUIGate.unregisteredAdvice("a", inAppBridge: true, guidance: .scenario).contains("in-app bridge"))
+        XCTAssertFalse(SystemUIGate.unregisteredAdvice("a", inAppBridge: false, guidance: .scenario).contains("in-app bridge"))
     }
 
     /// 横向きでボタンの枠がアラートの枠からはみ出しても、題名・ラベルが一致した登録を拾う(押す候補には入れない)

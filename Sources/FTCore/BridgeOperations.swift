@@ -769,13 +769,17 @@ public struct OKResponse: Codable {
     public var hitAreaMiss: TapHitAreaMiss?
     /// in-app の ref タップ(`/tap` の ref 指定)がどう押したか(`TapDelivery`)。他の経路・他のブリッジは nil
     public var tapDelivery: TapDelivery?
+    /// XCUITest ランナーが押す前に、画面(木)が止まるのを待った時間(ミリ秒・XCTest の知らせを待った分も含む)。
+    /// 知らせがすぐ来て木を読まなかった回・待たない回・他のブリッジは nil。測る口で、ホストの挙動は変えない
+    public var stableWaitMs: Int?
     public init(ok: Bool = true, note: String? = nil, atEdge: Bool? = nil, hitAreaMiss: TapHitAreaMiss? = nil,
-                tapDelivery: TapDelivery? = nil) {
+                tapDelivery: TapDelivery? = nil, stableWaitMs: Int? = nil) {
         self.ok = ok
         self.note = note
         self.atEdge = atEdge
         self.hitAreaMiss = hitAreaMiss
         self.tapDelivery = tapDelivery
+        self.stableWaitMs = stableWaitMs
     }
 }
 

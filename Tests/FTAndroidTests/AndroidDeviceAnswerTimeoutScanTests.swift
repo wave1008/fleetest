@@ -93,10 +93,10 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
         let text = try Self.source("AndroidDriver+Lifecycle.swift")
         let start = try XCTUnwrap(text.range(of: "public func openURL(_ url: String, bundleID: String?) async throws {"))
         // 門の後に受け口の照会(`targetCanReceive` = 期限つきの adbAnswering)が入るので、`am start` までは遠い
-        let body = text[start.upperBound...].prefix(700)
+        let body = text[start.upperBound...].prefix(900)
         let gate = try XCTUnwrap(body.range(of: "try requireDeviceAnswers()"), "openURL に門が無い")
         let probe = try XCTUnwrap(body.range(of: "targetCanReceive("), "照会が門の前に出ていないか確かめる")
-        let fire = try XCTUnwrap(body.range(of: "adb(try Self.amStartArgs"))
+        let fire = try XCTUnwrap(body.range(of: "adb(startArgs)"))
         XCTAssertLessThan(gate.lowerBound, probe.lowerBound)
         XCTAssertLessThan(probe.lowerBound, fire.lowerBound)
     }

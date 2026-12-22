@@ -576,7 +576,7 @@ DeviceBooter.defaultLocale(実行プロファイルの locale が届くのは wi
   Codex 等のシェルのサンドボックスで `fleetest run` が通らない(SwiftPM の入れ子の sandbox-exec・
   CoreSimulatorService)のに対し、MCP サーバはその外で動くため(実測: Codex の既定で全部実行 4/4・
   broadcast 9/9 が実行前に失敗 → MCP では通る)
-  - **start は即返し、status を引かせる**: MCPServer は1リクエストずつ処理する(長い待ちは他の ft_* を
+  - **start は即返し、status を引かせる**: status は単独で走る(DR-362。長い待ちは他の ft_* を
     止める)+ Codex は MCP の呼び出しを約 60 秒で切る
   - 起こすのは作業フォルダでの `swift run fleetest run …`(`fleetest api run` は --failed / --broadcast /
     --folder を持たない。ランチャーが作るのは fleetest-mcp だけで隣の fleetest は古いことがある)。

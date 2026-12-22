@@ -72,10 +72,12 @@ extension MCPServer {
     /// アプリへ届いておらず、次の手の失敗文は遮蔽の経路の文言のままで消灯に触れない)。操作の前の起こし直し
     /// (`prepareAndroidDeviceIfNeeded`)は呼び出しの開始時だけなので、**呼び出しの最中の消灯**はこの確認だけが拾う。
     /// 端末を動かすツールだけ・Android だけ・差し替えドライバ(テスト)では撃たない。確認は1往復(`screenAwakeAndUnlocked`)
-    func screenOffAfterCallNote(tool: String, args: [String: Any]) -> String? {
+    func screenOffAfterCallNote(tool: String, args: [String: Any]) async -> String? {
         guard makeDriver == nil, Self.toolEffects[tool] == .drivesDevice,
               let serial = connectedAndroidSerials[Self.sessionKey(args)],
-              AndroidPhysicalDevice.screenAwakeAndUnlocked(serial: serial) == false else { return nil }
+              await BlockingWork.offPool(name: "fleetest.mcp.screen-check", {
+                  AndroidPhysicalDevice.screenAwakeAndUnlocked(serial: serial)
+              }) == false else { return nil }
         return Self.screenOffAfterCallText(serial: serial)
     }
 
@@ -1126,7 +1128,8 @@ extension MCPServer {
         guard makeDriver == nil else { return .installed }
         let verdict: InstalledAppCheck.InstallVerdict
         if let android = driver as? AndroidDriver {
-            if let installed = android.isInstalled(bundleID: bundleID) {
+            let probe = UncheckedTransfer(android)
+            if let installed = await Self.offPool({ probe.value.isInstalled(bundleID: bundleID) }) {
                 verdict = installed ? .installed : .notInstalled
             } else {
                 verdict = .unknown("adb")
@@ -1145,20 +1148,20 @@ extension MCPServer {
             // **シミュレータの UDID(UUID 形)では devicectl を撃たない** —— 毎 ft_launch に 1 秒級の
             // `devicectl list devices` を払わせない。実機の UDID は `00008110-…`(8-16)で UUID にならない
             if let candidateUDID, UUID(uuidString: candidateUDID) == nil,
-               let physicalDevices = try? IOSPhysicalDeviceCatalog.devices(),
+               let physicalDevices = await Self.offPool({ try? IOSPhysicalDeviceCatalog.devices() }),
                physicalDevices.contains(where: {
                    $0.udid == candidateUDID || $0.deviceCtlIdentifier == candidateUDID
                }) {
-                if let apps = try? IOSPhysicalAppCatalog.apps(udid: candidateUDID) {
+                if let apps = await Self.offPool({ try? IOSPhysicalAppCatalog.apps(udid: candidateUDID) }) {
                     verdict = apps.contains { $0.id == bundleID } ? .installed : .notInstalled
                 } else {
                     verdict = .unknown("devicectl could not list installed apps")
                 }
             } else if let candidateUDID, UUID(uuidString: candidateUDID) != nil {
                 // udid が分かるならデバイス名版(同名複数台で曖昧になりうる)を経由しない
-                verdict = InstalledAppCheck.simulatorInstallVerdict(udid: candidateUDID, bundleID: bundleID)
+                verdict = await Self.offPool { InstalledAppCheck.simulatorInstallVerdict(udid: candidateUDID, bundleID: bundleID) }
             } else if let device = try? await driver.status().device {
-                verdict = InstalledAppCheck.simulatorInstallVerdict(deviceName: device, bundleID: bundleID)
+                verdict = await Self.offPool { InstalledAppCheck.simulatorInstallVerdict(deviceName: device, bundleID: bundleID) }
             } else {
                 verdict = .unknown("the bridge did not report a device")
             }
@@ -1452,6 +1455,21 @@ extension MCPServer {
     /// セレクタ解決を作らない
     static func matches(_ selector: String, in snapshot: SnapshotResponse) -> Bool {
         !matchedElements(selector, in: snapshot).isEmpty
+    }
+
+    /// セレクタのラベルに一致する、位置を持たない文字(`SnapshotResponse.framelessTexts`)。**見つかった扱いにはしない** ——
+    /// シナリオの exist / tap も一致させない(位置が無いので押せず、見えているかも確かめられない)ので、MCP だけ一致にすると
+    /// 写したシナリオが赤になる。照合はラベルを持つロケータだけ(`#id`・`.type` だけの式は、文字には当てない)
+    static func framelessMatch(_ selector: String, in snapshot: SnapshotResponse) -> FramelessText? {
+        guard let texts = snapshot.framelessTexts, !texts.isEmpty,
+              let parsed = try? parseSelectorArgument(selector, argument: "waitFor") else { return nil }
+        let locators = ([parsed.primary] + parsed.fallbacks).filter { $0.label != nil && $0.id == nil && $0.scope == nil }
+        guard !locators.isEmpty else { return nil }
+        return texts.first { text in
+            let element = ElementInfo(ref: 0, type: "staticText", identifier: nil, label: text.label, value: nil, placeholder: nil,
+                                      enabled: true, frame: snapshot.screen, depth: 0)
+            return locators.contains { LocatorResolver.resolvedCandidates($0, elements: [element])?.isEmpty == false }
+        }
     }
 
     /// 要素木の軽量指紋(ft_navigate の back 判定・ft_screenshot の鮮度判定で使う)。

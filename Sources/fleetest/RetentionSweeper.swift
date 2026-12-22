@@ -253,8 +253,8 @@ enum RetentionSweeper {
         return sessions
     }
 
-    /// **`bridge-<port>.prev.log`(直前の1世代の退避)は「生きている」に当たらない** ——
-    /// 拡張子を1つ剥がした残り(`bridge-<port>.prev`)からポート番号を取り出せないので port の
+    /// **`bridge-<port>.prev*.log`(前の世代の退避 = `LogGenerations`)は「生きている」に当たらない** ——
+    /// 拡張子を1つ剥がした残り(`bridge-<port>.prev` / `.prev2` …)からポート番号を取り出せないので port の
     /// パースが失敗し、素通しで false(消してよい)に落ちる。前世代を守りたくなって正規表現等へ
     /// 緩めると、生きているポートの前世代ログが永久に guarded になり消えなくなる
     /// (`RetentionSweeperLogPrevGuardTests` が固定)

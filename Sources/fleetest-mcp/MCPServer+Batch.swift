@@ -775,6 +775,7 @@ extension MCPServer {
                                     fastSwipe: executionDefaults(args).fastSwipe,
                                     fastReplace: executionDefaults(args).fastReplace)
         executor.notesLandscapeWithoutRotate = false
+        executor.unregisteredAlertGuidance = Self.batchAlertGuidance
         // 手の間でこの関数が木を撮り直さない(座標の手の前の読みは、解決を使わない手の前だけ)ので持ち越せる(StepExecutor.carriesSettledTreeBetweenSteps)
         executor.carriesSettledTreeBetweenSteps = true
         wireAppGoneGuard(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
@@ -947,8 +948,10 @@ extension MCPServer {
                 let reason = Self.failureReason(outcome)
                 var coveredNote = ""
                 if let thrown = outcome.thrownDriverError { coveredNote = await coveredDriverErrorHint(thrown, args: args) }
-                lines.append("\(index + 1). \(plan.summary) — FAILED (\(ms)ms): \(Self.batchWritableAdvice(reason))"
-                    + (outcome.driverFallback.map { " (\($0))" } ?? "") + refNote
+                lines.append("\(index + 1). \(plan.summary) — FAILED (\(ms)ms): \(Self.batchAlertAdvice(Self.batchWritableAdvice(reason), thrown: coveredNote.isEmpty ? outcome.thrownDriverError : nil))"
+                    + (outcome.driverFallback.map { " (\($0))" } ?? "")
+                    + Self.settleWaitNote(outcome.trace)
+                    + Self.undeliveredRetryNote(executor.undeliveredRetryThisStep, delivered: false) + refNote
                     + Self.batchDeliveryUnknownNote(failureKind: outcome.failureKind, thrown: outcome.thrownDriverError)
                     + coveredNote)
                 // **止まった位置と、そこで見えている画面を一緒に返す**(scrollTo の failure と
@@ -1013,6 +1016,7 @@ extension MCPServer {
             }
             if sentNothing { okLine += " (the keyboard was not shown; nothing was sent)" }
             if let pressed = Self.pressedPointNote(outcome.trace) { okLine += pressed }
+            okLine += Self.settleWaitNote(outcome.trace) + Self.undeliveredRetryNote(executor.undeliveredRetryThisStep, delivered: true)
             // ft_double_tap と同じ但し書き(Compose は XCUITest ブリッジでダブルタップを受けない)。届かない確定した形は結論も passed にしない
             if plan.step.action == "doubleTap" {
                 let hint = iosModeHint("Compose Multiplatform", frameworkKey: .compose, "double tap", args: args)
@@ -1090,20 +1094,21 @@ extension MCPServer {
             let waitFlatNote = await flatScreenNoteIfNothingChanged(
                 driver: batchDriver, beforeBatch: beforeBatch, final: final, tapsUnchanged: !unchangedTaps.isEmpty,
             launchedInBatch: args["launch"] != nil)
-            let explainMiss = waited.found ? false : firstTime("waitMissExplained")
+            let framelessMiss = Self.framelessMiss(waitFor, in: final, found: waited.found, alertStopAfter: waited.alertStopAfter)
+            let explainMiss = waited.found || framelessMiss ? false : firstTime("waitMissExplained")
             let waitNote = waited.found
                 ? Self.waitForAppearedNote(waitFor, in: final,
                                            collapsingBulk: treeArgs["expandBulk"] as? Bool != true)
                     // ft_batch は waitForChange を持たない
                     + Self.waitMatchedBeforeNote(waitFor, before: beforeBatch, now: final, canWaitForChange: false)
-                : Self.waitMissHeadline(waitFor, seconds: seconds, quietStopAfter: waited.quietStopAfter,
+                : Self.waitMissHeadline(waitFor, in: final, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                         alertStopAfter: waited.alertStopAfter, explain: explainMiss, canWaitForChange: false)
                     // alert は batchAlertAppearedNote が先に言う(重ねない)
                     + (Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap).isEmpty
                        ? Self.appearedPromptNote(before: beforeBatch, now: final) : "")
                     + " — this is the screen as it is now"
-                    + Self.truncationHint(final) + Self.notationHint(waitFor, in: final)
-                    + Self.similarLabelsHint(waitFor, in: final) + "\n"
+                    + Self.truncationHint(final)
+                    + (framelessMiss ? "" : Self.notationHint(waitFor, in: final) + Self.similarLabelsHint(waitFor, in: final)) + "\n"
             return text(lines.joined(separator: "\n") + Self.batchVerdict(stepCount: plans.count, suspects: suspectSteps,
                                                                        appLeftFront: await appLeftFront(final),
                                                                        unobservedTouches: unobservedTouches(),
@@ -1217,7 +1222,9 @@ extension MCPServer {
 
     /// ft_batch はブロック(`withScroll*(scrollFrame:) { }`)を書けない。DSL の探索失敗の「withScroll* で包め」は、
     /// バッチで書ける `scrollTo … scrollFrame: … direction:`(その後に tap)へ言い換える
-    static func batchWritableAdvice(_ reason: String) -> String {
+    /// 権限の答え方の `iosAlertHandler` も書けないので、`alertButton` に替える
+    static func batchWritableAdvice(_ original: String) -> String {
+        let reason = original.replacingOccurrences(of: SystemUIGate.denyButtonAdvice, with: "with its deny button (alertButton)")
         guard let regex = try? NSRegularExpression(
             pattern: #"consider wrapping the step in withScroll(\w+)\(scrollFrame: ("[^"]*")\) \{ \}"#) else { return reason }
         let range = NSRange(reason.startIndex..., in: reason)
@@ -1430,4 +1437,53 @@ extension MCPServer {
         let top = facts["c1"].map { "; topmost other element there: \($0)" } ?? ""
         return " (pressed \(target) at \(point)\(top))"
     }
+
+    /// ft_batch で前面のシステムアラートに止まったときの案内。**iosAlertHandler は書けない**(シナリオの宣言)・irregularHandler は
+    /// アプリの中の表示しか閉じない(DSL と同じ)ので、効く手段の2つだけを言う
+    static let batchAlertGuidance = SystemUIGate.AlertGuidance(
+        registration: "",
+        remedy: "To go on, send the steps that are still to do in a new ft_batch call with alertButton: \"<button>\" (it presses the"
+            + " alert's button first), or write tap '<button>' as a step right after the one that raises the alert"
+            + " (irregularHandler does not close system alerts). In landscape its buttons cannot be pressed: send rotateTo .portrait in a call of its own first")
+
+    /// ブリッジがアラートで届けずに断った手の文(シナリオ向けに iosAlertHandler を言う)を、ft_batch の手段で言い直す。
+    /// `batchAlertGuidance` が既に載った文には重ねない。`thrown` が nil(別の失敗・覆い = 通知センター等の説明がある回)なら案内は足さず、
+    /// 書けない宣言の句だけ外す。断りの case は `/tap` だけが持つ(ほかの操作は素の 422)ので、案内の句が在るかでも拾う(整形だけ)
+    static func batchAlertAdvice(_ reason: String, thrown: DriverError?) -> String {
+        let trimmed = withoutScenarioAlertAdvice(reason)
+        guard let thrown else { return trimmed }
+        var undeliveredTap = false
+        if case .systemAlertBlocked = thrown { undeliveredTap = true }
+        guard undeliveredTap || trimmed != reason else { return reason }
+        // 横向きで出たアラートのボタンは alertButton でも押せない: 効かない案内を足さず、ft_batch で書ける形に直すだけ
+        if trimmed.contains(SystemUIGate.registerOrRaiseInPortrait) {
+            return trimmed.replacingOccurrences(of: SystemUIGate.registerOrRaiseInPortrait, with: SystemUIGate.raiseInPortrait)
+                .replacingOccurrences(of: SystemUIGate.rotateToPortraitCall, with: "rotateTo .portrait")
+        }
+        guard !trimmed.contains(batchAlertGuidance.remedy) else { return trimmed }
+        return trimmed + "\n" + (undeliveredTap ? "This step was not performed, so include it. " : "") + batchAlertGuidance.remedy
+    }
+
+    /// 最後の操作が届かずに断られて引き直した事実(二重には届いていない)。**手の全体が「何も送っていない」とは言わない** ——
+    /// 探索の払いなど、その前の準備は送られている。無ければ空
+    static func undeliveredRetryNote(_ retry: UndeliveredRetry?, delivered: Bool) -> String {
+        guard let retry else { return "" }
+        let cause: String
+        switch retry.reason {
+        case .systemAlertRetried: cause = "a system alert was in front of the app, and a registered handler closed it"
+        case .clippedOutRetried: cause = "the target was cut off by its container"
+        default: cause = "the target had moved or changed after the screen was read"
+        }
+        return " (the touch or input was refused \(retry.count == 1 ? "once" : "\(retry.count) times") without being performed: \(cause); re-read the screen and "
+            + (delivered ? "sent it" : "tried again") + "; the refused \(retry.count == 1 ? "try" : "tries") took \(seconds(retry.milliseconds)), including finding the target)"
+    }
+
+    /// 押す前に画面が止まるのを待った時間(XCUITest ランナーの申告。断られた試行の分は載らない = `undeliveredRetryNote` の時間に入る)
+    static func settleWaitNote(_ trace: [StepTraceEntry]) -> String {
+        let waited = trace.filter { $0.stage == StepTraceStage.touchSettleWait.rawValue }
+            .compactMap { $0.facts["ms"].flatMap(Int.init) }.reduce(0, +)
+        return waited > 0 ? " (of this step's time, \(seconds(waited)) was waiting for the screen to stop changing before the touch)" : ""
+    }
+
+    private static func seconds(_ milliseconds: Int) -> String { String(format: "%.1fs", Double(milliseconds) / 1000) }
 }

@@ -37,6 +37,11 @@ public final class StepExecutor {
     public func noteDeviceReoriented() { rotatedThisScenario = true }
     /// false = 向きの出どころを「このシナリオ」で語らない(MCP の呼び出しにはシナリオが無い)。`noteLandscapeWithoutRotate` が見る
     public var notesLandscapeWithoutRotate = true
+    /// 登録の無いシステムアラートへの対処の言い方(シナリオを書いていない ft_batch は自分の手段で言う)
+    public var unregisteredAlertGuidance = SystemUIGate.AlertGuidance.scenario
+    /// このステップで、ブリッジが届けずに断った手を引き直した事実(`executeActionRetryingUndelivered` が立てる・ステップの開始で消す)。
+    /// 注記のコード(結果 JSON)とは別に、手ごとの行を返す呼び手(ft_batch)が読む
+    public internal(set) var undeliveredRetryThisStep: UndeliveredRetry?
     /// false = iOS の探索の失敗文でアプリ自身のアラートを名指さない(MCP の ft_scroll_to はアラートの名指しと閉じ方を自分で前置する = 二重になる)
     public var namesInAppAlertInSearchFailure = true
     /// 可視性検証の失敗文の事実(`undrawnScreenFact`)に渡すキーボードの枠。occlusionFlip の入口で判定に使う木から立てる

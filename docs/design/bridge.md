@@ -155,6 +155,8 @@ XCUITest で絶対上限を外せない理由は MN-49.1(桁外れの秒数で `
 (DS-10「キーボードの観測と `hideKeyboard`」)。Android は `hideKeyboard` を
 ホスト側の戻るキーで実現するのでルートを持たない。
 
+XCUITest ブリッジのタップ・ダブルタップ・長押しの応答は、押す前に木を読んで画面が止まるのを待った時間を `stableWaitMs` で返す(v376。待たなかった回は省く)。
+
 InApp の `GET /screenshot` の PNG は XCUITest ブリッジと同じ 8bit sRGB で、符号化はメインスレッドの外で行う(v375)。
 `drawHierarchy(afterScreenUpdates: false)` で可視の窓を奥から重ねて描くが、
 **自前描画のアプリ(`uiFramework` の `isSelfRendered` = Compose / Flutter)では、a11y の木が絵より先に進む**

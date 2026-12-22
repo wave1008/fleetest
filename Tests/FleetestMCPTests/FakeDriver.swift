@@ -187,9 +187,13 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     /// snapshot() を撃った瞬間に呼ぶ(段階の内訳の検証用)
     var onSnapshot: (() -> Void)?
 
+    /// 読みの最中に待つ(呼び出しの重なりの検証用)
+    var onSnapshotAwait: (() async -> Void)?
+
     func snapshot() async throws -> SnapshotResponse {
         try record("snapshot", "snapshot")
         onSnapshot?()
+        await onSnapshotAwait?()
         if snapshotDelaySeconds > 0 { try await Task.sleep(for: .seconds(snapshotDelaySeconds)) }
         // 待ちの検証用: 台本があれば呼ばれた順に返し、尽きたら最後の1枚を返し続ける
         if !scriptedSnapshots.isEmpty {
@@ -285,6 +289,9 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         }
     }
 
+    /// 回ごとに投げる・投げないを変えるテスト用
+    var onTapThrowing: (() throws -> Void)?
+
     /// tap が投げるエラー(呼び出しは calls に積んでから投げる)。接続断・配達の注記の分岐を `call()` 経由で通すテスト用
     var tapError: Error?
 
@@ -294,6 +301,7 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         lastTapHitAreaMiss = nil
         try record("tap(ref:\(ref))", "tap")
         if let tapError { throw tapError }
+        try onTapThrowing?()
         onTap?()
         lastActionNote = scriptedActionNote
         lastTapHitAreaMiss = scriptedHitAreaMiss

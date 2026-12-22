@@ -23,8 +23,11 @@ final class MCPLeaseMonitorLampTests: XCTestCase {
         XCTAssertFalse(MCPDeviceLease.isCallInProgress(stateDir: dir, key: "UDID-B", excluding: []), "別の鍵では点かない")
         XCTAssertFalse(MCPDeviceLease.isCallInProgress(stateDir: dir, key: "UDID-A", excluding: [pid]),
                        "モニター自身・拡張の pid は除く")
-        MCPDeviceLease.endCall(stateDir: dir, pid: pid)
+        // 別のデバイスの呼び出しが同時に進行中でも、終わった呼び出しの鍵だけを消す
+        MCPDeviceLease.beginCall(stateDir: dir, key: "UDID-B", pid: pid)
+        MCPDeviceLease.endCall(stateDir: dir, key: "UDID-A", pid: pid)
         XCTAssertFalse(MCPDeviceLease.isCallInProgress(stateDir: dir, key: "UDID-A", excluding: []))
+        XCTAssertTrue(MCPDeviceLease.isCallInProgress(stateDir: dir, key: "UDID-B", excluding: []))
         XCTAssertNotNil(MCPDeviceLease.holderPID(stateDir: dir, key: "UDID-A", excluding: []), "lease は残る")
     }
 

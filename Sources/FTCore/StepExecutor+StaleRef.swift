@@ -6,9 +6,29 @@ import Foundation
 
 extension StepExecutor {
 
+    /// 操作の実行を足跡の箱で包む(ブリッジのクライアントが残す `touch-settle-wait` を受け取る)。投げた回の分も残す
+    func executeActionCollectingTrace(_ action: String, step: FlowStep, fingerprint: LocatorFingerprint?,
+                                      phase: inout PhaseAccumulator) async throws -> StepOutcome {
+        let called = await StepTraceSink.collecting { () async -> Result<StepOutcome, Error> in
+            do {
+                return .success(try await executeActionRetryingUndelivered(action, step: step, fingerprint: fingerprint, phase: &phase))
+            } catch { return .failure(error) }
+        }
+        absorbTrace(called.items)
+        return try called.result.get()
+    }
+
+    private func recordUndeliveredRetry(_ reason: StepNote, since start: ContinuousClock.Instant) {
+        var retry = undeliveredRetryThisStep ?? UndeliveredRetry(reason: reason, count: 0, milliseconds: 0)
+        retry.reason = reason
+        retry.count += 1
+        retry.milliseconds += DurationConversion.milliseconds(ContinuousClock.now - start)
+        undeliveredRetryThisStep = retry
+    }
+
     /// ブリッジの断りの文言(`InterruptionGuard.message`)が末尾に付ける「iosAlertHandler が自動で閉じる」案内。
     /// 文言の一致では**分岐しない**(判定は登録の有無)。登録済みの利用者に出さないための表示の整形だけ
-    static let bridgeAlertHandlerAdvice = "; in a scenario, iosAlertHandler closes it automatically"
+    static let bridgeAlertHandlerAdvice = SystemUIGate.bridgeAlertHandlerAdvice
 
     /// システムアラートの断りで落ちるとき、登録(iosAlertHandler)があるのに「自動で閉じる」と案内しない。
     /// 登録済みで落ちたのは、閉じて撃ち直す前に予算(waitSeconds)が尽きた・閉じられなかったとき。種別(`systemAlertBlocked`)は保つ
@@ -49,6 +69,7 @@ extension StepExecutor {
             let savedPrevious = previousTapTree
             let savedUnchanged = unchangedEarlierTaps
             let savedTapTarget = lastTapTarget
+            let attemptStart = clock.now
             do {
                 let outcome = try await executeAction(action, step: step, fingerprint: fingerprint, phase: &phase)
                 // 座標ドラッグの払いは経路ごとに慣性を立てていなかった(swipePointToPoint / swipeElementToElement の後の tap が
@@ -94,12 +115,15 @@ extension StepExecutor {
                     }
                     // 閉じられた(消えた)と分かってから立てる = 閉じられずに落ちた回に「撃ち直した」と記録しない
                     noteCodesThisStep.insert(.systemAlertRetried)
+                    recordUndeliveredRetry(.systemAlertRetried, since: attemptStart)
                     continue
                 }
-                if let retried = DriverError.retriedNote(for: error) { noteCodesThisStep.insert(retried) }
+                let retried = DriverError.retriedNote(for: error)
+                if let retried { noteCodesThisStep.insert(retried) }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
                 phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
+                if let retried { recordUndeliveredRetry(retried, since: attemptStart) }
             }
         }
     }

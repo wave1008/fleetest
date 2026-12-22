@@ -147,7 +147,17 @@ final class MCPServer {
     /// `once` 系の鍵の名前空間(= いま処理中の呼び出しの sessionKey。宛先を取らないツールは空)。**1つのサーバを複数の
     /// エージェントが別のデバイスで共有する**と、プロセス全体で1回の短縮形が「初出の注記を見よ」と言うのに、その読み手は
     /// 初出を見ていない(計測で2人とも指摘)。デバイスごとに数える
-    var noteScope = ""
+    /// 呼び出しごとに持つ(別のデバイスの呼び出しが同時に走る)。呼び出しの外では最後に決まった値
+    var noteScope: String {
+        get { noteScopes[Self.currentCallID] ?? lastNoteScope }
+        set {
+            if Self.currentCallID != 0 { noteScopes[Self.currentCallID] = newValue }
+            lastNoteScope = newValue
+        }
+    }
+    /// 呼び出しの番号 → `noteScope`(`call` の終わりに消す)
+    var noteScopes: [Int: String] = [:]
+    private var lastNoteScope = ""
     /// 応答の書き出し口。**stdout は JSON-RPC 専用**(診断を混ぜるとクライアントのパースが壊れる)
     let write: (Data) -> Void
     /// stdio のメインループ(`run`)の中だけ true = 要求と応答を `.fleetest/mcp-rpc.log` に残す(テストは本物の台帳へ書かない)
@@ -285,28 +295,17 @@ final class MCPServer {
             Self.logStderr("FT_MCP_NOTES_BRIEF: NOT a note key (ignored): "
                 + unknownBriefKeys.joined(separator: ", "))
         }
+        let concurrent = Self.concurrentDevicesEnabled(
+            fromEnvironment: ProcessInfo.processInfo.environment[Self.concurrentDevicesEnvironmentKey])
+        if !concurrent {
+            Self.logStderr("\(Self.concurrentDevicesEnvironmentKey)=0: calls to different devices are handled one at a time")
+        }
         rpcTraceEnabled = true
         guard let requests = Self.detachRequestStream(fd: STDIN_FILENO) else {
             Self.logStderr("could not take over stdin for requests — exiting")
             return
         }
-        while let line = Self.readRequestLine(requests) {
-            // **壊れた行でループを抜けない**: 1行の不正でサーバが死ぬとセッションごと落ちる
-            guard let message = Self.parseMessage(line) else {
-                SlowCallWatchdog.traceRPC("recv unparsable bytes=\(line.utf8.count)")
-                // 読めない行にも答える(JSON-RPC 2.0 の Parse error / Invalid Request を id: null で)。
-                // 黙って捨てると、その行が要求だった場合クライアントは応答を永久に待つ
-                // (負荷テストで実測: NaN を含む ft_tap の行で 420 秒無応答)
-                if let error = Self.unreadableLineError(line) {
-                    reply(id: nil, error: error)
-                }
-                continue
-            }
-            let tool = (message["params"] as? [String: Any])?["name"] as? String
-            SlowCallWatchdog.traceRPC("recv id=\(message["id"].map { "\($0)" } ?? "-") \(message["method"] as? String ?? "?")"
-                + (tool.map { " " + $0 } ?? ""))
-            await handle(message)
-        }
+        await serve(requests, concurrent: concurrent)
         // stdin EOF = セッションの終わり。デバイスの印を残すと、使っていないデバイスを run が避け続ける
         if let deviceLeaseStateDir {
             MCPDeviceLease.removeAll(stateDir: deviceLeaseStateDir, pid: ProcessInfo.processInfo.processIdentifier)
@@ -489,7 +488,7 @@ final class MCPServer {
         send(["jsonrpc": "2.0", "id": id ?? NSNull(), "result": result])
     }
 
-    private func reply(id: Any?, error: [String: Any]) {
+    func reply(id: Any?, error: [String: Any]) {
         send(["jsonrpc": "2.0", "id": id ?? NSNull(), "error": error])
     }
 

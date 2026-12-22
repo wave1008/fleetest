@@ -30,3 +30,10 @@ extension DriverError {
         return false
     }
 }
+
+/// 届けずに断られて引き直した事実。`reason` は最後に断られた理由の注記・`milliseconds` は断られた試行と引き直しまでの間隔の合計
+public struct UndeliveredRetry: Sendable, Equatable {
+    public var reason: StepNote
+    public var count: Int
+    public var milliseconds: Int
+}

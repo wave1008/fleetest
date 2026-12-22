@@ -65,10 +65,11 @@ final class TypeNoteAndWaitMissWordingTests: XCTestCase {
     }
 
     func testQuietStopHeadlineDoesNotRecommendWaitForChangeToACallerThatLacksIt() {
-        let batch = MCPServer.waitMissHeadline("#x", seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, canWaitForChange: false)
+        let blank = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [], truncatedCount: 0)
+        let batch = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, canWaitForChange: false)
         XCTAssertTrue(batch.contains("ft_snapshot waitForChange: true"), batch)
         XCTAssertFalse(batch.contains("wait with waitForChange"), batch)
-        let other = MCPServer.waitMissHeadline("#x", seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, canWaitForChange: true)
+        let other = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, canWaitForChange: true)
         XCTAssertTrue(other.contains("wait with waitForChange: true"), other)
     }
 

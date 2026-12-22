@@ -30,6 +30,8 @@ final class DoctorBundleTests: XCTestCase {
     func testBridgeLogEntriesMatchesAllThreePatternsAndSortsThem() throws {
         try write("bridge-8123.log", in: root, contents: "log")
         try write("bridge-8123.prev.log", in: root, contents: "prev")
+        try write("bridge-8123.prev2.log", in: root, contents: "prev2")
+        try write("android-bridge-emulator-5554.log", in: root, contents: "android")
         try write("bridge-build-8123.log", in: root, contents: "build")
         try write("bridge-8123.pid", in: root, contents: "1234")  // 対象外(拡張子違い)
         try write("other.log", in: root, contents: "irrelevant")  // 対象外(プレフィックス違い)
@@ -37,7 +39,8 @@ final class DoctorBundleTests: XCTestCase {
         let entries = DoctorBundle.bridgeLogEntries(stateDir: root)
 
         XCTAssertEqual(entries.map(\.archivePath),
-                       ["logs/bridge-8123.log", "logs/bridge-8123.prev.log", "logs/bridge-build-8123.log"])
+                       ["logs/android-bridge-emulator-5554.log", "logs/bridge-8123.log", "logs/bridge-8123.prev.log",
+                        "logs/bridge-8123.prev2.log", "logs/bridge-build-8123.log"])
         for entry in entries {
             XCTAssertTrue(entry.exists)
             XCTAssertTrue(FileManager.default.fileExists(atPath: entry.sourceURL.path))

@@ -538,6 +538,7 @@ kernelの`IODARTFamily` / `VM exhausted`を時刻で照合する。2008だけで
 | `semantics-order` | 塗り順(ブリッジの `semanticsOrder`)を聞いた回(同じ木の2回目以降の控えの利用は残さない) | `outcome`(`answered` = 答えが返った / `unavailable` = 答えが無かった)・`reason`(`unavailable` のときだけ。語は注記 `semantics-order-unavailable` の説明のとおり) |
 | `cover-suspect` | 撃つ前の判定が「覆いの疑い」(失敗時に名指す相手)を立てた回。測る口で判定には使わない(OI-781) | `path`(`advisory-overlay` / `other-layer-cover` / `pinned-band`)・`target`・`targetFrame`・`suspect`・`suspectType`・`suspectId`(無ければ `none`)・`suspectFrame`・`suppressed`(名指しを抑える組か) |
 | `tap-point-stack` | DSL の tap が撃つ点を決めた木で、その点を含む要素(対象を除く)を木の順の後ろから最大5件。塗り順ではない。測る口で判定には使わない(OI-768) | `point`・`target`・`n`(含む要素の総数)・`c1`〜`c5`(`<型> <#id または -> <枠> "<ラベル先頭30字>"`) |
+| `touch-settle-wait` | XCUITest ランナーが押す前(タップ・ダブルタップ・長押し)に、XCTest の静止の知らせが来ず、画面が止まるのを要素の木で待った回。押すたびに1つ。測る口で判定には使わない | `ms`(知らせを待った分も含む待ちの合計) |
 | `visibility-pass` | 可視性検証が注記の無いまま段の途中で緑(`.pass(.keep)`)に降りた回(段 `entry` = 照合が無効は残さない。同じステップで同じ段が続くときは1件)。測る口で判定には使わない(OI-801) | `stage`(降りた段の名。`VisibilityStage` の case 名)・`sd` `inkThreshold`(足切りが測った切り抜きの輝度の標準偏差と閾値。測っていない回は欄ごと無い) |
 | `visibility-ink` | 可視性検証が赤で降りた回の足切りの材料(sd を測っていない回は残さない。同じ段・同じ値の繰り返しは1件)。判定には使わない(OI-801) | `stage`(赤の段)・`sd`・`inkThreshold` |
 | `typed-echo-ocr` | 打った後に欄を OCR で読んだ回の材料(DR-315 の確かめ)。打った文字が描かれていないと言った回の原因を測る口 | `lines`(読んだ行を ` \| ` で繋いだ先頭80文字・0行なら空)・`frame`(読んだ欄の枠)・`verdict`(`drawn` / `not-drawn` = 注記だけ / `nothing-drawn` = 赤) |

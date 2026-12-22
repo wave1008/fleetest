@@ -372,6 +372,9 @@ connection was lost」で落ちる(そのデバイスは never joined = 準備�
 - **run.json に `profile` が無ければ非プロファイル経路**(`host` はどちらの経路でもホスト名なので
   見分けに使えない)
 - **全シナリオが数十 ms・run 全体が数秒**なら供給が一度も走っていない(供給は数十秒かかる)
+- ブリッジのログは起動し直すたびに `bridge-<port>.prev.log`・`.prev2.log`・`.prev3.log` へずれて残る(`FTCore.LogGenerations`)。
+  Android は `android-bridge-<serial>.log` で、起動に失敗したか自分で落ちた回だけ残る(正常な回は何も出さない。シナリオの実行中に子プロセスが起動し直した回は、サンドボックスの中なので残らない)。in-app ブリッジはログファイルを持たない。
+  落ちたランナーの記録は、いまのログに無ければこちらを新しい順に見る
 - 生きているブリッジは `curl -s 127.0.0.1:<port>/status` で確認する。`.fleetest/bridge-<port>.log`
   や `bridge-<port>.inapp` は**残骸が残る**ので、ファイルの存在は稼働の証拠にならない。
   `/status` の `sessionBundleID` で「どのアプリのブリッジか」まで見ること(別 SUT のブリッジが

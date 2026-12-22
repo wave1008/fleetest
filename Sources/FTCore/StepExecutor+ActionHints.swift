@@ -116,7 +116,7 @@ extension StepExecutor {
         return " — \(SystemUIGate.sheetPhrase(sheet)) is in front of the app: it is not a system alert and not in the app's"
             + " element list, and touches land on it. iOS shows sheets like this after some permission prompts are answered with"
             + " their continue button (contacts)"
-            + FailureTextLayout.remedyLine("Answer such a prompt with its deny button (iosAlertHandler) or close the sheet"
+            + FailureTextLayout.remedyLine("Answer such a prompt \(SystemUIGate.denyButtonAdvice) or close the sheet"
                 + " on the device before this step")
     }
 

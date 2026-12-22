@@ -45,7 +45,7 @@ final class LauncherIntentLaunchTests: XCTestCase {
         let text = try source("Sources/FTAndroid/AndroidDriver+Lifecycle.swift")
         let start = try XCTUnwrap(text.range(of: "public func activate(bundleID: String) async throws {"))
         let body = String(text[start.upperBound...].prefix(1200))
-        let am = try XCTUnwrap(body.range(of: "Self.launcherStartArguments(component: component)"))
+        let am = try XCTUnwrap(body.range(of: "Self.launcherStartArguments(component:"))
         let monkey = try XCTUnwrap(body.range(of: "Self.activateMonkeyArguments"))
         XCTAssertLessThan(am.lowerBound, monkey.lowerBound)
     }

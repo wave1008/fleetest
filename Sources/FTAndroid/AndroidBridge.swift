@@ -17,7 +17,7 @@ extension AndroidDriver {
     /// AndroidRunner/build.sh の VERSION_CODE と同期(不一致なら自動で再インストール)
     public static let expectedBridgeVersionCode = 176
     /// am instrument の起動コマンド自身の stdout/stderr の逃がし先(デバイス側。shell が書ける
-    /// /data/local/tmp)。起動失敗時だけホストへ pull する(persistInstrumentFailureLog)
+    /// /data/local/tmp)。起動失敗時と次の起動の前にホストへ pull する(persistInstrumentLog)
     static let instrumentDeviceLogPath = "/data/local/tmp/ftbridge-instrument.log"
 
     enum BridgeState {
@@ -382,12 +382,15 @@ extension AndroidDriver {
         hideErrorDialogs()
         allowHiddenAPIReflection()
         try installBridgeIfNeeded()
+        let repoRoot = try? RepoRoot.find()
+        // 止める前に読む: 下の起動が端末側のログを作り直すので、自分で落ちた回の記録はここでしか残せない
+        // (シナリオの子はサンドボックスが .fleetest への書き込みを断るので残らない)
+        _ = persistInstrumentLog(repoRoot: repoRoot)
         _ = try? adb(["shell", "am", "force-stop", Self.bridgePackage])
         cancelTouchLeftDownByThePreviousBridge()
         // -w 必須(UiAutomationConnection は am プロセス側に生成される)。
         // デバイス内でバックグラウンド化するので adb 切断後も常駐する
         let ttl = BridgeAPI.resolvedBridgeTTLSeconds(ProcessInfo.processInfo.environment[ProcessEnvironmentKey.bridgeTTL])
-        let repoRoot = try? RepoRoot.find()
         _ = try adb(["shell", Self.instrumentCommand(ttl: ttl, ownerPath: repoRoot?.path, timing: timingRequested)])
 
         // ready 待ち(200ms 間隔・最大 10 秒)。起動直後は導入したての APK なので版照合は不要
@@ -398,7 +401,7 @@ extension AndroidDriver {
         throw DriverError.bridgeUnreachable(
             context: androidContext(),
             detail: "the Android bridge will not start (check adb logcat -s FTBridge)"
-                + persistInstrumentFailureLog(repoRoot: repoRoot))
+                + persistInstrumentLog(repoRoot: repoRoot))
     }
 
     /// 前のブリッジが押下の途中で止まると(払い・長押しの最中の force-stop)、注入の機器(`DeviceId(-1)`)の押下が OS に居残り、
@@ -423,11 +426,10 @@ extension AndroidDriver {
         dumpsysInput.contains("DeviceId(-1):[touchingPointers=[Pointer(")
     }
 
-    /// am instrument が失敗時にだけ出す診断(デバイス側の一時ファイル)を pull してホストの
-    /// `.fleetest/` へ残す(起動ごとに作り直し、直前は `.prev.log` へ。BridgeLauncher.logPath と
-    /// 同じ方式)。repoRoot が引けない/pull できない/中身が空のときは何もせず空文字を返す
+    /// am instrument が失敗・異常終了のときにだけ出す診断(デバイス側の一時ファイル)を pull してホストの
+    /// `.fleetest/` へ残す(前の回は `LogGenerations` へ。既に残した中身ならずらさない = 同じ記録で前の世代を押し出さない)。repoRoot が引けない/pull できない/中身が空のときは何もせず空文字を返す
     /// (エラー文言に添えられないだけで、起動失敗そのものは変わらず投げる)
-    private func persistInstrumentFailureLog(repoRoot: URL?) -> String {
+    private func persistInstrumentLog(repoRoot: URL?) -> String {
         // **終了コードで見る**(`cat` が対象無しで失敗した回の stderr を診断として書かない。
         // Shell.run は非ゼロで投げないので outputIfSucceeded で弾く)
         guard let repoRoot,
@@ -438,10 +440,13 @@ extension AndroidDriver {
             ch.isLetter || ch.isNumber || ch == "." || ch == "-" || ch == "_" ? ch : "_"
         })
         let logPath = stateDir.appendingPathComponent("android-bridge-\(safeSerial).log")
-        let prevLogPath = stateDir.appendingPathComponent("android-bridge-\(safeSerial).prev.log")
         try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: prevLogPath)
-        try? FileManager.default.moveItem(at: logPath, to: prevLogPath)
+        guard (try? String(contentsOf: logPath, encoding: .utf8)) != deviceLog else {
+            // 別の回でも同じ文面になりやすい: 最後に見た日時だけ進める
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: logPath.path)
+            return " (see \(logPath.path))"
+        }
+        LogGenerations.rotate(logPath)
         guard (try? deviceLog.write(to: logPath, atomically: true, encoding: .utf8)) != nil else { return "" }
         return " (see \(logPath.path))"
     }
@@ -845,7 +850,7 @@ extension AndroidDriver {
     /// - owner: 起動元の自己申告(/status の ownerRepo。doctor の診断用)。端末の sh へシングルクォートで渡すので、
     ///   `'` や改行を含むパスは付けない(付けるとクォートが壊れ、枠の中では AdbPolicy にも断られる)
     /// - timing: ブリッジ内の所要内訳ログ(iOS 側の FT_BRIDGE_TIMING と同じスイッチ)
-    /// - am instrument の stdout/stderr は端末側の一時ファイルへ逃がし、起動失敗のときだけホストへ読む
+    /// - am instrument の stdout/stderr は端末側の一時ファイルへ逃がし、起動失敗のときと次の起動の前にホストへ読む
     ///   (健全なブリッジは何も出力しないので溜まらない)
     static func instrumentCommand(ttl: Int, ownerPath: String?, timing: Bool) -> String {
         let owner = ownerPath.flatMap { $0.contains("'") || $0.contains("\n") ? nil : " -e owner '\($0)'" } ?? ""

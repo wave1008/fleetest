@@ -199,8 +199,16 @@ extension MCPServer {
     /// `firstTime("waitMissExplained")` を渡す。同じ長文が1計測で3回出ていた)
     /// `alertStopAfter`: 前面に新しく出たアラートで待ちを止めた経過秒(`waitBlockingAlert`)。アラートの名前とボタンはここでは言わない
     /// (比べる木がある呼び手は続く `appearedPromptNote` が言い、無くても返す木はアラートだけに絞られ `snapshotBody` の注記が名指す)
-    static func waitMissHeadline(_ waitFor: String, seconds: Double, quietStopAfter: Double?, alertStopAfter: Double?,
-                                 explain: Bool = true, canWaitForChange: Bool) -> String {
+    /// `final`: 返す木。一致する文字が位置を持たずに在れば「現れなかった」と言わず、そのとおり言う(`framelessMatch`)
+    static func waitMissHeadline(_ waitFor: String, in final: SnapshotResponse, seconds: Double, quietStopAfter: Double?,
+                                 alertStopAfter: Double?, explain: Bool = true, canWaitForChange: Bool) -> String {
+        if framelessMiss(waitFor, in: final, found: false, alertStopAfter: alertStopAfter), let text = framelessMatch(waitFor, in: final) {
+            return "waitFor \"\(waitFor)\" matches a text that is there but has no position: \(describeFrameless(text, in: final))."
+                + " It is not counted as found — no selector or ref reaches it and whether it is drawn cannot be confirmed from the"
+                + " tree (a scenario's exist / tap does not match it either) — but its content can be read as is; the wait "
+                + (quietStopAfter.map { "stopped after \(secondsText($0)) because the screen had stopped changing" }
+                   ?? "ran to the \(secondsText(seconds)) cap")
+        }
         if let stopped = alertStopAfter {
             return "waitFor \"\(waitFor)\" did not appear — an alert came up in front of the app, so the wait stopped"
                 + " after \(secondsText((stopped * 10).rounded() / 10))"
@@ -217,6 +225,12 @@ extension MCPServer {
                 ? " (if it is still loading without changing the screen, wait with waitForChange: true)"
                 : " (if it is still loading without changing the screen, read it again with ft_snapshot waitForChange: true)")
                 : "")
+    }
+
+    /// 外れた待ちが「位置を持たない文字には一致した」形か。この形では、呼び手は「下へスクロール」「似たラベルは無い」を足さず
+    /// (どちらも見出しと食い違う)、1回だけの説明(`waitMissExplained`)も使わない
+    static func framelessMiss(_ waitFor: String, in final: SnapshotResponse, found: Bool, alertStopAfter: Double?) -> Bool {
+        !found && alertStopAfter == nil && framelessMatch(waitFor, in: final) != nil
     }
 
     /// **待ちが外れたとき、前面に新しく出たものを名指しする**(待ちは足さない = 外れた応答に事実を足すだけ)。
@@ -1235,18 +1249,20 @@ extension MCPServer {
             + " something the destination has, and check ft_screenshot if it stays empty.\n"
     }
 
+    private static func describeFrameless(_ text: FramelessText, in snapshot: SnapshotResponse) -> String {
+        let shown = SnapshotRenderer.displayText(text.label).trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = "\"" + SnapshotRenderer.truncate(shown, 40) + "\""
+        guard let ref = text.containerRef, let container = snapshot.elements.first(where: { $0.ref == ref }) else {
+            return label
+        }
+        return label + " (inside [\(ref)] " + RefGuard.describe(container) + ")"
+    }
+
     /// 枠を持たない名前付きの文字(`SnapshotResponse.framelessTexts`)を名指す。要素の一覧に無い・セレクタが当たらない・
     /// 見えているかは木から確かめられない、を言う(読めるのは中身だけ)。場所は木に出した最も近い祖先の ref
     static func framelessTextsNote(_ snapshot: SnapshotResponse) -> String {
         guard let texts = snapshot.framelessTexts, !texts.isEmpty else { return "" }
-        let named = texts.map { text -> String in
-            let shown = SnapshotRenderer.displayText(text.label).trimmingCharacters(in: .whitespacesAndNewlines)
-            let label = "\"" + SnapshotRenderer.truncate(shown, 40) + "\""
-            guard let ref = text.containerRef, let container = snapshot.elements.first(where: { $0.ref == ref }) else {
-                return label
-            }
-            return label + " (inside [\(ref)] " + RefGuard.describe(container) + ")"
-        }.joined(separator: ", ")
+        let named = texts.map { describeFrameless($0, in: snapshot) }.joined(separator: ", ")
         let capped = texts.count >= BridgeAPI.maxFramelessTexts ? " (the bridge stops listing at \(BridgeAPI.maxFramelessTexts), so there may be more)" : ""
         return "note: \(texts.count) text(s) are exposed with no position (a zero-size frame)\(capped), so they are not in the"
             + " list and no selector or ref reaches them — read them as content of the named container; whether they are"

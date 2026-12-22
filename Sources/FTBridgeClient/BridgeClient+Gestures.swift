@@ -28,6 +28,12 @@ extension BridgeClient {
         lastActionNote = [lastActionNote, note].compactMap { $0 }.joined(separator: " / ")
     }
 
+    /// 押す前の待ちの所要を、束ねているステップの足跡へ(束ねていない呼び手では何もしない)
+    static func recordSettleWait(_ res: OKResponse) {
+        guard let ms = res.stableWaitMs else { return }
+        StepTraceSink.record(.touchSettleWait, ["ms": String(ms)])
+    }
+
     public func tap(ref: Int) async throws {
         beginAction()
         if let center = browserDOMCenters[ref] {
@@ -42,6 +48,7 @@ extension BridgeClient {
                                              timeout: interactionTimeout)
         lastActionNote = res.note
         lastTapHitAreaMiss = res.hitAreaMiss
+        Self.recordSettleWait(res)
         lastTapDelivery = res.tapDelivery
     }
 
@@ -78,6 +85,7 @@ extension BridgeClient {
         let res: OKResponse = try await post("/tap", body: TapRequest(x: x, y: y),
                                              timeout: interactionTimeout)
         lastActionNote = res.note
+        Self.recordSettleWait(res)
     }
 
     public func type(ref: Int?, text: String) async throws {
@@ -288,6 +296,7 @@ extension BridgeClient {
         let res: OKResponse = try await post("/doubletap", body: TapRequest(x: x, y: y),
                                              timeout: interactionTimeout)
         lastActionNote = res.note
+        Self.recordSettleWait(res)
     }
 
     /// XCUITest ランナー向けの呼び出し。**指の置き方はホスト(`FTCore.PinchGesture.ios`)が決める**
@@ -641,6 +650,7 @@ extension BridgeClient {
         let res: OKResponse = try await post("/press", body: PressRequest(ref: ref, duration: duration, expect: refExpectations[ref]),
                                              timeout: timeout(forDuration: duration))
         lastActionNote = res.note
+        Self.recordSettleWait(res)
     }
 
     public func press(x: Double, y: Double, duration: Double) async throws {
@@ -648,6 +658,7 @@ extension BridgeClient {
         let res: OKResponse = try await post("/press", body: PressRequest(x: x, y: y, duration: duration),
                                              timeout: timeout(forDuration: duration))
         lastActionNote = res.note
+        Self.recordSettleWait(res)
     }
 
     /// `/hold` は `/press` と違い**指を離すのを待たずに応答する**(BridgeOperations.HoldRequest 参照)。

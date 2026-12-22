@@ -56,12 +56,15 @@ final class RetentionSweeperLogPrevGuardTests: XCTestCase {
         try writePid(live.processIdentifier, port: 8140)
         try writeLog("bridge-8140.log")
         try writeLog("bridge-8140.prev.log")
+        try writeLog("bridge-8140.prev2.log")
 
         let sessions = RetentionSweeper.sessions(for: .logs, roots: roots(), activeRunID: nil)
         let current = try XCTUnwrap(sessions.first { $0.paths.first?.lastPathComponent == "bridge-8140.log" })
         let prev = try XCTUnwrap(sessions.first { $0.paths.first?.lastPathComponent == "bridge-8140.prev.log" })
         XCTAssertTrue(current.guarded, "生きているポートの現行ログは守る")
         XCTAssertFalse(prev.guarded, "前世代の退避は古い世代なので消してよい")
+        let older = try XCTUnwrap(sessions.first { $0.paths.first?.lastPathComponent == "bridge-8140.prev2.log" })
+        XCTAssertFalse(older.guarded)
     }
 
     /// clean() の統合: 上限超過時、前世代の退避は消え、生きているポートの現行ログは残る

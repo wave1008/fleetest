@@ -139,8 +139,13 @@ public enum MCPDeviceLease {
             to: activeURL(stateDir: stateDir, key: key, pid: pid), atomically: true, encoding: .utf8)
     }
 
-    /// 呼び出しの終わりで、その pid の進行中の印を全部消す(ファイル名の pid で選ぶ)
-    public static func endCall(stateDir: URL, pid: Int32) {
+    /// 呼び出しの終わりで、その鍵の進行中の印を消す(同じ pid が別のデバイスで進行中の印は残す)
+    public static func endCall(stateDir: URL, key: String, pid: Int32) {
+        try? FileManager.default.removeItem(at: activeURL(stateDir: stateDir, key: key, pid: pid))
+    }
+
+    /// その pid の進行中の印を全部消す(ファイル名の pid で選ぶ)
+    private static func endAllCalls(stateDir: URL, pid: Int32) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: stateDir.path) else { return }
         for name in names where name.hasPrefix(prefix) && name.hasSuffix(activeSuffix) {
             let core = name.dropFirst(prefix.count).dropLast(activeSuffix.count)
@@ -289,7 +294,7 @@ public enum MCPDeviceLease {
     /// その pid が持つ印を全部消す(MCP / ライブ操作の終了時)。**ファイル名の pid で選ぶ**
     /// (中身を読まない)ので、他人の (鍵, pid) のファイルは対象にならない。進行中の印も消す
     public static func removeAll(stateDir: URL, pid: Int32) {
-        endCall(stateDir: stateDir, pid: pid)
+        endAllCalls(stateDir: stateDir, pid: pid)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: stateDir.path) else { return }
         for name in names {
             guard let parsed = parse(fileName: name), parsed.pid == pid else { continue }

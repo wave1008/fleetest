@@ -781,28 +781,33 @@ extension MCPServer {
                                                     first: snapshot, seconds: seconds,
                                                     elementLimit: try pollElementLimit(args))
                 snapshot = waited.refetched ? adoptSnapshot(waited.snapshot, args: args) : waited.snapshot
-                let unchangedSinceAction = !waited.found
+                // 位置の無い文字が操作の後に出た回は、要素が同じでも画面は動いている(`looksUnchanged` は要素だけを見る)
+                let framelessAppeared = Self.framelessMatch(waitFor, in: snapshot).map { now in
+                    beforeAction?.framelessTexts?.contains { $0.label == now.label } != true
+                } ?? false
+                let unchangedSinceAction = !waited.found && !framelessAppeared
                     && beforeAction.map { Self.looksUnchanged($0, snapshot) } == true
                 let dialogHint = unchangedSinceAction
                     ? await Self.systemDialogHint(bridge: bridges[Self.sessionKey(args)], driver: snapshotDriver, app: snapshot) : ""
-                let explainMiss = waited.found ? false : firstTime("waitMissExplained")
+                let framelessMiss = Self.framelessMiss(waitFor, in: snapshot, found: waited.found, alertStopAfter: waited.alertStopAfter)
+                let explainMiss = waited.found || framelessMiss ? false : firstTime("waitMissExplained")
                 waitNote = waited.found
                     ? Self.waitForAppearedNote(waitFor, in: snapshot,
                                                collapsingBulk: effectiveArgs["expandBulk"] as? Bool != true) + Self.waitMatchedBeforeNote(waitFor, before: beforeAction, now: snapshot, canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
-                    : Self.waitMissHeadline(waitFor, seconds: seconds, quietStopAfter: waited.quietStopAfter,
+                    : Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                             alertStopAfter: waited.alertStopAfter,
                                             explain: explainMiss,
                                             // ft_launch は waitForChange を持たない = 持つツールでだけ案内する
                                             canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
                         + Self.appearedPromptNote(before: beforeAction, now: snapshot)
                         + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
-                        + (waited.partialSeenAfter.map { seenAfter in
+                        + (framelessMiss ? "" : (waited.partialSeenAfter.map { seenAfter in
                             " — a partial match was already on screen \(Int(seenAfter.rounded()))s"
                                 + " into the wait:\(waited.partialHint) The exact form never"
                                 + " appeared, so the wait ran to the deadline"
                         } ?? (Self.notationHint(waitFor, in: snapshot)
                               + Self.similarLabelsHint(waitFor, in: snapshot)))
-                        + Self.waitForScrollHint(in: snapshot, explain: explainMiss)
+                           + Self.waitForScrollHint(in: snapshot, explain: explainMiss))
                         // **操作の効果も疑う**(監査): waitFor はここでしか「操作前の木」
                         // を持たない(ft_snapshot 単独には操作前が無い)。判定は settle-lite/
                         // waitForChange と同じ looksUnchanged を再利用する(2つ目の同一性判定を書かない)
@@ -1257,11 +1262,17 @@ extension MCPServer {
     private static let handleAlertFirst = "Handle the alert first: `ft_tap alertButton: \"<button>\"`"
         + " presses one of its buttons and returns to your app — ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call"
 
-    /// 座標の ft_tap は ref の門(アラートの確認)を通らないので、ブリッジがアラートで届けずに断った 422
-    /// (`DriverError.systemAlertBlocked`)に、ref の門と同じ出口をここで足す(ブリッジの本文はシナリオ向けで iosAlertHandler しか言わない)
+    /// ref の門(アラートの確認)を通らない操作・確認の後に出たアラートを、ブリッジが届けずに断った 422 に、ref の門と同じ出口を足す
+    /// (ブリッジの本文はシナリオ向けで iosAlertHandler しか言わない = `withoutScenarioAlertAdvice` で外す)。
+    /// 断りの case は `/tap` だけが持つので、ほかの操作は本文の句で拾う(整形だけ。撃ち直しの判定には使わない)
     static func systemAlertBlockedHint(_ error: Error) -> String {
-        guard case DriverError.systemAlertBlocked? = error as? DriverError else { return "" }
-        return "\n" + handleAlertFirst + "."
+        guard let error = error as? DriverError else { return "" }
+        if case .systemAlertBlocked = error { return "\n" + handleAlertFirst + "." }
+        return error.localizedDescription.contains(SystemUIGate.bridgeAlertHandlerAdvice) ? "\n" + handleAlertFirst + "." : ""
+    }
+
+    static func withoutScenarioAlertAdvice(_ text: String) -> String {
+        text.replacingOccurrences(of: SystemUIGate.bridgeAlertHandlerAdvice, with: "")
     }
 
     /// ランナーの 422(別のアプリが前面・システムアラートが前面)が、実は SpringBoard の覆い(通知センター・スイッチャー等)

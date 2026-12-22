@@ -39,6 +39,7 @@ extension StepExecutor {
         gestureDeliveredThisStep = false
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []
+        undeliveredRetryThisStep = nil
         scrollFrameViaXCUITestTreeThisStep = nil
         liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
         rendererAsksThisStep = [:]; touchLandsAskedThisStep = nil
@@ -94,7 +95,7 @@ extension StepExecutor {
                 }
                 let outcome: StepOutcome
                 do {
-                    outcome = try await executeActionRetryingUndelivered(
+                    outcome = try await executeActionCollectingTrace(
                         action, step: step, fingerprint: fingerprint, phase: &phase)
                 } catch {
                     // 投げた経路でも collect してブリッジの記録(armed)を残さず、集めた事実は失敗の outcome に載せる。

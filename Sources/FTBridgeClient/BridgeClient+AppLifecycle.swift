@@ -392,8 +392,8 @@ extension BridgeClient {
     public func deliverURL(_ url: String) async throws -> String? {
         lastActionNote = nil   // 同意ステップが戻せなかったときだけ立てる(前の操作の note を残さない)
         if case .physical(let udid) = try await installTarget() {
-            let result = try Shell.run(
-                ["xcrun", "devicectl", "device", "process", "openURL", "--device", udid, Self.encodingNonASCII(url)])
+            let result = try await BlockingWork.offPool(name: "fleetest.openurl") { try Shell.run(
+                ["xcrun", "devicectl", "device", "process", "openURL", "--device", udid, Self.encodingNonASCII(url)]) }
             guard result.status == 0 else {
                 throw DriverError.badResponse(status: Int(result.status),
                     body: "devicectl device process openURL failed: \(result.tail)")
@@ -401,7 +401,9 @@ extension BridgeClient {
             return nil
         }
         let target = try await simctlTarget("openURL")
-        let result = try Shell.run(["xcrun", "simctl", "openurl", target, url])
+        let result = try await BlockingWork.offPool(name: "fleetest.openurl") {
+            try Shell.run(["xcrun", "simctl", "openurl", target, url])
+        }
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl openurl failed: \(result.tail)")
@@ -461,7 +463,7 @@ extension BridgeClient {
         lastActionNote = nil
         let key = Self.consentAttemptKey(target: target, bundleID: bundleID, url: url)
         guard !OpenURLConsentAttemptCache.shared.hasAttempted(key) else { return }
-        let listing = Self.appListing(bundleID: bundleID, target: target)
+        let listing = await BlockingWork.offPool(name: "fleetest.listapps") { Self.appListing(bundleID: bundleID, target: target) }
         // 別のアプリ向けの URL では試さない・試したことにもしない(後の自分のスキームの openURL で試す)
         guard OpenURLConsent.mayAppear(url: url, ownSchemes: listing?.schemes),
               let displayName = listing?.displayName else { return }

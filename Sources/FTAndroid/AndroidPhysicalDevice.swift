@@ -111,7 +111,8 @@ public enum AndroidPhysicalDevice {
     @discardableResult
     public static func wakeIfAsleep(serial: String, log: (String) -> Void = { _ in },
                                     retriesAfterGivingUp: Bool = true) async -> Bool {
-        guard screenAwakeAndUnlocked(serial: serial) == false else { return false }
+        guard await BlockingWork.offPool(name: "fleetest.android.screen-check", { screenAwakeAndUnlocked(serial: serial) }) == false
+        else { return false }
         let gaveUpAt = unlockFailedAt.withLock({ $0[serial] })
         if inUnlockCooldown(failedAt: gaveUpAt, now: Date()) || (!retriesAfterGivingUp && gaveUpAt != nil) {
             log(lockedStillMessage(serial: serial))

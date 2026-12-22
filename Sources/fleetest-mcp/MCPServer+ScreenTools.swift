@@ -47,13 +47,14 @@ extension MCPServer {
                 waitNote = Self.waitForAppearedNote(waitFor, in: snapshot,
                                                     collapsingBulk: args["expandBulk"] as? Bool != true)
             } else {
-                let explain = firstTime("waitMissExplained")
-                waitNote = Self.waitMissHeadline(waitFor, seconds: seconds, quietStopAfter: waited.quietStopAfter,
+                let framelessMiss = Self.framelessMiss(waitFor, in: snapshot, found: false, alertStopAfter: waited.alertStopAfter)
+                let explain = framelessMiss ? false : firstTime("waitMissExplained")
+                waitNote = Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                                  alertStopAfter: waited.alertStopAfter,
                                                  explain: explain, canWaitForChange: true)
                     + Self.appearedPromptNote(before: previousRead, now: snapshot)
                     + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
-                    + (waited.partialSeenAfter.map { seenAfter in
+                    + (framelessMiss ? "" : (waited.partialSeenAfter.map { seenAfter in
                         // **完全一致でなく部分一致が先に出た形を名指しする**: 満額待った理由
                         // (早期打ち切りはしない)まで書かないと、待った時間が無駄に見える
                         " — a partial match was already on screen \(Int(seenAfter.rounded()))s"
@@ -66,7 +67,7 @@ extension MCPServer {
                           // **部分一致が出ていたときは出さない**: そちらのほうが具体的な
                           // ヒントなので、的の外れた推測を並べて紛らわせない
                           + Self.similarLabelsHint(waitFor, in: snapshot)))
-                    + Self.waitForScrollHint(in: snapshot, explain: explain) + "\n"
+                       + Self.waitForScrollHint(in: snapshot, explain: explain)) + "\n"
             }
         }
         // **プラットフォームはドライバの実体から採る**(profile 指定時は args["platform"] が

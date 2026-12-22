@@ -1,7 +1,7 @@
 // MCPServer+RunJobs.swift
 // ft_start_run / ft_run_status / ft_stop_run: 本物の `fleetest run` をバックグラウンドで起こし、状態を引く。
 //
-// **start は即座に返し、status は引いて読む**(MCPServer は1リクエストずつ処理するので、長い待ちは
+// **start は即座に返し、status は引いて読む**(status は単独で走る(DR-362)ので、長い待ちは
 // 他の ft_* を全部止める。Codex は MCP の呼び出しを約60秒で切る)。
 // **`fleetest api run` ではなく `fleetest run` を起こす**: --failed / --broadcast / --folder は後者にしか無い。
 // **`swift run` 経由**: MCP のランチャーが作るのは fleetest-mcp だけで、隣の fleetest は古いことがある。
@@ -124,7 +124,7 @@ struct MCPFailedScenario: Equatable {
 }
 
 enum MCPRunJobs {
-    /// ft_run_status の `waitSeconds` が1回の呼び出しで待つ上限(秒)。根拠: MCPServer は要求を1つずつ処理するので、待つ間は他の ft_* が止まる・
+    /// ft_run_status の `waitSeconds` が1回の呼び出しで待つ上限(秒)。根拠: 宛先のデバイスを取らない呼び出しは単独で走る(`MCPServer.callLane`)ので、待つ間は他の ft_* が止まる・
     /// Codex は MCP の呼び出しを約 60 秒で切る(このファイルの冒頭)= 60 を下回る値。尽きたら走っている状態を返し、続けるなら呼び直すよう言う
     static let statusWaitCeilingSeconds: Double = 50
     /// 案内に書く waitSeconds の値(全部の文言がこの1箇所を通る。小数の上限でも 0 と言わない)

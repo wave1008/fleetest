@@ -42,13 +42,14 @@ enum DoctorBundle {
 
     // MARK: - 選定(純粋関数)
 
-    /// `bridge-<port>.log` / `bridge-<port>.prev.log` / `bridge-build-<port>.log`(全ポート・
-    /// 全プレフィックス共通のパターン)。定義元は `BridgeLauncher.logPath` / `prevLogPath` /
-    /// `writeBuildLog`(いずれも `bridge-` 始まり `.log` 終わり)
+    /// `bridge-<port>.log` / `bridge-<port>.prev*.log` / `bridge-build-<port>.log`(全ポート・
+    /// 全プレフィックス共通のパターン)。定義元は `BridgeLauncher.logPath` / `LogGenerations` /
+    /// `writeBuildLog`(いずれも `bridge-` 始まり `.log` 終わり)。
+    /// Android は `android-bridge-<serial>.log`(`AndroidBridge.persistInstrumentLog`)
     static func bridgeLogEntries(stateDir: URL) -> [Entry] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: stateDir.path)) ?? []
         return names
-            .filter { $0.hasPrefix("bridge-") && $0.hasSuffix(".log") }
+            .filter { ($0.hasPrefix("bridge-") || $0.hasPrefix("android-bridge-")) && $0.hasSuffix(".log") }
             .sorted()
             .map { Entry(archivePath: "logs/\($0)", sourceURL: stateDir.appendingPathComponent($0), exists: true) }
     }

@@ -11,10 +11,10 @@ extension StepExecutor {
 
     /// 横向きの SpringBoard のアラートのボタンは押せない(MN-66.6)。縦へ戻すと押せる。DSL の `tap` の 422 と、登録の押しが失敗した文が
     /// 同じ対処を言う(MCP のブリッジの断り `refuseLandscapeSpringBoardTap` も「縦へ戻してから」と言う)
-    static let landscapeAlertRemedy = "Call rotateTo(.portrait) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, so they still cannot be pressed: register iosAlertHandler before the step that raises the alert, or raise it in portrait"
+    static let landscapeAlertRemedy = "Call \(SystemUIGate.rotateToPortraitCall) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, so they still cannot be pressed: " + SystemUIGate.registerOrRaiseInPortrait
 
     /// 縦向きなのに、ステップが名指したアラートのボタンを押せなかったときの対処(横向きで出たアラートは縦へ戻してもボタンが枠の外に残ることがある)
-    static let keptButtonsAlertRemedy = "If the alert was raised in landscape, its buttons can stay outside its frame after rotating back: register iosAlertHandler before the step that raises the alert, or raise it in portrait"
+    static let keptButtonsAlertRemedy = "If the alert was raised in landscape, its buttons can stay outside its frame after rotating back: " + SystemUIGate.registerOrRaiseInPortrait
 
     /// 投げられたエラーの失敗文。素のドライバ文は `error.localizedDescription`
     /// `step`: 失敗したステップ(横向きのアラートの断りで、対象がそのアラートのボタンかを見分けるのに使う)

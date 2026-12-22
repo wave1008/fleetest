@@ -121,6 +121,7 @@ final class StaleRefGuardTests: XCTestCase {
 private final class RefusingDriver: AppDriver {
     private(set) var tapAttempts = 0
     private(set) var snapshots = 0
+    var onTap: (() -> Void)?
     let refusal: Error?
     /// 最初の何回を断るか
     let refusals: Int
@@ -142,6 +143,7 @@ private final class RefusingDriver: AppDriver {
     func type(ref: Int?, text: String) async throws {}
     func tap(ref: Int) async throws {
         tapAttempts += 1
+        onTap?()
         if tapAttempts <= refusals, let refusal { throw refusal }
     }
     func tap(x: Double, y: Double) async throws {}
@@ -195,6 +197,29 @@ final class StaleRefRetryTests: XCTestCase {
         let outcome = await run(RefusingDriver(refusal: DriverError.staleRef(detail: "moved")))
         XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.staleRefRetried), "引き直した事実が記録に残らない: \(outcome.notes)")
+    }
+
+    /// 手ごとの行を返す呼び手(ft_batch)が読む事実: 理由・回数・断られた試行に費やした時間。次のステップへは持ち越さない
+    func testUndeliveredRetryIsExposedForTheStepOnly() async {
+        let executor = StepExecutor(driver: RefusingDriver(refusal: DriverError.staleRef(detail: "moved"), refusals: 2),
+                                    isAndroid: false, tunables: RunTunables())
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "go"), timeout: 5)
+        _ = await executor.execute(step)
+        XCTAssertEqual(executor.undeliveredRetryThisStep?.count, 2)
+        XCTAssertEqual(executor.undeliveredRetryThisStep?.reason, .staleRefRetried)
+        XCTAssertGreaterThan(executor.undeliveredRetryThisStep?.milliseconds ?? 0, 0)
+        _ = await executor.execute(step)
+        XCTAssertNil(executor.undeliveredRetryThisStep)
+    }
+
+    /// 操作の間にブリッジのクライアントが残した足跡は、成功でも失敗でもステップに載る
+    func testActionTraceReachesTheOutcome() async {
+        for failing in [false, true] {
+            let driver = RefusingDriver(refusal: failing ? DriverError.badResponse(status: 422, body: "x") : nil)
+            driver.onTap = { StepTraceSink.record(.touchSettleWait, ["ms": "1200"]) }
+            let outcome = await run(driver)
+            XCTAssertEqual(outcome.trace.first { $0.stage == "touch-settle-wait" }?.facts["ms"], "1200", "failing=\(failing)")
+        }
     }
 
     /// 注記は断られた回だけ(1回目で通ったステップ・他の 422 で落ちたステップには立てない)
