@@ -243,7 +243,7 @@ extension BridgeClient {
             + " what it points to")
     }
 
-    /// データコンテナの**中身**を消す(コンテナ自体と OS の印は残す = `AppleSimulatorWipe.emptyContents`)。対象の特定は呼び出し側の責務
+    /// データコンテナの**中身**を消す(コンテナ自体・OS の印・標準のフォルダは残す = `AppleSimulatorWipe.emptyContents`)。対象の特定は呼び出し側の責務
     /// (in-app は終了するとブリッジが死ぬため、対象を採ってから呼ぶ)
     public func clearAppDataOnSimulator(bundleID: String, target: String) throws {
         // **消す直前に simctl で終了を確かめる**: 呼び手の終了(ランナーの terminate)はランナーのセッションが

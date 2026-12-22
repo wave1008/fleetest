@@ -30,9 +30,76 @@ final class AppleSimulatorWipeTests: XCTestCase {
         FileManager.default.createFile(atPath: dir + "/a.txt", contents: Data())
         FileManager.default.createFile(atPath: dir + "/" + AppleSimulatorWipe.containerMetadataName, contents: Data())
         let result = AppleSimulatorWipe.emptyContents(of: dir)
-        XCTAssertEqual(result?.removed, 2)
+        XCTAssertEqual(result?.removed, 1)
         XCTAssertEqual(result?.failed, [])
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir), [AppleSimulatorWipe.containerMetadataName])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir).sorted(),
+                       [AppleSimulatorWipe.containerMetadataName, "Library"])
+    }
+
+    /// インストール直後に在るフォルダは残して中身だけ消す(消すと、アプリの Documents・tmp への保存が失敗する)。それ以外は丸ごと消す
+    func testStandardDirectoriesAreEmptiedButKept() throws {
+        let fm = FileManager.default
+        let dir = NSTemporaryDirectory() + "apple-wipe-\(UUID().uuidString)"
+        defer { try? fm.removeItem(atPath: dir) }
+        for folder in ["Documents/sub", "tmp", "SystemData", "Library/Caches/c", "Library/Preferences", "Library/Application Support/db", "Other"] {
+            try fm.createDirectory(atPath: dir + "/" + folder, withIntermediateDirectories: true)
+            fm.createFile(atPath: dir + "/" + folder + "/f", contents: Data())
+        }
+        let result = try XCTUnwrap(AppleSimulatorWipe.emptyContents(of: dir))
+        XCTAssertEqual(result.failed, [])
+        // 残したフォルダと、丸ごと消した項目の中は数えない
+        XCTAssertEqual(result.removed, 7)
+        XCTAssertEqual(try fm.subpathsOfDirectory(atPath: dir).sorted(),
+                       ["Documents", "Library", "Library/Caches", "Library/Preferences", "SystemData", "tmp"])
+    }
+
+    /// 標準のフォルダの一覧が読めないのを「空にできた」と読まない
+    func testAnUnlistableStandardDirectoryIsReportedAsAFailure() throws {
+        let fm = FileManager.default
+        let dir = NSTemporaryDirectory() + "apple-wipe-\(UUID().uuidString)"
+        try fm.createDirectory(atPath: dir + "/Documents", withIntermediateDirectories: true)
+        fm.createFile(atPath: dir + "/Documents/keep", contents: Data())
+        defer {
+            chmod(dir + "/Documents", 0o755)
+            try? fm.removeItem(atPath: dir)
+        }
+        XCTAssertEqual(chmod(dir + "/Documents", 0), 0)
+        XCTAssertEqual(AppleSimulatorWipe.emptyContents(of: dir)?.failed, ["Documents"])
+        XCTAssertEqual(chmod(dir + "/Documents", 0o755), 0)
+        XCTAssertTrue(fm.fileExists(atPath: dir + "/Documents/keep"))
+    }
+
+    /// 消せずに残った項目は失敗として返す(先に消えていた項目だけを数えない)
+    func testAnItemThatCouldNotBeRemovedIsReportedAsAFailure() throws {
+        let fm = FileManager.default
+        let dir = NSTemporaryDirectory() + "apple-wipe-\(UUID().uuidString)"
+        try fm.createDirectory(atPath: dir + "/Documents", withIntermediateDirectories: true)
+        fm.createFile(atPath: dir + "/Documents/keep", contents: Data())
+        defer {
+            chmod(dir + "/Documents", 0o755)
+            try? fm.removeItem(atPath: dir)
+        }
+        // 項目は見えるが消せない
+        XCTAssertEqual(chmod(dir + "/Documents", 0o555), 0)
+        let result = try XCTUnwrap(AppleSimulatorWipe.emptyContents(of: dir))
+        XCTAssertEqual(result.failed, ["Documents/keep"])
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertEqual(chmod(dir + "/Documents", 0o755), 0)
+        XCTAssertTrue(fm.fileExists(atPath: dir + "/Documents/keep"))
+    }
+
+    /// 標準のフォルダの名前でも symlink なら先へ入らず、リンクだけを消す
+    func testASymbolicLinkInPlaceOfAStandardDirectoryIsRemovedNotFollowed() throws {
+        let fm = FileManager.default
+        let base = NSTemporaryDirectory() + "apple-wipe-\(UUID().uuidString)"
+        defer { try? fm.removeItem(atPath: base) }
+        try fm.createDirectory(atPath: base + "/outside", withIntermediateDirectories: true)
+        fm.createFile(atPath: base + "/outside/keep", contents: Data())
+        try fm.createDirectory(atPath: base + "/container", withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: base + "/container/Documents", withDestinationPath: base + "/outside")
+        XCTAssertEqual(AppleSimulatorWipe.emptyContents(of: base + "/container")?.failed, [])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: base + "/container"), [])
+        XCTAssertTrue(fm.fileExists(atPath: base + "/outside/keep"))
     }
 
     /// 在るのに一覧が読めないのを「空 = 0件消して成功」と読まない

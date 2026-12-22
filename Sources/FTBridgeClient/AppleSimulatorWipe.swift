@@ -32,6 +32,13 @@ public enum AppleSimulatorWipe {
     /// 「orphaned data missing a metadata file」として容器ごと消される(アプリを起動しても印は戻らない。戻るのは入れ直したときだけ)
     static let containerMetadataName = ".com.apple.mobile_container_manager.metadata.plist"
 
+    /// インストール直後の容器に在るフォルダ(容器からの相対パス)。**フォルダは残して中身だけ消す** —— 消すとアプリの起動では戻らず、
+    /// `Documents`・`tmp`・`Library/Caches` へ直接書くアプリの保存が「そのようなファイルは無い」で失敗する。
+    /// 消してから作り直す形にしない: シナリオの子は容器の中にフォルダを作れない(`ScenarioSandbox` の file-write-create の拒否)
+    static let standardDirectories: Set<String> = [
+        "Documents", "Library", "Library/Caches", "Library/Preferences", "SystemData", "tmp",
+    ]
+
     /// `simctl get_app_container <udid> <bundle> groups` の出力(1行 = `<id><空白><絶対パス>`)。
     /// 読めない行は捨てて数だけ返す(空行は数えない)。id は空白を含まない・パスは空白を含みうる
     static func parseGroupContainers(_ output: String) -> (groups: [GroupContainer], unparsableLines: Int) {
@@ -49,28 +56,51 @@ public enum AppleSimulatorWipe {
         return (groups, unparsable)
     }
 
-    /// 容器の**中身**を消す(容器自体と `containerMetadataName` は残す)。戻り = (消した数, 消せなかった名前)。
+    /// 容器の**中身**を消す(容器自体・`containerMetadataName`・`standardDirectories` のフォルダは残す)。
+    /// 戻り = (消した数, 消せなかった項目の容器からの相対パス)。
     /// clearAppData(`BridgeClient.clearAppDataOnSimulator`)と `wipe` の共通の消し方。
     /// 根が symlink なら辿らず nil(サンドボックスの中のシナリオが差し替えうる場所)
     static func emptyContents(of path: String) -> (removed: Int, failed: [String])? {
         let fm = FileManager.default
         if (try? fm.destinationOfSymbolicLink(atPath: path)) != nil { return nil }
         // 一覧が読めないのを空と読まない(0件消して緑になる)。消せなかった項目として返し、呼び手の失敗・問題の扱いに乗せる
-        // 無いディレクトリは事実として空(印の無い容器は OS が消し、simctl は消えたパスを答え続ける。アプリの起動でフォルダは戻る)。
+        // 無いディレクトリは事実として空(印の無い容器は OS が消し、simctl は消えたパスを答え続ける。容器自体はアプリの起動で戻る)。
         // **`fileExists` で見ない** —— 権限やサンドボックスの denyRead で読めない容器にも false を返し、何も消さずに成功する。
         // ENOENT だけを「無い」と読み、ほかは下の一覧の失敗に乗せる
-        var info = stat()
-        if lstat(path, &info) != 0, errno == ENOENT { return (0, []) }
+        if isMissing(path) { return (0, []) }
         let entries: [String]
         do { entries = try fm.contentsOfDirectory(atPath: path) } catch {
             return (0, ["(the directory could not be listed: \(error.localizedDescription))"])
         }
         var removed = 0
         var failed: [String] = []
-        for entry in entries where entry != containerMetadataName {
-            do { try fm.removeItem(atPath: path + "/" + entry); removed += 1 } catch { failed.append(entry) }
+        func empty(_ names: [String], under parent: String) {
+            for name in names {
+                let relative = parent + name
+                let item = path + "/" + relative
+                // 本物のフォルダのときだけ中へ入る(symlink は先を辿らず、リンクそのものを消す)
+                if standardDirectories.contains(relative), isDirectory(item) {
+                    do { empty(try fm.contentsOfDirectory(atPath: item), under: relative + "/") } catch { failed.append(relative) }
+                } else {
+                    do { try fm.removeItem(atPath: item); removed += 1 } catch {
+                        // 一覧の後に他のプロセス(cfprefsd 等)が先に消した項目は、消えているので失敗に数えない
+                        if !isMissing(item) { failed.append(relative) }
+                    }
+                }
+            }
         }
+        empty(entries.filter { $0 != containerMetadataName }, under: "")
         return (removed, failed)
+    }
+
+    private static func isMissing(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) != 0 && errno == ENOENT
+    }
+
+    private static func isDirectory(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
 
     /// 応答の本文(事実だけ)
