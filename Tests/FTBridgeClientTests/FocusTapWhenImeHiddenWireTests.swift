@@ -53,8 +53,11 @@ final class FocusTapWhenImeHiddenWireTests: FTBridgeClientSourceScanCase {
         let runner = try Self.readSource("Sources/FTScenarioRunner/ScenarioRunnerMain.swift")
         XCTAssertTrue(runner.contains("androidDriver.appUIFramework = uiFrameworkHint"), "DSL の配線が無い")
         let bridge = try Self.readSource("Sources/FTAndroid/AndroidBridge.swift")
-        XCTAssertGreaterThanOrEqual(bridge.components(separatedBy: "setAppUIFramework(appUIFramework)").count - 1, 2,
-                                    "withBridge が (再接続後も含め) ブリッジへ渡していない")
+        // 最初の接続も再接続も acquire から取る(取り直しは AndroidBridgeReadRecoveryTests)ので、acquire の中で渡していれば両方に届く
+        let acquire = try XCTUnwrap(bridge.range(of: "acquire: {\n"))
+        let acquireEnd = try XCTUnwrap(bridge.range(of: "return client", range: acquire.upperBound..<bridge.endIndex))
+        XCTAssertTrue(bridge[acquire.upperBound..<acquireEnd.lowerBound].contains("client.setAppUIFramework(self.appUIFramework)"),
+                      "withBridge が (再接続後も含め) ブリッジへ渡していない")
         let snapshot = try Self.readSource("Sources/fleetest-mcp/MCPServer+ScrollTools.swift")
         let screen = try Self.readSource("Sources/fleetest-mcp/MCPServer+ScreenTools.swift")
         XCTAssertTrue(snapshot.contains("wireAndroidUIFramework("), "MCP の ft_batch 経路の配線が無い")

@@ -95,9 +95,9 @@ final class LiveOperationDSLTests: XCTestCase {
         XCTAssertEqual(dsl(["cmd": "doubleTap", "x": 1, "y": 2]), "doubleTap(x: 1, y: 2)" + coordinateNote)
     }
 
-    /// 入力先はフォーカス中の欄なので、対象を名指ししない行
+    /// 入力先はフォーカス中の欄なので、対象を名指ししない行。ライブ操作は消さずに打つので追記と書く(type の既定は置き換え)
     func testTypeIsTheFocusedFieldForm() {
-        XCTAssertEqual(dsl(["cmd": "type", "text": "hello"]), "type(\"hello\")")
+        XCTAssertEqual(dsl(["cmd": "type", "text": "hello"]), "type(\"hello\", replace: false)")
     }
 
     // MARK: drag(押してからの静止が長押し判定時間に届くか)

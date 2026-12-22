@@ -47,7 +47,8 @@ final class MCPWaitQuietCutoffTests: XCTestCase {
         XCTAssertLessThan(elapsed, 6, "上限(8秒)まで待った")
         XCTAssertGreaterThanOrEqual(elapsed, MCPServer.waitForQuietCutoffSeconds, "切り上げの時間より前に返った")
         XCTAssertTrue(text.contains("the screen had not changed for 3s"), text)
-        XCTAssertTrue(text.contains("waitForChange"), "読み込み中なら待つ手段を言うこと: \(text)")
+        XCTAssertTrue(text.contains("read it again with ft_snapshot waitFor:"), "読み込み中なら待つ手段を言うこと: \(text)")
+        XCTAssertFalse(text.contains("waitForChange"), "ft_snapshot に無い引数を勧めない: \(text)")
     }
 
     /// 部分一致が見えた待ちは、従来どおり上限まで待つ(ローディングのプレースホルダの後に本命が来る画面)

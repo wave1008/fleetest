@@ -39,7 +39,11 @@ final class InAppPhysicalWifiRefusalTests: XCTestCase {
         let scenario = InAppLauncher(repoRoot: root, udid: "U", port: 9, physical: true)
         do { _ = try await scenario.relaunch(bundleID: "x.y"); XCTFail("記録が無いので失敗") } catch {
             XCTAssertFalse(error is IOSDeviceTransportError, "不明の起こし直しに Wi-Fi の断りを言わない: \(error)")
-            XCTAssertTrue("\(error)".contains("relaunch records not found"), "\(error)")
+            guard case InAppLauncherError.relaunchRecordsMissing(let port, let missing) = error else {
+                return XCTFail("無い記録を言う: \(error)")
+            }
+            XCTAssertEqual(port, 9)
+            XCTAssertEqual(missing.count, 2, "署名済み dylib と endpoint の両方: \(missing)")
         }
     }
 

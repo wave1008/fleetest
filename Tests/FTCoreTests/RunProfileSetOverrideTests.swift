@@ -280,6 +280,7 @@ final class RunProfileDocumentApplyingOverridesTests: XCTestCase {
         case "iosPreActionPing": return doc.iosPreActionPing.map(RunProfileSetValue.bool)
         case "containerInference": return doc.containerInference.map(RunProfileSetValue.bool)
         case "fastSwipe": return doc.fastSwipe.map(RunProfileSetValue.bool)
+        case "fastReplace": return doc.fastReplace.map(RunProfileSetValue.bool)
         case "enableAnimations": return doc.enableAnimations.map(RunProfileSetValue.bool)
         case "responseMeasurement": return doc.responseMeasurement.map(RunProfileSetValue.bool)
         case "homeOnStart": return doc.homeOnStart.map(RunProfileSetValue.bool)
@@ -314,7 +315,7 @@ final class RunProfileDocumentApplyingOverridesTests: XCTestCase {
         "heal": "false", "fmTextVisibilityCheck": "false",
         "screenLooksLike": "false", "ocrTextVisibilityCheck": "false", "preferCheckStateClassifier": "false",
         "iosMode": "xcuitest", "iosPreActionPing": "false",
-        "containerInference": "false", "fastSwipe": "false", "enableAnimations": "true", "responseMeasurement": "true",
+        "containerInference": "false", "fastSwipe": "false", "fastReplace": "false", "enableAnimations": "true", "responseMeasurement": "true",
         "homeOnStart": "false",
         "playProtectBypass": "false", "updateWebView": "false", "wipeDataOnBloat": "false", "slimSimulator": "false",
         "recoverCpuFallbackToGpu": "true", "record": "true", "recordFailuresOnly": "true",
