@@ -23,7 +23,7 @@ import argparse, glob, json, os, shlex, signal, subprocess, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "Scripts"))
 import mark_exclusions  # noqa: E402  印の条件から外す赤(e2ex.sh と共有)
-import regress_placement_checks  # noqa: E402  クラスの寄せ方・run メモのマシン間の共有の検査
+import regress_placement_checks  # noqa: E402  クラスの寄せ方・run メモのマシン間の共有・画像分類器の検査
 import regress_device_restart  # noqa: E402  回帰の終わりの定期の起動し直し(DR-307)
 FLEETEST = os.path.join(ROOT, ".build", "debug", "fleetest")
 REMOTE_CLONE = "~/fleetest-runner/fleetest"
@@ -586,18 +586,6 @@ def prebuild_all(fleet, suites, suts, run_dir, env):
     return failed
 
 
-def degraded_scenarios(projects, since):
-    """見本はあるのに画像分類器を学習・読み込みできなかったシナリオ(注記 vision-classifier-unavailable)。
-    checkIsON/OFF は黙って a11y へ倒れ、a11y で読める部品では緑のまま通るので赤にする(同期相手: Scripts/e2e.sh の run_profile)"""
-    found = []
-    for project in sorted(projects):
-        for path in regress_placement_checks.recent_run_files(project, os.path.join("scenarios", "*.json"), since):
-            with open(path, errors="replace") as f:
-                if '"vision-classifier-unavailable"' in f.read():
-                    found.append(os.path.relpath(path, ROOT))
-    return found
-
-
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description="回帰を全マシンで1回の fleetest run --target として回す")
@@ -800,7 +788,7 @@ def stage2(opts, fleet, targets, suts, suites, witness, run_dir, env, started, w
         if _interrupted:
             return interrupted_exit(fleet, run_dir)
         print(f"{'✅' if witness_ok else '❌'} {WITNESS[0]} / ios-inapp-boost(証人)")
-    degraded = degraded_scenarios({p for _, p, _ in targets}, run_started)
+    degraded = regress_placement_checks.degraded_scenarios({p for _, p, _ in targets}, run_started)
     if degraded:
         print("❌ 見本はあるのに画像分類器を使えなかったシナリオがあります(理由はシナリオ末尾の ⚠️ 行)")
         for path in degraded:

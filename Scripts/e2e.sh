@@ -347,8 +347,10 @@ run_profile() {  # $1 = プロジェクト名, $2 = プロファイル名
   # StepNote.visionClassifierUnavailable)を赤にする。checkIsON/OFF は黙って a11y へ倒れ、a11y で読める部品では
   # 緑のまま通る(サンドボックスが Core ML のコンパイル先を断ったとき全 SUT で起きていた)。全 SUT に見本がある
   local degraded
-  degraded="$(find "$ROOT/TestProjects/$1/results/runs" -path '*/scenarios/*.json' -newer "$since_marker" \
-    -print0 2>/dev/null | xargs -0 grep -l '"vision-classifier-unavailable"' 2>/dev/null || true)"
+  if ! degraded="$(python3 "$ROOT/Scripts/regress_placement_checks.py" degraded "$1" "$since_marker")"; then
+    echo "❌ $1 / $profile: 画像分類器を使えたかの検査ができませんでした(理由はこの上の行)"
+    FAILED=1
+  fi
   rm -f "$since_marker"
   if [ -n "$degraded" ]; then
     echo "❌ $1 / $profile: 見本はあるのに画像分類器を使えなかったシナリオがあります(理由はシナリオ末尾の ⚠️ 行)"

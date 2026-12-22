@@ -6,7 +6,8 @@
 #   待つテストが1列に詰まって 1,150 秒。中間のクラス単位が最短。
 # 契約:
 #   - 前回の所要時間(.fleetest/unit-test-durations.json。テストケースごと・xctest の自己申告)で、理想の所要
-#     (全体の和 ÷ 並列数)を1本で超えるクラスだけ1件ごとに分け、長いものから投入する(LPT)。記録が無ければ全部クラス単位
+#     (全体の和 ÷ 並列数)を1本で超えるクラスだけ1件ごとに分け、長いものから投入する(LPT)。記録が無ければ全部クラス単位。
+#     一部のテストだけ記録が無いクラスは、仮の見込みで埋めて分ける(build_jobs)
 #   - 同じプロセスの中で前のテストの状態が残る(1件1プロセスでは見えなかった)。クラス単位で落ちるテストは
 #     テスト側で状態を捨てて直す(例: CheckStateClassifierTests の invokeTest)
 #   - 一覧(swiftpm-xctest-helper)にあって終わった行が出ないテストは失敗に数える(プロセスが途中で落ちた等を黙って緑にしない)
@@ -94,11 +95,14 @@ def build_jobs(classes, bundles_of, durations, workers):
     # (IOSSimulatorVideoRecorderStartTests: 和 < 閾値なのに実時間 95 秒で、分けられないまま全体を決めていた)
     def class_estimate(k, tests):
         times = [durations.get(f"{k}/{t}") for t in tests]
-        summed = sum(times) if all(x is not None for x in times) else None
+        known = [x for x in times if x is not None]
         wall = durations.get(k)
-        if summed is None:
-            return wall, times
-        return max(summed, wall or 0), times
+        if not known:
+            return wall, None
+        # 記録の無いテストは、クラスの見込みには既知の平均で、投入の順には既知の最長で数える
+        # (順を短く見込むと、遅いテストが末尾に回って全体を延ばす)
+        return (max(sum(known) / len(known) * len(times), wall or 0),
+                [max(known) if x is None else x for x in times])
 
     estimates = {k: class_estimate(k, ts) for k, ts in classes.items()}
     known = [e for e, _ in estimates.values() if e is not None]
@@ -107,8 +111,7 @@ def build_jobs(classes, bundles_of, durations, workers):
     for k, tests in classes.items():
         bundle = bundles_of[k]
         total, times = estimates[k]
-        if ideal is not None and total is not None and total > ideal and len(tests) > 1 \
-                and all(x is not None for x in times):
+        if ideal is not None and total is not None and total > ideal and len(tests) > 1 and times:
             jobs += [(d, bundle, f"{k}/{t}", {f"{k}/{t}"}) for d, t in zip(times, tests)]
         else:
             # 記録の無いクラスは件数を見込みの代わりにする(新しいクラスを後回しにしない程度の順序付け)

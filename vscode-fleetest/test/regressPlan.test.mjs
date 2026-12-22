@@ -4,8 +4,9 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '../..')
@@ -198,4 +199,111 @@ test('段1の dispatch.lock を外し直しても外せない機械は段1の失
   // ビルドの失敗の理由を消さずに足す(どちらも直さないと回し直せない)
   const [both] = run(['ssh timed out', 'ssh timed out'], 1)
   assert.match(both.M1Max ?? '', /SUT のビルドに失敗しました.*dispatch\.lock を外せません/)
+})
+
+/** 一時の root に検査スクリプトだけを写す(スクリプトは自分の位置から ROOT を決める)。`[` はリポジトリの置き場に使われうる文字 */
+function checksRoot(t) {
+  const base = mkdtempSync(join(tmpdir(), 'ft-degraded-'))
+  t.after(() => rmSync(base, { recursive: true, force: true }))
+  const root = join(base, 'clone[1]')
+  mkdirSync(join(root, 'Scripts'), { recursive: true })
+  copyFileSync(join(ROOT, 'Scripts/regress_placement_checks.py'), join(root, 'Scripts/regress_placement_checks.py'))
+  return root
+}
+
+const OLD = new Date('2026-12-01T00:00:00Z')
+const MARK = new Date('2026-12-10T00:00:00Z')
+const NEW = new Date('2026-12-11T00:00:00Z')
+
+/** run を1本置く。json = 記録と scenarios/ の mtime・run / month = そのフォルダの mtime */
+function putRun(root, runID, { note = 'vision-classifier-unavailable', json = NEW, run = NEW, month = NEW } = {}) {
+  const monthDir = join(root, 'TestProjects/P/results/runs/2026-12')
+  const dir = join(monthDir, runID, 'scenarios')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, '絵の追いつき.S0010.json')
+  writeFileSync(file, JSON.stringify({ notes: [note] }))
+  utimesSync(file, json, json)
+  utimesSync(dir, json, json)
+  utimesSync(join(monthDir, runID), run, run)
+  utimesSync(monthDir, month, month)
+}
+
+test('画像分類器の検査: 窓の中の該当だけを拾い、月・run のフォルダの mtime が古くても落とさない', (t) => {
+  const root = checksRoot(t)
+  const marker = join(root, 'marker')
+  writeFileSync(marker, '')
+  utimesSync(marker, MARK, MARK)
+  const check = () => {
+    const r = spawnSync('python3', ['-B', join(root, 'Scripts/regress_placement_checks.py'), 'degraded', 'P', marker], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.split('\n').filter(Boolean).map((p) => p.split('/')[5])
+  }
+  assert.deepEqual(check(), [], 'results が無い')
+  putRun(root, 'old', { json: OLD, run: OLD })
+  putRun(root, 'other-note', { note: 'visibility-guard-skipped' })
+  assert.deepEqual(check(), [], '窓より前の該当と、別の注記は拾わない')
+  putRun(root, 'fresh')
+  assert.deepEqual(check(), ['fresh'])
+  // 記録を後から足しても run フォルダの mtime は動かない・リモートの回収は月フォルダの mtime を向こうの値へ戻す
+  putRun(root, 'later-record', { run: OLD, month: OLD })
+  assert.deepEqual(check(), ['fresh', 'later-record'])
+})
+
+test('窓で絞る列挙は、列挙の後に消えた記録を飛ばして続ける', (t) => {
+  const root = checksRoot(t)
+  putRun(root, 'gone')
+  putRun(root, 'kept')
+  const code = [
+    'import json, os, sys',
+    `sys.path.insert(0, ${JSON.stringify(join(root, 'Scripts'))})`,
+    'import regress_placement_checks as m',
+    'real = m.glob.glob',
+    'def listed(pattern):',
+    '    paths = real(pattern)',
+    '    for p in paths:',
+    '        if "/gone/" in p: os.remove(p)',
+    '    return paths',
+    'm.glob.glob = listed',
+    'print(json.dumps([p.split("/")[-3] for p in m.recent_run_files("P", "scenarios/*.json", 0)]))',
+  ].join('\n')
+  assert.deepEqual(JSON.parse(execFileSync('python3', ['-B', '-c', code], { encoding: 'utf8' })), ['kept'])
+})
+
+test('e2e.sh の run_profile: 緑の run でも、該当があれば・検査そのものが失敗すれば赤にする', (t) => {
+  const source = readFileSync(join(ROOT, 'Scripts/e2e.sh'), 'utf8')
+  const body = source.match(/^run_profile\(\) \{[\s\S]*?\n\}\n/m)?.[0]
+  assert.ok(body, 'e2e.sh から run_profile を読めない')
+  const root = checksRoot(t)
+  // 記録を1件書いて緑で終わる偽の fleetest
+  writeFileSync(join(root, 'fleetest'), [
+    '#!/bin/bash',
+    'd="$(dirname "$0")/TestProjects/P/results/runs/2026-12/$NOTE/scenarios"',
+    'mkdir -p "$d"',
+    'printf \'{"notes":["%s"]}\' "$NOTE" > "$d/絵.S0010.json"',
+    '',
+  ].join('\n'), { mode: 0o755 })
+  const script = [
+    'set -euo pipefail',
+    `ROOT=${JSON.stringify(root)}; FLEETEST="$ROOT/fleetest"; IOS_PROFILE=ios-inapp-boost; RAN_PROFILES=""; RETRAINED_PROJECTS=""`,
+    'BUILD_ONLY=0; RECORD=0; PERFORMANCE=0; LOCAL_ONLY=0; RETRAIN_CLASSIFIERS=0; FAILED=0; NO_IOS_RUN=1',
+    'sut_build_unlock() { :; }',
+    body,
+    'run_profile P android',
+    'echo "FAILED=$FAILED"',
+  ].join('\n')
+  const run = (note) => {
+    const r = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, NOTE: note, PYTHONDONTWRITEBYTECODE: '1' } })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  assert.match(run('visibility-guard-skipped'), /FAILED=0/)
+  assert.match(run('vision-classifier-unavailable'), /画像分類器を使えなかったシナリオがあります[\s\S]*絵\.S0010\.json[\s\S]*FAILED=1/)
+  rmSync(join(root, 'Scripts/regress_placement_checks.py'))
+  assert.match(run('visibility-guard-skipped'), /検査ができませんでした[\s\S]*FAILED=1/)
+})
+
+test('regress.py も同じ画像分類器の検査を呼び、結果を赤に数える', () => {
+  const code = readFileSync(REGRESS, 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+  assert.ok(code.includes('degraded = regress_placement_checks.degraded_scenarios('))
+  assert.match(code, /all_green = .*not degraded/)
 })
