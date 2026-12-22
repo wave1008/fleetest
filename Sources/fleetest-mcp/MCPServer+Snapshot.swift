@@ -796,9 +796,7 @@ extension MCPServer {
                                                collapsingBulk: effectiveArgs["expandBulk"] as? Bool != true) + Self.waitMatchedBeforeNote(waitFor, before: beforeAction, now: snapshot, canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
                     : Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                             alertStopAfter: waited.alertStopAfter,
-                                            explain: explainMiss,
-                                            // ft_launch は waitForChange を持たない = 持つツールでだけ案内する
-                                            canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
+                                            explain: explainMiss)
                         + Self.appearedPromptNote(before: beforeAction, now: snapshot)
                         + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
                         + (framelessMiss ? "" : (waited.partialSeenAfter.map { seenAfter in

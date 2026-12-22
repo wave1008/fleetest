@@ -15,7 +15,8 @@
 #
 # 出力は `key=value` 行(機械可読)+ 末尾の判定。判定は verdict= と終了コードの両方に出る:
 #   既定モード: 0 = ready      … 未導入。ここに install.sh / fleetest-setup で導入できる
-#               2 = installed  … 導入済み(外部パッケージ構成が確立済み)。更新は /fleetest-update
+#               2 = installed  … 作業フォルダは作成済み(外部パッケージ構成)。tool_root_exists / cli_built / install_recorded の
+#                                どれかが no なら導入を続ける(SKILL.md ステップ0の例外)。全部 yes なら更新は /fleetest-update
 #               1 = blocked    … ここには導入できない(fleetest と無関係の Package.swift・必須環境の欠落)
 #   --runner:   0 = ready        … ランナーとして使える
 #               2 = needs-manual … 人手の手順が残っている(列挙する)
@@ -369,6 +370,11 @@ else
   kv tool_root_exists no
   kv cli_built no
 fi
+# この Mac で install.sh を通したか(state.json は git に入らない。フォルダごと写した場合は中の toolRoot が実在しない)
+recorded_root="$(sed -n '/^ *"toolRoot": *"/{s/^ *"toolRoot": *"\(.*\)",*$/\1/;s/\\\(["\\]\)/\1/g;p;}' "$WORK_DIR/.fleetest/state.json" 2>/dev/null | awk 'NR==1')"
+install_recorded=no
+[ -n "$recorded_root" ] && [ -d "$recorded_root/Sources/FTScenarioRunner" ] && install_recorded=yes
+kv install_recorded "$install_recorded"
 
 # ---- 既に作られているもの(導入済みのとき何が残っているか) ----------------------
 PROJECTS_DIR=""
@@ -453,6 +459,11 @@ case "$verdict" in
     fi
     exit 0 ;;
   installed)
+    if [ -z "$tool_root" ] || [ ! -x "$tool_root/.build/debug/fleetest" ] || [ "$install_recorded" = no ]; then
+      say "ℹ️ This is a fleetest work folder, but fleetest has not been installed for it on this Mac"
+      say "   (received from another Mac, created with fleetest init only, or the clone was moved). Continue with Scripts/install.sh; Package.swift and TestProjects/ are kept."
+      exit 2
+    fi
     say "ℹ️ Already installed (external-package layout). Do not run setup again."
     say "   Update → /fleetest-update / add profiles → /fleetest-profiles / scenarios → /fleetest-scenario"
     say "   To reinstall, uninstall first (docs/user-docs/uninstall.md)."

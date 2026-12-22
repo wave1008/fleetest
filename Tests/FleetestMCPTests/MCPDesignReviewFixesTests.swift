@@ -163,14 +163,14 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         XCTAssertTrue(driver.calls.dropFirst(before).contains("snapshot"), "\(driver.calls)")
     }
 
-    /// ft_launch は waitForChange を持たない = waitFor が外れても waitForChange を勧めない(持つツールでは従来どおり勧める)
+    /// ft_launch は waitForChange を持たない = waitFor が外れても waitForChange を勧めない
     func testLaunchWaitMissDoesNotSuggestAnArgumentItLacks() async throws {
         let text = body(try await server.call(tool: "ft_launch", args: [
             "bundleId": "com.example.app", "snapshotAfter": true, "waitFor": "#never_there",
             "waitSeconds": MCPServer.waitForQuietCutoffSeconds + 2]))
         // 画面が静かなまま待ちを早く打ち切った回(案内が出る経路)を通す
         XCTAssertTrue(text.contains("the wait stopped after"), text)
-        XCTAssertFalse(text.contains("wait with waitForChange: true"), text)
+        XCTAssertFalse(text.contains("waitForChange: true"), text)
         XCTAssertTrue(MCPServer.toolDeclares("waitForChange", tool: "ft_tap"))
         XCTAssertFalse(MCPServer.toolDeclares("waitForChange", tool: "ft_launch"))
     }

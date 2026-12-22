@@ -396,7 +396,7 @@ connection was lost」で落ちる(そのデバイスは never joined = 準備�
   セッションの取り違え(使い回した XCUITest ブリッジが前のプロジェクトのアプリを指したまま)
 - **再現条件は「複数 SUT を連続で回す」**。`Scripts/e2e.sh --ios --ios-inapp-boost --cmp` のように
   SUT を1つに絞ると出ない(プロジェクトを跨いだセッション残留が起きないため)。
-  切り分けは必ずフル構成で、**A/B は変更を `git stash` して同じ条件で並べる**
+  切り分けは必ずフル構成で、**A/B は変更を `git stash` して同じ条件で並べる**(他のセッションの変更があるときは stash しない = testing.md「失敗の帰属は「HEAD での対照」で決める」)
   (実測: ベースライン フル×2 = 各1件離脱、修正後 フル×2 = 0件)
 
 ## iOS の Compose・Flutter が「文字が描かれていない」「screen rendering check」で全滅したら

@@ -1,10 +1,12 @@
 ---
 paths:
+  - "Runner/**/BridgeRouter.swift"
   - "Runner/**/CoordinatePinch.swift"
   - "Runner/**/DisplayRouting.swift"
   - "Sources/FTCore/Pinch*.swift"
   - "Sources/FTCore/PinchGesture.swift"
   - "Sources/FTCore/PinchRegion.swift"
+  - "Sources/FTCore/TouchGesture.swift"
   - "Tests/FTCoreTests/PinchGestureTests.swift"
   - "Tests/FTCoreTests/PinchRegionTests.swift"
 ---
@@ -36,7 +38,7 @@ paths:
   (DSL の `gesture` / MCP の `ft_gesture`)も同じファイル・同じ非公開 API を使う** ——
   こちらは要素ピンチのような縮退先が無いので、この API が無い Xcode では **422**(501 ではない。
   501 はホストに「この経路では不可」= XCUITest へのフォールバック判定と読まれ、ランナー自身の
-  501 は `hideKeyboard` 専用)で断る
+  501 は `hideKeyboard` と `sliderPosition`(slider 型の要素が無い)の2箇所だけ = `BridgeRouterStatusContractTests`)で断る
 - **主画面以外の画面(折りたたみの iPhone Duo の内側)へのタッチは `DisplayRouting` の1箇所で決める**
   (`Runner/.../DisplayRouting.swift`)。XCUICoordinate のタッチと `XCUIScreen.main` のスクショは主画面(Duo = 外側)にしか
   届かないので、アプリが内側に出ているときは `XCSynthesizedEventRecord initWithName:displayID:interfaceOrientation:` で送り、

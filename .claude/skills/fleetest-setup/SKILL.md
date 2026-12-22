@@ -82,6 +82,14 @@ bash <SCRIPTS>/preflight.sh
   **ただし `homebrew=no` / `android_sdk=no` なら、導入の前に下の「人が入れるものの案内」で案内する**(どちらも
   無くても導入は進む。Homebrew が無いと VSCode 拡張が入らない・Android SDK が無いと Android をテストできない)。
 - **2 = installed** → 導入済み。**セットアップを続けない**(下の再実行ガードと同じ扱い)。用途別に案内する。
+  **例外: `tool_root_exists=no`・`cli_built=no`・`install_recorded=no` のどれかなら、この Mac ではまだ `install.sh` を通していない**
+  (別の Mac で作った作業フォルダを受け取った・`fleetest init` だけで始めた・クローンを移動・削除した)。
+  中止せず、**0 = ready と同じ扱いで**(`homebrew=no` / `android_sdk=no` の案内も同じ)下の `install.sh` へ進む。既存の `Package.swift` と `TestProjects/` は残る。
+  `install.sh` の後、次の2つがこの Mac のクローンを指すか確かめ、違えば直す(この経路では `fleetest init` が走らず、`install.sh` は書かない):
+  ①`Package.swift` の `.package(path:)`(クローンが作業フォルダの隣なら `../<クローンのフォルダ名>`、それ以外は絶対パス)
+  ②`.vscode/settings.json` の `fleetest.binaryPath`(①と同じパス + `/.build/debug/fleetest`。git で共有しても他の Mac で通じるよう、隣なら絶対パスで書かない。
+  ファイルかキーが無ければ足し、他のキーは残す)
+  全部 yes でも `vscode_extension=no` なら、VSCode 拡張が未導入であることを伝え、入れるなら `install.sh --no-doctor` を実行して①②も確かめる。
 - **1 = blocked** → このままでは導入できない。**下の「人が入れるものの案内」で 🧑 に入れてもらい、確かめ直す**
   (理由行には `xcode_error=` と `xcode_select_path=` から切り分け済みの具体的な対処が出る。
   license 未同意なら `sudo xcodebuild -license accept`、CommandLineTools が選択されているなら
@@ -130,7 +138,8 @@ bash <SCRIPTS>/preflight.sh
 - **fleetest マーカー(`// === fleetest projects begin`)か fleetest への `.package` 依存が無い** =
   fleetest と無関係の Swift パッケージ。ここには導入できない(`fleetest init` が拒否する)。**中止**して、
   テスト専用の新規ディレクトリで実行し直すよう 🧑 に案内する。
-- **ある** = 外部パッケージ構成が確立済み。このセットアップは**実行済み。ここで中止**し、
+- **ある** = 外部パッケージ構成が確立済み。`.fleetest/state.json` が無い・中の `toolRoot` が実在しない・クローンに `.build/debug/fleetest` が無い、のどれかなら、上の「2 = installed」の例外と同じに導入を続ける。
+  どれでもなければこのセットアップは**実行済み。ここで中止**し、
   用途別に案内する:
   - ツールの更新 → `/fleetest-update`
   - デバイス・アプリ・実行プロファイルの追加 → `/fleetest-profiles`
@@ -185,8 +194,8 @@ git clone https://github.com/wave1008/fleetest.git ../fleetest
   以降この runbook の `../fleetest` はそのパスに読み替える**(指定先に clone 済みならスキップして
   それを TOOL_ROOT にする)。WORK_DIR 配下へのネストは非推奨(init の .gitignore 整備の対象外で
   git ノイズになる)。build / doctor / 拡張ビルドは TOOL_ROOT で、`fleetest init` と
-  プロファイル設定は WORK_DIR(カレント)で行う。**カレントに `Package.swift` があってはいけない**
-  (`fleetest init` が拒否する。既存 repo の直下ではなく、テスト専用の新規ディレクトリで実行する)。
+  プロファイル設定は WORK_DIR(カレント)で行う。**新規の導入では、カレントに `Package.swift` があってはいけない**
+  (`fleetest init` が拒否する。ステップ0の例外で続けているときは既存の `Package.swift` をそのまま使い、`fleetest init` は実行しない。既存 repo の直下ではなく、テスト専用の新規ディレクトリで実行する)。
 
 ### 0.7 インストーラで機械作業を一括実行（**まずこれを試す**）
 
@@ -197,6 +206,7 @@ clone 構成と `--keep-local` では端末で破棄の可否を尋ね、端末�
 リリース追従(channel)の記録が無い detached（受け手が手で checkout した版）のクローンは移さず触らない）。
 **渡す引数は `--no-doctor` だけ**（プロジェクト名・bundle ID・プラットフォームはここでは扱わない。**探索もしない**。
 環境レポート `fleetest doctor` はステップ9で全工程の後に1回だけ実行して報告するので、ここでは出させない）。
+初回は数分〜十数分かかる。**エージェントのシェルの時間切れで止めないよう、バックグラウンドで実行して完了を待つ**(Claude Code なら Bash の `run_in_background`。成否は終了コードで見る)。
 
 ```
 bash <SCRIPTS>/install.sh --no-doctor
@@ -554,7 +564,7 @@ Claude Code 以外のエージェントは、このコピーを使わずクロ�
 **この案内より前に VSCode の反映操作（Reload Window 等）を求めたり、完了したか質問したりしない** ——
 ここまでユーザーが操作するタイミングは一度も無い。
 
-拡張の設定操作は原則不要（外部パッケージ構成では `fleetest init` が `.vscode/settings.json` に
+拡張の設定操作は、ステップ0の例外(`install.sh` の後に2つを確かめる経路)を除き原則不要（外部パッケージ構成では `fleetest init` が `.vscode/settings.json` に
 `fleetest.binaryPath` を生成済み（`fleetest.project` は書かない。プロジェクトは後から作る）。init が「マージできず未更新」警告を出していた場合のみ
 手動設定を案内: `fleetest.binaryPath` = `../fleetest/.build/debug/fleetest` または絶対パス。
 clone 構成では既定 `.build/debug/fleetest` のままでよい）。プロジェクトが複数あるなら設定

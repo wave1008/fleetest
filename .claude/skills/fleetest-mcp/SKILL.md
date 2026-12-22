@@ -63,7 +63,7 @@ git clone https://github.com/wave1008/fleetest.git ../fleetest
 ### 0.7 インストーラで一括実行(**まずこれを試す**)
 
 ステップ1・2とその検証ゲートはインストーラが一括で行う(冪等)。MCP だけ入れるので
-**プロジェクト作成と VSCode 拡張は抑止**する:
+**プロジェクト作成と VSCode 拡張は抑止**する。初回は数分〜十数分かかる。**エージェントのシェルの時間切れで止めないよう、バックグラウンドで実行して完了を待つ**(Claude Code なら Bash の `run_in_background`。成否は終了コードで見る)。
 
 ```
 bash <TOOL_ROOT>/Scripts/install.sh --work-dir <WORK_DIR> --skip-project --skip-extension

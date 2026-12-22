@@ -370,6 +370,10 @@ public enum ProjectScaffold {
         を clone して `swift build` 済みであることが前提(未ビルドなら
         `git clone https://github.com/wave1008/fleetest.git ../fleetest` して
         `swift build`。clone 先は任意 — 既定はこのパッケージの**隣**で、パッケージの下にネストさせない)。
+        **この Mac に clone が無い・未ビルド・`.fleetest/state.json` が無い・その中の `toolRoot` が実在しない、のどれかなら、
+        下の手順でなく `<clone>/.claude/skills/fleetest-setup/SKILL.md` を読んで従う**(`<clone>` = Package.swift の `.package(path:)` の先、
+        無ければ `../fleetest`。どちらにも無ければ、別の場所にあるかを利用者に確かめ、無いときだけ `../fleetest` へ clone だけ行う。
+        ビルド・MCP の登録・VSCode 拡張は install.sh が行う)。
         TOOL_ROOT = Package.swift の `.package(path:)` が指す clone。以降 `fleetest ...` は
         `<TOOL_ROOT>/.build/debug/fleetest ...`(既定 `../fleetest/.build/debug/fleetest ...`)を
         指す(PATH 登録は不要)。
@@ -495,6 +499,10 @@ public enum ProjectScaffold {
         (`TestProjects/` は空)。fleetest CLI は fleetest を clone して `swift build` 済みであることが前提
         (未ビルドなら `git clone https://github.com/wave1008/fleetest.git ../fleetest` して
         `swift build`。clone 先は任意 — 既定はこのパッケージの**隣**で、パッケージの下にネストさせない)。
+        **この Mac に clone が無い・未ビルド・`.fleetest/state.json` が無い・その中の `toolRoot` が実在しない、のどれかなら、
+        下の手順でなく `<clone>/.claude/skills/fleetest-setup/SKILL.md` を読んで従う**(`<clone>` = Package.swift の `.package(path:)` の先、
+        無ければ `../fleetest`。どちらにも無ければ、別の場所にあるかを利用者に確かめ、無いときだけ `../fleetest` へ clone だけ行う。
+        ビルド・MCP の登録・VSCode 拡張は install.sh が行う)。
         TOOL_ROOT = Package.swift の `.package(path:)` が指す clone。以降 `fleetest ...` は
         `<TOOL_ROOT>/.build/debug/fleetest ...`(既定 `../fleetest/.build/debug/fleetest ...`)を
         指す(PATH 登録は不要)。

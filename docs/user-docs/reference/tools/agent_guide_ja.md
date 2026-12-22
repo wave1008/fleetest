@@ -24,12 +24,12 @@
    遅れて出る画面の操作には `waitSeconds:` を足すか、前に `exist(...)` を置く。
 4. **ファイルを置く。** `TestProjects/<プロジェクト>/scenarios/<名前>.swift`。
 5. **コンパイルする。** `ft_list_scenarios` がプロジェクトをビルドし、コンパイルエラーをそのまま返す。
-6. **dry-run する。** `ft_dry_run` はデバイス不要。セレクタの構文誤りは失敗(isError)になる。
+6. **dry-run する。** `ft_dry_run` はデバイス不要。platform の宣言が無いシナリオは iOS として検査されるので、Android は `platform: "android"` を渡す。セレクタの構文誤りは失敗(isError)になる。
    `⚠️` 行(検証の無い expectation・スナップショットで一度も見ていない `#id`)は失敗ではないが、直す。
 7. **実行する。** `ft_run_scenario`。失敗は isError で返り、失敗したステップ・**失敗した瞬間の要素一覧と
    スクリーンショット**・レポートのパスが載る。まず要素一覧を読む —— スクリーンショットからは `#id` を
    読めない。
-   iOS では `ft_run_scenario` は `profile` を渡せばプロファイルのモード(既定は inapp-boost)で走り、既定では FM・Vision を使わない(可視性検証なし)。本番と同じ条件の確認は `ft_start_run`。
+   iOS では `ft_run_scenario` は `profile` を渡せばプロファイルのモード(既定は inapp-boost)で走り、既定では FM・Vision を使わない(可視性検証なし)。本番と同じ条件の確認は、`ft_start_run` に `scenario` と `fmAndVision: true` を渡す(省くと全シナリオが走り、FM・Vision を使わない)。
 
 ## シナリオの例
 

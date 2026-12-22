@@ -24,13 +24,13 @@ read the runbook when you need the full rules.
    target for only about 0.7 s, so add `waitSeconds:` or an `exist(...)` before steps on a screen that appears late.
 4. **Write the file** under `TestProjects/<project>/scenarios/<name>.swift`.
 5. **Compile.** `ft_list_scenarios` builds the project and returns compile errors as-is.
-6. **Dry-run.** `ft_dry_run` needs no device. A selector syntax error fails it (isError).
+6. **Dry-run.** `ft_dry_run` needs no device. A scenario that declares no platform is checked as iOS; pass `platform: "android"` for Android. A selector syntax error fails it (isError).
    `⚠️` lines (an expectation with no assertion, an `#id` never seen in a snapshot) are not
    failures, but fix them anyway.
 7. **Run.** `ft_run_scenario`. A failure is isError and carries the failing step, **the element
    list and a screenshot at the moment of failure**, and the report path. Read the element list
    first — the screenshot cannot give you an `#id`.
-   On iOS `ft_run_scenario` runs in the profile's mode (inapp-boost by default) when `profile` is passed and, by default, without FM/Vision (no text visibility check); confirm under production conditions with `ft_start_run`.
+   On iOS `ft_run_scenario` runs in the profile's mode (inapp-boost by default) when `profile` is passed and, by default, without FM/Vision (no text visibility check); confirm under production conditions with `ft_start_run`, passing `scenario` and `fmAndVision: true` (without them it runs every scenario, and without FM/Vision).
 
 ## A scenario
 

@@ -51,7 +51,7 @@ extension MCPServer {
                 let explain = framelessMiss ? false : firstTime("waitMissExplained")
                 waitNote = Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                                  alertStopAfter: waited.alertStopAfter,
-                                                 explain: explain, canWaitForChange: true)
+                                                 explain: explain)
                     + Self.appearedPromptNote(before: previousRead, now: snapshot)
                     + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
                     + (framelessMiss ? "" : (waited.partialSeenAfter.map { seenAfter in

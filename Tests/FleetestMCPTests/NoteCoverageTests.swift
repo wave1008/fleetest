@@ -460,7 +460,7 @@ final class NoteCoverageTests: XCTestCase {
     /// **ここに並ぶのは「この一覧をそのまま報告してよいか / この行を指せるか」を言う注記**で、
     /// 外すと誤った出力に直結する。手数が増えるだけのもの(unlabeledClickablesNote)や
     /// スクロールでは変わらないもの(addressBarNote)は入れない ——
-    /// 増やすときは Scripts/mcp-bench.sh の手数で決めること
+    /// 増やすときは note B(実現バイト)で決めること
     func testScrollToCarriesTheReadingIntegrityNotes() {
         XCTAssertEqual(Set(NoteCatalog.entries(for: .scrollTo).map(\.key)), [
             "emptyTreeNote", "missingPageContentNote", "ghostNote", "duplicateRegionNote",

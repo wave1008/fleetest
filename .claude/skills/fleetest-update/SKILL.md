@@ -39,11 +39,14 @@ description: 既に fleetest をセットアップ済みの受け手が、新し
 1回(0.7 の update.sh)に抑えられる**。
 
 - `Sources/FTScenarioRunner/` がカレントにある → **clone 構成**。TOOL_ROOT = WORK_DIR = カレント。
-- `state.json` があり `toolRoot` が実在 → **外部構成**。WORK_DIR = カレント、TOOL_ROOT = その値。
-- **どちらでもない**(state.json が無い = 未導入)→ 停止して `/fleetest-setup` を案内する。
-  クローンの場所を利用者が知っているなら、その `Scripts/preflight.sh` を `bash` で実行して
-  `layout=external-installed` の `tool_root=` を採ってもよい(**`curl … | bash` で実行しない**。
-  **`ls` や `find` で周辺を探し回らない** —— 受け手の個人ディレクトリを覗くことになる)。
+- `state.json` があり `toolRoot` が実在 → **外部構成**。WORK_DIR = カレント、TOOL_ROOT = その値。`<TOOL_ROOT>/.build/debug/fleetest` が無ければ、0.7 は `--force` を付けて実行する。
+- **どちらでもない**(state.json が無い、または `toolRoot` が実在しない)→ この Mac では導入が済んでいない。更新は止める。
+  - `Package.swift` に fleetest の依存が無く、`.fleetest/state.json` か `.mcp.json` の `fleetest` がある = MCP だけの導入 → `/fleetest-mcp` に従って入れ直す。
+  - それ以外(別の Mac で作った作業フォルダ・`fleetest init` だけで始めた・クローンの移動や削除・まったくの未導入)→ クローンを決め、
+    **クローンの `.claude/skills/fleetest-setup/SKILL.md` を読んで従う**(作業フォルダの `/fleetest-setup` は `fleetest init` が書いた別内容で、install.sh を実行しない)。
+    クローンは `Package.swift` の `.package(path:)` の先、無ければ `../fleetest` を見る。どちらにも無ければ場所を利用者に確かめ、
+    無いと分かったときだけ `git clone https://github.com/wave1008/fleetest.git ../fleetest`
+    (**この2か所のほかを `ls` や `find` で探し回らない** —— 受け手の個人ディレクトリを覗くことになる)。
 
 ### 0.5 更新の有無だけ聞かれた場合(「更新ある?」)
 
@@ -61,6 +64,8 @@ bash <TOOL_ROOT>/Scripts/update-check.sh
 VSCode 拡張も同じスクリプトを使う(起動時に自動 / コマンド「fleetest: 更新を確認」で手動)。
 
 ### 0.7 更新スクリプト(**まずこれを試す**。以降のステップを一括で行う)
+
+再ビルドで数分以上かかることがある。**エージェントのシェルの時間切れで止めないよう、バックグラウンドで実行して完了を待つ**(Claude Code なら Bash の `run_in_background`。成否は終了コードで見る)。
 
 ```
 bash <TOOL_ROOT>/Scripts/update.sh

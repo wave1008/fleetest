@@ -1355,7 +1355,7 @@ extension MCPServer {
     /// 外れた待ちを切り上げる「木が変わらない時間」(秒)。**根拠**: 正しく当たった待ちで、当たる前に木が変わらなかった
     /// 最長は 0.9 秒(地図の経路検索の実測 16 回)、わざと遅らせた画面は 2.0 秒(E2EY の読み込み中の骨組み = 動かない
     /// 灰色の帯。契約は E2EYAppCMP/docs/ui-contract.md の A3)。その上に余裕を足した値。**尽きたとき**: 応答で
-    /// 「N 秒動かなかったので切り上げた」と言い、まだ読み込み中なら waitForChange で待つよう案内する
+    /// 「N 秒動かなかったので切り上げた」と言い、まだ読み込み中なら ft_snapshot の waitFor で読み直すよう案内する
     /// (`waitMissHeadline`)。これより長く何も変えずに読み込む画面は、届く前に切り上げる
     static let waitForQuietCutoffSeconds: Double = 3.0
 

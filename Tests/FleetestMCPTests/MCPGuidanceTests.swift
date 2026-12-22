@@ -112,7 +112,7 @@ final class MCPGuidanceTests: XCTestCase {
         XCTAssertEqual(MCPServer.deliveredInstructionsPrefix, 3800)
         for phrase in ["Prefer selectors over refs", "'#list >> label'", "End the batch before a step",
                        "When the request spells out the steps",
-                       "known_caveats.md", "leave waitFor out"] {
+                       "known_caveats.md", "leave waitFor out", "not the value you just set"] {
             guard let range = text.range(of: phrase) else { return XCTFail("instructions に無い: \(phrase)") }
             let end = text.distance(from: text.startIndex, to: range.upperBound)
             XCTAssertLessThanOrEqual(end, MCPServer.deliveredInstructionsPrefix,

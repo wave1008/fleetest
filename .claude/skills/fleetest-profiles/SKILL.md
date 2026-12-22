@@ -89,7 +89,10 @@ Android の Gradle は既定でリポジトリの中 = `<モジュール>/build/
 
 `appRef`(アプリプロファイルのファイル名)は既定で `<plat>-app`(`ios-app` / `android-app` / `hybrid-app`)、
 実行プロファイル名は既定で `<plat>-run`(`ios-run` / `android-run`)になる。
-`--app-ref` / `--run` は渡さない(既存の実行プロファイルがあればそのアプリプロファイルを使い続ける)。ただし利用者が実行プロファイル名を指定したときは `--run <名>` を渡す(既定の `ios-run` を書き換えて共有プロファイルを壊さないため)。**`--platform hybrid` は `--run` と併用できない**ので、両 OS で名前の指定があるときは `--platform ios --run <名>` と `--platform android --run <名>` を OS ごとに撃つ。
+同じアプリへデバイスや OS を足すときは `--app-ref` / `--run` を渡さない(既存の実行プロファイルがあればそのアプリプロファイルを使い続ける)。
+**既存のプロジェクトへ別のアプリを足すときは、`--app-ref <新しい名>` と `--run <新しい名>` を必ず両方渡す** —— 両方省くと既存のアプリプロファイルの
+アプリ ID が、`--app-ref` だけだと既存の `<plat>-run` の参照先が、新しいアプリに書き換わる。先に `fleetest profile list` で既存の名前を確かめ、重ならない名前にする。
+また、利用者が実行プロファイル名を指定したときは `--run <名>` を渡す(既定の `ios-run` を書き換えて共有プロファイルを壊さないため)。**`--platform hybrid` は `--run` と併用できない**ので、両 OS で名前の指定があるときは `--platform ios --run <名>` と `--platform android --run <名>` を OS ごとに撃つ。
 同じ名前なら両 OS が1つの実行プロファイルに入る(アプリプロファイル名は先に撃った OS の `<plat>-app` のまま。気になるなら `--app-ref` を明示する)。
 OS ごとに分けたいなら別の名前にする。どちらにするかが依頼から決まらないときだけ 🧑 に聞く。
 
@@ -114,7 +117,7 @@ OS ごとに分けたいなら別の名前にする。どちらにするかが�
 
 ```
 fleetest profile setup --project <プロジェクト> --platform <ios|android|hybrid> --auto-device \
-  --app-id <アプリID> --app-name "<表示名>" [--app-path <パッケージパス>] [--app-ref <ref>]
+  --app-id <アプリID> --app-name "<表示名>" [--app-path <パッケージパス>] [--app-ref <ref>] [--run <名>]
 ```
 
 - `--auto-device` の選定規則: **iOS = ランタイムは選択中の Xcode の SDK の版(`xcrun --sdk iphonesimulator --show-sdk-version`)に届く最新
@@ -129,7 +132,7 @@ fleetest profile setup --project <プロジェクト> --platform <ios|android|hy
   (例 `Pixel 10(Android 16, API 36, APIs)-01`)。**利用者の既存シミュレータ/AVD は改名も削除もしない**。
   iOS のランタイムが未導入なら、**デバイスを新しく作る直前に `xcodebuild -downloadPlatform iOS` で自動導入する**
   (ライセンス承諾のフラグは要らない。**数 GB のダウンロードで数分〜数十分かかり、コマンドはその間返らない**。
-  事前に本人へ時間がかかる旨を伝え、出力を待つ。再利用できる既存デバイスがあれば導入しない。ランタイムだけを先に入れたいときは `fleetest api install-ios-runtime --version <SDK の版>`。導入済みなら何もせず、SDK の版と違う版は拒む)。
+  事前に本人へ時間がかかる旨を伝える。**エージェントのシェルの時間切れで止めないよう、バックグラウンドで実行して完了を待つ**(Claude Code なら Bash の `run_in_background`。成否は終了コードで見る)。再利用できる既存デバイスがあれば導入しない。ランタイムだけを先に入れたいときは `fleetest api install-ios-runtime --version <SDK の版>`。導入済みなら何もせず、SDK の版と違う版は拒む)。
 - **`profile setup` が「システムイメージのライセンス承諾が必要」と言って止まったら**(Android で選ばれたイメージが未導入のとき。
   何も導入せずに止まる): メッセージの package・サイズ・ライセンスを示し、選択ダイアログで本人に承諾してよいか聞く。
   承諾なら**同じコマンドに `--accept-licenses` を足して**再実行する。**本人の承諾なしに勝手に付けない**。
@@ -187,16 +190,16 @@ Android で `android.models` が空(`android.errorCode` = `avdmanager-missing`)�
 fleetest profile list --project <プロジェクト>
 ```
 
-作った実行プロファイル `<plat>-run`(`--platform hybrid` なら `ios-run` と `android-run` の両方)が **アプリ名・デバイス @ マシン名** まで解決し、`❌`/`⚠️` が出ない
+作った実行プロファイル `<plat>-run`(`--run` を渡したならその名前。`--platform hybrid` なら `ios-run` と `android-run` の両方)が **アプリ名・デバイス @ マシン名** まで解決し、`❌`/`⚠️` が出ない
 ことを確認してユーザーに要約報告する。赤が出たら原因(デバイス名の不一致・アプリパス不在など)を
 そのまま見せて相談する。
 
 ## 完了後
 
-- 実行: エージェントは `ft_start_run`(profile=`<plat>-run`。進み具合と結果は `ft_run_status`)。人が端末から打つなら
+- 実行: エージェントは `ft_start_run`(profile=`<plat>-run`。`--run` を渡したならその名前。進み具合と結果は `ft_run_status`)。人が端末から打つなら
   `fleetest run --project <プロジェクト> --profile <plat>-run`。どちらも仮想デバイスか実機が要る。
 - 別プラットフォームや別アプリを足すときは、この `/fleetest-profiles` をもう一度実行する
-  (実行プロファイルの `devices` には追記。別アプリは `--app-ref` で別のアプリプロファイルを追加)。
+  (実行プロファイルの `devices` には追記。別アプリは `--app-ref` と `--run` の**両方**に新しい名前を渡して、別のアプリプロファイルと実行プロファイルを作る)。
 - **別の機械(リモートランナー)のデバイスを足すときは `fleetest profile setup`/`api create-device`
   を使わない**(どちらも `"machine": "local"` のデバイスしか作らない)。`fleetest remote machines add` で
   そのマシンを登録したうえで、`profiles/runs/<name>.json` の `devices` に

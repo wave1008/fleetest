@@ -85,7 +85,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 <宛先> 'echo ok'
 fleetest remote setup <登録名> --project <プロジェクト>
 ```
 
-**初回は数分〜十数分かかる**(clone・`swift build` のコールドビルド)。
+**初回は数分〜十数分かかる**(clone・`swift build` のコールドビルド)。**エージェントのシェルの時間切れで止めないよう、バックグラウンドで実行して完了を待つ**(Claude Code なら Bash の `run_in_background`。成否は終了コードで見る)。
+ステップ6の実行も同じ。
 逐次1行ずつ出るので、無音でなければ進んでいる。
 
 align は手元の作業ツリーを push 不要で直送し(中身が既に同じなら何もせず終わる)、発行側の実行ファイルを一時転送し、**FM の安全な退役・起動予約 → checkout・ビルド → 新常駐の起動元・版確認**

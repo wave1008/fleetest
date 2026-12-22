@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -47,4 +47,61 @@ test("フラグ無しの経路は WORK_DIR=\"$PWD\" のまま(既定モードの
   const source = readFileSync(PREFLIGHT_SH, "utf8");
   assert.match(source, /^else\n  WORK_DIR="\$PWD"\nfi$/m, "フラグ無しのときの WORK_DIR=\"$PWD\" が消えた");
   assert.match(source, /--work-dir\)/, "--work-dir を case 分岐で受け付けていない");
+});
+
+// 導入済み(exit 2)のうち「この Mac では install.sh を通していない」を分ける。分けないと setup は「導入済み」、
+// update は「未導入」と言って互いを案内し続ける(別の Mac で作った作業フォルダ・`fleetest init` だけの作業フォルダ)
+test("作業フォルダの preflight は、この Mac で導入を通したかで案内を分ける", () => {
+  const base = mkdtempSync(path.join(tmpdir(), "ft-preflight-state-"));
+  try {
+    const work = path.join(base, "work");
+    const clone = path.join(base, "fleetest");
+    mkdirSync(path.join(work, ".fleetest"), { recursive: true });
+    writeFileSync(path.join(work, "Package.swift"), '// === fleetest projects begin\n.package(path: "../fleetest")\n');
+    const run = () => {
+      const res = spawnSync("bash", [PREFLIGHT_SH, "--work-dir", work], { cwd: ROOT, encoding: "utf8" });
+      assert.equal(res.status, 2, res.stdout + res.stderr);
+      assert.match(res.stdout, /^verdict=installed$/m);
+      return res.stdout;
+    };
+    const mustContinue = (out, label) => {
+      assert.match(out, /Continue with Scripts\/install\.sh/, label);
+      assert.doesNotMatch(out, /Do not run setup again/, label);
+    };
+    mustContinue(run(), "クローンが無い");
+
+    mkdirSync(path.join(clone, "Sources/FTScenarioRunner"), { recursive: true });
+    mkdirSync(path.join(clone, ".build/debug"), { recursive: true });
+    mustContinue(run(), "未ビルド");
+
+    const cli = path.join(clone, ".build/debug/fleetest");
+    writeFileSync(cli, "#!/bin/sh\n");
+    chmodSync(cli, 0o755);
+    const built = run();
+    assert.match(built, /^install_recorded=no$/m);
+    mustContinue(built, "ビルド済みのクローンはあるが、導入の記録が無い");
+
+    const state = (toolRoot) => writeFileSync(path.join(work, ".fleetest/state.json"),
+      `{\n  "installedAt": "2026-01-01T00:00:00Z",\n  "toolRoot": "${toolRoot}",\n  "toolRootHead": "x",\n  "toolRootRef": "detached"\n}\n`);
+    state("/Users/someone-else/fleetest");
+    mustContinue(run(), "別の Mac の記録ごと写した");
+
+    state(clone);
+    const done = run();
+    assert.match(done, /^install_recorded=yes$/m);
+    assert.match(done, /Do not run setup again/);
+
+    rmSync(cli);
+    const unbuilt = run();
+    assert.match(unbuilt, /^install_recorded=yes$/m);
+    mustContinue(unbuilt, "導入の記録はあるが、ビルドが無い");
+
+    // install.sh の json_str は `"` と `\` をエスケープして書く
+    const odd = path.join(base, 'fl\\e"et');
+    mkdirSync(path.join(odd, "Sources/FTScenarioRunner"), { recursive: true });
+    state(odd.replace(/\\/g, "\\\\").replace(/"/g, '\\"'));
+    assert.match(run(), /^install_recorded=yes$/m);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });

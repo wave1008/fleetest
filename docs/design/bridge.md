@@ -772,7 +772,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
 - **注記が載る応答は目録の `contexts` で決める**(`NoteCatalog.Context`)。`ft_scroll_to` には「この一覧をそのまま報告してよいか / この行を指せるか」を言う注記を載せる
   (`urlishLabelsNote` / `ambiguousLabelsNote` / `duplicateIDsNote` / `emptyTreeNote` ほか)。`ft_scroll_to` は「swipe + snapshot の繰り返しの代わりに使え」と自ら勧める経路なので、
   **警告が落ちる側が常用経路になる**(実測: `link "13101"`(実際の描画は「千代田区」)を無警告で返し、`ft_snapshot` で撮り直して初めて出た)。
-  手数が増えるだけの注記(`unlabeledClickablesNote`)やスクロールで変わらないもの(`addressBarNote`)は載せない。増やすときは `Scripts/mcp-bench.sh` の手数で決める
+  手数が増えるだけの注記(`unlabeledClickablesNote`)やスクロールで変わらないもの(`addressBarNote`)は載せない。増やすときは note B(実現バイト)と固定コーパスの発火数・誤検知で決める
 - **横スクロールの残骸は「同じ y・違う x で繰り返す区間」で言う**(`duplicateRegionNote`)。WebView の表を横へ送ると、スクロール前の行が古い x のまま木に残り新しい行が並んで入る
   (実測: 気象庁は同じ y の行が 200pt ずれて二重に並び、約55行のうち印が付いたのは4行だけ)。既存の3経路はどれも構造上当たらない: `outsideDeclaredScroller` / `isUntappableGhost` は
   「容器と交差ゼロ」が条件で x=0 は容器の内側、`stackedRefs` は「同一矩形が3個以上」が条件で複製は2個、`ContainerGeometry.hasClampedCoordinates` は同一矩形・同深さ3個以上が条件で流用できない。

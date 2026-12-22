@@ -164,7 +164,7 @@ paths:
   `URL(string:)!` でプロセスごと落とし、そのポートを開く `bridge status` も fleetest-mcp も
   道連れになった)
   (`StaleLedgerSweep` = provision の入口。`.inapp` は LISTEN 実体の有無、`.endpoint/.device` は
-  対の `.pid` の生死。**`/status` 応答で生死を決めない**)。
+  **そのポートのブリッジ(生きた `.pid` か待受中の `.inapp`)が居るか**。`.pid` だけで決めない = 実機の in-app は `.pid` を持たず、稼働中の token を消す。**`/status` 応答で生死を決めない**)。
   **`.ready` は「このランナーが一度でも準備完了になった」**(`BridgeReadyLedger`。起動しきれない
   ランナーの掃除が止めてよいかの門)で、**中身の pid が今の `.pid` と一致するときだけ数える**
   (ポートは同じ番号で起動し直されるので、在否だけだと前世代の印が新しいランナーを守る → MN-51.11)。

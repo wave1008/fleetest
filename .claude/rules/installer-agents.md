@@ -31,7 +31,7 @@ paths:
 # 受け手フローのスクリプト・エージェント連携・配布 の規律
 
 - 受け手の状態判定: `Scripts/preflight.sh`(読み取りのみ。既定モードは引数なしでカレントを見て
-  ready=0 / installed=2 / blocked=1。SKILL.md ステップ0・0.5 と 1:1)。
+  ready=0 / installed=2(この Mac で install.sh を通していなければ導入を続ける = `install_recorded`)/ blocked=1。SKILL.md ステップ0・0.5 と 1:1)。
   **`--runner [--base <dir>]` はリモートランナー機としての判定**(ready=0 / needs-manual=2 /
   blocked=1。`fleetest remote setup` が scp して実行する)。**`--runner` 側の変更で既定モードの出力を1バイトも変えない**
   (共通判定は関数に括り出して両モードから呼ぶ)。**判定を足すときは blocked/needs-manual の

@@ -193,15 +193,14 @@ extension MCPServer {
     /// 逃げ道は払った場所で言う(`SnapshotTruncation.remedy` と同じ規律)
     /// waitFor が外れたときの見出し(ft_snapshot・snapshotAfter・ft_batch が共有)。**切り上げたなら、そう言う** ——
     /// 黙って「現れなかった」とだけ言うと、読み込みの遅い画面で誤った「無い」として読まれる
-    /// `canWaitForChange`: 呼び手が waitForChange を引数に持つか。**ft_batch は持たない**ので false を渡す
-    /// (勧めずに ft_snapshot へ誘導する。既定を置かない = 新しい呼び手の渡し忘れをコンパイルで止める)
-    /// `explain`: 逃げ道の説明(waitForChange・waitSeconds)を付けるか。**デバイスごとに初回だけ**(呼び手が
+    /// 勧めるのは ft_snapshot の waitFor だけ(ft_snapshot は waitForChange を持たず、操作に付け直すと同じ操作をもう一度送る)
+    /// `explain`: 逃げ道の説明(ft_snapshot waitFor・waitSeconds)を付けるか。**デバイスごとに初回だけ**(呼び手が
     /// `firstTime("waitMissExplained")` を渡す。同じ長文が1計測で3回出ていた)
     /// `alertStopAfter`: 前面に新しく出たアラートで待ちを止めた経過秒(`waitBlockingAlert`)。アラートの名前とボタンはここでは言わない
     /// (比べる木がある呼び手は続く `appearedPromptNote` が言い、無くても返す木はアラートだけに絞られ `snapshotBody` の注記が名指す)
     /// `final`: 返す木。一致する文字が位置を持たずに在れば「現れなかった」と言わず、そのとおり言う(`framelessMatch`)
     static func waitMissHeadline(_ waitFor: String, in final: SnapshotResponse, seconds: Double, quietStopAfter: Double?,
-                                 alertStopAfter: Double?, explain: Bool = true, canWaitForChange: Bool) -> String {
+                                 alertStopAfter: Double?, explain: Bool = true) -> String {
         if framelessMiss(waitFor, in: final, found: false, alertStopAfter: alertStopAfter), let text = framelessMatch(waitFor, in: final) {
             return "waitFor \"\(waitFor)\" matches a text that is there but has no position: \(describeFrameless(text, in: final))."
                 + " It is not counted as found — no selector or ref reaches it and whether it is drawn cannot be confirmed from the"
@@ -221,10 +220,8 @@ extension MCPServer {
         return "waitFor \"\(waitFor)\" did not appear — the screen had not changed for"
             + " \(secondsText(waitForQuietCutoffSeconds)), so the wait stopped after \(secondsText(stopped))"
             + " instead of running to the \(secondsText(seconds)) cap"
-            + (explain ? (canWaitForChange
-                ? " (if it is still loading without changing the screen, wait with waitForChange: true)"
-                : " (if it is still loading without changing the screen, read it again with ft_snapshot waitForChange: true)")
-                : "")
+            + (explain ? " (if it is still loading without changing the screen, read it again with ft_snapshot waitFor:"
+                + " <something the loaded screen has>, more than once if needed, before deciding to repeat the action)" : "")
     }
 
     /// 外れた待ちが「位置を持たない文字には一致した」形か。この形では、呼び手は「下へスクロール」「似たラベルは無い」を足さず

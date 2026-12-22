@@ -156,7 +156,7 @@ extension MCPServer {
         `selector` (same syntax and resolution as a scenario line, matched on a fresh tree) and it survives \
         redraws, alerts and scrolls that make refs stale; the passing step is a scenario line as written. \
         Use ref (or x/y) only for parts with no label or id. If a selector matches several elements, the one a \
-        scenario line would pick is acted on and the reply says so (on iOS a profile's own app runs in inapp-boost, other targets in xcuitest; an unscoped [n] can differ between the two); if it \
+        scenario line would pick is acted on and the reply says so; if it \
         matches none, nothing is sent and the call is refused, naming any alert in front of the app.
 
         Exploring included (but while writing a scenario, step through unseen screens one call at a time unless the request names the steps): \
@@ -173,8 +173,7 @@ extension MCPServer {
         labels, they are given, not guessed: batch them across unseen screens too. Every step after the first takes a selector, not a ref; when \
         a label is on several elements, pick one with 'label&&[2]' (counted in the order of the tree you read; a bare \
         'label[2]' is read as literal text) or \
-        a container scope '#list >> label'. Assertions and lifecycle commands (launchApp, clearAppData, …) are \
-        rejected; the batch stops at the first failure. A batch that passes converts 1:1 into scenario lines.
+        a container scope '#list >> label'. The batch stops at the first failure.
 
         Write scenarios the way a tester does: do not read source code (fleetest's or the \
         app's); the project's own scenarios (TestProjects/<project>/scenarios/) are fine. Learn the app \
@@ -185,21 +184,15 @@ extension MCPServer {
         green while doing the wrong thing; follow its link when it applies). If the docs do not answer, say \
         so in your report.
 
-        Operation tools take snapshotAfter to append the resulting screen's tree: it is read \
-        right after the action, and if it looks identical to the tree before the action (a \
-        likely sign a transition has not finished) it is re-read once after a short wait. If an \
-        animation is still running after that, pass waitFor (a selector to wait for on the \
-        resulting screen) instead of repeating the action. Wait for a label or #id you have \
-        already seen in a tree: on a screen you have not read yet, a guessed label misses and \
-        costs the whole wait — leave waitFor out (snapshotAfter shows what came up) or pass \
-        waitForChange: true. On a screen that refreshes in place \
-        (a re-run search, a pull-to-refresh) waitFor matches the OLD content immediately and does \
-        not wait — pass waitForChange: true there instead. waitForChange means "something \
-        changed", not "the final content arrived": a screen that first shows a loading or empty \
-        intermediate (a search still fetching) satisfies it early — the response notes when the \
-        difference was already on the first read, and only checking for the expected content \
-        guarantees it is there. After you change a filter, date or time, the control showing the new \
-        value updates before the results do: wait for something in the results, not the value you just set. Both waits run to waitSeconds (default \(number(defaultWaitSeconds))s) when they miss, \
+        Operation tools take snapshotAfter to append the resulting screen's tree (re-read once if it looks \
+        unchanged). If the screen is still changing after that, do not repeat the action: read it with ft_snapshot \
+        waitFor. Wait for a label or #id you have already seen in a tree: on a screen you have not read yet, a \
+        guessed label misses and costs the whole wait — leave waitFor out or pass waitForChange: true with the \
+        action. After you change a filter, date or time, the control showing the new value updates before the \
+        results do: wait for something in the results, not the value you just set. On a screen that refreshes in \
+        place (a re-run search, a pull-to-refresh) waitFor matches the OLD content immediately — pass \
+        waitForChange: true with the action instead. waitForChange means "something changed", not "the final \
+        content arrived": a loading or empty intermediate satisfies it early, so check for the expected content. Both waits run to waitSeconds (default \(number(defaultWaitSeconds))s) when they miss, \
         except that a waitFor miss ends early once the tree has stayed still for \(number(waitForQuietCutoffSeconds))s — pass a \
         smaller waitSeconds on a wait you expect to miss, a larger one for a slow load. Here waitSeconds bounds only these \
         two waits (given alone it is ignored); it is not the DSL action's waitSeconds:, which is the retry for finding \
@@ -208,7 +201,7 @@ extension MCPServer {
         the last call that passed them unless passed explicitly; the first response that inherits a value says so.
 
         Common arguments accepted by every ft_* device tool: platform (default ios) / project / \
-        profile (profiles/runs/<name>; same device as ft_run_scenario — iOS is always driven through XCUITest) / \
+        profile (profiles/runs/<name>; same device as ft_run_scenario — iOS is driven through XCUITest, except the profile's own app after ft_launch, which runs in the profile's iOS mode) / \
         udid (iOS simulator or physical device, as printed by ft_list_devices — resolved to the bridge running on \
         it; a device with no bridge cannot be driven and says so; if port is also given the two \
         must agree) / serial (Android device) / port (iOS bridge port — normally leave it out and \
@@ -328,7 +321,7 @@ extension MCPServer {
                 + "only ft_launch takes it. Omitted: the previous setting for this profile, at first the profile's iOS mode (inapp-boost unless the profile sets xcuitest) when you pass profile and launch the profile's own app "
                 + "(falls back to xcuitest with a note when it cannot be built, e.g. a physical device), "
                 + "xcuitest for everything else. \"inapp-boost\" is only for the profile's own app (anything else is "
-                + "refused before launching); \"xcuitest\" always works. Changing the mode rebuilds the session: refs "
+                + "refused before launching); \"xcuitest\" always works. An unscoped [n] can pick a different element in the two modes. Changing the mode rebuilds the session: refs "
                 + "and the tree are discarded"],
         ], extra: afterActionProperties(waitForChange: false), required: ["bundleId"]),
         tool("ft_open_url", "Deliver a URL/deep link WITHOUT restarting the app (unlike ft_launch); the "

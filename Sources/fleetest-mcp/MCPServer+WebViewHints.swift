@@ -99,7 +99,7 @@ extension MCPServer {
     /// なる形はブラウザ固有ではない —— 固定コーパスの `and-dialog_confirm`(設定の確認
     /// ダイアログ。木は6要素で背後の設定画面は消えている)と `and-overflow`(地図のメニュー)が
     /// 同じ形。**注記の鍵は増やさない**(`NoteBudgetTests` が本数と鍵の集合を等号で固定して
-    /// おり、増やすには台帳と手数の計測が要る)ので、判定で分岐して文言だけ切り替える
+    /// おり、増やすには台帳と note B の計測が要る)ので、判定で分岐して文言だけ切り替える
     static func missingPageContentNote(_ snapshot: SnapshotResponse) -> String {
         if !TreeCoverage.missingPageContent(in: snapshot) {
             guard TreeCoverage.collapsedTree(in: snapshot) else { return "" }

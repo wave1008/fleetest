@@ -347,8 +347,10 @@ class ログインできること {
 コンパイルは通り、デバイス実行では「なぜか緑」になって気付けない類)。**⚠️ 行は失敗扱いではない**
 (結果は passed のまま)が、放置してよい意味ではない。
 
-- MCP: `ft_dry_run`(id=`クラス名.S0010`, project 指定)
-- CLI: `fleetest run --project <proj> --dry-run --scenario <クラス名.S0010>`
+- MCP: `ft_dry_run`(id=`クラス名.S0010`, project, **`platform`=探索した OS**)
+- CLI: `fleetest run --project <proj> --dry-run --scenario <クラス名.S0010> --platform <ios|android>`
+
+**platform の宣言が無いシナリオは、省くと ios として検査される**(`android { }` の中と Android の `#id` は見ない)。両 OS で使うシナリオは OS ごとに1回ずつ検査する。
 
 ⚠️ 行が出たら直してから次へ進む:
 
@@ -382,9 +384,9 @@ id の照合は**ステップ2で木を返させた画面ぶんだけ**効く(�
   削った場面とその理由(失敗文)を完了報告に書く(黙って削ると、利用者には範囲の狭いテストの緑だけが見える)。
   ロケータの指紋照合による自己修復は既定で有効(`--profile` の run)。止めるときだけ `heal: false`(FM は使わない)。
   `ft_run_scenario` は `profile` を渡せばプロファイルのモード(既定は inapp-boost)で走るが、既定では FM と Vision を使わない(テキストの
-  可視性検証なし・`screenLooksLike` は飛ばす)。本番(`fleetest run` / `ft_start_run`)は可視性検証もあるので、**完了と報告する前に必ず `ft_start_run` で1回回す**(`ft_run_scenario` の緑は
+  可視性検証なし・`screenLooksLike` は飛ばす)。本番(`fleetest run` / `ft_start_run`)は可視性検証もあるので、**完了と報告する前に必ず `ft_start_run` に
+  `scenario: ["クラス名.S0010"]` と `fmAndVision: true` を渡して1回回す**(`scenario` を省くと全シナリオが走る。`fmAndVision` を省いた緑と `ft_run_scenario` の緑は
   可視性検証なしの緑。開いたドロワーの下の文字・画面外の要素の検証は、ここで初めて赤になる)。
-  **`ft_start_run` も MCP なので既定では FM と Vision を使わない** —— 本番と同じ可視性検証をさせるには `fmAndVision: true` を渡す。
   1台の Mac で run は同時に1本なので、同じ Mac で別の run が走っていると断られる。待つなら `waitLockSeconds` を渡す。
   `ft_start_run` はすぐ返るので、**`ft_run_status` で結果が出るまで確かめてから報告する**(結果を見ずに完了と言わない)。
   待つときは `ft_run_status` に `waitSeconds: 50` を渡す(終わった時点で返る。`sleep` や短い間隔の呼び直しで待たない)。

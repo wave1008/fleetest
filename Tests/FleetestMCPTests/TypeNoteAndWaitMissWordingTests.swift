@@ -64,13 +64,15 @@ final class TypeNoteAndWaitMissWordingTests: XCTestCase {
         XCTAssertFalse(note.contains("secret"), note)
     }
 
-    func testQuietStopHeadlineDoesNotRecommendWaitForChangeToACallerThatLacksIt() {
+    /// 待ちが外れた注記は、ft_snapshot に無い引数(waitForChange)を勧めず、操作のやり直しも誘わない。勧める引数は ft_snapshot の宣言に在る
+    func testQuietStopHeadlineRecommendsOnlyWhatFtSnapshotAccepts() {
         let blank = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [], truncatedCount: 0)
-        let batch = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, canWaitForChange: false)
-        XCTAssertTrue(batch.contains("ft_snapshot waitForChange: true"), batch)
-        XCTAssertFalse(batch.contains("wait with waitForChange"), batch)
-        let other = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, canWaitForChange: true)
-        XCTAssertTrue(other.contains("wait with waitForChange: true"), other)
+        let note = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil)
+        XCTAssertTrue(note.contains("read it again with ft_snapshot waitFor:"), note)
+        XCTAssertTrue(note.contains("before deciding to repeat the action"), note)
+        XCTAssertFalse(note.contains("waitForChange"), note)
+        XCTAssertTrue(MCPServer.toolDeclares("waitFor", tool: "ft_snapshot"))
+        XCTAssertFalse(MCPServer.toolDeclares("waitForChange", tool: "ft_snapshot"))
     }
 
     /// 文中に改行がある文は一発で送り、**読み返していないことを注記で言う**(黙った成功にしない)。改行ごとに区切って読み返す形は

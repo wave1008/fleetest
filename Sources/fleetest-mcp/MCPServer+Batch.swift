@@ -1102,7 +1102,7 @@ extension MCPServer {
                     // ft_batch は waitForChange を持たない
                     + Self.waitMatchedBeforeNote(waitFor, before: beforeBatch, now: final, canWaitForChange: false)
                 : Self.waitMissHeadline(waitFor, in: final, seconds: seconds, quietStopAfter: waited.quietStopAfter,
-                                        alertStopAfter: waited.alertStopAfter, explain: explainMiss, canWaitForChange: false)
+                                        alertStopAfter: waited.alertStopAfter, explain: explainMiss)
                     // alert は batchAlertAppearedNote が先に言う(重ねない)
                     + (Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap).isEmpty
                        ? Self.appearedPromptNote(before: beforeBatch, now: final) : "")
