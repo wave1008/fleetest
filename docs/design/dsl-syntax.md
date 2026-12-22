@@ -442,6 +442,9 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   **残る制約(観測はしていない)**: ディスクにまだ plist が無く cfprefsd のキャッシュにだけある別のドメイン(`UserDefaults(suiteName:)` の
   suite 等)は名指せないので残りうる(アプリ自身のドメインと group 自身のドメインはファイルが無くても消させる。アプリを止めた直後には
   アプリ自身の plist が書かれていた = 実測)。cfprefsd の起こし直しはこれも落とすが、外観を壊すので使わない
+  **容器の印 `.com.apple.mobile_container_manager.metadata.plist` は残す**(`AppleSimulatorWipe.emptyContents`)。消すと、次に Simulator を
+  起動した数秒後に OS が容器ごと消し、`simctl get_app_container` は消えたパスを答え続ける(2026-12-23 に再現)。アプリの起動では
+  フォルダは戻るが印は戻らず、入れ直すと戻る。容器が無い回は消すデータが無いので、失敗にせず続ける
   **権限はコンテナの外(TCC.db)にある**ので後者を省くと
   「Android では権限ダイアログが出るのに iOS では出ない」という OS 差が黙って生まれる
   (`pm clear` は権限もリセットする)。**ドライバの層では iOS はシミュレータ専用**(実機は devicectl に同等手段が

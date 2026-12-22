@@ -22,19 +22,20 @@ final class AppleSimulatorWipeTests: XCTestCase {
         XCTAssertEqual(garbage.unparsableLines, 4)
     }
 
+    /// 印を消すと、次の Simulator の起動で OS が容器ごと消す
     func testEmptyContentsKeepsTheDirectoryAndSkipsMetadata() throws {
         let dir = NSTemporaryDirectory() + "apple-wipe-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: dir) }
         try FileManager.default.createDirectory(atPath: dir + "/Library/Preferences", withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: dir + "/a.txt", contents: Data())
         FileManager.default.createFile(atPath: dir + "/" + AppleSimulatorWipe.containerMetadataName, contents: Data())
-        let result = AppleSimulatorWipe.emptyContents(of: dir, skipping: [AppleSimulatorWipe.containerMetadataName])
+        let result = AppleSimulatorWipe.emptyContents(of: dir)
         XCTAssertEqual(result?.removed, 2)
         XCTAssertEqual(result?.failed, [])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir), [AppleSimulatorWipe.containerMetadataName])
     }
 
-    /// 一覧が読めない(無い・読めない)のを「空 = 0件消して成功」と読まない
+    /// 在るのに一覧が読めないのを「空 = 0件消して成功」と読まない
     func testUnlistableDirectoryIsReportedAsAFailureNotAsEmpty() throws {
         // 在るのに一覧が読めない(ディレクトリでない)= 失敗
         let file = NSTemporaryDirectory() + "apple-wipe-file-\(UUID().uuidString)"
@@ -48,6 +49,22 @@ final class AppleSimulatorWipeTests: XCTestCase {
         // 無いディレクトリは事実として空(消すものが無い)
         let missing = NSTemporaryDirectory() + "apple-wipe-missing-\(UUID().uuidString)"
         XCTAssertEqual(AppleSimulatorWipe.emptyContents(of: missing)?.failed, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing))
+    }
+
+    /// 読めない(たどれない)容器を「無い = 空」と読まない。読むと何も消さずに成功する
+    func testUnreachableDirectoryIsNotReadAsMissing() throws {
+        let parent = NSTemporaryDirectory() + "apple-wipe-locked-\(UUID().uuidString)"
+        let container = parent + "/container"
+        try FileManager.default.createDirectory(atPath: container, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: container + "/keep", contents: Data())
+        defer {
+            chmod(parent, 0o755)
+            try? FileManager.default.removeItem(atPath: parent)
+        }
+        XCTAssertEqual(chmod(parent, 0), 0)
+        let result = try XCTUnwrap(AppleSimulatorWipe.emptyContents(of: container))
+        XCTAssertEqual(result.failed.count, 1)
     }
 
     func testSymbolicLinkRootIsNotFollowed() throws {

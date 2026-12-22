@@ -1,8 +1,8 @@
 import Foundation
 import FTCore
 
-/// Simulator 上の Apple のアプリ(`com.apple.*`)のデータ消去。**MCP の ft_clear_app_data だけが呼ぶ**
-/// (DSL の clearAppData は `BridgeClient.clearAppDataOnSimulator` のまま = 子プロセスが撃つ simctl は増えない。
+/// Simulator 上の Apple のアプリ(`com.apple.*`)のデータ消去。**`wipe` は MCP の ft_clear_app_data だけが呼ぶ**
+/// (DSL の clearAppData は `BridgeClient.clearAppDataOnSimulator`。共有するのは `emptyContents` だけ = 子プロセスが撃つ simctl は増えない。
 /// ここが撃つ `get_app_container … groups` は SandboxBroker の許可形に無い = 子から呼ぶと断られる。
 /// `AppleSimulatorWipeScopeTests` が呼び手を固定)。
 /// データコンテナに加えて **App Group コンテナ**も空にする(Apple のアプリは設定・状態を group.com.apple.* に置く)
@@ -28,7 +28,8 @@ public enum AppleSimulatorWipe {
         }
     }
 
-    /// containermanagerd が容器の識別に使う印。group の容器では消さない(消すと容器が孤児になりうる)
+    /// containermanagerd が容器の識別に使う印。**消さない** —— 無い容器は、次の Simulator の起動の数秒後に
+    /// 「orphaned data missing a metadata file」として容器ごと消される(アプリを起動しても印は戻らない。戻るのは入れ直したときだけ)
     static let containerMetadataName = ".com.apple.mobile_container_manager.metadata.plist"
 
     /// `simctl get_app_container <udid> <bundle> groups` の出力(1行 = `<id><空白><絶対パス>`)。
@@ -48,21 +49,25 @@ public enum AppleSimulatorWipe {
         return (groups, unparsable)
     }
 
-    /// ディレクトリの**中身**を消す(ディレクトリ自体は残す)。戻り = (消した数, 消せなかった名前)。
-    /// 根が symlink なら辿らず nil(子が差し替えうる場所 = clearAppDataOnSimulator と同じ規律)
-    static func emptyContents(of path: String, skipping: Set<String> = []) -> (removed: Int, failed: [String])? {
+    /// 容器の**中身**を消す(容器自体と `containerMetadataName` は残す)。戻り = (消した数, 消せなかった名前)。
+    /// clearAppData(`BridgeClient.clearAppDataOnSimulator`)と `wipe` の共通の消し方。
+    /// 根が symlink なら辿らず nil(サンドボックスの中のシナリオが差し替えうる場所)
+    static func emptyContents(of path: String) -> (removed: Int, failed: [String])? {
         let fm = FileManager.default
         if (try? fm.destinationOfSymbolicLink(atPath: path)) != nil { return nil }
         // 一覧が読めないのを空と読まない(0件消して緑になる)。消せなかった項目として返し、呼び手の失敗・問題の扱いに乗せる
-        // 無いディレクトリは事実として空(消すものが無い)。在るのに読めないときだけ失敗
-        guard fm.fileExists(atPath: path) else { return (0, []) }
+        // 無いディレクトリは事実として空(印の無い容器は OS が消し、simctl は消えたパスを答え続ける。アプリの起動でフォルダは戻る)。
+        // **`fileExists` で見ない** —— 権限やサンドボックスの denyRead で読めない容器にも false を返し、何も消さずに成功する。
+        // ENOENT だけを「無い」と読み、ほかは下の一覧の失敗に乗せる
+        var info = stat()
+        if lstat(path, &info) != 0, errno == ENOENT { return (0, []) }
         let entries: [String]
         do { entries = try fm.contentsOfDirectory(atPath: path) } catch {
             return (0, ["(the directory could not be listed: \(error.localizedDescription))"])
         }
         var removed = 0
         var failed: [String] = []
-        for entry in entries where !skipping.contains(entry) {
+        for entry in entries where entry != containerMetadataName {
             do { try fm.removeItem(atPath: path + "/" + entry); removed += 1 } catch { failed.append(entry) }
         }
         return (removed, failed)
@@ -141,7 +146,7 @@ public enum AppleSimulatorWipe {
         }
         guard dataWipe.failed.isEmpty else {
             throw DriverError.badResponse(status: 500,
-                body: "could not delete \(dataWipe.failed.count) item(s) in the data container of \(bundleID):"
+                body: "could not empty the data container of \(bundleID) (\(dataPath)):"
                     + " \(dataWipe.failed.prefix(5).joined(separator: ", "))")
         }
         var report = Report(dataContainerPath: dataPath, dataItemsRemoved: dataWipe.removed)
@@ -161,14 +166,14 @@ public enum AppleSimulatorWipe {
                     continue
                 }
                 if !linked { report.groupsTouched += 1 }
-                guard let result = emptyContents(of: group.path, skipping: [containerMetadataName]) else {
+                guard let result = emptyContents(of: group.path) else {
                     report.problems.append("group container \(group.id) (\(group.path)) is a symbolic link — not wiped")
                     continue
                 }
                 if result.failed.isEmpty {
                     report.groups.append((group.id, group.path, result.removed))
                 } else {
-                    report.problems.append("could not delete \(result.failed.count) item(s) in group container \(group.id):"
+                    report.problems.append("could not empty group container \(group.id) (\(group.path)):"
                         + " \(result.failed.prefix(5).joined(separator: ", "))")
                 }
             }

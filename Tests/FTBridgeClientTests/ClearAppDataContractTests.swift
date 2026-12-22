@@ -34,27 +34,29 @@ final class ClearAppDataContractTests: XCTestCase {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
 
-        XCTAssertTrue(body.contains("removeItem"),
+        XCTAssertTrue(body.contains("emptyContents(of: path)"),
                       "データコンテナの中身を消す手順が落ちている")
+        XCTAssertFalse(body.contains("removeItem"),
+                       "共通の消し方を通さずに消している = OS の印まで消すと、次の Simulator の起動で容器ごと消える")
         XCTAssertTrue(body.contains("SimulatorPreferencesFlush.flush("),
                       "設定のキャッシュを落とす手順が落ちている = UserDefaults が消去を生き延びる"
                       + "(消去は成功を返すので黙って通る)")
         XCTAssertFalse(body.contains("kickstart"),
                        "cfprefsd を起こし直している = SpringBoard の外観の部品が壊れ、setAppearance がアプリへ届かなくなる(外観が届かない件 = docs/verification/resolved.md)")
         // 設定は空にする前に消させる(空にした後ではドメインが無く、`defaults delete` が 1 で終わって成否を言えない)
-        if let flush = body.range(of: "SimulatorPreferencesFlush.flush("), let remove = body.range(of: "removeItem") {
+        if let flush = body.range(of: "SimulatorPreferencesFlush.flush("), let remove = body.range(of: "emptyContents(of: path)") {
             XCTAssertLessThan(flush.lowerBound, remove.lowerBound, "設定を、容器を空にした後で消させている")
         } else {
             XCTFail("設定を消させる手順か容器を空にする手順が見つからない")
         }
         // 撃って消させられなかったら、容器を空にする前に投げる(空にすると消すべきドメインの手がかりが消え、次回は黙った緑になる)
-        if let leave = body.range(of: "was left as it was"), let remove = body.range(of: "removeItem") {
+        if let leave = body.range(of: "was left as it was"), let remove = body.range(of: "emptyContents(of: path)") {
             XCTAssertLessThan(leave.lowerBound, remove.lowerBound, "消させられなかったのに、容器を空にしてから投げている")
         } else {
             XCTFail("消させられなかったときに容器を残して投げる手順が見つからない")
         }
         // 断っただけ(危ない項目)で投げるのは容器を空にした後(先に投げると危ない項目が残り、以後の clearAppData が毎回断る)
-        if let remove = body.range(of: "removeItem"), let raise = body.range(of: "body: preferencesProblem") {
+        if let remove = body.range(of: "emptyContents(of: path)"), let raise = body.range(of: "body: preferencesProblem") {
             XCTAssertLessThan(remove.lowerBound, raise.lowerBound, "設定の問題で、容器を空にする前に投げている")
         } else {
             XCTFail("設定の問題を投げる手順が見つからない")
@@ -67,7 +69,7 @@ final class ClearAppDataContractTests: XCTestCase {
         // **消す前に simctl で終了する**: ランナーの terminate はセッションの外で起動したアプリに効かず、
         // 動いたままのアプリの下で消すと状態が書き戻る(実測: Apple マップが同じ pid のまま残り、前回の経路が出た)
         let stop = body.range(of: "stopOnSimulator(")
-        let remove = body.range(of: "removeItem")
+        let remove = body.range(of: "emptyContents(of: path)")
         XCTAssertNotNil(stop, "消す前の simctl terminate が落ちている = 動いているアプリの下でファイルを消す")
         if let stop, let remove {
             XCTAssertLessThan(stop.lowerBound, remove.lowerBound, "終了より先に消している")

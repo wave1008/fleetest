@@ -23,8 +23,8 @@ extension BridgeClient {
     }
 
     /// アプリを残してデータだけ消す。**シミュレータ専用**(実機は同等の手段が devicectl に無い)。
-    /// `simctl get_app_container … data` が指すコンテナの**中身**を消す(コンテナ自体は残す —
-    /// ディレクトリごと消すと次回起動でアプリが作り直せず落ちる)。
+    /// `simctl get_app_container … data` が指すコンテナの**中身**を消す(コンテナ自体と OS の印は残す —
+    /// 印を失うと、次の Simulator の起動で OS がコンテナごと消す)。
     /// **uninstall + install は使わない**: in-app ブリッジでは dylib 注入ごと消え、
     /// 再インストールに appPath が要る(DSL からは持っていない)
     public func clearAppData(bundleID: String) async throws {
@@ -238,7 +238,12 @@ extension BridgeClient {
         }
     }
 
-    /// データコンテナの**中身**を消す(コンテナ自体は残す)。対象の特定は呼び出し側の責務
+    private static func symlinkedContainer(_ bundleID: String, _ path: String) -> DriverError {
+        .badResponse(status: 500, body: "the data container of \(bundleID) is a symbolic link (\(path)) — refusing to delete"
+            + " what it points to")
+    }
+
+    /// データコンテナの**中身**を消す(コンテナ自体と OS の印は残す = `AppleSimulatorWipe.emptyContents`)。対象の特定は呼び出し側の責務
     /// (in-app は終了するとブリッジが死ぬため、対象を採ってから呼ぶ)
     public func clearAppDataOnSimulator(bundleID: String, target: String) throws {
         // **消す直前に simctl で終了を確かめる**: 呼び手の終了(ランナーの terminate)はランナーのセッションが
@@ -259,12 +264,9 @@ extension BridgeClient {
             throw DriverError.badResponse(status: 500,
                 body: "could not resolve the data container for \(bundleID)")
         }
-        let fm = FileManager.default
         // コンテナが symlink なら辿って消さない(サンドボックスの中のシナリオが差し替えうる場所)
-        if (try? fm.destinationOfSymbolicLink(atPath: path)) != nil {
-            throw DriverError.badResponse(status: 500,
-                body: "the data container of \(bundleID) is a symbolic link (\(path)) — refusing to delete"
-                    + " what it points to")
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil {
+            throw Self.symlinkedContainer(bundleID, path)
         }
         // **ファイルを消しただけでは NSUserDefaults が戻ってくる**: cfprefsd がドメインをメモリに抱えており、次の起動で
         // 消したはずの値を配って plist を書き直す(消して起動を3回で launch_count が 2→3→4)。空にする前に、ドメインを
@@ -292,22 +294,12 @@ extension BridgeClient {
                 + " unreadable location cannot be listed)."
                 + " The data container was emptied, but cfprefsd may keep those UserDefaults values until the Simulator restarts."
                 + " Keep the app's Library/Preferences free of symbolic links, or restart the Simulator to drop the cached values"
-        // 一覧が読めないのを空と読まない(0件消して緑になる)
-        let entries: [String]
-        do { entries = try fm.contentsOfDirectory(atPath: path) } catch {
-            throw DriverError.badResponse(status: 500,
-                body: "could not list the data container of \(bundleID) (\(path)), so nothing in it was deleted:"
-                    + " \(error.localizedDescription)")
-        }
-        var failed: [String] = []
-        for entry in entries {
-            do { try fm.removeItem(atPath: path + "/" + entry) } catch { failed.append(entry) }
-        }
+        guard let wiped = AppleSimulatorWipe.emptyContents(of: path) else { throw Self.symlinkedContainer(bundleID, path) }
         // **黙って緑にしない**: 一部でも残ったら「消えた」と言えない
-        guard failed.isEmpty else {
+        guard wiped.failed.isEmpty else {
             throw DriverError.badResponse(status: 500,
-                body: "could not delete \(failed.count) item(s) in the data container of"
-                    + " \(bundleID): \(failed.prefix(5).joined(separator: ", "))")
+                body: "could not empty the data container of \(bundleID) (\(path)):"
+                    + " \(wiped.failed.prefix(5).joined(separator: ", "))")
         }
         // 権限はコンテナの外にあるので別途戻す(resetPrivacyOnSimulator 参照)。失敗しても設定の問題を落とさない
         do {
