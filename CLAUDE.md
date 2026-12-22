@@ -68,33 +68,37 @@ grep やシェル(`cat`)で見るだけのとき・新しいファイルを読�
 **規則を足すときの置き場**: どの作業でも効く規則(検証の進め方・判断の規律・コメント規約・
 「どこであれ新しいものを足すとき」の規律)だけをこのファイルに置き、特定の領域のファイルを触るときに
 効く規律は該当する `.claude/rules/<領域>.md` へ足す(frontmatter の `paths:` がその領域のファイルを
-指しているか確かめる)。**このファイルを肥大させない** —— 全セッションと全サブエージェントが毎回読む(実測は MN-52。上限は `claudeRulesIndex.test.mjs`)。
+指すか確かめる)。**このファイルを肥大させない** —— 全セッションと全サブエージェントが毎回読む(実測は MN-52。上限は `claudeRulesIndex.test.mjs`)。
 
-| 規則ファイル | 領域 |
+| `.claude/rules/` の下 | 領域 |
 |---|---|
-| `.claude/rules/android.md` | Android(Play Protect・テキスト注入) |
-| `.claude/rules/app-framework-scroll.md` | UI フレームワーク判定・容器推定・スクロールの端 |
-| `.claude/rules/bridge-provision.md` | ブリッジ(版・ポート・供給) |
-| `.claude/rules/device-health.md` | デバイスの健康状態(凍結) |
-| `.claude/rules/docs.md` | 保守者向けドキュメント(索引・書き方・節の ID) |
-| `.claude/rules/dsl-commands.md` | DSL コマンド(索引・引数名・スクロール指定・操作の待ち) |
-| `.claude/rules/e2e-sut.md` | fleetest 自身の E2E(SUT) |
-| `.claude/rules/executor.md` | StepExecutor(実行時設定・失敗の文言・システムアラート) |
-| `.claude/rules/fm-occlusion.md` | FM・テキストの可視性検証(occlusion-guard / OCR) |
-| `.claude/rules/gesture.md` | ピンチ・座標ジェスチャ |
-| `.claude/rules/installer-agents.md` | 受け手フローのスクリプト・エージェント連携・配布 |
-| `.claude/rules/live-control.md` | ライブ操作 |
-| `.claude/rules/mcp.md` | MCP サーバ(ft_*)と Bench |
-| `.claude/rules/process-lifecycle.md` | プロセスの生存管理(終了猶予・Shell.run・台帳) |
-| `.claude/rules/profile.md` | 実行プロファイルの --set |
-| `.claude/rules/remote.md` | リモート(SSH ディスパッチ・監視の fan-out・ロックと待機列・占有) |
-| `.claude/rules/results-retention.md` | 結果 JSON・run ボード・保持容量の掃除・LPT |
-| `.claude/rules/selector-snapshot.md` | セレクタ・スナップショット・自己修復(指紋照合) |
-| `.claude/rules/vision.md` | 画像(findImage / checkIsON / 画像分類) |
-| `.claude/rules/vscode-i18n.md` | VSCode 拡張(ビルド・ソース分割・i18n) |
-| `.claude/rules/webview-dom.md` | WebView / ブラウザの DOM |
+| `android.md` | Android(Play Protect・テキスト注入) |
+| `app-framework-scroll.md` | UI フレームワーク判定・容器推定・スクロールの端 |
+| `bridge-provision.md` | ブリッジ(版・ポート・供給) |
+| `device-health.md` | デバイスの健康状態(凍結) |
+| `docs.md` | 保守者向けドキュメント(索引・書き方・節の ID) |
+| `dsl-commands.md` | DSL コマンド(索引・引数名・スクロール指定・操作の待ち) |
+| `e2e-sut.md` | fleetest 自身の E2E(SUT) |
+| `executor.md` | StepExecutor(実行時設定・失敗の文言・システムアラート) |
+| `fm-occlusion.md` | FM・テキストの可視性検証(occlusion-guard / OCR) |
+| `gesture.md` | ピンチ・座標ジェスチャ |
+| `installer-agents.md` | 受け手フローのスクリプト・エージェント連携・配布 |
+| `live-control.md` | ライブ操作 |
+| `mcp.md` | MCP サーバ(ft_*)と Bench |
+| `process-lifecycle.md` | プロセスの生存管理(終了猶予・Shell.run・台帳) |
+| `profile.md` | 実行プロファイルの --set |
+| `remote.md` | リモート(SSH ディスパッチ・登録簿・Xcode・run 前後のスクリプト) |
+| `remote-monitor.md` | リモートの監視と配信・占有(使用中の台の停止を断る) |
+| `results-retention.md` | 結果 JSON・run ボード・保持容量の掃除・LPT |
+| `run-lock.md` | run のロック(1マシン1 run・待機列・取得順) |
+| `sandbox-services.md` | サンドボックス・compose・スクリプトの枠 |
+| `scenario-handoff.md` | 台の条件・対象外の回し直し |
+| `selector-snapshot.md` | セレクタ・スナップショット・自己修復(指紋照合) |
+| `vision.md` | 画像(findImage / checkIsON / 画像分類) |
+| `vscode-i18n.md` | VSCode 拡張(ビルド・ソース分割・i18n) |
+| `webview-dom.md` | WebView / ブラウザの DOM |
 
-**どこであれ新しいものを足すときの規律**(ファイルが決まらないので読み込まれない。詳細は各規則ファイル):
+**どこであれ新しいものを足すときの規律**(ファイルが決まらず読み込まれない。詳細は各規則):
 - 子プロセスを起こす経路を足す → 中断のリレー(`InterruptRelay`)・fleetest を起こすなら
   `ParentDeathWatch.childEnvironment()`・ssh 越しなら非対話 PATH の補正・`-tt` の ssh は
   `ParentBoundCommand` で包む(process-lifecycle.md / remote.md)
@@ -112,7 +116,7 @@ grep やシェル(`cat`)で見るだけのとき・新しいファイルを読�
   (`MCPToolCallTests` の driverBackedTools 等)を更新する・DSL と同じ判定は共有する・下書きに DSL の行を残すか
   (残さないなら理由)を `MCPDraftCoverageTests` の表に載せる(mcp.md)
 - compose.yaml に読めるキーを足す → `ComposeNormalizer` の許可表・`ComposePolicy` の検査・`ComposePolicyTests` / スクリプトの中継
-  `fleetest-services` に動詞を足す → `ServicePolicy` と `ServicePolicyTests`(executor.md)
+  `fleetest-services` に動詞を足す → `ServicePolicy` と `ServicePolicyTests`(sandbox-services.md)
 - ブリッジの挙動・エンドポイントを変える → 版を上げる(iOS `bridgeProtocolVersion` / Android
   `VERSION_CODE`。`BridgeContractTests` が落ちたらそこで上げる)・XCUITest を触ったら `--ios-xcuitest`
   (bridge-provision.md)
@@ -126,7 +130,7 @@ grep やシェル(`cat`)で見るだけのとき・新しいファイルを読�
   受け手のファイルを書くのはステップ7.6 の入口だけ(installer-agents.md)
 - シナリオ実行バイナリを起こす経路・子が書く場所・子からの `simctl` / `devicectl` / `adb` の呼び出しを足す → サンドボックスの
   入口(`ScenarioHost.sandboxedLaunch`)・`ScenarioSandbox.writablePaths`・`SimctlPolicy` / `DevicectlPolicy` / `AdbPolicy` にも足す
-  (executor.md。常に有効なので漏れはデバイス実行で赤になるか、黙って効かなくなる)
+  (sandbox-services.md。漏れはデバイス実行で赤になるか、黙って効かない)
 - 「キーボードが出ているか」を読む → `KeyboardWait.isShown` / `shownState`(`keyboardFrame != nil` と書かない = 隠れたキーボードは
   画面の外の矩形で来る。`KeyboardShownJudgmentTests`)/ シミュレータのアプリを「止めた」と言う・止めてから壊す →
   `BridgeClient.stopOnSimulator`(ランナーの terminate はセッションが起動したアプリにしか効かない。`ClearAppDataContractTests`)

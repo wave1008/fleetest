@@ -45,7 +45,7 @@ final class PackageLinkageTests: XCTestCase {
 
     func testFTServicesDependsOnYams() throws {
         let block = try XCTUnwrap(Self.blocks().first { $0.name == "FTServices" }, "FTServices target not found")
-        XCTAssertTrue(block.body.contains("\"Yams\""), "FTServices ターゲットが Yams に依存していない。compose.yaml の解釈は FTServices が持つ(executor.md のサービスの項)。依存を戻すか、解釈の置き場を移したならこのテストを直す")
+        XCTAssertTrue(block.body.contains("\"Yams\""), "FTServices ターゲットが Yams に依存していない。compose.yaml の解釈は FTServices が持つ(sandbox-services.md のサービスの項)。依存を戻すか、解釈の置き場を移したならこのテストを直す")
     }
 
     func testScenarioSideTargetsDoNotDependOnFTServicesOrYams() throws {
@@ -58,7 +58,7 @@ final class PackageLinkageTests: XCTestCase {
         XCTAssertTrue(["FTCore", "FTDSL", "FTScenarioRunner"].allSatisfy { name in scenarioSide.contains { $0.name == name } },
                       "Package.swift の走査が FTCore / FTDSL / FTScenarioRunner のいずれかを見つけられない。ターゲットの宣言形(.target( 等の行頭)か名前を変えたなら、blocks() の走査を合わせる")
         for block in scenarioSide {
-            XCTAssertFalse(block.body.contains("FTServices"), "\(block.name) が FTServices に依存している。シナリオ実行バイナリへ Yams ごとリンクさせない。FTServices を使う処理は fleetest CLI / fleetest-mcp 側へ置き、FTCore へは broker に方針を差し込む口だけ置く(executor.md のサービスの項)")
+            XCTAssertFalse(block.body.contains("FTServices"), "\(block.name) が FTServices に依存している。シナリオ実行バイナリへ Yams ごとリンクさせない。FTServices を使う処理は fleetest CLI / fleetest-mcp 側へ置き、FTCore へは broker に方針を差し込む口だけ置く(sandbox-services.md のサービスの項)")
             XCTAssertFalse(block.body.contains("Yams"), "\(block.name) が Yams に依存している。シナリオ実行バイナリへ Yams をリンクさせない。YAML を読む処理は FTServices(fleetest CLI / fleetest-mcp 側)へ置く")
         }
     }

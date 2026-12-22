@@ -2,7 +2,7 @@
 // マシンをまたぐ3つの親(DeviceMachineRunner.run / MultiTargetRunner.run / ApiRunMachineFanout.run)の
 // **前段を1箇所に持つ**: 入口の印 → チケット → 手元のロックの先取り → ビルド・割り当て(呼び手の差分)→
 // 手放す → 手元のデバイスの使用中の待ち → (api run だけ runStarted)→ DispatchPrelock。
-// 並びは remote.md の規律(1マシン1 run・FIFO・全順序)そのもので、3か所に手書きすると直しが3回要り、
+// 並びは run-lock.md の規律(1マシン1 run・FIFO・全順序)そのもので、3か所に手書きすると直しが3回要り、
 // 写しのずれ(ロックを握ったまま使用中を待つ)が実際に出た。順序はこのファイルの走査で固定する
 // (DispatchLockBeforeBuildOrderingTests・DynamicDispatcherTests・LocalLeaseRefusalBeforeDispatchTests)。
 //

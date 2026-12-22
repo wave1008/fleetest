@@ -10,7 +10,7 @@ macOS の Seatbelt(`sandbox-exec`)で包む機能を作った。2026-10-06 に�
 この文書は、その過程で**実際に測って分かったこと**と、**調べ方**と、**踏んだ失敗**の記録。
 
 - 設計(型の分担・規則の形・壁の外に残るもの)は [DS-11.7](design/profiles.md)。
-- 守る規律は `.claude/rules/executor.md` のサンドボックスの項。
+- 守る規律は `.claude/rules/sandbox-services.md` のサンドボックスの項。
 - 利用者向けの説明は [user-docs/reference/tools/mcp_server_ja.md](user-docs/reference/tools/mcp_server_ja.md)「サンドボックスと承認」。
 
 数字と挙動は、断りが無い限り M2 Ultra / macOS 27.2 / Xcode 27.0 での実測。

@@ -23,8 +23,11 @@ function paths(file) {
 
 test("CLAUDE.md の索引と .claude/rules/ の規則ファイルが一致する", () => {
   const claude = readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
-  const indexed = [...claude.matchAll(/`\.claude\/rules\/([a-z0-9-]+\.md)`/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(indexed)].sort(), ruleFiles);
+  const indexed = [...claude.matchAll(/^\| `([a-z0-9-]+\.md)` \|/gm)].map((m) => m[1]);
+  assert.deepEqual([...indexed].sort(), ruleFiles, "索引の表(1規則1行)と規則ファイルが食い違う");
+  // 本文からの名指し(`.claude/rules/<名>.md`・括弧の中の「<名>.md」)も実在すること(規則を分けた・改名したときの直し漏れ)
+  const cited = [...claude.matchAll(/\.claude\/rules\/([a-z0-9-]+\.md)/g)].map((m) => m[1]);
+  assert.deepEqual(cited.filter((f) => !ruleFiles.includes(f)), []);
 });
 
 test("規則ファイルの paths: は全部、実在のファイルに当たる(書き誤りは黙って無視されるため)", () => {

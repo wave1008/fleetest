@@ -16,7 +16,7 @@ final class RunHookRunnerSandboxWiringTests: XCTestCase {
         XCTAssertEqual(runner.components(separatedBy: "try runScript(").count - 1, 2,
                        "runScript の呼び出しが run(hook:) と reapOrphans の2箇所でない。スクリプトを起こす経路は runScript(= 枠の入口)を通し、直に Process を起こさない")
         XCTAssertEqual(runner.components(separatedBy: "ScriptSandbox.launch(").count - 1, 1,
-                       "ScriptSandbox.launch の呼び出しが runScript の1箇所でない。"+"スクリプトの枠(ScriptSandbox)の配線が外れている(executor.md のスクリプトの項)。"+"起こす経路は runScript だけにする")
+                       "ScriptSandbox.launch の呼び出しが runScript の1箇所でない。"+"スクリプトの枠(ScriptSandbox)の配線が外れている(sandbox-services.md のスクリプトの項)。"+"起こす経路は runScript だけにする")
         // 包むかどうかはマシン側の設定だけで決まる
         XCTAssertTrue(runner.contains("try ScenarioSandbox.plan(settings: try ScenarioSandbox.machineSettings())"),
                       "包むかどうかはマシン側の設定(ScenarioSandbox.machineSettings)だけで決める。プロジェクトや環境変数から決めない")

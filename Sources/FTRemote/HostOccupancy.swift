@@ -3,7 +3,7 @@
 // 判定する(RR-18.7 の M2「占有表示・配信の自動退避」)。
 //
 // dispatch.lock は機械に1本(RemoteDispatchLock。`~/.fleetest/`)で、**リモートへのディスパッチも
-// ローカル run も同じ1本を取る**(.claude/rules/remote.md「1マシンで同時に走る run は1本」)。
+// ローカル run も同じ1本を取る**(.claude/rules/run-lock.md「1マシンで同時に走る run は1本」)。
 // だから**手元も観測の対象**で、「ランナー機の文脈か」は占有を配るかどうかの
 // 条件にしない —— 手元の run も占有である。
 // その機械で動いているプロセス(手元の `api monitor` / fan-out の子)は **ssh を1本も足さずに**
