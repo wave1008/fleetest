@@ -17,6 +17,7 @@ import path from "node:path";
 import { before, test } from "node:test";
 import * as esbuild from "esbuild";
 import { JSDOM } from "jsdom";
+import { canvasContextStub } from "./fixtures/canvasContextStub.mjs";
 
 const require2 = createRequire(import.meta.url);
 let panelHtml, webviewBundle;
@@ -53,7 +54,7 @@ function createWebview() {
   });
   window.HTMLElement.prototype.scrollIntoView = () => {};
   // jsdom の canvas には 2D コンテキストが無い(実描画はしないダミーで足りる)。
-  window.HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
+  window.HTMLCanvasElement.prototype.getContext = () => canvasContextStub();
   // VideoDecoder は decode() 呼び出しで即 1 フレームを output する最小フェイク。
   window.VideoDecoder = class {
     static isConfigSupported() { return Promise.resolve({ supported: true }); }

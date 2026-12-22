@@ -1692,6 +1692,11 @@ export function applyDevices(devices, filter) {
 // 表示フィルタの前の全台から数える(絞り込みで案内が消えない)。毎周期呼ばれるので、中身の鍵が前回と同じなら触らない
 // (要素を作り直さない・説明文だけ setHoverTip で書く = 周期的な点滅を避ける)
 let rebootAdviceKey = '';
+// 利用者が閉じた台の id。**台ごとに覚える**(別の台が新しく戻らなくなったら、その台だけでまた出す)。
+// 忘れるのは「戻った」と観測したときだけ。udid も serial も無い周期の false は数えない = CLI は公表をその鍵で引くので、
+// 停止中の Android・保持中(monitorHold)の unknown では公表が残っていても false が来る
+const dismissedRebootAdvice = new Set();
+let shownRebootAdviceIds = [];
 // 本文に並べる台数。案内は上部の1行なので、1マシンの全台が落ちてもラインビューの高さを奪わない数
 const REBOOT_ADVICE_NAMES_SHOWN = 3;
 function rebootAdviceText(summary) {
@@ -1702,15 +1707,25 @@ function rebootAdviceText(summary) {
   return t('wvMonitor.rebootAdvice.text', { names: shown.join(separator), machines: summary.machines.join(separator) });
 }
 function renderRebootAdvice(devices) {
-  const summary = rebootAdviceSummary(devices, t('wvMonitor.rebootAdvice.localMachine'));
+  for (const device of devices) {
+    if (!device.rebootAdvised && (device.udid || device.serial)) { dismissedRebootAdvice.delete(device.id); }
+  }
+  const shown = devices.filter((device) => device.rebootAdvised && !dismissedRebootAdvice.has(device.id));
+  shownRebootAdviceIds = shown.map((device) => device.id);
+  const summary = rebootAdviceSummary(shown, t('wvMonitor.rebootAdvice.localMachine'));
   const key = summary ? summary.names.join('\n') : '';
   if (key === rebootAdviceKey) { return; }
   rebootAdviceKey = key;
   rebootAdvice.textContent = summary ? rebootAdviceText(summary) : '';
   rebootAdvice.classList.toggle('visible', summary !== null);
-  // 全台はホバーで見る(本文の省略を補う)。省略が無ければ本文の繰り返しなので出さない
-  setHoverTip(rebootAdvice, summary && summary.names.length > REBOOT_ADVICE_NAMES_SHOWN ? summary.names.join('\n') : '');
+  // 全台はホバーで見る(本文の省略を補う)。省略が無ければ本文の繰り返しなので閉じ方だけ
+  const allNames = summary && summary.names.length > REBOOT_ADVICE_NAMES_SHOWN ? summary.names : [];
+  setHoverTip(rebootAdvice, summary ? [...allNames, t('wvMonitor.banner.dismissTip')].join('\n') : '');
 }
+rebootAdvice.addEventListener('click', () => {
+  for (const id of shownRebootAdviceIds) { dismissedRebootAdvice.add(id); }
+  renderRebootAdvice(lastDevices);
+});
 
 /** タイルに出すデバイス(= 表示フィルタを両方通したもの)。run ボードのツリーは通さない。
  *  「マシン有効」off の機械のデバイスも出さない(隠すのは表示だけ = デバイスは止めない。DR-228) */

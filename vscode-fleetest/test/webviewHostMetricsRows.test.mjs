@@ -18,6 +18,7 @@ import path from "node:path";
 import { before, test } from "node:test";
 import * as esbuild from "esbuild";
 import { JSDOM } from "jsdom";
+import { canvasContextStub } from "./fixtures/canvasContextStub.mjs";
 
 // 説明は自前ツールチップ(hoverTip.js の data-hover-tip)に載る。ネイティブ title は空
 const tipOfEl = (el) => el.getAttribute("data-hover-tip") ?? "";
@@ -60,11 +61,7 @@ before(async () => {
 /** jsdom は canvas を持たない(getContext が null)。描画は測らないので何もしない 2D を返す。 */
 function stubCanvas(window) {
   const noop = () => {};
-  window.HTMLCanvasElement.prototype.getContext = () => ({
-    setTransform: noop, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop,
-    closePath: noop, fillRect: noop, stroke: noop, fill: noop, globalAlpha: 1, fillStyle: "", strokeStyle: "",
-    lineWidth: 0, lineJoin: "", lineCap: "",
-  });
+  window.HTMLCanvasElement.prototype.getContext = () => canvasContextStub();
 }
 
 /** window.close() を忘れると main.js の setInterval が残ってプロセスが終わらない */
@@ -754,12 +751,12 @@ function recordStrokeStyles(window) {
     const canvas = this;
     canvas.__strokes = [];
     const noop = () => {};
-    const ctx = {
+    const ctx = canvasContextStub({
       setTransform: noop, clearRect: noop, beginPath: noop, closePath: noop,
       moveTo: noop, lineTo: noop, fill: noop,
       stroke: () => canvas.__strokes.push(ctx.strokeStyle),
       globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 0, lineJoin: "", lineCap: "",
-    };
+    });
     return ctx;
   };
 }
@@ -804,13 +801,13 @@ function recordCanvas(window) {
     const canvas = this;
     canvas.__ys = [];
     const noop = () => {};
-    return {
+    return canvasContextStub({
       setTransform: noop, clearRect: noop, beginPath: noop, closePath: noop,
       stroke: noop, fill: noop,
       moveTo: (x, y) => canvas.__ys.push(y),
       lineTo: (x, y) => canvas.__ys.push(y),
       globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 0, lineJoin: "", lineCap: "",
-    };
+    });
   };
 }
 
@@ -926,10 +923,10 @@ test("無効な機械のスパークラインは全系列とも同じ1色(色を
   const strokes = [];
   window.HTMLCanvasElement.prototype.getContext = function () {
     const canvas = this;
-    return {
+    return canvasContextStub({
       setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {},
       stroke() { strokes.push({ canvas, color: this.strokeStyle }); },
-    };
+    });
   };
 
   send(window, { type: "hostMetricsMachines", machines: ["mac2"] });
@@ -962,11 +959,11 @@ test("OCR のコンパイルの印(ocrCompiling)が来ると Vision のチャー
   const rects = [];
   window.HTMLCanvasElement.prototype.getContext = function () {
     const canvas = this;
-    return {
+    return canvasContextStub({
       setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
       fillRect() { rects.push(canvas); },
       fillText(text) { texts.push({ canvas, text }); },
-    };
+    });
   };
   const cell = visionCell(document, "");
 

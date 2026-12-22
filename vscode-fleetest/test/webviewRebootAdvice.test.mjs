@@ -7,6 +7,7 @@ import path from "node:path";
 import { before, test } from "node:test";
 import * as esbuild from "esbuild";
 import { JSDOM } from "jsdom";
+import { canvasContextStub } from "./fixtures/canvasContextStub.mjs";
 
 const require2 = createRequire(import.meta.url);
 
@@ -39,11 +40,7 @@ function createWebview(posted = [], persisted = undefined) {
   const dom = new JSDOM(panelHtml, { runScripts: "outside-only", pretendToBeVisual: true, url: "https://localhost/" });
   const { window } = dom;
   const noop = () => {};
-  window.HTMLCanvasElement.prototype.getContext = () => ({
-    setTransform: noop, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop,
-    closePath: noop, fillRect: noop, stroke: noop, fill: noop, globalAlpha: 1, fillStyle: "", strokeStyle: "",
-    lineWidth: 0, lineJoin: "", lineCap: "",
-  });
+  window.HTMLCanvasElement.prototype.getContext = () => canvasContextStub();
   window.acquireVsCodeApi = () => ({ postMessage: (m) => posted.push(m), setState: noop, getState: () => persisted });
   window.HTMLElement.prototype.scrollIntoView = noop;
   window.Element.prototype.setPointerCapture = noop;
@@ -67,13 +64,41 @@ test("再起動しても戻らないデバイスの案内は、どの台かを�
   assert.ok(advice.classList.contains("visible"));
   assert.equal(advice.textContent, "⚠️ デバイスを再起動しても画面の描画が回復しませんでした: Pixel 9-05、Pixel 9-07 (M1Max)。"
     + "マシンの再起動が必要かもしれません(対象マシン: ローカル、M1Max)");
-  assert.equal(tipOf(advice), "", "省略が無ければホバーは本文の繰り返しなので出さない");
+  assert.equal(tipOf(advice), "クリックで閉じる", "省略が無ければ台の名前は本文の繰り返しなので出さない");
   assert.doesNotMatch(advice.textContent, /Pixel 9-06/);
   // 1マシンの全台が落ちても上部の1行を伸ばさない
   send({ type: "devices", devices: ["a", "b", "c", "d", "e"].map((name) => device(name, { machine: "M1Max", rebootAdvised: true })) });
   assert.equal(advice.textContent, "⚠️ デバイスを再起動しても画面の描画が回復しませんでした: a (M1Max)、b (M1Max)、c (M1Max)、ほか2台。"
     + "マシンの再起動が必要かもしれません(対象マシン: M1Max)");
-  assert.equal(tipOf(advice), "a (M1Max)\nb (M1Max)\nc (M1Max)\nd (M1Max)\ne (M1Max)", "全台はホバーで見る");
+  assert.equal(tipOf(advice), "a (M1Max)\nb (M1Max)\nc (M1Max)\nd (M1Max)\ne (M1Max)\nクリックで閉じる", "全台はホバーで見る");
   send({ type: "devices", devices: [device("Pixel 9-05", {})] });
   assert.ok(!advice.classList.contains("visible"));
+});
+
+test("再起動の案内はクリックで閉じ、閉じた台は戻るまで出さない(別の台が増えたらその台だけ出す)", (t) => {
+  const { window, document, send } = createWebview();
+  t.after(() => window.close());
+  const device = (name, rebootAdvised, spec) => ({ id: name, name, platform: "android", state: "connected", detail: "",
+    serial: `emulator-${name}`, kind: "virtual", recording: false, registered: true, frozen: false, screenState: null,
+    rebootAdvised, ...spec });
+  const advice = document.getElementById("reboot-advice");
+  const visible = () => advice.classList.contains("visible");
+  send({ type: "devices", devices: [device("a", true), device("b", false)] });
+  advice.click();
+  assert.ok(!visible(), "クリックで閉じる");
+  send({ type: "devices", devices: [device("a", true), device("b", false)] });
+  assert.ok(!visible(), "次の周期で出し直さない");
+  // 停止中・保持中は serial が無く、公表が残っていても false が来る(戻ったとは数えない)
+  for (const state of ["offline", "unknown"]) {
+    send({ type: "devices", devices: [device("a", false, { state, serial: undefined }), device("b", false)] });
+    send({ type: "devices", devices: [device("a", true), device("b", false)] });
+    assert.ok(!visible(), `${state} を挟んでも出し直さない`);
+  }
+  send({ type: "devices", devices: [device("b", false)] });
+  send({ type: "devices", devices: [device("a", true), device("b", true)] });
+  assert.ok(visible());
+  assert.match(advice.textContent, /回復しませんでした: b。/, "一覧から外れていた周期があっても、閉じた台は出さない");
+  send({ type: "devices", devices: [device("a", false), device("b", false)] });
+  send({ type: "devices", devices: [device("a", true), device("b", false)] });
+  assert.ok(visible(), "一度戻った台がまた戻らなくなったら出す");
 });

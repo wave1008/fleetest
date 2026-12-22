@@ -9,6 +9,7 @@ import path from "node:path";
 import { before, test } from "node:test";
 import * as esbuild from "esbuild";
 import { JSDOM } from "jsdom";
+import { canvasContextStub } from "./fixtures/canvasContextStub.mjs";
 
 const require2 = createRequire(import.meta.url);
 
@@ -41,11 +42,7 @@ function createWebview(posted = [], persisted = undefined) {
   const dom = new JSDOM(panelHtml, { runScripts: "outside-only", pretendToBeVisual: true, url: "https://localhost/" });
   const { window } = dom;
   const noop = () => {};
-  window.HTMLCanvasElement.prototype.getContext = () => ({
-    setTransform: noop, clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop,
-    closePath: noop, fillRect: noop, stroke: noop, fill: noop, globalAlpha: 1, fillStyle: "", strokeStyle: "",
-    lineWidth: 0, lineJoin: "", lineCap: "",
-  });
+  window.HTMLCanvasElement.prototype.getContext = () => canvasContextStub();
   window.acquireVsCodeApi = () => ({ postMessage: (m) => posted.push(m), setState: noop, getState: () => persisted });
   window.HTMLElement.prototype.scrollIntoView = noop;
   window.Element.prototype.setPointerCapture = noop;
