@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -78,7 +78,8 @@ function resolveOnDiskForm({ selfCloneDir, workDir, toolRootArg = "", isGitClone
 
 let base;
 function freshBase() {
-  base = mkdtempSync(path.join(tmpdir(), "ft-install-toolroot-"));
+  // tmpdir() はリンク(/var)。install.sh は自分の置き場所を実体で返すので、期待値も実体に揃える
+  base = realpathSync(mkdtempSync(path.join(tmpdir(), "ft-install-toolroot-")));
   return base;
 }
 

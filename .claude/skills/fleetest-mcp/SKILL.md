@@ -57,7 +57,7 @@ MCP サーバのバイナリは TOOL_ROOT のクローンのソースから、**
 git clone https://github.com/wave1008/fleetest.git ../fleetest
 ```
 
-  → TOOL_ROOT = clone 先(既定 `../fleetest`)。以降 `ABS_TOOL_ROOT=$(cd <TOOL_ROOT> && pwd)` で
+  → TOOL_ROOT = clone 先(既定 `../fleetest`)。以降 `ABS_TOOL_ROOT=$(cd -P <TOOL_ROOT> && pwd)` で
   **絶対パス**を得ておく(受け手がどの cwd で Claude Code を開いても解決できるように)。
 
 ### 0.7 インストーラで一括実行(**まずこれを試す**)

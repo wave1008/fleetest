@@ -10,7 +10,7 @@
 set -euo pipefail
 
 # どこから呼ばれても拡張ルート(scripts/ の親)を基準に動くようにする。
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${EXT_ROOT}"
 

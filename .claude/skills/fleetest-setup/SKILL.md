@@ -255,7 +255,7 @@ bash <SCRIPTS>/install.sh --no-doctor
 
 | 取り直しがちなもの | 既にどこに出ているか |
 |---|---|
-| TOOL_ROOT の絶対パス（`cd … && pwd`） | preflight の `tool_root=` / インストーラの `[ok] layout` |
+| TOOL_ROOT の絶対パス（`cd -P … && pwd`） | preflight の `tool_root=` / インストーラの `[ok] layout` |
 | `.mcp.json` の内容（`cat`） | インストーラの `[ok] MCP` |
 | `fleetest doctor --roots-only` | インストーラが検証ゲートとして実行済み（`[ok] root-resolution`) |
 
@@ -351,7 +351,7 @@ node は書き換えず、このコマンドの中でだけ PATH の先頭に置
 1回の呼び出しで実行する(シェル変数は呼び出しをまたいで残らない):
 
 ```
-BREW="$(command -v brew || echo /opt/homebrew/bin/brew)" && "$BREW" install node@26 && cd ../fleetest/vscode-fleetest && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm install && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm run install-local
+BREW="$(command -v brew || echo /opt/homebrew/bin/brew)" && "$BREW" install node@26 && cd -P ../fleetest/vscode-fleetest && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm install && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm run install-local
 ```
 
 （clone 構成なら `cd vscode-fleetest && ...`。）`install-local` はパッケージ→インストール→到達確認まで
@@ -372,7 +372,7 @@ products 未宣言でも `swift build --product fleetest-mcp` は暗黙 product 
   以下は書く内容（**claude CLI 不要**・ただの JSON ファイル）。
   TOOL_ROOT を**絶対パス**で埋める（受け手がどの cwd で開いても解決できる）:
 
-  1. `ABS_TOOL_ROOT=$(cd ../fleetest && pwd)` で絶対パスを得る。
+  1. `ABS_TOOL_ROOT=$(cd -P ../fleetest && pwd)` で絶対パスを得る(`-P` が無いと、作業フォルダがリンクのとき別のクローンを指しうる)。
   2. WORK_DIR の `.mcp.json` に次の `fleetest` サーバを書く（既存 `.mcp.json` があれば
      `mcpServers.fleetest` キーは**この TOOL_ROOT の値で上書き**し、他のサーバは温存する。
      既存の `fleetest` が**別のパス**を指していたら、上書きした旨と旧パスを 🧑 に報告する —

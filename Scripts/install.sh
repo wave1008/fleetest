@@ -198,7 +198,10 @@ soft_fail() {
   SOFT_FAILED=1
 }
 
-abspath() { (cd "$1" 2>/dev/null && pwd); }
+# **`cd -P` を外さない** —— `[ -d link/../x ]` は実体の親を、素の `cd link/../x` はリンクの親を見る。作業フォルダがリンクで、
+# その隣に別のクローンがあると、宣言と違うクローンを選んで reset --hard + clean -fd してしまう
+# (preflight.sh / update.sh / update-check.sh も同じ。toolRootSymlink.test.mjs)
+abspath() { (cd -P "$1" 2>/dev/null && pwd); }
 
 # macOS のベータ更新に Xcode の SDK が追随していないと FoundationModels の ABI が合わず、
 # fleetest の全バイナリが起動直後にこれで落ちる(事前の版比較では判定できない —— 同じズレでも
@@ -381,7 +384,7 @@ fi
 # pull できないまま古いソースをビルドし .mcp.json がそこを指す
 SELF_ROOT=""
 if [ -f "${BASH_SOURCE[0]:-}" ]; then
-  candidate="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd || true)"
+  candidate="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd || true)"
   if [ -n "$candidate" ] && [ -e "$candidate/.git" ] && [ -f "$candidate/Package.swift" ] && [ -d "$candidate/Sources/FTScenarioRunner" ]; then
     SELF_ROOT="$candidate"
   fi

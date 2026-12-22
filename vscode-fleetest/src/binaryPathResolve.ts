@@ -24,24 +24,22 @@ export function findFleetestOnPath(pathEnv: string | undefined = process.env.PAT
 }
 
 /**
- * 作業フォルダ基準の相対パスの候補(先頭が優先)。作業フォルダ自体がリンクだと、外へ出る相対(`../x`)の親が「リンクの親」と
- * 「実体の親」で違う。書いた側(install.sh の `pwd -P`・`fleetest init` の getcwd)の基準は実体の親なので**そちらを先に見る** ——
- * 文字列どおりを先にすると、リンクの隣に別の fleetest があるとき、違うクローンのバイナリを黙って使う。
+ * 作業フォルダ基準のパスを絶対にする。作業フォルダ自体がリンクだと、外へ出る相対(`../x`)の親が「リンクの親」と「実体の親」で違う。
+ * 書く側(install.sh・`fleetest init`)も SwiftPM・OS も実体の親で解くので、**それだけを見る** —— リンク側を予備の候補にすると、
+ * 実体側が未ビルド・不在のとき、リンクの隣にある無関係のクローンを黙って使う(「更新する」はそこへ reset --hard を撃つ)。
  */
-export function workspaceCandidates(workspaceRoot: string, raw: string): string[] {
+export function resolveFromWorkspace(workspaceRoot: string, raw: string): string {
   if (path.isAbsolute(raw)) {
-    return [raw];
+    return raw;
   }
-  const literal = path.join(workspaceRoot, raw);
-  if (path.normalize(raw).split(path.sep)[0] !== "..") {
-    return [literal];
+  if (path.normalize(raw).split(path.sep)[0] === "..") {
+    try {
+      return path.join(fs.realpathSync(workspaceRoot), raw);
+    } catch {
+      // 作業フォルダが無い/読めない
+    }
   }
-  try {
-    const physical = path.join(fs.realpathSync(workspaceRoot), raw);
-    return physical === literal ? [literal] : [physical, literal];
-  } catch {
-    return [literal]; // 作業フォルダが無い/読めない
-  }
+  return path.join(workspaceRoot, raw);
 }
 
 /**
@@ -49,19 +47,17 @@ export function workspaceCandidates(workspaceRoot: string, raw: string): string[
  * 設定値(未ビルド時の既存エラー経路に委ねる)。clone 構成は前者、外部パッケージ構成は PATH。
  */
 export function resolveBinaryPath(workspaceRoot: string, raw: string): string {
-  const candidates = workspaceCandidates(workspaceRoot, raw);
-  for (const configured of candidates) {
-    // 覚えた実体を先に使う: リンクの作り直しの瞬間は existsSync(configured) が false になり、下の PATH の別の fleetest へ切り替わる
-    const cached = realByLink.get(configured);
-    if (cached && fs.existsSync(cached)) {
-      return cached;
-    }
-    if (fs.existsSync(configured)) {
-      return realBinaryPath(configured);
-    }
+  const configured = resolveFromWorkspace(workspaceRoot, raw);
+  // 覚えた実体を先に使う: リンクの作り直しの瞬間は existsSync(configured) が false になり、下の PATH の別の fleetest へ切り替わる
+  const cached = realByLink.get(configured);
+  if (cached && fs.existsSync(cached)) {
+    return cached;
+  }
+  if (fs.existsSync(configured)) {
+    return realBinaryPath(configured);
   }
   const onPath = findFleetestOnPath();
-  return onPath ? realBinaryPath(onPath) : (candidates[0] ?? raw);
+  return onPath ? realBinaryPath(onPath) : configured;
 }
 
 // 解決できた実体だけを覚える(起動のたびに解決すると、その解決が同じ窓に当たる)。キー = リンクを経たパス

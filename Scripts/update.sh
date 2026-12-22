@@ -69,19 +69,21 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-WORK_DIR="$(cd "$WORK_DIR" 2>/dev/null && pwd)" || { echo "error: --work-dir does not exist" >&2; exit 1; }
+# -P: `--work-dir ../x` をリンクの作業フォルダから打つと、素の cd はリンクの隣の別の作業フォルダ(とその隣のクローン)を選ぶ
+WORK_DIR="$(cd -P "$WORK_DIR" 2>/dev/null && pwd)" || { echo "error: --work-dir does not exist" >&2; exit 1; }
 
 # TOOL_ROOT の解決は install.sh と同じ規則(Package.swift の .package(path:) → 既定の隣)。
 # ここでは project sync に要るので先に決めておく
 resolve_tool_root() {
-  if [ -n "$TOOL_ROOT_ARG" ]; then (cd "$TOOL_ROOT_ARG" && pwd); return; fi
+  if [ -n "$TOOL_ROOT_ARG" ]; then (cd -P "$TOOL_ROOT_ARG" && pwd); return; fi
   if [ -d "$WORK_DIR/Sources/FTScenarioRunner" ]; then printf '%s' "$WORK_DIR"; return; fi
   local declared
   declared="$(sed -n 's/.*\.package(path: *"\([^"]*\)".*/\1/p' "$WORK_DIR/Package.swift" 2>/dev/null | head -1)"
   for candidate in "$declared" "../fleetest"; do
     [ -n "$candidate" ] || continue
     case "$candidate" in /*) : ;; *) candidate="$WORK_DIR/$candidate" ;; esac
-    if [ -d "$candidate/Sources/FTScenarioRunner" ]; then (cd "$candidate" && pwd); return; fi
+    # -P: 作業フォルダがリンクのとき、素の cd はリンクの隣の別のクローンへ行く(install.sh の abspath と同じ)
+    if [ -d "$candidate/Sources/FTScenarioRunner" ]; then (cd -P "$candidate" && pwd); return; fi
   done
 }
 TOOL_ROOT="$(resolve_tool_root)"
@@ -162,7 +164,9 @@ fi
 # 新鮮に取得されるので、ここで先に上流へ寄せてから委譲する。
 # 判定の正典は install.sh の pull 分岐(clone_is_disposable / behind・ahead の仕分け)で、
 # ここはそこへ到達させるための最小の露払い。**片方だけ変えない**
-if [ "$ALLOW_PULL" = "1" ] && [ "$WORK_DIR" != "$TOOL_ROOT" ] && [ "$KEEP_LOCAL" = "0" ] \
+# **`.git` を見てから撃つ**(install.sh の各分岐と同じ)—— `.git` の無い複製だと `git -C` は親へ遡り、複製を置いた
+# 受け手自身のリポジトリを reset --hard + clean -fd する(updateNonGitClone.test.mjs)
+if [ "$ALLOW_PULL" = "1" ] && [ "$WORK_DIR" != "$TOOL_ROOT" ] && [ "$KEEP_LOCAL" = "0" ] && [ -d "$TOOL_ROOT/.git" ] \
    && branch="$(git -C "$TOOL_ROOT" symbolic-ref --short -q HEAD)"; then
   if git -C "$TOOL_ROOT" fetch origin "$branch" >/dev/null 2>&1; then
     behind="$(git -C "$TOOL_ROOT" rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo 0)"
@@ -210,7 +214,7 @@ fi
 # 2周目の install.sh は全ステップ skip で数秒。**up-to-date の早期終了は FT_UPDATE_REEXEC で回避済み**。
 if [ "${FT_UPDATE_REEXEC:-0}" != "1" ] && [ -f "$0" ] \
    && [ "$HEAD_BEFORE_INSTALL" != "$(git -C "$TOOL_ROOT" rev-parse HEAD 2>/dev/null || echo none)" ] \
-   && [ "$(cd "$(dirname "$0")" 2>/dev/null && pwd)/$(basename "$0")" = "$TOOL_ROOT/Scripts/update.sh" ]; then
+   && [ "$(cd -P "$(dirname "$0")" 2>/dev/null && pwd)/$(basename "$0")" = "$TOOL_ROOT/Scripts/update.sh" ]; then
   echo ""
   echo "==> The clone moved to a new revision — restarting with the updated update.sh"
   export FT_UPDATE_REEXEC=1 FT_UPDATE_VERSION_BEFORE="$VERSION_BEFORE"

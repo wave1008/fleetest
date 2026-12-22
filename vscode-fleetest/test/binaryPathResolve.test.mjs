@@ -112,6 +112,18 @@ test("作業フォルダ自体がリンクでも、隣のクローンへの相�
   fs.mkdirSync(path.join(base, "fleetest", "Sources", "FTScenarioRunner"), { recursive: true });
   assert.equal(resolveBinaryPath(link, "../fleetest/.build/debug/fleetest"), bin);
   assert.equal(resolveToolRoot(link), path.join(base, "dev", "fleetest"));
+
+  // 実体側が未ビルドでも、リンクの隣のビルド済みのクローンへ落ちない
+  fs.rmSync(path.join(base, "dev", "fleetest", ".build"), { recursive: true });
+  try {
+    process.env.PATH = path.join(base, "no-such-dir");
+    assert.equal(resolveBinaryPath(link, "../fleetest/.build/debug/fleetest"), bin);
+  } finally {
+    process.env.PATH = saved;
+  }
+  // 実体側にクローンが無ければ「無い」(Scripts/preflight.sh と同じ答え)
+  fs.rmSync(path.join(base, "dev", "fleetest"), { recursive: true });
+  assert.equal(resolveToolRoot(link), undefined);
 });
 
 test("解決できないパスは元のまま返す", () => {

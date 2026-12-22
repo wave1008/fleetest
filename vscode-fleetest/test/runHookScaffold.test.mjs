@@ -54,6 +54,13 @@ test("resolveWorkspaceDir: 相対はリポジトリルート基準、絶対は�
   assert.equal(resolveWorkspaceDir("/repo", "p", "/Volumes/shared/ws"), "/Volumes/shared/ws");
 });
 
+test("resolveWorkspaceDir: 作業フォルダがリンクなら、外へ出る相対は実体の親が基準(ProfileResolver と同じ場所)", () => {
+  const base = fs.realpathSync(tempDir());
+  fs.mkdirSync(path.join(base, "real", "work"), { recursive: true });
+  fs.symlinkSync(path.join(base, "real", "work"), path.join(base, "work"));
+  assert.equal(resolveWorkspaceDir(path.join(base, "work"), "p", "../ws"), path.join(base, "real", "ws"));
+});
+
 test("writeHookScriptTemplates: scripts/ を作って2本を実行権付きで(+ compose.yaml)書く", () => {
   const workspace = path.join(tempDir(), "workspace");
   const result = writeHookScriptTemplates(workspace);

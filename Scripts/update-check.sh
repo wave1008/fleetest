@@ -120,7 +120,7 @@ kv work_dir "$WORK_DIR"
 tool_root=""
 if [ -n "$TOOL_ROOT_ARG" ]; then
   [ -d "$TOOL_ROOT_ARG/Sources/FTScenarioRunner" ] \
-    && tool_root="$(cd "$TOOL_ROOT_ARG" && pwd)"
+    && tool_root="$(cd -P "$TOOL_ROOT_ARG" && pwd)"
 elif [ -d "$WORK_DIR/Sources/FTScenarioRunner" ]; then
   tool_root="$WORK_DIR"                       # clone 構成
 else                                          # 外部パッケージ構成
@@ -129,7 +129,8 @@ else                                          # 外部パッケージ構成
     [ -n "$candidate" ] || continue
     case "$candidate" in /*) : ;; *) candidate="$WORK_DIR/$candidate" ;; esac
     if [ -d "$candidate/Sources/FTScenarioRunner" ]; then
-      tool_root="$(cd "$candidate" && pwd)"
+      # -P: 作業フォルダがリンクのとき、素の cd はリンクの隣の別のクローンへ行く(install.sh の abspath と同じ)
+      tool_root="$(cd -P "$candidate" && pwd)"
       break
     fi
   done

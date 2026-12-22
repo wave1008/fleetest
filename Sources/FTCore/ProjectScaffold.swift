@@ -297,7 +297,8 @@ public enum ProjectScaffold {
     /// 相対を作業フォルダ基準で解く読み手: install.sh / preflight.sh / update.sh / toolRootResolve.ts / BuildFingerprint /
     /// binaryPathResolve.ts(`writeVSCodeSettings` の binaryPath)
     public static func dependencyPath(toolRoot: URL, packageRoot: URL) -> String {
-        // リンクは解かない(隣に置いたシンボリックリンクも `../名前` で書け、SwiftPM がリンクを辿る)
+        // 末尾のリンクは解かない(隣に置いたシンボリックリンクも `../名前` で書け、SwiftPM がリンクを辿る)。
+        // `..` を含む絶対パスは standardizedFileURL がリンク先まで解く(指すクローンは同じ)
         let tool = toolRoot.standardizedFileURL.pathComponents
         let root = packageRoot.standardizedFileURL.pathComponents
         if tool != root, tool.dropLast() == root.dropLast(), let name = tool.last {
@@ -460,7 +461,7 @@ public enum ProjectScaffold {
         ### 6. MCP サーバの登録(Claude Code から ft_* ツールを使う。任意)
         Claude Code がアプリを直接操作してシナリオを生成したいとき登録する(VSCode 拡張とは別の消費面)。
         このパッケージのルートに `.mcp.json` を書く(claude CLI 不要・ただの JSON)。`<CLONE_ABS>` は
-        clone した fleetest の**絶対パス**(`cd <clone> && pwd` で得る)に置換。既存 `.mcp.json` が
+        clone した fleetest の**絶対パス**(`cd -P <clone> && pwd` で得る)に置換。既存 `.mcp.json` が
         あれば `mcpServers.fleetest` キーだけマージする:
 
         ```json

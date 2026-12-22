@@ -125,7 +125,9 @@ paths:
   **`reason=` は ja/en どちらでも英語**(拡張の通知に素通しするため。枠だけ訳す)。
   **TOOL_ROOT の解決規則は install.sh / preflight.sh / update.sh / update-check.sh / `src/toolRootResolve.ts` で同じ**(5箇所。
   片方だけ変えない。`toolRootContract.test.mjs` が規則の3語(クローン判別マーカー・既定の隣・
-  Package.swift の宣言)の欠落を検出)
+  Package.swift の宣言)の欠落を検出)。**場所の絶対化は `cd -P … && pwd`**(素の `cd link/../x` はリンクの親を見る =
+  作業フォルダがリンクだと、隣の別のクローンを選んで reset --hard + clean -fd する。`toolRootSymlink.test.mjs`。
+  拡張は `resolveFromWorkspace`)
 - **インストーラが面倒を見るエージェントは Claude Code だけ**(規約位置の唯一の定義元は
   `Sources/FTCore/AgentIntegration.swift`。経緯と表は DS-15)。
   - **runbook 本体(`.claude/skills/<name>/SKILL.md`)の正典はクローンの1箇所**。作業フォルダへの

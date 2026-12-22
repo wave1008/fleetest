@@ -23,7 +23,7 @@ set -euo pipefail
 # ハンドシェイクが壊れる。RemoteDispatch の非対話 ssh と同じ補正を自前で持つ
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-TOOL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TOOL_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$TOOL_ROOT/.build/debug/fleetest-mcp"
 LOG="$TOOL_ROOT/.build/fleetest-mcp-build.log"
 

@@ -175,7 +175,7 @@ fleetest doctor
 1回の呼び出しで実行する(シェル変数は呼び出しをまたいで残らない):
 
 ```
-BREW="$(command -v brew || echo /opt/homebrew/bin/brew)" && "$BREW" install node@26 && cd <TOOL_ROOT>/vscode-fleetest && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm install && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm run install-local
+BREW="$(command -v brew || echo /opt/homebrew/bin/brew)" && "$BREW" install node@26 && cd -P <TOOL_ROOT>/vscode-fleetest && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm install && PATH="$("$BREW" --prefix node@26)/bin:$PATH" npm run install-local
 ```
 
 （clone 構成なら `cd vscode-fleetest && ...`。）`install-local` はパッケージ→インストール→到達確認まで一括。

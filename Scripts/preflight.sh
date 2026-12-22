@@ -308,10 +308,10 @@ fi
 # ===================================================================================
 # 既定モード: インストール前の状態判定(--runner 側の変更でこの節の出力を1バイトも変えない契約)
 # ===================================================================================
-# --work-dir は `cd` して実行したときと同じ答えを出す(絶対化は install.sh の abspath と同じ
-# `cd && pwd`。無いディレクトリは判定できないので blocked と同じ exit 1 で落とす)
+# --work-dir は `cd` して実行したときと同じ場所を判定する(絶対化は install.sh の abspath と同じ `cd -P && pwd`。
+# リンクを渡すと work_dir= は実体の表記になる。無いディレクトリは判定できないので blocked と同じ exit 1 で落とす)
 if [ -n "$WORK_DIR_ARG" ]; then
-  WORK_DIR="$(cd "$WORK_DIR_ARG" 2>/dev/null && pwd)" \
+  WORK_DIR="$(cd -P "$WORK_DIR_ARG" 2>/dev/null && pwd)" \
     || { printf 'preflight: --work-dir does not exist: %s\n' "$WORK_DIR_ARG" >&2; exit 1; }
 else
   WORK_DIR="$PWD"
@@ -349,7 +349,8 @@ case "$layout" in
       [ -n "$candidate" ] || continue
       case "$candidate" in /*) : ;; *) candidate="$WORK_DIR/$candidate" ;; esac
       if [ -d "$candidate/Sources/FTScenarioRunner" ]; then
-        tool_root="$(cd "$candidate" && pwd)"
+        # -P: 作業フォルダがリンクのとき、素の cd はリンクの隣の別のクローンへ行く(install.sh の abspath と同じ)
+        tool_root="$(cd -P "$candidate" && pwd)"
         break
       fi
     done

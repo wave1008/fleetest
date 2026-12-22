@@ -8,6 +8,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveFromWorkspace } from "./binaryPathResolve";
 import { t } from "./i18n";
 
 /** ワークスペース直下のスクリプト置き場(FTCore.RunHookPlan.scriptsDirectoryName と同期)。 */
@@ -22,7 +23,7 @@ export const HOOK_SCRIPTS_DIR = "scripts";
 export function resolveWorkspaceDir(repoRoot: string, project: string, declared: string): string {
   const trimmed = declared.trim();
   if (trimmed.length > 0) {
-    return path.isAbsolute(trimmed) ? trimmed : path.resolve(repoRoot, trimmed);
+    return resolveFromWorkspace(repoRoot, trimmed);
   }
   return path.join(repoRoot, "TestProjects", project, "workspace");
 }

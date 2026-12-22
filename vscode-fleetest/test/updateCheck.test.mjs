@@ -5,7 +5,7 @@
 // process.cwd() は npm test 実行時に vscode-fleetest ルート(protocolVersion.test.mjs と同じ前提)。
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -229,7 +229,8 @@ test("checkFleetestUpdate: off・未導入・間隔内では実行も記録も�
 });
 
 test("resolveToolRoot: clone 構成 / 外部構成 / 未導入", () => {
-  const base = mkdtempSync(path.join(tmpdir(), "fleetest-toolroot-"));
+  // tmpdir() はリンク(/var)。外へ出る相対は実体の親で解くので、期待値も実体に揃える
+  const base = realpathSync(mkdtempSync(path.join(tmpdir(), "fleetest-toolroot-")));
   const clone = path.join(base, "fleetest");
   mkdirSync(path.join(clone, "Sources", "FTScenarioRunner"), { recursive: true });
 
