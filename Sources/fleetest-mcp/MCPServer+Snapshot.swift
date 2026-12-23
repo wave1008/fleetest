@@ -189,6 +189,12 @@ extension MCPServer {
         return remapped
     }
 
+    /// 「この手の前の木」。アプリを起動し直した/止めた/消した/入れ直した後でまだ読んでいなければ nil(前の起動の画面とは比べない)
+    func beforeActionTree(_ args: [String: Any]) -> SnapshotResponse? {
+        let key = Self.sessionKey(args)
+        return launchBaselineStale.contains(key) ? nil : lastSnapshots[key]
+    }
+
     /// ft_snapshot が読み手へ返した最新世代に印を付ける(前の印は外す。`refGenerations` の `delivered`)
     func markLastGenerationDelivered(args: [String: Any]) {
         let key = Self.sessionKey(args)
@@ -479,7 +485,7 @@ extension MCPServer {
             processEvidence: await androidProcessEvidenceForSwitch(
                 launched: switchedLaunched, snapshot: snapshot, driver: driver, args: args),
             stoppedByTool: toolStoppedBundleIDs[Self.sessionKey(args)],
-            keyguardShowing: await Self.keyguardFact(for: snapshot, driver: driver))
+            keyguardShowing: await keyguardFact(for: snapshot, driver: driver, args: args))
             // セッションが SpringBoard のまま、木がほぼ空(ステータスバーだけ)= ホーム画面から開いたアプリを見ていない
             + (snapshot.sessionBundleID == Self.springboardBundleID
                 && Self.unrepresentedScreenFraction(snapshot) >= Self.unrepresentedScreenCaveatThreshold
@@ -621,7 +627,11 @@ extension MCPServer {
     /// 食い違いを貯めて、どちらの定義に寄せるかを決める材料にする(判定は変えない)
     static func unchangedDefinitionDisagreement(step: Int, before: [ElementInfo], after: [ElementInfo]) -> String? {
         let signatureSame = ContentSignature.same(before, after)
-        let looksSame = elementsLookUnchanged(before, after)
+        // ref は比べない: `after` は `adoptSnapshot` が番号を振り直した木で、`before` は executor が読んだ素の番号
+        func unnumbered(_ elements: [ElementInfo]) -> [ElementInfo] {
+            elements.map { var copy = $0; copy.ref = 0; return copy }
+        }
+        let looksSame = elementsLookUnchanged(unnumbered(before), unnumbered(after))
         guard signatureSame != looksSame else { return nil }
         let heads = ContentSignature.head(before, count: 3).joined(separator: " ")
         return "ft_batch step \(step): ContentSignature.same=\(signatureSame) looksUnchanged(elements)=\(looksSame)"
@@ -755,7 +765,7 @@ extension MCPServer {
         do {
             let snapshotDriver = try await driver(args)
             let key = Self.sessionKey(args)
-            let beforeAction = outsideTheAppTree ? nil : baseline ?? lastSnapshots[key]
+            let beforeAction = outsideTheAppTree || launchBaselineStale.contains(key) ? nil : baseline ?? lastSnapshots[key]
 
             let (effectiveArgs, inheritedNote) = inheritingSnapshotFilters(args)
 
@@ -1525,7 +1535,7 @@ extension MCPServer {
         let keyboardOcclusion = KeyboardOcclusion.resolve(reported: fresh.keyboardFrame, in: fresh.elements, screen: fresh.screen)
         // **木に出ないオーバーレイ・ウィンドウ**(Android のポップアップ)。keyboardFrame と
         // 同じく申告からしか言えない —— 覆っている実体が fresh.elements に1要素も載らない
-        let overlayWindows = OverlayWindowOcclusion.resolve(reported: fresh.overlayWindowFrames)
+        let overlayWindows = OverlayWindowOcclusion.forNote(fresh)
         let outcome = RefGuard.relocate(target, in: fresh.elements, screen: fresh.screen)
         // **付け替えの判定は ghost も .found も1つの口**(`RefGuard.retargetOutcome`。verifiedElement・scrollFrame の ref と共通)
         let retarget = try Self.retargetNote(outcome, ref: ref, target: target, fresh: fresh.elements,

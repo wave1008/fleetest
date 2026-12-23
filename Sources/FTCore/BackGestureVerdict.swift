@@ -13,6 +13,18 @@ public enum BackGestureVerdict: Equatable, Sendable {
     case absent
     case unknown
 
+    /// 木に戻るボタンがあっても「戻る先が無い」と言えるか = 見えるナビゲーションの積みが在って全部深さ 1 以下。
+    /// 申告が無い・積みが無い(自前の戻るボタン)・Flutter の面は false
+    public static func isAtStackRoot(_ facts: BackGestureFactsResponse?) -> Bool {
+        guard let facts, !facts.flutterSurface, !facts.stacks.isEmpty else { return false }
+        return facts.stacks.allSatisfy { $0.depth <= 1 }
+    }
+
+    /// 木に戻るボタンが無い(要素 0 の木は読めていないので false)
+    public static func lacksBackButton(_ tree: SnapshotResponse) -> Bool {
+        !tree.elements.isEmpty && !tree.elements.contains { $0.identifier == "BackButton" && $0.type == "button" }
+    }
+
     public static func judge(_ facts: BackGestureFactsResponse?) -> BackGestureVerdict {
         guard let facts, !facts.flutterSurface else { return .unknown }
         if facts.stacks.contains(where: { $0.depth >= 2 && $0.popEnabled }) { return .present }
@@ -26,16 +38,30 @@ public enum BackGestureVerdict: Equatable, Sendable {
     }
 }
 
-/// DSL の back() から in-app の申告の照会をドライバ(XCUITest の BridgeClient.back)へ運び、左端のドラッグを撃たなかった事実を受け取る
+/// DSL の back() から in-app の申告の照会をドライバ(XCUITest の BridgeClient.back)へ運び、撃たなかった事実を受け取る
 /// TaskLocal(`SettleOverride` と同じく AppDriver のシグネチャを変えない経路)。箱は back() 1回ごとに作る。
 /// **照会はドライバが撃つ相手の木を読んだ後に呼ぶ**(DSL が先に読むと、launchApp() 直後で in-app の木が要素 0・RN の native-stack も
-/// まだ窓に載らず空 = unknown で撃ち、約 0.2 秒後に描かれた行を押した。E2EY-RN の最初の画面で 3/3)。戻るボタンがあれば照会せずに押す
+/// まだ窓に載らず空 = unknown で撃ち、約 0.2 秒後に描かれた行を押した。E2EY-RN の最初の画面で 3/3)。
+/// 戻るボタンがある画面は `stackAtRoot`、無い画面は `probe` を聞く
 public final class BackGestureGate: Sendable {
     @TaskLocal public static var current: BackGestureGate?
     private let probe: @Sendable () async -> BackGestureVerdict
+    private let stackAtRoot: @Sendable () async -> Bool
     private let skipped = LockedValue(false)
     private let recorded = LockedValue(BackFiredFacts())
-    public init(probe: @escaping @Sendable () async -> BackGestureVerdict) { self.probe = probe }
+    /// `stackAtRoot` の既定は「言えない」= 戻るボタンは押す
+    public init(probe: @escaping @Sendable () async -> BackGestureVerdict,
+                stackAtRoot: @escaping @Sendable () async -> Bool = { false }) {
+        self.probe = probe
+        self.stackAtRoot = stackAtRoot
+    }
+    /// 木の戻るボタンを押さないと決めたら、撃たなかったことを控えて true
+    public func skipsBackButton() async -> Bool {
+        guard await stackAtRoot() else { return false }
+        recorded.withLock { $0.stackAtRoot = true }
+        skipped.withLock { $0 = true }
+        return true
+    }
     /// 照会して「無い」なら撃たなかったことを控えて true(呼び手は撃たずに戻る)。照会の答えは足跡のために控える
     public func skipsDrag() async -> Bool {
         let verdict = await probe()
@@ -74,6 +100,8 @@ public struct BackFiredFacts: Equatable, Sendable {
     public var backButton: FTRect?
     /// in-app の戻る身振りの照会の答え。戻るボタンがあって照会しなかった回は nil
     public var verdict: BackGestureVerdict?
+    /// 戻るボタンがあったが、積みが根だと言えたので押さなかった
+    public var stackAtRoot = false
     public var dragFrom: BackFiredFacts.Point?
     public var dragTo: BackFiredFacts.Point?
 
@@ -84,6 +112,7 @@ public struct BackFiredFacts: Equatable, Sendable {
         guard let fired else { return nil }
         var facts = ["fired": fired.rawValue, "backButton": StepTraceFormat.frame(backButton),
                      "gate": verdict.map(Self.name) ?? "not-asked"]
+        if stackAtRoot { facts["stackAtRoot"] = "true" }
         if let dragFrom, let dragTo {
             facts["dragFrom"] = "\(StepTraceFormat.number(dragFrom.x)),\(StepTraceFormat.number(dragFrom.y))"
             facts["dragTo"] = "\(StepTraceFormat.number(dragTo.x)),\(StepTraceFormat.number(dragTo.y))"

@@ -100,6 +100,20 @@ final class ScrollSearchLeadingEdgeTests: XCTestCase {
         XCTAssertEqual(driver.swipeCount, 0)
     }
 
+    /// iOS で scroll: .left(指は右向き)の最初の読みは、帯が先頭だと寄せのドラッグが「戻る」になる = 送らずに見つかったとする
+    func testNoNudgeOnTheFirstReadWhereTheDragWouldGoBackOnIOS() async {
+        let atStart = [shelf(), card(3, "card_0_14", x: 0, width: 20)]
+        for (isAndroid, direction, drags) in [(false, "right", 0), (true, "right", 1), (false, "left", 1)] {
+            let x = direction == "right" ? 0.0 : 1060.0
+            let driver = ScriptedShelfDriver(scripted: [direction == "right" ? atStart : [shelf(), card(3, "card_0_14", x: x, width: 20)]])
+            var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "card_0_14"), direction: direction, maxSwipes: 8)
+            step.scrollFrame = FlowLocator(id: "shelf_0")
+            let outcome = await StepExecutor(driver: driver, isAndroid: isAndroid, tunables: RunTunables()).execute(step)
+            guard case .passed = outcome.status else { return XCTFail("\(isAndroid) \(direction): \(outcome.status)") }
+            XCTAssertEqual(driver.dragCount, drags, "isAndroid=\(isAndroid) direction=\(direction)")
+        }
+    }
+
     func testNudgeRatioIsPinned() {
         XCTAssertEqual(StepExecutor.leadingEdgeNudgeRatio, 0.5)
     }

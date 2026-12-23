@@ -223,6 +223,9 @@ final class MCPServer {
         AndroidAppProcessEvidenceQuery.query(package: package, serial: serial)?.running
     }
 
+    /// Android の画面が点いていてロックも外れているか(serial。nil = 読めない)。`lockedFact` が撃つ同期の adb(テストは差し替える)
+    var androidScreenCheck: @Sendable (_ serial: String) -> Bool? = { AndroidPhysicalDevice.screenAwakeAndUnlocked(serial: $0) }
+
     /// Android の前面の窓の申告(package, alsoAccepted, serial)。一致なしの断りがアプリ自身のダイアログを名指す材料
     /// (`ownDialogMissMessage`)。同期の adb を撃つので呼び手は協調プールの外で呼ぶ・テストは差し替える
     var androidForegroundWindowLines: @Sendable (_ package: String, _ alsoAccepted: String?, _ serial: String) -> [String] = {

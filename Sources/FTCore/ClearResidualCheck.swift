@@ -43,13 +43,17 @@ public enum ClearResidualCheck {
             Answer(residual: residual, notDrawn: false, why: why, snapshot: snap)
         }
         guard let snap = try? await treeDriver.snapshot() else { return undetermined("the screen could not be captured") }
-        guard let field = locate(snap) else { return undetermined("the field was not found on the screen afterwards", residual, snap) }
+        guard let located = locate(snap) else { return undetermined("the field was not found on the screen afterwards", residual, snap) }
+        // 欄と同じ枠の包み(Flutter の Semantics)は値を持たない。中の欄の値を見る
+        let field = TypeReadback.isTextInput(located) ? located
+            : TypeReadback.sameFrameInput(of: located, in: snap.elements) ?? located
         let left = residual ?? field.value
         guard let left, !left.isEmpty, left != field.placeholder else {
             // 422 を撃ったランナーの読みと食い違う(木では空・placeholder と同じ)。事実として言う(黙ると赤の文に確かめた形跡が無い)
             return undetermined("the field's value reads as empty (or as its placeholder) in the tree taken afterwards,"
                                 + " so there was no value to compare with the screen", nil, snap)
         }
+        if let reason = ClearResidualDrawn.tooShortReason(residual: left) { return undetermined(reason, left, snap) }
         if let reason = ClearResidualDrawn.unreadableReason(field: field, screen: snap.screen, keyboard: snap.keyboardFrame) {
             return undetermined(reason, left, snap)
         }
@@ -59,9 +63,11 @@ public enum ClearResidualCheck {
             return Answer(residual: left, notDrawn: !drawn, why: nil, snapshot: snap,
                           drawnLines: drawn ? answer.fact.map { [$0] } ?? [] : [])
         }
-        guard let png = try? await treeDriver.screenshot(), !png.isEmpty else {
+        guard let raw = try? await treeDriver.screenshot(), !raw.isEmpty else {
             return undetermined("the screen could not be captured", left, snap)
         }
+        // 横向きの絵は画素が縦のまま向きだけを持つ
+        let png = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
         if BlankFrameDetector.isBlackApartFromSystemBars(pngData: png) {
             return undetermined("the screenshot was black apart from the system bars", left, snap)
         }

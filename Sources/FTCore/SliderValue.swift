@@ -330,13 +330,18 @@ public enum SliderTarget {
     public static func resolve(_ element: ElementInfo, in elements: [ElementInfo]) -> Resolution {
         // 外側が slider 型でも、値も範囲も無く(木から動かし先を決められない)中にスライダーが2つ以上あれば範囲スライダーの枠 =
         // 曖昧さの断りにする(Android の View の RangeSlider = `slider id=…`(値なし)の下につまみが2つ)。値か範囲を持つものはそのまま
-        if element.type == "slider", currentValue(element) != nil || element.range != nil { return .target(element) }
+        if element.type == "slider", element.value != nil || element.range != nil { return .target(element) }
         // 子孫は `>>` の解決と同じ集合(`scopeDescendants`)で数える = 提案する `#id >> .slider[n]` の n が同じ並びを指す
         var inner = LocatorResolver.scopeDescendants(of: element, in: elements).filter { $0.type == "slider" }
         var descendants = true
         if inner.isEmpty { inner = sliders(inside: element.frame, in: elements).filter { $0.ref != element.ref }; descendants = false }
         if inner.count > 1 { return .ambiguous(count: inner.count, sliders: inner, areDescendants: descendants) }
-        if element.type == "slider" { return .target(element) }
+        // slider 型の入れ物は、中の唯一のつまみが値か範囲を持つときだけつまみへ寄せる(Material 1.13 の Android = 本体の
+        // ラベルは名前で値ではない。本体のラベルを値に読むと、置けた値が「保たれなかった」になる)。中が値を持たなければ本体
+        if element.type == "slider" {
+            if let thumb = inner.first, thumb.value != nil || thumb.range != nil { return .target(thumb) }
+            return .target(element)
+        }
         return .target(inner.first ?? element)
     }
 
@@ -486,7 +491,10 @@ public enum SliderTapPosition {
             if case .target(let target) = SliderTarget.resolve(same, in: elements) { return target }
         }
         let inside = SliderTarget.sliders(inside: area, in: elements)
-        return inside.count == 1 ? inside[0] : nil
+        // 枠の中に残ったのが値も範囲も無い入れ物だけなら、その中のつまみへ寄せる(つまみが元の枠から去ると入れ物だけが残り、
+        // 入れ物の名前を値と読んで「保たれなかった」と赤にした)。つまみが複数なら決められない
+        guard inside.count == 1, case .target(let target) = SliderTarget.resolve(inside[0], in: elements) else { return nil }
+        return target
     }
 
     static func readValue(identifier: String?, area: FTRect, in elements: [ElementInfo]) -> String? {

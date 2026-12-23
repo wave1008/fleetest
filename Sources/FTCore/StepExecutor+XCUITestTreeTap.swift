@@ -19,9 +19,10 @@ extension StepExecutor {
     /// in-app の木で中心がキーボード・オーバーレイの下でない、の全部を満たしたときだけ中心を押す。**撃ち直さない**(DR-136)
     func tapViaXCUITestTreeAfterSearchMiss(step: FlowStep, notes: String?, phase: inout PhaseAccumulator) async -> XCUITestTreeTapResult {
         guard !isAndroid, step.action == "tap", step.linkText == nil, let locator = step.locator,
-              let xcuitest = typeDriver, let bundleID = launchedBundleID else { return .notApplicable }
+              let xcuitest = typeDriver else { return .notApplicable }
         // 序数は木の並びに依存し、モードで別の要素を指しうる(`ordinalWithoutScope`)
         if locator.hasUnscopedOrdinal || (step.fallbacks ?? []).contains(where: \.hasUnscopedOrdinal) { return .notApplicable }
+        guard let bundleID = consultBundleID() else { return .notApplicable }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return .notApplicable }
         guard let (element, usedFallback) = LocatorResolver.resolve(step: step, in: tree) else {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)

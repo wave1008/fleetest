@@ -193,13 +193,18 @@ extension MCPServer {
     }
 
     /// `refOccluderNaming` に、アプリの VM サービスの塗り順(DR-235)を載せたもの。**聞くのは `target` に今の規則で名指せない覆いがある回だけ**
-    /// (注記の覆い・残像の相手・見本の覆いのどれか。DSL の `StepExecutor.resolvingPaintOrder` と同じ門 = 普通の操作に往復を足さない)。
+    /// (注記の覆い・残像の相手・見本の覆いのどれか。DSL の `StepExecutor.resolvingPaintOrder` と同じ門 = 普通の操作に往復を足さない)と、
+    /// Flutter で `target` の中心に系譜の外の押せる要素が重なる回(DSL の `semanticsConfirmedCover` と同じ)。
     /// `tree` はブリッジが直近に撮った木であること(ref はその木の中でだけ有効。違えば `PaintRankAnswer.make` が答えごと捨てる)。
     /// 答えが無ければ塗り順なし = DR-230 のまま
     func refOccluderNaming(_ tree: SnapshotResponse?, driver: AppDriver, args: [String: Any],
                            askingFor target: ElementInfo) async -> OccluderNamingContext {
         let base = refOccluderNaming(tree, driver: driver, args: args)
-        guard let tree, base.isAndroid, Self.namingSuppressed(for: target, in: tree, naming: base) else { return base }
+        guard let tree, base.isAndroid,
+              Self.namingSuppressed(for: target, in: tree, naming: base)
+                || (base.framework == .flutter && !PaintOrder.isReal(in: tree.elements, isAndroid: true, framework: base.framework)
+                    && !TapTargetGeometry.pressablesOverCentre(target, in: tree.elements).isEmpty)
+        else { return base }
         let key = Self.sessionKey(args)
         // VM サービスが無いと答えたアプリへは聞き直さない(アプリが分からない木では控えを引かず、残さない)
         if let app = tree.sessionBundleID, semanticsOrderUnavailableApps[key] == app { return base }
@@ -404,10 +409,18 @@ extension MCPServer {
             // 中心が Android の下端のジェスチャ帯の中なら、帯より上の部分を座標で撃つ(ref はブリッジが中心へ解決する)
             // 中心が容器の外に落ちる(縁で半分切れた)行は、スクロールせず見えている部分の点を撃つ(ref は変えない。
             // 判定は `TapTargetGeometry.visibleTapRect` = DSL と共有。見えている部分が無ければ従来どおり ref)
+            // 行の幅いっぱいのスイッチは中のスイッチを押す(`NestedSwitch` = DSL と共有)。記録・再現は名指した target.ref のまま
+            let inner = lastSnapshots[Self.sessionKey(args)].flatMap { tree in
+                tree.elements.first(where: { $0.ref == target.ref }).flatMap {
+                    NestedSwitch.inner(of: $0, in: tree.elements, isAndroid: Self.platformName(args) == "android")
+                }
+            }
+            let touchRef = inner?.ref ?? target.ref
+            let switchNote = inner == nil ? "" : " (touched the switch control inside [\(ref)])"
             var visiblePoint: (x: Double, y: Double)?
             var visibleBandNote = ""
             if let tree = lastSnapshots[Self.sessionKey(args)]?.elements,
-               let element = tree.first(where: { $0.ref == target.ref }),
+               let element = tree.first(where: { $0.ref == touchRef }),
                let visible = TapTargetGeometry.visibleTapRect(for: element, in: tree, inferring: containerInferenceEnabled(args),
                                                                  scale: d.pointScale) {
                 if let band = await bottomBandPoint(frame: visible, driver: d, args: args) {
@@ -422,7 +435,7 @@ extension MCPServer {
             var coverPart: (x: Double, y: Double, note: String)?
             if visiblePoint == nil,
                let tree = lastSnapshots[Self.sessionKey(args)],
-               let element = tree.elements.first(where: { $0.ref == target.ref }) {
+               let element = tree.elements.first(where: { $0.ref == touchRef }) {
                 switch Self.coveredRefTouch(element, in: tree, scale: d.pointScale, ref: ref, operation: "tap",
                                             paintOrderIsReal: refTreePaintOrderIsReal(tree, driver: d, args: args),
                                         inferring: containerInferenceEnabled(args)) {
@@ -442,7 +455,7 @@ extension MCPServer {
             // 中心を ref で押すしかないときだけ、ブリッジが申告した可視域を押す(覆いと当たり点の確かめの後 = DSL の tap と同じ順。理由は `lastResortTapRect`)
             var visibleFromDeclaration = false
             if visiblePoint == nil, coverPart == nil,
-               let element = lastSnapshots[Self.sessionKey(args)]?.elements.first(where: { $0.ref == target.ref }),
+               let element = lastSnapshots[Self.sessionKey(args)]?.elements.first(where: { $0.ref == touchRef }),
                let declared = DeclaredVisibleFrame.lastResortTapRect(for: element, scale: d.pointScale) {
                 if let band = await bottomBandPoint(frame: declared, driver: d, args: args) {
                     visiblePoint = (band.x, band.y); visibleBandNote = band.note
@@ -450,11 +463,11 @@ extension MCPServer {
                 visibleFromDeclaration = true
             }
             let bandPoint = visiblePoint == nil && coverPart == nil
-                ? await bottomBandPoint(sessionRef: target.ref, driver: d, args: args) : nil
+                ? await bottomBandPoint(sessionRef: touchRef, driver: d, args: args) : nil
             // 丸ごと下端の帯の中: 寄せられないので ref で押し、警告だけ言う(DSL の `bottomBandWholeAdvisory` と同じ判定)
             var wholeBandNote = ""
             if coverPart == nil, bandPoint == nil, visibleBandNote.isEmpty,
-               let element = lastSnapshots[Self.sessionKey(args)]?.elements.first(where: { $0.ref == target.ref }) {
+               let element = lastSnapshots[Self.sessionKey(args)]?.elements.first(where: { $0.ref == touchRef }) {
                 wholeBandNote = await bottomBandWholeNote(frame: element.frame, driver: d, args: args)
             }
             // キーボードが出たまま ScrollView の中を押すと React Native の既定では閉じるだけになりうる(判定は DSL と共有。MCP は閉じてから撃たない)
@@ -471,7 +484,7 @@ extension MCPServer {
             } else if let bandPoint {
                 try await d.tap(x: bandPoint.x, y: bandPoint.y)
             } else {
-                try await d.tap(ref: nativeRef(target.ref, args: args))
+                try await d.tap(ref: nativeRef(touchRef, args: args))
             }
             // 次の ref なし ft_type の救済材料(verifiedRef が撮り直した木 = 叩く前の木から引く)
             let treeBeforeTap = lastSnapshots[Self.sessionKey(args)]?.elements
@@ -482,7 +495,7 @@ extension MCPServer {
             lastTapTargets[Self.sessionKey(args)] = treeBeforeTap?.first { $0.ref == target.ref }
             treesBeforeLastTap[Self.sessionKey(args)] = treeBeforeTap
             focusedBeforeLastTaps[Self.sessionKey(args)] = treeBeforeTap?.first { $0.focused == true }
-            return text(Self.tapRefLead(ref: ref, targetNote: (coverPart?.note ?? "") + target.note + keyboardNote + wholeBandNote
+            return text(Self.tapRefLead(ref: ref, targetNote: (coverPart?.note ?? "") + target.note + switchNote + keyboardNote + wholeBandNote
                                             + ((visiblePoint != nil && visibleBandNote.isEmpty) || coverPart != nil
                                                ? suppressedTopBandWarning(ref: target.ref, args: args) : ""),
                                         visiblePoint: visiblePoint, visibleFromDeclaration: visibleFromDeclaration,
@@ -556,6 +569,7 @@ extension MCPServer {
         // 撃つ前の値は verifiedRef が撮り直した木から引く(追加の snapshot を払わない)
         var priorValue: String?
         var priorElement: ElementInfo?
+        var wrappedField: ElementInfo?  // 包み(Flutter の other#id)を指したときの同じ枠の欄。値はこちらが持つ
         if targetRef == nil,
            let refusal = await refusalForRefLessInputOnOtherApp(
                typeDriver, args: args, what: content == nil ? "pressing Enter" : "typing") {
@@ -591,7 +605,10 @@ extension MCPServer {
                     try await clippedRefTouchRefusal(priorElement, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
                                                      operation: "type", driver: typeDriver, args: args, field: true,
                                                      note: verified.note)
-                case .containerWithOneField(let warn):
+                case .containerWithOneField(nil):
+                    wrappedField = TypeReadback.sameFrameInput(of: priorElement, in: elements)
+                    priorValue = wrappedField.map(TypeReadback.normalizedValue)
+                case .containerWithOneField(let warn?):
                     note = note.isEmpty ? " (warning: \(warn))"
                         : note + " (warning: \(warn))"
                 case .notATextField:  // 型で言い切れない clickable 等も断る(DSL・ライブ操作より厳しい)
@@ -607,6 +624,7 @@ extension MCPServer {
         // 消去の後に撮り直した木で引き直した native ref(消去でキーボードが引っ込むと欄が動き、撃つ前の ref は
         // ブリッジに stale-ref で断られる。DSL の `relocateAfterClear` と同じ規律)
         var relocatedNativeRef: Int?
+        var relocatedTree: [ElementInfo]?
         // **ref なしの type は、救済の行き先(叩いた容器の中の欄)を消去の前に決める**(DSL の `performClearInputFocused` と同じ順)。
         // 消去を先に撃つと `ref: nil` が焦点の欄 = 前の欄を空にし、その後の救済が別の欄へ打つ
         var rescuedNativeRef: Int?
@@ -670,7 +688,12 @@ extension MCPServer {
         let skipsReplaceClear = wantsReplace
             && ReplaceClearSkip.skipsClear(profile: executionDefaults(args).fastReplace, step: args["fastReplace"] as? Bool,
                                            text: content ?? "", field: priorElement)
+        // 消去が「値が残った」で断られ、追記として1回打つ回(`UnemptiedFieldAppend`。DSL と同じ判定)
+        var unemptied: (before: ElementInfo, failure: Error)?
         if wantsReplace, !skipsReplaceClear {
+            // ref なしは直前に読んだ木の焦点の欄(古ければ値が一致せず断りのまま)
+            let beforeClear = rescuedField ?? priorElement
+                ?? lastSnapshots[Self.sessionKey(args)]?.elements.first { $0.focused == true }
             SlowCallWatchdog.mark(Self.clearingFieldPhase)
             do {
                 try await typeDriver.clearInput(ref: rescuedNativeRef ?? targetRef.map { nativeRef($0, args: args) })
@@ -689,11 +712,16 @@ extension MCPServer {
                 }
                 switch Self.emptyRefusalResolution(error, answer: answer) {
                 case .cleared(let clearedNote): note += clearedNote
-                case .refused(let enriched): throw enriched
+                case .refused(let enriched):
+                    guard let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
+                          let field = UnemptiedFieldAppend.target(before: beforeClear, in: fresh.elements,
+                                                                  typed: content ?? "") else { throw enriched }
+                    unemptied = (field, enriched)
+                    if rescuedNativeRef == nil, priorElement != nil { relocatedNativeRef = field.ref }
                 case .notEmptyRefusal: throw error
                 }
             }
-            if let priorElement, !clearOnly || wantsEnter {
+            if unemptied == nil, let priorElement, !clearOnly || wantsEnter {
                 // clear-only は Enter を撃つ前に欄へ焦点を合わせる手(tap)の ref が要るときだけ引き直す。Enter が無ければ消去で手は完了
                 // (消えたかの確かめは下の `replaceVerificationNote`)で、読み・引き直しの失敗で消去済みの手を赤にしない。
                 // 消去の後に断る形は、消した事実を下書きに残してから断る(`recordClearIfClearOnly`)
@@ -739,27 +767,31 @@ extension MCPServer {
                         + " (\(notTyped)) — \(clearOnly ? nextStep : "ft_snapshot, then ft_type the new text")")
                 }
                 relocatedNativeRef = refound.ref
+                relocatedTree = afterClear?.elements
                 // この木を後段の確かめの控えにする(別の生読みを挟むとブリッジの ref の表が作り直され、`relocatedNativeRef` が古くなる)
                 if clearOnly { verificationCache = .some(afterClear) }
             }
         }
+        // 空にできなかった回(`unemptied`)は、後の失敗文で「消した」と言わない
+        let clearedFact = unemptied == nil ? "the field was cleared" : "the field could not be emptied"
+        let alreadyClearedFact = unemptied == nil ? "the field had already been cleared" : "the field could not be emptied"
         // 救済の行き先の欄を消したら、消去でキーボードが引っ込んで欄が動きうるので、撃つ前に生読みで引き直す。
         // **引けなければ撃たずに断る**(救済の木の ref のまま撃つと、番号のずれた別の要素へ打つ = MN-92.4。ref ありの置き換えと同じ)
         if wantsReplace, let rescuedField, rescuedNativeRef != nil, !clearOnly {
             let reread: SnapshotResponse
             do { reread = try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) }
             catch {
-                throw MCPAnnotatedError(underlying: error, suffix: " — replace: the field was cleared\(note), then reading the"
+                throw MCPAnnotatedError(underlying: error, suffix: " — replace: \(clearedFact)\(note), then reading the"
                     + " screen failed, so nothing was typed. Once the driver answers again, ft_snapshot and ft_type the new text")
             }
             guard let moved = Self.relocateAfterClear(rescuedField, in: reread.elements) else {
-                throw MCPError("the field was cleared for replace:\(note), but it could not be found on the screen afterwards"
+                throw MCPError("replace: \(clearedFact)\(note), and it could not be found on the screen afterwards"
                     + " (nothing was typed) — ft_snapshot, then ft_type the new text")
             }
             rescuedNativeRef = moved.ref
         }
         // ref なしで救済先も決まらないまま置き換えた回は、焦点の欄を消した(どの欄かは打った後の読みで言う)
-        if wantsReplace, targetRef == nil, rescuedNativeRef == nil {
+        if wantsReplace, unemptied == nil, targetRef == nil, rescuedNativeRef == nil {
             note += " (replace: no field was named, so the field that has focus was cleared — pass the field's ref to name it)"
         }
         // 打った後の照合(secure の数・改行の宛先・replace / 追記の読み返し・ref なしの入った先)は打った直後の**生読み**を見る
@@ -782,9 +814,26 @@ extension MCPServer {
         // 後で nativeRef / reproductionNote を呼ぶと新世代の base / 木で引くので、別の番号を撃ち、注記も消える
         let nativeTargetRef = targetRef.map { nativeRef($0, args: args) }
         let typedSelector = targetRef.map { reproductionNote(resolvedRef: $0, args: args) } ?? ""
+        // 包み(id を載せた入れ物)を指した type は、中の欄の ref へ打つ(DSL と同じ `typeRefElement`)。`elements` = その ref を引いた木
+        let bridgeRetaps = typeDriver.retapsFocusedFieldWithoutPriorTap
+        let isAndroidDriver = Self.platformName(args) == "android"
+        func typeFieldRef(_ element: ElementInfo, in elements: [ElementInfo]) -> Int {
+            TapTargetGeometry.typeRefElement(element, in: elements, isAndroid: isAndroidDriver,
+                                             bridgeRetapsFocused: bridgeRetaps).ref
+        }
+        let nativeTypeTargetRef = priorElement.map { prior in
+            let ref = typeFieldRef(prior, in: treeBeforeType)
+            return ref == prior.ref ? nativeTargetRef : nativeRef(ref, args: args)
+        } ?? nativeTargetRef
+        // 消去の後に引き直した欄(native の ref)に掛けた、実際に打つ ref
+        var relocatedTypeRef = relocatedNativeRef
+        if let relocated = relocatedNativeRef, priorElement != nil, let tree = relocatedTree,
+           let element = tree.first(where: { $0.ref == relocated }) {
+            relocatedTypeRef = typeFieldRef(element, in: tree)
+        }
         if let content, !content.isEmpty {
             // targetRef はセッション ref。ブリッジへ渡す直前にだけ native へ戻す
-            var resolvedTypeRef = rescuedNativeRef ?? relocatedNativeRef ?? nativeTargetRef
+            var resolvedTypeRef = rescuedNativeRef ?? relocatedTypeRef ?? nativeTypeTargetRef
             let keyboardBeforeType = lastSnapshots[Self.sessionKey(args)]
             // 事後の照合の「打つ前」(`TypedInputCheck`。DSL と同じ入口)。ref なしは前の数が要る形だけ打つ直前に木を読む
             let typedPrior: TypedInputCheck.Prior
@@ -794,7 +843,7 @@ extension MCPServer {
                                                    treeBefore: treeBeforeType)
             } else if TypedInputCheck.needsPriorRead(text: content, isAndroid: Self.platformName(args) == "android") {
                 // 救済の欄へ打つ回は、この読みの失敗を「読めなかっただけ」として握りつぶさない(撃つ ref をこの木から引き直すため)
-                let alreadyCleared = wantsReplace ? "replace: the field had already been cleared, and " : ""
+                let alreadyCleared = wantsReplace ? "replace: \(alreadyClearedFact), and " : ""
                 var before: SnapshotResponse?
                 if rescuedField != nil {
                     do { before = try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) }
@@ -810,7 +859,7 @@ extension MCPServer {
                 if let rescuedField, rescuedNativeRef != nil {
                     guard let moved = before.flatMap({ Self.relocateAfterClear(rescuedField, in: $0.elements) }) else {
                         throw MCPError("the input field inside the tapped element could not be found on the screen after reading it again\(note)"
-                            + " (\(wantsReplace ? "the field had already been cleared, and " : "")nothing was typed) — ft_snapshot, then ft_type with the field's ref")
+                            + " (\(wantsReplace ? "\(alreadyClearedFact), and " : "")nothing was typed) — ft_snapshot, then ft_type with the field's ref")
                     }
                     resolvedTypeRef = moved.ref
                 }
@@ -822,7 +871,7 @@ extension MCPServer {
             do {
                 do {
                     try await typeDriver.type(ref: resolvedTypeRef, text: content)
-                } catch DriverError.staleRef where relocatedNativeRef != nil && resolvedTypeRef == relocatedNativeRef {
+                } catch DriverError.staleRef where relocatedTypeRef != nil && resolvedTypeRef == relocatedTypeRef {
                     // 消去の後に引いた欄が撃つ瞬間にまた動いた(キーボードの出入りで y が往復するアラートの欄)。
                     // stale-ref は「撃つ前に断った = 届いていない」と確定している断りなので、読み直して一度だけ撃ち直してよい
                     guard let priorElement,
@@ -830,7 +879,7 @@ extension MCPServer {
                           let again = Self.relocateAfterClear(priorElement, in: reread.elements) else {
                         throw DriverError.staleRef(detail: "the field moved again after it was cleared")
                     }
-                    try await typeDriver.type(ref: again.ref, text: content)
+                    try await typeDriver.type(ref: typeFieldRef(again, in: reread.elements), text: content)
                 }
                 // XCUITest ランナーが打ち直した事実(OKResponse.note)を返答に載せる
                 let bridgeTypeNote = Self.driverFallbackNote(typeDriver)
@@ -849,7 +898,7 @@ extension MCPServer {
                 if resolvedTypeRef == nil {
                     // 消去は済んでいる(replace)なら、消した事実と、届いたか分からない手なら入っているかもしれない旨も言う
                     var afterClear = ""
-                    if wantsReplace, !skipsReplaceClear {
+                    if wantsReplace, !skipsReplaceClear, unemptied == nil {
                         afterClear = " The field had already been cleared (replace)"
                             + ((error as? DriverError)?.deliveryIsUnknown == true
                                 ? ", and the new text may already have been typed (fully or in part)." : ".")
@@ -865,7 +914,7 @@ extension MCPServer {
                     }
                     throw error
                 }
-                if wantsReplace {
+                if wantsReplace, unemptied == nil {
                     // 失敗の文言は「何も送っていない」だが、replace の消去は済んでいる(欄は空)
                     // 接続が応答の途中で切れた手(bridgeUnreachable)は打鍵が届いている/途中まで入っていることがある
                     // (実測: 「cleared before this failure」だけだと、欄に全文が入っていたのに空と読める)
@@ -908,6 +957,16 @@ extension MCPServer {
             // 打った文字は既に届いているので、失敗にしても撃ち直しは勧めない
             let isAndroidTarget = Self.platformName(args) == "android"
             SlowCallWatchdog.mark(Self.checkingTypedTextPhase)
+            if let unemptied {
+                let after = await cachedVerification().flatMap { TypeReadback.match(of: unemptied.before, in: $0.elements) }
+                guard UnemptiedFieldAppend.holdsOnlyTyped(after, typed: content) else {
+                    recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
+                                      replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                    throw MCPAnnotatedError(underlying: unemptied.failure,
+                                            suffix: " — \(UnemptiedFieldAppend.typedButNotHeldFact)")
+                }
+                note += " (replace: \(UnemptiedFieldAppend.typedNote))"
+            }
             if TypedInputCheck.needsAfterRead(prior: typedPrior, text: content, isAndroid: isAndroidTarget),
                let fresh = await cachedVerification(),
                let failure = TypedInputCheck.failure(prior: typedPrior, text: content, isAndroid: isAndroidTarget,
@@ -915,6 +974,18 @@ extension MCPServer {
                 recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
                                   replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
                 throw MCPError(failure + " (the text was already sent; ft_snapshot shows the field — do not type it again blindly)")
+            }
+            // **追記が置き換えになった回は赤**(判定は DSL と共有 = `AppendOverwrite`。読みは下の追記の読み返しと同じ1枚)
+            if !wantsReplace, let priorElement, AppendOverwrite.wantsCheck(before: priorElement, typed: content),
+               let fresh = await cachedVerification(),
+               let field = TypeReadback.match(of: priorElement, in: fresh.elements),
+               AppendOverwrite.replaced(before: priorElement, typed: content, after: field) {
+                recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
+                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                throw MCPError("replace: false appends, but the field's earlier content"
+                    + " \"\(SnapshotRenderer.truncate(TypeReadback.normalizedValue(of: priorElement), 30))\" is gone: it now reads only the typed text"
+                    + " (the app or the OS replaced it, e.g. the focusing tap selected a word). The text was already sent;"
+                    + " ft_snapshot shows the field — do not type it again blindly")
             }
             if skipsReplaceClear, let priorElement {
                 // **安全網(失敗経路だけ)**: 空と読んで消去を省いたが、打った後に打った文字列のほかの中身があった = 判定が誤っていた。
@@ -981,12 +1052,13 @@ extension MCPServer {
                 // ref なしで焦点の欄が木に無いときの「どこへも入っていないかも」は typedIntoNote(F1 の抑制つき)が言い済み
                 // = ここで二重に、しかも抑制を外して言わない。焦点の欄が読めたときだけ、置き換わったか(旧値の連結)を見る
                 let fresh = await cachedVerification()
-                if targetRef != nil || rescuedField != nil || fresh?.elements.contains(where: { $0.focused == true }) == true {
-                    note += Self.replaceVerificationNote(target: rescuedField ?? priorElement, expected: content, fresh: fresh)
+                if unemptied == nil,
+                   targetRef != nil || rescuedField != nil || fresh?.elements.contains(where: { $0.focused == true }) == true {
+                    note += Self.replaceVerificationNote(target: rescuedField ?? wrappedField ?? priorElement, expected: content, fresh: fresh)
                 }
             } else if let prior = priorValue, !prior.isEmpty {
                 // **予告ではなく観測**(appendVerificationNote の doc に witness)
-                note += Self.appendVerificationNote(target: priorElement, typed: content,
+                note += Self.appendVerificationNote(target: wrappedField ?? priorElement, typed: content,
                                                     prior: prior,
                                                     fresh: await cachedVerification())
             }
@@ -997,7 +1069,7 @@ extension MCPServer {
             // 消した後の確かめ。Enter 付きなら上の引き直しの読みと同じ木(`verificationCache`)を使う = ref の表が作り直されない
             if wantsReplace {
                 note += Self.replaceVerificationNote(
-                    target: rescuedField ?? priorElement, expected: "", fresh: await cachedVerification())
+                    target: rescuedField ?? wrappedField ?? priorElement, expected: "", fresh: await cachedVerification())
             }
             // **焦点を合わせる tap は Enter を撃つときだけ**(Enter が無ければ消去で手は完了)。押す ref は消去後の読みの木から引き直した値
             if wantsEnter, let nativeTargetRef, let ref = targetRef {
@@ -1075,6 +1147,23 @@ extension MCPServer {
         case cleared(note: String)
     }
 
+    /// 消去の途中で欄が消えた失敗を、起こしたアプリのプロセスが居ないと確かめられた回だけ言い換える(ランナーの文は
+    /// web view の読み直しを挙げる)。確かめは失敗の経路でだけ。判定は DSL と共有
+    func namingExitedAppOnClear(_ args: [String: Any],
+                                run: ([String: Any]) async throws -> [[String: Any]]) async throws -> [[String: Any]] {
+        do {
+            return try await run(args)
+        } catch {
+            let cause = (error as? MCPAnnotatedError)?.underlying ?? error
+            guard FieldClearRefusal.isFieldWentAway(cause),
+                  let bundleID = launchedBundleIDs[Self.sessionKey(args)],
+                  let probe = (try? await driver(args)) as? AppProcessAnswering,
+                  await probe.appProcessRunning(bundleID: bundleID) == false else { throw error }
+            throw MCPError("the app \(bundleID) is not running (checked after the field disappeared during the clear);"
+                + " nothing was typed. ft_launch \(bundleID) to start it again")
+        }
+    }
+
     static func isEmptyRefusal(_ error: Error) -> Bool {
         guard case DriverError.badResponse(422, let body) = error else { return false }
         return body.hasPrefix(ClearResidualCheck.runnerEmptyRefusalPrefix)
@@ -1096,7 +1185,7 @@ extension MCPServer {
         return .refused(DriverError.badResponse(status: 422, body: body + ClearResidualCheck.screenFact(answer)))
     }
 
-    static let emptyRefusalNotCheckedFact = " (not checked against the screen: OCR is off in MCP unless fmAndVision is true."
+    static let emptyRefusalNotCheckedFact = " (not checked against the screen: in MCP only ft_clear_input with fmAndVision: true reads it."
         + " Some fields — a Material3 SearchBar on iOS — keep a fixed hint in their value, so this refusal can come from an"
         + " empty field: look at ft_screenshot or the next ft_snapshot)"
 
@@ -1107,6 +1196,7 @@ extension MCPServer {
         var clearRef = try Self.intArgument(args, "ref")
         var clearNote = ""
         var clearTarget: ElementInfo?
+        var wrappedField: ElementInfo?
         if clearRef == nil,
            let refusal = await refusalForRefLessInputOnOtherApp(clearDriver, args: args, what: "clearing") {
             throw MCPError(refusal)
@@ -1128,7 +1218,8 @@ extension MCPServer {
                     try await clippedRefTouchRefusal(clearTarget, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
                                                      operation: "clear input", driver: clearDriver, args: args, field: true,
                                                      note: verified.note)
-                case .containerWithOneField(let warn): clearNote += " (warning: \(warn))"
+                case .containerWithOneField(nil): wrappedField = TypeReadback.sameFrameInput(of: clearTarget, in: elements)
+                case .containerWithOneField(let warn?): clearNote += " (warning: \(warn))"
                 case .notATextField:
                     throw MCPError(Self.notATextFieldRefusal(clearTarget, ref: verified.ref))
                 }
@@ -1187,7 +1278,7 @@ extension MCPServer {
         }
         // 絵で空と確かめた欄は value が空を映さない欄(固定の案内文)= value の読み返しは「残っている」と誤って言う
         let clearedVerdict = clearedByScreenCheck ? "" : Self.replaceVerificationNote(
-            target: clearTarget, expected: "", fresh: verification, requestedAs: "clear")
+            target: wrappedField ?? clearTarget, expected: "", fresh: verification, requestedAs: "clear")
         return text("clearInput sent\(clearNote)\(clearedVerdict)\(otherClearedNote)"
             + (clearRef.map { reproductionNote(resolvedRef: $0, args: args) } ?? "")
             + waitForWithoutSnapshotAfterNote(args) + afterBody)
@@ -1417,7 +1508,16 @@ extension MCPServer {
         } else {
             throw MCPError("ref or selector is required")
         }
-        if let refusal = Self.captureCoverRefusal(element, in: elements, screen: screen, naming: naming) { throw MCPError(refusal) }
+        // CheckStateClassifier の見本は checkIsON/OFF が判定する部品を切り抜く(`RowStatePart` → `NestedSwitch`)
+        let isAndroid = Self.platformName(args) == "android"
+        var subject = element
+        if classifier == "CheckStateClassifier" {
+            if let part = RowStatePart.inner(of: element, in: elements, isAndroid: isAndroid) {
+                subject = part
+                refNote += " (cropped the part that carries the state inside it, as checkIsON does)"
+            }
+        }
+        if let refusal = Self.captureCoverRefusal(subject, in: elements, screen: screen, naming: naming) { throw MCPError(refusal) }
         let png = try await d.screenshot()
         // **一色の絵は見本にしない**(判定は DSL の分類と同じ BlankFrameDetector.isUnjudgeable)。撮れていない・何も
         // 描かれていない絵の切り出しは OFF に似ていて、見本に入ると分類器が以後ずっと誤る(保存は永続)
@@ -1425,7 +1525,11 @@ extension MCPServer {
             throw MCPError("nothing was saved: the app area of the screenshot is a single colour (nothing is drawn"
                 + " there yet, or the capture failed). Wait for the screen to draw, then capture again")
         }
-        guard let image = VisionClassifier.crop(png: png, frame: element.frame, screen: screen) else {
+        // 切り抜きは checkIsON/OFF と同じ(`NestedSwitch`)。画像の見本(DefaultClassifier)は imageIs と同じ要素の枠
+        let inner = classifier == "CheckStateClassifier"
+            ? NestedSwitch.inner(of: subject, in: elements, isAndroid: isAndroid) : nil
+        if inner != nil { refNote += " (cropped the switch control inside it, as checkIsON does)" }
+        guard let image = VisionClassifier.crop(png: png, frame: (inner ?? subject).frame, screen: screen) else {
             throw MCPError(VisionClassifier.cropFailureReason(png: png, screen: screen))
         }
         let captureName = try variant.map { VariantCapture.fileName(variant: $0.name) } ?? Self.stringArgument(args, "name")
@@ -1437,7 +1541,7 @@ extension MCPServer {
             throw MCPError(ErrorText.user(error))
         }
         let report = await VisionSample.report(projectRoot: project.rootURL, classifier: classifier)
-        return "saved \(image.width)x\(image.height) px of \(RefGuard.describe(element)) to \(file.path)."
+        return "saved \(image.width)x\(image.height) px of \(RefGuard.describe(subject)) to \(file.path)."
             + refNote + "\n" + report.lines.joined(separator: "\n")
     }
 }

@@ -31,20 +31,15 @@ public enum SearchContentRegion {
 
     /// 2つの木が探索の比べる領域(`region`)の中で同じ内容か。ft_swipe の「慣性が収まったか」の判定が共有する
     public static func sameContent(_ step: FlowStep, _ a: SnapshotResponse, _ b: SnapshotResponse) -> Bool {
-        let regionA = region(step, in: a), regionB = region(step, in: b)
-        let insideA = elementsInside(regionA, a.elements), insideB = elementsInside(regionB, b.elements)
-        // **中心が枠に入る中身(枠そのもの以外)が前後とも無いなら、枠と重なる要素で比べる**: 枠だけの一致は「動かなかった」の材料にならない。
-        // 実測(Pixel 3a・E2EY-CMP): 画面の下端に 5px だけかかった `#shelf_6` を払い、カードは x=44 → 0 へ動いたのに
-        // カードの中心(y 約 2195)が枠 2171..2176 の外で、空どうしを「同じ」と読み「nothing on the screen moved」と言った
-        // 枠そのもの(枠を丸ごと含む容器)は中身ではない = 数えない
-        func onlyContainers(_ inside: [ElementInfo], _ region: FTRect?) -> Bool {
-            guard let region else { return false }
-            return inside.allSatisfy { TapTargetGeometry.frameContains($0.frame, region) }
-        }
-        guard onlyContainers(insideA, regionA), onlyContainers(insideB, regionB), let regionA, let regionB else {
-            return ContentSignature.same(insideA, insideB)
-        }
-        return ContentSignature.same(elementsOverlapping(regionA, a.elements), elementsOverlapping(regionB, b.elements))
+        return ContentSignature.same(contentElements(region(step, in: a), a.elements), contentElements(region(step, in: b), b.elements))
+    }
+
+    /// 「動いたか」を比べる要素。中心が `region` の中の要素。**中身(枠を丸ごと含む容器以外)が1つも無ければ、枠と重なる要素**。
+    /// 画面の縁に細くかかっただけの棚はカードの中心が枠の外になり、枠だけの比較では中身が動いても「動かなかった」になる
+    static func contentElements(_ region: FTRect?, _ elements: [ElementInfo]) -> [ElementInfo] {
+        let inside = elementsInside(region, elements)
+        guard let region, inside.allSatisfy({ TapTargetGeometry.frameContains($0.frame, region) }) else { return inside }
+        return elementsOverlapping(region, elements)
     }
 
     /// 枠と重なる(面積のある交わりを持つ)要素

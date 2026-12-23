@@ -32,6 +32,9 @@ expectation {
   [Value Assertion](./value_assertion.md), [idIs](./id_assertion.md).
 - `exist` / `notExist` / `countIs` always take a selector — they are the commands that resolve
   more than one element, so there is no implicit form that operates on the last grabbed element.
+- **On iOS inapp-boost, `notExist` / `countIs(…, 0)` cannot confirm that the OS edit menu (Cut / Copy / Paste) is gone.** The
+  menu is not in the app's in-app element list, so they pass even while it is on the screen (`exist` / `tap` do find it,
+  through the XCUITest list). Check it in xcuitest mode if it matters.
 - **`notExist` does not look at visibility.** It judges only whether the element is gone from the
   accessibility tree. An element that is merely covered by another modal but still in the tree
   counts as still present, and the check fails once the wait runs out (unlike `exist` / `select`,

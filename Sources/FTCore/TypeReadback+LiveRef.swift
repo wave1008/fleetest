@@ -35,9 +35,31 @@ extension TypeReadback {
         return inner.count == 1 ? inner.first : nil
     }
 
-    /// value* の検証が読む値。要素自身が値を持たず、包みの中に唯一の入力欄があるときだけその欄の値
+    /// value* の検証が読む値。要素自身が値を持たないとき、包みの中の唯一の入力欄の値。入力欄が無ければ、中の唯一のスライダーの値
+    /// (Flutter の Android は `other#id` の中の slider がラベルに値を出す。setSliderValue と同じ `SliderTarget.resolve` で読む)
     public static func assertedValue(of element: ElementInfo, in elements: [ElementInfo]) -> String? {
         if element.value != nil { return element.value }
-        return enclosedInput(of: element, in: elements)?.value
+        if let field = enclosedInput(of: element, in: elements) { return field.value }
+        let area = element.frame
+        // 入力欄を抱える入れ物(フォーム)の値を、たまたま中にあるスライダーの値と読まない
+        guard !isTextInput(element),
+              !elements.contains(where: { isTextInput($0) && area.contains($0.frame) }),
+              case .target(let slider) = SliderTarget.resolve(element, in: elements),
+              slider.ref != element.ref, slider.type == "slider" else { return nil }
+        return SliderTarget.currentValue(slider)
+    }
+
+    /// 撮り直した木の同じ欄(`match`。包みなら中の欄)が焦点を持つと申告しているときだけ、その欄
+    public static func focusedInput(matching field: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        guard let found = match(of: field, in: elements) else { return nil }
+        let input = isTextInput(found) ? found : enclosedInput(of: found, in: elements)
+        return input?.focused == true ? input : nil
+    }
+
+    /// replace の消去が中身を消した後の失敗文に、消した事実を足す(対処の行より前 = 1行目の末尾)
+    public static func notingClearedContent(_ message: String) -> String {
+        let fact = " (replace: true had already cleared the field's previous content)"
+        guard let newline = message.firstIndex(of: "\n") else { return message + fact }
+        return String(message[..<newline]) + fact + String(message[newline...])
     }
 }

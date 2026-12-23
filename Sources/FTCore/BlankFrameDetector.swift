@@ -11,6 +11,8 @@ public enum BlankFrameDetector {
     /// pngData を sampleGrid×sampleGrid に縮小描画し、基準ピクセル(先頭サンプル)から全チャンネル
     /// tolerance 以内の点が uniformFraction 以上を占めれば一様フレーム(凍結症状)と判定する。
     /// alpha は無視(白黒どちらのベタも検出対象。白限定にしない)。
+    /// **`isUnjudgeable`(32×32・上下の帯を除く)も同時に満たすときだけ一様**: 白地の細い文字はセル平均に薄まって
+    /// この格子だけでは一様と読め、中身のある画面を凍結と呼ぶ
     /// デコード・描画に失敗した場合は false(過検知よりプローブ欠測を優先する安全側)。
     public static func isUniformBlank(pngData: Data,
                                       sampleGrid: Int = 16,
@@ -62,7 +64,7 @@ public enum BlankFrameDetector {
         }
 
         guard let fraction else { return nil }
-        return fraction >= uniformFraction
+        return fraction >= uniformFraction && isUnjudgeable(pngData: pngData)
     }
 
     /// 下端の帯を除いて**画面全体が黒い**か(occlusion-guard が「描かれていない」の根拠にしないための判定)。
@@ -220,7 +222,7 @@ public enum PersistentBlank: Equatable, Sendable {
 /// 白い絵は証跡としては残す(`evidenceBlank`)
 public enum FrozenFrameJudgement {
     public static func shouldMarkFrozen(evidenceBlank: Bool, systemAlertPresent: Bool,
-                                        capturedFromAppWindowOnly: Bool) -> Bool {
-        evidenceBlank && !systemAlertPresent && !capturedFromAppWindowOnly
+                                        capturedFromAppWindowOnly: Bool, screenOff: Bool) -> Bool {
+        evidenceBlank && !systemAlertPresent && !capturedFromAppWindowOnly && !screenOff
     }
 }

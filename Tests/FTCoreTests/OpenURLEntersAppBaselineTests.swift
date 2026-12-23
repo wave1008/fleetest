@@ -28,7 +28,7 @@ final class OpenURLEntersAppBaselineTests: XCTestCase {
         let text = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/CommandsAppControl.swift"), encoding: .utf8)
         XCTAssertTrue(text.contains("core.executor.noteAppEnteredByURL(bundleID: core.appBundleID)"))
         // package なしで配った回は、着いた先が対象アプリのときだけ控える(ブラウザに着いた回の続く送りを「背面」で断らない)
-        XCTAssertTrue(text.contains("if front == core.appBundleID { core.executor.noteAppEnteredByURL(bundleID: core.appBundleID) }"))
+        XCTAssertTrue(text.contains("if front == core.appBundleID {\n                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID)"))
         XCTAssertEqual(text.components(separatedBy: "noteAppEnteredByURL(").count - 1, 2, "呼び口は package なし(着いた先を確かめた回)と Android の package つきの2つだけ")
     }
 }

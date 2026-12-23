@@ -40,6 +40,7 @@ findImage("[Camera Icon]").tap()   // 静止した画面から画像を読む
   ください。
 - `waitForDisplay` / `waitForClose` はどちらもスクロールして探しません。画面外にある可能性が
   あるなら、先にスクロールするか `scrollTo` を使ってください。
+- **iOS では、`waitForSettle` でホーム画面やアプリスイッチャーの静止は待てません。** テスト対象のアプリが前面に無いので失敗します。
 
 ## waitForSettle
 
@@ -60,6 +61,12 @@ waitForSettle(_ selector: String? = nil, quietSeconds: Double? = nil,
   探索つきの操作(`tap(…, scroll:)`・`scrollTo`)はツールが自動で処置するので不要です
 
 特に、スクロールやフリックの直後に慣性がまだ内容を動かしているときに効きます。
+
+`waitForSettle` はアプリを読むステップなので、対象アプリが前面に居ない間は `exist` などと同じ理由で失敗します。iOS では `home()`・
+`tapAppIcon()`・`openURL()`・`back()` の後で対象アプリが前面に無いとき(`waitSeconds`(省略時 15 秒)まで前面に戻るのを待ってから
+失敗します)と、アプリスイッチャーが開いている間(すぐ失敗します)、Android ではシナリオが止めていないのにアプリのプロセスが
+居なくなったとき(すぐ失敗します)です。Android の `home()` の後は、ホーム画面の静止を待てます。
+`openURL()` の後にシステムアラートが出ている間は、`selector` を渡さない `waitForSettle()` は通ります。
 
 ### 何を待つか
 

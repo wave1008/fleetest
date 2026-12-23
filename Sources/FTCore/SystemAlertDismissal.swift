@@ -54,6 +54,8 @@ public struct SystemAlertRule: Sendable, Equatable {
 /// 寿命は StepExecutor と同じ = シナリオ1本。`beforeEach()` に書けば各 @Test の前に登録される
 public struct SystemAlertWatchlist: Sendable {
     private var watches: [SystemAlertRule]
+    /// 押せて外れた登録の数。`isWatching == false` だけでは「登録が無かった」と「使い切った」を分けられない(失敗文が言い分ける)
+    public private(set) var pressedCount = 0
 
     public init(rules: [SystemAlertRule] = []) {
         watches = rules
@@ -84,6 +86,7 @@ public struct SystemAlertWatchlist: Sendable {
     public mutating func notePressed(_ index: Int) {
         guard watches.indices.contains(index) else { return }
         watches.remove(at: index)
+        pressedCount += 1
     }
 
     /// 失敗メッセージ用の表示形(登録順)

@@ -232,6 +232,9 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         var appState: String?
         private(set) var stateAsks = 0
         func inAppApplicationState() async -> String? { stateAsks += 1; return appState }
+        func waitForSettle(_ request: WaitForSettleRequest, timeoutSeconds: Double) async throws -> WaitForSettleResponse {
+            WaitForSettleResponse(settled: true, elapsedMs: request.quietMs, frames: 2)
+        }
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
         }
@@ -308,7 +311,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTDSL/FTRuntime+FailureEvidence.swift"), encoding: .utf8)
         guard let start = source.range(of: "func handleFailure(stepDescription:"),
-              let end = source.range(of: "if let (screenshot, evidenceBlank, elementsText, secureKeyboard) = context", range: start.upperBound..<source.endIndex)
+              let end = source.range(of: "if let (screenshot, evidenceBlank, elementsText, secureKeyboard, screenOff) = context", range: start.upperBound..<source.endIndex)
         else { return XCTFail("走査の範囲が見つからない") }
         let body = String(source[start.upperBound..<end.lowerBound])
         XCTAssertTrue(body.contains("executor.appStillInBackground()"), "背面かを聞いていない")
@@ -586,6 +589,27 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         XCTAssertFalse(message.contains("another app is opening over it —"), message)
     }
 
+    /// 範囲なしの waitForSettle は、inactive の理由がシステムアラートなら通す。範囲つき・背面・前面でないと確定した回は断る
+    func testBareWaitForSettlePassesBehindASystemAlertAfterOpenURL() async {
+        func run(_ step: FlowStep, state: String = "inactive", inFront: Bool = true, alert: Bool = true) async -> StepOutcome {
+            let (executor, inApp, xcuitest) = make()
+            executor.noteAppMayHaveLeft(true)
+            executor.noteOpenedURL()
+            xcuitest.appInFront = inFront
+            xcuitest.alert = .value(SystemAlertProbeResponse(present: alert, title: "写真へのアクセス", buttons: ["許可しない"]))
+            inApp.appState = state
+            return await executor.execute(step)
+        }
+        let bare = FlowStep(action: "waitForSettle", timeout: 0.6)
+        let passed = await run(bare)
+        XCTAssertTrue(passed.status.isSuccess, "\(passed.status)")
+        let scoped = FlowStep(action: "waitForSettle", locator: FlowLocator(id: "btn"), timeout: 0.6)
+        for refused in [await run(scoped), await run(bare, state: "background"), await run(bare, inFront: false),
+                        await run(bare, alert: false)] {
+            XCTAssertFalse(refused.status.isSuccess, "\(refused.status)")
+        }
+    }
+
     /// active へ戻れば撃ち、印も落とす(自アプリのディープリンク・同意を断った後)
     func testFiresOnceTheAppIsActiveAgainAfterOpenURL() async {
         let (executor, inApp, xcuitest) = make()
@@ -633,5 +657,64 @@ final class BackgroundedAppPreFireTests: XCTestCase {
         let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), timeout: 1))
         XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
         XCTAssertEqual(xcuitest.asks, 0)
+    }
+}
+
+// launchApp() の前の最初の手: 対象アプリが前面に無いと答えたら、launchApp() を案内して断る(inapp-boost だけ)
+extension AppLeftForegroundAttributionTests {
+    private func makeUnlaunched(inAppBoost: Bool = true, opted: Bool = true)
+        -> (StepExecutor, SuspendableInAppDriver, ForegroundAnsweringDriver) {
+        let inApp = SuspendableInAppDriver()
+        let xcuitest = ForegroundAnsweringDriver()
+        let executor = StepExecutor(driver: inApp, fallbackDriver: xcuitest, primaryCaptureOmitsSystemUI: inAppBoost,
+                                    isAndroid: false, tunables: RunTunables())
+        executor.appUnderTestBundleID = "com.example.app"
+        executor.checksForegroundBeforeFirstContact = opted
+        return (executor, inApp, xcuitest)
+    }
+
+    private var firstStep: FlowStep {
+        var step = FlowStep(action: "tap")
+        step.timeout = 0
+        return step
+    }
+
+    func testFirstContactWithABackgroundedAppIsRefusedUntilItIsLaunched() async {
+        let (executor, _, xcuitest) = makeUnlaunched()
+        xcuitest.appInFront = false
+        let refusal = await executor.appLeftRefusal(step: firstStep)
+        XCTAssertEqual(refusal?.kind, .appInBackground)
+        XCTAssertTrue(refusal?.message.contains("launchApp()") == true, "\(refusal?.message ?? "nil")")
+        let again = await executor.appLeftRefusal(step: firstStep)
+        XCTAssertNotNil(again, "断った後の手も同じ")
+        let still = await executor.appStillInBackground()
+        XCTAssertTrue(still, "失敗の証跡で停止中のアプリの木を読みに行かない")
+    }
+
+    func testFirstContactAsksOnlyOnce() async {
+        let (executor, _, xcuitest) = makeUnlaunched()
+        xcuitest.appInFront = true
+        let first = await executor.appLeftRefusal(step: firstStep)
+        XCTAssertNil(first)
+        xcuitest.appInFront = false
+        let second = await executor.appLeftRefusal(step: firstStep)
+        XCTAssertNil(second)
+    }
+
+    func testFirstContactIsNotRefusedWithoutTheFacts() async {
+        for (inAppBoost, opted, answer) in [(false, true, false), (true, false, false), (true, true, nil)] as [(Bool, Bool, Bool?)] {
+            let (executor, _, xcuitest) = makeUnlaunched(inAppBoost: inAppBoost, opted: opted)
+            xcuitest.appInFront = answer
+            let refusal = await executor.appLeftRefusal(step: firstStep)
+            XCTAssertNil(refusal, "inAppBoost=\(inAppBoost) opted=\(opted) answer=\(String(describing: answer))")
+        }
+    }
+
+    func testFirstContactIsNotRefusedAfterTheScenarioChoseAScreen() async {
+        let (executor, _, xcuitest) = makeUnlaunched()
+        xcuitest.appInFront = false
+        executor.noteScenarioChoseScreen()
+        let refusal = await executor.appLeftRefusal(step: firstStep)
+        XCTAssertNil(refusal)
     }
 }

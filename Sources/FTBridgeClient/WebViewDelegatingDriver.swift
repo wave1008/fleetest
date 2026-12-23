@@ -501,6 +501,10 @@ public final class WebViewDelegatingDriver: AppDriver {
         beginOperation(primary)
         try await primary.restoreOrientationIfNeeded()
     }
+    public func settleAfterRotation(to orientation: FTOrientation) async throws {
+        beginOperation(primary)
+        try await primary.settleAfterRotation(to: orientation)
+    }
     public func consumeRotationUnconfirmed() -> String? { primary.consumeRotationUnconfirmed() }
     /// 端末の状態を変える操作。in-app は 501 なので XCUITest 側で行う(home と同じ)
     public func setHingeAngle(degrees: Double) async throws {

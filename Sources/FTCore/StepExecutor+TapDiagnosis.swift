@@ -102,7 +102,8 @@ extension StepExecutor {
     /// 名指しの出口の計算を、塗り順の答え無しで1回 → 名指しを抑えた(`suppressed`)ときだけ答えを取りに行って計算し直す(DR-235)。
     /// **普通のタップに往復を足さない** = 聞くのは今の規則で名指せない組がある回だけ(Android の Flutter・同じ仮想の土台の中の組)。
     /// ブリッジの ref は直近の木の中でだけ有効なので、**木を撮った直後(撃つ前)の呼び手だけが聞く**(`fetch: false` は控えだけ使う)。
-    /// 答えの木が違えば `PaintRankAnswer.make` が捨てる
+    /// 答えの木が違えば `PaintRankAnswer.make` が捨てる。
+    /// 名指し以外にも、Flutter で撃つ対象の中心に系譜の外の押せる要素が重なる回は聞く(`semanticsConfirmedCover` の pressableCover)
     func resolvingPaintOrder<R>(_ snapshot: SnapshotResponse, fetch: Bool,
                                 _ compute: (OccluderNamingContext) -> R, suppressed: (R) -> Bool) async -> R {
         let base = OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: nil)
@@ -123,6 +124,28 @@ extension StepExecutor {
     /// 木を撮った直後(撃つ前)の呼び手だけ(`resolvingPaintOrder` の fetch)
     func semanticsConfirmedCover(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> ElementInfo? {
         guard isAndroid, !paintOrderIsReal(snapshot.elements) else { return nil }
+        if let over = await namingGatedCover(element, in: snapshot) { return over }
+        return await pressableCover(element, in: snapshot)
+    }
+
+    /// 中心に押せる別の要素が重なる回は、木の順によらずアプリに塗り順を聞く(対象が覆いより後ろに並ぶと今の規則は覆いと見ず、
+    /// 横向きの下のタブの裏のボタンを押すとタブが押されて ✅ になる)。重なりの無い回は聞かない。答えられないアプリは何もしない
+    private func pressableCover(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> ElementInfo? {
+        guard uiFramework == .flutter, !TapTargetGeometry.pressablesOverCentre(element, in: snapshot.elements).isEmpty,
+              let ranks = await paintRanks(elements: snapshot.elements, app: snapshot.sessionBundleID, notingUnavailable: false),
+              let over = TapTargetGeometry.pressableAppDrawnOverCentre(element, in: snapshot.elements, paintRanks: ranks)
+        else { return nil }
+        noteCodesThisStep.insert(.occluderOrderFromSemantics)
+        guard TapTargetGeometry.frontPressableRefuses(over, over: element, in: snapshot.elements) else {
+            noteCodesThisStep.insert(.frontPressableNotRefused)
+            frontPressableNotRefusedThisStep = (TapTargetGeometry.describe(over), TapTargetGeometry.describe(element))
+            return nil
+        }
+        return over
+    }
+
+    /// 今の規則が名指せなかった組と、中心の手前のスクロール容器
+    private func namingGatedCover(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> ElementInfo? {
         let compute: (OccluderNamingContext) -> TapTargetGeometry.TapAdvisoryResult = {
             TapTargetGeometry.advisoryKindResult(for: element, in: snapshot.elements, screen: snapshot.screen, naming: $0)
         }
@@ -399,6 +422,10 @@ extension StepExecutor {
                 text += " — its point was inside \(label), which is in front of the target"
             } else if last.pointTakenSuppressed {
                 noteCodesThisStep.insert(.occluderNamingSuppressed)
+            }
+            if last.underSystemWindow {
+                text += " — a system window floating above the app (such as a notification or the clipboard preview) was over"
+                    + " its point when it was sent"
             }
             // 複数一致で押せない型(文字)を撃っていたなら、画面が変わらなかった理由はそれが本命(名指しで避けられる)
             if let ambiguous = last.ambiguousUnpressableFact {

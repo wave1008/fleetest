@@ -39,6 +39,7 @@ extension StepExecutor {
         gestureDeliveredThisStep = false
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []
+        nestedSwitchRefThisStep = nil
         undeliveredRetryThisStep = nil
         scrollFrameViaXCUITestTreeThisStep = nil
         liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
@@ -58,6 +59,8 @@ extension StepExecutor {
         imageMatchesThisStep = nil
         ambiguousMatchCountThisStep = nil
         ambiguousMatchReplacedThisStep = false
+        frontPressableNotRefusedThisStep = nil
+        keyboardClosedBeforeSwipe = nil
         elementLimitCeilingLatchedThisStep = false
         systemAlertAdvisoryThisStep = nil
         systemUICoveredThisStep = false
@@ -139,8 +142,9 @@ extension StepExecutor {
                 // package なしで配った openURL の後、前面の別のアプリの画面で通った操作(DR-303)
                 if outcome.status.isSuccess { noteOpenedURLLanding(step: step) }
                 // 失敗したなら、登録の無いシステムアラートが前面に無いかを1回だけ聞いて文言に添える
-                let status = annotatedWithPrecedingNudge(await noteLandscapeWithoutRotate(
-                    onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase))), step: step)
+                let status = annotatedWithSelectorTextOnScreen(annotatedWithPrecedingNudge(await noteLandscapeWithoutRotate(
+                    onFailure: annotatedWithClipRecovery(await annotatedWithSystemAlert(outcome.status, phase: &phase))), step: step),
+                    step: step)
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 return StepOutcome(status: status, healedStep: outcome.healedStep,
                                    healedByFingerprint: outcome.healedByFingerprint,
@@ -198,6 +202,7 @@ extension StepExecutor {
                 if status.isSuccess { noteOpenedURLLanding(step: step) }
                 status = await annotatedWithSystemAlert(status, phase: &phase)
                 status = await noteLandscapeWithoutRotate(onFailure: annotatedWithPrecedingNudge(status, step: step))
+                status = annotatedWithSelectorTextOnScreen(status, step: step)
                 noteHoldAlreadyReleased(onFailureOf: step, status: status)
                 noteAssertionForRenderCollapse(assert, step: step, status: status)
                 if renderCollapseEveryAssertion, status.isSuccess {
@@ -226,6 +231,7 @@ extension StepExecutor {
             let error = await attributingBackgroundedApp(thrown)
             if let absent = absenceOnStoppedAppOutcome(step: step, error: error, durationMs: DurationConversion.milliseconds(clock.now - start), phase: phase) { return absent }
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
+            noteSilentInAppBridge(error)
             return StepOutcome(status: .failed(await driverFailureTextNotingSentSwipes(for: error, step: step)),
                                timing: StepTiming(durationMs: DurationConversion.milliseconds(clock.now - start),
                                                   snapshotMs: phase.snapshotMs,
@@ -308,5 +314,16 @@ extension StepExecutor {
     private func failureKind(for status: StepResult.Status) -> StepFailureKind? {
         if case .failed = status { return failureKindThisStep }
         return nil
+    }
+}
+
+extension StepExecutor {
+    /// アプリは生きているのに in-app ブリッジが答えなかった事実を型から残す(文言で仕分けない)
+    func noteSilentInAppBridge(_ error: Error) {
+        switch error as? DriverError {
+        case .bridgeUnreachable(let context, _)?, .bridgeConnectionRefused(let context, _)?:
+            if context.appFate == .aliveButNotAnswering { noteCodesThisStep.insert(.appAliveInAppBridgeSilent) }
+        default: break
+        }
     }
 }

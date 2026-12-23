@@ -1,26 +1,51 @@
 // DSL のステップが投げられたドライバのエラーを失敗文にするときの整形。本体は StepExecutor.swift の execute の catch。
-// MCP と共有する判定は持たない: ここは「ランナーが MCP 向けに書いた文を、DSL の書き手が従える事実の形に直す」だけ。
+// ここは「ランナーが MCP 向けに書いた文を、DSL の書き手が従える事実の形に直す」だけ(MCP と共有する判定は `FieldClearRefusal`)。
 
 import Foundation
 
 extension StepExecutor {
-    /// XCUITest ランナーが type(replace:) / clearInput の消去の途中で欄が木から消えたときに返す 422 の本文の先頭
-    /// (`Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift` の `requirePresent`。`DriverFailureTextTests` が両者の一致を固定する)。
-    /// **整形だけに使う**: failureKind は決めない(DR-1。仕分けは `DriverError` の case)
-    static let runnerFieldWentAwayPrefix = "the field went away while it was being cleared"
-
     /// 横向きの SpringBoard のアラートのボタンは押せない(MN-66.6)。縦へ戻すと押せる。DSL の `tap` の 422 と、登録の押しが失敗した文が
     /// 同じ対処を言う(MCP のブリッジの断り `refuseLandscapeSpringBoardTap` も「縦へ戻してから」と言う)
-    static let landscapeAlertRemedy = "Call \(SystemUIGate.rotateToPortraitCall) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, so they still cannot be pressed: " + SystemUIGate.registerOrRaiseInPortrait
+    static let landscapeAlertRemedy = rotateThenPress + SystemUIGate.registerOrRaiseInPortrait
+
+    /// 登録が一致して押したが失敗した回の横向きの対処。登録は済んでいるので勧めない
+    static let registeredLandscapeAlertRemedy = rotateThenPress + SystemUIGate.raiseInPortrait
+
+    private static let rotateThenPress = "Call \(SystemUIGate.rotateToPortraitCall) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, so they still cannot be pressed: "
 
     /// 縦向きなのに、ステップが名指したアラートのボタンを押せなかったときの対処(横向きで出たアラートは縦へ戻してもボタンが枠の外に残ることがある)
     static let keptButtonsAlertRemedy = "If the alert was raised in landscape, its buttons can stay outside its frame after rotating back: " + SystemUIGate.registerOrRaiseInPortrait
+
+    /// 古い ref の断りの本文が末尾に付ける「撮り直して引き直せ」(MCP 向け。DSL は自動で撮り直した後なので従えない)を落とす。
+    /// 書き出しは各ブリッジの断りで共通("; nothing was sent — take …")
+    static func withoutSnapshotAdvice(_ detail: String) -> String {
+        detail.range(of: "; nothing was sent — take ").map { String(detail[..<$0.lowerBound]) } ?? detail
+    }
+
+    /// 古い ref で撃てずに終わったステップの失敗文。文字だけが変わり続ける相手には打てる手を添える
+    /// (`settle: false` が撃つ前の確かめを省くのはタップ系だけ)
+    static func staleRefFailureText(detail: String, step: FlowStep?) -> String {
+        let fact = "execution error: the driver refused to act on a stale reference; nothing was sent. "
+            + withoutSnapshotAdvice(detail)
+        guard detail.contains(StaleRefGuard.textChangedMarker) else { return fact }
+        let byID = "If the app gives the element an #id, select it by that (a text change is then ignored)"
+        let tap = step?.action == "tap" || step?.action == "doubleTap"
+        return fact + FailureTextLayout.remedyLine(
+            tap ? byID + "; otherwise add settle: false to the step to press where the last read saw it" : byID)
+    }
 
     /// 投げられたエラーの失敗文。素のドライバ文は `error.localizedDescription`
     /// `step`: 失敗したステップ(横向きのアラートの断りで、対象がそのアラートのボタンかを見分けるのに使う)
     func driverFailureText(for error: Error, step: FlowStep? = nil) async -> String {
         let plain = error.localizedDescription
-        if case DriverError.badResponse(422, let body)? = error as? DriverError, body.hasPrefix(Self.runnerFieldWentAwayPrefix) {
+        if case DriverError.staleRef(let detail)? = error as? DriverError {
+            return Self.staleRefFailureText(detail: detail, step: step)
+        }
+        if DriverError.isNoReadableWindow(error), await appProcessIsGone(), let launched = launchedBundleID {
+            return "execution error: the app process (\(launched)) is not running, so the screen could not be read"
+                + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
+        }
+        if FieldClearRefusal.isFieldWentAway(error) {
             // ランナーの文は MCP 向け(「fresh snapshot を撮れ」「web view が読み直した」)で DSL では従えず、事実とも限らない。
             // 木が空なら画面が崩れた(アプリが落ちた・描画の例外)ことを言う
             var text = "execution error: the field went away from the tree while it was being cleared, so the step stopped"
@@ -34,7 +59,15 @@ extension StepExecutor {
             let landscape = (try? await driver.status())?.orientation == .landscape
             // 対象がそのアラートのボタンなら、ブリッジの文(「先にボタンを押して閉じよ」= 今撃った手)を言わず事実と対処だけ言う。
             // 縦向きでも言う: 横向きで出たアラートは縦へ戻してもボタンが枠の外へはみ出して押せないことがある
-            if let step, let alert = await alertWhoseButtonTheStepTargets(step) {
+            if let step, let target = await alertButtonTargeted(by: step) {
+                // 裏のアプリにも当たる要素があると、解決はアプリの木が先 = 撃ったのはそちら(ランナーは届けずに断った)
+                if await appAlsoMatches(step, alertMatch: target.quality) {
+                    let fact = "execution error: \(target.alert) is in front of the app, and the tap was not delivered. "
+                        + SystemUIGate.sameNameInAppFact
+                    return (landscape ? fact + ". " + SystemUIGate.landscapeAlertFact : fact)
+                        + FailureTextLayout.remedyLine(SystemUIGate.sameNameInAppRemedy)
+                }
+                let alert = target.alert
                 let fact = "execution error: the tap on a button of \(alert) was not delivered"
                 return landscape
                     ? fact + ". " + SystemUIGate.landscapeAlertFact + FailureTextLayout.remedyLine(Self.landscapeAlertRemedy)
@@ -54,6 +87,41 @@ extension StepExecutor {
             return "execution error: " + fact + " (read when the connection failed). " + plain
         }
         return "execution error: " + plain
+    }
+
+    /// 起こしたアプリのプロセスが居ないと確定できたか(照会が無い・答えない・起こしていない = false)
+    func appProcessIsGone() async -> Bool {
+        guard let launched = launchedBundleID, let probe = appProcessRunning else { return false }
+        return await probe(launched) == false
+    }
+
+    /// 窓の遷移で画面が読めない(422・`DriverError.isNoReadableWindow`)まま落ちた**読むだけの検証**をやり直す。
+    /// 始めるのはそのステップの待ち時間の中だけで、やり直しは待ち時間を最初から使う(合計は最大で約2倍。残りに縮めると失敗文の
+    /// 「timeout Ns」が書いた値と食い違う)。操作と `scroll:` 付きの検証(払う)は撃ち直さない(DR-136)。アプリが居なければ待たない
+    func executeStepRereadingUnreadableWindow(_ step: FlowStep,
+                                              fingerprint: LocatorFingerprint?) async -> StepOutcome {
+        let clock = ContinuousClock()
+        let started = clock.now
+        var outcome = await executeStep(step, fingerprint: fingerprint)
+        let budget = step.timeout ?? tunables.defaultTimeout
+        guard step.action == nil, step.assert != nil, step.direction == nil, budget.isFinite, budget > 0 else { return outcome }
+        var backoff = PollBackoff()
+        var waitedMs = 0
+        while let error = outcome.thrownDriverError, DriverError.isNoReadableWindow(error),
+              clock.now < started.advanced(by: .seconds(budget)) {
+            if await appProcessIsGone() { break }
+            let waitStart = clock.now
+            do { try await Task.sleep(for: backoff.nextDelay()) } catch { break }
+            waitedMs += DurationConversion.milliseconds(clock.now - waitStart)
+            outcome = await executeStep(step, fingerprint: fingerprint)
+        }
+        // やり直した回は、前の試行と待ちも含めた所要にする(最後の1回ぶんだけだと、数秒待った検証が一瞬で通ったように残る)
+        if waitedMs > 0, var timing = outcome.timing {
+            timing.durationMs = DurationConversion.milliseconds(clock.now - started)
+            timing.waitMs = (timing.waitMs ?? 0) + waitedMs
+            outcome.timing = timing
+        }
+        return outcome
     }
 
     /// 接続拒否 / 応答なしの Simulator が起動していないという事実(`SimulatorBootState.notBootedFact`)。読めない・起動中・実機・Android は nil。
@@ -83,12 +151,25 @@ extension StepExecutor {
 
     /// ステップの対象が前面のシステムアラートの中のボタンなら、そのアラートの名指し(「a system alert (…)」)。照会・木が取れなければ nil
     func alertWhoseButtonTheStepTargets(_ step: FlowStep) async -> String? {
+        await alertButtonTargeted(by: step)?.alert
+    }
+
+    private func alertButtonTargeted(by step: FlowStep) async -> (alert: String, quality: LocatorResolver.MatchQuality)? {
         let fb = fallbackDriver ?? driver
         guard case .value(let probe) = await fb.systemAlert(), SystemUIGate.isCovered(probe),
               let tree = try? await fb.snapshot(),
               let hit = LocatorResolver.resolveDetailed(step: step, in: tree),
-              SystemUIGate.isButtonOnAlert(hit.element, probe: probe) else { return nil }
-        return SystemUIGate.frontAlertPhrase(probe)
+              SystemUIGate.isButtonOnAlert(hit.element, probe: probe),
+              let phrase = SystemUIGate.frontAlertPhrase(probe) else { return nil }
+        return (phrase, hit.quality)
+    }
+
+    /// アラートのボタンに当たるステップが、裏のアプリの木でも解けて、撃つ相手がそちらになるか(部分一致だけのアプリの要素は、
+    /// アラート側の完全一致に負ける = 解決の規律と同じ)。システム UI の木を別に持たない構成では見分けられないので false
+    private func appAlsoMatches(_ step: FlowStep, alertMatch: LocatorResolver.MatchQuality) async -> Bool {
+        guard fallbackDriver != nil, let tree = try? await driver.snapshot(),
+              let hit = LocatorResolver.resolveDetailed(step: step, in: tree) else { return false }
+        return hit.quality != .substring || alertMatch != .exact
     }
 
     /// システムアラートの門が期限で落ちるときの失敗文(操作の門と検証の門の共有)。押す手が失敗した事実があれば「一致しない」と言わず、
@@ -99,6 +180,6 @@ extension StepExecutor {
         return SystemUIGate.failureMessage(covering: covering, actualButtons: actualButtons,
                                            declaredButtons: systemAlertWatchlist.describedRules,
                                            pressFailure: lastAlertPressFailure,
-                                           landscapeRemedy: landscape ? Self.landscapeAlertRemedy : nil)
+                                           landscapeRemedy: landscape ? Self.registeredLandscapeAlertRemedy : nil)
     }
 }

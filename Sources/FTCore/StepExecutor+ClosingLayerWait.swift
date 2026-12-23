@@ -23,7 +23,7 @@ extension StepExecutor {
         return ScrollStartCover.coversScreen(over.frame, screen: snapshot.screen) ? over : nil
     }
 
-    /// **iOS の tap の撃つ前に、対象の中心を覆う全面の層が消えるのを短く待つ**(閉じ始めた層を覆いと見て撃たずに赤にしない)。
+    /// **iOS の触る操作(tap・長押し・doubleTap・要素のドラッグ)を撃つ前に、対象の中心を覆う全面の層が消えるのを短く待つ**(閉じ始めた層を覆いと見て撃たずに赤にしない)。
     /// 待つのは、撃つ前に断る覆いが画面を収める層のときだけ = 断る手前の回に限る(覆いの無い大多数の tap には往復を足さない)。
     /// 待った結果は呼び手が撮り直した木・対象で続ける(待った後も層が残れば従来の断りが出る)。待たなかった回は nil
     func awaitClosingFullScreenLayer(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep,

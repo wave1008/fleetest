@@ -170,7 +170,7 @@ extension StepExecutor {
             case .next:
                 continue
             case .pass(let gate):
-                // 注記の無い早期の降り口を測る(OI-801)。同じステップの繰り返し(待ちのポーリング)で同じ段なら重ねない
+                // 注記の無い早期の降り口を測る。同じステップの繰り返し(待ちのポーリング)で同じ段なら重ねない
                 if case .keep = gate, stage != .entry {
                     let name = String(describing: stage)
                     if traceThisStep.entries.last.map({ $0.stage == StepTraceStage.visibilityPass.rawValue && $0.facts["stage"] == name }) != true {
@@ -309,7 +309,14 @@ extension StepExecutor {
                                  + " of its width or height is visible (under \(Int(saturating: thin.floor)), too small to read any text)"
                                  + FailureTextLayout.remedyLine(Self.unreadableSliverRemedy(for: e.element, in: e.elements))), .keep)
         }
-        guard let c = TapTargetGeometry.offscreenScrollGateCentre(for: e.element, screen: e.screen) else { return .next }
+        guard let c = TapTargetGeometry.offscreenScrollGateCentre(for: e.element, screen: e.screen) else {
+            // 画面の中でも、スクロール容器の上下へ丸ごと送り出された行は画面の外と同じ(型・ラベルによらない)
+            guard let scroller = ScrolledOutVisibility.scroller(hiding: e.element, in: e.elements, screen: e.screen,
+                                                                isAndroid: isAndroid) else { return .next }
+            return .fail(.failed("text visibility check failed (offscreen): present in the tree but it is entirely outside"
+                                 + " its scroll area \(StepTraceFormat.rect(scroller.frame)), so it is not visible"
+                                 + FailureTextLayout.remedyLine("Scroll it into view before this step")), .keep)
+        }
         return .fail(.failed("text visibility check failed (offscreen): present in the tree but its centre"
                              + " (\(Int(saturating: c.x)), \(Int(saturating: c.y))) is outside the screen, so it is not visible"
                              + FailureTextLayout.remedyLine("Scroll it into view before this step")), .keep)
@@ -1012,12 +1019,21 @@ extension StepExecutor {
             }
             coverFact = " — an element drawn in front of it\(named) covers the text, so it is not visible"
         }
-        // 読み違いの赤のうち字が薄い回は、その事実を言う(簡体字の添え書きだけだと期待値の字体を直す方へ誘う)
-        let faint = v.state == TranscriptMatch.State.textMismatch.rawValue && !coveredByFront
-            ? RegionInk.lowTextContrast(pngData: e.screenshot, frame: e.element.frame, screen: e.screen).map {
-                " — the text in the element's area is drawn with a contrast of only \(String(format: "%.2f", $0)):1 against its background"
+        // 読み違いの赤のうち字が薄い回は、その事実を言う(簡体字の添え書きだけだと期待値の字体を直す方へ誘う)。
+        // 手前の要素が枠の一部に重なり残りに模様が無い回は、測った濃淡が覆いの面と影のものなので「薄い」と言わない
+        var faint = ""
+        if v.state == TranscriptMatch.State.textMismatch.rawValue, !coveredByFront,
+           let ratio = RegionInk.lowTextContrast(pngData: e.screenshot, frame: e.element.frame, screen: e.screen) {
+            if paintOrderIsReal(e.elements),
+               let cover = PartialCoverInk.partialCover(of: e.element, in: e.elements, screen: e.screen),
+               PartialCoverInk.isBlank(pngData: e.screenshot, rects: cover.rest, screen: e.screen) {
+                faint = " — an element drawn in front (\(TapTargetGeometry.describe(cover.over))) covers part of the element's area,"
+                    + " and no text is drawn in the rest of it"
+            } else {
+                faint = " — the text in the element's area is drawn with a contrast of only \(String(format: "%.2f", ratio)):1 against its background"
                     + " (under 3:1, too faint for a person to read), so the reading above is likely a misreading of faint text"
-            } ?? "" : ""
+            }
+        }
         let unreadable = TranscriptMatch.isUnreadableReading(v.observedText)
         // 等倍と拡大の読みが食い違う回は、どちらか一方を observed= に載せない(切り抜きに無い文を作った読みが「画面に出ていた文」に読める)
         let disagreeing = v.state == TranscriptMatch.State.textMismatch.rawValue && TranscriptMatch.disagreeingReadings(inReason: v.reason)

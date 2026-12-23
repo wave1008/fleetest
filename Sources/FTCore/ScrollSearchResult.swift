@@ -128,6 +128,10 @@ struct ScrollSearchResult {
     /// `swipeClosedCover` = 払いの後に対象の手前の物が消えて対象が現れた(`ScrollSearchVerdict.coverClosedBySwipe`)= 押さずに止めた /
     /// `stoppedBehindSheet` = 関所を外した探索が払い以外の手を要して止めた(`liftedNoPathRefusal`)。扱いはどちらも `keyboardCloseChangedScreen` と同じ
     var swipeClosedCover = false, stoppedBehindSheet = false, refusedOtherAxis = false, clipRecoveryChangedScreen = false  // refusedOtherAxis = `declaredOtherAxisStop`(何も撃たずに断った)・clipRecoveryChangedScreen = `clipRecoveryChangedScreenStop`(扱いは同じ)
+    /// 枠なしの横の払いの後に画面ごと入れ替わったので止めた(`swipeChangedScreenStop`)。扱いは `keyboardCloseChangedScreen` と同じ
+    var swipeChangedScreen = false
+    /// Web の頁の上端の申告が古いと分かって払わずに止めた(`staleDeclaredTopStop`)。扱いは `keyboardCloseChangedScreen` と同じ
+    var staleDeclaredTop = false
     /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
     var clipRecoveryUnresolved: String? = nil
     /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)

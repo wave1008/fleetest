@@ -425,13 +425,15 @@ final class FTInAppBridge {
         }
     }
 
-    /// ソフトキーボードが表示中か。**通知由来の状態(`observedKeyboardShown`)だけで決める**。
+    /// ソフトキーボードが表示中か。**通知由来の状態(`observedKeyboardShown`)で決め**、通知の枠が付属のバーだけのときは出ていないと言う。
     /// 通知の受け口は dylib の構成子(boot.m)がアプリの UI より先に張るので、通知を1度も受けていない =
     /// キーボードは一度も出ていない(false)。**UITextEffectsWindow の可視性で縮退しない** —— CMP 1.12 は
     /// キーボードが無くてもこの窓を可視のまま作り、true を返して scrollToTop が画面全体を容器に取り、
     /// 始点が一覧の上の外から始まって1ミリも動かないまま端と誤認した(E2EX-CMP のグリッド等)
     private static func keyboardIsVisible() -> Bool {
-        observedKeyboardShown ?? false
+        guard observedKeyboardShown == true else { return false }
+        guard let observed = observedKeyboardFrame, observed.height >= 1 else { return true }
+        return excludingInputAccessory(observed) != nil
     }
 
     /// 可視なソフトキーボードの実矩形(画面座標)。通知の最新値から採る ——
@@ -440,7 +442,7 @@ final class FTInAppBridge {
     /// 配下の UIInputSetHostView をクラス名で探す案も iOS 27 で不発を実測)。
     /// 通知値が無ければ frame は申告しない(誤検知側に倒さない。keyboardShown だけ true になる)
     static func keyboardFrameIfVisible() -> CGRect? {
-        guard keyboardIsVisible(), let observed = observedKeyboardFrame,
+        guard observedKeyboardShown == true, let observed = observedKeyboardFrame,
               observed.height >= 1 else { return nil }
         return excludingInputAccessory(observed)
     }
@@ -448,19 +450,21 @@ final class FTInAppBridge {
     /// 通知の枠から、キーボードに載って表示されている inputAccessoryView(チャットの入力バー等)の分を除き、キーの部分だけにする。
     /// UIKit のキーボードの枠は付属のバーを含むが、バーの中の要素は人も合成タッチも押せる —— 含めたまま判定すると、
     /// 入力バーの送信ボタンを「キーボードの下」として撃たなかった(実測 2026-10-21 iOS 27.0・E2EY の反転チャット:
-    /// 通知の上端 486・バー 486〜539・送信ボタン 497〜527)。バーが枠の上端に接していなければ通知の枠のまま。
+    /// 通知の上端 486・バー 486〜539・送信ボタン 497〜527)。判定は `KeyboardAccessoryFrame.keys`(nil = バーだけでキーは出ていない)。
     /// **WebKit が付ける OS の入力補助バー(Previous / Next / Done)は外さない** —— 押せるのは Done だけで、バーの下に描かれた
     /// Web の要素はバーに吸われる。外すとバーの下の対象を「覆われていない」と読み、撃った点がバーに吸われて ✅ のまま押されていなかった
     /// (実測 2026-12-08 iOS 27.2・E2E-Flutter の WebView: 通知 470〜874・`WKFormAccessoryView` 470〜538)。見分けはクラスの属するバンドル
-    private static func excludingInputAccessory(_ observed: CGRect) -> CGRect {
+    private static func excludingInputAccessory(_ observed: CGRect) -> CGRect? {
         guard let window = keyboardAccessoryWindow() else { return observed }
-        var top = observed.minY
-        for accessory in inputAccessoryRoots(keyWindow: window) where !isWebKitFormAccessory(accessory) {
-            let frame = accessory.convert(accessory.bounds, to: nil)
-            if abs(frame.minY - top) <= 1, frame.maxY > top, frame.maxY < observed.maxY { top = frame.maxY }
-        }
-        return top == observed.minY ? observed
-            : CGRect(x: observed.minX, y: top, width: observed.width, height: observed.maxY - top)
+        let bars = inputAccessoryRoots(keyWindow: window).filter { !isWebKitFormAccessory($0) }
+            .map { accessory -> FTRect in
+                let frame = accessory.convert(accessory.bounds, to: nil)
+                return FTRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
+            }
+        let reported = FTRect(x: observed.minX, y: observed.minY, width: observed.width, height: observed.height)
+        return KeyboardAccessoryFrame.keys(observed: reported, accessories: bars,
+                                           screenBottom: FTInAppBridge.sceneBounds().maxY)
+            .map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
     }
 
     /// WebKit.framework のクラス = OS が WKWebView の入力欄に付ける入力補助バー(アプリが付けたバーはアプリのバンドルのクラス)
@@ -1688,8 +1692,19 @@ final class FTInAppBridge {
                 return false
             }
             let offsetBefore = scrollView.contentOffset
+            window.layoutIfNeeded()
+            let geometryBefore = Self.scrollGeometry(in: window)
             Self.scroll(scrollView, direction: req.direction, path: req.path,
                         toEdge: req.edge == true)
+            // **余地があるのに書いた位置がその場で戻され、他のスクロールビューも枠も動いていない** = この一覧は contentOffset の
+            // 書き込みでは送れない(指の払いで親のシートが広がる形など)。200 の no-op にせず、何も動いていないと確定したこの払いを
+            // XCUITest へ回す。親の見出し・外側の一覧がアプリの delegate で動いた回は回さない(二重に送る)
+            window.layoutIfNeeded()
+            if scrollView.contentOffset == offsetBefore, Self.scrollGeometry(in: window) == geometryBefore {
+                throw InAppError(501, "the scroll view has room in this direction but did not keep the written"
+                    + " contentOffset (\(Self.describeScrollView(scrollView, in: window))). inapp-boost mode hands it"
+                    + " to the XCUITest bridge")
+            }
             // 届け先(実際に contentOffset を書いた view のクラスと枠)と前後の contentOffset を、動いた払いでも応答の注記に残す
             // (動いたと数えた払いが何ページ・何pt動かしたかを、結果から読む材料。動かなかった払いは `moved nothing` と言う)
             let offsetAfter = scrollView.contentOffset
@@ -1706,6 +1721,13 @@ final class FTInAppBridge {
             return req.edge != true
         }
         return ok(swipeNote, atEdge: atEdge)
+    }
+
+    /// 見えているスクロールビュー全部の位置と窓の中の枠(払いの前後で何かが動いたかを比べる材料)
+    private static func scrollGeometry(in window: UIWindow) -> [CGRect] {
+        visibleScrollViews(in: window).flatMap { sv in
+            [CGRect(origin: sv.contentOffset, size: sv.contentSize), sv.convert(sv.bounds, to: window)]
+        }
     }
 
     /// 払いの注記の材料(測る口): クラス・窓の座標の枠・自分か最も近い祖先の accessibilityIdentifier・持ち主の view controller のクラスと、
@@ -2216,6 +2238,8 @@ final class FTInAppBridge {
     /// answer 200 with a value that isn't what was requested (RotationSettle.deadlineSeconds).
     private func handleRotate(_ body: Data) throws -> InAppHTTPServer.Response {
         let req = try decode(RotateRequest.self, body)
+        // 回すのは別のブリッジ(XCUITest)で、ここは向きの確認と整定だけ(requestGeometryUpdate を撃たない = iPad でも通る)
+        if req.settleOnly == true { return try awaitOrientationThenSettle(req.orientation) }
         // iPad はアプリから自分の向きを変えられない(requestGeometryUpdate が効かず portrait のまま。
         // iPad Pro 11 M5・Air 11 M4 / iOS 27.2 で実測)。501 = inapp-boost モードは XCUITest ブリッジ(端末を回す)へ回す
         if mainSync({ UIDevice.current.userInterfaceIdiom == .pad }) {
@@ -2235,15 +2259,35 @@ final class FTInAppBridge {
             }
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
         }
+        return try awaitOrientationThenSettle(req.orientation)
+    }
+
+    private func awaitOrientationThenSettle(_ orientation: FTOrientation) throws -> InAppHTTPServer.Response {
         let deadline = Date().addingTimeInterval(RotationSettle.deadlineSeconds)
         while Date() < deadline {
             let current: FTOrientation? = mainSync { self.keyWindow()?.windowScene?.interfaceOrientation.ftOrientation }
-            if current == req.orientation { return .json(RotateResponse(orientation: req.orientation)) }
+            if current == orientation {
+                settleAfterRotation()
+                return .json(RotateResponse(orientation: orientation))
+            }
             Thread.sleep(forTimeInterval: RotationSettle.pollIntervalSeconds)
         }
         let observed: FTOrientation? = mainSync { self.keyWindow()?.windowScene?.interfaceOrientation.ftOrientation }
-        throw InAppError(422, "orientation did not settle to \(req.orientation.rawValue) within "
+        throw InAppError(422, "orientation did not settle to \(orientation.rawValue) within "
             + "\(RotationSettle.deadlineSeconds)s (observed: \(observed?.rawValue ?? "unknown"))")
+    }
+
+    /// 向きの申告は回転のアニメーションより先に変わる。他の操作と同じ整定を待ってから返す(待たないと直後のピンチが届かない)。
+    /// 向きは確認済みなので、待ちが打ち切られても失敗にはしない
+    private func settleAfterRotation() {
+        if skipSettle { return }
+        let generation = requestGeneration
+        let treeQuiet = AppUIFramework(rawValue: uiFramework)?.settlesA11yTreeAfterAction ?? false
+        let settled = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async {
+            self.settleAfterAction(treeQuiet: treeQuiet, generation: generation) { settled.signal() }
+        }
+        _ = settled.wait(timeout: .now() + .milliseconds(BridgeAPI.inAppMainThreadWaitMs))
     }
 
     private func handlePress(_ body: Data) throws -> InAppHTTPServer.Response {

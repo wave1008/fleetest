@@ -16,4 +16,13 @@ final class AppProcessEvidenceLaunchGateTests: XCTestCase {
             XCTAssertTrue(line.contains("= true"), "旗は条件付きにしない: \(line)")
         }
     }
+
+    /// 訊く相手は問い合わせの側が決める(プロファイルのアプリへ固定しない)
+    func testEveryPlatformAsksAboutTheRequestedApp() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTScenarioRunner/ScenarioRunnerMain.swift"), encoding: .utf8)
+        XCTAssertTrue(text.contains("let package = request.bundleID"), "Android")
+        XCTAssertTrue(text.contains("failureEvidence(bundleID: request.bundleID"), "iOS Simulator")
+    }
 }

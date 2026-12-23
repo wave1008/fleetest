@@ -8,8 +8,7 @@
 //     [adb, "-s", serial, "shell", "dumpsys", "SurfaceFlinger"]      detectRenderMode
 //     [adb, "-s", serial, "shell", "cmd", "wifi", "status"]          observeIssues
 //     [adb, "-s", serial, "shell", "date", "+%s"]                    observeIssues
-//     [adb, "-s", serial, "shell", "input", "keyevent", "KEYCODE_SLEEP"]   repairBlankDisplay
-//     [adb, "-s", serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP"]  repairBlankDisplay
+//     [adb, "-s", serial, "shell", "input", "keyevent", key]          displayCyclePorts(repairBlankDisplay)
 //     [adb, "-s", serial, "exec-out", "screencap", "-p"]             probeBlank(runData)
 //   AndroidDeviceCatalog.swift
 //     [adb, "devices"]                                               connectedSerials / allEmulatorSerials
@@ -38,7 +37,7 @@ final class MonitorProbeTimeoutTests: XCTestCase {
         let calls = try Self.shellCalls(
             in: repoRoot.appendingPathComponent("Sources/FTAndroid/AndroidHealthProbe.swift"))
         for expected in ["\"dumpsys\", \"SurfaceFlinger\"", "\"cmd\", \"wifi\", \"status\"",
-                         "\"date\", \"+%s\"", "\"KEYCODE_SLEEP\"", "\"KEYCODE_WAKEUP\"",
+                         "\"date\", \"+%s\"", "\"input\", \"keyevent\"",
                          "\"screencap\", \"-p\""] {
             XCTAssertTrue(calls.contains { $0.contains(expected) },
                           "走査が \(expected) の呼び出しを拾えていない(書式を見直す)")

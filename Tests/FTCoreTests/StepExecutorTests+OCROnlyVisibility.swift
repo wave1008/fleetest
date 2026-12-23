@@ -215,7 +215,7 @@ extension StepExecutorTests {
         XCTAssertEqual(StepExecutor.ocrReadingFact(["a", "b"], fmReading: "a"), "; OCR read \"a / b\" there")
     }
 
-    /// OCR が読んだ文字と FM の転写が1文字も共有しないときだけ、観測値が描かれた文字でないかもしれないと添える(OI-660)
+    /// OCR が読んだ文字と FM の転写が1文字も共有しないときだけ、観測値が描かれた文字でないかもしれないと添える
     func testOCRReadingFactFlagsAnFMReadingThatSharesNoCharacterWithOCR() {
         let fact = StepExecutor.ocrReadingFact(["Home", "Search"], fmReading: "100% 2468")
         XCTAssertTrue(fact.hasPrefix("; OCR read \"Home / Search\" there"), fact)

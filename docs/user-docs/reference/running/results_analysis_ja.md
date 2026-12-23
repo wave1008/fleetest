@@ -107,7 +107,7 @@ run ごとに Markdown の要約(失敗を先頭に、各シナリオのレポ�
 
 `failureKind` の値: `selector-syntax`(デバイスに触れる前の検証で落とした)、`argument-rejected`(秒数が負などの引数を、何も送る前に失敗にした。デバイスには触れていない)、`not-found`
 (スクロール探索を含めてロケータが解決できなかった)、`assertion`(値・状態が期待と違った)、
-`driver-unreachable`(ブリッジへ到達できなかった)、`driver-error`(ブリッジがエラー応答を返した)、`stale-ref`(取得した要素が動いた・消えたので、ブリッジが送る前に拒否した。届いていない。送り直しの予算が尽きた回だけ失敗になる)、
+`driver-unreachable`(ブリッジへ到達できなかった)、`app-not-running`(iOS で対象アプリが途中で終了していた。クラッシュなど)、`driver-error`(ブリッジがエラー応答を返した)、`stale-ref`(取得した要素が動いた・消えたので、ブリッジが送る前に拒否した。届いていない。送り直しの予算が尽きた回だけ失敗になる)、
 `timeout`、`app-not-installed`、`app-stopped-by-session`(`terminateApp` で自分が止めたアプリへ、起動し直さずに操作した)、`app-in-background`(iOS で `home()` や別のアプリへ出た後、アプリを前面へ戻さずに操作した)、`system-ui-covered`(OS のシステム UI がアプリを覆っていた。`iosAlertHandler` 登録中の権限アラート等、
 または `appSwitcher()` で開いたアプリスイッチャー)、`display-not-applied`(iOS の `inapp-boost` モードで、設定した外観・文字サイズをアプリが受け取っていなかった)。`failureKind` が無いのは**ツールが判断できなかった**
 ことを意味し、推測で埋めることはしません。

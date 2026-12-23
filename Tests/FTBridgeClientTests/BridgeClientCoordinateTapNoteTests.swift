@@ -109,4 +109,23 @@ final class BridgeClientCoordinateTapNoteTests: XCTestCase {
         }
         XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 2, "\(stub.paths)")
     }
+
+    /// XCUITest の木に戻るボタンがあっても、積みが根だと言えたら押さない(pop の直後は去り際の戻るボタンが残る)。言えなければ押す
+    func testBackButtonIsNotPressedAtTheStackRoot() async throws {
+        let button = ElementInfo(ref: 1, type: "button", identifier: "BackButton", label: "Back", value: nil, placeholder: nil,
+                                 enabled: true, frame: FTRect(x: 16, y: 62, width: 44, height: 44), depth: 1)
+        let stub = try RecordingStubServer(body: try snapshotBody(elements: [button]))
+        defer { stub.stop() }
+        let client = BridgeClient(port: stub.port, interactionTimeout: 5, sessionTimeout: 5)
+        let root = BackGestureGate(probe: { .absent }, stackAtRoot: { true })
+        try await BackGestureGate.$current.withValue(root) { try await client.back() }
+        XCTAssertTrue(root.skippedDrag)
+        XCTAssertEqual(root.firedFacts.traceFacts?["fired"], "none")
+        XCTAssertEqual(root.firedFacts.traceFacts?["stackAtRoot"], "true")
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /tap" || $0 == "POST /drag" }.count, 0, "\(stub.paths)")
+        let pushed = BackGestureGate(probe: { .absent }, stackAtRoot: { false })
+        try await BackGestureGate.$current.withValue(pushed) { try await client.back() }
+        XCTAssertFalse(pushed.skippedDrag)
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /tap" }.count, 1, "\(stub.paths)")
+    }
 }

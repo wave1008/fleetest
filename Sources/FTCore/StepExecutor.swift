@@ -4,7 +4,7 @@
 // - ロケータ解決失敗は指数バックオフ(100→200→400ms、計3回)で再試行してから指紋照合へ
 //   (UI 遷移直後対策。指紋照合までの総待機は計700ms)。step.timeout 指定時はアクションも
 //   その秒数を予算にリトライ(0 = リトライなし。省略時(nil)は3回固定)
-// - アサーションでは type+index のみのフォールバックを使わない(別画面要素への誤った緑防止)。
+// - 在ることの確認では type+index のみのフォールバックを使わない(別画面要素への誤った緑防止。`FlowStep.skipsTypeOnlyAlternatives`)。
 //   ただしスコープ付き(`#list >> .Cell[2]`)は容器に錨があるので除外しない(FlowLocator.isWeakForAssert)
 // - **要素未発見で失敗しない唯一のアクションは `select`**(空要素を返す契約。DSL の
 //   `FTElement.isEmpty` が真になる)。自己修復の対象にもしない。他は全て失敗=シナリオ中断
@@ -32,6 +32,8 @@ public final class StepExecutor {
     var rotatedThisScenario = false
     /// 直前の rotateTo が返った時刻と向き。次のステップの開始で足跡 `after-rotate` に使って捨てる(`recordElapsedSinceRotate`)
     var lastRotateTo: (at: ContinuousClock.Instant, orientation: String)?
+    /// 直前の rotateTo の向きと回す前の木。回した後も配置が前の向きのままか(`OrientationCheck.layoutNotRedone`)の基準
+    var rotationBaseline: (orientation: FTOrientation, before: SnapshotResponse)?
     /// 開閉(fold / unfold / hinge)も向きを変える(開いた Duo の内側の画面は横長)。数えないと、シナリオ自身の `unfold()` の後の
     /// 失敗に「回転はシナリオの外から来た」と事実と違う注記を付けた(25〜26周目 duo F1: 2/2・2/2)
     public func noteDeviceReoriented() { rotatedThisScenario = true }
@@ -106,6 +108,13 @@ public final class StepExecutor {
     /// アプリが前面を離れたかもしれない(home / appSwitcher / tapAppIcon / openURL の後)。立っている間だけ、ステップの前に
     /// XCUITest へ前面かを聞く(`backgroundedAppRefusal`)。前面と答えたら落とす。launch 系で落とす
     var appMayHaveLeft = false
+    /// true の間は、次にアプリへ触れる前に対象アプリが前面かを1回だけ聞く(`unlaunchedAppRefusal`)。
+    /// 通常のシナリオの子だけが立てる(afterAll・tearDownDevice の子はアプリを起こさずに走る)
+    public var checksForegroundBeforeFirstContact = false
+    /// 上の門が断った = in-app は停止中の背面のアプリ(失敗の証跡で読みに行かない)
+    var refusedUnlaunchedApp = false
+    /// シナリオが自分で画面を選んだ(起動・ホーム・別のアプリ・URL・停止)。以後は聞かない
+    public func noteScenarioChoseScreen() { checksForegroundBeforeFirstContact = false }
     /// 起こしたアプリのプロセスが生きているか(iOS Simulator だけ注入 = launchctl。nil = 答えられない)。`backgroundedAppRefusal` が
     /// 前面に無いアプリを「背面」と言う前に、落ちたアプリと分けるのに使う。**`appProcessRunning`(Android の木の持ち主の判定)とは別**
     public var appAliveProbe: (@Sendable (String) async -> Bool?)?
@@ -295,6 +304,9 @@ public final class StepExecutor {
     }
     /// 白フレーム確定時に呼ぶ。FTDriveCore が凍結中断+deviceFrozen emit を行う
     public var onDeviceFrozen: (@Sendable () -> Void)?
+    /// 端末が「起きていない」と申告したときだけ true(読めない・口が無いときは false = 絵の判定のまま)。
+    /// 消灯は一様な絵を出すので、true の間は凍結・描画の異常と数えない
+    public var screenReportedOff: (@Sendable () -> Bool)?
     /// システム許可アラートを自動で押したときに呼ぶ(FTDriveCore が run ログへ流す)。
     /// **報告は判定の中(dismissSystemAlert)で1回だけ**行う —— 呼び出し側3箇所に書くと
     /// どれかが落ちて「押したのに記録が無い」に戻る
@@ -593,7 +605,7 @@ public final class StepExecutor {
         // 常に withValue で入れる = 外側のステップの上書きを持ち越さない
         await StableBeforeTouchOverride.$seconds.withValue(tunables.stableBeforeTouchSeconds) {
             await SettleOverride.$skip.withValue(original.settle == false) {
-                await executeStep(original, fingerprint: rawFingerprint)
+                await executeStepRereadingUnreadableWindow(original, fingerprint: rawFingerprint)
             }
         }
     }
@@ -726,7 +738,7 @@ public final class StepExecutor {
     public var preferCheckStateClassifier = true
     /// 分類器名 → 読み込み結果(プロセスで1回。nil の値 = 見本が無い・学習に失敗した)
     /// a11y と分類器の答えが割れたときに撮り直す前の待ち(秒)。根拠は `FindImage.staleRetryDelays` と同じ
-    /// (絵が追いつく時間の実測)。尽きたら分類器の答えを採る(`check-state-disagreed`)。テストだけ差し替える
+    /// (絵が追いつく時間の実測)。尽きても割れていれば赤(`check-state-disagreed`。`prefer: .classifier` を書いた行だけ分類器の答えを採る)。テストだけ差し替える
     var checkStateRetakeDelays: [Double] = FindImage.staleRetryDelays
     var visionClassifiersLoaded: [String: VisionClassifier.Model?] = [:]
     /// 分類器名 → 学習・読み込みに失敗した理由(失敗文言へ添える)
@@ -806,6 +818,8 @@ public final class StepExecutor {
     /// (scrollSearchNote / observedCheckedThisStep と同じ受け渡し形)。
     /// StepExecutor+Assert.swift からも書くため internal
     var noteCodesThisStep: Set<StepNote> = []
+    /// この手で行の代わりに押した中のスイッチ(`NestedSwitch`)の ref。`lastInteraction.target` は名指した行のままなので、覆いの控えの照合に使う
+    var nestedSwitchRefThisStep: Int?
     /// このステップの明示 scrollFrame を XCUITest の木で解いたときの元のセレクタ(DR-241)。step の側は `scrollFrameRect` に置き換わるので、
     /// 払うたびの「容器が消えたか」(`scrollFrameGone`)はこれで XCUITest の木を引き直す(同じ払う軸 `vertical` で選ぶ)
     var scrollFrameViaXCUITestTreeThisStep: (locator: FlowLocator, vertical: Bool?)?
@@ -953,6 +967,8 @@ public final class StepExecutor {
         var coverSuspectSuppressed = false
         /// 複数一致で押せない型を先頭に撃っていたときの事実(`AmbiguousMatch.unpressableFact`)。後続の検証が赤で、画面が変わらなかったときだけ失敗文に出す
         var ambiguousUnpressableFact: String?
+        /// 撃つ時点で中心がシステムの浮いた窓の下だった。画面が変わらなかった失敗文にだけ添える(失敗時には窓はもう閉じていることがある)
+        var underSystemWindow = false
         /// 撃つ前の AX 当たり判定(`TouchLandsResponse.axHit`)が対象の系列の外の要素を答えたときの名指し。警告だけ(`coveredTouchHint`)
         var axHitSuspect: String?
         var pointTakenSuppressed = false
@@ -1216,6 +1232,7 @@ public final class StepExecutor {
             pointTakenBy: taker,
             target: element)
         lastInteraction?.pointTakenSuppressed = takerSuppressed
+        lastInteraction?.underSystemWindow = OverlayWindowOcclusion.forNote(snapshot).isUnderSystemWindow(element)
         if ambiguousMatchCountThisStep != nil, let locator = step.locator {
             ambiguousMatchReplacedThisStep = !AmbiguousMatch.pressedIsFirstMatch(locator, pressed: element, in: snapshot.elements)
         }
@@ -1227,7 +1244,7 @@ public final class StepExecutor {
     /// 撃つ前の重なりの疑いを、この手の操作の記録(`lastInteraction`)に控える。記録が別の要素のもの(この手が記録を
     /// 作らない操作)なら控えない = 別の手の失敗に紐づけない
     func noteCoverSuspect(_ cover: String, for element: ElementInfo) {
-        guard lastInteraction?.target.ref == element.ref else { return }
+        guard let target = lastInteraction?.target, target.ref == element.ref || nestedSwitchRefThisStep == element.ref else { return }
         lastInteraction?.coverSuspect = cover
     }
 
@@ -1358,6 +1375,12 @@ public final class StepExecutor {
     /// 表現できる**(別に立てていた `reportedScrollFrameNote` フラグは、唯一の代入元が
     /// 常に `pendingScrollFrameNote != nil` と同値になり、ガード条件として無力だった)
     var pendingScrollFrameNote: String?
+    /// 払いの直前に `keyboardSafePath` がキーボードを閉じた回の、閉じて整定した後の木。探索が払うたびに nil へ戻して読む
+    var keyboardClosedBeforeSwipe: SnapshotResponse?
+    /// この実行で端から離れたのを見た Web の頁の控え(端の申告の古さの検知)
+    var declaredEdgeDeparture = DeclaredEdgeDeparture()
+    /// 注記 `front-pressable-not-refused` が名指す覆いと対象(ステップごと)
+    var frontPressableNotRefusedThisStep: (cover: String, target: String)?
     /// 探索が scrollFrame を行の容器へ差し替えたときの注記(`ScrollFrameResolution.enclosingScrollableNote`)。それ以外は nil。
     /// MCP の ft_scroll_to が応答に載せる口(DSL は driverFallback で運ぶ)
     public var scrollFrameSwitchNote: String? {

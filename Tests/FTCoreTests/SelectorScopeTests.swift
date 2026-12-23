@@ -376,6 +376,24 @@ final class SelectorScopeTests: XCTestCase {
         XCTAssertFalse(relative(FlowLocator(type: "clickable"), .right).isWeakForAssert)
     }
 
+    /// 型だけの代替は、在ることの確認と送りながら探す操作でだけ使わない。無いことの確認・値・条件で捨てると黙って緑になる
+    func testTypeOnlyAlternativeIsSkippedOnlyForExistenceAndSearch() {
+        let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                        elements: tree, truncatedCount: 0)
+        let id = FlowLocator(id: "no_such"), weak = [FlowLocator(type: "clickable")]
+        func found(_ step: FlowStep) -> Bool {
+            LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil
+        }
+        XCTAssertFalse(found(FlowStep(assert: "exists", locator: id, fallbacks: weak)))
+        XCTAssertFalse(found(FlowStep(action: "tap", locator: id, fallbacks: weak)))
+        XCTAssertTrue(found(FlowStep(assert: "notExists", locator: id, fallbacks: weak)))
+        XCTAssertTrue(found(FlowStep(assert: "valueEquals", locator: id, fallbacks: weak)))
+        XCTAssertTrue(found(FlowStep(locator: id, fallbacks: weak)))
+        XCTAssertTrue(FlowStep(assert: "exists", locator: id, fallbacks: weak)
+            .unusedTypeOnlyAlternativeFact(in: snapshot).contains("does not confirm existence"))
+        XCTAssertEqual(FlowStep(assert: "exists", locator: id).unusedTypeOnlyAlternativeFact(in: snapshot), "")
+    }
+
     /// **部分一致の相手が長い文の中の語なら、文の中心を押すことと `linkText:` の書き方を言う**(`*利用規約*` に従った tap が
     /// 段落の中心 = 別のリンクを押して ✅ になった。18周目 amax F1)。id があれば id で名指す。ボタン・行には言わない
     func testPartialMatchInsideALongerTextPointsAtLinkText() {

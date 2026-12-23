@@ -149,6 +149,10 @@ final class TypeReadbackTests: XCTestCase {
         let button = el(2, "button")
         XCTAssertEqual(TapTargetGeometry.typeTargetVerdict(button, in: [button]), .notATextField(positively: true))
         let clickable = el(3, "clickable")
+        let sibling = ElementInfo(ref: 90, type: "textField", identifier: nil, label: nil, value: "", placeholder: nil,
+                                  enabled: true, frame: clickable.frame, depth: clickable.depth)
+        XCTAssertEqual(TapTargetGeometry.typeTargetVerdict(clickable, in: [clickable, sibling]), .containerWithOneField(note: nil),
+                       "同じ枠で重なる欄(Flutter の包み)は断らない")
         XCTAssertEqual(TapTargetGeometry.typeTargetVerdict(clickable, in: [clickable]),
                        .notATextField(positively: false))
         let inner = el(4, "textField", depth: 3)

@@ -117,6 +117,14 @@ final class MCPBatchStepFactsTests: XCTestCase {
         XCTAssertTrue(tap.contains("This step was not performed, so include it."), tap)
     }
 
+    func testTheSameNameAdviceUsesBatchMeans() {
+        let body = "blocked. " + SystemUIGate.sameNameInAppFact + "\n" + SystemUIGate.sameNameInAppRemedy
+        let text = MCPServer.batchAlertAdvice(body, thrown: .systemAlertBlocked(detail: "x"))
+        XCTAssertTrue(text.contains("alertButton"), text)
+        XCTAssertFalse(text.contains("iosAlertHandler"), text)
+        XCTAssertFalse(text.contains("tap '<button>' as a step"), text)
+    }
+
     func testTheSheetAdviceUsesBatchMeans() {
         XCTAssertEqual(MCPServer.batchWritableAdvice("Answer such a prompt " + SystemUIGate.denyButtonAdvice + " or close it"),
                        "Answer such a prompt with its deny button (alertButton) or close it")

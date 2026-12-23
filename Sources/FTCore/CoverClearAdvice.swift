@@ -9,6 +9,17 @@ public enum CoverClearAdvice: Equatable {
     /// 言えない(どちらにも余地がある・どちらにも無い)= 呼び手は向きを言わない
     case unknown
 
+    /// 案内に使う覆いの枠。覆いが、対象を含まない送れる容器の中の1つなら、覆っているのは容器全体(行は送れば入れ替わり、
+    /// 行の枠で余地を量ると「どちらにも余地がある」になる)。容器が対象の中心を覆っていなければ覆いの枠のまま
+    public static func coveringFrame(of cover: ElementInfo, target: ElementInfo, in elements: [ElementInfo]) -> FTRect {
+        let own = Set(TapTargetGeometry.ancestors(of: target, in: elements).map(\.ref))
+        let container = TapTargetGeometry.ancestors(of: cover, in: elements).last {
+            $0.scrollable == true && $0.ref != target.ref && !own.contains($0.ref)
+                && TapTargetGeometry.centreInside(target.frame, $0.frame)
+        }
+        return container?.frame ?? cover.frame
+    }
+
     /// 指の向き `finger` へ送ると対象は同じ向きへ動き、覆いの**その向きの縁**を越えたとき外へ出る。出た先に対象が収まる余地
     /// (縁から画面の端まで ≥ 対象の軸方向の大きさ)があるときだけ、その向きが効く。余地が片側だけならその側を言い、
     /// 両側にある・両側に無いときは言えない(`unknown`)。覆いが画面の端に付く(上端のバー・下端のシート)形が主な使い道

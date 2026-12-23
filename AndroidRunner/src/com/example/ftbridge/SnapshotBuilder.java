@@ -67,9 +67,13 @@ final class SnapshotBuilder {
         /// 木を撮ったウィンドウのパッケージ(無ければ null)
         final String pkg;
         final Rect screen;
+        /// ref → 撃つ直前に読み直す節の控え(TouchTargetCheck)
+        final Map<Integer, TouchTargetCheck.Target> touchTargets;
         Result(String json, Map<Integer, double[]> refCenters, Map<Integer, String> refIds,
                Map<Integer, String> refTypes, Map<Integer, Integer> refVirtualIds,
-               Map<Integer, Integer> refHostKeys, String pkg, Rect screen) {
+               Map<Integer, Integer> refHostKeys, String pkg, Rect screen,
+               Map<Integer, TouchTargetCheck.Target> touchTargets) {
+            this.touchTargets = touchTargets;
             this.refVirtualIds = refVirtualIds;
             this.refHostKeys = refHostKeys;
             this.pkg = pkg;
@@ -83,6 +87,10 @@ final class SnapshotBuilder {
 
     /** uiautomator dump の XML ノードに相当する中間表現 */
     private static final class UINode {
+        /** 出どころの節 */
+        AccessibilityNodeInfo source;
+        /** 名前を借りた子(自分は文字を持たない)。借りていなければ null */
+        UINode labelFrom;
         String className = "";
         String text = "";
         String contentDesc = "";
@@ -371,8 +379,10 @@ final class SnapshotBuilder {
                     if (descendantDesc != null && !shown.isEmpty() && !descendantDesc.equals(d.text)
                             && descendantDesc.contains(shown) && isWithinSubtree(nodes, descendantDescIndex, j)) {
                         node.contentDesc = descendantDesc;
+                        node.labelFrom = nodes.get(descendantDescIndex);
                     } else {
                         node.text = d.text;
+                        node.labelFrom = d;
                     }
                     descendantDesc = null;
                     break;
@@ -394,6 +404,7 @@ final class SnapshotBuilder {
             }
             if (node.text.isEmpty() && descendantDesc != null && !keptDescs.contains(descendantDesc)) {
                 node.contentDesc = descendantDesc;
+                node.labelFrom = nodes.get(descendantDescIndex);
             }
         }
 
@@ -428,12 +439,19 @@ final class SnapshotBuilder {
         Map<Integer, String> types = new HashMap<>();
         Map<Integer, Integer> virtualIds = new HashMap<>();
         Map<Integer, Integer> hostKeys = new HashMap<>();
+        Map<Integer, TouchTargetCheck.Target> targets = new HashMap<>();
+        Map<String, Integer> idCounts = new HashMap<>();
+        for (UINode node : included) {
+            String shortId = shortResourceId(node.resourceID);
+            if (shortId != null) idCounts.put(shortId, idCounts.containsKey(shortId) ? idCounts.get(shortId) + 1 : 1);
+        }
         for (UINode node : kept) {
             int ref = elements.length() + 1;
             centers.put(ref, new double[]{node.bounds.exactCenterX(), node.bounds.exactCenterY()});
             String shortId = shortResourceId(node.resourceID);
             if (shortId != null) ids.put(ref, shortId);
             types.put(ref, mappedType(node));
+            targets.put(ref, touchTarget(node, shortId, shortId == null || idCounts.get(shortId) > 1));
             if (node.virtualId >= 0 && node.virtualId <= 65535) {
                 virtualIds.put(ref, node.virtualId);
                 hostKeys.put(ref, node.renderHostNode != null ? node.renderHostNode.z : -1);
@@ -478,9 +496,24 @@ final class SnapshotBuilder {
             for (Rect overlay : hidden.overlays) overlayFrames.put(rectJSON(overlay));
             response.put("overlayWindowFrames", overlayFrames);
         }
+        if (!hidden.systemWindows.isEmpty()) response.put("systemWindows", systemWindowsJSON(context, hidden.systemWindows));
         // 読みの最後に確かめる(読み始めの rootSettledAmongWindows だけでは、読みの最中に消えた窓を通す)
         if (!isRootListedAmongWindows(ua, root)) throw new RootLeftDuringRead();
-        return new Result(response.toString(), centers, ids, types, virtualIds, hostKeys, pkg, screen);
+        return new Result(response.toString(), centers, ids, types, virtualIds, hostKeys, pkg, screen, targets);
+    }
+
+    /** 撃つ直前の確かめの控え。名前を借りた要素の自分の文字は借りる前(空)で比べる */
+    private static TouchTargetCheck.Target touchTarget(UINode node, String shortId, boolean sharedId) {
+        UINode from = node.labelFrom;
+        return new TouchTargetCheck.Target(node.source, node.bounds, shortId,
+                from == null ? node.text : "", from == null ? node.contentDesc : "",
+                sharedId && !node.editable,
+                from == null ? null : from.source, from == null ? null : from.text, from == null ? null : from.contentDesc);
+    }
+
+    /** ヒント表示中の text は値ではないので空 */
+    static String shownText(AccessibilityNodeInfo node) {
+        return node.isShowingHintText() ? "" : charSeq(node.getText());
     }
 
     /**
@@ -495,10 +528,9 @@ final class SnapshotBuilder {
      *
      * **数えるのは TYPE_APPLICATION だけ**(実測で決めた境界):
      *  - TYPE_INPUT_METHOD は `keyboard` が持つ(実効矩形を chrome で広げる専用の扱いがある)
-     *  - TYPE_SYSTEM は**ステータスバー / ナビゲーションバーが常設で入る**ので数えない。
-     *    数えると画面上下の帯に居る要素が毎回警告になる(= 常時発火する検知は雑音でしかない)。
-     *    代償として TYPE_APPLICATION_OVERLAY(SYSTEM_ALERT_WINDOW のチャットヘッド等)は
-     *    拾えない —— こちらは実害を観測してから広げる
+     *  - TYPE_SYSTEM は**ステータスバー / ナビゲーションバーが常設で入る**ので overlays には入れず、
+     *    `systemWindows` に手前の窓の触れる範囲をそのまま送る(バーと浮いた窓を分けるのはホストの
+     *    `FloatingSystemWindows`。通知・クリップボードの小窓・SYSTEM_ALERT_WINDOW の窓がここに入る)
      *  - TYPE_ACCESSIBILITY_OVERLAY は検査基盤自身なので数えない
      *
      * **手前に居ることを layer で確かめる**(アクティブより奥のウィンドウは覆っていない)。
@@ -512,11 +544,62 @@ final class SnapshotBuilder {
         /** 木の根の窓(`getWindowId` が一致する窓)の枠。見つからなければ null */
         Rect active;
         final List<Rect> overlays = new ArrayList<>();
+        /** アプリの窓より手前の TYPE_SYSTEM の窓ごとの触れる範囲(常設のバーを含む) */
+        final List<List<Rect>> systemWindows = new ArrayList<>();
     }
 
     /** 1応答で申告するオーバーレイの上限。**件数を絞るのは応答を膨らませないため**で、
      *  超える画面は実測で1つも無い(溢れたら黙って落とす = 従来動作) */
     static final int MAX_OVERLAY_WINDOWS = 8;
+
+    /** 1つの窓の region を分けた矩形の上限(実測のクリップボードの小窓は2) */
+    static final int MAX_RECTS_PER_WINDOW = 8;
+
+    /** 窓の触れる範囲。region が読めない(API 33 未満)なら外接の枠 */
+    private static List<Rect> touchableRects(AccessibilityWindowInfo window, Rect bounds) {
+        List<Rect> rects = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) {
+            android.graphics.Region region = new android.graphics.Region();
+            window.getRegionInScreen(region);
+            android.graphics.RegionIterator it = new android.graphics.RegionIterator(region);
+            Rect rect = new Rect();
+            while (rects.size() < MAX_RECTS_PER_WINDOW && it.next(rect)) rects.add(new Rect(rect));
+        } else {
+            rects.add(bounds);
+        }
+        return rects;
+    }
+
+    /** `{barInsets?, windows}`(ホストの `SystemWindowReport`)。帯の太さは API 30 未満・読めないときは省略 */
+    private static JSONObject systemWindowsJSON(Context context, List<List<Rect>> windows) throws JSONException {
+        JSONObject out = new JSONObject();
+        try {
+            if (context != null && Build.VERSION.SDK_INT >= 30) {
+                WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) {
+                    android.graphics.Insets bars = wm.getMaximumWindowMetrics().getWindowInsets()
+                            .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars()
+                                    | android.view.WindowInsets.Type.displayCutout());
+                    JSONObject insets = new JSONObject();
+                    insets.put("left", bars.left);
+                    insets.put("top", bars.top);
+                    insets.put("right", bars.right);
+                    insets.put("bottom", bars.bottom);
+                    out.put("barInsets", insets);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // 読めなければ省略(ホストは画面の端いっぱいの形だけで分ける)
+        }
+        JSONArray list = new JSONArray();
+        for (List<Rect> window : windows) {
+            JSONArray rects = new JSONArray();
+            for (Rect rect : window) rects.put(rectJSON(rect));
+            list.put(rects);
+        }
+        out.put("windows", list);
+        return out;
+    }
 
     private static WindowRects hiddenWindowRects(UiAutomation ua, int rootWindowId) {
         WindowRects out = new WindowRects();
@@ -541,8 +624,12 @@ final class SnapshotBuilder {
                     if (out.keyboard == null) out.keyboard = bounds;
                     continue;
                 }
-                if (type != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
                 if (!haveActive || window.isActive() || window.getLayer() <= activeLayer) continue;
+                if (type == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                    if (out.systemWindows.size() < MAX_OVERLAY_WINDOWS) out.systemWindows.add(touchableRects(window, bounds));
+                    continue;
+                }
+                if (type != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
                 if (out.overlays.size() >= MAX_OVERLAY_WINDOWS) continue;
                 out.overlays.add(bounds);
             }
@@ -597,6 +684,20 @@ final class SnapshotBuilder {
         return result;
     }
 
+    /**
+     * 自分は「見えない」と申告するのに、見えるつまみ(仮想の子)を持つスライダーの本体か。Material Components 1.13 の
+     * BaseSlider は本体に必ず setVisibleToUser(false) を立てる(子は ExploreByTouchHelper が自分の見え方を申告する)。
+     * **スライダーの役割に限る** = 全ノードで子まで見に行くと、画面の外のページや WebView まで読む
+     */
+    private static boolean isHiddenSliderHost(AccessibilityNodeInfo node) {
+        if (!"android.widget.SeekBar".contentEquals(charSeq(node.getClassName()))) return false;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null && child.isVisibleToUser()) return true;
+        }
+        return false;
+    }
+
     /** preorder 走査。不可視ノードはサブツリーごと除外(uiautomator dump と同じ)。
      *  parentZPath の先頭はウィンドウランク(0=アクティブウィンドウ・1以降=手前のポップアップ。
      *  build 参照)で、再帰全体を通して不変 */
@@ -615,7 +716,7 @@ final class SnapshotBuilder {
         // 消える。getChildCount()/getChild() も refresh 後の子リストを読む必要がある。
         // 無効ノードの refresh() は false を返すだけで例外は投げないので戻り値は見ない。
         if (insideWebView || forceRefresh) node.refresh();
-        if (!node.isVisibleToUser()) return;
+        if (!node.isVisibleToUser() && !isHiddenSliderHost(node)) return;
 
         UINode n = new UINode();
         n.className = charSeq(node.getClassName());
@@ -623,8 +724,9 @@ final class SnapshotBuilder {
         // 外側だけ残さないと `.webView[1]` がどちらを指すか読めなくなる
         boolean isWebView = n.className.equals("android.webkit.WebView");
         n.nestedWebView = isWebView && insideWebView;
+        n.source = node;
         // ヒント表示中の text は値ではない → placeholder として別枠で返す(iOS と同じ意味論)
-        n.text = node.isShowingHintText() ? "" : charSeq(node.getText());
+        n.text = shownText(node);
         n.hint = charSeq(node.getHintText());
         n.contentDesc = charSeq(node.getContentDescription());
         n.resourceID = node.getViewIdResourceName() == null ? "" : node.getViewIdResourceName();
@@ -763,7 +865,7 @@ final class SnapshotBuilder {
         return "";
     }
 
-    private static String charSeq(CharSequence cs) {
+    static String charSeq(CharSequence cs) {
         return cs == null ? "" : cs.toString();
     }
 
@@ -1023,7 +1125,7 @@ final class SnapshotBuilder {
     }
 
     /** "com.example:id/foo" → "foo"(makeInfo の identifier と同じ短縮規則。片方だけ変えない) */
-    private static String shortResourceId(String resourceID) {
+    static String shortResourceId(String resourceID) {
         if (resourceID == null || resourceID.isEmpty()) return null;
         int idx = resourceID.indexOf("id/");
         return idx >= 0 ? resourceID.substring(idx + 3) : resourceID;

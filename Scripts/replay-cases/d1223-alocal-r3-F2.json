@@ -1,0 +1,112 @@
+{
+  "id": "d1223-alocal-r3-F2",
+  "finding": "Flutter(Android)の縮むヘッダの下の一覧で scrollToBottom が途中(縦は投稿20・横は投稿03)を端と言って ✅(2026-12-23 の探索 alocal r3 F2。縦 6/6・横 1/1。直し = 軸の分からない内側の一覧も送る相手に数える + 容器の枠の外に並ぶタブを一覧の子に数えない)",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.flutter"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ],
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2ey.flutter"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.flutter"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_tab_header' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "forms": [
+    {
+      "name": "縦(所見の手順)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "投稿 39"
+      ]
+    },
+    {
+      "name": "先に1回送ってから",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollDown; scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "投稿 39"
+      ]
+    },
+    {
+      "name": "横(タブの深さが行より浅い)",
+      "steps": [
+        [
+          "ft_rotate",
+          {
+            "orientation": "landscape"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "投稿 39"
+      ]
+    },
+    {
+      "name": "下端から scrollToTop",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "header=expanded"
+      ]
+    }
+  ],
+  "redConfirmed": true
+}

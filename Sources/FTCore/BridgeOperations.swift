@@ -194,7 +194,12 @@ public enum FTOrientation: String, Codable, CaseIterable, Sendable {
 
 public struct RotateRequest: Codable {
     public var orientation: FTOrientation
-    public init(orientation: FTOrientation) { self.orientation = orientation }
+    /// true = 回さず、その向きの確認と回転後の整定だけをする(in-app ブリッジだけが読む。省略 = 回す)
+    public var settleOnly: Bool?
+    public init(orientation: FTOrientation, settleOnly: Bool? = nil) {
+        self.orientation = orientation
+        self.settleOnly = settleOnly
+    }
 }
 
 /// POST /hinge(XCUITest ランナー・**Simulator だけ**。実機は 501)。折りたたみの iPhone(Duo)のヒンジ角を送る。
@@ -327,6 +332,28 @@ public enum FocusedElementMatch {
     private static func close(_ a: FTRect, _ b: FTRect) -> Bool {
         abs(a.x - b.x) <= frameTolerance && abs(a.y - b.y) <= frameTolerance
             && abs(a.width - b.width) <= frameTolerance && abs(a.height - b.height) <= frameTolerance
+    }
+}
+
+/// in-app のキーボードの枠(通知の枠)から、載っている inputAccessoryView を除いたキーの部分。座標は画面座標
+public enum KeyboardAccessoryFrame {
+    /// nil = **キーは無い**(付属のバーだけの通知)。そう言うのは、バーが通知の枠を上端から下端まで・横幅いっぱいに埋め、
+    /// 枠が画面の下端に着いているときだけ(ホームボタンの機種は下の安全領域が無く、バーの下端 = 画面の下端)。
+    /// 浮いた・分割したキーボード、枠より下へはみ出すバー等の測っていない形は通知の枠のまま返す。
+    /// `accessories` に WebKit の入力補助バーを渡さない(押せるバーではないので覆いに残す)
+    public static func keys(observed: FTRect, accessories: [FTRect], screenBottom: Double) -> FTRect? {
+        let bottom = observed.y + observed.height
+        var top = observed.y
+        for bar in accessories {
+            let barBottom = bar.y + bar.height
+            guard abs(bar.y - top) <= 1, barBottom > top else { continue }
+            if abs(barBottom - bottom) <= 1, bottom >= screenBottom - 1,
+               bar.x <= observed.x + 1, bar.x + bar.width >= observed.x + observed.width - 1 {
+                return nil
+            }
+            if barBottom < bottom { top = barBottom }
+        }
+        return FTRect(x: observed.x, y: top, width: observed.width, height: bottom - top)
     }
 }
 
@@ -902,13 +929,52 @@ public enum StaleRefGuard {
     }
 
     /// A: 控えた要素が、撮り直した木の中にまだ同じ枠で居るか。identifier があればそれ、無ければ型+ラベルで同じ要素と
-    /// みなし、枠は `frameTolerance` 以内で一致を要する
-    public static func isStillPresent(_ stored: ElementInfo, in fresh: [ElementInfo]) -> Bool {
+    /// みなし、枠は `frameTolerance` 以内で一致を要する。`snapshot` = `stored` を控えた木の全要素。
+    /// **同じ見た目の要素がほかにもあるとき**(行ごとの「削除」)は、枠と見た目の一致では隣の行と区別できないので、
+    /// 同じ行の顔ぶれが入れ替わっていないかも見る(`rowCompanionMoved`)。見た目が唯一なら枠と見た目だけ
+    public static func isStillPresent(_ stored: ElementInfo, snapshot: [ElementInfo], in fresh: [ElementInfo]) -> Bool {
         let storedHasID = !(stored.identifier ?? "").isEmpty
-        return fresh.contains { candidate in
+        let sameSlot = fresh.contains { candidate in
             guard sameFrame(candidate.frame, stored.frame) else { return false }
             if storedHasID { return candidate.identifier == stored.identifier }
             return candidate.type == stored.type && (candidate.label ?? "") == (stored.label ?? "")
+        }
+        guard sameSlot else { return false }
+        func isTwin(_ e: ElementInfo) -> Bool {
+            guard e.type == stored.type, (e.identifier ?? "") == (stored.identifier ?? "") else { return false }
+            return storedHasID || (e.label ?? "") == (stored.label ?? "")
+        }
+        guard snapshot.filter(isTwin).count > 1 || fresh.filter(isTwin).count > 1 else { return true }
+        return !rowCompanionMoved(row: stored.frame, snapshot.filter { !isTwin($0) }, fresh.filter { !isTwin($0) })
+    }
+
+    private struct CompanionKey: Hashable {
+        let type: String
+        let identifier: String
+        let label: String
+    }
+
+    /// 文字か id を持ち、両方の木に1つずつある要素が、対象の行(縦の帯)へ入ったか出たか = 行がずれた証拠。
+    /// **「顔ぶれが違う」だけでは数えない** —— 隣の時計・カウンタは文字が変わり続けるので、断り続けて赤になる
+    /// (変わった文字は他方の木に居ない = 証拠にならない)。`value` は見ない(刻々と変わる)。
+    /// 横に並ぶカルーセルが1枚ぶん送られた形(帯の中で横に動く)は見分けない
+    private static func rowCompanionMoved(row: FTRect, _ before: [ElementInfo], _ after: [ElementInfo]) -> Bool {
+        func uniqueFrames(_ tree: [ElementInfo]) -> [CompanionKey: FTRect] {
+            var found: [CompanionKey: [FTRect]] = [:]
+            for e in tree {
+                let identifier = e.identifier ?? "", label = e.label ?? ""
+                if identifier.isEmpty && label.isEmpty { continue }
+                found[CompanionKey(type: e.type, identifier: identifier, label: label), default: []].append(e.frame)
+            }
+            return found.compactMapValues { $0.count == 1 ? $0[0] : nil }
+        }
+        func sharesRow(_ f: FTRect) -> Bool {
+            (f.centerY > row.y && f.centerY < row.y + row.height) || (row.centerY > f.y && row.centerY < f.y + f.height)
+        }
+        let now = uniqueFrames(after)
+        return uniqueFrames(before).contains { key, was in
+            guard let frame = now[key] else { return false }
+            return sharesRow(was) != sharesRow(frame)
         }
     }
 
@@ -916,9 +982,24 @@ public enum StaleRefGuard {
     /// 居ないか。true なら撃たずに `stale-ref` で断る(押す点は控えた枠から決める = ホストが動きの途中の画面を読んでいると、
     /// 待ちの後に古い点を押して下から上がってきた別の行に当たり ok になった。Apple マップの経路のシート)。
     /// 木が読めない・控えが無いときは false = 従来どおり撃つ(確かめられないことを理由に撃てていた操作を失敗させない)
-    public static func movedSinceSnapshot(_ stored: ElementInfo?, in freshTree: [ElementInfo]?) -> Bool {
+    public static func movedSinceSnapshot(_ stored: ElementInfo?, snapshot: [ElementInfo], in freshTree: [ElementInfo]?) -> Bool {
         guard let stored, let freshTree else { return false }
-        return !isStillPresent(stored, in: freshTree)
+        return !isStillPresent(stored, snapshot: snapshot, in: freshTree)
+    }
+
+    /// 断りの理由の書き出し(枠は同じで文字だけが変わった)。DSL の失敗文が対処を足す目印(`StepExecutor+DriverFailureText`。
+    /// 表示の整形だけ = この一致で failureKind・撃ち直しを決めない)
+    public static let textChangedMarker = "the frame is unchanged but the text there changed"
+
+    /// 断る理由の文。**断るかどうかは変えない**(判定は `isStillPresent`)。id の無い要素で、控えた文字がどこにも無く、
+    /// 同じ枠・同じ型に別の文字があるときだけ「文字が変わった」と言う(控えた文字が他所に在れば動いた側 = `otherwise`)
+    public static func refusalWhy(_ stored: ElementInfo, in fresh: [ElementInfo]?, otherwise: String) -> String {
+        guard let fresh, (stored.identifier ?? "").isEmpty else { return otherwise }
+        let old = stored.label ?? ""
+        func sameKind(_ e: ElementInfo) -> Bool { e.type == stored.type && (e.identifier ?? "").isEmpty }
+        guard !fresh.contains(where: { sameKind($0) && ($0.label ?? "") == old }),
+              let now = fresh.first(where: { sameKind($0) && sameFrame($0.frame, stored.frame) }) else { return otherwise }
+        return "\(textChangedMarker) from \"\(old)\" to \"\(now.label ?? "")\""
     }
 
     private static func sameFrame(_ a: FTRect, _ b: FTRect) -> Bool {

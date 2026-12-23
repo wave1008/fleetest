@@ -148,6 +148,12 @@ extension BridgeClient {
         beginAction()
         let tree = try await snapshot()
         if let button = Self.navigationBackButton(in: tree) {
+            // XCUITest の木には pop の直後も去り際の戻るボタンが残る。in-app が「積みは全部根」と言えたら押さない
+            if let gate = BackGestureGate.current, await gate.skipsBackButton() {
+                gate.recordFired(.none, backButton: button.frame)
+                appendActionNote(tree.note)
+                return
+            }
             try await tap(x: button.frame.x + button.frame.width / 2,
                           y: button.frame.y + button.frame.height / 2)
             BackGestureGate.current?.recordFired(.tapBackButton, backButton: button.frame)
@@ -602,6 +608,13 @@ extension BridgeClient {
             if capturedNow, !Self.keepsOriginalOrientation(afterRotateError: error) { originalOrientation = nil }
             throw error
         }
+    }
+
+    /// in-app ブリッジへ「回さずに整定だけ」を頼む。`rotate(to:)` と違い元の向きを控えない(戻しは回したドライバの仕事)。
+    /// XCUITest ランナーは `settleOnly` を読まず回すので、in-app 以外へ呼ばない(= `AppDriver.settleAfterRotation` の実装にしない)
+    func requestRotationSettle(to orientation: FTOrientation) async throws {
+        let _: RotateResponse = try await post(
+            "/rotate", body: RotateRequest(orientation: orientation, settleOnly: true), timeout: interactionTimeout)
     }
 
     /// 直近の `rotate(to:)` が「端末は回したがアプリの窓では確かめていない」と答えたときの理由(読んだら捨てる)

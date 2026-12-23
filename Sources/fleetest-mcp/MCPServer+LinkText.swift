@@ -43,7 +43,9 @@ extension MCPServer {
             var lines: [String] = []
             for attempt in 1...LinkTextLocator.ocrShotAttempts {
                 if attempt > 1 { try? await Task.sleep(for: LinkTextLocator.ocrReshotInterval) }
-                let png = try await d.screenshot()
+                let raw = try await d.screenshot()
+                // 横向きの絵は画素が縦のまま向きだけを持つ(DSL の judgmentCapture と同じ回し方)
+                let png = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
                 let frame = element.frame, screen = tree.screen
                 let outcome = await TaskBudget.run(LinkTextLocator.ocrBudget) {
                     await RegionText.locateLink(linkText: linkText, pngData: png, frame: frame, screen: screen,

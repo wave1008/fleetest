@@ -1,7 +1,7 @@
 import XCTest
 @testable import FTCore
 
-/// OI-781 / OI-768: tap が覆いの疑いを立てた経路と、撃つ点を含む要素を足跡へ残す(判定は変えない)
+/// tap が覆いの疑いを立てた経路と、撃つ点を含む要素を足跡へ残す(判定は変えない)
 final class TapCoverTraceTests: XCTestCase {
     private func run() async -> StepOutcome {
         let target = ElementInfo(ref: 1, type: "button", identifier: "btn_under_footer", label: "下端のボタン", value: nil,

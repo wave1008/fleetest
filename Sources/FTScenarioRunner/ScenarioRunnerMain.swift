@@ -747,6 +747,7 @@ struct RunScenario: AsyncParsableCommand {
         // 同じく Android(crash バッファを緑の終わりに1回だけ読む)
         var androidCrashWatch: (package: String, serial: String, since: Date)?
         if runPlatform == "android", let serial {
+            core.screenReportedOff = { AndroidPhysicalDevice.reportedAwake(serial: serial) == false }
             let package = appBundleID
             core.foregroundOverlays = { lastLaunched in
                 AndroidForegroundWindows.query(package: package, alsoAccepted: lastLaunched, serial: serial)
@@ -758,7 +759,9 @@ struct RunScenario: AsyncParsableCommand {
             // このシナリオの開始以降に絞る(1 プロセス = 1 シナリオなので、ここがシナリオの開始)
             let scenarioStartedAt = Date()
             androidCrashWatch = (package, serial, scenarioStartedAt)
-            core.appProcessEvidence = { _ in
+            core.appProcessEvidence = { request in
+                // 訊く相手は最後に起こしたアプリでありうる(プロファイルのアプリとは限らない)
+                let package = request.bundleID
                 guard let raw = AndroidAppProcessEvidenceQuery.query(package: package, serial: serial),
                       !raw.running else { return [] }
                 // 入っていないアプリは落ちたのではない(前のシナリオの removeApp() 等)= クラッシュの証拠にしない。
@@ -792,9 +795,9 @@ struct RunScenario: AsyncParsableCommand {
             // .ips の無い死を記録するのは inapp-boost モードだけ(in-app ブリッジがアプリの中に居るので、アプリの死がブリッジ不達の
             // 振り直しで消える = 12周目 ilocal F17。xcuitest モードはランナーが別プロセスで、その振り直しの経路を変えていない)
             let recordsProcessGoneInMode = primaryCaptureOmitsSystemUI
-            core.appProcessEvidence = { mayRecordProcessGone in
-                SimulatorAppProcess.failureEvidence(bundleID: bundle, udid: udid, scenarioStartedAt: scenarioStartedAt,
-                                                    recordsProcessGone: recordsProcessGoneInMode && mayRecordProcessGone)
+            core.appProcessEvidence = { request in
+                SimulatorAppProcess.failureEvidence(bundleID: request.bundleID, udid: udid, scenarioStartedAt: scenarioStartedAt,
+                                                    recordsProcessGone: recordsProcessGoneInMode && request.mayRecordProcessGone)
             }
             // 起動していないシナリオ(起動前に落ちた・SpringBoard が相手)では、居ないのは当然なので訊かない
             // (生死の確認 最大 5 秒 + .ips の待ち 4 秒を払って「落ちたかも」と誤って言うことになる)
@@ -804,6 +807,9 @@ struct RunScenario: AsyncParsableCommand {
                 await Task.detached { SimulatorAppProcess.isRunning(udid: udid, bundleID: bundleID) }.value
             }
         }
+
+        // afterAll・tearDownDevice の子はアプリを起こさずに走るので確かめない(inapp-boost かは executor が見る)
+        if !afterAllOnly, !deviceTeardownOnly { core.checkForegroundBeforeFirstContact() }
 
         var debugControl: ScenarioDebugControl?
         if debug {
@@ -933,6 +939,14 @@ struct RunScenario: AsyncParsableCommand {
             appLossNotices.append(notice)
             reportNotices.append(ReportNotice(english: notice,
                                               japanese: ScenarioReportText.unobservedAppCrash(path: hit.path, reason: hit.reason)))
+        }
+        // launchApp() が起こし直す前に居なかった(.ips の残らない終了・jetsam はここでしか見えない)。事実だけ・合否は変えない
+        if !deviceTeardownOnly, let command = core.appAbsentBeforeCommand {
+            let notice = UnobservedAppProcessLoss.absentBeforeLaunchNotice(bundleID: appBundleID, command: command)
+            ConsoleOut.err("⚠️ \(notice)")
+            appLossNotices.append(notice)
+            reportNotices.append(ReportNotice(english: notice,
+                                              japanese: ScenarioReportText.appAbsentBeforeLaunch(bundleID: appBundleID, command: command)))
         }
         // Android: crash バッファの FATAL / Fatal signal をシナリオの開始以降だけ読む(緑で終わった回だけ・1回。`AndroidLogcat.recent` は adb を3往復 = devices・date・logcat)。
         // 開始前のクラッシュ(前のシナリオ)を拾わないよう窓は経過秒の切り上げで余裕を足さない = 開始直後 1 秒以内の落ちは拾えないことがある

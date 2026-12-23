@@ -256,7 +256,7 @@ enum InAppSnapshot {
 
         let nodeFrame = frame(node, rescale: rescale)
         var included = false
-        if var info = shouldInclude(node, type: type, frame: nodeFrame, screen: screen) {
+        if var info = shouldInclude(node, type: type, frame: nodeFrame, screen: screen, rescale: rescale) {
             // スクロール容器の枠は、切り取る祖先(clipsToBounds)の外を描かない。ホストは容器の枠で「容器の外の行」を決めて送るので、
             // 枠のまま出すと描かれていない行の中心へ撃って ✅ になる(キーボードで縮んだメニューの台 = 一覧の枠 874・台 452)
             var drawClipped = false
@@ -430,8 +430,18 @@ enum InAppSnapshot {
 
     private struct Included { var frame: CGRect }
 
+    private static func namelessScrollChildFrames(_ node: NSObject, rescale: AXFrameRescale?) -> [CGRect] {
+        axChildren(node).compactMap { child in
+            if let view = child as? UIView, view.isHidden || view.alpha < 0.01 { return nil }
+            guard isScrollableContainer(child) == true, (axIdentifier(child) ?? "").isEmpty,
+                  (child.accessibilityLabel ?? "").isEmpty, (child.accessibilityValue ?? "").isEmpty
+            else { return nil }
+            return frame(child, rescale: rescale)
+        }
+    }
+
     private static func shouldInclude(_ node: NSObject, type: UIKitType, frame: CGRect,
-                                      screen: CGRect) -> Included? {
+                                      screen: CGRect, rescale: AXFrameRescale?) -> Included? {
         // 画面上の位置を持たない枠(`CGRect.infinite` / null / 非有限)は出さない。iOS の連絡先で合成 AX 要素の slider が
         // infinite の枠で来た(XCUITest の木には出ない)。素通しすると全画面を覆う要素に見え、Int 変換で落ちた
         guard !frame.isInfinite, !frame.isNull,
@@ -442,10 +452,10 @@ enum InAppSnapshot {
         // 画面の大半を覆う Other コンテナは除外(誤タップ誘発。BridgeRouter と同じ)。
         // **スクロール容器だけは残す**: 全画面のスクロール画面はまさにこの形で、
         // 落とすと scrollFrame の候補が1つも出ない。誤タップは offscreen/中身外しの注記が守る
-        if type == .other, isScrollableContainer(node) != true {
-            let screenArea = screen.width * screen.height
-            if screenArea > 0, (frame.width * frame.height) / screenArea > 0.85 { return nil }
-        }
+        if type == .other, isScrollableContainer(node) != true,
+           ScreenCoveringContainer.isDropped(
+               frame: frame, screen: screen, identifier: axIdentifier(node),
+               scrollChildFrames: { namelessScrollChildFrames(node, rescale: rescale) }) { return nil }
 
         let hasText = !(axIdentifier(node) ?? "").isEmpty
             || !(node.accessibilityLabel ?? "").isEmpty

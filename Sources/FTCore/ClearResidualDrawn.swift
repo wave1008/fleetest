@@ -32,6 +32,12 @@ public enum ClearResidualDrawn {
         return texts
     }
 
+    /// 「1行も読めない = 描かれていない」と言えない短さの理由(nil = 言える)。1文字だけの残りは描かれていても OCR が行として
+    /// 返さないことがある(E2E-Flutter の "\nc")。value が入力を映さない欄の案内文は1文字ではないので、救う形は減らない
+    public static func tooShortReason(residual: String) -> String? {
+        squeeze(residual).count != 1 ? nil : "a single remaining character is too short for OCR to rule out"
+    }
+
     /// 欄の絵を OCR に頼めない理由(nil = 頼める)。伏せ字・画面に収まらない・キーボードと重なる欄は絵が欄の全体を映さない
     public static func unreadableReason(field: ElementInfo, screen: FTRect, keyboard: FTRect?) -> String? {
         if TypeReadback.isMaskedInput(field) { return "the field is masked" }

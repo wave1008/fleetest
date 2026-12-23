@@ -162,11 +162,23 @@ extension StepExecutor {
             + " could not be found on the screen afterwards: \(step.locatorSummary) (nothing was touched)"
     }
 
-    /// in-app ブリッジが type / clearInput / pressEnter を 409 で断ったときの DSL 向けの失敗文。ブリッジの文言は ref を渡す前提の案内を含むので載せない。
+    /// Android ブリッジの 409 の本文(受理回数・最後の状態・読み返し)を失敗文へ足す節。iOS と 409 以外は空
+    /// (iOS の本文は ref を渡す呼び手向けの案内を含む)。ref の案内は DSL では従えないので落とす
+    static func androidRefusalDetail(_ error: Error?, isAndroid: Bool) -> String {
+        guard isAndroid, case DriverError.badResponse(409, let body)? = error as? DriverError, !body.isEmpty else { return "" }
+        return ": " + body.replacingOccurrences(of: " (tap the field by ref first)", with: "")
+    }
+
+    /// in-app ブリッジが type / clearInput / pressEnter を 409 で断ったときの DSL 向けの失敗文。ブリッジの文言は ref を渡す前提の案内を含むので載せない
+    /// (Android の本文だけは `androidRefusalDetail` が足す)。
     /// 言うのは事実だけ: 断られた・XCUITest での撃ち直しを試みたか。**断った理由を推測で言わない**(焦点が欄に立っていても 409 は返る)
     /// Android に in-app / XCUITest ブリッジは無いので、その語は iOS だけ(`focusedFieldRefusal` と同じ分け方)
-    static func inputFocusMissMessage(_ step: FlowStep, verb: String, tried: Bool, isAndroid: Bool) -> String {
-        if isAndroid { return "the Android bridge refused to \(verb) \(step.locatorSummary) (HTTP 409)" }
+    static func inputFocusMissMessage(_ step: FlowStep, verb: String, tried: Bool, isAndroid: Bool,
+                                      refusal: Error? = nil) -> String {
+        if isAndroid {
+            return "the Android bridge refused to \(verb) \(step.locatorSummary) (HTTP 409)"
+                + androidRefusalDetail(refusal, isAndroid: true)
+        }
         return "the in-app bridge refused to \(verb) \(step.locatorSummary) (HTTP 409)"
             + (tried ? ", and the XCUITest bridge could not find the field in its own tree either"
                      : ", and no XCUITest bridge is available to retry")

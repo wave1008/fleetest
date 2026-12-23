@@ -16,7 +16,8 @@ public enum ScenarioOutcome: Sendable, Equatable {
     /// `requeuesWithoutRetiring`)。iOS は先に `.failed` と同じ事後プローブ(bridgeUnreachable)を
     /// 通し(ここで早期に振り直すと起動し直しが起きなくなる)、ブリッジが生きていたときだけ振り直す
     case driverUnreachable
-    /// 子がアプリのクラッシュの証拠(`appCrash`)を持って落ちた。**振り直さず赤のまま残す** ——
+    /// 子がアプリのクラッシュの証拠(`appCrash`)か、アプリのプロセスが居ない失敗(`appNotRunning`。実機は .ips を読めない)を持って落ちた。
+    /// **振り直さず赤のまま残す** ——
     /// in-app ブリッジはアプリの中に居るので、アプリの死はブリッジ不達としても現れる。
     /// `.failed` / `.driverUnreachable` に混ぜると事後プローブが「不達」と言って結果ごと捨て、
     /// 2回目が緑ならクラッシュするアプリが常に緑になる。
@@ -87,6 +88,7 @@ public enum ScenarioRunner {
         var environmentFault = false
         var driverUnreachableFailure = false
         var appInBackgroundFailure = false
+        var appNotRunningFailure = false
         let passed = await ScenarioHost.run(
             project: project, scenarioID: item.info.id,
             // 値はプロファイルの variants の解決結果(展開は同じプロファイルから作るので必ず引ける)
@@ -128,6 +130,10 @@ public enum ScenarioRunner {
                 if event.status == "failed",
                    event.failureKind == StepFailureKind.appInBackground.rawValue {
                     appInBackgroundFailure = true
+                }
+                if event.status == "failed",
+                   event.failureKind == StepFailureKind.appNotRunning.rawValue {
+                    appNotRunningFailure = true
                 }
                 onEvent(.step(worker: worker.label, flowURL: item.url,
                               result: stepResult(from: event)))
@@ -179,7 +185,7 @@ public enum ScenarioRunner {
                                    environmentFault: environmentFault,
                                    driverUnreachable: driverUnreachableFailure,
                                    notApplicable: notApplicableReason != nil,
-                                   appCrashed: appCrash != nil,
+                                   appCrashed: appCrash != nil || appNotRunningFailure,
                                    appInBackground: appInBackgroundFailure)
         onEvent(.flowFinished(worker: worker.label, flowURL: item.url, passed: frozen ? false : passed,
                               reportURL: reportURL, fm: fmUsage, appCrash: appCrash,
@@ -267,6 +273,11 @@ public enum ScenarioRunner {
 
     /// ScenarioEvent(step)→ StepResult。scene/sceneTitle/section は構造化フィールドのまま写す。
     /// passedViaFallback/healed の detail の扱いは FlowLocator.raw(Flow.swift)参照
+    /// ドライバ不達で振り直すときの理由。`appBridgeSilent` = 失敗ステップに `app-alive-inapp-bridge-silent` があった
+    static func unreachableReason(_ base: String, appBridgeSilent: Bool) -> String {
+        appBridgeSilent ? "\(base) — \(StepNote.appAliveInAppBridgeSilent.text)" : base
+    }
+
     static func stepResult(from event: ScenarioEvent) -> StepResult {
         let status: StepResult.Status
         switch event.status {

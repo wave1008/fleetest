@@ -406,14 +406,14 @@ extension StepExecutor {
                     for: element, in: snapshot.elements, screen: snapshot.screen,
                     naming: OccluderNamingContext(isAndroid: isAndroid, framework: uiFramework, paintRanks: nil)).namingSuppressed
             // 塗り順の答え(DR-235)で手前と言えた覆いが中心に残った = 撃つ前の送り(`liftCoveredTarget`)で外せなかった。撃つと覆いに当たる(DR-262)。
-            // 座標で触る操作だけ: Android の消去・打鍵(type の replace の前処理も)はブリッジが ACTION_CLICK / SET_TEXT で撃ち、座標に触れない
+            // 欄の操作(消去・打鍵)は除く: 焦点のタップを伴う回の断りは `coveredFieldRefusal` が同じ答えで行う
             // 判定は送りの段と同じ `semanticsConfirmedCover`(別に組むと送りと断りが割れる)。塗り順の答えは木ごとに控えるので照会は増えない
             if !step.operatesFieldWithoutCoordinates, let over = await semanticsConfirmedCover(element, in: snapshot) {
                 let name = TapTargetGeometry.describe(over)
                 return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name), which the app reports is drawn"
                     + " in front of it, so a touch would land on \(name) (nothing was touched)."
                     + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
-                                         placement: (element.frame, over.frame, snapshot.screen)))
+                                         placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen)))
             }
             if case .overlayCovering(let over)? = kindResult.kind {
                 suspect = over
@@ -461,7 +461,12 @@ extension StepExecutor {
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
-                if suspect == nil { suspect = cover; suspectPath = "other-layer-cover" }
+                if suspect == nil,
+                   let named = TapTargetGeometry.reportableCoverSuspect(for: element, among: covers, in: snapshot.elements,
+                                                                        screen: snapshot.screen) {
+                    suspect = named
+                    suspectPath = "other-layer-cover"
+                }
             } else if !isAndroid,
                       let outside = TapTargetGeometry.outsideWindowOverlapProbe(element, in: snapshot.elements,
                                                                                screen: snapshot.screen) {
@@ -580,7 +585,7 @@ extension StepExecutor {
                 + " and only \(n(visible)) of the target is left uncovered by what is in front of it"
                 + " (the minimum is \(n(floor)), in the snapshot's units), so a touch would land on \(name)"
                 + " (nothing was touched)." + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
-                                                                   placement: (element.frame, over.frame, snapshot.screen)))
+                                                                   placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen)))
         }
     }
 
@@ -601,7 +606,14 @@ extension StepExecutor {
         if fieldFocusedWithKeyboardShown(element, in: snapshot) { return nil }
         if let refusal = overlayWindowFieldRefusal(element, in: snapshot, step: step, verb: verb) { return refusal }
         switch await coveredTouchPlan(element, in: snapshot, step: step) {
-        case .none: return nil
+        case .none:
+            // アプリが手前と答える覆い(DR-262)。`coveredTouchPlan` は欄の操作には聞かないのでここで見る
+            guard isAndroid, let over = await semanticsConfirmedCover(element, in: snapshot) else { return nil }
+            let name = TapTargetGeometry.describe(over)
+            return "did not \(verb) \(step.locatorSummary): its centre is covered by \(name), which the app reports is drawn in"
+                + " front of it, and the field is operated through its centre, so the touch would land on \(name) (nothing was \(verb == "clear" ? "cleared" : "typed"))."
+                + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                                     placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen))
         case .refuse(let message): return message
         case .part:
             guard case .visiblePart(_, let over)? = TapTargetGeometry.coveredTouch(
@@ -611,7 +623,7 @@ extension StepExecutor {
             return "did not \(verb) \(step.locatorSummary): its centre is covered by \(name), and the field is operated through"
                 + " its centre, so the touch would land on \(name) (nothing was \(verb == "clear" ? "cleared" : "typed"))."
                 + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
-                                     placement: (element.frame, over.frame, snapshot.screen))
+                                     placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen))
         }
     }
 
@@ -733,10 +745,44 @@ extension StepExecutor {
         await resolvingPaintOrder(snapshot, fetch: true, { naming in TapTargetGeometry.advisoryResult(
             for: element, in: snapshot.elements, screen: snapshot.screen,
             keyboardOcclusion: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen),
-            overlayWindows: OverlayWindowOcclusion.resolve(reported: snapshot.overlayWindowFrames),
+            overlayWindows: OverlayWindowOcclusion.forNote(snapshot),
             // 上端の帯は撃つ点を寄せる(performGesture)ので警告しない(tap と同じ)
             safeAreaTop: TapTargetGeometry.topBandTapY(for: element.frame, safeAreaTop: snapshot.safeAreaTop,
                                                        screen: snapshot.screen) == nil ? snapshot.safeAreaTop : .unknown,
             naming: naming) }, suppressed: \.namingSuppressed)
+    }
+
+    /// 探索が送って木を動かした先の対象が、XCUITest の当たり判定では押せず、同じ中心を持つ別の押せる要素は押せる
+    /// (= 対象は別の層の下に送り込まれている)ときの、その要素の名指し。**探索が「見つかった」と言わないためだけに使う**
+    /// (撃つ前の断りにはしない: XCUITest の false は SwiftUI で送って戻した FAB で誤る)。同じ理由で、直前の読みから
+    /// 枠が変わっていない対象(浮いたボタンは送りで動かない)には掛けない。中心が重ならなければ何も聞かない
+    /// Android は当たり判定が無いので幾何で言う(`screenPinnedCover`)。基準は探索の始めの読み(端に着いた後の直前の読みは対象も動かない)
+    func unhittableUnderAnotherPressable(_ element: ElementInfo, previous: SnapshotResponse?,
+                                         start: SnapshotResponse? = nil,
+                                         in snapshot: SnapshotResponse) async -> String? {
+        if isAndroid {
+            guard !paintOrderIsReal(snapshot.elements), let base = start ?? previous else { return nil }
+            return TapTargetGeometry.screenPinnedCover(element, previous: base.elements, in: snapshot.elements)
+                .map(TapTargetGeometry.describe)
+        }
+        guard !primaryCaptureOmitsSystemUI, let previous else { return nil }
+        let unmoved = previous.elements.contains {
+            $0.identifier == element.identifier && $0.label == element.label && $0.type == element.type
+                && $0.frame == element.frame
+        }
+        guard !unmoved else { return nil }
+        let centre = (x: element.frame.centerX, y: element.frame.centerY)
+        let family = TapTargetGeometry.lineage(of: element, in: snapshot.elements)
+        let others = snapshot.elements.filter { e in
+            !family.contains(e.ref) && AmbiguousMatch.isPressable(e) && e.frame != element.frame
+                && e.frame.x <= centre.x && centre.x <= e.frame.x + e.frame.width
+                && e.frame.y <= centre.y && centre.y <= e.frame.y + e.frame.height
+        }
+        guard !others.isEmpty, await driver.hitTest(query: HitTestQuery(element)) == .hittable(false) else { return nil }
+        // 手前に描かれやすい木の後ろから聞き、押せると答えた最初の1つで止める
+        for other in others.reversed() where await driver.hitTest(query: HitTestQuery(other)) == .hittable(true) {
+            return TapTargetGeometry.describe(other)
+        }
+        return nil
     }
 }

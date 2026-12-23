@@ -127,7 +127,7 @@ final class AppGoneSwipesWordingTests: XCTestCase {
         XCTAssertTrue(message.contains("part of it may already have reached the app"), "切断の文を消した: \(message)")
         let firstLine = message.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
         XCTAssertTrue(firstLine.contains("had sent 3 swipe(s)"), "本数は1行目の事実へ足す: \(message)")
-        XCTAssertEqual(outcome.failureKind, .driverUnreachable)
+        XCTAssertEqual(outcome.failureKind, .appNotRunning)
     }
 
     /// 1本も撃つ前に切れた回は本数を言わない(送っていない)

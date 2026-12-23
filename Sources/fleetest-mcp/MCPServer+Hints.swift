@@ -932,6 +932,9 @@ extension MCPServer {
         if let hint = LocatorResolver.splitTextHint(for: locator, in: snapshot.elements) {
             parts.append(" \(hint.prefix(1).uppercased())\(hint.dropFirst()).")
         }
+        if let written = LocatorResolver.selectorTextShownAsLabel([locator], in: snapshot.elements) {
+            parts.append(" An element on the screen has the label \"\(written)\" — write text=\(written) to match it as text.")
+        }
         parts.append(currencyNotationHint(locator.label ?? "", in: snapshot))
         parts.append(innerWildcardHint(selectorText))
         return parts.joined()
@@ -1664,7 +1667,10 @@ extension MCPServer {
         var facts = ForegroundFacts(launched: launched, sessionBundleID: launched)
         if let android = driver as? AndroidDriver {
             facts.shadeHoldsInputFocus = await Self.shadeProbe(android)
-            if facts.shadeHoldsInputFocus.value == true { facts.keyguardShowing = await ForegroundState.keyguardProbe(android) }
+            if facts.shadeHoldsInputFocus.value == true {
+                facts.keyguardShowing = await lockedFact(keyguard: await ForegroundState.keyguardProbe(android),
+                                                         suspectsShade: true, args: args)
+            }
         }
         else { facts.covering = await ForegroundState.coveringProbe(driver) }   // iOS: SpringBoard の覆い(通知センター・スイッチャー等)
         facts.front = await ForegroundState.frontProbe(driver)
@@ -1704,7 +1710,10 @@ extension MCPServer {
         var facts = ForegroundFacts(launched: launched, sessionBundleID: launched)
         if let android = driver as? AndroidDriver {
             facts.shadeHoldsInputFocus = await Self.shadeProbe(android)
-            if facts.shadeHoldsInputFocus.value == true { facts.keyguardShowing = await ForegroundState.keyguardProbe(android) }
+            if facts.shadeHoldsInputFocus.value == true {
+                facts.keyguardShowing = await lockedFact(keyguard: await ForegroundState.keyguardProbe(android),
+                                                         suspectsShade: true, args: args)
+            }
         }
         else { facts.covering = await ForegroundState.coveringProbe(driver) }   // iOS
         facts.front = await ForegroundState.frontProbe(driver)

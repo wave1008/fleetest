@@ -437,3 +437,25 @@ public enum RunnerVisibleFrame {
         return FTRect(x: Double(visible.minX), y: Double(visible.minY), width: Double(visible.width), height: Double(visible.height))
     }
 }
+
+/// 画面の大半を覆う `other` の入れ物を、両 iOS ブリッジがスナップショットから落とすか(誤タップの防止。id があっても落とす)。
+/// 例外: 直下の子に**同じ枠の無名のスクロール容器**があれば残す = id が外側の包み・スクロールが内側に付く一覧の形で、
+/// ホストの `SnapshotDedupe.wrapperScrollMerge` が1要素に畳む(ここで落とすと id が消える)
+public enum ScreenCoveringContainer {
+    public static let maxAreaRatio: CGFloat = 0.85
+    /// 同じ枠と見なす差(pt)。`SnapshotDedupe.frameTolerance` と同じ値(in-app dylib はそのファイルを持たない)
+    static let frameTolerance: CGFloat = 2
+
+    /// `scrollChildFrames` = 直下の子のうち、id・ラベル・value を持たないスクロール容器の枠(落とすかもしれないときだけ呼ぶ)
+    public static func isDropped(frame: CGRect, screen: CGRect, identifier: String?,
+                                 scrollChildFrames: () -> [CGRect]) -> Bool {
+        let screenArea = screen.width * screen.height
+        guard screenArea > 0, (frame.width * frame.height) / screenArea > maxAreaRatio else { return false }
+        guard !(identifier ?? "").isEmpty else { return true }
+        let t = frameTolerance
+        return !scrollChildFrames().contains {
+            abs($0.minX - frame.minX) <= t && abs($0.minY - frame.minY) <= t
+                && abs($0.width - frame.width) <= t && abs($0.height - frame.height) <= t
+        }
+    }
+}

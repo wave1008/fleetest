@@ -39,6 +39,12 @@ final class SimulatorAppProcessTests: XCTestCase {
         XCTAssertEqual(SimulatorAppProcess.crashReportLine(path: "/x/A.ips", reason: nil), "crash report: /x/A.ips")
     }
 
+    /// .ips の無い死の記録は「待った時間内に見つからなかった」事実だけで、後から書かれうることを言う
+    func testProcessGoneSummaryStatesTheWaitedWindow() {
+        XCTAssertTrue(SimulatorAppProcess.processGoneSummary.contains(
+            "no crash report was found within 4s (a report can be written later)"), SimulatorAppProcess.processGoneSummary)
+    }
+
     /// SpringBoard の行(実測の形: 止まっていると PID 列が "-"・状態 -5)。行が無ければ判定しない
     func testSpringBoardStoppedIsReadFromItsLaunchctlLine() {
         let stopped = "84819\t0\tcom.apple.backboardd\n-\t-5\tcom.apple.SpringBoard\n"

@@ -75,3 +75,40 @@ public enum RunLogFormatter {
                                    status: status, detail: detail)
     }
 }
+
+/// 並列 run の標準出力: 1シナリオの行を終了まで溜めて一括で出す(行の混線を防ぐ)。
+/// **シナリオに属する行を出すイベントは全部ここで溜める** —— 1つでも即時に流すと見出し(▶)より前に出る。
+/// 一時停止だけは即時(溜めると、止まって待っていることが見えない)
+public struct ScenarioLogBuffer {
+    private let quiet: Bool
+    private var buffers: [URL: [String]] = [:]
+    private var names: [URL: String] = [:]
+
+    /// quiet: 成功シナリオは結果1行のみ・失敗シナリオは溜めた全体を出す
+    public init(quiet: Bool) { self.quiet = quiet }
+
+    /// `lines` = そのイベントの整形済みの行。戻り値 = 今出す文字列(nil = 出さない)
+    public mutating func consume(_ event: RunEvent, lines: [String]) -> String? {
+        switch event {
+        case .flowStarted(_, let url, let flowName, _, _):
+            names[url] = flowName
+            buffers[url, default: []].append(contentsOf: lines)
+            return nil
+        case .step(_, let url, _), .sceneFinished(_, let url, _, _, _, _), .flowRequeued(_, let url, _, _, _):
+            buffers[url, default: []].append(contentsOf: lines)
+            return nil
+        case .flowFinished(_, let url, let passed, _, _, _, let notApplicableReason, _):
+            let all = (buffers.removeValue(forKey: url) ?? []) + lines
+            guard quiet else { return all.joined(separator: "\n") }
+            let name = names[url] ?? url.lastPathComponent
+            if notApplicableReason != nil { return "⏭ \(name)" }
+            return passed ? "✅ \(name)" : "❌ \(name)\n" + all.joined(separator: "\n")
+        case .flowSkipped(_, let url, _):
+            // 振り直しの後に実行できなかった回は、溜めた行がここで最後の出口になる
+            let all = (buffers.removeValue(forKey: url) ?? []) + lines
+            return all.joined(separator: "\n")
+        default:
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
+    }
+}

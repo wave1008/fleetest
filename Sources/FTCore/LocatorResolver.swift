@@ -13,7 +13,7 @@ public enum LocatorResolver {
     public enum MatchQuality { case exact, substring }
 
     /// 戻り値: (要素, 使用したフォールバック)。プライマリで解決した場合フォールバックは nil
-    /// strictForAssert: id も label もない(type+index のみの)フォールバックを除外する
+    /// strictForAssert: id も label もない(type+index のみの)フォールバックを、`FlowStep.skipsTypeOnlyAlternatives` のステップでだけ除外する
     public static func resolve(step: FlowStep, in snapshot: SnapshotResponse,
                                strictForAssert: Bool = false) -> (ElementInfo, FlowLocator?)? {
         resolveDetailed(step: step, in: snapshot, strictForAssert: strictForAssert)
@@ -27,7 +27,7 @@ public enum LocatorResolver {
         var chain: [(FlowLocator, isPrimary: Bool)] = []
         if let locator = step.locator { chain.append((locator, true)) }
         for fallback in step.fallbacks ?? [] {
-            if strictForAssert, fallback.isWeakForAssert { continue }
+            if strictForAssert, step.skipsTypeOnlyAlternatives, fallback.isWeakForAssert { continue }
             chain.append((fallback, false))
         }
 

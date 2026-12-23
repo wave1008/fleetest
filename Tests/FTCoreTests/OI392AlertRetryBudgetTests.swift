@@ -42,17 +42,17 @@ final class OI392AlertRetryBudgetTests: XCTestCase {
 
     /// 登録があるのに落ちた回は「自動で閉じる」と言わず、種別(systemAlertBlocked)は保つ
     func testRegisteredFailureDoesNotPromiseAutomaticClosing() {
-        let text = (StepExecutor.noteAlertRegistration(blocked, registered: true, canClose: true) as? DriverError)?.errorDescription ?? ""
+        let text = (StepExecutor.noteAlertRegistration(blocked, registered: true, used: false, canClose: true) as? DriverError)?.errorDescription ?? ""
         XCTAssertFalse(text.contains("closes it automatically"), text)
         XCTAssertTrue(text.contains("iosAlertHandler is registered"), text)
-        if case DriverError.systemAlertBlocked? = StepExecutor.noteAlertRegistration(blocked, registered: true, canClose: true) as? DriverError {} else {
+        if case DriverError.systemAlertBlocked? = StepExecutor.noteAlertRegistration(blocked, registered: true, used: false, canClose: true) as? DriverError {} else {
             XCTFail("種別が変わった")
         }
     }
 
     /// 閉じる手段(XCUITest の fallback)が無い構成では「時間内に閉じられなかった」と言わず、閉じられない事実を言う
     func testRegisteredWithoutAClosingMeansSaysItCannotClose() {
-        let text = (StepExecutor.noteAlertRegistration(blocked, registered: true, canClose: false) as? DriverError)?.errorDescription ?? ""
+        let text = (StepExecutor.noteAlertRegistration(blocked, registered: true, used: false, canClose: false) as? DriverError)?.errorDescription ?? ""
         XCTAssertFalse(text.contains("did not close this alert in time"), text)
         XCTAssertFalse(text.contains("closes it automatically"), text)
         XCTAssertTrue(text.contains("cannot close system alerts during the step (no XCUITest fallback)"), text)
@@ -60,14 +60,14 @@ final class OI392AlertRetryBudgetTests: XCTestCase {
 
     /// 登録が無い回は、ブリッジの案内(iosAlertHandler で閉じられる)がそのまま正しい
     func testUnregisteredFailureKeepsTheBridgeAdvice() {
-        let text = (StepExecutor.noteAlertRegistration(blocked, registered: false, canClose: true) as? DriverError)?.errorDescription ?? ""
+        let text = (StepExecutor.noteAlertRegistration(blocked, registered: false, used: false, canClose: true) as? DriverError)?.errorDescription ?? ""
         XCTAssertTrue(text.contains("closes it automatically"), text)
     }
 
     /// 他の種類のエラーは触らない
     func testOtherErrorsPassThrough() {
         let other = DriverError.badResponse(status: 500, body: "x")
-        XCTAssertEqual((StepExecutor.noteAlertRegistration(other, registered: true, canClose: true) as? DriverError)?.errorDescription,
+        XCTAssertEqual((StepExecutor.noteAlertRegistration(other, registered: true, used: false, canClose: true) as? DriverError)?.errorDescription,
                        other.errorDescription)
     }
 }

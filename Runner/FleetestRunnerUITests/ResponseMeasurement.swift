@@ -340,7 +340,7 @@ extension BridgeRouter {
         var latest: Data?
         var lastChangeAt = start
         while true {
-            let frame = autoreleasepool { settleFrame(region: nil) }   // 1 周ごとに画像を作るので区切る
+            let frame = autoreleasepool { settleFrame(region: nil, windowIsLandscape: nil) }   // 1 周ごとに画像を作るので区切る
             let now = ProcessInfo.processInfo.systemUptime
             if frame.bytes != latest {
                 latest = frame.bytes

@@ -226,7 +226,28 @@ public enum OcclusionGeometry {
             guard withContent.count >= stackedFrameMinimum else { continue }
             flagged.formUnion(group.map(\.ref))
         }
-        return flagged.union(originClampedRefs(elements))
+        flagged.formUnion(originClampedRefs(elements))
+        return flagged.union(textsOnTheSameClamp(flagged, in: elements))
+    }
+
+    /// 残骸と言えた物と**原点が完全に一致し、同じ送れる容器の中に居る文字**。大きさ・深さの違う少数は上の2つの数の条件に届かず、
+    /// 「画面に居る」と読まれて、その点に描かれた別の部品を押して ✅ になった(iOS の長いフォーム)。
+    /// **文字(staticText / textView)に限る**: 容器の左上に本当に描かれている先頭の行(押せる要素)が同じ原点に居る
+    private static func textsOnTheSameClamp(_ flagged: Set<Int>, in elements: [ElementInfo]) -> Set<Int> {
+        guard !flagged.isEmpty else { return [] }
+        func scroller(_ index: Int) -> Int? {
+            ContainerGeometry.nearestScrollableAncestor(of: elements[index], at: index, in: elements)?.ref
+        }
+        let anchors = elements.indices.filter { flagged.contains(elements[$0].ref) }
+            .map { (frame: elements[$0].frame, container: scroller($0)) }
+        var added: Set<Int> = []
+        for (index, element) in elements.enumerated()
+        where !flagged.contains(element.ref) && (element.type == "staticText" || element.type == "textView") {
+            let sameOrigin = anchors.filter { abs($0.frame.x - element.frame.x) <= 0.5 && abs($0.frame.y - element.frame.y) <= 0.5 }
+            guard !sameOrigin.isEmpty, let container = scroller(index), sameOrigin.contains(where: { $0.container == container }) else { continue }
+            added.insert(element.ref)
+        }
+        return added
     }
 
     /// **原点だけが同じで大きさが違うクランプ**の ref。上の `stackedRefs` は矩形の*完全一致*しか

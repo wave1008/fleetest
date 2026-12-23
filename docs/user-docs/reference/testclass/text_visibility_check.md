@@ -20,7 +20,19 @@ tree check, so a different value is not its concern.
 ## How it decides
 
 The two run profile settings (`ocrTextVisibilityCheck` for OCR and `fmTextVisibilityCheck` for FM) are independent,
-and the check runs while either is on. With both on (the default):
+and the check runs while either is on.
+
+**Shortcut before any text is read**: for an element that matches none of the following, if there is any
+light and dark variation inside its frame, **the step passes without reading the text** (neither OCR nor FM
+is used). This keeps the check fast.
+
+- Another element in the element tree overlaps it
+- It extends off the screen, or it touches the edge of a scrolling list or lies outside it
+- The keyboard covers its centre
+- The selector picked it by a partial match
+
+Text that is made invisible in a way the tree does not show (see [Limitations](#limitations)) is therefore
+missed. The steps and examples below apply when the text is read. With both settings on (the default):
 
 1. When the device's **OCR** reads the whole expected text, the step passes right there (fast).
 2. Otherwise **FM** (Foundation Models) also transcribes the text that is drawn, and both the transcript and
@@ -37,7 +49,7 @@ verification does not run). Even with OCR off, OCR re-reads the text when FM's t
 text by up to one character, or by up to the length of the normalized expected text ÷ 5 characters (2 for 10 characters), so that a mix-up of similar-looking characters does not fail the check by mistake
 (only then, OCR's first-time preparation can take up to 60 seconds).
 
-An element whose centre is off the screen fails before any image is looked at.
+An element whose centre is off the screen fails before any image is looked at. On iOS, a row scrolled entirely above or below its scrolling list (with rows of the same shape still inside the list) fails the same way as one off the screen.
 
 ## Examples
 
@@ -109,6 +121,7 @@ left. FM judges those. Where FM is unavailable, they pass unverified.
 
 ## Limitations
 
+- **Current limitation**: when the shortcut before reading passes a step, text that cannot be read does not fail it. This applies to text covered by a panel or pattern that is not in the element tree, strongly blurred text, text of which only the upper or lower half is drawn, and text cut off partway because it is too wide (no note is added either). Check text the app shows elsewhere, or verify with an image.
 - A short truncation that shows only the first few characters can fail: OCR may read `…` as a single
   dot, which does not count as an ellipsis.
 - A translucent overlay counts as visible as long as the text under it can be read.

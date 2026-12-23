@@ -36,7 +36,7 @@ function replayIDs() {
 }
 
 function ledgerIDs() {
-  const text = ["docs/open-issues.md", "docs/open-issues-waiting.md", "docs/open-issues-deferred.md"].map((f) => fs.readFileSync(path.join(repo, f), "utf8")).join("\n");
+  const text = ["docs/open-issues.md", "docs/open-issues-waiting.md", "docs/open-issues-deferred.md", "docs/open-issues-no-material.md"].map((f) => fs.readFileSync(path.join(repo, f), "utf8")).join("\n");
   return new Set([...text.matchAll(/^### (OI-\d+)\b/gm)].map((m) => m[1]));
 }
 

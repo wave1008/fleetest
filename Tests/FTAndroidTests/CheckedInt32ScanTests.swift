@@ -12,9 +12,9 @@ final class CheckedInt32ScanTests: XCTestCase {
     /// Sources からの相対パス → 行番号 → 許す理由
     private static let allowed: [String: [Int: String]] = [
         "FTEmulatorGrpc/EmulatorGrpcSession.swift": [
-            161: "fromX/toX は呼び出し前に既に checkedInt32 を通った Int32。progress(dragProgress)は"
+            152: "fromX/toX は呼び出し前に既に checkedInt32 を通った Int32。progress(dragProgress)は"
                 + " [0,1] に切り詰めてあるので補間結果は [min(fromX,toX), max(fromX,toX)] に収まり Int32 の外へ出ない",
-            162: "同上(fromY/toY)",
+            153: "同上(fromY/toY)",
         ],
     ]
 

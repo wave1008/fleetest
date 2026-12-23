@@ -575,7 +575,7 @@ public struct FlowLocator: Codable, Equatable, Sendable {
         return parts.isEmpty ? "(empty)" : parts.joined(separator: "&&")
     }
 
-    /// 「id も label も無い」= 単独では別画面の要素に誤マッチしやすいロケータか。
+    /// 「id も label も無い」= 単独では別画面の要素に誤マッチしやすいロケータか(使わないのは `FlowStep.skipsTypeOnlyAlternatives` のステップだけ)。
     /// アサーションのフォールバック連鎖から除外する判定に使う(LocatorResolver.resolveDetailed)。
     /// scope / 相対セレクタ付きは錨を打っているので type+index でも除外しない。
     public var isWeakForAssert: Bool {
@@ -649,7 +649,23 @@ public extension FlowStep {
 }
 
 extension FlowStep {
-    /// 欄の操作(消去・打鍵。type の replace の前処理も step.action は "type")か。DR-262 の送り・断りを掛けない ——
-    /// Android のブリッジは ACTION_CLICK / SET_TEXT で撃ち、通常は座標に触れない(入力接続の張り直し等で欄の中心を押す稀な経路はある)
+    /// 欄の操作(消去・打鍵。type の replace の前処理も step.action は "type")か。DR-262 の送りを掛けない。
+    /// Android のブリッジは焦点の無い欄の中心を実タップするので、断りは焦点の状態を見て `coveredFieldRefusal` が掛ける
     var operatesFieldWithoutCoordinates: Bool { action == "clearInput" || action == "type" }
+}
+
+extension FlowStep {
+    /// `||` の代替が型だけ(`FlowLocator.isWeakForAssert`)のとき、その代替を使わないステップか。
+    /// **在ることの確認**(どの画面にもある型で緑になる)と**送りながら探す操作**(最初の画面の無関係な要素で探索が終わる)だけ。
+    /// 無いことの確認・値の比較・分岐の条件(assert も action も無い)では使う = 捨てると「無い」の誤った緑・分岐の飛ばしになる
+    var skipsTypeOnlyAlternatives: Bool { assert == "exists" || (assert == nil && action != nil) }
+
+    /// 在ることの確認の失敗文に足す事実(使わなかった型だけの代替が木に在るとき)。無ければ空
+    func unusedTypeOnlyAlternativeFact(in snapshot: SnapshotResponse?) -> String {
+        guard assert == "exists", let snapshot,
+              let unused = (fallbacks ?? []).first(where: { $0.isWeakForAssert && LocatorResolver.match($0, in: snapshot) != nil })
+        else { return "" }
+        return " — the alternative \(unused.summary) is on screen, but an alternative that names only a type does not confirm existence"
+            + " (any screen may have one); add a label or #id to it"
+    }
 }

@@ -18,10 +18,29 @@ public struct OverlayWindowOcclusion: Sendable {
     /// 覆っている矩形(画面座標)。手前に居る順序は問わない —— 中心を含む最初の1枚を使う
     public let frames: [FTRect]
 
+    /// システムの浮いた窓の範囲(`FloatingSystemWindows`)。`advisory` だけが読む(`covering` / `covers` はアプリの窓だけ = 断りを変えない)
+    public let systemFrames: [FTRect]
+
     public static let none = OverlayWindowOcclusion(frames: [])
 
-    public init(frames: [FTRect]) {
+    public init(frames: [FTRect], systemFrames: [FTRect] = []) {
         self.frames = frames
+        self.systemFrames = systemFrames
+    }
+
+    /// 注記用: アプリの浮いた窓とシステムの浮いた窓の両方
+    public static func forNote(_ snapshot: SnapshotResponse?) -> OverlayWindowOcclusion {
+        guard let snapshot else { return .none }
+        return OverlayWindowOcclusion(
+            frames: resolve(reported: snapshot.overlayWindowFrames).frames,
+            systemFrames: FloatingSystemWindows.frames(snapshot.systemWindows, screen: snapshot.screen))
+    }
+
+    /// 要素の中心がシステムの浮いた窓の下か。**`inOverlayWindow` の要素も対象**(システムの窓はアプリのどの窓より手前)
+    public func isUnderSystemWindow(_ element: ElementInfo) -> Bool {
+        let cx = element.frame.centerX
+        let cy = element.frame.centerY
+        return systemFrames.contains { cx >= $0.x && cx <= $0.x + $0.width && cy >= $0.y && cy <= $0.y + $0.height }
     }
 
     /// 申告が無い/空/退化した矩形しか無ければ `.none`。
@@ -49,9 +68,15 @@ public struct OverlayWindowOcclusion: Sendable {
     /// 中核の1文。**呼び手(DSL / MCP)は前後の名指しと逃げ道を自分で足す**
     /// (`KeyboardOcclusion.advisory` と同じ分担)
     public func advisory(for element: ElementInfo) -> String? {
-        guard covering(element) != nil else { return nil }
+        let underSystemWindow = isUnderSystemWindow(element)
+        guard underSystemWindow || covering(element) != nil else { return nil }
         let cx = Int(saturating: element.frame.centerX)
         let cy = Int(saturating: element.frame.centerY)
+        if underSystemWindow {
+            return "its centre (\(cx), \(cy)) is under a system window floating above the app (such as a heads-up notification"
+                + " or the clipboard preview) — the tap will land on that window, not this element. Wait for it to go away or"
+                + " dismiss it, then read the screen again"
+        }
         return "its centre (\(cx), \(cy)) is under an overlay window drawn above the app"
             + " (a popup, tooltip, floating toolbar, sheet or modal; its contents may or may not be in the element list) — the tap will"
             + " land on that overlay, not this element. Dismiss it first (go back, or tap a"

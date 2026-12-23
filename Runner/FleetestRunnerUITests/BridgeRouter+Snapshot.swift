@@ -315,14 +315,15 @@ extension BridgeRouter {
     /// 型・テキストによる採用資格(画面内/外は問わない)。shouldInclude(可視要素)と
     /// isOffscreenHintCandidate(WebView 配下の画面外ノード)が共有する
     private func isEligible(_ node: XCUIElementSnapshot, frame: CGRect, screen: CGRect) -> Bool {
-        // 画面の大半を覆う Other コンテナは identifier があっても除外する。
+        // 画面の大半を覆う Other コンテナは identifier があっても除外する(例外は `ScreenCoveringContainer`)。
         // タップ対象になり得ず、id が「タブ」等に見えると FM の誤タップを誘発する
         // (SwiftUI の .accessibilityIdentifier がコンテナに付くケース)。
-        if node.elementType == .other {
-            let screenArea = screen.width * screen.height
-            if screenArea > 0, (frame.width * frame.height) / screenArea > 0.85 {
-                return false
-            }
+        // 子の枠は写す前の値なので、枠を写した(Flutter の縮んだ木)ノードは例外にしない
+        if node.elementType == .other,
+           ScreenCoveringContainer.isDropped(
+               frame: frame, screen: screen, identifier: node.identifier,
+               scrollChildFrames: { frame == node.frame ? namelessScrollChildFrames(node) : [] }) {
+            return false
         }
 
         let hasText = !node.identifier.isEmpty || !node.label.isEmpty || valueString(node) != nil
@@ -350,6 +351,13 @@ extension BridgeRouter {
         default:
             return !node.identifier.isEmpty || Self.isLiveRegionText(node)
         }
+    }
+
+    private func namelessScrollChildFrames(_ node: XCUIElementSnapshot) -> [CGRect] {
+        node.children.filter {
+            Self.scrollableTypes.contains($0.elementType) && $0.identifier.isEmpty && $0.label.isEmpty
+                && valueString($0) == nil
+        }.map(\.frame)
     }
 
     /// `LiveRegionText`(BridgeDTO)の判定を XCUITest の snapshot に当てる。特性は **XCTest の非公開属性**

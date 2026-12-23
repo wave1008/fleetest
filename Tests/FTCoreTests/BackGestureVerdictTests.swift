@@ -44,4 +44,33 @@ final class BackGestureVerdictTests: XCTestCase {
         XCTAssertEqual(BackGestureVerdict.judge(Facts(stacks: [], leftEdgeRecognizers: [], flutterSurface: false)), .unknown)
         XCTAssertEqual(BackGestureVerdict.judge(Facts(stacks: [.init(depth: 1, popEnabled: true)], leftEdgeRecognizers: [], flutterSurface: true)), .unknown)
     }
+
+    func testStackRootNeedsAStackAndEveryStackAtDepthOne() {
+        func facts(_ depths: [Int], flutter: Bool = false) -> BackGestureFactsResponse {
+            BackGestureFactsResponse(stacks: depths.map { .init(depth: $0, popEnabled: false) },
+                                     leftEdgeRecognizers: [], flutterSurface: flutter)
+        }
+        XCTAssertTrue(BackGestureVerdict.isAtStackRoot(facts([1])))
+        XCTAssertTrue(BackGestureVerdict.isAtStackRoot(facts([1, 1])))
+        XCTAssertFalse(BackGestureVerdict.isAtStackRoot(facts([1, 2])), "pop の身振りが無効でも戻るボタンは押せる")
+        XCTAssertFalse(BackGestureVerdict.isAtStackRoot(facts([])), "積みが無い = 自前の戻るボタン")
+        XCTAssertFalse(BackGestureVerdict.isAtStackRoot(facts([1], flutter: true)))
+        XCTAssertFalse(BackGestureVerdict.isAtStackRoot(nil))
+    }
+
+    /// 根の画面に自前の BackButton を置くアプリでは押す(in-app の木にも在る)。読めていない木では「無い」と言わない
+    func testLacksBackButtonReadsTheInAppTree() {
+        func tree(_ elements: [(type: String, id: String)]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                             elements: elements.enumerated().map { index, e in
+                                 ElementInfo(ref: index, type: e.type, identifier: e.id, label: nil, value: nil,
+                                             placeholder: nil, enabled: true,
+                                             frame: FTRect(x: 0, y: 50, width: 44, height: 44), depth: 1)
+                             }, truncatedCount: 0)
+        }
+        XCTAssertTrue(BackGestureVerdict.lacksBackButton(tree([("button", "home")])))
+        XCTAssertTrue(BackGestureVerdict.lacksBackButton(tree([("image", "BackButton")])))
+        XCTAssertFalse(BackGestureVerdict.lacksBackButton(tree([("button", "home"), ("button", "BackButton")])))
+        XCTAssertFalse(BackGestureVerdict.lacksBackButton(tree([])))
+    }
 }

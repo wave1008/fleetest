@@ -25,11 +25,14 @@ public enum EmulatorControl {
         await perform(serial: serial) { try await EmulatorGrpcSession.screenshotPNG(endpoint: $0) }
     }
 
-    /// sleep/wake 1サイクル(KEY_SLEEP→dwell→KEY_POWER)。false = gRPC 不可
-    public static func sleepWake(serial: String, dwellNs: UInt64) async -> Bool {
-        await perform(serial: serial) {
-            try await EmulatorGrpcSession.sleepWake(endpoint: $0, dwell: .nanoseconds(dwellNs))
-        } != nil
+    /// 消灯のキー(KEY_SLEEP=142。非トグル)を送る。false = gRPC 不可。**true は「送れた」だけで、端末に届いたとは限らない**
+    public static func sendSleepKey(serial: String) async -> Bool {
+        await perform(serial: serial) { try await EmulatorGrpcSession.sendEvdevKeypress(endpoint: $0, keyCode: 142) } != nil
+    }
+
+    /// 点灯のキー(KEY_POWER=116。トグルなので、申告が読めるときは消灯を確かめた後にだけ送る = `cycleDisplay`)。意味は `sendSleepKey` と同じ
+    public static func sendWakeKey(serial: String) async -> Bool {
+        await perform(serial: serial) { try await EmulatorGrpcSession.sendEvdevKeypress(endpoint: $0, keyCode: 116) } != nil
     }
 
     /// 正規シャットダウン(adb 経路死亡でも届く)。false = gRPC 不可
@@ -49,7 +52,7 @@ public enum EmulatorControl {
 
     // 名前付きキーの keypress は置かない — emulator は sendKey を成功で受けてキーを捨てる
     // (無音 no-op。AndroidDriver.home() と DS-16.3)。キー系は adb keyevent。
-    // gpio-keys に載る KEY_POWER/KEY_SLEEP だけは届くので sleepWake は gRPC のまま
+    // KEY_SLEEP/KEY_POWER も版によって届かないので、呼び手が端末の状態で確かめる(AndroidHealthProbe.cycleDisplay)
 
     /// 座標ジェスチャの送出の結果。**adb へ落としてよいのは `.notSent` だけ** —— gRPC は down → move → up を1本ずつ送るので、
     /// 途中で失敗した手は端末へ届いていることがあり、adb で撃ち直すと二重に効く

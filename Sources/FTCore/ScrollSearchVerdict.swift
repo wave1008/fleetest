@@ -36,12 +36,15 @@ enum ScrollSearchVerdict {
         if let scrim = ScrollStartCover.coveringScrim(in: snapshot, at: start) {
             return .scrim(frame: scrim.frame, identifier: scrim.identifier, name: TapTargetGeometry.describe(scrim))
         }
-        return ScrollStartCover.coverUnderSearchStart(in: snapshot, at: start)
+        return ScrollStartCover.coverUnderSearchStart(in: snapshot, at: start, vertical: finger == .up || finger == .down)
     }
 
     /// 控えた覆いが今の木(`now`)で閉じたと言えるか。浮いた窓: 前面の窓の申告が浮いた窓でなくなり、**幅も広がり**(閉じると裏のアプリの窓 =
     /// 左右の余白が無くなる。同じ窓が中身の読み込みで上下に伸びただけの形は幅が変わらない)、もとの窓の外の要素が木に戻った。
     /// 幕: 同じ要素(id があれば id で照合)の全面の押せる要素が木から消えた(裏の画面にも別の全面の押せる要素がある形を取りこぼさない)。
+    /// 部分の覆い: 同じ要素が押せる要素として木から消え、同じ型・ほぼ同じ枠の押せる要素が新しく現れず(現れたら自前のカード送り)、
+    /// 前後で突き合わせられる残りの要素が払いの軸へ1つも動いていない
+    /// (送りで流れて消えたカードは残りの要素が動く。突き合わせられる要素が無ければ言わない)。
     /// 空の木・申告が無い木では言わない。幕はキーボード表示中も言わない(暗幕がキーボードの上までに縮み、全面でなくなる。窓は幅で見るので効かせない)
     static func androidCoverGone(_ cover: AndroidSearchCover, now: SnapshotResponse) -> Bool {
         guard !now.elements.isEmpty else { return false }
@@ -58,6 +61,21 @@ enum ScrollSearchVerdict {
             return !now.elements.contains { e in
                 ScrollStartCover.declaresDismiss(e) && (identifier.map { e.identifier == $0 } ?? (e.label == label && e.type == type))
             }
+        case .partial(let frame, let identifier, let label, let type, _, let anchors, let vertical):
+            guard !KeyboardWait.isShown(now), !now.elements.contains(where: { e in
+                guard e.clickable == true else { return false }
+                if identifier.map({ e.identifier == $0 }) ?? (e.label == label && e.type == type) { return true }
+                // 次のカードが同じ場所へ来た(前からその枠に居た下の層は数えない)
+                return e.type == type && ContainerGeometry.sameFrame(e.frame, frame, tolerance: ScrollStartCover.fullScreenTolerance)
+                    && !(anchors[AndroidSearchCover.anchorKey(e)].map {
+                        ContainerGeometry.sameFrame($0, e.frame, tolerance: ScrollStartCover.fullScreenTolerance)
+                    } ?? false)
+            }) else { return false }
+            let after = AndroidSearchCover.anchors(of: now.elements, excluding: nil)
+            let shifts = anchors.compactMap { key, was in
+                after[key].map { vertical ? abs($0.centerY - was.centerY) : abs($0.centerX - was.centerX) }
+            }
+            return !shifts.isEmpty && shifts.allSatisfy { $0 <= ScrollStartCover.fullScreenTolerance }
         }
     }
 
@@ -367,12 +385,31 @@ enum AndroidSearchCover: Equatable {
     /// `dismiss` を申告する要素(シートの暗幕・取っ手。`ScrollStartCover.coverUnderSearchStart` / `dismissibleBehindVoidStart`)。
     /// label・type は id の無い要素の照合に使う(`androidCoverGone`)
     case dismissible(frame: FTRect, identifier: String?, label: String?, type: String, name: String)
+    /// 全面でない大きい押せる要素(`ScrollStartCover.coverUnderSearchStart` の③)。`anchors` = 探索の始めの他の要素の枠・`vertical` = 払いの軸
+    case partial(frame: FTRect, identifier: String?, label: String?, type: String, name: String,
+                 anchors: [String: FTRect], vertical: Bool)
+
+    /// 前後の読みで突き合わせる要素(型・id・ラベル・値が木の中で1つだけのもの)の枠
+    static func anchorKey(_ e: ElementInfo) -> String { "\(e.type)|\(e.identifier ?? "")|\(e.label ?? "")|\(e.value ?? "")" }
+
+    static func anchors(of elements: [ElementInfo], excluding ref: Int?) -> [String: FTRect] {
+        var found: [String: FTRect] = [:]
+        var repeated = Set<String>()
+        for e in elements where e.ref != ref && e.frame.width > 0 && e.frame.height > 0 {
+            guard e.identifier?.isEmpty == false || e.label?.isEmpty == false else { continue }
+            let key = anchorKey(e)
+            if found.updateValue(e.frame, forKey: key) != nil { repeated.insert(key) }
+        }
+        for key in repeated { found[key] = nil }
+        return found
+    }
 
     var describe: String {
         switch self {
         case .floatingWindow(let w): return "a window smaller than the screen (a dialog or menu) at \(StepTraceFormat.rect(w))"
         case .scrim(_, _, let name): return "a full-screen touchable \(name) (a sheet's or dialog's dimmed background)"
         case .dismissible(_, _, _, _, let name): return "a part of a sheet or dialog that reports it can be dismissed (\(name))"
+        case .partial(_, _, _, _, let name, _, _): return "a large touchable \(name) (it may be the dimmed background of a drawer or sheet)"
         }
     }
 
@@ -381,6 +418,7 @@ enum AndroidSearchCover: Equatable {
         case .floatingWindow(let w): return "window " + StepTraceFormat.frame(w)
         case .scrim(let f, _, _): return "scrim " + StepTraceFormat.frame(f)
         case .dismissible(let f, _, _, _, _): return "dismissible " + StepTraceFormat.frame(f)
+        case .partial(let f, _, _, _, _, _, _): return "partial " + StepTraceFormat.frame(f)
         }
     }
 
@@ -390,11 +428,44 @@ enum AndroidSearchCover: Equatable {
 }
 
 extension ScrollSearchVerdict {
+    /// 中身が動いたか: 前の周までの印か、直前の読みと今の読みの署名の違い。直前の読みが無ければ印だけ
+    static func contentMoved(everMoved: Bool, previous: SnapshotResponse?, current: SnapshotResponse,
+                             signature: (SnapshotResponse) -> String) -> Bool {
+        everMoved || previous.map { signature($0) != signature(current) } == true
+    }
+
+    /// 横の払いで画面ごと入れ替わったか(指の払いが「前の画面へ戻る」身振りになった形)。ナビゲーションバーの題・名前が1つも残らず、
+    /// バーの外の id の付いた要素も1つも残らないときだけ true。横のページャ・カルーセル(バーか外の要素が残る)、
+    /// バーの無い画面(Compose / Flutter / Android)は区別できないので false。バーの中の子は id を見ない(画面の題は画面をまたいで同じ id を持つ)
+    static func horizontalSwipeReplacedScreen(before: SnapshotResponse, after: SnapshotResponse) -> Bool {
+        func split(_ snapshot: SnapshotResponse) -> (bar: Set<String>, content: Set<String>) {
+            let bars = snapshot.elements.filter {
+                $0.type == "navigationBar" && $0.frame.width > 0 && $0.frame.height > 0
+                    && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
+            }.map(\.frame)
+            var bar = Set<String>(), content = Set<String>()
+            for element in snapshot.elements {
+                if element.type == "navigationBar" {
+                    bar.formUnion([element.identifier, element.label].compactMap { $0 }.filter { !$0.isEmpty })
+                } else if bars.contains(where: { $0.containsClosed(x: element.frame.centerX, y: element.frame.centerY) }) {
+                    if element.type != "button", let label = element.label, !label.isEmpty { bar.insert(label) }
+                } else if let id = element.identifier, !id.isEmpty {
+                    content.insert(id)
+                }
+            }
+            return (bar, content)
+        }
+        let old = split(before), new = split(after)
+        return !old.bar.isEmpty && !old.content.isEmpty && !after.elements.isEmpty
+            && old.bar.isDisjoint(with: new.bar) && old.content.isDisjoint(with: new.content)
+    }
+
     /// 探索がアプリの消失・前面を離れた・開いたモーダル(`modalStopped`)で止まった = 対象の有無を確かめていない
     /// (「見つからない」の記録・select の空要素・notExist の緑にしない)
     static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
         result.appGone != nil || result.appLeftForeground != nil || result.modalStopped || result.keyboardCloseChangedScreen
             || result.swipeClosedCover || result.stoppedBehindSheet || result.refusedOtherAxis || result.clipRecoveryChangedScreen
+            || result.swipeChangedScreen || result.staleDeclaredTop
     }
 
     /// 覆い(キーボードを含む)の下のまま見つかった対象は、向き・払う上限・待ちでは出せない = その向きの案内を重ねない

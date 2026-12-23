@@ -92,6 +92,8 @@ public struct SceneRecordData: Sendable {
     public var failureUnderSystemAlert: Bool = false
     /// 証跡の絵が、アプリ自身の window の描き直し(in-app の主ドライバ)から来たか。白でも凍結の根拠にしない(`FrozenFrameJudgement`)
     public var evidenceFromAppWindowOnly: Bool = false
+    /// 失敗時に端末が消灯していた(ロック画面の木か端末の申告)。白でも凍結の根拠にしない
+    public var failureWithScreenOff: Bool = false
     /// 失敗時点の要素一覧(SnapshotRenderer の1要素1行テキスト)。スクリーンショットからは
     /// `#id` を読み取れないため、直すための情報はこちらが本体(レポートに折りたたみで載せる)
     public var failureElements: String?

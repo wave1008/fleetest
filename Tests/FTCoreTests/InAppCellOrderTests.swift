@@ -68,7 +68,7 @@ final class InAppCellOrderTests: XCTestCase {
         let typeCase = try XCTUnwrap(source.range(of: "func executeTypeCase("))
         let reach = try XCTUnwrap(source.range(of: "element, in: snapshot, step: step, action: \"type\", allowsVisiblePart: false,",
                                                range: typeCase.upperBound..<source.endIndex))
-        let clear = try XCTUnwrap(source.range(of: "switch try await performClearInput(element: element, step: step,",
+        let clear = try XCTUnwrap(source.range(of: "clearOutcome = try await performClearInput(element: element, step: step,",
                                                range: typeCase.upperBound..<source.endIndex))
         XCTAssertLessThan(reach.lowerBound, clear.lowerBound)
     }

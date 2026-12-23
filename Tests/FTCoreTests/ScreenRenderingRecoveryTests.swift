@@ -87,12 +87,12 @@ final class ScreenRenderingRecoveryTests: XCTestCase {
         let fired = LockedValue<Int>(0)
         let first = await ScreenRenderingRecovery.run(
             key: "K", name: "iPhone", stateDir: dir, bootTime: boot,
-            repair: { fired.withLock { $0 += 1 }; return .deviceRestart }, drawn: { false }, log: { _ in })
+            repair: { fired.withLock { $0 += 1 }; return .fired(.deviceRestart) }, drawn: { false }, log: { _ in })
         XCTAssertEqual(first, .notRecovered(.deviceRestart))
         XCTAssertEqual(UnrecoveredDeviceStore.list(stateDir: dir, bootTime: boot).map(\.name), ["iPhone"])
         let second = await ScreenRenderingRecovery.run(
             key: "K", name: "iPhone", stateDir: dir, bootTime: boot,
-            repair: { fired.withLock { $0 += 1 }; return .deviceRestart }, drawn: { true }, log: { _ in })
+            repair: { fired.withLock { $0 += 1 }; return .fired(.deviceRestart) }, drawn: { true }, log: { _ in })
         XCTAssertEqual(second, .advised)
         XCTAssertEqual(fired.withLock { $0 }, 1, "同じマシンの起動のあいだに2回目は撃たない")
     }
@@ -103,7 +103,7 @@ final class ScreenRenderingRecoveryTests: XCTestCase {
         UnrecoveredDeviceStore.publish(stateDir: dir, key: "K", name: "old")
         let outcome = await ScreenRenderingRecovery.run(
             key: "K", name: "Pixel", stateDir: dir, bootTime: Date(timeIntervalSince1970: 1),
-            repair: { .displayServerRestart }, drawn: { true }, log: { _ in })
+            repair: { .fired(.displayServerRestart) }, drawn: { true }, log: { _ in })
         XCTAssertEqual(outcome, .recovered(.displayServerRestart))
         XCTAssertNil(DeviceScreenStateStore.current(stateDir: dir, key: "K"))
         XCTAssertFalse(UnrecoveredDeviceStore.isPublished(stateDir: dir, key: "K", bootTime: nil))
@@ -111,13 +111,26 @@ final class ScreenRenderingRecoveryTests: XCTestCase {
 
     func testRunWithoutKeyOrWithNothingFiredLeavesNoTrace() async throws {
         let dir = try tempDir()
-        let none = await ScreenRenderingRecovery.run(key: nil, name: "x", stateDir: dir, repair: { .deviceRestart },
+        let none = await ScreenRenderingRecovery.run(key: nil, name: "x", stateDir: dir, repair: { .fired(.deviceRestart) },
                                                      drawn: { true }, log: { _ in })
         XCTAssertEqual(none, .notAttempted)
         let nothing = await ScreenRenderingRecovery.run(key: "K", name: "x", stateDir: dir, bootTime: Date(timeIntervalSince1970: 1),
-                                                        repair: { nil }, drawn: { true }, log: { _ in })
+                                                        repair: { .nothing }, drawn: { true }, log: { _ in })
         XCTAssertEqual(nothing, .notAttempted)
         XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "K"), "撃てなかった回は台帳に残さない")
+    }
+
+    /// 手段を確かめられなくても絵が戻ったら公表を消す(残すと次の run の前にまた撃つ)。戻っていなければ残す
+    func testDrawingByUnconfirmedMeansClearsThePublishedStateOnlyWhenDrawn() async throws {
+        for drawn in [true, false] {
+            let dir = try tempDir()
+            DeviceScreenStateStore.publish(stateDir: dir, key: "K", state: .blank)
+            let outcome = await ScreenRenderingRecovery.run(
+                key: "K", name: "Pixel", stateDir: dir, bootTime: Date(timeIntervalSince1970: 1),
+                repair: { .drawingByUnconfirmedMeans }, drawn: { drawn }, log: { _ in })
+            XCTAssertEqual(outcome, drawn ? .recovered(nil) : .notAttempted)
+            XCTAssertEqual(DeviceScreenStateStore.current(stateDir: dir, key: "K") == nil, drawn)
+        }
     }
 
     // MARK: - 案内の公表

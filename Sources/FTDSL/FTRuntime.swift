@@ -390,14 +390,19 @@ public final class FTDriveCore {
         // 見つからない失敗の本文がアプリ自身のダイアログを名指すのに、実行機も同じ窓の行を読む(StepExecutor.ownDialogHint)
         didSet { executor.foregroundWindowLines = foregroundOverlays }
     }
+    /// 端末が消灯を申告しているか(`StepExecutor.screenReportedOff`。Android で FTScenarioRunner が注入する)
+    public var screenReportedOff: (@Sendable () -> Bool)? {
+        didSet { executor.screenReportedOff = screenReportedOff }
+    }
     /// 失敗時に「アプリの process が生きているか」を問い合わせる(Android と iOS Simulator で設定される。
     /// foregroundOverlays と同じ注入元・同じ理由)。戻り値は表示行(空 = 言うことなし)
-    /// 引数 = 居なかったときに .ips の無い死(`AppCrashEvidence.processGone`)を記録してよいか(`appUnderTestLife == .launched` =
-    /// このシナリオが対象アプリを起こし、その後止めていない。止めた・起こしていないアプリを「止めていないのに居ない」と言わない)
-    public var appProcessEvidence: (@Sendable (_ mayRecordProcessGone: Bool) -> [String])?
+    /// 訊く相手は呼び手が渡す(失敗の証跡は `processEvidenceBundleIDs`)
+    public var appProcessEvidence: (@Sendable (_ request: AppProcessEvidenceRequest) -> [String])?
     /// true = このプロセスでアプリを起動したときだけ `appProcessEvidence` を問い合わせる(afterAll の専用の子 =
     /// アプリを起動せずに走るので、メモの検証の失敗に「プロセスが無い・クラッシュしたかも」を添えると誤った帰属になる)
     public var appProcessEvidenceRequiresLaunch = false
+    /// このシナリオが `clearAppData(id)` / `removeApp(id)` で止めた別のアプリ(起こし直したら外す)。居なくて当然 = クラッシュを疑わない
+    var otherAppsStopped: Set<String> = []
     /// 起こしたアプリのプロセスが居るか(Android のみ注入。nil = 聞けない)。executor の `appProcessRunning` へ同期する
     /// (プロセスが居ないのに別アプリの木で tap / exist が通る誤った緑を断る。判定は `AppProcessGone`)
     public var appProcessRunning: (@Sendable (String) async -> Bool?)? {
@@ -407,6 +412,14 @@ public final class FTDriveCore {
     public var appAliveProbe: (@Sendable (String) async -> Bool?)? {
         didSet { executor.appAliveProbe = appAliveProbe }
     }
+    /// 対象アプリを最後に起こした後に installApp を撃った(DSL スレッドからのみ触る)
+    var installedSinceAppLaunch = false
+    /// このシナリオが起こして止めていない対象アプリが、起こし直すコマンド(launchApp / openURL)の直前に居なかった
+    /// (結果 JSON の appLossNotices の材料)。最初の1回のコマンド名
+    public internal(set) var appAbsentBeforeCommand: String?
+    public var appAbsentBeforeLaunch: Bool { appAbsentBeforeCommand != nil }
+    /// アプリを起こす前の最初の手で前面を確かめる(通常のシナリオの子だけが呼ぶ)
+    public func checkForegroundBeforeFirstContact() { executor.checksForegroundBeforeFirstContact = true }
     /// このプロセスで launchApp / restartApp を撃ったか(DSL スレッドからのみ触る。clearAppData / installApp は起動しないので数えない)
     var appLaunchedInThisProcess = false
     /// stop コマンドで中断した場合 true。expectation 未到達なので成功扱いにしない

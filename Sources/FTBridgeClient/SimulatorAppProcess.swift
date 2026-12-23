@@ -16,6 +16,11 @@ public enum SimulatorAppProcess {
     /// この間隔・回数で探す(500ms × 8 = 4 秒)
     static let crashReportPollMilliseconds: UInt32 = 500
     static let crashReportPollAttempts = 8
+    static var crashReportPollSeconds: Int { Int(crashReportPollMilliseconds) * crashReportPollAttempts / 1000 }
+
+    static func noCrashReportYet(withinSeconds seconds: Int) -> String {
+        "no crash report was found within \(seconds)s (a report can be written later)"
+    }
 
     /// ホストのプロセス表(proc_pidpath)で先に見て速くしない: 落ちたアプリはクラッシュの報告を書き出す間(0.2〜0.5 秒)も
     /// プロセスが残り、「居る」と読んで ft_batch が落ちた後の手を撃った(SwiftUI の fatalError で 11/11)。
@@ -153,8 +158,8 @@ public enum SimulatorAppProcess {
         InstalledAppCheck.simulatorInstallVerdict(udid: udid, bundleID: bundleID) == .notInstalled
     }
 
-    static let processGoneSummary = "the app process was not running when the step failed, and no crash report was found"
-        + " (this scenario did not stop it)"
+    static let processGoneSummary = "the app process was not running when the step failed (this scenario did not stop it), and "
+        + noCrashReportYet(withinSeconds: crashReportPollSeconds)
 
     /// 記録済み(in-app ドライバが切断の時点で見つけた)でも、ここで見つけても同じ形で言う
     static func crashReportLine(path: String, reason: String?) -> String {

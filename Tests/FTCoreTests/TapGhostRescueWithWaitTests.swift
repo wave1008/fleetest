@@ -76,6 +76,74 @@ final class TapGhostRescueWithWaitTests: XCTestCase {
     }
 }
 
+/// 横の棚の窓の外のカードを戻す払いは、棚の中を通る(画面の中央の高さを払うと棚に届かず1ミリも動かない)
+final class HorizontalShelfRescueTests: XCTestCase {
+    func testRescueSwipesInsideTheShelf() async throws {
+        let driver = ShelfGhostDriver()
+        driver.returnsAfterReads = 1  // 探索が見せたカードが撃つ前に窓の外へ戻る = 探索でなく撃つ前の救済が払う
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "card_0"), direction: "right", maxSwipes: 2, occlusionGuard: false)
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step)
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status) paths=\(driver.paths)")
+        XCTAssertEqual(driver.paths.count, 2, "探索の1本と救済の1本")
+        let path = try XCTUnwrap(driver.paths.compactMap { $0 }.last, "座標の無い払いしか撃っていない")
+        for y in [path.fromY, path.toY] {
+            XCTAssertTrue(y > ShelfGhostDriver.shelf.y && y < ShelfGhostDriver.shelf.y + ShelfGhostDriver.shelf.height, "棚の外を払った: \(path)")
+        }
+        XCTAssertGreaterThan(path.toX, path.fromX, "左の外のカードを戻す向きでない")
+    }
+}
+
+/// 画面の上寄りの横の棚。先頭のカードは窓の左の外(枠は報告される)。棚の中を右へ払ったときだけ戻る
+private final class ShelfGhostDriver: AppDriver {
+    static let shelf = FTRect(x: 48, y: 516, width: 1184, height: 432)
+    private(set) var paths: [FTSwipePath?] = []
+    private var shown = false
+    /// 最初に見せてからこの回数だけ読まれたら、棚が元へ戻る(nil = 戻らない)
+    var returnsAfterReads: Int?
+    private func el(_ ref: Int, _ type: String, _ depth: Int, _ x: Double, _ width: Double, id: String) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: id, label: nil, value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: x, y: Self.shelf.y, width: width, height: Self.shelf.height), depth: depth)
+    }
+    func snapshot() async throws -> SnapshotResponse {
+        if shown, let left = returnsAfterReads {
+            returnsAfterReads = left > 0 ? left - 1 : nil
+            if left == 0 { shown = false }
+        }
+        var shelf = el(1, "scrollView", 1, Self.shelf.x, Self.shelf.width, id: "shelf")
+        shelf.scrollable = true
+        // 棚を載せた縦の画面。これが無いと、枠を渡さない払いも唯一の容器 = 棚の中を通る
+        var page = ElementInfo(ref: 9, type: "scrollView", identifier: "page", label: nil, value: nil, placeholder: nil, enabled: true,
+                               frame: FTRect(x: 0, y: 0, width: 1280, height: 2856), depth: 0)
+        page.scrollable = true
+        let shift: Double = shown ? 420 : 0
+        let cards = (0..<4).map { el($0 + 2, "cell", 2, -372 + Double($0) * 420 + shift, 400, id: "card_\($0)") }
+        return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1280, height: 2856),
+                                elements: [page, shelf] + cards, truncatedCount: 0)
+    }
+    func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse { try await snapshot() }
+    func swipe(_ direction: FTSwipeDirection) async throws { paths.append(nil) }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
+        paths.append(path)
+        if direction == .right, let path, path.fromY > Self.shelf.y, path.fromY < Self.shelf.y + Self.shelf.height { shown = true }
+    }
+    func drag(fromX: Double, fromY: Double, toX: Double, toY: Double, pressSeconds: Double, durationSeconds: Double) async throws {
+        try await swipe(toX > fromX ? .right : .left, intent: .search, path: FTSwipePath(fromX: fromX, fromY: fromY, toX: toX, toY: toY))
+    }
+    func tap(ref: Int) async throws {}
+    func tap(x: Double, y: Double) async throws {}
+    func status() async throws -> StatusResponse {
+        StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
+    }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func type(ref: Int?, text: String) async throws {}
+    func press(ref: Int, duration: Double) async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func terminate() async throws {}
+}
+
 /// 待つ・掴むだけのコマンドは、待ち付きでも ghost の救済を送らない(画面を動かさない。入口で waitForSettle に上限を付けるのはこのため)
 final class WaitOnlyCommandsDoNotRescueTests: XCTestCase {
     func testWaitForSettleDoesNotScroll() async {

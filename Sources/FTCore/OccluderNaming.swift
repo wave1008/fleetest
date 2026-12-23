@@ -52,6 +52,17 @@ public struct OccluderNamingContext: Equatable, Sendable {
         return paintRanks?.inFront(occluder, of: target) == true
     }
 
+    /// 覆いが対象より手前だと言える材料があるか(本物の塗り順・塗り順の答え)。偽の組は木の順で推しただけなので、
+    /// 文言は「枠が重なる」までにする。**文言にだけ使う**(疑いの判定は変えない)
+    public func knowsFront(_ occluder: ElementInfo, _ target: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        if paintRanks?.inFront(occluder, of: target) == true { return true }
+        if PaintOrder.isReal(in: elements, isAndroid: isAndroid, framework: framework) { return true }
+        if PaintOrder.isRealForPair(occluder, target) { return true }
+        // Android の別ウィンドウの組はウィンドウの順位が z に入る(`OccluderNaming.mayName` の doc)
+        return isAndroid && occluder.z != nil && target.z != nil
+            && (occluder.inOverlayWindow == true) != (target.inOverlayWindow == true)
+    }
+
     /// 今の規則では名指せない組で、塗り順が「覆いは対象より奥」と答えた・覆いは同じ段落の折り返した片だと答えた(2行の
     /// 外接矩形が中心を含むだけ)= 覆いの疑い自体が当たらない(注意も出さない。範囲を狭める向き)
     public func answeredBehind(_ occluder: ElementInfo, _ target: ElementInfo) -> Bool {

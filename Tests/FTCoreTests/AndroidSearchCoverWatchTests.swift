@@ -208,6 +208,80 @@ final class AndroidSearchCoverWatchTests: XCTestCase {
         XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(withID, now: snap(behind + [dismissible(9, "other", FTRect(x: 180, y: 600, width: 40, height: 40))])))
     }
 
+    /// 全面でない大きい暗幕(横向きのドロワー): 払いで消え、残った要素が払いの軸へ動いていなければ止める
+    func testPartialScrimClosedByASwipeStopsTheSearch() async {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [el(10, "title", FTRect(x: 0, y: 50, width: 400, height: 40)),
+             el(1, "drawer_scrim", FTRect(x: 0, y: 200, width: 400, height: 600), clickable: true)],
+            [el(10, "title", FTRect(x: 0, y: 50, width: 400, height: 40)),
+             el(11, "btn_behind", FTRect(x: 16, y: 500, width: 370, height: 44), clickable: true)]])
+        let outcome = await run(driver, target: "btn_behind")
+        assertStoppedWithoutTouching(outcome, driver)
+    }
+
+    /// 反例: 読み込み中・再試行の大きいカードが、払いと同じ頃に一覧へ替わった(始めの木に一覧が無い)= 幕が閉じたのではない
+    func testLargeCardReplacedByAListKeepsTheSearchGoing() async {
+        let title = el(10, "title", FTRect(x: 0, y: 50, width: 400, height: 40))
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [title, el(1, "btn_retry", FTRect(x: 0, y: 200, width: 400, height: 600), clickable: true)],
+            [title, el(3, "list", FTRect(x: 0, y: 100, width: 400, height: 700), scrollable: true),
+             el(11, "btn_behind", FTRect(x: 16, y: 500, width: 370, height: 44), clickable: true)]])
+        let outcome = await run(driver, target: "btn_behind")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+    }
+
+    /// 反例: 始点の下の大きいカードが送りで流れて消えた(残りの行が動く)= 止めない
+    func testLargeCardScrolledAwayKeepsTheSearchGoing() async {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [el(2, "card", FTRect(x: 0, y: 100, width: 400, height: 450), clickable: true),
+             el(3, "row", FTRect(x: 0, y: 600, width: 400, height: 50))],
+            [el(3, "row", FTRect(x: 0, y: 300, width: 400, height: 50)),
+             el(11, "btn_behind", FTRect(x: 16, y: 500, width: 370, height: 44), clickable: true)]])
+        let outcome = await run(driver, target: "btn_behind")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+    }
+
+    func testPartialCoverGeometryAndGoneEvidence() {
+        func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)
+        }
+        let start = (x: 200.0, y: 240.0)
+        let title = el(10, "title", FTRect(x: 0, y: 50, width: 400, height: 40))
+        let drawer = el(1, "drawer_scrim", FTRect(x: 180, y: 100, width: 220, height: 700), clickable: true)
+        let found = ScrollStartCover.coverUnderSearchStart(in: snap([title, drawer]), at: start, vertical: true)
+        guard let cover = found, case .partial = cover else { return XCTFail("\(String(describing: found))") }
+        for (name, element) in [("行", el(1, "row", FTRect(x: 0, y: 220, width: 400, height: 60), clickable: true)),
+                                ("押せない", el(1, "panel", FTRect(x: 0, y: 100, width: 400, height: 700)))] {
+            XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([title, element]), at: start, vertical: true), name)
+        }
+        XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(cover, now: snap([title])))
+        XCTAssertFalse(ScrollSearchVerdict.androidCoverGone(cover, now: snap([title, drawer])), "残っている")
+        XCTAssertFalse(ScrollSearchVerdict.androidCoverGone(cover, now: snap([el(10, "title", FTRect(x: 0, y: 10, width: 400, height: 40))])),
+                       "払いの軸へ動いた = 送り")
+        XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(cover, now: snap([el(10, "title", FTRect(x: 40, y: 50, width: 400, height: 40))])),
+                      "軸と直交する動きは送りではない")
+        XCTAssertFalse(ScrollSearchVerdict.androidCoverGone(cover, now: snap([el(12, "other", FTRect(x: 0, y: 50, width: 400, height: 40))])),
+                       "突き合わせられる要素が無い")
+    }
+
+    /// 自前のカード送り: 払ったカードが消えても、次のカードが同じ枠に現れたら閉じたと言わない。前から居た下の層は数えない
+    func testPartialCoverReplacedByTheNextCardIsNotGone() {
+        let start = (x: 200.0, y: 560.0)
+        let frame = FTRect(x: 20, y: 220, width: 360, height: 480)
+        let title = el(10, "title", FTRect(x: 0, y: 50, width: 400, height: 40))
+        func snap(_ elements: [ElementInfo]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0, activeWindowFrame: screen)
+        }
+        let first = el(1, "card_a", frame, clickable: true)
+        guard let cover = ScrollStartCover.coverUnderSearchStart(in: snap([title, first]), at: start, vertical: false),
+              case .partial = cover else { return XCTFail("partial expected") }
+        XCTAssertFalse(ScrollSearchVerdict.androidCoverGone(cover, now: snap([title, el(2, "card_b", frame, clickable: true)])))
+        let under = el(3, "under", frame, clickable: true)
+        guard let top = ScrollStartCover.coverUnderSearchStart(in: snap([title, under, first]), at: start, vertical: false),
+              case .partial = top else { return XCTFail("partial expected") }
+        XCTAssertTrue(ScrollSearchVerdict.androidCoverGone(top, now: snap([title, under])), "下の層は前から居た")
+    }
+
     /// 始点の下の覆い(控えだけが使う緩い判定)の幾何: 送れる要素が始点に居れば控えない・キーボード表示中も控えない
     func testCoverUnderSearchStartGeometry() {
         let start = (x: 200.0, y: 560.0)
@@ -218,11 +292,11 @@ final class AndroidSearchCoverWatchTests: XCTestCase {
         }
         let full = el(1, "scrim", screen, clickable: true)
         let text = el(2, "t", FTRect(x: 0, y: 540, width: 400, height: 40))
-        XCTAssertEqual(ScrollStartCover.coverUnderSearchStart(in: snap([text, full]), at: start),
+        XCTAssertEqual(ScrollStartCover.coverUnderSearchStart(in: snap([text, full]), at: start, vertical: true),
                        .scrim(frame: screen, identifier: "scrim", name: TapTargetGeometry.describe(full)))
-        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([el(3, "list", screen, scrollable: true), full]), at: start), "一覧の上")
-        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([text, full], keyboard: true), at: start))
-        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([text]), at: start), "覆いが無い")
+        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([el(3, "list", screen, scrollable: true), full]), at: start, vertical: true), "一覧の上")
+        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([text, full], keyboard: true), at: start, vertical: true))
+        XCTAssertNil(ScrollStartCover.coverUnderSearchStart(in: snap([text]), at: start, vertical: true), "覆いが無い")
         XCTAssertNil(ScrollStartCover.dismissibleBehindVoidStart(in: snap([text, dismissible(4, nil, FTRect(x: 0, y: 700, width: 40, height: 40))]), at: start),
                      "始点が空白でない")
         XCTAssertNotNil(ScrollStartCover.dismissibleBehindVoidStart(in: snap([dismissible(4, nil, FTRect(x: 0, y: 700, width: 40, height: 40))]), at: start))

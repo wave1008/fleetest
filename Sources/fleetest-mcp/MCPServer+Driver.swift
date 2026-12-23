@@ -89,6 +89,17 @@ extension MCPServer {
             + " does not keep it on)"
     }
 
+    /// シェードの案内を出す前のロックの事実。キーガードの照会が「出ている」と言わなくても、消灯していればシェードではない
+    /// (消灯の直後はキーガードがまだ立たず、ロック画面の木はシェードと同じ要素を持つ。案内どおりの back は画面を点けてから
+    /// アプリへ届き、アプリの外へ出る)。確かめ(adb 1往復)はシェードを疑った回だけ
+    func lockedFact(keyguard: Probe<Bool>, suspectsShade: Bool, args: [String: Any]) async -> Probe<Bool> {
+        guard suspectsShade, keyguard.value != true,
+              let serial = connectedAndroidSerials[Self.sessionKey(args)] ?? (args["serial"] as? String) else { return keyguard }
+        let check = androidScreenCheck
+        let awake = await BlockingWork.offPool(name: "fleetest.mcp.screen-check") { check(serial) }
+        return awake == false ? .value(true) : keyguard
+    }
+
     // **iOS は常に XCUITest**(DR-363): profile 無しは ExploreDriverResolver(in-app のポートでも同じデバイスの XCUITest へ
     // 振り替える)、profile は resolveProfileTarget に xcuitest を渡して供給する
     func resolveDriver(_ args: [String: Any]) async throws -> AppDriver {
@@ -1413,9 +1424,12 @@ extension MCPServer {
     }
 
     /// 木がシステム UI のものなのでキーガードを聞く(ロック画面とシェードは木から分けられない)。それ以外・iOS は聞かない
-    static func keyguardFact(for snapshot: SnapshotResponse, driver: AppDriver) async -> Probe<Bool> {
+    func keyguardFact(for snapshot: SnapshotResponse, driver: AppDriver, args: [String: Any]) async -> Probe<Bool> {
         guard snapshot.sessionBundleID == SystemUITreeKind.systemUIPackage else { return .notAnswerable }
-        return await ForegroundState.keyguardProbe(driver)
+        let tree = SystemUITreeKind.classify(sessionBundleID: snapshot.sessionBundleID,
+                                             identifiers: snapshot.elements.map(\.identifier))
+        return await lockedFact(keyguard: await ForegroundState.keyguardProbe(driver),
+                                suspectsShade: tree != .lockScreen, args: args)
     }
 
     /// 「前面ではない」と分かるが理由を言えないときの原因の並べ方(ft_status と共有)。iOS の `/appstate` は

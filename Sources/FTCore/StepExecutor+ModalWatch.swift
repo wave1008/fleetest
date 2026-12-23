@@ -38,6 +38,13 @@ extension StepExecutor {
         trace(.modalWatch, facts: facts)
     }
 
+    /// 部分の覆い(大きい押せる要素)が消えたのに合わせて、始めの木に無かった一覧が現れた = 読み込み中・再試行のカードが中身に替わった形。
+    /// 暗幕の裏の一覧は始めの木にも在る(「無い」と言えるのは `searchStartTreeHasList` が false のときだけ)
+    private func cardBecameList(_ cover: AndroidSearchCover, now: SnapshotResponse) -> Bool {
+        guard case .partial = cover, !searchStartTreeHasList else { return false }
+        return ScrollStartCover.treeHasList(now)
+    }
+
     /// **探索の始めにモーダルが開いていて、自分の送りの後の読みで閉じていたら(`ScrollSearchVerdict.modalGone`)、そこで止めて断る**
     /// (続けると閉じたモーダルの裏だった要素を押して緑になる = CMP のメニューの形: 送りがメニューでなく画面中央を含む背面の一覧へ届き、
     /// 1本目の直後に閉じた。どの容器へ届くかはブリッジが実際の AX の木で決めるので、送る前には言えない)。反例 = シートの中の一覧を送る探索は
@@ -47,7 +54,7 @@ extension StepExecutor {
                                    swipes: Int) -> ScrollSearchResult? {
         if swipes > 0, let cover = androidCoverAtSearchStart,
            base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
-           ScrollSearchVerdict.androidCoverGone(cover, now: snapshot) {
+           ScrollSearchVerdict.androidCoverGone(cover, now: snapshot), !cardBecameList(cover, now: snapshot) {
             trace(.modalWatch, facts: ["at": "search-read", "androidCover": cover.traceText])
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — \(cover.describe) was in front when the search"

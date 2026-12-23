@@ -310,9 +310,11 @@ final class CheckStateClassifierTests: XCTestCase {
         func launch(bundleID: String) async throws {}
         /// 対象より前に並ぶ要素(祖先の容器など)
         var preceding: [ElementInfo] = []
+        /// 対象より後に並ぶ要素(子など)
+        var following: [ElementInfo] = []
         func snapshot() async throws -> SnapshotResponse {
             SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 64, height: 64),
-                             elements: preceding + [element], truncatedCount: 0)
+                             elements: preceding + [element] + following, truncatedCount: 0)
         }
         func tap(ref: Int) async throws {}
         func tap(x: Double, y: Double) async throws {}
@@ -335,6 +337,76 @@ final class CheckStateClassifierTests: XCTestCase {
         executor.checkStateRetakeDelays = []   // 割れた形の撮り直しは下の専用のテストが見る
         return await executor.execute(FlowStep(assert: assert, locator: FlowLocator(id: "cb"), timeout: 0,
                                                preferCheckStateClassifier: stepPrefer))
+    }
+
+    /// 行の幅いっぱいのスイッチ(`NestedSwitch`)は中のスイッチを切り抜く。行全体(大きい枠だけの箱)は OFF に見える
+    func testARowWideSwitchIsJudgedFromTheSwitchInsideIt() async throws {
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let context = CGContext(data: nil, width: 128, height: 128, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+        context.setStrokeColor(CGColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1))
+        context.setFillColor(CGColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1))
+        context.setLineWidth(8)
+        context.stroke(CGRect(x: 28, y: 24, width: 72, height: 72))
+        context.fill(CGRect(x: 5, y: 128 - 19, width: 14, height: 14))  // 左上 24px(12pt)の中に塗った箱
+        let screenPNG = Self.png(context.makeImage()!)
+        func switchElement(_ ref: Int, depth: Int, side: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "switch", identifier: ref == 1 ? "cb" : nil, label: nil, value: "1",
+                        placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 0, width: side, height: side), depth: depth)
+        }
+        func judge(nested: Bool) async -> StepOutcome {
+            let driver = ImageDriver(element: switchElement(1, depth: 0, side: 64), screenPNG: screenPNG)
+            if nested { driver.following = [switchElement(2, depth: 1, side: 12)] }
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            executor.visionClassifierProjectRoot = root
+            executor.checkStateRetakeDelays = []
+            return await executor.execute(FlowStep(assert: "checked", locator: FlowLocator(id: "cb"), timeout: 0))
+        }
+        let whole = await judge(nested: false)
+        XCTAssertFalse(passed(whole), "陰性対照: 行全体の絵は OFF と読む: \(whole.status)")
+        let cropped = await judge(nested: true)
+        XCTAssertTrue(passed(cropped), "\(cropped.status)")
+        XCTAssertTrue(cropped.notes.contains(.checkStateClassified))
+    }
+
+    /// 状態を持たない行(`RowStatePart`)は中のオンのスイッチを切り抜く。行全体の絵は OFF と読まれて checkIsOFF が緑だった
+    func testARowWithoutStateIsJudgedFromTheSwitchInsideIt() async throws {
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let context = CGContext(data: nil, width: 128, height: 128, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+        context.setStrokeColor(CGColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1))
+        context.setFillColor(CGColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1))
+        context.setLineWidth(8)
+        context.stroke(CGRect(x: 28, y: 24, width: 72, height: 72))
+        context.fill(CGRect(x: 5, y: 128 - 19, width: 14, height: 14))
+        let screenPNG = Self.png(context.makeImage()!)
+        func named(_ ref: Int, _ type: String, value: String?, side: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: "cb", value: value, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: 0, width: side, height: side), depth: ref)
+        }
+        func judge(_ assert: String, withSwitch: Bool) async -> StepOutcome {
+            let driver = ImageDriver(element: named(1, "clickable", value: nil, side: 64), screenPNG: screenPNG)
+            if withSwitch { driver.following = [named(2, "switch", value: "1", side: 12)] }
+            let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            executor.visionClassifierProjectRoot = root
+            executor.checkStateRetakeDelays = []
+            return await executor.execute(FlowStep(assert: assert, locator: FlowLocator(label: "cb"), timeout: 0))
+        }
+        let whole = await judge("notChecked", withSwitch: false)
+        XCTAssertTrue(passed(whole), "陰性対照: 行全体の絵は OFF と読まれる: \(whole.status)")
+        let off = await judge("notChecked", withSwitch: true)
+        XCTAssertFalse(passed(off), "\(off.status)")
+        let on = await judge("checked", withSwitch: true)
+        XCTAssertTrue(passed(on), "\(on.status)")
+        XCTAssertTrue(on.notes.contains(.checkStateClassified))
     }
 
     /// DSL の `prefer:`(FlowStep.preferCheckStateClassifier)は実行プロファイルの既定を**両方向に**上書きする
@@ -433,10 +505,11 @@ final class CheckStateClassifierTests: XCTestCase {
             XCTAssertTrue(reason.contains("CheckStateClassifier"), reason)
         }
 
-        // a11y がオフと報告し、画像はオン: 優先するなら画像、しないなら a11y
+        // a11y がオフと報告し、画像はオン: 優先するなら割れたままなので赤(DR-369)、しないなら a11y だけで赤
         let a11yOff = element(type: "switch", value: "0")
         let preferred = await run("checked", a11y: a11yOff, imageOn: true, projectRoot: root, prefer: true)
-        XCTAssertTrue(passed(preferred), "\(preferred.status)")
+        XCTAssertFalse(passed(preferred), "\(preferred.status)")
+        XCTAssertTrue(preferred.notes.contains(.checkStateDisagreed))
         let notPreferred = await run("checked", a11y: a11yOff, imageOn: true, projectRoot: root, prefer: false)
         XCTAssertFalse(passed(notPreferred))
         XCTAssertFalse(notPreferred.notes.contains(.checkStateClassified))
@@ -480,8 +553,27 @@ final class CheckStateClassifierTests: XCTestCase {
         XCTAssertTrue(passed(outcome), "\(outcome.status)")
     }
 
-    /// 撮り直しが尽きても割れていれば分類器を採り、割れた事実を残す(a11y が信用できない部品のための指定を変えない)
-    func testAPersistentDisagreementTakesTheClassifierAndSaysSo() async throws {
+    /// 割れたままの緑を作らない(見本に無い見た目のスイッチで、オンを「オフ」と確かめて緑になっていた)。両方向
+    func testAPersistentDisagreementIsNotGreenUnlessTheStepPrefersTheClassifier() async throws {
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (assert, value, imageOn) in [("checked", "0", true), ("notChecked", "1", false),
+                                         ("checked", "1", false), ("notChecked", "0", true)] {
+            let driver = ImageDriver(element: element(type: "switch", value: value), screenPNG: Self.checkboxPNG(on: imageOn, shift: 2))
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            executor.visionClassifierProjectRoot = root
+            executor.preferCheckStateClassifier = true
+            executor.checkStateRetakeDelays = [0, 0]
+            let outcome = await executor.execute(FlowStep(assert: assert, locator: FlowLocator(id: "cb"), timeout: 0))
+            guard case .failed(let reason) = outcome.status else { return XCTFail("\(assert) value=\(value): \(outcome.status)") }
+            XCTAssertTrue(reason.contains("accessibility: \(value == "1" ? "on" : "off"); image: \(imageOn ? "on" : "off")"), reason)
+            XCTAssertTrue(reason.contains("prefer: .accessibility or prefer: .classifier"), reason)
+            XCTAssertTrue(outcome.notes.contains(.checkStateDisagreed))
+        }
+    }
+
+    /// ステップに `prefer: .classifier` があれば、割れたままでも分類器を採る(a11y が信用できない部品のための指定)
+    func testAPersistentDisagreementTakesTheClassifierWhenTheStepSaysSo() async throws {
         let root = try Self.makeProject()
         defer { try? FileManager.default.removeItem(at: root) }
         let driver = ImageDriver(element: element(type: "switch", value: "0"), screenPNG: Self.checkboxPNG(on: true, shift: 2))
@@ -489,7 +581,9 @@ final class CheckStateClassifierTests: XCTestCase {
         executor.visionClassifierProjectRoot = root
         executor.preferCheckStateClassifier = true
         executor.checkStateRetakeDelays = [0, 0]
-        let outcome = await executor.execute(FlowStep(assert: "checked", locator: FlowLocator(id: "cb"), timeout: 0))
+        var step = FlowStep(assert: "checked", locator: FlowLocator(id: "cb"), timeout: 0)
+        step.preferCheckStateClassifier = true
+        let outcome = await executor.execute(step)
         XCTAssertTrue(passed(outcome), "\(outcome.status)")
         XCTAssertTrue(outcome.notes.contains(.checkStateDisagreed))
     }

@@ -544,7 +544,20 @@ public final class AndroidDriver: AppDriver {
             throw DriverError.staleRef(detail: "unknown reference number [\(ref)]; nothing was sent — take a snapshot first")
         }
         try refuseIfStepExpectationContradicts(ref)
-        try await tap(x: center.0, y: center.1)
+        typedSinceLastTap = false
+        try await guardedTouch { try await $0.tap(x: center.0, y: center.1, guardRef: ref) }
+        departedTreePackage = nil
+    }
+
+    /// ref の手は guardRef を添えて撃つ = ブリッジが注入の直前に要素を読み直し、点に居なければ撃たずに断る。
+    /// 断られた回は次の読みをキャッシュ迂回にする(a11y の知らせが来ていないと、引き直しが同じ古い枠を読み続ける)
+    private func guardedTouch(_ touch: (BridgeClient) async throws -> Void) async throws {
+        do {
+            try await withBridge { try await touch($0) }
+        } catch let error as DriverError {
+            if case .staleRef = error { nextSnapshotBypassesCache = true }
+            throw error
+        }
     }
 
     /// ステップ実行器の期待(`RefExpectationScope`)を**自分の表**と照らし、食い違えば撃たずに断る。
@@ -905,7 +918,7 @@ public final class AndroidDriver: AppDriver {
         // tap(ref:) と同じくホスト側で座標解決してブリッジへは x/y で送る(ブリッジ再起動で
         // ブリッジ側 ref 表だけが消えてもずれない。注入経路は InputInjector.press のまま)。
         // ブリッジ v8 以降が前提(v7 は /press が ref 必須。probe の版照合で自動更新される)
-        try await withBridge { try await $0.press(x: center.x, y: center.y, duration: duration) }
+        try await guardedTouch { try await $0.press(x: center.x, y: center.y, duration: duration, guardRef: ref) }
     }
 
     /// 座標ロングプレス。gRPC タッチ(down→保持→up)優先・同一点 input swipe フォールバック。

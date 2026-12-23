@@ -427,7 +427,7 @@ extension AndroidDriver {
     /// キーが届かない無音 no-op(emulator 36.5.10 / API 36 の2台で確認。
     /// GoHome も AppSwitch も前面が変わらず、adb keyevent なら戻る。送出中の getevent は1イベントも
     /// 受けず、guest の入力デバイスは gpio-keys と multi-touch だけ = キーの載る先が無い。
-    /// gpio-keys に載る KEY_POWER/KEY_SLEEP = sleepWake だけは届く。DS-16.3)。
+    /// gpio-keys に載る KEY_POWER/KEY_SLEEP も版によって届かない。DS-16.3)。
     /// adb keyevent 直行。
     public func home() async throws {
         beginAction()

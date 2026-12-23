@@ -1178,7 +1178,7 @@ extension MCPServer {
 
         case "ft_type":
             return try await withSystemAlertPressedFirst(args) { rest in
-                try await self.withSelectorTarget(rest) { try await self.ftType($0) }
+                try await self.namingExitedAppOnClear(rest) { try await self.withSelectorTarget($0) { try await self.ftType($0) } }
             }
 
         case "ft_swipe":
@@ -1206,7 +1206,9 @@ extension MCPServer {
             return try await ftClearAppData(args)
 
         case "ft_clear_input":
-            return try await withSelectorTarget(args) { try await self.ftClearInput($0) }
+            return try await namingExitedAppOnClear(args) {
+                try await self.withSelectorTarget($0) { try await self.ftClearInput($0) }
+            }
 
         case "ft_draft_scenario":
             return text(try draftScenario(args))

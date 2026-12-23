@@ -15,7 +15,7 @@ enum SheetScrim {
 
     /// 暗幕の要素。無ければ nil。押せる(button の型・clickable)・送れる容器でない要素のうち次のどちらか:
     /// 形A(縦)= 左端・上端が画面の縁・画面の幅いっぱい・高さが下限以上で画面全体より低く、枠の中に他の要素が無く、それを包む入れ物を除く
-    /// 他の要素が全部その下端より下から始まる(暗幕の下にシートの中身)。
+    /// 他の要素が全部その下端より下から始まる(暗幕の下にシートの中身。下端より下へ続く行の並びが上へはみ出した分は数えない = `continuesBelow`)。
     /// 形B(横)= 画面全体を覆い、木の順で後ろにその枠の中の要素が無い(子が無い。シートの中身は木の順で前に並び、暗幕の枠の中に重なる)。
     /// 反例の確かめ: フィクスチャ 84 枚と全 SUT・両 OS・両モードの失敗の記録の要素一覧 4304 枚で、当たり 72 件は全部本物の暗幕・閉じる幕
     static func find(in snapshot: SnapshotResponse) -> ElementInfo? {
@@ -36,7 +36,8 @@ enum SheetScrim {
             let others = elements.enumerated().filter { $0.offset != index && hasArea($0.element) }.map(\.element)
             if others.contains(where: { $0.frame != f && TapTargetGeometry.contains(f, $0.frame) }) { continue }
             let rest = others.filter { !TapTargetGeometry.contains($0.frame, f) }
-            guard !rest.isEmpty, rest.allSatisfy({ $0.frame.y >= f.y + f.height - tol }) else { continue }
+            let bottom = f.y + f.height
+            guard !rest.isEmpty, rest.allSatisfy({ $0.frame.y >= bottom - tol || continuesBelow($0, in: rest, bottom: bottom) }) else { continue }
             return e
         }
         return nil
@@ -56,6 +57,21 @@ enum SheetScrim {
                 && atTopLeft(e.frame, screen)
                 && e.frame.width >= screen.width - 2 * edgeTolerance && e.frame.height > 0
         }
+    }
+
+    /// `element` が、下端 `bottom` より下から始まる行まで隙間なく続く同じ型・x・幅・高さの並びの一部か。
+    /// シートの中の一覧を送ると、切り取られない行が暗幕の下端より上から始まって木に残る
+    private static func continuesBelow(_ element: ElementInfo, in others: [ElementInfo], bottom: Double) -> Bool {
+        var current = element
+        while current.frame.y < bottom - edgeTolerance {
+            let f = current.frame
+            guard f.height > edgeTolerance, let next = others.first(where: {
+                $0.type == current.type && abs($0.frame.x - f.x) <= edgeTolerance && abs($0.frame.width - f.width) <= edgeTolerance
+                    && abs($0.frame.height - f.height) <= edgeTolerance && abs($0.frame.y - (f.y + f.height)) <= edgeTolerance
+            }) else { return false }
+            current = next
+        }
+        return true
     }
 
     static func isPressable(_ e: ElementInfo) -> Bool {

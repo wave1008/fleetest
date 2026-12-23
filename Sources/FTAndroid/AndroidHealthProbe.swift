@@ -153,45 +153,141 @@ public enum AndroidHealthProbe {
     /// 対照実験、PT-7)。
     /// 1サイクル(dwell 1.5s ≈4s)で直らない抵抗性の変種が実在し(wake 後 6s 待っても blank)、
     /// dwell 3s の2サイクル目で回復する(実測)。成功時 ~4s・抵抗変種のみ ~11s。
-    /// 注入は gRPC 優先(sleep/wake ≈1.2ms×2・adb 死亡個体にも届く)・adb フォールバック
-    /// (adb 経路は KEYCODE_SLEEP/WAKEUP、gRPC 経路は evdev 142/116。KEY_WAKEUP=143 は
-    /// emulator の変換欠落で不発のため使わない。EmulatorGrpcSession.sleepWake 参照)。
-    /// 戻り値: 修復後の再プローブで非 blank になったら true。注入経路が両方ない場合のみ false。
-    /// プローブ取得失敗は probeBlank の「非 blank」扱いに倒れ true になる(誤除外しない安全側)。
-    public static func repairBlankDisplay(serial: String) async -> Bool {
-        let adbPath = try? AndroidDriver.findADB()
+    /// 注入は gRPC 優先(adb が詰まった個体にも届きうる)で、届いたと端末が申告しなければ adb へ(`cycleDisplay`)。
+    /// 撮れなければ drawing は false(居ない serial を直ったと言わない)
+    public static func repairBlankDisplay(serial: String) async -> BlankRepair {
+        let ports = latchingSilentAdb(displayCyclePorts(serial: serial))
+        var confirmed = false
         for dwellNs: UInt64 in [1_500_000_000, 3_000_000_000] {
-            if await EmulatorControl.sleepWake(serial: serial, dwellNs: dwellNs) {
-                // gRPC 経路は dwell 済み(sleep→dwell→wake)。wake 後の整定だけ待つ
-            } else if let adbPath {
-                _ = try? Shell.run([adbPath, "-s", serial, "shell", "input", "keyevent", "KEYCODE_SLEEP"],
-                                   timeout: adbTimeoutSeconds)
-                try? await Task.sleep(nanoseconds: dwellNs)
-                _ = try? Shell.run([adbPath, "-s", serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP"],
-                                   timeout: adbTimeoutSeconds)
-            } else {
-                return false
-            }
-            try? await Task.sleep(nanoseconds: dwellNs)
+            confirmed = await cycleDisplay(dwellNs: dwellNs, ports: ports)
             // **撮れなければ直ったとは言わない**(probeBlank は撮れないとき「blank ではない」に倒す = 除外の安全側。
             // ここで同じ畳み込みを使うと、居ない serial にも repaired: true を返す)
-            guard let frame = await probeFrame(serial: serial) else { return false }
-            if !frame.uniform { return true }
+            guard let frame = await probeFrame(serial: serial) else { break }
+            if !frame.uniform { return BlankRepair(drawing: true, sleepWakeConfirmed: confirmed) }
         }
-        return false
+        return BlankRepair(drawing: false, sleepWakeConfirmed: confirmed)
     }
 
-    /// 実行中の凍結起因失敗の事後判定+その場修復: isBlankObserved が true なら sleep/wake 修復を
+    /// `drawing` = 修復後の絵が一様でない。`sleepWakeConfirmed` = その回の消灯と点灯が端末に届いたと確かめた
+    /// (false の回は sleep/wake を回復の手段として記録しない・そう言わない)
+    public struct BlankRepair: Sendable, Equatable {
+        public let drawing: Bool
+        public let sleepWakeConfirmed: Bool
+        public init(drawing: Bool, sleepWakeConfirmed: Bool) {
+            self.drawing = drawing
+            self.sleepWakeConfirmed = sleepWakeConfirmed
+        }
+    }
+
+    /// `cycleDisplay` の口。`awake` は端末の申告(nil = 読めない)・`grpcSleep`/`grpcWake` の true は「送れた」だけ
+    struct DisplayCyclePorts: Sendable {
+        var awake: @Sendable () async -> Bool?
+        var grpcSleep: @Sendable () async -> Bool
+        var grpcWake: @Sendable () async -> Bool
+        var adbKey: @Sendable (String) async -> Void
+        var pause: @Sendable (UInt64) async -> Void
+    }
+
+    private static func displayCyclePorts(serial: String) -> DisplayCyclePorts {
+        let adbPath = try? AndroidDriver.findADB()
+        return DisplayCyclePorts(
+            awake: { AndroidPhysicalDevice.reportedAwake(serial: serial) },
+            grpcSleep: { await EmulatorControl.sendSleepKey(serial: serial) },
+            grpcWake: { await EmulatorControl.sendWakeKey(serial: serial) },
+            adbKey: { key in
+                guard let adbPath else { return }
+                _ = try? Shell.run([adbPath, "-s", serial, "shell", "input", "keyevent", key],
+                                   timeout: adbTimeoutSeconds)
+            },
+            pause: { try? await Task.sleep(nanoseconds: $0) })
+    }
+
+    /// `awake` が一度読めなかったら以後は adb に聞かない(固まった adb は1回ごとに締切まで待たせ、呼び手の締切を越える)
+    static func latchingSilentAdb(_ ports: DisplayCyclePorts) -> DisplayCyclePorts {
+        let silent = LockedValue(false)
+        var latched = ports
+        latched.awake = {
+            if silent.withLock({ $0 }) { return nil }
+            let answer = await ports.awake()
+            if answer == nil { silent.withLock { $0 = true } }
+            return answer
+        }
+        return latched
+    }
+
+    /// 消灯 → 点灯を1回。true = **点いている端末が消灯を申告し、その後に点灯を申告した**(届いたと確かめた)。
+    /// 送りの成功は根拠にしない。gRPC で変わらなければ adb で撃つ。
+    /// 最初の申告が読めなければ確かめようがないので gRPC だけで撃つ(adb には撃たない)。読めないときの KEY_POWER は
+    /// 消灯を確かめずに送る —— 送らないと KEY_SLEEP が届く版で消したまま残る
+    static func cycleDisplay(dwellNs: UInt64, ports: DisplayCyclePorts) async -> Bool {
+        guard let before = await ports.awake() else {
+            if await ports.grpcSleep() {
+                await ports.pause(dwellNs)
+                _ = await ports.grpcWake()
+                await ports.pause(dwellNs)
+            }
+            return false
+        }
+        let wasAwake = before
+        var slept = false
+        if await ports.grpcSleep() {
+            await ports.pause(dwellNs)
+            guard let awake = await ports.awake() else {
+                // adb が答えない = 確かめられない。消したままにしないよう両方の経路で点ける
+                _ = await ports.grpcWake()
+                await ports.adbKey("KEYCODE_WAKEUP")
+                await ports.pause(dwellNs)
+                return false
+            }
+            if !awake {
+                slept = wasAwake
+                _ = await ports.grpcWake()
+                await ports.pause(dwellNs)
+                if await ports.awake() == true { return slept }
+            }
+        }
+        await ports.adbKey("KEYCODE_SLEEP")
+        await ports.pause(dwellNs)
+        if await ports.awake() == false, wasAwake { slept = true }
+        await ports.adbKey("KEYCODE_WAKEUP")
+        await ports.pause(dwellNs)
+        return await ports.awake() == true && slept
+    }
+
+    /// 一様な絵を凍結と読んでよいか。**消灯を申告している端末は凍結と言わない**(消灯は同じ絵を出す)=
+    /// 点けてから撮り直す。申告が読めないときは絵の判定のまま(凍った端末は Awake のまま一様)
+    static func frozenAfterWakingIfAsleep(reportedAwake: () async -> Bool?, wake: () async -> Void,
+                                          stillBlank: () async -> Bool) async -> Bool {
+        guard await reportedAwake() == false else { return true }
+        await wake()
+        guard await stillBlank() else { return false }
+        return await reportedAwake() != false
+    }
+
+    /// `frozenAfterWakingIfAsleep` の本番の配線。撮り直しは全サンプル一様(点けた直後の描画前を凍結と読まない)
+    static func blankIsFrozen(serial: String, log: (String) -> Void) async -> Bool {
+        await frozenAfterWakingIfAsleep(
+            reportedAwake: { AndroidPhysicalDevice.reportedAwake(serial: serial) },
+            wake: { await AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log) },
+            stillBlank: { await isPersistentlyBlank(serial: serial, samples: 4, intervalMs: 2_000) })
+    }
+
+    /// 実行中の凍結起因失敗の事後判定+その場修復: isBlankObserved が true(消灯が原因でない)なら sleep/wake 修復を
     /// 試みてから true を返す。判定結果(このシナリオ失敗が凍結起因か)は修復成否で変えない=
     /// 振り直し・ワーカー離脱の判定は変えず、修復は「次のシナリオ/ワーカー復帰が健全画面に当たる」
     /// ための処置。RunOrchestrator.isDeviceFrozen への注入用(ProfileRunner / ApiRunCommand で共用)。
     public static func observeBlankAndRepair(serial: String,
                                              log: (String) -> Void) async -> Bool {
         guard await isBlankObserved(serial: serial) else { return false }
-        if await repairBlankDisplay(serial: serial) {
+        guard await blankIsFrozen(serial: serial, log: log) else { return false }
+        let repair = await repairBlankDisplay(serial: serial)
+        if !repair.drawing {
+            log("⚠️ Could not recover the mid-run frozen screen (\(serial))")
+        } else if repair.sleepWakeConfirmed {
             log("🔧 Recovered a mid-run frozen screen with sleep/wake (\(serial))")
         } else {
-            log("⚠️ Could not recover the mid-run frozen screen (\(serial))")
+            log("🔧 The mid-run frozen screen is drawing again, but sleep/wake could not be confirmed to have"
+                + " reached the device (\(serial))")
         }
         return true
     }

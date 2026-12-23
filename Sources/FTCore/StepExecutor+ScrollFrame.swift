@@ -146,6 +146,18 @@ extension StepExecutor {
         return stopped
     }
 
+    /// 申告の上端が古いと分かった探索の断り(`DeclaredEdgeDeparture`)。上に何があるか確かめていない = `searchStoppedWithoutLooking`
+    /// (notExist・select の空要素を緑にしない)。払って確かめないのは、本当に上端なら払いが頁を再読み込みするから
+    func staleDeclaredTopStop(step: FlowStep, viaXCUITest: Bool) -> ScrollSearchResult {
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: 0, swipes: 0)
+        stopped.staleDeclaredTop = true
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — no swipe was sent: the web page"
+            + " reports it is at its top, but this run scrolled it away from there and has not seen it get back (a stale report),"
+            + " so what is above was not searched"
+            + FailureTextLayout.remedyLine("Repeat scrollUp() until the screen no longer moves, then run this step again (a swipe past the real top can reload the page)")
+        return stopped
+    }
+
     /// 指定した `scrollFrame` が払う軸と違う軸にしか動かないときの注記(flick 用。申告か直下の子の並びで言えるときだけ)
     static func scrollFrameOtherAxisNote(_ frame: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> String? {
         guard ContainerGeometry.runsOtherAxis(frame, in: snapshot.elements, vertical: vertical) else { return nil }
@@ -350,6 +362,8 @@ extension StepExecutor {
         if let path, !keyboard.containsClosed(x: path.fromX, y: path.fromY), !keyboard.containsClosed(x: path.toX, y: path.toY) { return path }
         if case .closed(let closedNote, _, _) = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) {
             scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: closed it before swiping")
+            // 閉じた動き(画面の組み直し)を払いの移動に数えないため、整定した後の木を探索の比較の起点にする
+            keyboardClosedBeforeSwipe = try await settledSignature(phase: &phase).snapshot
             // trace は失敗文にしか出ない = 緑で閉じたことが読み手に届かない。救済の経路(`ScrollSearch` のキーボード再探索)と同じく注記で言う
             if pendingScrollFrameNote == nil {
                 pendingScrollFrameNote = "no swipe path fit above the soft keyboard, so the search \(closedNote) before swiping"

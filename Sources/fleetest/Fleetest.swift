@@ -1752,30 +1752,10 @@ struct RunScenarios: AsyncParsableCommand {
         interruptState.attachLateSubscriber { orchestrator.requestInterrupt() }
         async let summary = orchestrator.run(items: items, defaultPlatform: defaultPlatform)
 
-        // シナリオ毎にバッファして完了時に一括表示(並列時のステップ行の混線防止)。
-        // quiet: 成功シナリオは結果1行のみ・失敗シナリオはバッファ全体(失敗詳細)を出す
-        var buffers: [URL: [String]] = [:]
-        var names: [URL: String] = [:]
+        // シナリオ毎にバッファして完了時に一括表示(並列時のステップ行の混線防止)
+        var logBuffer = ScenarioLogBuffer(quiet: quiet)
         for await event in orchestrator.events {
-            let lines = RunLogFormatter.lines(for: event)
-            switch event {
-            case .flowStarted(_, let url, let flowName, _, _):
-                names[url] = flowName
-                buffers[url, default: []].append(contentsOf: lines)
-            case .step(_, let url, _):
-                buffers[url, default: []].append(contentsOf: lines)
-            case .flowFinished(_, let url, let passed, _, _, _, let notApplicableReason, _):
-                let all = (buffers.removeValue(forKey: url) ?? []) + lines
-                if quiet {
-                    ConsoleOut.out(notApplicableReason != nil ? "⏭ \(names[url] ?? url.lastPathComponent)"
-                                 : passed ? "✅ \(names[url] ?? url.lastPathComponent)"
-                                 : "❌ \(names[url] ?? url.lastPathComponent)\n" + all.joined(separator: "\n"))
-                } else {
-                    ConsoleOut.out(all.joined(separator: "\n"))
-                }
-            default:
-                if !lines.isEmpty { ConsoleOut.out(lines.joined(separator: "\n")) }
-            }
+            if let text = logBuffer.consume(event, lines: RunLogFormatter.lines(for: event)) { ConsoleOut.out(text) }
         }
         let result = await summary
         for line in DegradedWorkerSummary.lines(result.degradedWorkers) { ConsoleOut.out(line) }

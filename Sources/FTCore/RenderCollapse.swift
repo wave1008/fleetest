@@ -75,19 +75,31 @@ public enum RenderCollapse {
     /// アプリの面が一色(`blankAppArea`)と読む。nil = 分からない(今の読み = 全体の一色は `wholeScreenBlank`)。既定値を置かない
     public static func judge(pngData: Data, elements: [ElementInfo], screen: FTRect, keyboard: FTRect?,
                              inkThreshold: Double, minimumTextElements: Int, systemBarsDrawn: Bool?) -> Finding? {
-        guard matchesOrientation(pngData: pngData, screen: screen),
-              let area = appArea(elements: elements, screen: screen, keyboard: keyboard) else { return nil }
-        let texts = textElements(in: elements, screen: screen, appArea: area)
+        guard let (area, texts) = material(pngData: pngData, elements: elements, screen: screen, keyboard: keyboard)
+        else { return nil }
         // 復号は1枚 約15ms。領域と要素の測定は同じ復号済みの絵を使い回す(一色のときの `isUniformBlank` だけは別に復号する)
-        guard !texts.isEmpty, let image = RegionInk.decode(pngData) else { return nil }
+        guard let image = RegionInk.decode(pngData) else { return nil }
         if isUniform(image: image, region: area, screen: screen) == true {
-            return BlankFrameDetector.isUniformBlank(pngData: pngData) && systemBarsDrawn != false
+            // iPhone の横向きはステータスバーを描かない = 全体が一色でも「ステータスバーごと」とは言えない
+            let statusBarExpected = systemBarsDrawn != false
+                && !(screen.width > screen.height && screen.height < landscapePhoneHeightCeiling)
+            return BlankFrameDetector.isUniformBlank(pngData: pngData) && statusBarExpected
                 ? .wholeScreenBlank(textElements: texts.count) : .blankAppArea(textElements: texts.count)
         }
         guard texts.count >= minimumTextElements, inkThreshold > 0 else { return nil }
         return undrawnCount(texts, inkThreshold: inkThreshold, minimum: minimumTextElements) {
             RegionInk.luminanceStdDev(image: image, frame: $0.frame, screen: screen)
         }.map { .noTextDrawn(textElements: $0) }
+    }
+
+    /// 判定の材料(アプリの領域と、そこの文字の要素)。nil = 絵の向きが違う・領域が無い・文字の要素が無い =
+    /// `judge` の nil は「崩れていない」ではなく「言えない」
+    static func material(pngData: Data, elements: [ElementInfo], screen: FTRect,
+                         keyboard: FTRect?) -> (area: FTRect, texts: [ElementInfo])? {
+        guard matchesOrientation(pngData: pngData, screen: screen),
+              let area = appArea(elements: elements, screen: screen, keyboard: keyboard) else { return nil }
+        let texts = textElements(in: elements, screen: screen, appArea: area)
+        return texts.isEmpty ? nil : (area, texts)
     }
 
     /// どの要素にも構造が無いなら、測れた要素の数。1つでも閾値以上なら nil(答えが決まるので残りは測らない)。
@@ -131,6 +143,10 @@ public enum RenderCollapse {
             return true
         }
     }
+
+    /// 横長の画面の高さがこれ未満なら iPhone の横向き(pt)。**根拠**: iPhone の短い辺は 440pt 前後まで・開いた iPhone Duo は
+    /// 669pt・iPad は 744pt 以上。**尽きたとき**(これ以上の高さ)はステータスバーが写る前提のまま
+    static let landscapePhoneHeightCeiling: Double = 500
 
     /// 絵と木の縦横が同じ向きか(縦横比の差が `orientationTolerance` 以内)。違えば判定しない —— 横向きの画面で
     /// 絵だけ縦のまま来た回は、要素の枠が絵の別の場所を指し、描かれている文字を「無い」と読んだ(失敗レポートの全数当てで実測)

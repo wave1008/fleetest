@@ -54,6 +54,11 @@ select("#toggle_notifications").checkIsON()
   accessibility reports no state, both `checkIsON` and `checkIsOFF` then fail because it is not visible. Bring it into
   view with `scrollTo` or similar first.
 
+- **When the matched element reports no state but one part inside it does** (a settings row holding a switch, for
+  example): if exactly one element with a state lies inside the row's frame and it has the same label as the row,
+  `checkIsON` / `checkIsOFF` judge that part, exactly as if you had selected it. With none or two or more, the matched
+  element itself is judged. `ft_capture_element` crops the same part. `tap` still presses the row.
+
 ## Judging the checked state from images (CheckStateClassifier)
 
 Parts whose accessibility reports no checked state can be judged by an image classifier trained from
@@ -67,7 +72,8 @@ sample images.
 ```
 
 - Each sample should be **exactly the element's frame** cropped from a screenshot (the element is
-  cropped the same way when it is judged).
+  cropped the same way when it is judged). For an iOS switch that spans the whole row (it holds exactly one switch with the
+  same value), the switch inside is cropped, both here and by `ft_capture_element`.
 - With samples in `[INDETERMINATE]`, a partially checked look is judged indeterminate and both `checkIsON` and
   `checkIsOFF` fail for that reason (a fleetest-specific label). Without them, it is judged on or off.
 - The classifier always answers one of the sample labels. **If switches or radios on the same screen are judged
@@ -82,8 +88,10 @@ sample images.
   `checkIsOFF` takes the same argument; when omitted, the run profile decides.
 - Steps judged from the image carry the note `check-state-classified` in the results.
 - When accessibility and the classifier disagree, the step does not decide right away: it retakes the screenshot and reads again
-  (up to 7.5 seconds), because the screen image can lag behind. If they still disagree, the classifier's answer is used and the
-  step carries the note `check-state-disagreed`.
+  (up to 7.5 seconds), because the screen image can lag behind. If they still disagree, the step fails with
+  the note `check-state-disagreed`. The failure message shows both answers: look at the attached screenshot and name the side that
+  is right with `prefer: .accessibility` or `prefer: .classifier`. A line that says `prefer: .classifier` uses the classifier's answer
+  even when they disagree.
 - Each judgement also re-checks two of your own samples (one per label). If the classifier gets one of them wrong,
   its answer is not used and the checked state comes from accessibility only (note `check-state-classifier-failed`).
   This happens when Vision / Core ML on the Mac is temporarily misbehaving. If it persists, reboot the Mac.

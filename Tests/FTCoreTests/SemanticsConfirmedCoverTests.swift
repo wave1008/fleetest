@@ -31,6 +31,62 @@ final class SemanticsConfirmedCoverTests: XCTestCase {
     private var row: ElementInfo { el(1, "row_main_12", y: 300) }
     private var sheet: ElementInfo { el(2, "txt_mini_title", y: 320) }
 
+    /// 対象が覆いより木で後ろに並ぶ形(横向きの下のタブの裏のボタン)でも、押せる覆いが中心にあればアプリに聞いて断る
+    func testAPressableListedBeforeTheTargetIsConfirmedWhenTheAppDrawsItInFront() async {
+        let tab = el(1, "tab_home", y: 320), button = el(2, "btn_change", y: 300)
+        let sut = executor(front: tab, back: button, framework: .flutter)
+        let cover = await sut.semanticsConfirmedCover(button, in: snapshot([tab, button]))
+        XCTAssertEqual(cover?.identifier, "tab_home")
+        guard case .refuse = await sut.coveredTouchPlan(button, in: snapshot([tab, button]), step: FlowStep(action: "tap")) else {
+            return XCTFail("手前のタブを押してしまう")
+        }
+    }
+
+    /// 下のタブの裏の入力欄も同じ(欄は押せる部品として数える)
+    func testATextFieldUnderAnotherPartIsRefusedToo() async {
+        let tab = el(1, "tab_home", y: 320)
+        let field = ElementInfo(ref: 2, type: "textField", identifier: "field_password", label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 0, y: 300, width: 400, height: 100), depth: 1)
+        let sut = executor(front: tab, back: field, framework: .flutter)
+        let cover = await sut.semanticsConfirmedCover(field, in: snapshot([tab, field]))
+        XCTAssertEqual(cover?.identifier, "tab_home")
+    }
+
+    func testAPressableListedBeforeTheTargetButDrawnBehindIsNotACover() async {
+        let background = el(1, "card", y: 320), button = el(2, "btn_change", y: 300)
+        let sut = executor(front: button, back: background, framework: .flutter)
+        let cover = await sut.semanticsConfirmedCover(button, in: snapshot([background, button]))
+        XCTAssertNil(cover)
+    }
+
+    /// 画像・文字の上の透明な押せる層、同じ枠に重ねた受け手、無効なボタンは断る根拠にしない(注記に止める)
+    func testALayerThatIsNotASeparatePartIsNotedNotRefused() async {
+        func element(_ ref: Int, _ type: String, _ id: String?, x: Double = 0, y: Double, width: Double = 400,
+                     enabled: Bool = true) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: id, value: nil, placeholder: nil,
+                        enabled: enabled, frame: FTRect(x: x, y: y, width: width, height: 100), depth: 1)
+        }
+        let layer = element(1, "button", "ink_layer", y: 280)
+        let cases: [(String, ElementInfo, ElementInfo)] = [
+            ("文字の上の層", layer, element(2, "staticText", "title_a", x: 40, y: 300, width: 100)),
+            ("同じ枠の受け手", element(1, "button", "ink_layer", x: 0.4, y: 300), element(2, "textField", "date_field", y: 300)),
+            ("余白つきの欄を丸ごと含む名前の無い受け手", ElementInfo(ref: 1, type: "button", identifier: nil, label: nil, value: nil, placeholder: nil,
+                enabled: true, frame: FTRect(x: 0, y: 290, width: 400, height: 120), depth: 1), element(2, "textField", "date_field", y: 300)),
+            ("無効なボタン", element(1, "button", "ink_layer", y: 280, enabled: false), element(2, "button", "buy", y: 300)),
+        ]
+        for (name, cover, target) in cases {
+            let sut = executor(front: cover, back: target, framework: .flutter)
+            let snap = snapshot([cover, target])
+            guard case .none = await sut.coveredTouchPlan(target, in: snap, step: FlowStep(action: "tap")) else {
+                XCTFail("\(name): 断った"); continue
+            }
+            XCTAssertTrue(sut.noteCodesThisStep.contains(.frontPressableNotRefused), name)
+            let note = sut.readerNotesText() ?? ""
+            guard cover.identifier != nil else { continue }
+            XCTAssertTrue(note.contains("#ink_layer is drawn in front of the center of"), "\(name): \(note)")
+        }
+    }
+
     func testCoverTheAppDrawsInFrontIsConfirmed() async {
         let sut = executor(front: sheet, back: row, framework: .flutter)
         let cover = await sut.semanticsConfirmedCover(row, in: snapshot([row, sheet]))
@@ -124,7 +180,7 @@ final class SemanticsConfirmedCoverTests: XCTestCase {
                       "前提: depth では直前の行が祖先に見える形")
     }
 
-    /// 座標に触れない欄の操作(消去・type の replace の前処理)には断りを掛けない
+    /// 欄の操作(消去・打鍵)の断りはこの段では掛けない(`coveredFieldRefusal` が焦点を見て掛ける)
     func testClearingUnderAConfirmedCoverIsNotRefused() async {
         let sut = executor(front: sheet, back: row, framework: .flutter)
         for action in ["clearInput", "type"] {

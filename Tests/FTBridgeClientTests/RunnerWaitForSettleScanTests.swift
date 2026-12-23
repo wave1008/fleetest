@@ -105,6 +105,24 @@ final class RunnerWaitForSettleScanTests: XCTestCase {
         XCTAssertTrue(pack.contains("inner.x * scale"), "削った範囲(inner)を px へ直して crop していません")
     }
 
+    /// 撮影の画素は横向きでも縦のまま = 範囲は申告の向きで保存の画素へ写して切り、差の矩形は表示の向きへ戻す。
+    /// 回せるか言えない回は範囲を切らない(PNG 全体の比較)
+    func testCutsAndReportsInTheDisplayOrientation() throws {
+        let source = try routerSource()
+        let frame = normalized(try functionBody("settleFrame", in: source))
+        XCTAssertNotNil(
+            frame.range(of: #"guard let rotation = ScreenshotRotation\(.*else \{.*return SettleFrame\(bytes: shot\.pngRepresentation, layout: nil\) \} for frame"#,
+                        options: .regularExpression),
+            "settleFrame が回せない回に範囲を切る前に抜けていません")
+        let pack = normalized(try functionBody("packedPixels", in: source))
+        XCTAssertTrue(pack.contains("rotation.storedRect(fromDisplay:"), "packedPixels が保存の画素の向きへ写していません")
+        XCTAssertTrue(pack.contains("x: stored.x, y: stored.y, width: stored.width, height: stored.height"),
+                      "packedPixels が写した後の矩形を切っていません")
+        let differing = normalized(try functionBody("differingRect", in: source))
+        XCTAssertTrue(differing.contains("layout.rotation.displayRect(fromStored:"),
+                      "differingRect が表示の向きへ戻していません")
+    }
+
     /// 返したあとに settlePending を立てる(直後にホストが読む木を、XCTest のキャッシュでなく取り直した木にする)。
     /// 撮影ループより後ろに置く(前に立てても読み手は同じだが、ループの途中の throw で立ったまま残る)
     func testSetsSettlePendingAfterTheCaptureLoop() throws {

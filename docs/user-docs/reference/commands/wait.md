@@ -42,6 +42,8 @@ findImage("[Camera Icon]").tap()   // now the image is read from a still screen
   instead.
 - `waitForDisplay` / `waitForClose` never scroll to find the element; if it might be off-screen,
   scroll first or use `scrollTo`.
+- **On iOS, `waitForSettle` cannot wait for the home screen or the app switcher to settle.** The app under test is not
+  in front, so the step fails.
 
 ## waitForSettle
 
@@ -63,6 +65,13 @@ that reads the picture:
   arrives. Search-and-scroll operations (`tap(…, scroll:)`, `scrollTo`) are handled by the tool automatically
 
 It matters most right after a scroll or a flick, when inertia may still be moving the content.
+
+`waitForSettle` reads the app, so while the app under test is not in front it fails for the same reason as `exist` and
+the other reading steps: on iOS, after `home()`, `tapAppIcon()`, `openURL()` or `back()` when the app is not in the
+foreground (it first waits up to `waitSeconds`, 15 seconds by default, for the app to come back), and while the app
+switcher is open (at once); on Android, when the app process has gone away although the scenario did not stop it (at
+once). After `home()` on Android you can still wait for the home screen to settle. While a system alert is up after
+`openURL()`, a `waitForSettle()` without a `selector` passes.
 
 ### What it waits for
 

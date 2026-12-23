@@ -408,6 +408,10 @@ extension StepExecutor {
             recovery.direction = (container
                 .map { ScrollRecoveryGeometry.recoveryDirection(for: element, container: $0,
                                               searching: finger) } ?? finger).rawValue
+            // 横は対象の容器の中で払う(枠を渡さない既定の払いは画面の中央の高さ = 棚の外を通り、1ミリも動かさない)
+            if finger == .left || finger == .right, recovery.scrollFrame == nil, recovery.scrollFrameRect == nil {
+                recovery.scrollFrameRect = container
+            }
             let swipedViaXCUITest = try await swipeWithFallback(
                 FTSwipeDirection(rawValue: recovery.direction ?? "") ?? finger,
                 intent: .search,
@@ -873,7 +877,8 @@ extension StepExecutor {
                 var reasonHint = await lockOrLeftForegroundHint(hintSnapshot)
                     ?? (scopeHint.isEmpty ? nil : scopeHint)
                     ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI),
-                                                                                      inFront: inFront))
+                                                                                      inFront: inFront)
+                        .map { Self.modalHintWithFrontWindow($0, hintSnapshot, step: step) })
                         .map { $0 + Self.scrollOffHint(step, in: hintSnapshot) }
                     ?? ownDialogHint()
                     ?? (isAndroid ? nil : Self.inAppAlertHint(hintSnapshot))
@@ -1026,6 +1031,17 @@ extension StepExecutor {
             }
             toolWaitedForTarget = toolWaitedForTarget || waited.replaced
         }
+        // 閉じかけの全面の層は、長押し・doubleTap・要素のドラッグでも tap と同じだけ待つ(tap は自分の分岐で待つ)
+        if ["holdStart", "doubleTap", "swipeElementToElement"].contains(action), !switchedToFallbackDriver,
+           let waited = try await awaitClosingFullScreenLayer(element, in: snapshot, step: step, phase: &phase) {
+            guard let again = waited.element else {
+                return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — \(waited.note)"))
+            }
+            (element, snapshot) = (again, waited.snapshot)
+            resolvedElementThisStep = element
+            driverFallback = Self.joinNotes(driverFallback, waited.note)
+            toolWaitedForTarget = true
+        }
         // 待ちの間に出たシステムアラートの裏へ撃たない(recheckSystemUIAfterToolWait の doc)
         if toolWaitedForTarget, TouchAction.interactsByTouch(action), !switchedToFallbackDriver,
            let stop = try await recheckSystemUIAfterToolWait(step: step, element: &element, snapshot: &snapshot, phase: &phase) { return stop }
@@ -1161,7 +1177,7 @@ extension StepExecutor {
                                                keyboardWitness: snapshot.keyboardFrame, phase: &phase) {
             case .cleared(let fallback, _):
                 driverFallback = Self.joinNotes(driverFallback, fallback)
-            case .failed(let message):
+            case .failed(let message), .unemptied(let message):
                 return StepOutcome(status: .failed(message))
             }
         case "pinchOut", "pinchIn", "doubleTap", "swipeBy", "gesture":

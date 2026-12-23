@@ -112,7 +112,7 @@ final class DispatchWaitStatusTests: XCTestCase {
         XCTAssertTrue(message.contains(" (2 ahead in the queue)"), message)
     }
 
-    /// OI-633②: 待たずに断られたリモートは `--wait-lock` を対処の行で案内する(1行目は事実のまま)。待った末の断りには言わない
+    /// 待たずに断られたリモートは `--wait-lock` を対処の行で案内する(1行目は事実のまま)。待った末の断りには言わない
     func testRefusalWithoutWaitLockPointsAtWaitLockOnASeparateLine() {
         let message = status(position: 1, total: 1, limitSeconds: nil).refusalMessage
         let lines = message.split(separator: "\n", omittingEmptySubsequences: false)

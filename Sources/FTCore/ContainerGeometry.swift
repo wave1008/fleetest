@@ -30,9 +30,13 @@ public enum ContainerGeometry {
             // 向きを申告しない容器(Flutter の汎用 forward だけ・iOS)は中の子の並びで軸を決める。並びから決まらない容器は
             // 数える(推測で外さない)。横に並ぶ容器を縦の探索で数えると、縦の一覧と合わせて2つになり払い直しも案内も出なかった
             if !ScrollActionsAxis.declares(element.scrollActions, vertical: true),
-               !ScrollActionsAxis.declares(element.scrollActions, vertical: false),
-               let flow = directChildrenFlow(of: element, in: snapshot.elements),
-               vertical ? flow == .alongX : flow == .alongY { continue }
+               !ScrollActionsAxis.declares(element.scrollActions, vertical: false) {
+                if let flow = directChildrenFlow(of: element, in: snapshot.elements) {
+                    if vertical ? flow == .alongX : flow == .alongY { continue }
+                } else if vertical, isSidewaysShelf(element, in: snapshot.elements) {
+                    continue
+                }
+            }
             // 横の払い直しは、横へ動くと言える容器(申告か子の横の並び)だけを数える(DR-190)。並びの決まらない全画面の容器を
             // 「横の唯一の容器」にして、縦の本体の中央をもう一度払っていた(SUT Store の iOS の並べ替えチップ・XCUITest の木)
             if !vertical, !ScrollActionsAxis.declares(element.scrollActions, vertical: false),
@@ -41,6 +45,54 @@ public enum ContainerGeometry {
             found.append(element)
         }
         return found
+    }
+
+    /// `scrollContainers` に、子の並びで軸が言えなくても**内容の広さの申告がこの軸に越える**容器と、広さの申告も無い木(XCUITest)で
+    /// 形が横の棚(`isSidewaysShelf`)の容器を足したもの(枠から少しはみ出す子・丸ごと収まる子が3つ未満の横の棚)。スコープで名指しされた容器の判定と、送っていない容器の数え方だけが使う ——
+    /// 払う先を自分で選ぶ経路(`uniqueScrollContainer`)は `scrollContainers` のまま
+    static func scrollContainersIncludingExtent(in snapshot: SnapshotResponse, vertical: Bool) -> [ElementInfo] {
+        var found = scrollContainers(in: snapshot, vertical: vertical)
+        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
+        for element in snapshot.elements where element.scrollable == true && !keyboard.isKeyboardChrome(element)
+            && element.frame.width > 0 && element.frame.height > 0
+            && (ScrollFrameResolution.extentOverflows(element, vertical: vertical)
+                ?? (!vertical && !ScrollActionsAxis.declares(element.scrollActions, vertical: true)
+                    && isSidewaysShelf(element, in: snapshot.elements)))
+            && !runsOtherAxis(element, in: snapshot.elements, vertical: vertical)
+            && !found.contains(where: { sameFrame($0.frame, element.frame) }) {
+            found.append(element)
+        }
+        return found
+    }
+
+    /// 段を成す子の y の差の上限(`childrenFlow` の「同じ段」と同じ 2)
+    static let shelfRowTolerance: Double = 2
+    /// 子が容器の上下へはみ出してよい上限。根拠: 実測は SwiftUI の横の棚のタグが高さ 56 の容器に 62(上下 3)。
+    /// 尽きたとき(これより大きくはみ出す)は棚と読まず、縦に払える容器に数える(従来どおり)
+    static let shelfCrossOverflowLimit: Double = 4
+
+    /// 子の並びで軸が言えない容器が、形から**横にだけ動く棚**か: 最も近いスクロール祖先がこの容器である子孫が全部上下の縁にほぼ収まり、
+    /// うち3つ以上が同じ段で、左右の縁を越える子がある。WebView は除く(ページの中身は切り取られた矩形で来るので帯に収まって見える)
+    static func isSidewaysShelf(_ container: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        guard container.type.lowercased() != "webview",
+              let start = elements.firstIndex(where: { $0.ref == container.ref }) else { return false }
+        var children: [FTRect] = []
+        var innerDepth: Int?
+        for element in elements[(start + 1)...] {
+            guard element.depth > container.depth else { break }
+            if let depth = innerDepth, element.depth > depth { continue }
+            innerDepth = nil
+            guard element.frame.width > 0, element.frame.height > 0 else { continue }
+            if element.scrollable == true { innerDepth = element.depth }
+            children.append(element.frame)
+        }
+        let f = container.frame
+        guard children.allSatisfy({ $0.y >= f.y - shelfCrossOverflowLimit
+                  && $0.y + $0.height <= f.y + f.height + shelfCrossOverflowLimit }),
+              children.contains(where: { $0.x < f.x - 1 || $0.x + $0.width > f.x + f.width + 1 }) else { return false }
+        return children.contains { row in
+            children.filter { $0.y >= row.y && $0.y - row.y <= shelfRowTolerance }.count >= 3
+        }
     }
 
     enum ChildrenFlow { case alongX, alongY }
@@ -56,7 +108,14 @@ public enum ContainerGeometry {
                 if e.depth <= container.depth { break }
                 subtree.append(e)
             }
-            if let shallowest = subtree.map(\.depth).min() { return subtree.filter { $0.depth == shallowest } }
+            // 間引かれた木では、容器の後ろに並ぶ隣の枝(Flutter の縮むヘッダのタブ)が深さだけで子に見える。
+            // 容器の枠と重なる要素の深さを子の段とする(重なるものが無ければ従来どおり最も浅い段)
+            let c = container.frame
+            let overlapping = subtree.filter {
+                $0.frame.x < c.x + c.width && c.x < $0.frame.x + $0.frame.width
+                    && $0.frame.y < c.y + c.height && c.y < $0.frame.y + $0.frame.height
+            }
+            if let shallowest = (overlapping.isEmpty ? subtree : overlapping).map(\.depth).min() { return subtree.filter { $0.depth == shallowest } }
         }
         let f = container.frame
         func inside(_ a: FTRect, _ b: FTRect) -> Bool {
@@ -93,6 +152,31 @@ public enum ContainerGeometry {
         if ys <= 2, xs > 2 { return .alongX }
         if xs <= 2, ys > 2 { return .alongY }
         return nil
+    }
+
+    /// 容器がこの軸に動く証拠が木にあるか(向きつきの申告・`scrollAxis`・直下の子の並び)。無い容器(汎用の forward だけで頁が1つの
+    /// ページャ等)は false = 分からないものを「この軸」と言わない
+    static func showsAxis(_ container: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
+        if let axis = container.scrollAxis { return axis == (vertical ? "vertical" : "horizontal") }
+        if ScrollActionsAxis.declares(container.scrollActions, vertical: vertical) { return true }
+        if ScrollActionsAxis.declares(container.scrollActions, vertical: !vertical) { return false }
+        if let flow = directChildrenFlow(of: container, in: elements) { return flow == (vertical ? .alongY : .alongX) }
+        return vertical && stacksDirectChildren(of: container, in: elements)
+    }
+
+    /// 直下の子が2つ以上、左端を揃えて縦に並ぶか(`childrenFlow` の3つに届かない低い一覧。横向きで2行だけ見える)。
+    /// ブリッジ側(BridgeRouter.hasUnknownAxisForwardSender)はこの条件を持たない(「端」と言わないだけ。ホストが指の払いで確かめる)
+    static func stacksDirectChildren(of container: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        let frames = directChildren(of: container, in: elements).map(\.frame).filter { $0.width > 0 && $0.height > 0 }
+        guard let first = frames.first else { return false }
+        return frames.allSatisfy { abs($0.x - first.x) <= 2 } && frames.contains { abs($0.y - first.y) > 2 }
+    }
+
+    /// 直下の子が1つだけで、容器の高さを満たさないか(行が1つだけ見える低い一覧)。満たす子1つは頁が1つのページャと区別できないので false
+    static func showsOneShortRow(_ container: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        let frames = directChildren(of: container, in: elements).map(\.frame).filter { $0.width > 0 && $0.height > 0 }
+        guard frames.count == 1, let row = frames.first else { return false }
+        return row.height < container.frame.height - 2
     }
 
     /// 容器が**ブリッジの申告した軸**(Android の `scrollAxis` = 向きつきの scroll 操作・CollectionInfo・ScrollView の型)で、送る軸と違う軸にだけ動き、
@@ -248,6 +332,8 @@ public enum ContainerGeometry {
             // なった(本当に潜っている2件は別経路なので無印のまま)。行を2件供給していたのは
             // その欄の下に潜り込んだクランプ残骸そのもので、**誤りが強いほど条件を満たす**形
             if TypeReadback.isTextInput(candidate) { continue }
+            // 素の depth は出さなかった入れ物も数え、直前に並ぶ別の枝(固定ヘッダ・フッタ)を祖先に読む。keptDepth が部分木でないと言うものは飛ばす
+            guard TapTargetGeometry.isKeptDescendant(element, of: candidate, in: elements) else { continue }
             depth = candidate.depth
             guard candidate.frame.width > 0, candidate.frame.height > 0 else { continue }
             let siblings = LocatorResolver.descendants(of: candidate, in: elements).filter { $0.depth == element.depth }
@@ -599,6 +685,19 @@ extension ContainerGeometry {
 }
 
 extension ContainerGeometry {
+    /// 逆走査の相手: 動きを観測した容器、無ければ形から採った容器。**Android で木が送れる容器を申告しているなら、申告と包み合わない
+    /// 容器は相手にしない**(ブラウザのツールバーが出入りして「動いた容器」になり、下へなぞってタブ一覧を開いた)
+    static func reverseSweepArea(scrolled: FTRect?, in snapshot: SnapshotResponse, isAndroid: Bool) -> FTRect? {
+        let declared = isAndroid ? snapshot.elements.filter { $0.scrollable == true || $0.type == "webView" }.map(\.frame) : []
+        func allowed(_ area: FTRect) -> Bool {
+            declared.isEmpty || declared.contains {
+                TapTargetGeometry.frameContains($0, area) || TapTargetGeometry.frameContains(area, $0)
+            }
+        }
+        if let scrolled, allowed(scrolled) { return scrolled }
+        return overflowingContainer(in: snapshot).flatMap { allowed($0) ? $0 : nil }
+    }
+
     /// 探索の見切れの枠。容器推定(`ContainerGeometry.clippingContainer`)が選んだ枠を使うが、対象が**申告したスクロール容器の上に浮く物**
     /// (`ContainerGeometry.isFloatingOverDeclaredScroller` = タップの経路の ghost の判定と同じ1か所。仲間の行が並ぶ本物の容器の外の行は
     /// 浮く物にしない)なら、中心を含む最小の申告容器を枠にする。RN の木では一覧の上に浮く FAB が上の隠れるバーの子に並び、バーの枠で

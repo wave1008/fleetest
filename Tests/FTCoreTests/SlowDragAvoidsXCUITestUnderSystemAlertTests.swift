@@ -164,8 +164,23 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
     func testRefusalIsOnlyForSearchesWhoseContentNeverMoved() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
-        XCTAssertEqual(source.components(separatedBy: "refusingStartBesidePressables: !contentEverMoved").count - 1, 2, "寄せ・前の縁の寄せの両方")
+        XCTAssertEqual(source.components(separatedBy: "refusingStartBesidePressables: !(swipes > 0 && movedByThisRead(snapshot))").count - 1, 3, "寄せ・前の縁の寄せ・上端の帯の寄せ")
         XCTAssertFalse(source.contains("refusingStartBesidePressables: true"), "固定の true で断らない")
+    }
+
+    /// 寄せの門が読む「動いたか」: 前の周の印が立つ前でも、直前の読みと違えば動いた。直前の読みが無い・同じなら印のまま
+    func testContentMovedReadsThePreviousReadBeforeTheFlagIsSet() {
+        func tree(_ y: Double) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [button(1, x: 16, y: y, h: 60)], truncatedCount: 0)
+        }
+        let signature: (SnapshotResponse) -> String = { "\($0.elements.map(\.frame.y))" }
+        func moved(_ everMoved: Bool, _ previous: SnapshotResponse?, _ current: SnapshotResponse) -> Bool {
+            ScrollSearchVerdict.contentMoved(everMoved: everMoved, previous: previous, current: current, signature: signature)
+        }
+        XCTAssertTrue(moved(false, tree(100), tree(50)))
+        XCTAssertFalse(moved(false, tree(100), tree(100)))
+        XCTAssertFalse(moved(false, nil, tree(100)))
+        XCTAssertTrue(moved(true, tree(100), tree(100)))
     }
 
     /// 前の縁の寄せの slowDrag にも押せる要素の避けと断りを渡し、断ったら撃たない(再生ケース oi631)
@@ -176,7 +191,7 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         let head = source[..<start.lowerBound]
         let call = try XCTUnwrap(head.range(of: "vertical: alongVertical,", options: .backwards), "前の縁の slowDrag が無い")
         let args = head[call.lowerBound...]
-        XCTAssertTrue(args.contains("avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !contentEverMoved"), String(args))
+        XCTAssertTrue(args.contains("avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !(swipes > 0 && movedByThisRead(snapshot))"), String(args))
         XCTAssertTrue(args.contains("else if slowDragRefusedBesidePressables"), "断った回は撃たない分岐が無い")
     }
 }

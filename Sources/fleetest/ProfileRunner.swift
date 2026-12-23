@@ -589,10 +589,8 @@ enum ProfileRunner {
         async let summary = orchestrator.run(items: itemsToRun, defaultPlatform: defaultPlatform,
                                              dispatch: dispatch, startGate: ParentLink.startGate())
 
-        // シナリオ毎にバッファして完了時に一括表示(並列時のステップ行の混線防止)。
-        // quiet: 成功シナリオは結果1行のみ・失敗シナリオはバッファ全体(失敗詳細)を出す
-        var buffers: [URL: [String]] = [:]
-        var names: [URL: String] = [:]
+        // シナリオ毎にバッファして完了時に一括表示(並列時のステップ行の混線防止)
+        var logBuffer = ScenarioLogBuffer(quiet: quiet)
         var timing = ScenarioTimingTracker()
         for await event in orchestrator.events {
             timing.record(event)
@@ -600,24 +598,8 @@ enum ProfileRunner {
             if case .flowStarted(let worker, _, _, _, _) = event {
                 mode = WorkerModeSummary.mode(forLabel: worker, in: recorder?.recordedWorkerModes ?? [])
             }
-            let lines = RunLogFormatter.lines(for: event, mode: mode)
-            switch event {
-            case .flowStarted(_, let url, let flowName, _, _):
-                names[url] = flowName
-                buffers[url, default: []].append(contentsOf: lines)
-            case .step(_, let url, _), .flowRequeued(_, let url, _, _, _):
-                buffers[url, default: []].append(contentsOf: lines)
-            case .flowFinished(_, let url, let passed, _, _, _, let notApplicableReason, _):
-                let all = (buffers.removeValue(forKey: url) ?? []) + lines
-                if quiet {
-                    ConsoleOut.out(notApplicableReason != nil ? "⏭ \(names[url] ?? url.lastPathComponent)"
-                                 : passed ? "✅ \(names[url] ?? url.lastPathComponent)"
-                                 : "❌ \(names[url] ?? url.lastPathComponent)\n" + all.joined(separator: "\n"))
-                } else {
-                    ConsoleOut.out(all.joined(separator: "\n"))
-                }
-            default:
-                if !lines.isEmpty { ConsoleOut.out(lines.joined(separator: "\n")) }
+            if let text = logBuffer.consume(event, lines: RunLogFormatter.lines(for: event, mode: mode)) {
+                ConsoleOut.out(text)
             }
         }
 

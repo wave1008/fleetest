@@ -54,6 +54,13 @@ public enum AppProcessGone {
             + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
     }
 
+    /// セレクタ無しの `waitForSettle` の断り文
+    public static func settleMessage(launched: String, owner: String) -> String {
+        "the app process (\(launched)) is not running, and the screen read for this step belongs to \(owner)"
+            + " — nothing was sent. A still screen there would say nothing about \(launched)"
+            + FailureTextLayout.remedyLine("Relaunch \(launched) before the next step")
+    }
+
     /// 探索の途中で落ちた回の断り文(それまでに送りを撃っている = `message` の「何も送っていない」は言わない)。
     /// 送りがどこに当たったかは測っていないので言わない
     public static func messageAfterSearch(launched: String, owner: String, sentSwipes: Int) -> String {

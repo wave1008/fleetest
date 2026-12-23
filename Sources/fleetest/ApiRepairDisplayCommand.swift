@@ -18,9 +18,10 @@ struct ApiRepairDisplayCommand: AsyncParsableCommand {
     var serial: String
 
     func run() async throws {
-        // 最大2サイクル(dwell 1.5s→3.0s)で成功時 ~4s・抵抗変種 ~11s。呼び出し側のタイムアウトは
-        // これより十分長く取ること(adbWifiRepair.ts の REPAIR_TIMEOUT_MS)
-        let repaired = await AndroidHealthProbe.repairBlankDisplay(serial: serial)
+        // 最大2サイクル(dwell 1.5s→3.0s)。戻る台は 5〜10 秒・戻らない台は 20 秒前後・adb が固まった台は
+        // 15 秒の締切が重なって 30〜50 秒。呼び出し側のタイムアウトはこれより長く取ること
+        // (adbWifiRepair.ts の REPAIR_TIMEOUT_MS)
+        let repaired = await AndroidHealthProbe.repairBlankDisplay(serial: serial).drawing
         let output = ApiRepairDisplayOutput(serial: serial, repaired: repaired)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

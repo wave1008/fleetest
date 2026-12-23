@@ -25,7 +25,9 @@ public actor DisplayFreezeWatch {
     public typealias Nudge = @Sendable (RunWorker) async -> Bool
     /// 確認で背面に回した SUT を前面へ戻す(bundle ID / パッケージ名が分からなければ何もしない)
     public typealias Restore = @Sendable (RunWorker, String?) async -> Void
-    /// 回復を順に撃ち、**撃った回復の種類**を返す(nil = 何も撃てなかった)。`stillFrozen` は「今撮ると凍結時と同じ絵か」
+    /// 消灯していたら点けて true(true の回は凍結と判定しない)
+    public typealias Wake = @Sendable (RunWorker, _ log: @escaping @Sendable (String) -> Void) async -> Bool
+    /// 回復を順に撃ち、**撃った回復の種類**を返す(nil = 何も撃てなかった・絵は戻ったが手段が効いたと確かめられない)。`stillFrozen` は「今撮ると凍結時と同じ絵か」
     /// (撮れなければ true = 直ったと言えない)。sleep/wake の後だけ呼ぶ(再起動の後はブリッジが居ない)。iOS は使わない(ブリッジを止めた後なので OS の撮影で確かめる = `SimulatorDisplayServer`)
     public typealias Repair = @Sendable (RunWorker, _ stillFrozen: @Sendable () async -> Bool,
                                          _ log: @escaping @Sendable (String) -> Void) async -> WorkerRecoveryKind?
@@ -41,16 +43,18 @@ public actor DisplayFreezeWatch {
     private var last: [String: DisplayFreezeDetector.Sample] = [:]
     private let baseline: Baseline
     private let capture: Capture
+    private let wakeIfAsleep: Wake
     private let nudge: Nudge
     private let restore: Restore
     private let repair: Repair
     private let now: @Sendable () -> TimeInterval
 
-    public init(capture: @escaping Capture, nudge: @escaping Nudge, restore: @escaping Restore,
+    public init(capture: @escaping Capture, wakeIfAsleep: @escaping Wake, nudge: @escaping Nudge, restore: @escaping Restore,
                 repair: @escaping Repair, baseline: Baseline = .inMemoryOnly,
                 now: @escaping @Sendable () -> TimeInterval = { Date().timeIntervalSince1970 }) {
         self.baseline = baseline
         self.capture = capture
+        self.wakeIfAsleep = wakeIfAsleep
         self.nudge = nudge
         self.restore = restore
         self.repair = repair
@@ -77,6 +81,11 @@ public actor DisplayFreezeWatch {
         // 毎回リセットされて永久に疑えない)。絵が変わったときだけ基準を進める
         if previous?.digest != sample.digest { remember(key, sample) } else if last[key] == nil { last[key] = previous }
         guard case .suspect(let span) = DisplayFreezeDetector.judge(previous: previous, current: sample) else {
+            return .healthy
+        }
+        // 消灯している端末は同じ絵を返し、home でも変わらない = 凍結と区別できないので、点けて基準を捨てる
+        if await wakeIfAsleep(worker, log) {
+            remember(key, nil)
             return .healthy
         }
         log("⚠️ \(worker.label): the screen has not changed for \(Int(span))s (the same frame came back at two"
@@ -181,11 +190,12 @@ public actor DisplayFreezeWatch {
         let injected = DisplayFreezeDetector.injectedKeys(environment: environment)
         return DisplayFreezeWatch(
             capture: { worker in await productionCapture(worker, injected: injected) },
+            wakeIfAsleep: { worker, log in await productionWakeIfAsleep(worker, log: log) },
             nudge: { worker in await productionNudge(worker) },
             restore: { worker, appID in await productionRestore(worker, appID: appID) },
             repair: { worker, stillFrozen, log in
                 await productionRepair(worker, stillFrozen: stillFrozen, sleepWakeMeasurable: true,
-                                       repoRoot: repoRoot, locale: locale, log: log)
+                                       repoRoot: repoRoot, locale: locale, log: log).recordedKind
             },
             baseline: .files(in: repoRoot.appendingPathComponent(".fleetest/display-freeze")))
     }
@@ -213,6 +223,14 @@ public actor DisplayFreezeWatch {
               result.status == 0,
               let data = try? Data(contentsOf: URL(fileURLWithPath: path)), !data.isEmpty else { return nil }
         return data
+    }
+
+    /// Emulator が消灯を申告していれば点けて true。iOS と、申告が読めないときは false(絵の判定のまま)
+    static func productionWakeIfAsleep(_ worker: RunWorker, log: @escaping @Sendable (String) -> Void) async -> Bool {
+        guard worker.platform == "android", let serial = worker.connection.serial,
+              AndroidPhysicalDevice.reportedAwake(serial: serial) == false else { return false }
+        await AndroidPhysicalDevice.wakeIfAsleep(serial: serial, log: log)
+        return true
     }
 
     /// 画面を必ず変える無害な入力。ブリッジの home が無い(in-app は 501)ときは OS の口へ落ちる
@@ -248,17 +266,17 @@ public actor DisplayFreezeWatch {
     /// sleep/wake を撃たずゲストの再起動へ進む
     static func productionRepair(_ worker: RunWorker, stillFrozen: @Sendable () async -> Bool, sleepWakeMeasurable: Bool,
                                  repoRoot: URL, locale: String,
-                                 log: @escaping @Sendable (String) -> Void) async -> WorkerRecoveryKind? {
+                                 log: @escaping @Sendable (String) -> Void) async -> ScreenRepair {
         if worker.platform == "android" {
-            guard let serial = worker.connection.serial else { return nil }
+            guard let serial = worker.connection.serial else { return .nothing }
             return await repairEmulator(serial: serial, label: worker.label, stillFrozen: stillFrozen,
                                         sleepWakeMeasurable: sleepWakeMeasurable, locale: locale, log: log)
         }
-        guard let udid = worker.connection.udid else { return nil }
+        guard let udid = worker.connection.udid else { return .nothing }
         // 先にこの機のブリッジを止める(掴んだまま落とすと shutdown がランナーの teardown を待つ。recoverFrozenIOSWorkers と同じ)
         _ = BridgeLauncher.stopMatching(udid: udid, repoRoot: repoRoot)
         if await ProfileWorkerFactory.restartSimulatorDisplayServer(udid: udid, label: worker.label, log: log) {
-            return .displayServerRestart
+            return .fired(.displayServerRestart)
         }
         log("🔁 \(worker.label): rebooting the simulator (shutdown → boot)")
         _ = try? Shell.run(["xcrun", "simctl", "shutdown", udid])
@@ -267,23 +285,32 @@ public actor DisplayFreezeWatch {
         } catch {
             // 起動を確かめられなかったのに「戻った」と言わない・再起動した種類も返さない
             log("⚠️ \(worker.label): could not boot the simulator again — \(error.localizedDescription)")
-            return nil
+            return .nothing
         }
         log("✅ \(worker.label): simulator is back")
-        return .deviceRestart
+        return .fired(.deviceRestart)
     }
 
     /// Emulator の回復: sleep/wake → ゲストの再起動 → 停止と起動。撃った段を返す
     static func repairEmulator(serial: String, label: String, stillFrozen: @Sendable () async -> Bool,
                                sleepWakeMeasurable: Bool, locale: String,
-                               log: @escaping @Sendable (String) -> Void) async -> WorkerRecoveryKind? {
+                               sleepWake: @Sendable (String) async -> AndroidHealthProbe.BlankRepair = {
+                                   await AndroidHealthProbe.repairBlankDisplay(serial: $0)
+                               },
+                               log: @escaping @Sendable (String) -> Void) async -> ScreenRepair {
         let reason: String
         if sleepWakeMeasurable {
             log("🔧 \(label): sleep/wake to re-compose the display")
-            _ = await AndroidHealthProbe.repairBlankDisplay(serial: serial)
+            let repair = await sleepWake(serial)
             if await !stillFrozen() {
+                // 届いたと確かめられない回は回復の種類を記録しない。絵は戻ったので次の段も撃たない
+                guard repair.sleepWakeConfirmed else {
+                    log("✅ \(label): the display is drawing again, but sleep/wake could not be confirmed to have"
+                        + " reached the device")
+                    return .drawingByUnconfirmedMeans
+                }
                 log("✅ \(label): the display is drawing again after sleep/wake")
-                return .displaySleepWake
+                return .fired(.displaySleepWake)
             }
             reason = "sleep/wake did not restore the display"
         } else {
@@ -295,18 +322,18 @@ public actor DisplayFreezeWatch {
             serial: serial, timeout: ProfileWorkerFactory.blankRebootTimeoutSeconds)
         if guest == .booted {
             log("✅ \(label): the guest restarted")
-            return .deviceRestart
+            return .fired(.deviceRestart)
         }
         let guestFired = guest != .notIssued
         guard let avdID = EmulatorControl.avdName(serial: serial) else {
             log("⚠️ \(label): could not confirm the guest restart, and the AVD name is unknown — not restarting the emulator")
-            return emulatorRepairResult(guestRebootFired: guestFired, emulatorRestarted: false,
-                                        deviceGone: deviceIsGone(serial: serial))
+            return ScreenRepair(emulatorRepairResult(guestRebootFired: guestFired, emulatorRestarted: false,
+                                                     deviceGone: deviceIsGone(serial: serial)))
         }
         log("🔁 \(label): could not confirm the guest restart — stopping and starting the emulator (\(avdID))")
         let restarted = await ProfileWorkerFactory.stopAndStartEmulator(serial: serial, avd: avdID, label: label, locale: locale, log: log)
-        return emulatorRepairResult(guestRebootFired: guestFired, emulatorRestarted: restarted != nil,
-                                    deviceGone: restarted == nil && deviceIsGone(serial: serial))
+        return ScreenRepair(emulatorRepairResult(guestRebootFired: guestFired, emulatorRestarted: restarted != nil,
+                                                 deviceGone: restarted == nil && deviceIsGone(serial: serial)))
     }
 
     /// Emulator の回復の戻り値(純粋関数)。**撃っていない段を返さない**: ゲストの再起動を撃っておらず、停止と起動も戻らなかった

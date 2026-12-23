@@ -10,8 +10,8 @@ import { childEnv } from "./childEnv";
 /** adb がデバイス無応答時にハングしうるための上限(ミリ秒)。 */
 const TIMEOUT_MS = 10 * 1000;
 
-/** repair-display の上限(ミリ秒)。CLI 側は最大2サイクル(dwell 1.5s→3.0s)で抵抗変種 ~11s
- * かかるため、adb 単発より十分長く取る。 */
+/** repair-display の上限(ミリ秒)。CLI 側は最大2サイクル(dwell 1.5s→3.0s)で、戻る台は 5〜10 秒・
+ * adb が固まった台は 30〜50 秒かかる(ApiRepairDisplayCommand.swift)。 */
 const REPAIR_TIMEOUT_MS = 60 * 1000;
 
 function adb(adbPath: string, args: string[]): Promise<boolean> {

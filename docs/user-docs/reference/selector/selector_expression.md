@@ -52,6 +52,9 @@ picks the **first clause, in order** that resolves. This means `#login_btn||Log 
 acts as a heal fallback chain — if the id ever changes, the label clause still resolves.
 Clauses are tried in the order you write them, so the usual order is id, then label, then type+index.
 
+A clause that names only a type (such as `.textField[1]`) is not used by `exist` or by a search with `scroll:`, because
+almost any screen has an element of that type. Actions such as `tap`, value checks, `notExist` and `ifCanSelect` do use it.
+
 ## Rules that produce a syntax error before touching a device
 
 Unknown markers of the form `:name(` (`:near(`, `:parent(`, …), mistyped direction names (`right` / `left` / `above` /
@@ -75,6 +78,7 @@ equivalent of this same notation.
 - **A label is not always text drawn on screen.** A label can also hold a screen-reader description (accessibilityLabel on iOS, contentDescription on Android), so a label selector, `exist` and `textIs` also match a description that is not drawn. For buttons, icons and the like, the step can pass without checking that the text is drawn. Do not use the label of an icon or an image to check that something is shown, and do not write "is shown" in its comment. On Android Compose, an image such as a product photo can come out with the type `staticText`, and a label selector without a type matches it too (the "does not match images" note above covers only elements whose type is `image`). When one label matches several elements, the MCP response shows a selector you can write instead; choose the one that points at the drawn text.
 - **The ancestor of a scope (`>>`) must have its contents under it in the tree.** On iOS, Compose Multiplatform shows a Row/Column that only has a `testTag` as an element with nothing under it, and lists its contents beside it (at the same level). A scope on such an ancestor matches nothing on iOS (it matches on Android). When the failure message says `the scope's container … has nothing under it`, this is the case. Drop the scope and write a unique `#id`, a label, or a relative selector from an element next to it (such as `#btn_qty_decrement:right`). When a scenario that runs on both OSes uses a scope, check that it passes on iOS too before keeping it.
 - **A partial-match selector can also hit the "no results" message of a search or filter.** That message echoes the query you typed ("No results for …"), so `*query*` can find the message instead of a result row (observed in a stock app). Narrow it by the result row's type (the first word of the snapshot line: `.clickable` on Android, `.cell` or `.button` and so on on iOS), for example `.clickable&&*…*`, so it only matches result rows.
+- **Write a type when you number a label.** On iOS, Compose Multiplatform shows a button and the text inside it as two elements. `Item&&[3]` counts both, so it can press the 2nd button instead of the 3rd. Add the type, such as `.button&&Item&&[3]`, or use a `#id`.
 - **`*` works only at the start and the end.** A `*` in the middle is compared as the character itself (`*Taro*no results` means "ends with `Taro*no results`").
   To skip a middle part, use a regular expression such as `textMatches=Taro.*no results`.
 

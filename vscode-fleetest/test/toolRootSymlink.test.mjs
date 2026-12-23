@@ -53,7 +53,7 @@ function fixture(t) {
     mkdirSync(path.join(base, side, "other"));
     copyFileSync(path.join(work, "Package.swift"), path.join(base, side, "other/Package.swift"));
   }
-  return { base, linked, real: path.join(base, "real/fleetest"), wrong: path.join(base, "link/fleetest") };
+  return { base, linked, real: path.join(base, "real", "fleetest"), wrong: path.join(base, "link", "fleetest") };
 }
 
 /** 端末でリンクの作業フォルダへ `cd` してから実行した形($PWD がリンクのパスのまま) */

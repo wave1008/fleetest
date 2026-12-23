@@ -69,6 +69,40 @@ final class ClearEmptyRefusalTests: XCTestCase {
         XCTAssertFalse(text.contains("still reads"), text)
     }
 
+    /// ft_type の置き換え: 消去が断られても値が変わっていなければ1回だけ打ち、打った文字だけになれば通す
+    private func typeIntoUnemptied(after: String) async throws -> (text: String, types: [String]) {
+        let hint = "検索候補は次のとおりです"
+        func tree(_ value: String) -> SnapshotResponse {
+            let field = ElementInfo(ref: 5, type: "textField", identifier: "field_search", label: "検索", value: value,
+                                    placeholder: nil, enabled: true, frame: FTRect(x: 16, y: 100, width: 300, height: 48), depth: 2)
+            return SnapshotResponse(sessionBundleID: "com.ftester.e2ex", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                    elements: [field], truncatedCount: 0)
+        }
+        let driver = FakeDriver()
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        driver.snapshotResponse = tree(hint)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.clearInputError = refusal
+        driver.scriptedSnapshots = [tree(hint), tree(hint), tree(after)]
+        let result = try await server.call(tool: "ft_type", args: ["ref": 5, "text": "ap"])
+        return (try XCTUnwrap(result.first?["text"] as? String), driver.calls.filter { $0.hasPrefix("type(") })
+    }
+
+    func testTypeTypesOnceIntoAFieldWhoseValueDidNotChange() async throws {
+        let result = try await typeIntoUnemptied(after: "ap")
+        XCTAssertTrue(result.text.contains("typed once"), result.text)
+        XCTAssertEqual(result.types.count, 1, "\(result.types)")
+    }
+
+    func testTypeStaysRedWhenTheTextWasAddedToContent() async throws {
+        do {
+            let result = try await typeIntoUnemptied(after: "検索候補は次のとおりですap")
+            XCTAssertTrue(result.text.contains("does not read only the typed text"), result.text)
+        } catch {
+            XCTAssertTrue("\(error)".contains("does not read only the typed text"), "\(error)")
+        }
+    }
+
     /// ft_clear_input の catch が共有の確かめ(ClearResidualCheck.read)を通る配線(通さないと DSL と判断が割れる)
     func testClearInputWiresTheSharedCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

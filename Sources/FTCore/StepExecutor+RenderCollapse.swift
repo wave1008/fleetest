@@ -21,7 +21,7 @@ extension StepExecutor {
             if clearsWhenHealthy { publisher(nil) }
             return nil
         }
-        guard let state = RenderCollapse.screenState(of: finding) else { return nil }
+        guard let state = RenderCollapse.screenState(of: finding), screenReportedOff?() != true else { return nil }
         publisher(state)
         screenStateConfirmedDrawn = false
         let note: StepNote = state == .blank ? .screenBlank : .screenTextless
@@ -106,15 +106,9 @@ extension StepExecutor {
         guard tracksRenderCollapse, !assertionsWithoutPixelProof.isEmpty else { return nil }
         let pending = assertionsWithoutPixelProof
         assertionsWithoutPixelProof.removeAll()
-        guard await renderCollapseFinding() != nil else {
-            reflectScreenState(nil, clearsWhenHealthy: true)
-            return nil
-        }
+        guard await confirmedRenderCollapse() != nil else { return nil }
         try? await Task.sleep(nanoseconds: UInt64(Self.renderCollapseRetakeSeconds * 1_000_000_000))
-        guard let finding = await renderCollapseFinding() else {
-            reflectScreenState(nil, clearsWhenHealthy: true)
-            return nil
-        }
+        guard let finding = await confirmedRenderCollapse() else { return nil }
         renderCollapseNotes = reflectScreenState(finding, clearsWhenHealthy: true).map { [$0] } ?? []
         let message = Self.renderCollapseMessage(finding, unverified: pending,
                                                  confirmedBefore: drawingConfirmedThisScenario)
@@ -125,16 +119,44 @@ extension StepExecutor {
         return message
     }
 
+    /// 1組読んで崩壊なら所見。崩壊していないと言えた回は公表を消し、判定できない回は公表に触らない
+    private func confirmedRenderCollapse() async -> RenderCollapse.Finding? {
+        switch await observeRenderCollapse() {
+        case .collapsed(let finding): return finding
+        case .drawn: reflectScreenState(nil, clearsWhenHealthy: true)
+        case .unjudged: break
+        }
+        return nil
+    }
+
+    enum RenderObservation {
+        case collapsed(RenderCollapse.Finding)
+        case drawn
+        /// 撮れない・読めない・絵を木の向きに合わせられない・回した後の配置が前の向きのまま・確かめる文字の要素が無い
+        case unjudged
+    }
+
     /// 撮影と木を1組読んで判定する
-    func renderCollapseFinding() async -> RenderCollapse.Finding? {
+    func observeRenderCollapse() async -> RenderObservation {
         // 陽性対照の注入(`RenderCollapse.injectionKey`)。崩壊は意図して起こせないので、観測の答えだけを差し替える
-        if renderCollapseInjected { return .noTextDrawn(textElements: 0) }
+        if renderCollapseInjected { return .collapsed(.noTextDrawn(textElements: 0)) }
         guard let tree = try? await driver.snapshot(bypassingCache: true),
-              let shot = try? await driver.screenshot() else { return nil }
-        return RenderCollapse.judge(pngData: shot, elements: tree.elements, screen: tree.screen,
-                                    keyboard: tree.keyboardFrame, inkThreshold: occlusionInkThreshold,
-                                    minimumTextElements: RenderCollapse.minimumTextElements,
-                                    systemBarsDrawn: !primaryCaptureOmitsSystemUI)
+              let raw = try? await driver.screenshot() else { return .unjudged }
+        // 画面は回ったのに要素の枠が回す前のまま = 枠が絵の別の場所を指す
+        if let rotation = rotationBaseline,
+           OrientationCheck.layoutNotRedone(rotation.orientation, before: rotation.before, after: tree) { return .unjudged }
+        // XCUITest の横向きの絵は画素が縦のまま向きだけを持つ
+        let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
+        let finding = RenderCollapse.judge(pngData: shot, elements: tree.elements, screen: tree.screen,
+                                           keyboard: tree.keyboardFrame, inkThreshold: occlusionInkThreshold,
+                                           minimumTextElements: RenderCollapse.minimumTextElements,
+                                           systemBarsDrawn: !primaryCaptureOmitsSystemUI)
+        if let finding { return .collapsed(finding) }
+        // 材料が無くて言えなかった回を「描けている」にしない(公表済みの白紙を消さない)
+        guard RenderCollapse.material(pngData: shot, elements: tree.elements, screen: tree.screen,
+                                      keyboard: tree.keyboardFrame) != nil,
+              RegionInk.decode(shot) != nil else { return .unjudged }
+        return .drawn
     }
 
     /// 失敗文(事実だけ。原因は書かない = ツールには測れない)

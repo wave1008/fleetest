@@ -61,14 +61,38 @@ extension TapTargetGeometry {
     /// false は `clickable` 等 —— 自前描画の本物の欄がこの型で来ることがあるので、DSL は撃ち、MCP は断る
     public enum TypeTargetVerdict: Equatable, Sendable {
         case textInput
-        case containerWithOneField(note: String)
+        /// `note` nil = 欄が包みと同じ枠で重なる(Flutter の `other#id`)。撃つ先は欄そのものなので警告は要らない
+        case containerWithOneField(note: String?)
         case notATextField(positively: Bool)
     }
 
     public static func typeTargetVerdict(_ target: ElementInfo, in elements: [ElementInfo]) -> TypeTargetVerdict {
         if TypeReadback.isTextInput(target) { return .textInput }
         if let note = nonInputTypeTargetNote(target, in: elements) { return .containerWithOneField(note: note) }
-        return .notATextField(positively: TypeReadback.positivelyNonTextInputTypes.contains(target.type))
+        let positively = TypeReadback.positivelyNonTextInputTypes.contains(target.type)
+        if !positively, TypeReadback.sameFrameInput(of: target, in: elements) != nil { return .containerWithOneField(note: nil) }
+        return .notATextField(positively: positively)
+    }
+
+    /// type を撃つ ref の要素。**iOS の XCUITest(欄を叩き直さないドライバ)だけ**、入力欄でない対象の中の欄が1つに決まるならその欄:
+    /// 包み(Flutter の `other#id` + 同じ枠の textField)の ref へ打つと、キーボードが出て欄が木から消える画面で打鍵が落ちて ok になる。
+    /// in-app は包みのまま(内側の欄は id を持たず、直前の tap の焦点の記録と突き合わせられない)
+    public static func typeRefElement(_ element: ElementInfo, in elements: [ElementInfo], isAndroid: Bool,
+                                      bridgeRetapsFocused: Bool) -> ElementInfo {
+        guard !isAndroid, !bridgeRetapsFocused, let inner = TypeReadback.enclosedInput(of: element, in: elements)
+        else { return element }
+        return inner
+    }
+
+    /// in-app ブリッジが焦点のために叩く点が欄に残っていないか(欄が丸ごとキーボードの下 = ブリッジは撃たずに断る)。
+    /// 規則は `FocusLanding.focusTapPoint`(ブリッジと同じ関数)
+    public static func focusTapWouldBeUnderKeyboard(_ element: ElementInfo, keyboard: FTRect?) -> Bool {
+        guard let keyboard else { return false }
+        let f = element.frame
+        let field = CGRect(x: f.x, y: f.y, width: f.width, height: f.height)
+        return FocusLanding.focusTapPoint(centre: CGPoint(x: field.midX, y: field.midY), field: field,
+                                          keyboard: CGRect(x: keyboard.x, y: keyboard.y,
+                                                           width: keyboard.width, height: keyboard.height)) == nil
     }
 
     /// **人が読む名指しであって、セレクタとして貼れる保証はしない**。

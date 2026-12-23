@@ -123,7 +123,7 @@ extension StepExecutor {
         // 別の軸にしか動かない容器も数えない(`runsOtherAxis` = 申告・中身の広さ・直下の子の並び)。`scrollContainers` は並びが決まらない容器を
         // 数えるので、子が枠からはみ出す横のカルーセル(SwiftUI・RN の in-app。content 2552x56 / visible 370x56)が縦の2つ目に数えられ、
         // 端まで送り切った無い物への notExist(scroll:) が「容器が2つ」で赤になった
-        let areas = ContainerGeometry.scrollContainers(in: snapshot, vertical: vertical)
+        let areas = ContainerGeometry.scrollContainersIncludingExtent(in: snapshot, vertical: vertical)
             .filter { !SnapshotRenderer.textInputTypes.contains($0.type) }
             .filter { !ContainerGeometry.runsOtherAxis($0, in: snapshot.elements, vertical: vertical) }
             .map(\.frame).filter { frame in
@@ -181,17 +181,18 @@ extension StepExecutor {
         // 協調プールの外の版(MCP の構成。DSL では何も撃たずに nil)を引いて組み直す = 分岐の条件をここに写さない
         var wantsOwnDialog = false
         let frontAlert = !isAndroid && lastTreeThisStep.flatMap { AlertTreeScope.frontInAppAlert(in: $0) } != nil
+        let treeHasScrollArea = lastTreeThisStep.map(SnapshotContent.hasScrollContainer) ?? true
         var base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
                                               headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered,
                                               ownDialog: {
                                                   // iOS はアプリ自身のアラート(Android の窓の問い合わせの代わり。木だけで決まる)
                                                   if !isAndroid { return namesInAppAlertInSearchFailure ? lastTreeThisStep.flatMap { Self.inAppAlertHint($0) } : nil }
                                                   if let hint = ownDialogHint() { return hint }; wantsOwnDialog = true; return nil }(),
-                                              frontAlert: frontAlert)
+                                              frontAlert: frontAlert, treeHasScrollArea: treeHasScrollArea)
         if wantsOwnDialog, let hint = await ownDialogHintOffPool(treeOwner: lastTreeOwnerThisStep) {
             base = Self.scrollNotFoundMessage(step, result, defaultMaxSwipes: tunables.defaultMaxSwipes,
                                               headline: headline, targetStayedCovered: scrollSearchTargetStayedCovered, ownDialog: hint,
-                                              frontAlert: frontAlert)
+                                              frontAlert: frontAlert, treeHasScrollArea: treeHasScrollArea)
         }
         // 事実の節は1行目へ、対処の行は後ろへ(DR-283)
         if scrollSearchClipRecoveryVanished { base = FailureTextLayout.addingToFact(Self.clipRecoveryVanishedClause, to: base) }
@@ -249,6 +250,18 @@ extension StepExecutor {
         stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — it is only partly inside its scrolling container,"
             + " and a drag to bring it in would start beside a pressable element, so no drag or swipe was sent (stopped after \(swipes) scroll(s))"
             + FailureTextLayout.remedyLine("Bring it fully on screen another way first (for example close the soft keyboard with hideKeyboard(), or rotate to portrait), then retry.")
+        return stopped
+    }
+
+    /// 枠なしの横の払いで画面ごと入れ替わっていたら探索の止め(続けて払うと別の画面の行を押す。判定は `horizontalSwipeReplacedScreen`)。違えば nil
+    func swipeChangedScreenStop(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse,
+                                viaXCUITest: Bool, hintJumps: Int, swipes: Int) -> ScrollSearchResult? {
+        guard ScrollSearchVerdict.horizontalSwipeReplacedScreen(before: before, after: after) else { return nil }
+        var stopped = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+        stopped.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — the swipe changed the screen"
+            + " (it may have gone back to the previous screen), so the search stopped without sending more (\(swipes) scroll(s) sent)"
+            + FailureTextLayout.remedyLine("Return to the screen under test. If an area on it scrolls sideways, name it with scrollFrame:; otherwise do not search sideways there.")
+        stopped.swipeChangedScreen = true
         return stopped
     }
 

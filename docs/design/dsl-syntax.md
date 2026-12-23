@@ -216,7 +216,8 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   子孫判定は「スナップショットは pre-order + 元ツリーの depth」という 3 ブリッジ共通の規約に依存する
   (`LocatorResolver.descendants`。中間ノードのフィルタや上限打ち切りは pre-order を崩さないので保たれる)。
   **スコープ付きロケータはアサーションのフォールバック連鎖から除外されない**(id/label 無しの
-  type+index でも容器に錨があるため。`FlowLocator.isWeakForAssert`)
+  type+index でも容器に錨があるため。`FlowLocator.isWeakForAssert`)。除外するのは在ることの確認と
+  送りながら探す操作だけで、無いことの確認・値の比較・分岐の条件では使う(`FlowStep.skipsTypeOnlyAlternatives`)
 - **スコープはプラットフォーム非依存**(4 SUT × iOS/Android 実測・2026-07-26)。成立条件は
   「**アプリが容器を a11y ツリーに公開している**」ことだけで、フレームワークの差ではない
   (`#id` が「アプリが identifier を付けていること」を要求するのと同じ性質の要件)。

@@ -21,4 +21,21 @@ final class InAppSwipeTargetSourceTests: XCTestCase {
         XCTAssertLessThan(hit.lowerBound, stop.lowerBound)
         XCTAssertLessThan(stop.lowerBound, fallback.lowerBound, "最小の面積へ落ちる前に鎖で止める")
     }
+
+    /// 書いた位置が戻されて何も動かなかった払いは 200 の no-op でなく 501(XCUITest へ)。
+    /// 余地の無い払い(端)は 200 のまま・他が動いた回は回さない
+    func testRejectedOffsetWriteIsHandedToXCUITestOnlyWhenNothingMoved() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let src = try String(contentsOf: root.appendingPathComponent("InAppBridge/Sources/InAppBridge.swift"), encoding: .utf8)
+        let noTarget = try XCTUnwrap(src.range(of: "guard let scrollView = Self.target(scrollViews"))
+        let write = try XCTUnwrap(src.range(of: "Self.scroll(scrollView, direction: req.direction",
+                                            range: noTarget.upperBound..<src.endIndex))
+        let check = try XCTUnwrap(src.range(
+            of: "if scrollView.contentOffset == offsetBefore, Self.scrollGeometry(in: window) == geometryBefore {",
+            range: write.upperBound..<src.endIndex), "戻された書き込みの確かめが無い、または他の動きを見ていない")
+        XCTAssertTrue(src[check.upperBound...].prefix(120).contains("throw InAppError(501"))
+        XCTAssertFalse(src[noTarget.upperBound..<write.lowerBound].components(separatedBy: "let offsetBefore")[0]
+            .contains("InAppError"), "余地の無い払い(端)を断っている")
+    }
 }

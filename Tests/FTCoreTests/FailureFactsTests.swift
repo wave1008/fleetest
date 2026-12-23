@@ -119,7 +119,13 @@ final class FailureFactsTests: XCTestCase {
         let stoppedText = DriverError.bridgeConnectionRefused(context: stopped, detail: "x").localizedDescription
         XCTAssertTrue(stoppedText.contains("installApp"), stoppedText)
         XCTAssertEqual(StepFailureKind.of(thrown: DriverError.bridgeConnectionRefused(context: crashed, detail: "x")),
-                       .driverUnreachable)
+                       .appNotRunning)
+        XCTAssertEqual(StepFailureKind.appNotRunning.rawValue, "app-not-running")
+        // 答えないだけ(プロセスは生きている)・運命を測れない接続断は、従来どおり振り直しの対象
+        for fate in [AppFate.aliveButNotAnswering, nil] {
+            let context = DriverErrorContext(bridge: .iosInApp, physicalDevice: true, appFate: fate)
+            XCTAssertEqual(StepFailureKind.of(thrown: DriverError.bridgeUnreachable(context: context, detail: "x")), .driverUnreachable)
+        }
         let kind = StepFailureKind.appStoppedBySession
         XCTAssertEqual(kind.rawValue, "app-stopped-by-session")
         let outcome = ScenarioRunner.outcome(passed: false, frozen: false, environmentFault: false,

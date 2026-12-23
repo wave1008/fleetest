@@ -294,6 +294,7 @@ tap("OK")
   A search with `scroll: .up` (`direction: .up` for `scrollTo`) in a list that is already at its top sends no swipe when
   the list reports it is at its top and its rows run top to bottom, so no refresh runs (a search for an element that is not found fails with
   "no swipe was sent"; `notExist` passes with a note that absence was taken from the declaration alone). A header that collapses as the list scrolls is not part of that report: when the list is at its top but such a header stayed collapsed (for example after switching tabs below it), call `scrollUp()` first to reopen the header, then search. In an inverted chat, where the newest row is at the bottom, it still swipes to search the older rows
+  When such a search starts partway down and reaches the top, the rest of the last swipe can run a refresh (seen on Android with CMP and RN). Finish steps that check the refresh count or the row order before searching upwards.
 
 ## Snackbar / toast
 

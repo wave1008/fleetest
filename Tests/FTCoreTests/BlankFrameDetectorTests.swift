@@ -81,31 +81,37 @@ final class BlankFrameDetectorTests: XCTestCase {
     func testBlankWithNoSystemAlertIsFrozen() {
         XCTAssertTrue(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true,
                                                             systemAlertPresent: false,
-                                                            capturedFromAppWindowOnly: false))
+                                                            capturedFromAppWindowOnly: false, screenOff: false))
     }
 
     /// 白フレームでも、前面にシステムアラートがあると分かっているなら凍結ではない
     func testBlankWithSystemAlertPresentIsNotFrozen() {
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true,
                                                              systemAlertPresent: true,
-                                                            capturedFromAppWindowOnly: false))
+                                                            capturedFromAppWindowOnly: false, screenOff: false))
     }
 
     /// アプリ自身の window の描き直し(in-app の絵)の白は、アラートが無くても凍結の根拠にしない
     func testBlankRedrawOfTheAppWindowIsNotFrozen() {
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true, systemAlertPresent: false,
-                                                             capturedFromAppWindowOnly: true))
+                                                             capturedFromAppWindowOnly: true, screenOff: false))
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true, systemAlertPresent: true,
-                                                             capturedFromAppWindowOnly: true))
+                                                             capturedFromAppWindowOnly: true, screenOff: false))
     }
 
     func testNotBlankIsNeverFrozenRegardlessOfAlert() {
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: false,
                                                              systemAlertPresent: false,
-                                                            capturedFromAppWindowOnly: false))
+                                                            capturedFromAppWindowOnly: false, screenOff: false))
         XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: false,
                                                              systemAlertPresent: true,
-                                                            capturedFromAppWindowOnly: false))
+                                                            capturedFromAppWindowOnly: false, screenOff: false))
+    }
+
+    /// 消灯の白は凍結ではない(端末が起きていると申告する・読めない回は screenOff = false = 上の形)
+    func testBlankWithTheScreenOffIsNotFrozen() {
+        XCTAssertFalse(FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: true, systemAlertPresent: false,
+                                                             capturedFromAppWindowOnly: false, screenOff: true))
     }
 
     // MARK: - テスト用 PNG 合成
@@ -128,6 +134,25 @@ final class BlankFrameDetectorTests: XCTestCase {
         XCTAssertFalse(BlankFrameDetector.isUniformBlank(pngData: android))
         XCTAssertEqual(FrameBlankness.observe(pngData: android),
                        FrameBlankness(uniform: false, blackApartFromBottomStrip: true))
+    }
+
+    /// 白地に細い文字だけの実画面(E2E-iOS の横向き)は一様でない(16×16 のセル平均では 0.996 が同じ色に読める)
+    func testRealWhiteScreenWithThinTextIsNotUniform() throws {
+        let png = try Data(contentsOf: Self.blackFrames.appendingPathComponent("ios-white-screen-thin-text.png"))
+        XCTAssertFalse(BlankFrameDetector.isUniformBlank(pngData: png))
+        XCTAssertEqual(BlankFrameDetector.uniformBlankness(pngData: png), false)
+        XCTAssertEqual(PersistentBlank.fold([FrameBlankness.observe(pngData: png)]), .none)
+    }
+
+    /// 上端の帯にだけ何かが残る白い絵は一様のまま(文字の有無を見る範囲は帯の内側)
+    func testWhiteScreenWithOnlyAStatusBarMarkStaysUniform() {
+        let png = Self.makePNG(width: 400, height: 800) { context in
+            context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 800))
+            context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 152, y: 790, width: 6, height: 6))
+        }
+        XCTAssertTrue(BlankFrameDetector.isUniformBlank(pngData: png))
     }
 
     /// 一部だけ黒い実画面(WebView の下に黒い帯)は黒い絵ではない

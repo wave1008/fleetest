@@ -561,7 +561,7 @@ extension MCPServer {
                 processEvidence: await androidProcessEvidenceForSwitch(
                     launched: failedLaunched, snapshot: after, driver: scrollDriver, args: args),
                 stoppedByTool: toolStoppedBundleIDs[Self.sessionKey(args)],
-                keyguardShowing: await Self.keyguardFact(for: after, driver: scrollDriver))
+                keyguardShowing: await keyguardFact(for: after, driver: scrollDriver, args: args))
             // 届かなくてもスワイプを撃った探索は画面を動かした。下書きに行は残さず(再生しても届かない)、動かした事実だけ TODO に残す
             if let swipes = outcome.scrollSwipes, swipes > 0 {
                 var entry = InteractionLog.Entry(
@@ -755,7 +755,7 @@ extension MCPServer {
             processEvidence: await androidProcessEvidenceForSwitch(
                 launched: scrollToLaunched, snapshot: after, driver: scrollDriver, args: args),
             stoppedByTool: toolStoppedBundleIDs[Self.sessionKey(args)],
-            keyguardShowing: await Self.keyguardFact(for: after, driver: scrollDriver))
+            keyguardShowing: await keyguardFact(for: after, driver: scrollDriver, args: args))
         // scrollFrame を渡すべき当人なので、複数領域の注記もここに出す(欠陥⑪)
         let scrollAreaNote = args["scrollFrame"] == nil ? (ScrollFrameCandidates.note(after) ?? "")
             : Self.lineNote(Self.scrollAreaHint(Self.scrollFrameHintTree(args, before: beforeScroll, after: after),

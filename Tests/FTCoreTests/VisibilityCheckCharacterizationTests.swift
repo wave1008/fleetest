@@ -630,6 +630,59 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
         XCTAssertTrue(message.contains("could not be read"), message)
     }
 
+    /// 白地 400x800。枠 (16,380 370x20) の左を覆う面(x=16..144)と縦の辺の影、`restText` なら残りに薄い字
+    private static func coveredShot(restText: Bool) -> Data {
+        guard let ctx = CGContext(data: nil, width: 400, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { fatalError("CGContext") }
+        func fill(_ gray: CGFloat, _ x: Int, _ width: Int, _ y: Int, _ height: Int) {
+            ctx.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+            ctx.fill(CGRect(x: x, y: 800 - y - height, width: width, height: height))
+        }
+        fill(1, 0, 400, 0, 800)
+        fill(0.93, 16, 128, 300, 160)
+        for step in 0..<20 { fill(0.80 + 0.01 * CGFloat(step), 144 + step, 1, 300, 160) }
+        if restText {
+            let font = CTFontCreateWithName("Helvetica" as CFString, 16, nil)
+            let attributed = NSAttributedString(string: "menu=none menu=none", attributes: [
+                .font: font, .foregroundColor: CGColor(red: 0.85, green: 0.85, blue: 0.85, alpha: 1)])
+            ctx.textPosition = CGPoint(x: 200, y: 800 - 396)
+            CTLineDraw(CTLineCreateWithAttributedString(attributed), ctx)
+        }
+        return encode(ctx)
+    }
+
+    private func partialCoverRed(restText: Bool, covered: Bool = true, paintOrder: Bool = true) async -> String {
+        let target = Self.element(ref: 1, frame: FTRect(x: 16, y: 380, width: 370, height: 20), depth: 1,
+                                  z: paintOrder ? 1 : nil)
+        let cover = Self.element(id: "menu", label: "メニュー", type: "other", ref: 2,
+                                 frame: FTRect(x: 16, y: 300, width: 128, height: 160), depth: 1, z: paintOrder ? 2 : nil)
+        let delegate = ScriptedVerdictDelegate([.init(visible: false, state: "textMismatch", observed: "100%")])
+        let r = rig([covered ? [target, cover] : [target]], shots: [Self.coveredShot(restText: restText)],
+                    delegate: delegate, ink: 1000)
+        let outcome = await r.executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "msg"), timeout: 0, occlusionGuard: true))
+        guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); return "" }
+        return message.description
+    }
+
+    /// 手前の要素が枠の一部を覆い残りが無地(影を含む)なら「薄い」と言わない
+    func testFMRedOnPartlyCoveredTextWithBlankRestSaysCoverNotFaintness() async {
+        let message = await partialCoverRed(restText: false)
+        XCTAssertFalse(message.contains("too faint"), message)
+        XCTAssertTrue(message.contains("no text is drawn in the rest of it"), message)
+        XCTAssertTrue(message.contains("#menu"), message)
+    }
+
+    /// 反例: 残りに薄い字がある・覆う要素が無い・塗り順の分からない木は、従来の「薄い」
+    func testFMRedKeepsFaintnessWhenTheRestHasTextOrNothingIsInFront() async {
+        for message in [await partialCoverRed(restText: true),
+                        await partialCoverRed(restText: false, covered: false),
+                        await partialCoverRed(restText: false, paintOrder: false)] {
+            XCTAssertTrue(message.contains("too faint"), message)
+            XCTAssertFalse(message.contains("no text is drawn in the rest"), message)
+        }
+    }
+
     /// 等倍と拡大の読みが食い違うと理由の文が言った赤は observed= を載せない。言わない赤(読みが近い・片方だけ)は今のまま載せる
     func testFMRedWithDisagreeingReadingsOmitsObserved() async {
         let target = Self.element(ref: 2, frame: FTRect(x: 0, y: 300, width: 100, height: 40), depth: 1, z: 1)

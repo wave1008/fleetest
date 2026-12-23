@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 376
+    public static let bridgeProtocolVersion = 379
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -966,6 +966,10 @@ public struct SnapshotResponse: Codable, Sendable {
     /// 何を数えるかの境界は `SnapshotBuilder.hiddenWindowRects` が唯一の定義元
     /// (ステータス/ナビゲーションバーは常設なので数えない、等)
     public var overlayWindowFrames: [FTRect]?
+    /// アプリの窓より手前のシステムの窓(TYPE_SYSTEM)の生の申告。**Android だけ**(無ければ nil)。常設のバーも入ったまま送るので、
+    /// 浮いた窓だけに絞るのは `FloatingSystemWindows`。**注記だけの材料**(`overlayWindowFrames` と違い、打つ前の断り・文中リンク・
+    /// キーボードを閉じる点の判定には使わない = 合否を変えない)
+    public var systemWindows: SystemWindowReport?
     /// **手前の窓に覆われて木から落とした要素**の申告。**in-app だけが申告する**。in-app は可視な窓を奥から手前へ
     /// 歩き、手前の窓の `hitTest` が中心を受ける要素を木から落とす(`InAppSnapshot.capture`)ので、ホストから見ると
     /// 「対象が木に無い」と区別できなかった。落とした物が無ければ nil。**`overlayWindowFrames` とは別の欄**(意味が逆):
@@ -1020,7 +1024,8 @@ public struct SnapshotResponse: Codable, Sendable {
                 coveredByFrontWindow: FrontWindowCover? = nil,
                 modalScope: ModalScopeCover? = nil,
                 activeWindowFrame: FTRect? = nil,
-                framelessTexts: [FramelessText]? = nil) {
+                framelessTexts: [FramelessText]? = nil, systemWindows: SystemWindowReport? = nil) {
+        self.systemWindows = systemWindows
         self.framelessTexts = framelessTexts
         self.activeWindowFrame = activeWindowFrame
         self.safeAreaTop = safeAreaTop
@@ -1049,6 +1054,26 @@ public struct FramelessText: Codable, Sendable, Equatable {
     public init(label: String, containerRef: Int?) {
         self.label = label
         self.containerRef = containerRef
+    }
+}
+
+/// `SnapshotResponse.systemWindows` の中身。`windows` = 窓ごとの触れる範囲(a11y の region を矩形に分けたもの・画面座標)、
+/// `barInsets` = システムバー + 表示切り欠きの帯の太さ(読めなければ省略)。送る側は `SnapshotBuilder.systemWindowsJSON`
+public struct SystemWindowReport: Codable, Sendable, Equatable {
+    public struct BarInsets: Codable, Sendable, Equatable {
+        public let left: Double, top: Double, right: Double, bottom: Double
+        public init(left: Double, top: Double, right: Double, bottom: Double) {
+            self.left = left
+            self.top = top
+            self.right = right
+            self.bottom = bottom
+        }
+    }
+    public let barInsets: BarInsets?
+    public let windows: [[FTRect]]
+    public init(barInsets: BarInsets?, windows: [[FTRect]]) {
+        self.barInsets = barInsets
+        self.windows = windows
     }
 }
 
@@ -1136,5 +1161,55 @@ public struct SystemUICoveringResponse: Codable, Sendable {
     public init(covering: Bool, marker: String? = nil) {
         self.covering = covering
         self.marker = marker
+    }
+}
+
+/// XCUITest のスクリーンショットは横向きでも画素(CGImage)が縦のままで、向きは UIImage の申告だけが持つ。
+/// 木の座標(表示の向き)で切り出す側は、この型で画素の座標と往復してから切る。単位は px。
+/// 同期相手: Runner の BridgeRouter.settleFrame
+public struct ScreenshotRotation: Equatable, Sendable {
+    /// 保存の画素を表示の向きにするための回し方(UIImage.Orientation と同じ意味。right = 時計回りに 90°)
+    public enum Declared: Sendable { case up, down, left, right }
+
+    public let declared: Declared
+    public let storedWidth: Int
+    public let storedHeight: Int
+
+    /// nil = 回せるか言えない(呼び手は範囲を切り出さない): 向きの申告が無い(鏡像を含む)・申告どおりに回した画素数が
+    /// 表示の寸法と合わない・アプリの窓が横長なのに表示の寸法が縦長(申告が落ちていると別の場所を切る)。
+    /// `windowIsLandscape` はアプリの窓の向き(端末の向きではない = 縦専用の画面は端末が横でも絵が縦長で正しい)。nil = 読めない = 見ない
+    public init?(declared: Declared?, storedWidth: Int, storedHeight: Int,
+                 displayWidth: Double, displayHeight: Double, windowIsLandscape: Bool?) {
+        guard let declared else { return nil }
+        let turned = declared == .left || declared == .right
+        // 1px は pt×倍率の丸めの差
+        guard abs(Double(turned ? storedHeight : storedWidth) - displayWidth) <= 1,
+              abs(Double(turned ? storedWidth : storedHeight) - displayHeight) <= 1,
+              !(windowIsLandscape == true && displayHeight > displayWidth) else { return nil }
+        self.declared = declared
+        self.storedWidth = storedWidth
+        self.storedHeight = storedHeight
+    }
+
+    /// 表示の向きの矩形 → 保存の画素の矩形
+    public func storedRect(fromDisplay r: FTRect) -> FTRect {
+        let (w, h) = (Double(storedWidth), Double(storedHeight))
+        switch declared {
+        case .up: return r
+        case .down: return FTRect(x: w - r.x - r.width, y: h - r.y - r.height, width: r.width, height: r.height)
+        case .right: return FTRect(x: r.y, y: h - r.x - r.width, width: r.height, height: r.width)
+        case .left: return FTRect(x: w - r.y - r.height, y: r.x, width: r.height, height: r.width)
+        }
+    }
+
+    /// 保存の画素の矩形 → 表示の向きの矩形
+    public func displayRect(fromStored r: FTRect) -> FTRect {
+        let (w, h) = (Double(storedWidth), Double(storedHeight))
+        switch declared {
+        case .up: return r
+        case .down: return FTRect(x: w - r.x - r.width, y: h - r.y - r.height, width: r.width, height: r.height)
+        case .right: return FTRect(x: h - r.y - r.height, y: r.x, width: r.height, height: r.width)
+        case .left: return FTRect(x: r.y, y: w - r.x - r.width, width: r.height, height: r.width)
+        }
     }
 }

@@ -323,4 +323,107 @@ final class RenderCollapseTests: XCTestCase {
         let verdict = await executor.renderCollapseVerdict()
         XCTAssertNotNil(verdict)
     }
+
+    // MARK: - 横向き(画素は縦のまま・向きは PNG の申告だけ)
+
+    /// 表示が 800×400 の横向きの絵。保存の画素は 400×800 で、EXIF の向き 6(時計回り 90° で表示)を持つ
+    private func landscapePNG(inked: [FTRect], orientation: Int?) throws -> Data {
+        let shown = Self.png(width: 800, height: 400, inked: inked, statusBar: false)
+        let image = try XCTUnwrap(RegionInk.decode(shown))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        // 表示の絵を反時計回り 90° で保存する(CGContext の原点は左下)
+        context.translateBy(x: 400, y: 0)
+        context.rotate(by: .pi / 2)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 800, height: 400))
+        let out = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(out as CFMutableData, UTType.png.identifier as CFString, 1, nil))
+        let properties = orientation.map { [kCGImagePropertyOrientation: $0] as CFDictionary }
+        CGImageDestinationAddImage(dest, try XCTUnwrap(context.makeImage()), properties)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return out as Data
+    }
+
+    private let landscapeTexts = [FTRect(x: 450, y: 80, width: 200, height: 30), FTRect(x: 450, y: 160, width: 200, height: 30),
+                                  FTRect(x: 450, y: 240, width: 200, height: 30)]
+
+    private func landscapeRun(_ png: Data) async -> (verdict: String?, published: [DeviceScreenState?]) {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [elements(textFrames: landscapeTexts)])
+        driver.screenOrientation = .landscape
+        driver.screenshots = [png]
+        let executor = StepExecutor(driver: driver, occlusionGuardEnabled: false, isAndroid: false, tunables: RunTunables())
+        executor.renderCollapseCheckEnabled = true
+        let published = LockedValue<[DeviceScreenState?]>([])
+        executor.screenStatePublisher = { state in published.withLock { $0.append(state) } }
+        executor.noteTreeReadCheck("select", step: FlowStep(action: "select"), status: .passed, afterExecution: false)
+        let verdict = await executor.renderCollapseVerdict()
+        return (verdict, published.value)
+    }
+
+    func testLandscapeScreenIsJudgedInTheDisplayOrientation() async throws {
+        let drawn = await landscapeRun(try landscapePNG(inked: landscapeTexts, orientation: 6))
+        XCTAssertNil(drawn.verdict)
+        XCTAssertEqual(drawn.published, [nil], "描けていると言えた回は公表を消す")
+        let blankText = await landscapeRun(try landscapePNG(inked: [FTRect(x: 20, y: 300, width: 100, height: 40)],
+                                                            orientation: 6))
+        XCTAssertNotNil(blankText.verdict, "文字が描かれていない横向きの画面")
+    }
+
+    /// 向きを合わせられない絵では、崩れているとも描けているとも言わない
+    func testUnorientableLandscapeScreenIsNotJudged() async throws {
+        let result = await landscapeRun(try landscapePNG(inked: landscapeTexts, orientation: nil))
+        XCTAssertNil(result.verdict)
+        XCTAssertEqual(result.published, [])
+    }
+
+    /// iPhone の横向きはステータスバーが無い = 全面の一色を「ステータスバーごと」と言わない。iPad・開いた Duo の高さは従来どおり
+    func testLandscapePhoneDoesNotClaimAStatusBar() {
+        for (width, height, whole) in [(800.0, 400.0, false), (1180.0, 820.0, true), (951.0, 669.0, true),
+                                       (400.0, 800.0, true)] {
+            let finding = RenderCollapse.judge(
+                pngData: Self.png(width: Int(width), height: Int(height), statusBar: false),
+                elements: elements(textFrames: [FTRect(x: 20, y: 100, width: 200, height: 30)]),
+                screen: FTRect(x: 0, y: 0, width: width, height: height), keyboard: nil, inkThreshold: 12,
+                minimumTextElements: RenderCollapse.minimumTextElements, systemBarsDrawn: true)
+            XCTAssertEqual(finding, whole ? .wholeScreenBlank(textElements: 1) : .blankAppArea(textElements: 1),
+                           "\(width)x\(height)")
+        }
+    }
+
+    /// 回した後も要素の枠が回す前の木のままの間は判定しない。配置し直されたら判定する
+    func testStaleLayoutAfterRotationIsNotJudged() async throws {
+        let stale = elements(textFrames: landscapeTexts)
+        var before = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                      elements: stale, truncatedCount: 0)
+        for (baseline, judged) in [(stale, false), (elements(), true)] {
+            before.elements = baseline
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [stale])
+            driver.screenOrientation = .landscape
+            driver.screenshots = [try landscapePNG(inked: [], orientation: 6)]
+            let executor = StepExecutor(driver: driver, occlusionGuardEnabled: false, isAndroid: false, tunables: RunTunables())
+            executor.renderCollapseCheckEnabled = true
+            executor.rotationBaseline = (.landscape, before)
+            executor.noteTreeReadCheck("select", step: FlowStep(action: "select"), status: .passed, afterExecution: false)
+            let verdict = await executor.renderCollapseVerdict()
+            XCTAssertEqual(verdict != nil, judged)
+        }
+    }
+
+    /// 確かめる文字の要素が無い回・絵が読めない回は、描けていると言わない(公表に触らない)
+    func testScreenWithNothingToJudgeDoesNotClearThePublishedState() async {
+        for (tree, png, label) in [([ElementInfo](), Self.png(shapes: [button]), "文字の要素が無い"),
+                                   (elements(), Data([1, 2, 3]), "絵が読めない")] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tree])
+            driver.screenshots = [png]
+            let executor = StepExecutor(driver: driver, occlusionGuardEnabled: false, isAndroid: false, tunables: RunTunables())
+            executor.renderCollapseCheckEnabled = true
+            let published = LockedValue<[DeviceScreenState?]>([])
+            executor.screenStatePublisher = { state in published.withLock { $0.append(state) } }
+            executor.noteTreeReadCheck("select", step: FlowStep(action: "select"), status: .passed, afterExecution: false)
+            let verdict = await executor.renderCollapseVerdict()
+            XCTAssertNil(verdict, label)
+            XCTAssertEqual(published.value, [], label)
+        }
+    }
 }

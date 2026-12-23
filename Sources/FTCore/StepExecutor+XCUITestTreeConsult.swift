@@ -16,7 +16,7 @@ extension StepExecutor {
     func appXCUITestTreeMatch(step: FlowStep, phase: inout PhaseAccumulator,
                               matchedText: ((ElementInfo, SnapshotResponse) -> String?)? = nil) async throws -> ElementInfo? {
         // 可視性検証が無効なら下の「文字を読めた」でも落ちる。ここは XCUITest の木を読む手間を省くだけ
-        guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID else { return nil }
+        guard !isAndroid, let xcuitest = typeDriver, let bundleID = consultBundleID() else { return nil }
         guard visibilityGuardActive(perStepGuard: step.occlusionGuard) else {
             noteCodesThisStep.insert(.xcuitestTreeNotConsulted)
             return nil
@@ -82,6 +82,13 @@ extension StepExecutor {
         return element
     }
 
+    /// XCUITest の木を照会する相手。無い(起こしていない・home / アプリ切替 / 別のアプリ / 終了の後)ときは照会せずに降りるので注記する。
+    /// 呼ぶのは他の条件を通った後だけ(照会するはずだった所にだけ注記が付く)
+    func consultBundleID() -> String? {
+        if launchedBundleID == nil { noteCodesThisStep.insert(.xcuitestTreeNotConsulted) }
+        return launchedBundleID
+    }
+
     /// アプリの XCUITest の木を1回読む(DR-199・DR-202 の照会が共有する読み口)。
     /// XCUITest の snapshot は対象を activate する = 前面を離れたアプリを引き戻すので、activate しない /appstate で前面を確かめてから読む。
     /// 前面に無い → 注記なしの nil / 確認が答えない・木を読めない → `xcuitestTreeUnread` を立てた nil
@@ -137,8 +144,9 @@ extension StepExecutor {
     /// 見えているかは見ない(notExist は「木に無い」を確かめる = 可視性検証を掛けない。DR-199 の肯定側とは判定軸が逆)
     func scopedAbsenceConsult(step: FlowStep, snapshot: SnapshotResponse,
                               phase: inout PhaseAccumulator) async -> ScopedAbsenceVerdict {
-        guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID,
-              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements) else { return .notApplicable }
+        guard !isAndroid, let xcuitest = typeDriver,
+              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements),
+              let bundleID = consultBundleID() else { return .notApplicable }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return .unanswered }
         guard LocatorResolver.resolve(step: step, in: tree, strictForAssert: true) != nil else {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
@@ -152,8 +160,9 @@ extension StepExecutor {
     /// 否定形(`scopedAbsenceConsult`)と同じ条件・同じ読み口。**ref はその木を撮った XCUITest ドライバでだけ有効**なので、
     /// 撃つ操作に使うなら `appXCUITestTreeActionTarget` のようにドライバごと渡す。前面に無い・読めない = nil(従来どおり in-app の木で決める)
     func scopedPresenceTree(step: FlowStep, snapshot: SnapshotResponse, phase: inout PhaseAccumulator) async -> SnapshotResponse? {
-        guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID,
-              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements) else { return nil }
+        guard !isAndroid, let xcuitest = typeDriver,
+              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements),
+              let bundleID = consultBundleID() else { return nil }
         return await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase)
     }
 
@@ -210,7 +219,7 @@ extension StepExecutor {
     /// 払う軸が決まっている(`vertical` が nil でない)ときは、in-app の木の広さを借りて払う軸に送れる一致を選ぶ(XCUITest の木は向きも広さも持たない)
     private func hittableScrollFrameInXCUITestTree(_ locator: FlowLocator, vertical: Bool?, inApp snapshot: SnapshotResponse,
                                                    phase: inout PhaseAccumulator) async -> FTRect? {
-        guard let xcuitest = typeDriver, let bundleID = launchedBundleID,
+        guard let xcuitest = typeDriver, let bundleID = consultBundleID(),
               let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return nil }
         guard let found = vertical.map({ ScrollFrameResolution.resolve(locator, in: tree, vertical: $0, extentsFrom: snapshot) })
                 ?? ScrollFrameResolution.resolve(locator, in: tree) else {
@@ -234,8 +243,8 @@ extension StepExecutor {
     func appXCUITestTreeActionTarget(step: FlowStep, action: String,
                                      phase: inout PhaseAccumulator) async -> (element: ElementInfo, usedFallback: FlowLocator?,
                                                                              snapshot: SnapshotResponse, driver: AppDriver)? {
-        guard !isAndroid, let xcuitest = typeDriver, let bundleID = launchedBundleID,
-              PreFireGuard.keyboardSensitiveActions.contains(action) else { return nil }
+        guard !isAndroid, let xcuitest = typeDriver, PreFireGuard.keyboardSensitiveActions.contains(action),
+              let bundleID = consultBundleID() else { return nil }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return nil }
         guard let (element, usedFallback) = LocatorResolver.resolve(step: step, in: tree),
               (try? await xcuitest.hitTest(ref: element.ref)) == .hittable(true) else { return nil }

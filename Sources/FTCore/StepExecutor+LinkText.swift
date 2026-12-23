@@ -16,7 +16,7 @@ extension StepExecutor {
         // iOS の inapp-boost: in-app の木に子の文字が無くても、アプリの XCUITest の木はリンクを子として持つ(SwiftUI の文中のリンク。
         // xcuitest モードはこれで押せていた)。同じ要素を引けて子に文字があれば、その点を本物のタッチ(XCUITest)で押す。
         // OCR の有無に関わらず OCR より先に見る(子の枠は読み違いが無い・機械で経路を割らない = DR-253)。読むのは主の木で見つからなかったときだけ
-        if point == nil, !isAndroid, let td = typeDriver, let bundleID = launchedBundleID,
+        if point == nil, !isAndroid, let td = typeDriver, let bundleID = consultBundleID(),
            let tree = await readAppXCUITestTree(xcuitest: td, bundleID: bundleID, phase: &phase),
            let twin = ElementCorrespondence.sameElement(element, in: tree.elements),
            let child = LinkTextLocator.treeChild(linkText: linkText, element: twin, in: tree.elements) {

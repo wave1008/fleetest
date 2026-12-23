@@ -46,22 +46,28 @@ final class OverlayWindowOcclusionWiringTests: XCTestCase {
         text.components(separatedBy: pattern).count - 1
     }
 
-    /// `OverlayWindowOcclusion.resolve(reported:` を呼ぶファイル。**ft_tap・ft_double_tap・ft_* の注記・DSL の tap/doubleTap/hold/打つ・
-    /// linkText が同じ被覆でなければならない** —— 新しい呼び出し元はここへ足す(足さないと落ちる)。足すときは、
-    /// 引数がそのスナップショットの overlayWindowFrames であること(下の検査)
+    /// `OverlayWindowOcclusion.resolve(reported:` を呼ぶファイル(アプリの窓の覆いだけを見る = 断り・ヒント)。新しい呼び出し元は
+    /// ここへ足す(足さないと落ちる)。足すときは、引数がそのスナップショットの overlayWindowFrames であること(下の検査)
     private static let resolveSites: [String: String] = [
-        "FTCore/StepExecutor+Actions+Tap.swift": "DSL の tap / doubleTap",
-        "FTCore/StepExecutor+Hold.swift": "DSL の hold",
         "FTCore/PointCover.swift": "撃つ点の覆い(linkText と XCUITest の木で押す処理が共有。文言は呼び手)",
-        "FTCore/StepExecutor+PreTouch.swift": "打つ・消すの前の注記",
-        "fleetest-mcp/MCPServer+GesturesTools.swift": "ft_double_tap",
+        "FTCore/StepExecutor+PreTouch.swift": "打つ・消すの前の断り",
         "fleetest-mcp/MCPServer+Hints.swift": "MCP の遮蔽ヒント",
+    ]
+
+    /// `OverlayWindowOcclusion.forNote(` を呼ぶファイル(システムの浮いた窓も含む注記)。**tap・長押し・doubleTap の DSL と MCP が同じ被覆**
+    private static let noteSites: [String: String] = [
+        "FTCore/StepExecutor+Actions+Tap.swift": "DSL の tap",
+        "FTCore/StepExecutor+Hold.swift": "DSL の hold",
+        "FTCore/StepExecutor+PreTouch.swift": "doubleTap の注記",
+        "FTCore/StepExecutor.swift": "画面が変わらなかった失敗文の材料",
+        "fleetest-mcp/MCPServer+GesturesTools.swift": "ft_double_tap",
         "fleetest-mcp/MCPServer+Snapshot.swift": "ft_tap",
     ]
 
     /// `.overlayWindowFrames` を resolve 以外で読むファイル(生の申告を持ち回る = resolve が捨てる使えない枠も混ざる)
     private static let rawReaders: [String: String] = [
         "FTCore/BridgeDTO.swift": "欄の宣言",
+        "FTCore/OverlayWindowOcclusion.swift": "forNote が resolve(reported:) へ渡す(型の中なので型名を書かない)",
         "FTCore/StepExecutor+DirectActions.swift": "キーボードを閉じる点の候補から避ける矩形として使うだけ(resolve が捨てる面積 0 の矩形は点を含まないので結果は同じ)",
     ]
 
@@ -69,6 +75,7 @@ final class OverlayWindowOcclusionWiringTests: XCTestCase {
         let sources = try allSources()
         var found: Set<String> = []
         var raw: Set<String> = []
+        var noteFound: Set<String> = []
         for (path, text) in sources {
             let compacted = compact(text)
             let calls = count("OverlayWindowOcclusion.resolve(reported:", in: compacted)
@@ -78,11 +85,18 @@ final class OverlayWindowOcclusionWiringTests: XCTestCase {
                 let fed = matches(#"OverlayWindowOcclusion\.resolve\(reported:[^,)]*overlayWindowFrames"#, in: compacted)
                 XCTAssertEqual(fed, calls, "\(path) の OverlayWindowOcclusion.resolve に overlayWindowFrames 以外が渡っている")
             }
+            let noteCalls = count("OverlayWindowOcclusion.forNote(", in: compacted)
+            if noteCalls > 0 {
+                noteFound.insert(path)
+                XCTAssertEqual(matches(#"OverlayWindowOcclusion\.forNote\((snapshot|fresh)\)"#, in: compacted), noteCalls,
+                               "\(path) の OverlayWindowOcclusion.forNote にスナップショット以外が渡っている")
+            }
             if text.contains(".overlayWindowFrames") { raw.insert(path) }
         }
         XCTAssertEqual(found, Set(Self.resolveSites.keys),
                        "OverlayWindowOcclusion.resolve を呼ぶファイルが表と違う。新しい呼び出し元は resolveSites へ(理由1行)足す。"
                        + "表の行が消えた/移したなら、移した先へ表を直す(消えた呼び出しは配線の退化)")
+        XCTAssertEqual(noteFound, Set(Self.noteSites.keys), "OverlayWindowOcclusion.forNote を呼ぶファイルが表と違う")
         XCTAssertEqual(raw.subtracting(found), Set(Self.rawReaders.keys),
                        "overlayWindowFrames を resolve を通さず読むファイルが表と違う。resolve を通すか rawReaders へ理由付きで足す")
         XCTAssertGreaterThanOrEqual(sources.count, 100, "Sources の走査が空に近い")

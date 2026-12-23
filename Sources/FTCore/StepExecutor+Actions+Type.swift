@@ -12,6 +12,28 @@ extension StepExecutor {
                         healedStep: FlowStep?, healedByFingerprint: Bool,
                         enabledWaitNote: String?, enabledWaitTimedOutMs: Int?,
                         phase: inout PhaseAccumulator) async throws -> StepOutcome? {
+        var clearedContent = false
+        let outcome: StepOutcome?
+        do {
+            outcome = try await typeCaseBody(&locals, step: step, action: action, clock: clock,
+                                             actingDriver: actingDriver, switchedToFallbackDriver: switchedToFallbackDriver,
+                                             status: status, healedStep: healedStep, healedByFingerprint: healedByFingerprint,
+                                             enabledWaitNote: enabledWaitNote, enabledWaitTimedOutMs: enabledWaitTimedOutMs,
+                                             clearedContent: &clearedContent, phase: &phase)
+        } catch {
+            throw clearedContent ? Self.notingClearedContent(error) : error
+        }
+        // 中身を消した後の失敗は、消した事実を言う(読み手が欄の今の中身を取り違えない)
+        guard clearedContent, let outcome, case .failed(let message) = outcome.status else { return outcome }
+        return StepOutcome(status: .failed(TypeReadback.notingClearedContent(message)))
+    }
+
+    /// `clearedContent` = replace の消去が、中身のあった欄を消した(失敗文へ足す事実。`executeTypeCase` が使う)
+    private func typeCaseBody(_ locals: inout ActionCaseLocals, step: FlowStep, action: String, clock: ContinuousClock,
+                              actingDriver: AppDriver, switchedToFallbackDriver: Bool, status: StepResult.Status,
+                              healedStep: FlowStep?, healedByFingerprint: Bool,
+                              enabledWaitNote: String?, enabledWaitTimedOutMs: Int?, clearedContent: inout Bool,
+                              phase: inout PhaseAccumulator) async throws -> StepOutcome? {
         var start = locals.start
         var snapshot = locals.snapshot
         var element = locals.element
@@ -37,7 +59,9 @@ extension StepExecutor {
         // `valueBeforeClear` の doc。実物に中身があるのに空の申告で省く形)。解決の木が迂回で撮られたかは持ち回っていない(持ち上げ・整定で
         // 差し替わる)ので、迂回できるドライバでは常に1枚足す(従来の消去が払っていた迂回の読みと同じ費用)。
         // **撃つ ref・以後の木もこの読みから引き直す**(撮った後に前の ref で撃たない = MN-92.4)。引き直せなければ省かず従来の消去へ
-        if skipsReplaceClear, actingDriver.supportsCacheBypass {
+        // 追記が置き換えになったかの判定(`AppendOverwrite`)も打つ前の値を根拠にするので、キャッシュの古い値では判定しない
+        var checksAppend = step.replace != true && AppendOverwrite.wantsCheck(before: element, typed: text)
+        if skipsReplaceClear || checksAppend, actingDriver.supportsCacheBypass {
             if elementLimitCeilingLatchedThisStep {
                 actingDriver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
             }
@@ -49,11 +73,17 @@ extension StepExecutor {
             catch { reread = nil }
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - rereadStart)
             if let reread, let refound = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread),
-               ReplaceClearSkip.skipsClear(profile: fastReplace, step: step.fastReplace, text: text, field: refound) {
+               checksAppend || ReplaceClearSkip.skipsClear(profile: fastReplace, step: step.fastReplace, text: text, field: refound) {
                 element = refound
                 snapshot = reread
             } else {
+                // 追記には後で引き直す段(消去)が無い: 撮れた木で欄を決められなければ、番号のずれた前の ref で打たずに止める
+                if checksAppend, reread != nil {
+                    return StepOutcome(status: failed(.notFound, "the field could not be found again when the screen was read"
+                        + " just before typing: \(step.locatorSummary) (nothing was typed)"))
+                }
                 skipsReplaceClear = false
+                checksAppend = false
             }
         }
         if isAndroid, step.replace != true || skipsReplaceClear,
@@ -135,21 +165,45 @@ extension StepExecutor {
             }
         }
         // 焦点合わせのタップにも tap と同じ「中心が別の押せる要素に覆われている」判定を撃つ前に通す(覆いのボタンを押して
-        // アプリの状態が変わった)。iOS だけ(Android は上の overlayWindowFieldRefusal)。断るのは `.refuse` だけ(`.part` は tap の仕様で
-        // type は中心を撃つ)。焦点が欄にありキーボードが出ていれば触らないので聞かない
-        if !isAndroid, !fieldFocusedWithKeyboardShown(element, in: snapshot),
-           case .refuse(let message) = await coveredTouchPlan(element, in: snapshot, step: step) {
-            return StepOutcome(status: .failed(message))
+        // アプリの状態が変わった)。焦点が欄にありキーボードが出ていれば触らないので聞かない
+        if !fieldFocusedWithKeyboardShown(element, in: snapshot),
+           let refusal = await typeTouchRefusal(element, in: snapshot, step: step) {
+            return StepOutcome(status: .failed(refusal))
         }
         var typesIntoFocusAfterClear = false
+        var typesViaTypeDriverAfterClear = false
         // **replace の消去は、容器を送る・キーボードの向こうへ届かせる段の後**(消去も欄へ焦点を当てるタップを伴う。先に撃つと
         // キーボードの下の欄で焦点のタップがキーの上になり、ブリッジが撃たずに断って赤になった = 9周目の探索 im4 F1)
         if step.replace == true, !skipsReplaceClear {
-            switch try await performClearInput(element: element, step: step,
-                                               actingDriver: actingDriver, in: snapshot.elements,
-                                               keyboardWitness: snapshot.keyboardFrame, phase: &phase) {
+            let clearOutcome: ClearOutcome
+            var emptyRefusal: Error?
+            do {
+                clearOutcome = try await performClearInput(element: element, step: step,
+                                                           actingDriver: actingDriver, in: snapshot.elements,
+                                                           keyboardWitness: snapshot.keyboardFrame, phase: &phase)
+            } catch where UnemptiedFieldAppend.isEmptyRefusal(error) {
+                emptyRefusal = error
+                clearOutcome = .unemptied("\(error)")
+            }
+            switch clearOutcome {
+            case .unemptied(let message):
+                if let outcome = try await typeOnceIntoUnemptied(before: element, reader: actingDriver,
+                                                                 runnerRefused: emptyRefusal != nil, text: text,
+                                                                 clearFailure: message, phase: &phase) {
+                    lastFieldTouchTarget = element
+                    lastTypedField = element
+                    if !step.skipsSettle {
+                        pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: snapshot.keyboardFrame, endedWithNewline: false,
+                                                               followsFieldTap: false)
+                    }
+                    return StepOutcome(status: outcome.status, healedStep: healedStep, healedByFingerprint: healedByFingerprint,
+                                       driverFallback: Self.joinNotes(driverFallback, outcome.driverFallback))
+                }
+                if let emptyRefusal { throw emptyRefusal }
+                return StepOutcome(status: .failed(message))
             case .cleared(let fallback, let actingSnapshot):
                 replaceFallbackNote = fallback
+                clearedContent = !priorValue.isEmpty
                 // **消去の後は撮り直した木で引き直してから撃つ**(ClearOutcome の doc)。最後の撮影が別のドライバなら
                 // actingDriver で撮る。引けなければ撃たない(撃つ前の ref で打つと別の欄へ入って成功を報告した)
                 let current: SnapshotResponse
@@ -199,6 +253,7 @@ extension StepExecutor {
                     }
                 }
                 guard let refound = relocated else {
+                    clearedContent = false   // 文言が自分で言う
                     return StepOutcome(status: failed(.notFound, Self.clearLostTargetMessage(step)))
                 }
                 element = refound
@@ -211,6 +266,10 @@ extension StepExecutor {
                 typesIntoFocusAfterClear = actingDriver.retapsFocusedFieldWithoutPriorTap && refound.focused == true
                     && keyboardNow != nil
                     && !inAppLeavesFocusedFieldReachable(refound, keyboard: keyboardNow, elements: relocatedSnapshot.elements)
+                // 焦点を木に出さない欄(Flutter の in-app)が丸ごとキーボードの下なら、in-app の叩き直しは断られる。焦点が見える
+                // typeDriver で打つ(焦点がその欄にあると言えた回だけ = `typeIntoFocusedViaTypeDriver`)
+                typesViaTypeDriverAfterClear = !typesIntoFocusAfterClear && actingDriver.retapsFocusedFieldWithoutPriorTap
+                    && TapTargetGeometry.focusTapWouldBeUnderKeyboard(refound, keyboard: keyboardNow)
             case .failed(let message):
                 return StepOutcome(status: .failed(message))
             }
@@ -240,14 +299,21 @@ extension StepExecutor {
             // **消す手は読み返した木の欄の ref で撃つ**(撃つ前の木の ref は読み返しの撮影でずれうる)
             switch try await performClearInput(element: readField, step: step, actingDriver: reader,
                                                in: readSnapshot.elements, keyboardWitness: readSnapshot.keyboardFrame, phase: &phase) {
-            case .failed(let message): return message
+            case .failed(let message), .unemptied(let message): return message
             case .cleared: break
             }
             return try await retypeAfterSkippedClear(reader: reader, locate: locate, text: text, phase: &phase)
         }
         var typedVia: AppDriver = actingDriver
-        if let td = typeDriver, preferTypeDriver || text.contains("\n") {
-            let routed = try await typeViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase)
+        let appendBefore: ElementInfo? = checksAppend ? element : nil
+        if let td = typeDriver, typesViaTypeDriverAfterClear || preferTypeDriver || text.contains("\n") {
+            var routed: (typed: Bool, note: String?) = (false, nil)
+            if typesViaTypeDriverAfterClear {
+                routed = try await typeIntoFocusedViaTypeDriver(td, field: element, step: step, phase: &phase)
+            }
+            if !routed.typed, preferTypeDriver || text.contains("\n") {
+                routed = try await typeViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase)
+            }
             if routed.typed {
                 // settle:false は次のステップへ待ちを持ち越さない(印を立てない)
                 if !step.skipsSettle {
@@ -265,6 +331,9 @@ extension StepExecutor {
                 if let failure = try await netAfterSkippedClear(reader: td) {
                     return StepOutcome(status: .failed(failure))
                 }
+                if let failure = await appendOverwriteFailure(reader: td, before: appendBefore, text: text, phase: &phase) {
+                    return StepOutcome(status: .failed(failure))
+                }
                 // ランナーの打ち直しの申告(OKResponse.note)はこの経路でも拾う(下の主経路と同じ)
                 return StepOutcome(status: .passed, healedStep: healedStep,
                                    healedByFingerprint: healedByFingerprint,
@@ -274,8 +343,10 @@ extension StepExecutor {
         }
         do {
             start = clock.now
-            try await RefExpectationScope.firing(element) {
-                try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : element.ref, text: step.text ?? "")
+            let firingElement = TapTargetGeometry.typeRefElement(element, in: snapshot.elements, isAndroid: isAndroid,
+                                                                 bridgeRetapsFocused: actingDriver.retapsFocusedFieldWithoutPriorTap)
+            try await RefExpectationScope.firing(firingElement) {
+                try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : firingElement.ref, text: step.text ?? "")
             }
             // ランナーの打ち直しの申告(TypeReadback.Plan.retype → OKResponse.note)。tap と同じく合流
             driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
@@ -319,7 +390,9 @@ extension StepExecutor {
             // 409 = inapp が非 UIKit 入力欄で first responder を張れない兆候。type は要素個別の
             // フォーカス有無に依存する一時的競合なので、press/swipe と違い 501 化しない
             // (判定は DriverError.isTextInputFallback)。
-            guard DriverError.isTextInputFallback(error) else { throw error }
+            guard DriverError.isTextInputFallback(error) else {
+                throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: element)
+            }
             // **ブリッジの文言は ref を渡す前提で「ref を渡せ」と言う**が、ロケータで指す DSL には渡す口が無い。
             // ブリッジの文言は載せず、起きた事実だけを言う(判定は status の 409 = `isTextInputFallback`)
             guard let td = typeDriver else {
@@ -345,12 +418,25 @@ extension StepExecutor {
         if let failure = try await netAfterSkippedClear(reader: typedVia) {
             return StepOutcome(status: .failed(failure))
         }
+        if let failure = await appendOverwriteFailure(reader: typedVia, before: appendBefore, text: text, phase: &phase) {
+            return StepOutcome(status: .failed(failure))
+        }
         // **打った(do 成功/409フォールバックのどちらでも)ので、次のロケータ操作の解決で
         // 打つ前後のキーボードを比べる**(TypeKeyboardMark.keyboardBefore の doc)
         if !step.skipsSettle {
             pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: keyboardBefore, endedWithNewline: text.hasSuffix("\n"),
                                                    followsFieldTap: false)
         }
+        return nil
+    }
+}
+
+extension StepExecutor {
+    /// type の焦点のタップの前の覆いの断り。iOS は `.refuse` だけ(`.part` は tap の仕様で type は中心を撃つ)。
+    /// Android のブリッジは欄の中心を実タップするので、消去の段と同じ判定(`coveredFieldRefusal`。`.part` も断る)
+    func typeTouchRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> String? {
+        if isAndroid { return await coveredFieldRefusal(element, in: snapshot, step: step, verb: "type") }
+        if case .refuse(let message) = await coveredTouchPlan(element, in: snapshot, step: step) { return message }
         return nil
     }
 }

@@ -314,7 +314,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 
 | 操作 | Compose / Flutter | SwiftUI / UIKit / RN | 区分 |
 |---|---|---|---|
-| doubleTap | in-app で撃つ(**Compose は XCTest の合成タッチをダブルタップとして一度も数えない** —— 2回の独立したタッチで間隔を 0.1〜0.25 秒にしても同じ。2026-09-24 実測。ios-xcuitest の設定では Compose のダブルタップは成立しない) | XCUITest へ回す(ランナーは非公開 API で2回の独立したタッチを送る。XCTest の `doubleTap()` = 1回のタッチに tapCount=2 は RN が単タップと読む) | C |
+| doubleTap(RN は実機 iPhone SE3・xcuitest で `Pressable` のボタンに1回ぶんしか届かない回が多い = OI-922) | in-app で撃つ(**Compose は XCTest の合成タッチをダブルタップとして一度も数えない** —— 2回の独立したタッチで間隔を 0.1〜0.25 秒にしても同じ。2026-09-24 実測。ios-xcuitest の設定では Compose のダブルタップは成立しない) | XCUITest へ回す(ランナーは非公開 API で2回の独立したタッチを送る。XCTest の `doubleTap()` = 1回のタッチに tapCount=2 は RN が単タップと読む) | C |
 | pinch | host の `FTCore.PinchGesture` が組んだ指の経路を in-app が再生 | XCUITest へ(同じ経路を非公開 API で再生。API が無い Xcode だけ要素ピンチへ縮退) | A |
 | pinch の指の置き方 | **iOS**: 領域の長辺に沿って横に2本並べ、両端の 0.8 内側・両端で 20% 保持。**Android**: 領域の短辺の 90% から幅を決め中心に置く(最小 16px)。だから**対象未指定のピンチで領域を絞るのは iOS だけ**(Android は狭い領域だと最小スケール幅 27mm に届かない)。決めるのは `FTCore.PinchGesture`(指の座標)・対象領域は `FTCore.PinchRegion` | B |
 | 長押し | — | SwiftUI は in-app で発火しない → XCUITest へ | C |
@@ -580,7 +580,7 @@ SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40
 | Android v115 | `/tap` `/press` `/type` `/clear` の ref 付き要求の `expect`(identifier・型)が直近の `/snapshot` の控えと食い違えば、撃たずに 422 `stale-ref` で断る(エラー JSON に `reason` を載せる)。ホストの `AndroidDriver` は `tap` / `press` を座標で送るので、効くのは ref を送る `type` / `clearInput` |
 | iOS v219 | 押さずに済ませるのはライブの焦点の欄が ref の欄のときだけ(控えだけでは決めない)・`clearInput` の後の `type` も押し直さない・消去の右端の押下は2周目の1回だけで、中心を押した直後なら 1 秒空ける |
 | Android v114 | `pressEnter` の改行の判定を View/XML の複数行の欄にも同じ規則で当てる(複数行でも送信・次へ等のアクションを持つ欄はアクション)。IME の欄の情報は必要な塊を読んだところで読みを打ち切る(実機 Pixel 3a で 0.4〜1 秒 → 0.15〜0.3 秒) |
-| iOS v218 | XCUITest ランナーの `type` / `clearInput` は、直前の読みで焦点があった欄を押し直さない・消去の右端の押下は2周目から。焦点のある欄を短い間隔で2回押すと編集メニュー(Paste / Select All)が出て画面に残っていた(CMP で再現・SwiftUI では出ない。証人: E2E の各 SUT のテキスト入力の `notExist(".menuItem")`) |
+| iOS v218 | XCUITest ランナーの `type` / `clearInput` は、直前の読みで焦点があった欄を押し直さない・消去の右端の押下は2周目から。焦点のある欄を短い間隔で2回押すと編集メニュー(Paste / Select All)が出て画面に残っていた(CMP で再現・SwiftUI では出ない。証人: E2E の各 SUT のテキスト入力の `notExist(".menuItem")`。**inapp-boost モードでは編集メニューが in-app の木に載らないので、この行は出ていても緑 = 見張れるのは xcuitest モード(と Android)だけ**) |
 | Android v113 | 複数行の欄の `pressEnter` を keyevent 66(改行)へ回す(Compose は IME の今の欄の inputType で複数行を見る)。`ACTION_IME_ENTER` が複数行の RN / Compose で何もせずに成功を返していた(証人: E2EX の `入力の種類` S0010 場面4) |
 | — | React Native の XCUITest で、出てきたばかりのダイアログ・シートの中の要素を押す前だけ表示の切り替え(0.55 秒)を待つ(`PresentedOverlayTapWait`)。fade の最中の tap が捨てられていた |
 | `9bbf17dd` | 入力系(`type` / `pressEnter` / `clearInput`)の 409 を、MCP・ライブ操作でも XCUITest へ回す(`DriverError.isTextInputFallback` / `isClearInputFallback`)。この表の「→ XCUITest へ」は DSL でしか成り立っておらず、**同じ構成の同じ操作が `ft_type`(`pressEnter: true` を含む) / `ft_clear_input` では落ちていた** |

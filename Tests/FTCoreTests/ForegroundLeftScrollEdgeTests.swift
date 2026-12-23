@@ -94,6 +94,48 @@ final class ForegroundLeftScrollEdgeTests: XCTestCase {
         XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
     }
 
+    // MARK: - scrollDown() 等(端まで送らない送り)
+
+    private func plainScroll(treeSession: String, front: String, launched: String? = "com.example.app",
+                             isAndroid: Bool = true) async -> (StepOutcome, ForegroundScriptedDriver) {
+        let driver = ForegroundScriptedDriver()
+        driver.treeSession = treeSession
+        driver.front = front
+        let exec = StepExecutor(driver: driver, isAndroid: isAndroid, tunables: RunTunables())
+        if let launched { exec.noteAppLaunched(bundleID: launched) }
+        return (await exec.execute(FlowStep(action: "scroll", direction: "up")), driver)
+    }
+
+    func testPlainScrollOnAnotherAppIsNotedNotRefused() async {
+        let (outcome, driver) = await plainScroll(treeSession: "com.android.settings", front: "com.android.settings")
+        XCTAssertTrue(outcome.status.isSuccess, "リンクで開いたブラウザ等を意図して送る形と区別できない: \(outcome.status)")
+        XCTAssertGreaterThan(driver.swipes, 0)
+        XCTAssertTrue(outcome.notes.contains(.scrolledOnOtherApp), "\(outcome.notes)")
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("may have scrolled that app instead"), "ログの行に出ない: \(outcome.driverFallback ?? "")")
+    }
+
+    /// 木の持ち主が違うだけ(IME・別の窓)で、前面のアプリが対象なら緑
+    func testPlainScrollStaysGreenWhenOnlyTheTreeOwnerDiffers() async {
+        let (outcome, _) = await plainScroll(treeSession: "com.example.keyboard", front: "com.example.app")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
+        XCTAssertFalse(outcome.notes.contains(.scrolledOnOtherApp), "\(outcome.notes)")
+    }
+
+    /// 持ち主が対象アプリなら前面は聞かない(聞けば赤になる答えを置いておく)
+    func testPlainScrollDoesNotAskWhenTheTreeIsTheAppsOwn() async {
+        let (outcome, _) = await plainScroll(treeSession: "com.example.app", front: "com.android.settings")
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
+        XCTAssertFalse(outcome.notes.contains(.scrolledOnOtherApp), "\(outcome.notes)")
+    }
+
+    /// 起こしたアプリの記録が無い(home() の後にランチャーを送る等)・iOS は従来どおり
+    func testPlainScrollWithoutALaunchRecordOrOnIOSStaysGreen() async {
+        let (unlaunched, _) = await plainScroll(treeSession: "com.android.settings", front: "com.android.settings", launched: nil)
+        XCTAssertTrue(unlaunched.status.isSuccess, "\(unlaunched.status)")
+        let (ios, _) = await plainScroll(treeSession: "com.android.settings", front: "com.android.settings", isAndroid: false)
+        XCTAssertTrue(ios.status.isSuccess, "\(ios.status)")
+    }
+
     func testShadeTreeIsNamedAsTheShadeNotAsAnEdge() async throws {
         let driver = ForegroundScriptedDriver()
         driver.front = "com.example.app"   // シェードの下では前面のアプリ名が下のアプリのまま

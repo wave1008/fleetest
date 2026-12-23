@@ -40,6 +40,77 @@ final class ScopeScrollFrameTests: XCTestCase {
         XCTAssertEqual(ScrollFrameResolution.resolve(try XCTUnwrap(frame), in: tree(), vertical: false)?.ref, 3)
     }
 
+    /// 棚の枠からはみ出す子(SwiftUI)・丸ごと収まる子が2つの棚(RN)は並びが言えない = 内容の広さで横と言う
+    private func unflowingShelf(contentWidth: Double?) -> SnapshotResponse {
+        var snapshot = tree(shelfActions: nil)
+        for i in snapshot.elements.indices {
+            if snapshot.elements[i].ref >= 10 { snapshot.elements[i].frame.height = shelfFrame.height + 6 }
+            if snapshot.elements[i].ref == 3, let contentWidth {
+                snapshot.elements[i].scrollExtent = ScrollExtent(offsetX: 0, offsetY: 0, contentWidth: contentWidth,
+                                                                 contentHeight: shelfFrame.height, visibleWidth: shelfFrame.width,
+                                                                 visibleHeight: shelfFrame.height)
+            }
+        }
+        return snapshot
+    }
+
+    func testContentExtentGivesTheAxisWhenTheChildrenFlowCannot() {
+        XCTAssertEqual(ScopeScrollFrame.implicitFrame(locator: scoped(), in: unflowingShelf(contentWidth: 3000), vertical: false),
+                       FlowLocator(id: "carousel_tags"))
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: unflowingShelf(contentWidth: nil), vertical: false))
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: unflowingShelf(contentWidth: shelfFrame.width), vertical: false))
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: unflowingShelf(contentWidth: 3000), vertical: true))
+    }
+
+    /// 広さも向きも申告しない木(XCUITest): 段に並ぶ子が左右の縁を越えていれば横の棚
+    func testShelfShapeGivesTheAxisWhenNothingIsDeclared() {
+        var snapshot = unflowingShelf(contentWidth: nil)
+        for i in snapshot.elements.indices {
+            if snapshot.elements[i].ref == 1 { snapshot.elements[i].scrollActions = nil }
+            if snapshot.elements[i].ref >= 10 {
+                snapshot.elements[i].frame.height = shelfFrame.height + 3
+                snapshot.elements[i].frame.x = shelfFrame.x + Double(snapshot.elements[i].ref - 10) * 500
+                snapshot.elements[i].frame.width = 480
+            }
+        }
+        XCTAssertEqual(ScopeScrollFrame.implicitFrame(locator: scoped(), in: snapshot, vertical: false), FlowLocator(id: "carousel_tags"))
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: snapshot, vertical: true))
+    }
+
+    /// Flutter の木: id は入れ物、送れるのは同じ枠の id の無い子
+    private func wrapped(innerFrame: FTRect? = nil, actions: [String] = ["left", "right"]) -> SnapshotResponse {
+        var snapshot = tree(shelfScrollable: false)
+        let at = snapshot.elements.firstIndex { $0.ref == 3 }! + 1
+        for i in at..<snapshot.elements.count { snapshot.elements[i].depth += 1 }
+        snapshot.elements.insert(el(4, depth: 3, innerFrame ?? shelfFrame, scrollable: true, actions: actions), at: at)
+        return snapshot
+    }
+
+    func testWrapperWithTheOnlyScrollerInItsFrameGivesTheWrapper() {
+        XCTAssertEqual(ScopeScrollFrame.implicitFrame(locator: scoped(), in: wrapped(), vertical: false), FlowLocator(id: "carousel_tags"))
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: wrapped(), vertical: true))
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: wrapped(actions: ["up", "down"]), vertical: false))
+        let narrower = FTRect(x: shelfFrame.x, y: shelfFrame.y + 60, width: shelfFrame.width, height: 120)
+        XCTAssertNil(ScopeScrollFrame.implicitFrame(locator: scoped(), in: wrapped(innerFrame: narrower), vertical: false))
+    }
+
+    /// 探索が払い先を自分で選ぶ数え方は広げない。送っていない容器の数え方は同じ棚を数える(notExist の注記の材料)
+    func testOnlyTheExtentAwareCountIncludesTheUnflowingShelf() {
+        let snapshot = unflowingShelf(contentWidth: 3000)
+        XCTAssertFalse(ContainerGeometry.scrollContainers(in: snapshot, vertical: false).contains { $0.ref == 3 })
+        XCTAssertTrue(ContainerGeometry.scrollContainersIncludingExtent(in: snapshot, vertical: false).contains { $0.ref == 3 })
+        let executor = StepExecutor(driver: Driver(snapshot), isAndroid: false, tunables: RunTunables())
+        func areas(_ snapshot: SnapshotResponse) -> Int {
+            var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2,
+                                                         stoppedUnmoving: true, contentEverMoved: false)
+            executor.recordSameAxisAreas(&result, step: FlowStep(action: "notExists", direction: "right"), snapshot: snapshot,
+                                         vertical: false, swept: nil)
+            return result.sameAxisAreas
+        }
+        XCTAssertEqual(areas(snapshot), 1)
+        XCTAssertEqual(areas(unflowingShelf(contentWidth: shelfFrame.width)), 0)
+    }
+
     /// 汎用の forward だけを申告し `scrollAxis` で横と言う棚(子が1つ = 並びで軸が言えない)は、縦の探索の暗黙の枠にしない
     func testScrollAxisOfTheOtherAxisStaysNil() {
         var snapshot = tree(shelfActions: ["forward"])

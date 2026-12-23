@@ -82,7 +82,7 @@ setSliderValue("#slider_volume", 75)
 select("#txt_slider").textIs("volume=75")
 ```
 
-- The number is **what the snapshot shows as the slider's value** (what `valueIs` reads). The notation differs by OS and framework: `75%` (a percentage) on iOS UIKit, SwiftUI and React Native, `75.0` on iOS Compose Multiplatform, and `75` in the slider's own range on Android. A `%` sign is ignored and the numbers are compared. There is no rounding.
+- The number is **what the snapshot shows as the slider's value** (what `valueIs` reads). The notation differs by OS and framework: `75%` (a percentage) on iOS UIKit, SwiftUI and React Native, `75.0` on iOS Compose Multiplatform, and `75` in the slider's own range on Android. Flutter on Android is the exception: it reads `75%`, so write `valueIs("75%")` there (pointing at the container that carries the id reads the only slider inside it). `setSliderValue` ignores a `%` sign and compares the numbers. There is no rounding.
 - When the id is on a container that holds one slider, that slider is moved (Flutter on Android). A container with two or more sliders (the thumbs of a range slider) fails without sending anything.
 - If the slider moves in steps that skip the value, or the value is out of range, the step fails and the message says the value it stopped at. On Android, a value outside the range and an element that is not a slider (no slider at the position you pointed to) fail right away without moving anything.
 - A slider that accessibility actions (setting the value, or one step at a time) cannot move is set by tapping along its track and reading the value back. This works for sliders whose value jumps to where you tap (Material sliders, custom components that set the value from the touch, and so on). On iOS, sliders that only move when the thumb is dragged are moved through XCUITest. After setting a slider by tapping its track, the value is read again once the screen settles, and the step fails if the value did not hold (when the list scrolls during the tap, the value can change for a moment and then go back).
@@ -110,13 +110,16 @@ in the default inapp-boost mode, the press always runs through the XCUITest brid
 ## Maps, image viewers, drawing canvases
 
 For a map, image viewer, or drawing surface, operate it with these four commands: `swipeBy` to
-pan (diagonal included), `pinchOut`/`pinchIn` to zoom, `doubleTap` to zoom in. Three things to
+pan (diagonal included), `pinchOut`/`pinchIn` to zoom, `doubleTap` to zoom in. Four things to
 keep in mind:
 
 - **The fingers of a pinch land at the same spot regardless of mode.** On iOS the two fingers
   sit side by side along the region's long side, 0.8 inside its edges; on Android they sit on the
   region's short side, 90% of it apart, centred. On an older Xcode a different method is used
   instead, and a note on the step says so.
+- **On Android the zoom you get can be 10–20% smaller than `scale`.** The finger movement before the OS or the app recognizes a pinch is not
+  counted. `scale: 2.0` gave 1.7–1.9×, and a following `scale: 0.5` came back to 0.9–1.0×. The gap is larger when the pinched area is small.
+  Do not compare the zoom for equality; check a range with `verify` (for example, 1.5× or more).
 - **`pinchOut()` / `pinchIn()` written without a target pinch a small area at the centre of the
   screen**, not the whole screen. **A pinch does not happen when the two fingers land on different
   things**: pinching the whole screen can put one finger on another component and turn the pinch
@@ -161,6 +164,7 @@ keep in mind:
 
 ## Notes
 
+- **On Android a pinch can zoom 10–20% less than `scale`.** Check a range, not equality (see "Maps, image viewers, drawing canvases").
 - **On iOS, `setPickerValue` taps a wheel it could not set by value to check the rows next to it.** Some wheels never move when XCUITest sets them by value (seen on the date wheel of Apple Maps); on those, only the row next to the current one can be reached this way. For rows further away, tap one row off the centre of the wheel to turn it one row at a time, and read the value again. If the app changes other wheels while the wheel is tapped (for example, the time going back to 0:00 when the date changes), the message says so too.
 - **`setPickerValue` turns exactly one wheel.** Name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
 - **`setPickerValue` on Android may set another wheel back.** A wheel that moved by one row while the set wheel was stepped (the hour when minutes pass 59 ↔ 00, AM/PM in 12-hour time) is set back to its old value with a warning. Other changes (a day squeezed from 31 to 28, a list replaced to match another wheel) are not set back; the warning lists them.

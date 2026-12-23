@@ -235,6 +235,12 @@ public struct PaintRankAnswer: Sendable, Equatable {
         }
     }
 
+    /// 同じ段落の文字の片どうしか
+    func sameTextRun(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
+        guard let pa = textRunParents[a.ref], let pb = textRunParents[b.ref] else { return false }
+        return pa == pb
+    }
+
     /// a が b より手前か。どちらかの番号が無ければ nil
     public func inFront(_ a: ElementInfo, of b: ElementInfo) -> Bool? {
         guard let ra = ranks[a.ref], let rb = ranks[b.ref], ra != rb else { return nil }

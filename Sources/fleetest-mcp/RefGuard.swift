@@ -367,6 +367,12 @@ enum RefGuard {
     static func overlapWarning(found: ElementInfo, in elements: [ElementInfo], screen: FTRect,
                                naming: OccluderNamingContext, operation: String) -> String {
         let isAndroid = naming.isAndroid
+        // 中心の上の押せる要素をアプリが手前と答えた形(木の順では覆いに見えない)。判定は DSL の断りと共有
+        if isAndroid, !PaintOrder.isReal(in: elements, isAndroid: true, framework: naming.framework), let ranks = naming.paintRanks,
+           let over = TapTargetGeometry.pressableAppDrawnOverCentre(found, in: elements, paintRanks: ranks) {
+            return " (warning: the app reports \(describe(over)) is drawn in front of the center of \(describe(found)),"
+                + " so this may have hit \(describe(over)) instead — verify with ft_screenshot)"
+        }
         let result = TapTargetGeometry.advisoryKindResult(
             for: found, in: elements, screen: screen, naming: naming,
             paintOrderIsReal: PaintOrder.isReal(in: elements, isAndroid: isAndroid, framework: naming.framework))

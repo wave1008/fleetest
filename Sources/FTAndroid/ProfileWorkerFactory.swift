@@ -1000,6 +1000,7 @@ public enum ProfileWorkerFactory {
         // **label と serial を1つの記録にまとめてある**のが要点 —— 回復の分岐を足すときに
         // 「レーンに残す」だけ書いて「公表を消す」を忘れる、が**型の上で起きない**
         var repairedDevices: [(label: String, serial: String)] = []
+        var unconfirmedSleepWakeLabels: Set<String> = []
         defer {
             if let stateDir {
                 for device in repairedDevices {
@@ -1010,8 +1011,8 @@ public enum ProfileWorkerFactory {
         // 下端を除いて黒いまま(警告だけ・修復も公表もしない)だった候補の index。log はタスクの中で呼べないので
         // 集めてから出す
         let blackApartIndices = IndexCollector()
-        let outcomes = await withTaskGroup(of: (index: Int, repaired: Bool)?.self,
-                                           returning: [(index: Int, repaired: Bool)].self) { group in
+        let outcomes = await withTaskGroup(of: (index: Int, repair: AndroidHealthProbe.BlankRepair)?.self,
+                                           returning: [(index: Int, repair: AndroidHealthProbe.BlankRepair)].self) { group in
             for (index, worker) in candidates {
                 group.addTask {
                     guard let serial = worker.connection.serial else { return nil }
@@ -1035,17 +1036,22 @@ public enum ProfileWorkerFactory {
                         }
                         return nil
                     }
+                    // 消灯しているだけなら点けて終わり(凍結と公表しない・修復も撃たない)
+                    guard await AndroidHealthProbe.blankIsFrozen(serial: serial, log: { ConsoleOut.err($0) }) else {
+                        if let stateDir { DeviceFrozenStore.clear(stateDir: stateDir, key: serial) }
+                        return nil
+                    }
                     // **修復の前に公表する**(sleep/wake → guest reboot は分単位になりうる。
                     // 終わってから配るとモニターはその間ずっと「異常なし」を出す)
                     if let stateDir {
                         DeviceFrozenStore.publish(stateDir: stateDir, key: serial,
                                                   verdict: FrozenVerdict([.uniformBlank]))
                     }
-                    let repaired = await AndroidHealthProbe.repairBlankDisplay(serial: serial)
-                    return (index, repaired)
+                    let repair = await AndroidHealthProbe.repairBlankDisplay(serial: serial)
+                    return (index, repair)
                 }
             }
-            var result: [(index: Int, repaired: Bool)] = []
+            var result: [(index: Int, repair: AndroidHealthProbe.BlankRepair)] = []
             for await outcome in group {
                 if let outcome { result.append(outcome) }
             }
@@ -1054,21 +1060,25 @@ public enum ProfileWorkerFactory {
         for index in await blackApartIndices.sorted() {
             log(BlankWorkerTriage.blackApartFromBottomStripWarning(label: workers[index].label))
         }
-        repairedDevices = outcomes.sorted(by: { $0.index < $1.index }).filter(\.repaired)
+        repairedDevices = outcomes.sorted(by: { $0.index < $1.index }).filter(\.repair.drawing)
             .compactMap { outcome in
                 let worker = workers[outcome.index]
                 guard let serial = worker.connection.serial else { return nil }
+                if !outcome.repair.sleepWakeConfirmed { unconfirmedSleepWakeLabels.insert(worker.label) }
                 return (worker.label, serial)
             }
         for device in repairedDevices {
-            log("🔧 \(device.label): recovered a frozen (blank) screen with sleep/wake")
+            log(unconfirmedSleepWakeLabels.contains(device.label)
+                ? "🔧 \(device.label): the frozen (blank) screen is drawing again, but sleep/wake could not be"
+                    + " confirmed to have reached the device"
+                : "🔧 \(device.label): recovered a frozen (blank) screen with sleep/wake")
         }
         // repairedDevices の label は同じ `workers` から作ったもの(Android の修復は serial を変えない)
         func repairedWorkers() -> [RunWorker] {
             let labels = Set(repairedDevices.map(\.label))
             return workers.filter { labels.contains($0.label) }
         }
-        let stubbornIndices = outcomes.filter { !$0.repaired }.map(\.index).sorted()
+        let stubbornIndices = outcomes.filter { !$0.repair.drawing }.map(\.index).sorted()
         guard !stubbornIndices.isEmpty else {
             return BlankScreenTriage(workers: workers, repairedWorkers: repairedWorkers(), excludedWorkers: [])
         }

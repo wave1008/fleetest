@@ -121,6 +121,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     /** 直近スナップショットの ref → 中心座標(iOS ランナーの refFrames と同じ役割) */
     private Map<Integer, double[]> refCenters = new HashMap<>();
     private Map<Integer, String> refIds = new HashMap<>();
+    private Map<Integer, TouchTargetCheck.Target> touchTargets = new HashMap<>();
     /** 直近スナップショットの ref → 型名(生の綴り。requireExpectedRef の照合先) */
     private Map<Integer, String> refTypes = new HashMap<>();
     // 直近の /snapshot の仮想ノード(/semanticsorder 用。SnapshotBuilder.Result 参照)
@@ -410,6 +411,9 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         }
         refCenters = result.refCenters;
         refIds = result.refIds;
+        touchTargets = result.touchTargets;
+        cachedPickerRef = -1;   // ref は木ごとの番号
+        cachedPicker = null;
         refTypes = result.refTypes;
         refVirtualIds = result.refVirtualIds;
         refHostKeys = result.refHostKeys;
@@ -448,6 +452,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         rejectWhileHolding();
         long t0 = SystemClock.uptimeMillis();
         double[] point = resolvePoint(body);
+        requireStillThere(body, point);
         InputInjector.tap(ua(), point[0], point[1]);
         long t1 = SystemClock.uptimeMillis();
         settle("tap");
@@ -475,10 +480,12 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             int ref = body.optInt("ref");
             double[] center = centerOf(ref, body);
             android.view.accessibility.AccessibilityNodeInfo focusBeforePress = InputInjector.focusedEditableNow(ua());
+            android.view.accessibility.AccessibilityNodeInfo held = InputInjector.editableBeforePress(ua(), center[0], center[1], refIds.get(ref));
+            int windowBeforePress = InputInjector.activeWindowId(ua());
             tapUnlessAlreadyFocused(center, refIds.get(ref));
             // 確認と注入を統合した経路(InputInjector.setTextAppendingAt のコメント参照)。
             // resource-id を渡す: キーボードの開閉で座標がズレても同じ要素を追跡し直すため
-            String note = InputInjector.setTextAppendingAt(ua(), center[0], center[1], refIds.get(ref), text, TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress);
+            String note = InputInjector.setTextAppendingAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, text, TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress);
             note = withSingleLineNote(note, text);
             if (note != null) {   // 焦点の接続へ回した(OKResponse.note。ホストが lastActionNote で拾う)
                 settle();
@@ -524,8 +531,10 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             rejectWhileHolding();
             int ref = body.optInt("ref");
             double[] center = centerOf(ref, body);
+            android.view.accessibility.AccessibilityNodeInfo held = InputInjector.editableBeforePress(ua(), center[0], center[1], refIds.get(ref));
+            int windowBeforePress = InputInjector.activeWindowId(ua());
             tapUnlessAlreadyFocused(center, refIds.get(ref));
-            InputInjector.clearTextAt(ua(), center[0], center[1], refIds.get(ref), TEXT_INPUT_CONFIRM_BUDGET_MS);
+            InputInjector.clearTextAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, TEXT_INPUT_CONFIRM_BUDGET_MS);
         } else {
             if (shouldTapFocusedWhenImeHidden(body)) InputInjector.tapFocusedEditableIfImeHidden(ua());
             InputInjector.clearFocused(ua(), TEXT_INPUT_CONFIRM_BUDGET_MS);
@@ -577,10 +586,47 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             default:
                 throw new BridgeException(400, "direction must be one of up/down/left/right");
         }
+        moveStartOffFocusedField(from, to, vertical, screen);
         InputInjector.swipe(ua(), from[0], from[1], to[0], to[1], strokeMs, syntheticUp, liftImmediately);
         settle();
         return ok();
     }
+
+    /**
+     * キーボードが出ていないのに焦点の残る入力欄の中から払うと、キーボードが出直して画面が覆われる(横向きの全画面入力)。
+     * 始点が焦点の欄の枠の中のときだけ、枠の外へ出す。縦の払いは始点を上下へ(終点は変えず、向きと行程の半分以上を保つ)、
+     * 横の払いは線ごと上下へ。出せる点が無い・読めないときは従来のまま。ホストが座標を指定した払い(path)は変えない
+     */
+    private void moveStartOffFocusedField(double[] from, double[] to, boolean vertical, Rect screen) {
+        try {
+            if (InputInjector.imeWindowVisible(ua())) return;
+            AccessibilityNodeInfo field = InputInjector.focusedEditableNow(ua());
+            if (field == null) return;
+            Rect bounds = new Rect();
+            field.getBoundsInScreen(bounds);
+            if (!bounds.contains((int) from[0], (int) from[1])) return;
+            double gap = screen.height() * SWIPE_FIELD_GAP;
+            double min = screen.top + screen.height() * SWIPE_EDGE_MARGIN;
+            double max = screen.bottom - screen.height() * SWIPE_EDGE_MARGIN;
+            double travel = to[1] - from[1];
+            double best = Double.NaN;
+            for (double y : new double[]{bounds.bottom + gap, bounds.top - gap}) {
+                if (y < min || y > max) continue;
+                if (vertical && !((to[1] - y) * travel > 0 && Math.abs(to[1] - y) >= Math.abs(travel) / 2)) continue;
+                if (Double.isNaN(best) || Math.abs(y - from[1]) < Math.abs(best - from[1])) best = y;
+            }
+            if (Double.isNaN(best)) return;
+            from[1] = best;
+            if (!vertical) to[1] = best;
+        } catch (RuntimeException e) {
+            // 読めない = 従来の点で払う
+        }
+    }
+
+    /** 欄の枠から始点を離す量(画面の高さの比)。枠の縁そのものは欄の当たりに入りうる */
+    private static final double SWIPE_FIELD_GAP = 0.02;
+    /** 始点を置かない画面の上下の端(高さの比)。端はシステムのジェスチャ(通知・ホーム)が取る */
+    private static final double SWIPE_EDGE_MARGIN = 0.1;
 
     /**
      * 端送りの1本を a11y のスクロール操作で送る(契約は BridgeDTO.ScrollActionRequest / ScrollActionResponse)。
@@ -642,6 +688,14 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
                 return BridgeHttpServer.Response.json(200, o.toString());
             }
             o.put("performed", false);
+            // **軸を言わない内側が下へまだ送れると申告しているなら端と言わない**(Flutter の縮むヘッダの下の一覧 = 軸の手がかりが
+            // 無く、外側の ScrollView だけが端になる)。軸の分からない相手へ操作は撃たず、ホストの指の払いに任せる。
+            // **指を上へ(末尾側)だけ**: 指を下へは、横のページャの backward を拾うと引っ張って更新を起こしうる
+            if (finger.equals("up") && hasUnknownAxisForwardSender(target, x, y, 0)) {
+                o.put("note", "the container at the point cannot scroll up, but a nested container in the same column that declares"
+                        + " no axis can still move forward; a finger stroke is used instead of calling it the end");
+                return BridgeHttpServer.Response.json(200, o.toString());
+            }
             o.put("atEdge", true);
             return BridgeHttpServer.Response.json(200, o.toString());
         }
@@ -704,16 +758,16 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             throw new BridgeException(422, "reference [" + ref + "] is a " + storedType
                     + ", not a NumberPicker (pickerWheel); nothing was sent");
         }
-        // **前の段と同じホイールなら探し直さない**(1段ごとに画面の木を全部たどると、地図の画面で1段 約 0.29s のうち
-        // 大きな割合を払っていた)。使い回すのは、取り直せて(refresh)、まだ NumberPicker で、ref の中心を含むときだけ
+        // **同じ木の同じ ref は、前の段のノードだけ**(控えは snapshot が捨てる)。欄への ACTION_FOCUS で一覧が送られると
+        // ref の中心には別のホイールが来るので、枠で照合して引き直すと別のホイールを回す。取り直せなければ断る。
+        // 探し直さないので1段ごとに画面の木を全部たどらずに済む
         AccessibilityNodeInfo picker = null;
-        if (ref == cachedPickerRef && cachedPicker != null && cachedPicker.refresh()
-                && SnapshotBuilder.NUMBER_PICKER_CLASS.contentEquals(String.valueOf(cachedPicker.getClassName()))) {
-            Rect bounds = new Rect();
-            cachedPicker.getBoundsInScreen(bounds);
-            if (bounds.contains((int) Math.round(center[0]), (int) Math.round(center[1]))) picker = cachedPicker;
-        }
-        if (picker == null) {
+        if (ref == cachedPickerRef && cachedPicker != null) {
+            if (cachedPicker.refresh()
+                    && SnapshotBuilder.NUMBER_PICKER_CLASS.contentEquals(String.valueOf(cachedPicker.getClassName()))) {
+                picker = cachedPicker;
+            }
+        } else {
             AccessibilityNodeInfo root = ua().getRootInActiveWindow();
             picker = root == null ? null : smallestNumberPickerAt(root, center[0], center[1]);
             // 取り直せていない(false)ノードは中身が古いままなので撃たない
@@ -1120,14 +1174,15 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             AccessibilityNodeInfo child = outer.getChild(i);
             if (child == null) continue;
             AccessibilityNodeInfo cand = null;
-            if (child.isScrollable() && child.refresh() && child.isVisibleToUser()
+            // NumberPicker は送ると値が回る(日付・時刻が変わる)ので候補にしない
+            if (child.isScrollable() && !isNumberPicker(child) && child.refresh() && child.isVisibleToUser()
                     && scrollAxis(child) == (vertical ? 1 : 2) && scrollActionFor(child, finger, vertical) != null) {
                 child.getBoundsInScreen(b);
                 int cross = vertical ? x : y;
                 int crossLo = vertical ? b.left : b.top, crossHi = vertical ? b.right : b.bottom;
                 if (cross >= crossLo && cross < crossHi) cand = child;
             }
-            if (cand == null) cand = nestedSenderInColumn(child, x, y, finger, vertical, depth + 1);
+            if (cand == null && !isNumberPicker(child)) cand = nestedSenderInColumn(child, x, y, finger, vertical, depth + 1);
             if (cand == null) continue;
             cand.getBoundsInScreen(b);
             int main = vertical ? y : x;
@@ -1141,6 +1196,35 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             }
         }
         return best;
+    }
+
+    private static boolean isNumberPicker(AccessibilityNodeInfo node) {
+        return String.valueOf(node.getClassName()).endsWith("NumberPicker");
+    }
+
+    /**
+     * outer の中の、点と同じ列(x)で見えていて、軸が分からないのに汎用の forward を申告する scrollable があるか。
+     * **点を含むことは求めない**: 横向きではヘッダが縮んでも一覧の上端が画面の中央より下に残る。NumberPicker は指の払いで値が
+     * 回るので数えない。子の並びでは絞らない: 行は直接の子とは限らず(Flutter の一覧は行が数段下に在る)、絞ると途中を端と言う。
+     * 代償は、頁が1つのページャの上でホストが縦の払いで確かめること(横のページャは動かない)。
+     * 同期相手: FTCore の DeclaredScrollEdge.nestedScrollableMoves
+     */
+    private static boolean hasUnknownAxisForwardSender(AccessibilityNodeInfo outer, int x, int y, int depth) {
+        if (outer == null || depth > SCROLL_ACTION_MAX_DEPTH) return false;
+        Rect b = new Rect();
+        for (int i = 0; i < outer.getChildCount(); i++) {
+            AccessibilityNodeInfo child = outer.getChild(i);
+            if (child == null) continue;
+            // 送れる向きの申告はキャッシュから読まない(smallestScrollableOnAxis と同じ)
+            if (child.isScrollable() && child.refresh() && child.isVisibleToUser() && scrollAxis(child) == 0
+                    && !isNumberPicker(child)
+                    && child.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)) {
+                child.getBoundsInScreen(b);
+                if (x >= b.left && x < b.right) return true;
+            }
+            if (hasUnknownAxisForwardSender(child, x, y, depth + 1)) return true;
+        }
+        return false;
     }
 
     /** node を包む祖先のうち、軸が一致して送る向きの操作を申告している最も近いもの。無ければ null */
@@ -1377,6 +1461,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         // ref または x/y(iOS ブリッジと同じ受理形。ホストは ref を自前解決して x/y で送る)
         double[] center = resolvePoint(body);
         double duration = body.optDouble("duration", PRESS_DEFAULT_SECONDS);
+        requireStillThere(body, center);
         InputInjector.press(ua(), center[0], center[1], duration);
         settle();
         return ok();
@@ -2053,6 +2138,22 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             return new double[]{body.optDouble("x"), body.optDouble("y")};
         }
         throw new BridgeException(400, "ref or x/y is required");
+    }
+
+    /**
+     * ホストが添えた guardRef の要素が、撃つ点にまだ居るかを節の読み直しで確かめ、居なければ**何も注入せず** stale-ref で断る。
+     * guardRef が無い(座標の手)・settle を省く手(XCUITest の DR-358 と同じ)は確かめない。控えの中心が撃つ点と合わない ref
+     * (ブリッジの起動し直し・別の木・ホストだけが振った DOM の ref)は確かめられないので撃つ
+     */
+    private void requireStillThere(JSONObject body, double[] point) {
+        if (skipSettle || !body.has("guardRef")) return;
+        int ref = body.optInt("guardRef");
+        double[] seen = refCenters.get(ref);
+        if (seen == null || Math.abs(seen[0] - point[0]) > 1 || Math.abs(seen[1] - point[1]) > 1) return;
+        String why = TouchTargetCheck.refusal(touchTargets.get(ref), point[0], point[1]);
+        if (why == null) return;
+        throw new BridgeException(422, "reference [" + ref + "] changed before it was touched: " + why
+                + "; nothing was sent — take a new snapshot and resolve the target again", STALE_REF_REASON);
     }
 
     /** centerOf + requireExpectedRef。/tap /press /type /clear の ref 解決は必ずここを通す(撃つ前に断るため) */

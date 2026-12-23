@@ -11,7 +11,7 @@
 - 欄の値は次のどれか(`vscode-fleetest/test/overlaySearchMatrix.test.mjs` が行・列の揃いと参照の実在を落とす):
   - `replay:<id>` = `Scripts/replay-cases/` の再生ケース(MCP で撃つ = iOS は XCUITest の経路。`ft_batch` の DSL の行も通る)
   - `e2e:<パス>` = シナリオのファイル(`_disabled/` は陽性対照 = 落ちるのが正しい形)
-  - `OI-<n>` = 台帳(open-issues.md・open-issues-deferred.md)の項目(未対処・据え置きの形)
+  - `OI-<n>` = 台帳(open-issues.md・open-issues-deferred.md・open-issues-no-material.md)の項目(未対処・据え置きの形)
   - `未確認` = 誰も確かめていない形。**探索の周はこの欄を毎回突く**(手引きの常設の重点)
 - 1つの欄に複数を `・` で並べてよい。どのモードの証拠かは欄の中に括弧で書く
 
@@ -20,7 +20,7 @@
 | アプリのダイアログ | 縦 | replay:r-oi487-modal-outside-scroll-start(CMP)・replay:r60-imax-F5(入力つき)・OI-583(xcuitest モードの実機)・OI-786(xcuitest の CMP は木に暗幕も申告も無く払いが閉じる) | replay:r-dialog-scroll-search-android・replay:oi613(時刻ピッカーの文字盤の上の始点。CMP・Flutter)・OI-609(RN の画面いっぱいの窓は関所の外 = 払う。失敗文が窓を名指すだけ) |
 | アプリのダイアログ | 横 | OI-200(Flutter) | replay:r-landscape-dialog-and-sheet-android |
 | 背面を操作できる半分のシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/90_半分のシートの裏の行.swift(inapp-boost)・replay:oi170-cmp-sheet-ios | replay:r-oi195-half-sheet・e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift・OI-58 |
-| 背面を操作できる半分のシート | 横 | OI-716(Flutter・inapp-boost は断る。CMP・RN の inapp-boost は押せる・SwiftUI は横でシートが全面に広がる = 2026-12-15)・OI-879(xcuitest は見つけられず赤) | e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift(S0020)・OI-58 |
+| 背面を操作できる半分のシート | 横 | OI-879(xcuitest は見つけられず赤。inapp-boost は Flutter が断る・CMP と RN は押せる・SwiftUI は横でシートが全面に広がる) | e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift(S0020)・OI-58 |
 | 暗幕つきのモーダルのシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/91_はみ出すシートの見切れた行.swift(inapp-boost)・replay:oi786-cmp-sheet-scrim-gone-ios(xcuitest・CMP・暗幕が消えたら止める) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(CMP・scroll:.up)・replay:oi582(CMP・戻しの払いが閉じた・畳んだ) |
 | 暗幕つきのモーダルのシート | 横 | replay:oi786-cmp-sheet-scrim-gone-ios(xcuitest・CMP・暗幕が消えたら止める。inapp-boost は未確認) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(Flutter・scroll:.up) |
 | メニュー・ポップアップ | 縦 | 未確認 | replay:oi612(RN・暗幕つきのメニュー)・OI-434 |

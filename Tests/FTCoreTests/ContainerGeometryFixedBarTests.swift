@@ -60,4 +60,43 @@ final class ContainerGeometryFixedBarTests: XCTestCase {
         let lone = tree[1]
         XCTAssertEqual(ContainerGeometry.clippingContainer(of: lone, in: tree)?.height, 800)
     }
+
+    private func node(_ ref: Int, _ type: String, depth: Int, kept: Int, y: Double, h: Double,
+                      scrollable: Bool? = nil) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: nil, label: "n\(ref)", value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: 0, y: y, width: 1280, height: h), depth: depth, scrollable: scrollable, keptDepth: kept)
+    }
+
+    /// Web の頁の固定バー: 行の親(一覧の div)は木に出ず、素の depth では直前の固定バーの子に見える(keptDepth は行が webView の直下と言う)
+    private func webTreeWithFixedBar(barY: Double) -> [ElementInfo] {
+        var tree = [
+            node(1, "webView", depth: 5, kept: 0, y: 156, h: 2700, scrollable: true),
+            node(2, "other", depth: 6, kept: 1, y: barY, h: 240),
+            node(3, "staticText", depth: 8, kept: 2, y: barY + 15, h: 57),
+        ]
+        for index in 0..<17 {
+            tree.append(node(10 + index, "button", depth: 8, kept: 1, y: 156 + Double(index) * 156, h: 156))
+        }
+        return tree
+    }
+
+    func testRowsAreNotClippedByAFixedBarThatOnlyPrecedesThem() throws {
+        for barY in [156.0, 2544.0] {
+            let tree = webTreeWithFixedBar(barY: barY)
+            for row in tree where row.type == "button" {
+                XCTAssertEqual(ContainerGeometry.clippingContainer(of: row, in: tree)?.height, 2700,
+                               "bar y=\(barY) row y=\(row.frame.y): 固定バーの枠を容器に当てている")
+            }
+        }
+    }
+
+    /// 対照: keptDepth が部分木と言う本物の親は、申告が無くても容器のまま
+    func testAKeptParentIsStillTheClippingContainer() throws {
+        var tree = [
+            node(1, "webView", depth: 5, kept: 0, y: 156, h: 2700, scrollable: true),
+            node(2, "other", depth: 6, kept: 1, y: 600, h: 624),
+        ]
+        for index in 0..<4 { tree.append(node(10 + index, "button", depth: 8, kept: 2, y: 600 + Double(index) * 156, h: 156)) }
+        XCTAssertEqual(ContainerGeometry.clippingContainer(of: tree[3], in: tree)?.height, 624)
+    }
 }

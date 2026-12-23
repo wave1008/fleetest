@@ -34,6 +34,8 @@ terminateApp()
   alarms already on the device change the order of lists, and an app opened for the first time on a device starts with its first-run screens (welcome, sign-in prompts). Run the scenario on devices with the same OS version and language as the one you
   wrote it on, do not depend on existing data (target the data you created, by its unique name), and close first-run screens with `ifCanSelect`.
 - **After `terminateApp()`, conditions and absence checks give the stopped answer.** `ifCanSelect` / `repeatWhileCanSelect` / `select` are "not found" and carry the note `the app was stopped by terminateApp`, `notExist` / `countIs(…, 0)` / `keyboardIsNotShown` pass with the note `absence-on-stopped-app` on iOS or `absence-checked-on-another-app` on Android, and on Android this also holds after `home()` / `back()` / `appSwitcher()` and for `notExist(…, scroll:)` (nothing is scrolled on the launcher). The stopped-app "not found" is not counted in the report's "ifCanSelect never matched" suggestion.
+- **Start every scenario with `launchApp()`.** On iOS in the default mode (inapp-boost), if the app under test is not in the foreground at the first
+  operation or check of a scenario that has launched nothing, that step fails and tells you to call `launchApp()` first. Do not rely on the screen a previous scenario left behind.
 - **`launchApp` does not erase the app's data** (saved content, login state, and so on). Only the
   process and the screen state are lost. To erase data, use `clearAppData()`.
 - **On iOS in the default mode (inapp-boost), `launchApp` / `restartApp` of an app other than the scenario's own app

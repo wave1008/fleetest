@@ -10,12 +10,15 @@ private final class BouncingListDriver: AppDriver {
     private let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
     private let bounce: Double
     private let scrolls: Bool
+    private let dropsRow: Bool
     private(set) var swipes = 0
     private(set) var drags = 0
     private var readsSinceSwipe = 1
     private var scrolled: Double = 0
 
-    init(bounce: Double = 8, scrolls: Bool = false) { self.bounce = bounce; self.scrolls = scrolls }
+    init(bounce: Double = 8, scrolls: Bool = false, dropsRow: Bool = false) {
+        self.bounce = bounce; self.scrolls = scrolls; self.dropsRow = dropsRow
+    }
 
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
@@ -41,7 +44,7 @@ private final class BouncingListDriver: AppDriver {
     func snapshot() async throws -> SnapshotResponse {
         defer { readsSinceSwipe += 1 }
         let offset = (readsSinceSwipe == 0 && !scrolls ? bounce : 0) - scrolled
-        let rows = (0..<3).map { index in
+        let rows = (0..<(dropsRow && readsSinceSwipe == 0 ? 2 : 3)).map { index in
             ElementInfo(ref: 2 + index, type: "button", identifier: "row_0\(index)", label: nil, value: nil,
                         placeholder: nil, enabled: true,
                         frame: FTRect(x: 16, y: 40 + Double(index) * 80 + offset, width: 368, height: 56), depth: 1)
@@ -94,6 +97,42 @@ final class ScrollSearchBounceTests: XCTestCase {
         XCTAssertFalse(result.exhaustedWhileMoving)
         XCTAssertEqual(driver.drags, 0, "動いていない探索で逆走査のドラッグを撃った")
         XCTAssertLessThan(driver.swipes, 6, "上限まで払い続けている")
+    }
+
+    /// 跳ね返りの間だけ縁の行が木から消える形(無限スクロールの一覧)も、整定してから比べる
+    func testABounceThatAlsoDropsARowIsNotReadAsMovement() async throws {
+        let driver = BouncingListDriver(dropsRow: true)
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "row_nothing"), direction: "up", maxSwipes: 6)
+        var phase = StepExecutor.PhaseAccumulator()
+
+        let result = try await executor.runScrollSearch(step: step, phase: &phase)
+
+        XCTAssertFalse(result.contentEverMoved)
+        XCTAssertTrue(result.stoppedUnmoving)
+        XCTAssertEqual(driver.drags, 0)
+    }
+
+    /// 枠の中に中心のある要素が無い細い棚でも、重なる要素の跳ね返りを整定してから比べる(署名と同じ集合を見る)
+    func testABounceInAThinStripIsNotReadAsMovement() async throws {
+        let driver = BouncingListDriver()
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "row_nothing"), direction: "up", maxSwipes: 6)
+        step.scrollFrameRect = FTRect(x: 0, y: 90, width: 400, height: 4)
+        var phase = StepExecutor.PhaseAccumulator()
+
+        let result = try await executor.runScrollSearch(step: step, phase: &phase)
+
+        XCTAssertFalse(result.contentEverMoved)
+        XCTAssertTrue(result.stoppedUnmoving)
+    }
+
+    func testLostRowsWithDisplacementMayBeABounceButNewRowsAreNot() {
+        let before = [element("a", y: 118), element("b", y: 174), element("c", y: 230)]
+        XCTAssertTrue(ScrollSearchBounce.mayBeBouncing(before, [element("a", y: 83), element("b", y: 139)]))
+        XCTAssertFalse(ScrollSearchBounce.mayBeBouncing(before, [element("b", y: 118), element("d", y: 174)]), "新しい行")
+        XCTAssertFalse(ScrollSearchBounce.mayBeBouncing(before, [element("a", y: 118), element("b", y: 174)]), "消えただけで動いていない")
+        XCTAssertFalse(ScrollSearchBounce.mayBeBouncing(before, []))
     }
 
     /// 対照: 本当に毎回動く一覧(顔ぶれは同じで枠が毎回ずれる)は、整定後もずれたままなので「動いた」と読む

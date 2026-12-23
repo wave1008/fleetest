@@ -15,7 +15,7 @@ final class AndroidSearchCoverCorpusTests: XCTestCase {
             let snap = try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: file))
             for finger in [FTSwipeDirection.up, .down, .left, .right] {
                 let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .search, screen: snap.screen)
-                if let cover = ScrollStartCover.coverUnderSearchStart(in: snap, at: start) {
+                if let cover = ScrollStartCover.coverUnderSearchStart(in: snap, at: start, vertical: finger == .up || finger == .down) {
                     fired.append("\(file.lastPathComponent) \(finger): \(cover.traceText)")
                 }
                 if let element = ScrollStartCover.dismissibleBehindVoidStart(in: snap, at: start) {

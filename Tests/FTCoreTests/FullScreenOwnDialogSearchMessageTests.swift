@@ -11,8 +11,8 @@ final class FullScreenOwnDialogSearchMessageTests: XCTestCase {
         return e
     }
 
-    private func failure(windows: [String], maxSwipes: Int = 2) async -> String {
-        let tree = [el(1, "list", FTRect(x: 0, y: 0, width: 400, height: 800), scrollable: true),
+    private func failure(windows: [String], maxSwipes: Int = 2, scrollable: Bool = true) async -> String {
+        let tree = [el(1, "list", FTRect(x: 0, y: 0, width: 400, height: 800), scrollable: scrollable),
                     el(2, "dialog_title", FTRect(x: 40, y: 300, width: 320, height: 40))]
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tree])
         let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: true, tunables: RunTunables(), uiFramework: .reactNative)
@@ -54,5 +54,34 @@ final class FullScreenOwnDialogSearchMessageTests: XCTestCase {
     func testSingleSwipeSearchWithoutOwnDialogSaysNothingOfADialog() async {
         let message = await failure(windows: [], maxSwipes: 1)
         XCTAssertFalse(message.contains("dialog"), message)
+    }
+
+    /// 上の判定が最後に読んだ木から渡る(実行機を通す)
+    func testDirectionAdviceFollowsTheTreeThatWasRead() async {
+        let line = "Window{x com.app/Main} " + OwnDialogWindows.frameText(FTRect(x: 0, y: 0, width: 400, height: 800))
+            + OwnDialogWindows.marker
+        let without = await failure(windows: [line], scrollable: false)
+        XCTAssertTrue(without.contains("close the dialog first"), without)
+        XCTAssertFalse(without.contains("opposite direction"), without)
+        let with = await failure(windows: [line])
+        XCTAssertTrue(with.contains("opposite direction"), with)
+    }
+
+    /// 最後の木に送れる容器が無い回は、窓を名指したうえで向きの案内を出さない(上限と待ちの案内は残す)。ある木では従来どおり
+    func testDirectionAdviceIsDroppedOnlyWhenTheTreeHasNoScrollArea() {
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "btn_behind"), direction: "up")
+        let result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 2,
+                                        stoppedUnmoving: true, contentEverMoved: false)
+        func message(dialog: String?, hasArea: Bool) -> String {
+            StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8, ownDialog: dialog, treeHasScrollArea: hasArea)
+        }
+        let dialog = " — the app's own dialog window is in front of the screen"
+        let without = message(dialog: dialog, hasArea: false)
+        XCTAssertFalse(without.contains("opposite direction"), without)
+        XCTAssertTrue(without.contains("close the dialog first"), without)
+        XCTAssertTrue(without.contains("Raising maxSwipes will not help."), without)
+        XCTAssertTrue(without.contains("waitSeconds:"), without)
+        XCTAssertTrue(message(dialog: dialog, hasArea: true).contains("opposite direction"))
+        XCTAssertTrue(message(dialog: nil, hasArea: false).contains("opposite direction"), "窓を名指さない回は変えない")
     }
 }

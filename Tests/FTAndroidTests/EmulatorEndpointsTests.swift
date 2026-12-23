@@ -257,9 +257,9 @@ final class EmulatorEndpointsTests: XCTestCase {
             let endpoints = EmulatorEndpoints.all()
             try XCTSkipIf(endpoints.isEmpty, "稼働中エミュレータなし")
             let serial = endpoints[0].serial
-            let ok = await EmulatorControl.sleepWake(serial: serial, dwellNs: 1_500_000_000)
-            XCTAssertTrue(ok, "gRPC sleep/wake が失敗(\(serial))")
-            // wake 後に非 blank へ戻ること(健全機なら repairBlankDisplay 相当の後段プローブが通る)
+            let repair = await AndroidHealthProbe.repairBlankDisplay(serial: serial)
+            XCTAssertTrue(repair.sleepWakeConfirmed, "sleep/wake が端末に届いたと確かめられない(\(serial))")
+            // wake 後に非 blank へ戻ること
             try await Task.sleep(nanoseconds: 2_000_000_000)
             let png = await EmulatorControl.screenshotPNG(serial: serial)
             XCTAssertNotNil(png)

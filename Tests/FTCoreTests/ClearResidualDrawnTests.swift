@@ -15,6 +15,37 @@ final class ClearResidualDrawnTests: XCTestCase {
         XCTAssertTrue(ClearResidualDrawn.remainingLines(ocrLines: [], treeTexts: ["検索"]).isEmpty)
     }
 
+    /// 1文字だけの残りは、描かれていても OCR が行を返さない = 「描かれていない」と言わず赤のまま
+    func testASingleRemainingCharacterStaysRed() async {
+        XCTAssertNotNil(ClearResidualDrawn.tooShortReason(residual: "\nc"))
+        XCTAssertNil(ClearResidualDrawn.tooShortReason(residual: "検索"))
+        XCTAssertNil(ClearResidualDrawn.tooShortReason(residual: "\n"), "空白だけの残りは描かれない")
+        ClearResidualCheck.drawnOverrideForTesting = { _ in (false, nil) }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
+        let primary = FakeAppDriver(name: "primary", log: CallLog(),
+                                    snapshotElements: [[searchField(value: "\nc", focused: true)]])
+        let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(FlowStep(action: "clearInput", locator: FlowLocator(id: "field_search")))
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("too short for OCR to rule out"), message)
+    }
+
+    /// 欄と同じ枠の包みを引いても、中の欄の値を残りとして読む(包みの値は無い)
+    func testTheWrapperOfTheFieldReadsTheInnerValue() async {
+        ClearResidualCheck.drawnOverrideForTesting = { _ in (true, "word24") }
+        defer { ClearResidualCheck.drawnOverrideForTesting = nil }
+        let frame = FTRect(x: 1, y: 1, width: 100, height: 20)
+        func el(_ ref: Int, _ type: String, _ depth: Int, _ value: String?) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: "メモ", value: value, placeholder: nil,
+                        enabled: true, frame: frame, depth: depth)
+        }
+        let driver = FakeAppDriver(name: "primary", log: CallLog(),
+                                   snapshotElements: [[el(1, "other", 0, nil), el(2, "textField", 1, "word24 word25")]])
+        let answer = await ClearResidualCheck.read(driver, residual: nil) { $0.elements.first }
+        XCTAssertEqual(answer.residual, "word24 word25")
+        XCTAssertNil(answer.why)
+    }
+
     /// value(案内文)は描かれず、消し損ねた入力 "bx" が描かれている = 消え残り(value の文字との照合では見逃す形)
     func testLeftoverInputOtherThanTheValueIsDrawn() {
         XCTAssertFalse(ClearResidualDrawn.remainingLines(ocrLines: ["検索", "bx"], treeTexts: ["検索"]).isEmpty)

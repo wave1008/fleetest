@@ -30,7 +30,7 @@ extension StepExecutor {
     /// 打鍵・タップ・読みが届いて緑になった(17周目 ilocal F1・4 SUT で 18/18)。inactive は OS のアラートの間も同じなので、
     /// 見分けは XCUITest の覆いの照会(`SBSwitcherWindow` の目印)で取る。照会するのは `appSwitcher()` の後だけ
     /// (`appSwitcherMayCover`)。覆いが無いと答えたら印を落とす・答えない(照会の失敗)ときは断らない(推測で赤にしない)が印は残す。
-    /// 撃たないのは端末側の操作(向き・折りたたみ)と待つだけのステップ
+    /// 撃たないのは端末側の操作(向き・折りたたみ)と `runsWithoutTheApp` の残り
     func appSwitcherRefusal(step: FlowStep) async -> String? {
         guard appSwitcherMayCover, let fallback = fallbackDriver else { return nil }
         if let action = step.action, Self.runsWithoutTheApp.contains(action) { return nil }
@@ -95,6 +95,12 @@ extension StepExecutor {
                        case .value(let probe) = await fallback.systemAlert(), SystemUIGate.isCovered(probe) {
                         return nil
                     }
+                    // 範囲なしの waitForSettle は要素を読まず触らない(画面の静止を待つだけ)= アラートが inactive の理由なら通す。
+                    // 断ると、続くアラートのボタンへの tap に届かず、アラートを閉じる前に静止を待つシナリオが xcuitest モードと割れる
+                    if state == "inactive", step.action == "waitForSettle", step.locator == nil, step.fallbacks?.isEmpty ?? true,
+                       case .value(let probe) = await fallback.systemAlert(), SystemUIGate.isCovered(probe) {
+                        return nil
+                    }
                     // ステップの対象がそのアラート自身のボタンなら断らない: アラートが居る限り inactive は変わらず、断ると
                     // 従えない手(ボタンを押せ)を勧めた。openURL の前と同じ経路(アラートのボタンへの解決)へ渡す
                     if state == "inactive", step.locator != nil, await alertWhoseButtonTheStepTargets(step) != nil {
@@ -144,12 +150,44 @@ extension StepExecutor {
         }
     }
 
+    /// **このシナリオがまだ何も起こしていないとき、最初にアプリへ触れる前に前面かを聞く**。前のシナリオが背面に残したアプリは、
+    /// 起動の手が無いシナリオだと帰属の材料がプロセスに1つも無く、読みの上限まで待って「ブリッジに届かない」になる。
+    /// inapp-boost だけ(`primaryCaptureOmitsSystemUI`)。SpringBoard・別アプリを相手にする手は、そこへ移る手
+    /// (`noteScenarioChoseScreen`)が先にあるので届かない。前面・答えない・失敗は以後聞かない。断ったときは残す(次の手も同じ)
+    func unlaunchedAppRefusal(step: FlowStep) async -> String? {
+        guard checksForegroundBeforeFirstContact, primaryCaptureOmitsSystemUI else { return nil }
+        if let action = step.action, Self.runsWithoutTheApp.contains(action) { return nil }
+        guard lastLaunchedAppBundleID == nil, let fallback = fallbackDriver, let bundleID = appUnderTestBundleID else {
+            checksForegroundBeforeFirstContact = false
+            return nil
+        }
+        // 前面へ出る途中を断らない: ステップの待ちの上限まで聞き直す(0.5 秒おき)
+        let deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
+        while true {
+            guard case .value(false) = await ForegroundState.inForegroundProbe(fallback, bundleID: bundleID) else {
+                checksForegroundBeforeFirstContact = false
+                refusedUnlaunchedApp = false
+                return nil
+            }
+            if Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(500))
+                continue
+            }
+            appMayHaveLeft = true
+            refusedUnlaunchedApp = true
+            return "The app under test (\(bundleID)) is not in the foreground and this scenario has not launched it,"
+                + " so this step did not read or touch it — a person could not either"
+                + FailureTextLayout.remedyLine("Call launchApp() before the first step that uses the app")
+        }
+    }
+
     /// 撃つ前の門が「前面を離れたかもしれない」印を残したまま(背面と断った後を含む)、今も前面に無いと答えたら true。
     /// **失敗の証跡で停止中のアプリへ木を読みに行かない**ための問い(in-app の /snapshot は約 2 秒で停止した背面のアプリから
     /// 上限 45 秒まで返らず、背面と断った赤のたびにシナリオの終わりが約 45 秒延びた = 19周目 phys F1・手元で 45.05 秒を記録)。
     /// 答えない・前面と答えたら false(証跡は従来どおり撮る)
     public func appStillInBackground() async -> Bool {
-        guard appMayHaveLeft, let fallback = fallbackDriver, let bundleID = lastLaunchedAppBundleID else { return false }
+        guard appMayHaveLeft, let fallback = fallbackDriver,
+              let bundleID = lastLaunchedAppBundleID ?? (refusedUnlaunchedApp ? appUnderTestBundleID : nil) else { return false }
         if case .value(false) = await ForegroundState.inForegroundProbe(fallback, bundleID: bundleID) { return true }
         return false
     }
@@ -200,6 +238,7 @@ extension StepExecutor {
     public func appLeftRefusal(step: FlowStep) async -> (message: String, kind: StepFailureKind?)? {
         if let message = await appSwitcherRefusal(step: step) { return (message, .systemUICovered) }
         backgroundedRefusalKind = .appInBackground
+        if let message = await unlaunchedAppRefusal(step: step) { return (message, .appInBackground) }
         if let message = await backgroundedAppRefusal(step: step) { return (message, backgroundedRefusalKind) }
         if let message = await stoppedAppRefusal(step: step) { return (message, .appStoppedBySession) }
         if let message = await appGoneOperationRefusal(step: step) { return (message, nil) }
@@ -211,13 +250,16 @@ extension StepExecutor {
     /// 「このシナリオが止めた」を持たない版で、文は検証・セレクタ付きの操作と同じ AppProcessGone。
     /// 対象を持つ操作は解決で読んだ木の持ち主から同じ文で断られるので、ここでは扱わない。木の持ち主を聞く1往復を払うのは対象を持たない操作だけ
     func appGoneOperationRefusal(step: FlowStep) async -> String? {
-        guard isAndroid, !appUnderTestStopped, step.locator == nil,
-              step.action == "back" || FrontActingStep.sendsScrolls(step) || FrontActingStep.typesIntoFocus(step) else { return nil }
+        // セレクタ無しの waitForSettle も同じ(読む要素が無いので解決の門を通らず、前面に出た別のアプリの静止で ✅ になる)
+        let settles = step.action == "waitForSettle"
+        guard isAndroid, !appUnderTestStopped, step.locator == nil, step.fallbacks?.isEmpty ?? true,
+              settles || step.action == "back" || FrontActingStep.sendsScrolls(step) || FrontActingStep.typesIntoFocus(step) else { return nil }
         guard let probe = appProcessRunning, let launched = launchedBundleID,
               let tree = try? await driver.snapshot(), let owner = tree.sessionBundleID,
               await AppProcessGone.isGone(launched: launched, owner: owner, processRunning: { await probe(launched) })
         else { return nil }
-        return AppProcessGone.operationMessage(launched: launched, owner: owner)
+        return settles ? AppProcessGone.settleMessage(launched: launched, owner: owner)
+            : AppProcessGone.operationMessage(launched: launched, owner: owner)
     }
 
     /// **Android で、このシナリオが止めたままのアプリの要素を読む・触るステップを、探さずに断る**(OI-181 ④: `terminateApp()` の後の
@@ -284,8 +326,9 @@ extension StepExecutor {
     }
 
     /// アプリスイッチャーの間も・止まっている間も・背面にある間も撃つステップ(アプリを読まず触らない = 端末の操作)。
+    /// **`waitForSettle` は入れない**: 画素の静止の後に対象アプリの木を読む(背面の in-app は上限 45 秒まで返らず、Android は前面の別のアプリで通る)。
     /// **`rotateTo` を入れる**: iOS の回転は、対象アプリが前面にいないと `AppAttachDriver.rotate` が付け直さずランナーの
     /// 端末の向きだけを変える口を撃つ(`home()` の後に付け直すと背面のアプリを黙って前面へ戻して ✅ だった = 34周目 ilocal F1)。
     /// アプリの窓で確かめていないことは応答の `unconfirmed` が注記に残す
-    static let runsWithoutTheApp: Set<String> = ["waitForSettle", "holdEnd", "fold", "unfold", "hinge", "rotateTo"]
+    static let runsWithoutTheApp: Set<String> = ["holdEnd", "fold", "unfold", "hinge", "rotateTo"]
 }

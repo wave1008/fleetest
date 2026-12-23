@@ -71,18 +71,46 @@ public enum ScrollStartCover {
     static func declaresDismiss(_ e: ElementInfo) -> Bool { e.stateActions?.contains("dismiss") == true }
 
     /// 探索の始めの覆いの控え(DR-277 の `ScrollSearchVerdict.androidCoverAtSearchStart`)だけが使う、始点の下の覆い。`coveringScrim`(注記・失敗文の
-    /// 「始点は幕の上」)より緩い: 控えは払いの後にそれが消えたときだけ探索を止めるので、緩めても緑の探索の挙動は変わらない。
+    /// 「始点は幕の上」)より緩い: 控えは払いの後にそれが消えたときだけ探索を止めるので、緩めても覆いが残る探索の挙動は変わらない(消えて一覧が現れた形は `cardBecameList` が外す)。
     /// ①始点を含む全面の押せる要素(始点に画面より小さい要素が重なってもよい。RN のメニューの暗幕「Close menu」(0,0 1280x2856) の始点
     /// (640,857) に裏の文字 (48,801 1184x57) の下端 1px が重なり、`coveringScrim` が外した)②始点を含む `dismiss` を申告する要素
-    /// (Flutter の横向きのシートの暗幕 Scrim (0,0 2856x384) は全面でない)。始点に送れる要素が居れば nil(払いはその一覧が引き取る)・キーボード表示中も nil
-    static func coverUnderSearchStart(in snapshot: SnapshotResponse, at start: (x: Double, y: Double)) -> AndroidSearchCover? {
+    /// (Flutter の横向きのシートの暗幕 Scrim (0,0 2856x384) は全面でない)③始点を含む大きい押せる要素(`partialCover`。横向きのドロワーの暗幕)。
+    /// 始点に送れる要素が居れば nil(払いはその一覧が引き取る)・キーボード表示中も nil。`vertical` = 払いの軸
+    static func coverUnderSearchStart(in snapshot: SnapshotResponse, at start: (x: Double, y: Double),
+                                      vertical: Bool) -> AndroidSearchCover? {
         guard !KeyboardWait.isShown(snapshot) else { return nil }
         let at = snapshot.elements.filter { $0.frame.width > 0 && $0.frame.height > 0 && $0.frame.containsClosed(x: start.x, y: start.y) }
         guard !at.contains(where: { $0.scrollable == true }) else { return nil }
         if let full = at.last(where: { $0.clickable == true && coversScreenIgnoringSystemBars($0.frame, screen: snapshot.screen) }) {
             return .scrim(frame: full.frame, identifier: full.identifier, name: TapTargetGeometry.describe(full))
         }
-        return at.last(where: declaresDismiss).map { AndroidSearchCover(dismissible: $0) }
+        if let dismissible = at.last(where: declaresDismiss) { return AndroidSearchCover(dismissible: dismissible) }
+        return partialCover(in: snapshot, under: at, vertical: vertical)
+    }
+
+    /// 部分の覆いとみなす大きさの下限(画面の幅・高さそれぞれに対する比)。実測の横向きのドロワーの暗幕は幅 57%・高さ 67%(Compose)と
+    /// 100%・77%(RN)。行・ボタンは片方の軸が届かない。尽きたとき(より小さい暗幕)は控えない = 覆いを控えない従来の動き
+    static let partialCoverMinimumExtentRatio = 0.5
+
+    /// 全面でない暗幕の控え。名指せる(id かラベルのある)大きい押せる要素で、始点に WebView が無いもの。普通の大きいカードも当たりうるので、
+    /// 止めるのは「それが消え、残った要素が払いの軸へ1つも動いていない」ときだけ(`ScrollSearchVerdict.androidCoverGone`)
+    private static func partialCover(in snapshot: SnapshotResponse, under at: [ElementInfo], vertical: Bool) -> AndroidSearchCover? {
+        let screen = snapshot.screen
+        guard !at.contains(where: { ElementInfo.normalizedType($0.type) == ElementInfo.normalizedType("webView") }) else { return nil }
+        // `max(by:)` に枠の積を書くと Swift 6.4.4 のコンパイラが落ちる(SemanticARCOpts)のでループで選ぶ
+        var largest: (element: ElementInfo, area: Double)?
+        for element in at where element.clickable == true
+            && (element.identifier?.isEmpty == false || element.label?.isEmpty == false) {
+            let size = element.frame
+            guard size.width >= screen.width * partialCoverMinimumExtentRatio,
+                  size.height >= screen.height * partialCoverMinimumExtentRatio else { continue }
+            let area = size.width * size.height
+            if area >= largest?.area ?? 0 { largest = (element, area) }
+        }
+        guard let cover = largest?.element else { return nil }
+        return .partial(frame: cover.frame, identifier: cover.identifier, label: cover.label, type: cover.type,
+                        name: TapTargetGeometry.describe(cover),
+                        anchors: AndroidSearchCover.anchors(of: snapshot.elements, excluding: cover.ref), vertical: vertical)
     }
 
     /// 始点を問わない、前面の全面の押せる非スクロール要素 + `dismiss` を申告する要素の組の幕(全幅のボトムシート = 窓が全面で `floatingWindow` が nil になる形)。

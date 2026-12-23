@@ -27,7 +27,22 @@ final class CoveringHintClippedRowTests: XCTestCase {
     func testStillCoveredClaimForARowInsideItsContainer() {
         let elements = tree(rowY: 350)   // 容器の内側
         let hint = StepExecutor.coveringHint(element: elements[1], elements: elements, screen: screen, isAndroid: false, framework: nil)
-        XCTAssertTrue(hint.contains("covered by"), hint)
+        XCTAssertTrue(hint.contains("overlaps that of #echo_bar"), hint)
+    }
+
+    /// 重なり順の材料が無い画面では「覆われている」と断定しない。本物の塗り順(z・塗り順の答え)があれば断定する
+    func testCoveredIsClaimedOnlyWhenTheFrontOrderIsKnown() {
+        var elements = tree(rowY: 350)
+        let unknown = StepExecutor.coveringHint(element: elements[1], elements: elements, screen: screen, isAndroid: false, framework: nil)
+        XCTAssertFalse(unknown.contains("covered by"), unknown)
+        for i in elements.indices { elements[i].z = i }
+        let known = StepExecutor.coveringHint(element: elements[1], elements: elements, screen: screen, isAndroid: false, framework: nil)
+        XCTAssertTrue(known.contains("covered by #echo_bar"), known)
+        XCTAssertFalse(known.contains("overlaps"), known)
+        // Android の Flutter・Compose の z は塗り順ではない = 材料にしない
+        let selfDrawn = CoveringHint.coveringHintResult(element: elements[1], elements: elements, screen: screen,
+                                                        isAndroid: true, framework: .compose)
+        XCTAssertTrue(selfDrawn.hint.contains("overlaps that of #echo_bar"), selfDrawn.hint)
     }
 
     /// 検証の失敗文は何も撃っていないので「操作が吸われた」と言わない(事実は覆っている要素の名指しだけ)
@@ -47,7 +62,7 @@ final class CoveringHintClippedRowTests: XCTestCase {
         for (isAndroid, fw) in [(true, AppUIFramework.compose), (true, nil), (false, .flutter)] as [(Bool, AppUIFramework?)] {
             let r = CoveringHint.coveringHintResult(element: elements[1], elements: elements, screen: screen,
                                                     isAndroid: isAndroid, framework: fw)
-            XCTAssertTrue(r.hint.contains("covered by"), r.hint)
+            XCTAssertTrue(r.hint.contains("overlaps that of #echo_bar"), r.hint)
             XCTAssertFalse(r.namingSuppressed)
         }
     }

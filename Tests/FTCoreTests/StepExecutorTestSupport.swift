@@ -122,8 +122,15 @@ final class FakeAppDriver: AppDriver {
     func hitTest(ref: Int) async throws -> HitTestAnswer { hitTestAnswer }
     /// `hitTest(query:)` の答え(ref 版とは別。既定 = 答えられない = AppDriver の既定実装と同じ)と、聞かれた回数
     var hitTestQueryAnswer: HitTestAnswer = .unavailable
+    /// 要素の id ごとの答え(無ければ `hitTestQueryAnswer`)
+    var hitTestQueryByID: [String: HitTestAnswer] = [:]
+    /// snapshot() が先頭から順に投げるエラー(尽きたら普通に答える)
+    var snapshotErrors: [Error] = []
     private(set) var hitTestQueryCount = 0
-    func hitTest(query: HitTestQuery) async -> HitTestAnswer { hitTestQueryCount += 1; return hitTestQueryAnswer }
+    func hitTest(query: HitTestQuery) async -> HitTestAnswer {
+        hitTestQueryCount += 1
+        return query.identifier.flatMap { hitTestQueryByID[$0] } ?? hitTestQueryAnswer
+    }
     /// `touchLands` の答え(既定 = 答えられない = AppDriver の既定実装と同じ)と、聞かれた点と ref
     var touchLandsAnswer: TouchLandsResponse?
     private(set) var touchLandsAsked: [(x: Double, y: Double, refs: [Int])] = []
@@ -150,6 +157,7 @@ final class FakeAppDriver: AppDriver {
         if let snapshotDelay { try? await Task.sleep(for: snapshotDelay) }
         snapshotCallCount += 1
         log.entries.append("\(name).snapshot")
+        if !snapshotErrors.isEmpty { throw snapshotErrors.removeFirst() }
         let elements: [ElementInfo]
         let sequenceIndex = advancesOnSends ? swipeDirections.count + dragCalls.count : snapshotCallCount - 1
         if let later = elementsAfter, Date() >= later.at {
@@ -322,6 +330,13 @@ final class FakeAppDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
         swipePaths.append(path)
         try await swipe(direction)
+    }
+
+    /// 回さない整定(`settleAfterRotation`)の失敗の注入
+    var settleAfterRotationError: Error?
+    func settleAfterRotation(to orientation: FTOrientation) async throws {
+        log.entries.append("\(name).settleAfterRotation(\(orientation.rawValue))")
+        if let settleAfterRotationError { throw settleAfterRotationError }
     }
 
     /// `consumeRotationUnconfirmed` の答え(読んだら捨てる)。既定 nil = アプリの窓で確かめた

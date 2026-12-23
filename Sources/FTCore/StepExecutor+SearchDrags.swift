@@ -24,6 +24,13 @@ extension StepExecutor {
         return area
     }
 
+    /// ヒント跳躍で掴む領域: WebView 全体。名指しの枠があれば枠の中だけ(枠の外の始点はページの再読み込みになる)。解決できなければ nil = 跳ばない
+    func hintDragArea(step: FlowStep, in snapshot: SnapshotResponse) -> FTRect? {
+        guard let page = ScrollHintJump.webViewContainer(in: snapshot) else { return nil }
+        guard step.scrollFrame != nil || step.scrollFrameRect != nil else { return page }
+        return scrollContainer(step: step, in: snapshot, vertical: true).flatMap { ScrollGeometry.intersection(page, $0) }
+    }
+
     /// ヒント跳躍のドラッグ実行。ゆっくり終える(pressSeconds でフリングを抑えつつ、
     /// 距離に応じた duration)。失敗したら false(呼び手は通常のスワイプへ落ちる)
     /// `screen` = 木の画面の枠(Android の下端のジェスチャ帯の基準。`clearingBottomGestureBand`)
@@ -85,7 +92,7 @@ extension StepExecutor {
                 chosen = again
             }
         }
-        // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。再生ケース oi631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは中身が動いていない探索だけ(呼び手が `!contentEverMoved` を渡す): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
+        // 避けた後も押せる要素のすぐ脇(隙間)なら撃たない(押下になり、届いたか分からない操作を重ねる。再生ケース oi631)。呼び手は `slowDragRefusedBesidePressables` で断りと見分け、始点を確かめない払いへ落とさない。断るのは払いで中身が動いていない探索だけ(呼び手が `movedByThisRead` で決める): 動いている探索(高さの揃わないグリッド)で脇を理由に止めると赤になった
         if refusingStartBesidePressables, chosen.besidePressable {
             slowDragRefusedBesidePressables = true
             return false

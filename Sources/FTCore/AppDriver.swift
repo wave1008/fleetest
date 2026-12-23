@@ -18,12 +18,16 @@ public struct LaunchTiming: Sendable {
     /// in-app の Simulator 起動で devicectl が 10004 を返し、アプリが居ず落ちた記録も無いと確かめてから simctl で起こし直した
     /// (`InAppLauncher.unconfirmedLaunchFollowUp`。注記 `StepNote.launchRetriedAfterUnconfirmedProcess` の材料)
     public let relaunchedAfterUnconfirmedLaunch: Bool
+    /// 起こし直す**前**に in-app ブリッジのポートが接続を断った = アプリのプロセスが居なかった(inapp-boost の Simulator だけ測る。
+    /// false は「居た」ではない = 測っていない・分からないも含む)
+    public let inAppBridgeRefusedBeforeLaunch: Bool
     public init(actionMs: Int, waitMs: Int, activatedBeforeForeground: Bool = false,
-                relaunchedAfterUnconfirmedLaunch: Bool = false) {
+                relaunchedAfterUnconfirmedLaunch: Bool = false, inAppBridgeRefusedBeforeLaunch: Bool = false) {
         self.actionMs = actionMs
         self.waitMs = waitMs
         self.activatedBeforeForeground = activatedBeforeForeground
         self.relaunchedAfterUnconfirmedLaunch = relaunchedAfterUnconfirmedLaunch
+        self.inAppBridgeRefusedBeforeLaunch = inAppBridgeRefusedBeforeLaunch
     }
 }
 
@@ -301,6 +305,9 @@ public protocol AppDriver {
     /// scenario, if any (no-op — no round trip — if rotate was never called). Called unconditionally
     /// at scenario end. **Protocol requirement** (same reasoning as above).
     func restoreOrientationIfNeeded() async throws
+    /// **回さずに**、指定の向きになったアプリの回転アニメーションの終わりを待つ。別のブリッジ(XCUITest)で回した回に呼ぶ。
+    /// in-app だけが実装する(既定は何もしない)。**プロトコル要件**、包むドライバは必ず素通しする
+    func settleAfterRotation(to orientation: FTOrientation) async throws
     /// 直近の `rotate(to:)` が「端末は回したが、アプリの窓で向きを確かめていない」と答えたときの理由(英文)。読んだら捨てる。
     /// iOS の XCUITest ランナーが、セッションのアプリが前面にいない間に回したときだけ答える(`RotateResponse.unconfirmed`)。
     /// **プロトコル要件として宣言すること**、包むドライバは必ず素通しする
@@ -459,7 +466,8 @@ extension DriverError: StepFailureKindProviding {
             switch context.appFate {
             case .stoppedBySession?: return .appStoppedBySession
             case .inBackground?: return .appInBackground
-            case .crashed?, .aliveButNotAnswering?, .processGone?, nil: return .driverUnreachable
+            case .crashed?, .processGone?: return .appNotRunning
+            case .aliveButNotAnswering?, nil: return .driverUnreachable
             }
         case .bridgeIdentityMismatch, .notDelivered: return .driverUnreachable
         // realTouchElsewhere は StepExecutor が XCUITest の本物のタッチへ回すので通常は失敗に出ない。出たときは badResponse(501) と同じ扱い
@@ -543,7 +551,8 @@ public enum DriverErrorMessage {
         + " did go through would do it twice."
 
     public static func unreachable(context: DriverErrorContext, detail: String) -> String {
-        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice) {
+        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice,
+                                                        refused: false) {
             return text
         }
         let base = "Cannot reach the driver (not running, or slow to respond)."
@@ -561,7 +570,8 @@ public enum DriverErrorMessage {
     }
 
     /// アプリの運命が測れているときの先頭の文(bridge up を勧めない。in-app ブリッジはアプリの中にいる)
-    static func appFateMessage(_ fate: AppFate, detail: String, physicalDevice: Bool) -> String? {
+    /// `refused` = 接続そのものを断られた。実機ではこの Mac 側のトンネルが無い形を含むので「ブリッジは無事」と言わない
+    static func appFateMessage(_ fate: AppFate, detail: String, physicalDevice: Bool, refused: Bool) -> String? {
         switch fate {
         case .crashed:
             return "The app under test crashed, and the in-app bridge went down with it" + (detail.isEmpty ? "" : " — \(detail)")
@@ -581,8 +591,9 @@ public enum DriverErrorMessage {
             // 実機のクラッシュ報告(.ips)はこの Mac から読まない(探していない)ので「無かった」と言わない
             return "The app under test is not running ("
                 + (physicalDevice ? "this scenario did not stop it; crash reports on a physical device are not read"
-                                  : "no crash report was found, and this scenario did not stop it") + "),"
-                + " so the in-app bridge inside it is gone — the bridge itself is fine" + (detail.isEmpty ? "" : " — \(detail)")
+                                  : "no crash report was found yet, and this scenario did not stop it") + "),"
+                + " so the in-app bridge inside it is gone" + (physicalDevice && refused ? "" : " — the bridge itself is fine")
+                + (detail.isEmpty ? "" : " — \(detail)")
                 + FailureTextLayout.remedyLine("Launch the app again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)."
                     + " If this step was an input, part of it may already have reached the app before it went away.")
         case .inBackground:
@@ -593,7 +604,8 @@ public enum DriverErrorMessage {
     }
 
     public static func connectionRefused(context: DriverErrorContext, detail: String) -> String {
-        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice) { return text }
+        if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice,
+                                                        refused: true) { return text }
         let base = "Connection to the driver was refused (nothing listening on the port)."
         let suspect: String
         switch context.bridge {
@@ -993,6 +1005,8 @@ public extension AppDriver {
     }
 
     func restoreOrientationIfNeeded() async throws {}
+
+    func settleAfterRotation(to orientation: FTOrientation) async throws {}
 
     func consumeRotationUnconfirmed() -> String? { nil }
 

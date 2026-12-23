@@ -38,6 +38,11 @@ extension StepExecutor {
         let start = clock.now
         guard let after = try? await driver.snapshot(bypassingCache: true),
               let frame = TypedEchoOCRCheck.typedFieldFrame(in: after, text: text, value: fieldValue) else { return nil }
+        // 欄がキーボードに掛かっていると、切り出しはキーを読み、欄の隠れた側の文字は読めない = 赤にも注記にもしない
+        if KeyboardWait.overlaps(frame, in: after) {
+            trace(.typedEchoOCR, ["frame": StepTraceFormat.rect(frame), "verdict": "under-keyboard"])
+            return nil
+        }
         guard let shot = try? await judgmentScreenshot(keyboardShown: true, phase: &phase) else { return nil }
         // 期待は欄の全文(追記の "12"+"34" を打った分の "34" で探すと、語境界つきの一致が "1234" の中に見つけられず誤って注記した)
         let reading = await RegionText.resolveWithinBudget(expected: fieldValue, pngData: shot,

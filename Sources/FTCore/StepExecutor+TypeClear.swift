@@ -33,16 +33,39 @@ extension StepExecutor {
         if TapTargetGeometry.focusTapCentreUnderKeyboard(resolved.element, keyboardWitness: keyboardWitness, screen: snapshot.screen) {
             return (false, note)
         }
+        let target = TapTargetGeometry.typeRefElement(resolved.element, in: snapshot.elements, isAndroid: isAndroid,
+                                                      bridgeRetapsFocused: td.retapsFocusedFieldWithoutPriorTap)
         start = clock.now
         do {
-            try await RefExpectationScope.firing(resolved.element) {
-                try await td.type(ref: resolved.element.ref, text: step.text ?? "")
+            try await RefExpectationScope.firing(target) {
+                try await td.type(ref: target.ref, text: step.text ?? "")
             }
         } catch {
-            throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: resolved.element)
+            throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: target)
         }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return (true, note)
+    }
+
+    /// 消去の後に欄が丸ごとキーボードの下に戻り、主ドライバ(in-app)の叩き直しが断られる回の打鍵。**typeDriver がその欄そのものに
+    /// 焦点があると言うときだけ** ref で打つ(ランナーは焦点の欄を叩かない)。焦点が次の欄へ移るフォームでは打たない = 呼び手は主経路へ
+    func typeIntoFocusedViaTypeDriver(_ td: AppDriver, field: ElementInfo, step: FlowStep,
+                                      phase: inout PhaseAccumulator) async throws -> (typed: Bool, note: String?) {
+        let clock = ContinuousClock()
+        var start = clock.now
+        let snapshot = try await td.snapshot()
+        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+        guard let target = TypeReadback.focusedInput(matching: field, in: snapshot.elements) else { return (false, nil) }
+        start = clock.now
+        do {
+            try await RefExpectationScope.firing(target) {
+                try await td.type(ref: target.ref, text: step.text ?? "")
+            }
+        } catch {
+            throw Self.clearFocusRefusalInDSLTerms(error, step: step, element: target)
+        }
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+        return (true, "typed via XCUITest: after clearing, the field was under the soft keyboard where the in-app bridge cannot tap it")
     }
 
     /// in-app 経由の type 読み返し(AppDriver.verifiesTypedText == false のときだけ呼ばれる)。
@@ -401,9 +424,11 @@ extension StepExecutor {
         // 非対応(macOS 26)は「分からない」(nil)= 追送しない。読めなかった(false)に倒すと届いた入力を二重に打つ
         guard OCRSupport.isSupported else { return (nil, 0, OCRSupport.requirement) }
         guard let snapshot = try? await driver.snapshot(),
-              let png = try? await driver.screenshot() else {
+              let raw = try? await driver.screenshot() else {
             return (false, 0, "the screen could not be captured")
         }
+        // 横向きの絵は画素が縦のまま向きだけを持つ。回さないと欄を切れず「描かれていない」側(追送)へ倒れる
+        let png = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
         // 黒い絵は読めなかったのと同じ扱い(追送する側)。事実だけ言い分ける
         if BlankFrameDetector.isBlackApartFromSystemBars(pngData: png) {
             return (false, 0, "the screenshot was black apart from the system bars")
@@ -535,8 +560,9 @@ extension StepExecutor {
         let snapshot = try await td.snapshot()
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
+        let target = NestedSwitch.inner(of: resolved.element, in: snapshot.elements, isAndroid: isAndroid) ?? resolved.element
         start = clock.now
-        try await td.tap(ref: resolved.element.ref)
+        try await td.tap(ref: target.ref)
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return true
     }
@@ -548,8 +574,9 @@ extension StepExecutor {
         let snapshot = try await td.snapshot()
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
+        let target = NestedSwitch.inner(of: resolved.element, in: snapshot.elements, isAndroid: isAndroid) ?? resolved.element
         start = clock.now
-        try await td.press(ref: resolved.element.ref,
+        try await td.press(ref: target.ref,
                            duration: step.duration ?? FlowStep.defaultTapHoldSeconds)
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         return true
@@ -613,6 +640,26 @@ extension StepExecutor {
         }
         return error
     }
+    /// `/type` の 422 が投げられて抜ける回にも、消した事実を足す(status は保つ)
+    static func notingClearedContent(_ error: Error) -> Error {
+        guard case DriverError.badResponse(422, let body) = error else { return error }
+        return DriverError.badResponse(status: 422, body: TypeReadback.notingClearedContent(body))
+    }
+
+    /// ロケータなしの `type` が焦点の欄の無さで断られた 422 を、打つ手の言葉にする。ランナーの本文は消去(replace の前段)の話や
+    /// ref を渡した呼び手向けの案内で、DSL の `type("…")` では従えない
+    static func unfocusedTypeRefusalInDSLTerms(_ error: Error) -> Error {
+        guard case DriverError.badResponse(422, let body) = error else { return error }
+        // 直前に叩いた欄へ打ち直す救済は ref を渡す = 叩いた後の焦点の断りが出うる。DSL に ref は無い
+        if body.hasPrefix(Self.runnerFocusRefusalPrefix) {
+            return DriverError.badResponse(status: 422, body: "tapping the input field did not move keyboard focus to it"
+                + body.dropFirst(Self.runnerFocusRefusalPrefix.count))
+        }
+        guard body.hasPrefix(Self.runnerNoFocusPrefix) else { return error }
+        return DriverError.badResponse(status: 422, body: "nothing has keyboard focus, so there is nothing to type into"
+            + FailureTextLayout.remedyLine("Tap the input field first, or name it in the call: type(\"#field\", \"text\")"))
+    }
+
     /// Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift の `requireFocusMoved` の 422 の先頭と同期
     static let runnerFocusDidNotMovePrefix = "keyboard focus did not move when the target was tapped"
     static let runnerFocusRefusalPrefix = "tapping the ref did not move keyboard focus to it"
@@ -626,6 +673,9 @@ extension StepExecutor {
         /// 撮り直した木から引く(撮る前の ref は別の欄を指しうる = E2E-CMP S0040 で xyz がパスワード欄へ入った)
         case cleared(driverFallback: String?, actingDriverSnapshot: SnapshotResponse?)
         case failed(String)
+        /// 消去は撃ったが値が残った(`residualClearOutcome`)。覆い・焦点などの撃たない断りは `.failed`。
+        /// type の置き換えだけが `UnemptiedFieldAppend` を通せる(clearInput では `.failed` と同じ)
+        case unemptied(String)
     }
 
     /// type/clearInput を**撃つ前に**断る文言(nil = 撃ってよい)。ドライバは打つ・消す前に対象をタップするので、
@@ -999,13 +1049,16 @@ extension StepExecutor {
     /// executeDirectUnfocusedClearInput からも呼ぶ
     /// `skipsWhenEmpty`: type の replace が焦点の欄を**木から特定でき、空と読めたとき**だけ消去を省く(`ReplaceClearSkip`。DR-361。
     /// 焦点を木に出さない構成・叩いた容器へ焦点救済が入る形では特定できないので消す = 従来どおり)。省いたら `replaceClearSkippedFocusedField` に欄を残す
-    func performClearInputFocused(phase: inout PhaseAccumulator, skipsWhenEmpty: Bool = false) async throws -> ClearOutcome {
+    /// `onTarget` = 消す欄の、消す前の姿(木から特定できたときだけ呼ぶ)
+    func performClearInputFocused(phase: inout PhaseAccumulator, skipsWhenEmpty: Bool = false,
+                                  onTarget: ((ElementInfo) -> Void)? = nil) async throws -> ClearOutcome {
         let clock = ContinuousClock()
         let snapStart = clock.now
         // **キャッシュを捨てて読む**(理由は valueBeforeClear。ロケータ有りの経路と同じ穴)
         let beforeSnapshot = try await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
         let focusedBefore = beforeSnapshot.elements.first { $0.focused == true }
+        if let focusedBefore { onTarget?(focusedBefore) }
         let focusedMatch: (SnapshotResponse) -> ElementInfo? = { snap in focusedBefore.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } }
         if skipsWhenEmpty, let focusedBefore, ReplaceClearSkip.fieldIsEmpty(focusedBefore),
            tapTargetBeforeThisStep.map({ !InputFocusRescue.focusIsElsewhere(from: $0, in: beforeSnapshot.elements) }) ?? true {
@@ -1018,7 +1071,8 @@ extension StepExecutor {
         if let tapped = tapTargetBeforeThisStep, InputFocusRescue.focusIsElsewhere(from: tapped, in: beforeSnapshot.elements) {
             if let field = InputFocusRescue.fieldToType(after: tapped, in: beforeSnapshot.elements, before: tapTreeForRescue),
                let outcome = try await clearRescuedField(field, tapped: tapped, focusKnownElsewhere: focusedBefore != nil,
-                                                         phase: &phase) {
+                                                         phase: &phase, onRefused: { onTarget?(field) }) {
+                if case .unemptied = outcome { onTarget?(field) }
                 return outcome
             }
         }
@@ -1035,7 +1089,8 @@ extension StepExecutor {
             guard let td = typeDriver else {
                 // ブリッジの文言は ref を渡す前提の案内を含むので載せない(DSL に ref は無い)
                 if DriverError.isTextInputFallback(error) {
-                    return .failed(Self.focusedFieldRefusal("clear", isAndroid: isAndroid))
+                    return .failed(Self.focusedFieldRefusal("clear", isAndroid: isAndroid)
+                                   + Self.androidRefusalDetail(error, isAndroid: isAndroid))
                 }
                 throw error
             }
@@ -1095,19 +1150,28 @@ extension StepExecutor {
     /// 焦点を木に出さない構成(Flutter の iOS の in-app)では「焦点の欄が見当たらない」も救済に入るが、in-app は秘密欄の ref の消去を
     /// 断る。そこで断ると焦点のある叩いた欄も消せずに赤だった(E2E-Flutter の iOS の回帰)。焦点が確かに別の欄にあるときだけ断る
     private func clearRescuedField(_ field: ElementInfo, tapped: ElementInfo, focusKnownElsewhere: Bool,
-                                   phase: inout PhaseAccumulator) async throws -> ClearOutcome? {
+                                   phase: inout PhaseAccumulator, onRefused: () -> Void) async throws -> ClearOutcome? {
         let clock = ContinuousClock()
         let start = clock.now
+        let described = "cleared \(TapTargetGeometry.describe(field)) (the tree showed no focused field inside \(TapTargetGeometry.describe(tapped)) after the tap)"
         do {
             try await driver.clearInput(ref: field.ref)
         } catch {
+            let refusal = await recoveredEmptyRefusal(error, driver, locate: { ClearedFieldRelocation.matchFocused(field, in: $0) },
+                                                      fallback: described, handsOverSnapshot: false)
+            if let recovered = refusal.cleared { return recovered }
+            // 「空にできない」の断りを投げる回は、呼び手の救済の行き先をこの欄にする(焦点の欄は別の欄)
+            if UnemptiedFieldAppend.isEmptyRefusal(refusal.error) {
+                onRefused()
+                throw refusal.error
+            }
             guard DriverError.isClearInputFallback(error) else { throw error }
             guard focusKnownElsewhere else { return nil }
             return .failed("cannot clear the field that was tapped (\(TapTargetGeometry.describe(field)); the bridge refused to"
-                + " clear it by ref) — giving up rather than clearing the field that still has focus")
+                + " clear it by ref) — giving up rather than clearing the field that still has focus"
+                + Self.androidRefusalDetail(error, isAndroid: isAndroid))
         }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-        let described = "cleared \(TapTargetGeometry.describe(field)) (the tree showed no focused field inside \(TapTargetGeometry.describe(tapped)) after the tap)"
         if let residual = try await residualClearValue(driver, focusedBefore: field, phase: &phase) {
             return await residualClearOutcome(driver, residual: residual, locate: { ClearedFieldRelocation.matchFocused(field, in: $0) },
                                               fallback: described, handsOverSnapshot: false)
@@ -1189,7 +1253,8 @@ extension StepExecutor {
             guard DriverError.isClearInputFallback(error) else { throw error }
             guard let td = typeDriver else {
                 if DriverError.isTextInputFallback(error) {
-                    return .failed(Self.inputFocusMissMessage(step, verb: "clear", tried: false, isAndroid: isAndroid))
+                    return .failed(Self.inputFocusMissMessage(step, verb: "clear", tried: false, isAndroid: isAndroid,
+                                                               refusal: error))
                 }
                 throw error
             }
@@ -1211,7 +1276,8 @@ extension StepExecutor {
             }
             guard viaTypeDriver else {
                 if DriverError.isTextInputFallback(error) {
-                    return .failed(Self.inputFocusMissMessage(step, verb: "clear", tried: true, isAndroid: isAndroid))
+                    return .failed(Self.inputFocusMissMessage(step, verb: "clear", tried: true, isAndroid: isAndroid,
+                                                               refusal: error))
                 }
                 throw error
             }
@@ -1252,7 +1318,7 @@ extension StepExecutor {
 
 
     /// clearInput 事後検証のポーリング回数(両経路で共有。`CacheBypass.bypassOnLastAttempt` が最終周の判定に使う)
-    private static let residualClearAttempts = 3
+    static let residualClearAttempts = 3
 
     /// clearInput 事後検証が使う「クリア前の値」。**撃つ直前にキャッシュを捨てて採り直す**。
     ///

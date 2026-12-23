@@ -426,7 +426,7 @@ extension MCPServer {
         // 覚えている木が無ければチェック自体をしない(照合の起点が無いのに撃つのは
         // 余計な往復を増やすだけ)。指紋は記憶から読むだけなので往復は増えない
         let wantsSnapshotAfter = args["snapshotAfter"] as? Bool == true
-        var beforeBack = target == "back" ? lastSnapshots[Self.sessionKey(args)] : nil
+        var beforeBack = target == "back" ? beforeActionTree(args) : nil
         // Android の覚えている木はキーボードの状態を持たない(dumpsys は頼んだ回だけ = AndroidDriver)。持たないまま比べると、キーボードを
         // 閉じただけの back を「効かなかった」と言った(DSL の back() と同じく、撃つ前に状態付きで読み直す = BackEffect.closedKeyboardOnly)
         let isAndroidBack = target == "back" && navigation is AndroidDriver
@@ -1085,8 +1085,15 @@ extension MCPServer {
             var bandPoint: (x: Double, y: Double, note: String)?
             var pressWholeBandNote = ""
             var coverPart: (x: Double, y: Double, note: String)?
+            // ft_tap と同じ: 行の幅いっぱいのスイッチは中のスイッチを押す(`NestedSwitch`)
+            let inner = lastSnapshots[Self.sessionKey(args)].flatMap { tree in
+                tree.elements.first(where: { $0.ref == pressTarget.ref }).flatMap {
+                    NestedSwitch.inner(of: $0, in: tree.elements, isAndroid: Self.platformName(args) == "android")
+                }
+            }
+            let touchRef = inner?.ref ?? pressTarget.ref
             if let tree = lastSnapshots[Self.sessionKey(args)],
-               let element = tree.elements.first(where: { $0.ref == pressTarget.ref }) {
+               let element = tree.elements.first(where: { $0.ref == touchRef }) {
                 switch Self.coveredRefTouch(element, in: tree, scale: pressDriver.pointScale, ref: ref, operation: "long press",
                                             paintOrderIsReal: refTreePaintOrderIsReal(tree, driver: pressDriver, args: args),
                                         inferring: containerInferenceEnabled(args)) {
@@ -1113,7 +1120,7 @@ extension MCPServer {
             } else if let bandPoint {
                 try await pressDriver.press(x: bandPoint.x, y: bandPoint.y, duration: pressDuration)
             } else {
-                try await pressDriver.press(ref: nativeRef(pressTarget.ref, args: args),
+                try await pressDriver.press(ref: nativeRef(touchRef, args: args),
                                             duration: pressDuration)
             }
             // ブリッジの注記は撃った直後に読む(下の前面の確かめより前)
@@ -1123,7 +1130,8 @@ extension MCPServer {
                               maxGestureSeconds: pressCap)
             // 長押しも ft_gesture と同じく、操作の後に前面を確かめる(画面の端での長押しがシェード・ホームに取られうる)
             let pressLeftAppNote = await leftAppAfterGestureNote(pressDriver, args: args, alreadyWarned: false)
-            return text("press [\(ref)] done.\(pressTarget.note)" + pressBridgeNote
+            return text("press [\(ref)] done.\(pressTarget.note)"
+                + (inner == nil ? "" : " (touched the switch control inside [\(ref)])") + pressBridgeNote
                 + (bandPoint?.note ?? "") + pressWholeBandNote + (coverPart?.note ?? "")
                 + (coverPart != nil ? suppressedTopBandWarning(ref: pressTarget.ref, args: args) : "")
                 + pressLeftAppNote
@@ -1194,7 +1202,7 @@ extension MCPServer {
             element, keyboardOcclusion: keyboard,
             suppressKeyboardWarning: Self.typesWithoutTouching(element, in: snapshot?.elements ?? []),
             clearsTopBand: Self.operationClearsTopBand(operation),
-            overlayWindows: OverlayWindowOcclusion.resolve(reported: snapshot?.overlayWindowFrames),
+            overlayWindows: OverlayWindowOcclusion.forNote(snapshot),
             safeAreaTop: snapshot?.safeAreaTop ?? .unknown,
             screen: snapshot?.screen ?? FTRect(x: 0, y: 0, width: 0, height: 0))
             + RefGuard.overlapWarning(found: element, in: snapshot?.elements ?? [],

@@ -144,6 +144,37 @@ final class OtherLayerOcclusionTests: XCTestCase {
         XCTAssertTrue(TapTargetGeometry.otherLayerCoverCandidates(target, in: sheetTree(sameList: true), screen: screen).isEmpty)
     }
 
+    /// 画面を移った直後に残る前の画面(左へ退いた同じ幅の容器)の行が、対象の中心に重なる形
+    private func leftBehindTree(containerX: Double = -121, containerWidth: Double = 402,
+                                containerFirst: Bool = true) -> [ElementInfo] {
+        let previous = [element(1, "other", "list_previous", FTRect(x: containerX, y: 0, width: containerWidth, height: 874),
+                                depth: 1, scrollable: true),
+                        element(2, "button", "row_previous",
+                                FTRect(x: containerX + 16, y: 390, width: containerWidth - 32, height: 70), depth: 2)]
+        let current = [element(3, "other", "list_current", FTRect(x: 0, y: 0, width: 402, height: 874),
+                               depth: 1, scrollable: true),
+                       element(4, "button", "btn_target", FTRect(x: 0, y: 396, width: 402, height: 60), depth: 2)]
+        return containerFirst ? previous + current : current + previous
+    }
+
+    private func reportable(_ tree: [ElementInfo]) -> ElementInfo? {
+        let target = tree.first { $0.ref == 4 }!
+        let covers = TapTargetGeometry.otherLayerCoverCandidates(target, in: tree, screen: screen)
+        XCTAssertEqual(covers.map(\.ref), [2], "前提: 断りの候補には残る")
+        return TapTargetGeometry.reportableCoverSuspect(for: target, among: covers, in: tree, screen: screen)
+    }
+
+    func testLeftBehindPreviousScreenRowIsNotReported() {
+        XCTAssertNil(reportable(leftBehindTree()))
+    }
+
+    /// はみ出していない・幅が違う(引き出し)・対象より後ろ(手前に出る層)の容器の行は名指しに残す
+    func testOtherLayerRowsStayReportable() {
+        XCTAssertEqual(reportable(leftBehindTree(containerX: 0))?.ref, 2)
+        XCTAssertEqual(reportable(leftBehindTree(containerX: -50, containerWidth: 320))?.ref, 2)
+        XCTAssertEqual(reportable(leftBehindTree(containerFirst: false))?.ref, 2)
+    }
+
     /// 撃ってよいのは「全部引けて・対象に届き・覆いのどれにも届かない」ときだけ(両方向)
     func testTouchClearsCoversOnlyWhenTheTouchReachesTheTargetAndNoCover() {
         func lands(_ refs: [Int], unresolved: [Int] = []) -> TouchLandsResponse {
@@ -329,6 +360,27 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
             .execute(FlowStep(action: "type", locator: FlowLocator(label: "本文 07"), text: "7"))
         XCTAssertTrue(driver.taps.contains { $0.hasPrefix("type") }, "撃たれていない: \(driver.taps)")
+    }
+
+    /// 左へ退いた前の画面の行は撃った後の疑いに控えない(重なる別の層の行は控える)。押す前の当たり判定は聞く
+    func testLeftBehindPreviousScreenRowIsNotRecordedAsASuspect() async {
+        var tree = sheetTree()
+        tree[0] = element(1, "other", "list_previous", "list_previous", FTRect(x: -121, y: 0, width: 402, height: 874),
+                          depth: 1, scrollable: true)
+        tree[1] = element(2, "button", "row_previous", "前の行", FTRect(x: -105, y: 400, width: 370, height: 52), depth: 2)
+        tree[2] = element(3, "other", "list_current", "list_current", FTRect(x: 0, y: 0, width: 402, height: 874),
+                          depth: 1, scrollable: true)
+        tree[3] = element(4, "button", "btn_target", "対象", FTRect(x: 0, y: 396, width: 402, height: 60), depth: 2)
+        for (subject, expected) in [(tree, false), (sheetTree(), true)] {
+            let driver = FakeQueryDriver(elements: subject, screen: screen, answer: .hittable(true))
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            let label = expected ? "本文 07" : "対象"
+            let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(label: label)))
+            XCTAssertEqual(driver.taps.count, 1, "\(outcome.status)")
+            XCTAssertEqual(driver.queries.count, 1)
+            XCTAssertEqual(executor.lastInteraction?.coverSuspect != nil, expected,
+                           "\(String(describing: executor.lastInteraction?.coverSuspect))")
+        }
     }
 
     /// 同じ容器の中の重なりは別の層の門を開けない = false でも断らずに撃つ。押せる兄弟の最前面の覆いなので押す点は1回聞く

@@ -174,6 +174,7 @@ final class StoppedAppMarkDSLTests: XCTestCase {
         for wake in [{ tap("#a") }, { openURL("myapp://x") }, { launchApp() }] as [() -> Void] {
             let events = LockedValue<[ScenarioEvent]>([])
             let core = androidCore(FakeDriver(), events: events)
+            core.appProcessEvidence = { _ in [] }  // 起こせた(openURL の後に居なければ、openURL 自身が赤になる)
             FTRuntime.bootstrap(core: core, dslThread: Thread.current)
             defer { FTRuntime.tearDown() }
 

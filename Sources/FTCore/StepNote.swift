@@ -119,7 +119,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 戻る身振りの無い最初の画面では押せる要素を押しうる。戻れたかは次の検証が決める。合否は変えない
     case backCrossedTappables = "back-crossed-tappables"
     /// iOS の back() が戻るボタンの無い画面で、in-app ブリッジの申告から「戻る身振りが無い」と言えた(`BackGestureVerdict.absent`)ので
-    /// 左端のドラッグを撃たなかった(最初の画面のドラッグが行を押して別の画面へ進んでいた = DR-294)。合否は変えない
+    /// 左端のドラッグを撃たなかった(最初の画面のドラッグが行を押して別の画面へ進んでいた = DR-294)。戻るボタンが木にあっても
+    /// 積みが全部根なら押さない(`BackGestureVerdict.isAtStackRoot`)。合否は変えない
     /// (人が最初の画面で戻る身振りをしても何も起きないのと同じ。戻れたかは次の検証が決める)
     case backNoGesture = "back-no-gesture"
     /// Android の back() の後、木の持ち主(前面のパッケージ)が対象アプリでなくなった = アプリの最初の画面で押してランチャー等へ抜けた。
@@ -135,6 +136,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// OS は secure 入力の間それらを撮影から除く(木は出ていると答える)。事実だけ・判定は変えない。**ステップの `notes` ではなく
     /// 失敗の記録(レポートの絵の直前・ログ)に載る** —— 絵は失敗したステップの記録の後に撮るため(`FailureScreenshotFacts`)
     case screenshotOmitsSecureKeyboard = "screenshot-omits-secure-keyboard"
+    /// in-app ブリッジが答えず、アプリのプロセスは生きていた(`AppFate.aliveButNotAnswering`。固まり・一時停止・ブリッジ側の詰まりは
+    /// 区別できない)。run が「unreachable bridge」で振り直すときの理由はこのコードから言う(`ScenarioRunner.unreachableReason`)
+    case appAliveInAppBridgeSilent = "app-alive-inapp-bridge-silent"
     /// iOS の openURL の初回の同意の確かめ(`BridgeClient.acknowledgeOpenURLConsent`)が SpringBoard へ張り替えたセッションを、対象アプリへ
     /// 張り戻せなかった(開いた先が別のアプリで前面だと `attach` は失敗する)。以降の XCUITest 経由の操作が SpringBoard に向いたままの疑い。
     /// 合否は変えない。**確かめが走った回だけ**立つ(`openURLSessionNotRestoredPrefix` で始まる lastActionNote を DSL の openURL が写す)
@@ -142,6 +146,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// Android の「無い」で通った検証(notExist・countIs 0)が読んだ木の持ち主が、実行プロファイルのアプリでなかった
     /// (別のアプリを `launchApp` した後)。合否は変えない = 別のアプリを意図して検証するシナリオがある(`AbsenceStep.readAnotherApp`)
     case absenceCheckedOnAnotherApp = "absence-checked-on-another-app"
+    /// 「無い」で通った検証(notExist・countIs 0)の指定(`id=2` の形)と同じ文字のラベルが画面にあった = 指定は id 等の
+    /// 条件として読まれ、画面の文字は確かめていない。合否は変えない(書き方は `text=id=2`)
+    case selectorTextOnScreen = "selector-text-on-screen"
     /// iOS で、このシナリオが止めたアプリへの否定の検証(notExist・countIs 0)を、読まずに「無い」で通した(DR-297)。止めたのはシナリオ自身なので
     /// 「無い」は事実で、別のアプリの画面を読んだ Android の `absence-checked-on-another-app`(対象については何も言っていない)とは意味が逆
     /// なので別のコードにする(コードで集計する利用者が取り違えない)。合否は変えない
@@ -174,6 +181,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 手前だった。合否は変えない(**新しい検知なので警告から**)。ラベルの無い覆い(下のバー)でも言える(画素の読み = 上の注記は
     /// 覆いのラベルが要る)。答えが無い(release のビルド等)ときは立たない
     case coveredByFrontElementFromSemantics = "covered-by-front-element-from-semantics"
+    /// 塗り順の無い Android の Flutter で、撃つ対象の中心の上の押せる要素をアプリが手前と答えたが、重ねて1つの部品にした形と
+    /// 区別できないので断らずに撃った(`TapTargetGeometry.frontPressableRefuses`)。合否は変えない。実行時の文は両者を名指す
+    case frontPressableNotRefused = "front-pressable-not-refused"
     /// 撃つ前の確かめで、座標で撃った tap の対象の枠に、重なる別の要素の文字が描かれていた(自分の文字は読めなかった)。
     /// 中心への タッチはその要素に当たったかもしれない。注記で合否を変えないのは Android だけ(iOS は撃たずに断る = DR-234・DR-240)。
     /// Flutter の Android のオートコンプリートの候補は木の枠が描画より上にずれ、中心に欄が描かれて押すと欄に当たった(緑のまま選ばれない)
@@ -221,6 +231,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// (焦点の欄が別のアプリのもの = その欄へ入った可能性)。**断る前の観測**: 率を見て、正しいシナリオ(openURL の先・
     /// リンクで開いたブラウザ)での発火が無いと分かってから断る形へ上げる
     case refLessInputOnOtherApp = "ref-less-input-on-other-app"
+    /// `scrollDown()` 等を送った後、Android の前面が起こしたアプリでも対象アプリでもなかった(送りは前面の別のアプリへ効く)。
+    /// 合否は変えない(リンクで開いたブラウザ・openURL の先を意図して送るシナリオと区別できない)
+    case scrolledOnOtherApp = "scrolled-on-other-app"
     /// iOS の swipe 系の操作が通った直後、SpringBoard の覆い(通知センター・コントロールセンター・アプリスイッチャー)が
     /// アプリの手前にあった(払いが画面の端から覆いを引き出した)。合否は変えない(操作は意図どおりに届いている)。
     /// 以後のステップ・シナリオ終端の向きの復元はアプリが前面でないと断られる。**前面へ戻す操作は撃たない**(観測しただけの相手へ activate しない)
@@ -537,7 +550,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// DR-199 の照会で XCUITest の木には一致があったが、見えていると確かめられなかったので採らなかった(赤のまま。可視性検証が反転・
     /// 画素に文字を読めなかった等)。**率が上がったら、XCUITest の木にだけ出る描き方の画面で照会が効いていない**
     case xcuitestTreeUnverified = "xcuitest-tree-unverified"
-    /// テキストの可視性検証が無効なので、DR-199 の照会をしなかった(赤のまま。照会は見えていると確かめられたときだけ採るため)
+    /// アプリの XCUITest の木を照会しなかった: テキストの可視性検証が無効(DR-199。照会は見えていると確かめられたときだけ採る)か、
+    /// 照会する相手のアプリが分からない(`consultBundleID`)
     case xcuitestTreeNotConsulted = "xcuitest-tree-not-consulted"
     /// inapp-boost の操作(tap・type 等)の対象が in-app の木で解けず、アプリの XCUITest の木で見つかって押せると答えたので、
     /// XCUITest ブリッジで撃った(DR-202)。**率が上がったら in-app の木が読めない描き方の画面が増えている**
@@ -717,8 +731,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "the hold's block ran longer than holdSeconds, so the finger was already up for"
                 + " the rest of it"
         case .checkStateDisagreed:
-            return "accessibility and CheckStateClassifier kept disagreeing after retaking the screenshot,"
-                + " so the check state came from CheckStateClassifier"
+            return "accessibility and CheckStateClassifier kept disagreeing after retaking the screenshot"
         case .checkStateClassifierFailed:
             return "CheckStateClassifier could not be trained or loaded, or its answer could not be trusted,"
                 + " so the check state came from accessibility only"
@@ -799,6 +812,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " so the touch at its centre may have landed on that element"
         case .coverReadBudgetExhausted:
             return "whether an overlapping element is drawn in front was not checked: the OCR read ran out of its time budget"
+        case .frontPressableNotRefused:
+            return "the app reports a pressable element is drawn in front of the center of the target, so the touch may have hit it instead"
         case .coveredByFrontElementFromSemantics:
             return "the element is in the tree, but another element that overlaps its centre is drawn in front of it (as the app's"
                 + " Dart VM service reports), so it may not be visible to a person"
@@ -814,6 +829,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .absenceCheckedOnAnotherApp:
             return "this absence check read a screen whose foreground app is not the app under test — it says nothing about the"
                 + " app under test; bring that app back first if it was the one meant"
+        case .appAliveInAppBridgeSilent:
+            return "the app's process was still alive, but the in-app bridge inside it did not answer"
         case .absenceOnStoppedApp:
             return "the app under test was stopped by this scenario and has not been started since, so it shows no screen and the"
                 + " absence holds without reading one"
@@ -839,7 +856,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "the failure screenshot does not show the soft keyboard or the password text: the focused field is a secure"
                 + " input, and the OS leaves both out of screenshots while it has focus (the element tree still reports the keyboard as shown)"
         case .backNoGesture:
-            return "back did not swipe: the app reports no back gesture on this screen,"
+            return "back did not swipe or press a back button: the app reports nothing to go back to on this screen,"
                 + " so nothing was touched and the screen stays as it was — if the scenario meant to leave this screen, tap() its own control"
         case .backCrossedTappables:
             // 注記は1行(実行ログの注記の行は2行目を字下げしない)
@@ -911,12 +928,17 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "after this type (no selector), no element in the tree reported input focus, so where the text went could not be"
                 + " confirmed — if the keyboard is up, the tree is empty or a WebView is on screen, the field may be hidden from the"
                 + " tree (full-screen keyboard, WebView, hidden input); otherwise the text may have gone nowhere. Check the screen"
+        case .scrolledOnOtherApp:
+            return "the app in front after the swipes is not the one this scenario launched, so the swipes may have scrolled that app instead"
         case .refLessInputOnOtherApp:
             return "another app, the notification shade or the lock screen was in front, not the launched app, when this was sent without a selector,"
                 + " so it may have gone to that app's focused field — pass the field's selector"
         case .systemAlertPresent:
             return "a system alert was in front of the app with no iosAlertHandler registered for it,"
                 + " so the app behind it was operated anyway"
+        case .selectorTextOnScreen:
+            return "an element on the screen has a label spelled like this selector; the selector was read as a condition"
+                + " (for example id=), not as text — write text=<the same string> to check the text"
         case .landscapeWithoutRotate:
             return "the screen was in landscape and this scenario never rotated it — the rotation"
                 + " came from outside this scenario (an ft_rotate or live-control rotation, or an earlier scenario)"
@@ -1000,7 +1022,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .scrollFrameResolvedViaXCUITestTree:
             return "the scrollFrame matched nothing in the in-app tree, so the swipe used its frame from the app's XCUITest tree"
         case .xcuitestTreeNotConsulted:
-            return "not in the in-app tree; the app's XCUITest tree was not consulted because the text visibility check is off"
+            return "not in the in-app tree; the app's XCUITest tree was not consulted (the text visibility check is off, or the"
+                + " scenario has not launched the app, or left it — home, app switcher, another app's icon, terminate — and"
+                + " has not launched it again)"
         case .countInScrollingList:
             return "counted inside a scrolling list whose content continues past its edge — how many are on the screen depends on"
                 + " the screen size and orientation, so this count may differ on another device; count what does not depend on the"
@@ -1073,7 +1097,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "the screen was not read to check that the typed text is drawn in the field (OCR is off or unsupported);"
                 + " this Flutter field may report the typed text in the tree even when it discarded the input"
         case .scrollRedirectedToContainer:
-            return "the default swipe moved nothing, so the search swiped inside the only scroll area on screen that moves along the search's axis instead"
+            return "the default swipe was not moving the list, so the search swiped inside the only scroll area on screen that moves along the search's axis instead"
         case .actedOutsideContainer:
             return "the element was still reported outside its scroll container when this acted on it,"
                 + " so the interaction may have landed elsewhere"

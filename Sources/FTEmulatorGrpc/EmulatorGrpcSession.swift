@@ -54,10 +54,9 @@ public enum EmulatorGrpcSession {
     }
 
     /// evdev キーコードの keypress(down+up)。
-    /// 罠: **届くのは guest に入力デバイスがあるキーだけ** — gpio-keys の KEY_POWER(116)/
-    /// KEY_SLEEP(142) は届き、KEY_WAKEUP(143) は不発(実測)。API 36 arm64 の AVD は
-    /// キーボードデバイスを持たないので HOME/APP_SWITCH/ENTER 相当も届かない(実測。
-    /// DS-16.3)。wake には KEY_POWER を使うこと(sleepWake() が正しい並びを内蔵)
+    /// 罠: **RPC の成功はキーが届いた証拠にならない**。guest に受け口の無いキーは黙って捨てられる(KEY_WAKEUP=143 は不発・
+    /// API 36 arm64 はキーボードが無く HOME/APP_SWITCH/ENTER 相当も不達・API 37 は KEY_SLEEP=142/KEY_POWER=116 も不達。
+    /// DS-16.3)。呼び手は端末の状態(mWakefulness)で確かめる(`AndroidHealthProbe.cycleDisplay`)
     public static func sendEvdevKeypress(endpoint: EmulatorEndpoint, keyCode: Int32,
                                          timeout: Duration = defaultTimeout) async throws {
         try await withController(endpoint: endpoint, timeout: timeout) { client, metadata, options in
@@ -67,14 +66,6 @@ public enum EmulatorGrpcSession {
             event.keyCode = keyCode
             _ = try await client.sendKey(event, metadata: metadata, options: options)
         }
-    }
-
-    /// sleep/wake 1サイクル(blank-screen 修復。KEY_SLEEP=142 → dwell → KEY_POWER=116。
-    /// KEY_SLEEP は非トグルで確実に Asleep、直後の KEY_POWER トグルは確実に wake になる)
-    public static func sleepWake(endpoint: EmulatorEndpoint, dwell: Duration) async throws {
-        try await sendEvdevKeypress(endpoint: endpoint, keyCode: 142)
-        try await Task.sleep(for: dwell)
-        try await sendEvdevKeypress(endpoint: endpoint, keyCode: 116)
     }
 
     // 名前付きキー(KeyboardEvent.key = "GoHome"/"AppSwitch"/"Enter")の keypress は置かない —

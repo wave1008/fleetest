@@ -97,4 +97,47 @@ final class OccluderNamingMCPTests: XCTestCase {
         _ = await server.refOccluderNaming(second, driver: driver, args: args, askingFor: target)
         XCTAssertEqual(driver.semanticsOrderCalls, 2, "控えを捨てたら聞く")
     }
+
+    /// 名指しを控えた覆いが無くても、押せる要素が中心に重なれば聞く(木で先に並び対象を丸ごと包む要素は、覆いの判定が奥とみなして数えない)
+    func testAWrappingPressableListedFirstIsAskedEvenWhenNoNamingWasSuppressed() async {
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
+        server.androidUIFrameworkLookup = { _, _ in .flutter }
+        let args: [String: Any] = ["platform": "android", "serial": "emulator-5554"]
+        server.bridges[MCPServer.sessionKey(args)] = "android"
+        func button(_ ref: Int, _ id: String, _ frame: FTRect) -> ElementInfo {
+            ElementInfo(ref: ref, type: "button", identifier: id, label: id, value: nil, placeholder: nil, enabled: true, frame: frame, depth: 1)
+        }
+        let wrapping = button(1, "tab_home", FTRect(x: 0, y: 320, width: 400, height: 100))
+        let target = button(2, "btn_change", FTRect(x: 20, y: 340, width: 100, height: 60))
+        let tree = SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                    elements: [wrapping, target], truncatedCount: 0)
+        let driver = FakeDriver()
+        let base = server.refOccluderNaming(tree, driver: driver, args: args)
+        XCTAssertFalse(MCPServer.namingSuppressed(for: target, in: tree, naming: base), "この形で聞く理由が、押せる要素の重なりだけであること")
+        _ = await server.refOccluderNaming(tree, driver: driver, args: args, askingFor: target)
+        XCTAssertEqual(driver.semanticsOrderCalls, 1)
+    }
+
+    /// 対象が覆いより木で後ろに並ぶ形でも、押せる要素が中心にあれば聞いて警告する
+    func testAPressableListedBeforeTheTargetIsAskedAndWarned() async {
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in FakeDriver() }, recordSnapshot: { _, _, _ in })
+        server.androidUIFrameworkLookup = { _, _ in .flutter }
+        let args: [String: Any] = ["platform": "android", "serial": "emulator-5554"]
+        server.bridges[MCPServer.sessionKey(args)] = "android"
+        let tab = ElementInfo(ref: 1, type: "button", identifier: "tab_home", label: "ホーム", value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 320, width: 400, height: 100), depth: 1)
+        let button = ElementInfo(ref: 2, type: "button", identifier: "btn_change", label: "変更", value: nil, placeholder: nil,
+                                 enabled: true, frame: FTRect(x: 0, y: 300, width: 100, height: 100), depth: 1)
+        let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+        let tree = SnapshotResponse(sessionBundleID: "com.example.app", screen: screen, elements: [tab, button], truncatedCount: 0)
+        let driver = FakeDriver()
+        driver.semanticsOrderAnswer = SemanticsOrderResponse(
+            dump: "SemanticsNode#0\n ├─SemanticsNode#12\n └─SemanticsNode#11\n",
+            nodes: [tab, button].map { .init(ref: $0.ref, semanticsId: $0.ref + 10, cx: $0.frame.centerX, cy: $0.frame.centerY) },
+            reason: nil)
+        let naming = await server.refOccluderNaming(tree, driver: driver, args: args, askingFor: button)
+        XCTAssertEqual(driver.semanticsOrderCalls, 1)
+        let warning = RefGuard.overlapWarning(found: button, in: tree.elements, screen: screen, naming: naming, operation: "tap")
+        XCTAssertTrue(warning.contains("tab_home") && warning.contains("drawn in front"), warning)
+    }
 }

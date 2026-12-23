@@ -20,11 +20,11 @@ public enum ScreenRenderingRecoverer {
             repair: {
                 // run の中では複数のレーンが同時に離脱する。一斉の起動は描画の凍結の引き金なので Emulator も同時2台まで(Simulator は SimulatorBootSlots)
                 await restartSlots.acquire()
-                let kind = await DisplayFreezeWatch.productionRepair(
+                let result = await DisplayFreezeWatch.productionRepair(
                     worker, stillFrozen: stillBad(worker), sleepWakeMeasurable: sleepWakeMeasurable(state),
                     repoRoot: repoRoot, locale: locale, log: log)
                 await restartSlots.release()
-                return kind
+                return result
             },
             drawn: { await isDrawing(worker) }, log: log)
         // 撃てなかった理由がデバイスの消失なら事実として返す(呼び手が「再起動した」と記録しない)
@@ -127,7 +127,7 @@ public enum ScreenRenderingRecoverer {
         bootTime: Date? = MachineBoot.time(),
         drawing: @Sendable (RunWorker) async -> Bool = isDrawing,
         deviceGone: @Sendable (RunWorker) -> Bool = isGone,
-        repairAndroid injectedRepair: (@Sendable (RunWorker, DeviceScreenState) async -> WorkerRecoveryKind?)? = nil,
+        repairAndroid injectedRepair: (@Sendable (RunWorker, DeviceScreenState) async -> ScreenRepair)? = nil,
         log: @escaping @Sendable (String) -> Void) async -> PreRun {
         let repairAndroid = injectedRepair ?? { worker, state in
             await DisplayFreezeWatch.productionRepair(worker, stillFrozen: stillBad(worker),
@@ -176,7 +176,7 @@ public enum ScreenRenderingRecoverer {
         func restoreLedger(_ entries: [(worker: RunWorker, key: String, state: DeviceScreenState)]) {
             for entry in entries {
                 _ = ScreenRenderingRecovery.conclude(key: entry.key, name: displayName(entry.worker), stateDir: stateDir,
-                                                     kind: nil, drawn: false)
+                                                     repair: .nothing, drawn: false)
             }
         }
         if !iosFired.isEmpty && isStopped() {
@@ -196,7 +196,7 @@ public enum ScreenRenderingRecoverer {
                 let kind: WorkerRecoveryKind? = rebuilt == nil ? nil
                     : restored.withLock { $0.contains(entry.key) } ? .displayServerRestart : .deviceRestart
                 let outcome = ScreenRenderingRecovery.conclude(
-                    key: entry.key, name: displayName(after), stateDir: stateDir, kind: kind, drawn: drawn)
+                    key: entry.key, name: displayName(after), stateDir: stateDir, repair: ScreenRepair(kind), drawn: drawn)
                 record(outcome, entry: (after, entry.state), into: &result, unrecovered: &unrecovered, gone: &gone)
             }
         }
@@ -258,7 +258,7 @@ public enum ScreenRenderingRecoverer {
         case .recovered(let kind):
             result.repairedWorkers.append(entry.worker)
             result.anomalies += WorkerAnomalyRecord.preRunTriage(
-                excluded: [], repaired: [entry.worker], repairedRecovery: [entry.worker.label: kind])
+                excluded: [], repaired: [entry.worker], repairedRecovery: kind.map { [entry.worker.label: $0] } ?? [:])
         case .notRecovered, .advised:
             unrecovered.append(entry)
         case .deviceGone:

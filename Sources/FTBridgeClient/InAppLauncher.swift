@@ -146,6 +146,8 @@ public struct InAppLauncher: Sendable {
         if let webViewDOM = ProcessInfo.processInfo.environment[ProcessEnvironmentKey.webViewDOM] {
             env[ProcessEnvironmentKey.webViewDOM] = webViewDOM
         }
+        // 起動は前のプロセスを止めるので、居たかはこの前にしか分からない
+        let refusedBefore = Self.bridgeRefused(port: port, repoRoot: repoRoot)
         let clock = ContinuousClock()
         let actionStart = clock.now
         let relaunchedAfterUnconfirmed = try launchViaCoreSimOrDevicectl(bundleID: bundleID, environment: env)
@@ -175,7 +177,14 @@ public struct InAppLauncher: Sendable {
             throw InAppLauncherError.notReady(crashAnnotated(detail, bundleID: bundleID))
         }
         let waitMs = DurationConversion.milliseconds(clock.now - waitStart)
-        return LaunchTiming(actionMs: actionMs, waitMs: waitMs, relaunchedAfterUnconfirmedLaunch: relaunchedAfterUnconfirmed)
+        return LaunchTiming(actionMs: actionMs, waitMs: waitMs, relaunchedAfterUnconfirmedLaunch: relaunchedAfterUnconfirmed,
+                            inAppBridgeRefusedBeforeLaunch: refusedBefore)
+    }
+
+    /// 「誰も待ち受けていない」と確定できたときだけ true。根拠は connect の `.refused` だけ(時間切れ・溢れた待受は
+    /// 一時停止・高負荷でも起きる = `BridgeDiscovery.connectProbe`)
+    static func bridgeRefused(port: UInt16, repoRoot: URL) -> Bool {
+        BridgeDiscovery.connectProbe(port: port, repoRoot: repoRoot) == .refused
     }
 
     /// 起こし直しに要る供給の記録のうち無いもの(順序は固定)。純粋関数
@@ -340,8 +349,7 @@ public struct InAppLauncher: Sendable {
                 LastAppCrash.shared.record(rewritten)
                 return detail + " / " + (rewritten.summary ?? "")
             }
-            return detail + " (no recent crash report for \(bundleID) —"
-                + " the app process may have been killed without one, or never launched)"
+            return detail + " (\(bundleID): " + SimulatorAppProcess.noCrashReportYet(withinSeconds: 60) + ")"
         }
         let suffix = hit.reason.map { " (\($0))" } ?? ""
         LastAppCrash.shared.record(AppCrashRecord(evidence: .crashReport, path: hit.path, summary: hit.reason))

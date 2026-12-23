@@ -226,6 +226,54 @@ final class InputInjector {
         trace.record(action, planned, actual, true);
     }
 
+    /** 押す**前**に点で引いた欄(id の無い欄だけ。id のある欄は id で追えるので null)。押すと焦点で一覧が欄を送り、
+     *  同じ点に次の欄が来る。setTextAppendingAt / clearTextAt は、これを取り直せる間は点から引き直さない */
+    static AccessibilityNodeInfo editableBeforePress(UiAutomation ua, double x, double y, String shortId) {
+        if (shortId != null) return null;
+        try {
+            AccessibilityNodeInfo root = ua.getRootInActiveWindow();
+            return root == null ? null : editableAt(root, (int) x, (int) y, new Rect());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static final int UNKNOWN_WINDOW = -1;  // AccessibilityNodeInfo の未設定の windowId と同じ値
+
+    /** 今前に在る窓の id。読めなければ UNKNOWN_WINDOW(窓の比較をしない側) */
+    static int activeWindowId(UiAutomation ua) {
+        try {
+            AccessibilityNodeInfo root = ua.getRootInActiveWindow();
+            return root == null ? UNKNOWN_WINDOW : root.getWindowId();
+        } catch (RuntimeException e) {
+            return UNKNOWN_WINDOW;
+        }
+    }
+
+    /**
+     * 押す前の欄を使い続けてよいか。**押して別の窓(検索のダイアログ・日付の選択)が前に出たら使わない** —— 背面の欄は残っていて
+     * refresh() も通るので、窓を見ないと人が打つ先でない背面の欄へ書いて成功と答える
+     */
+    private static boolean heldInFrontWindow(AccessibilityNodeInfo held, AccessibilityNodeInfo root) {
+        return held != null && root != null && held.getWindowId() == root.getWindowId() && held.refresh();
+    }
+
+    /**
+     * 押す前と別の窓が前に出た後に**点から**引き直した欄を使ってよいか(id で引いた欄には掛けない)。**焦点を持つ欄だけ** —— 押して開いた検索のダイアログは
+     * 自分の欄に焦点を当てる。日付の選択のダイアログは当てず、押した点にたまたま在る別の欄(月のホイール)を消していた。
+     * 押す前の欄が引けなくても窓は比べる: 日付の欄のように編集できない欄(isEditable=false)は held が null になる
+     */
+    private static boolean mayUseRefound(AccessibilityNodeInfo held, int windowBeforePress, AccessibilityNodeInfo root,
+                                         AccessibilityNodeInfo refound) {
+        int before = held != null ? held.getWindowId() : windowBeforePress;
+        if (before == UNKNOWN_WINDOW || root == null || refound == null || before == root.getWindowId()) return true;
+        refound.refresh();  // 焦点はキャッシュから読まない(WebView は遅れる)
+        return refound.isFocused();
+    }
+
+    static final String OTHER_WINDOW_IN_FRONT =
+            "tapping the field opened another window, and no field in it has input focus (nothing was sent to that window)";
+
     /**
      * タップした点(x,y)にある editable ノードへ追記する。追跡は resource-id 優先
      * (shortId が null のときだけ点)。**キーボードの開閉で adjustResize が走ると座標は
@@ -243,8 +291,8 @@ final class InputInjector {
      *   ノードは内部で NPE を投げる。ACTION_FOCUS 事件と同じ機構)
      * 期限内に確認できなければ 500(他フィールドへは決して書かない)。
      */
-    static String setTextAppendingAt(UiAutomation ua, double x, double y, String shortId,
-                                   String text, long timeoutMs, AccessibilityNodeInfo focusBeforePress) {
+    static String setTextAppendingAt(UiAutomation ua, double x, double y, String shortId, AccessibilityNodeInfo held,
+                                   int windowBeforePress, String text, long timeoutMs, AccessibilityNodeInfo focusBeforePress) {
         long start = SystemClock.uptimeMillis();
         long deadline = start + timeoutMs;
         long focusGraceUntil = start + timeoutMs / 2;
@@ -263,13 +311,21 @@ final class InputInjector {
         // 最初の SET_TEXT が受理されたノード。以後の読み・撃ちはこのノードだけ(引き直すと、受理後に焦点が次の欄へ移るアプリ
         // (OTP 等)で次々の欄へ同じ文字列を書いて誤った緑になる)。受理の前は何も届いていないので引き直してよい
         AccessibilityNodeInfo pinned = null;
+        String decorated = null;  // 追記先の読みがアプリの足した文字を含むときの注記
         Rect bounds = new Rect();
         while (true) {
             try {
                 AccessibilityNodeInfo root = ua.getRootInActiveWindow();
-                AccessibilityNodeInfo target = pinned != null ? pinned
-                        : root == null ? null
-                        : findEditable(root, shortId, (int) x, (int) y, bounds);
+                AccessibilityNodeInfo target = pinned;
+                boolean fresh = false;
+                // id の無い欄は、最初に引いたノードを取り直せる間は使う(点から引き直すと、送られた後の別の欄を掴む)
+                if (target == null && shortId == null && heldInFrontWindow(held, root)) {
+                    target = held;
+                    fresh = true;
+                }
+                if (target == null && root != null) target = findEditable(root, shortId, (int) x, (int) y, bounds);
+                boolean otherWindow = pinned == null && shortId == null && !mayUseRefound(held, windowBeforePress, root, target);
+                if (otherWindow) target = null;
                 // **読む前に必ず取り直す**。a11y ノードはキャッシュから供給され、とくに
                     // WebView(Chromium)は DOM 変更のイベントを遅れて出すため、取り直さないと
                     // getText() が**変更前の値を返し続ける**(SnapshotBuilder.collect の
@@ -277,13 +333,16 @@ final class InputInjector {
                     // 「SET_TEXT は効いているのに読みが古く、期限切れで 500」になる
                     // (2026-07-31 実測: WebView 入力欄で 20%。値は実際には入っていた)。
                 // 1ノード1 IPC。通常経路は 1〜2 周で終わるのでコストは無視できる
-                boolean fresh = target != null && target.refresh();
+                if (!fresh) fresh = target != null && target.refresh();
+                if (pinned == null && fresh) held = target;
                 refindFailed = (pinned != null && !fresh) || target == null;
                 if (target != null) {
                     lastRefreshOK = fresh;
                     if (!fresh) lastState = STALE_READ;
                 } else if (accepted > 0) {
                     lastState = "the field could not be found again after ACTION_SET_TEXT was accepted";
+                } else if (otherWindow) {
+                    lastState = OTHER_WINDOW_IN_FRONT;
                 } else if (shortId != null && root != null && SystemClock.uptimeMillis() >= focusGraceUntil
                         && hasNodeWithId(root, shortId) && focusMovedSincePress(focusedEditable(root), focusBeforePress)
                         && Boolean.TRUE.equals(servedInputConnection(ua))) {
@@ -300,9 +359,10 @@ final class InputInjector {
                     if (accepted > 0) readAfterAccept = true;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
-                        return joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
+                        rememberDecoration(target, combined, current, masked);
+                        return joinNotes(joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
                                 noKeyboardInputNote(ua, target)),
-                                offKeyboardNote(target, text));
+                                offKeyboardNote(target, text)), decorated);
                     }
                     boolean focused = target.isFocused();
                     // フォーカス済みでも受理→未反映が続くことがある(高負荷で観測)。原因は
@@ -323,6 +383,7 @@ final class InputInjector {
                             rejectMaskedAppend(masked, current);
                             before = current;
                             combined = appendOrReplaceSelection(target, current, text);
+                            decorated = decorationNote(target, current);
                         }
                         Bundle args = new Bundle();
                         args.putCharSequence(
@@ -362,6 +423,7 @@ final class InputInjector {
                         + timeoutMs + "ms waited; "
                         + typeFailureFacts(ua, lastRead, masked, lastRefreshOK, accepted, readAfterAccept, refindFailed)
                         + "; giving up rather than typing into the wrong field)" + movedFocusFact(ua, shortId)
+                        + webNumberFact(pinned != null ? pinned : held)
                         + (refindFailed ? refindFacts(ua, shortId, (int) x, (int) y) : "")
                         + deliveryUnknownNote(accepted));
             }
@@ -566,7 +628,8 @@ final class InputInjector {
         if (!masked || current.isEmpty()) return;
         throw new BridgeRouter.BridgeException(422,
                 "cannot append to a password field (its value reads back masked, so appending would write the mask "
-                + "as real text). Call clearInput first if you meant to replace it");
+                + "as real text). To replace the value, drop replace: false (type replaces by default); "
+                + "otherwise pass the whole value in a single type");
     }
 
     /**
@@ -659,6 +722,52 @@ final class InputInjector {
                 "type: the field reformatted the text: read back \"" + current + "\""
                 + " (wrote \"" + combined + "\")");
     }
+
+    /** 直前に書いた欄の「書いた文字列」と「それを含んで足された読み返し」。追記は読みに本文を足して書き戻すので、
+     *  足された文字(見出し等)はそのとき本文になる。整形(区切り・通貨記号)と見分けられないので断らず注記だけ */
+    private static AccessibilityNodeInfo decoratedNode;
+    private static String decoratedWritten;
+    private static String decoratedRead;
+
+    private static void rememberDecoration(AccessibilityNodeInfo node, String written, String readBack, boolean masked) {
+        boolean added = !masked && !written.isEmpty() && !readBack.equals(written) && readBack.contains(written);
+        decoratedNode = added ? node : null;
+        decoratedWritten = added ? written : null;
+        decoratedRead = added ? readBack : null;
+    }
+
+    /** 追記先の読み `current` が、直前の書き込みにアプリが文字を足した読みそのものなら注記(ほかは null) */
+    private static String decorationNote(AccessibilityNodeInfo node, String current) {
+        if (decoratedNode == null || !decoratedNode.equals(node) || !current.equals(decoratedRead)) return null;
+        return "the text was appended to what the field reports (\"" + current + "\"), which is more than what was last"
+                + " written to it (\"" + decoratedWritten + "\"): if the app adds that text only to what it reports, it is now"
+                + " part of the field's content (type without replace: false to set the whole value)";
+    }
+
+    /** 失敗文に足す事実: web ページの数値の欄(Chrome の type=number)は a11y の text に値を出さない(値があるとき空・
+     *  無いとき欄の名前)ので、入力も消去も読み返しで確かめられない。該当しない・読めないときは "" */
+    private static String webNumberFact(AccessibilityNodeInfo node) {
+        try {
+            if (node == null || (node.getInputType() & android.text.InputType.TYPE_MASK_CLASS)
+                    != android.text.InputType.TYPE_CLASS_NUMBER) return "";
+            AccessibilityNodeInfo parent = node.getParent();
+            for (int up = 0; parent != null && up < WEB_ANCESTOR_LIMIT; up++) {
+                CharSequence cls = parent.getClassName();
+                if (cls != null && cls.toString().endsWith("WebView")) {
+                    return "; this is a number field in a web page, which may not report its value to accessibility (it can"
+                            + " read empty when filled, or read its own name when empty), so typing and clearing cannot be"
+                            + " verified here: check the screen with a screenshot";
+                }
+                parent = parent.getParent();
+            }
+            return "";
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** 親をたどる段数の上限(web の DOM の深さ。尽きたら言わない) */
+    private static final int WEB_ANCESTOR_LIMIT = 64;
 
     /** 欄に**範囲選択**(start < end)があれば、その範囲を text で置き換える(人が打った結果・iOS と同じ)。
      *  カーソルだけ(start == end)・選択が読めない(-1)・ヒント表示中・欄の長さと食い違う読みは従来どおり末尾へ足す
@@ -880,13 +989,17 @@ final class InputInjector {
     /**
      * タップした点(x,y)にある editable ノードを空文字へ全置換する(/clear の ref 経路)。
      * 追跡・フォーカスゲート・try/catch の規律は setTextAppendingAt と同一(そちらのコメント参照)。
+     * **値を読んだノードを控え、以後はそのノードだけを読む**(受理の後に欄がキーボードで押し上げられると、撃つ前の点には
+     * 欄が無いか別の欄がある = 別の欄を空と読むと誤った成功)。控えを取り直せないときに引き直すのは同じ id が1つだけのときで、
+     * それ以外は見失ったと言う(古い読みを「値が残っている」の根拠にしない)。
      * 空への置換は冪等なので combined の1回構築は不要。マスク欄も「空」の読みは "" になる。
      * 期限内に確認できなければ 409(setTextAppendingAt の 500 とは意図的に異なる)。
      * **Android では 409 に受け皿が無い** —— ホストの typeDriver フォールバックが効くのは
      * iOS の hybrid だけ(ScenarioRunnerMain が iOS の分岐でしか typeDriver を渡さない)ので、
      * ここの 409 はそのままシナリオの失敗になる。判断材料は失敗文言に全部載せること。
      */
-    static void clearTextAt(UiAutomation ua, double x, double y, String shortId, long timeoutMs) {
+    static void clearTextAt(UiAutomation ua, double x, double y, String shortId, AccessibilityNodeInfo held,
+                            int windowBeforePress, long timeoutMs) {
         long start = SystemClock.uptimeMillis();
         long deadline = start + timeoutMs;
         long focusGraceUntil = start + timeoutMs / 2;
@@ -898,12 +1011,20 @@ final class InputInjector {
         String lastRead = null;
         boolean masked = false;
         int accepted = 0;
+        AccessibilityNodeInfo pinned = null;  // 値を読んだ欄
+        boolean lost = false;                 // 直近の周回で控えの欄を読めなかった
         Rect bounds = new Rect();
         while (true) {
             try {
                 AccessibilityNodeInfo root = ua.getRootInActiveWindow();
-                AccessibilityNodeInfo target = root == null ? null
+                AccessibilityNodeInfo target = pinned != null ? pinned
+                        : heldInFrontWindow(held, root) ? held
+                        : root == null ? null
                         : findEditable(root, shortId, (int) x, (int) y, bounds);
+                if (pinned == null && shortId == null && !mayUseRefound(held, windowBeforePress, root, target)) {
+                    target = null;
+                    lastState = OTHER_WINDOW_IN_FRONT;
+                }
                 // 読む前に取り直す(理由は setTextAppendingAt の同じ位置のコメント)。
                     // **この経路の破損は再現していない**(2026-07-31 に refresh 有無で A/B: どちらも
                     // 40/40 成功)。それでも入れるのは、ここの失敗モードが**沈黙**だから ——
@@ -911,6 +1032,12 @@ final class InputInjector {
                     // 行かないと分からない。type/フォーカス経路と形を揃える意味もある。コストは
                 // 1ノード1 IPC(A/B の実測差 317ms 対 328ms = 誤差)
                 boolean fresh = target != null && target.refresh();
+                if (!fresh && pinned != null && shortId != null && root != null) {
+                    target = soleEditableWithId(root, shortId);
+                    fresh = target != null && target.refresh();
+                }
+                lost = pinned != null && !fresh;
+                if (lost) lastRefreshOK = false;
                 if (target != null) {
                     lastRefreshOK = fresh;
                     if (!fresh) lastState = STALE_READ;
@@ -920,6 +1047,7 @@ final class InputInjector {
                     if (remaining == null || remaining.length() == 0) {
                         return;
                     }
+                    pinned = target;
                     lastRead = remaining.toString();
                     masked = target.isPassword();
                     boolean focused = target.isFocused();
@@ -961,12 +1089,38 @@ final class InputInjector {
             }
             if (SystemClock.uptimeMillis() >= deadline) {
                 throw new BridgeRouter.BridgeException(409,
-                        "cannot clear the field that was tapped (" + lastState + ", "
+                        "cannot clear the field that was tapped (" + (lost ? LOST_WHILE_CLEARING : lastState) + ", "
                         + timeoutMs + "ms waited; "
-                        + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")");
+                        + (lost ? "the \"read back\" value below is from before the field was lost: " : "")
+                        + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")"
+                        + webNumberFact(pinned != null ? pinned : held));
             }
             SystemClock.sleep(RETRY_POLL_MS);
         }
+    }
+
+    private static final String LOST_WHILE_CLEARING =
+            "the field could not be found again, so whether it is empty is unknown";
+
+    /** 短縮 id が一致する editable が木にちょうど1つのときだけそれ(0個・2個以上は null = 同じ欄と言えない) */
+    private static AccessibilityNodeInfo soleEditableWithId(AccessibilityNodeInfo root, String shortId) {
+        AccessibilityNodeInfo found = null;
+        java.util.ArrayDeque<AccessibilityNodeInfo> queue = new java.util.ArrayDeque<>();
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            AccessibilityNodeInfo node = queue.poll();
+            if (node == null) continue;
+            String id = node.isEditable() ? node.getViewIdResourceName() : null;
+            if (id != null) {
+                int idx = id.indexOf("id/");
+                if (shortId.equals(idx >= 0 ? id.substring(idx + 3) : id)) {
+                    if (found != null) return null;
+                    found = node;
+                }
+            }
+            for (int i = 0; i < node.getChildCount(); i++) queue.add(node.getChild(i));
+        }
+        return found;
     }
 
     /** 点(x,y)を bounds に含む editable ノード(最深一致)。無ければ null。 */
@@ -1000,6 +1154,7 @@ final class InputInjector {
         String lastRead = null;
         int accepted = 0;
         AccessibilityNodeInfo pinned = null;  // 最初の SET_TEXT が受理されたノード。以後はこのノードだけ(setTextAppendingAt の同名の変数と同じ理由)
+        String decorated = null;
         while (true) {
             try {
                 AccessibilityNodeInfo root = pinned != null ? null : SnapshotBuilder.waitForRoot(ua, FOCUS_ROOT_WAIT_MS);
@@ -1018,15 +1173,17 @@ final class InputInjector {
                     lastRead = current;
                     if (combined != null && applied(current, combined, masked, before)) {
                         logReformatted(current, combined, masked);
-                        return joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
+                        rememberDecoration(focus, combined, current, masked);
+                        return joinNotes(joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
                                 noKeyboardInputNote(ua, focus)),
-                                offKeyboardNote(focus, text));
+                                offKeyboardNote(focus, text)), decorated);
                     }
                     if (combined == null) {
                         masked = focus.isPassword();
                         rejectMaskedAppend(masked, current);
                         before = current;
                         combined = appendOrReplaceSelection(focus, current, text);
+                        decorated = decorationNote(focus, current);
                     }
                     Bundle args = new Bundle();
                     args.putCharSequence(
@@ -1241,15 +1398,14 @@ final class InputInjector {
      *  ホストはこの文があるときだけ単一行の欄向けの対処を言う) */
     static final String SINGLE_LINE_FIELD_NOTE = "the field that took the text is single-line";
 
-    /** 打った欄が単一行と確かめられるとき SINGLE_LINE_FIELD_NOTE、分からないとき null。View は a11y の isMultiLine、
-     *  Compose は isMultiLine を申告しないので IME の EditorInfo の複数行フラグで見る(読めなければ null = 言わない) */
+    /** 打った欄が単一行と確かめられるとき SINGLE_LINE_FIELD_NOTE、分からないとき null。a11y の isMultiLine の false は
+     *  単一行の根拠にならない(Compose・Flutter は複数行の欄でも申告しない。View と className でも見分けられない)ので、
+     *  どの欄も IME の EditorInfo の複数行フラグで確かめる(読めなければ null = 言わない) */
     static String singleLineFieldNote(UiAutomation ua) {
         AccessibilityNodeInfo focus = focusedEditableNow(ua);
         if (focus == null || focus.isMultiLine()) return null;
-        if (isComposeNode(focus)) {
-            int[] editor = editorInfo(ua, focus);
-            if (editor == null || (editor[0] & TYPE_TEXT_FLAG_MULTI_LINE) != 0) return null;
-        }
+        int[] editor = editorInfo(ua, focus);
+        if (editor == null || (editor[0] & TYPE_TEXT_FLAG_MULTI_LINE) != 0) return null;
         return SINGLE_LINE_FIELD_NOTE;
     }
 

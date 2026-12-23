@@ -98,11 +98,34 @@ final class ScrollEdgeContainerRedirectTests: XCTestCase {
                                         elements: [ElementInfo(ref: 10, type: "other", identifier: "list0", label: nil, value: nil,
                                                                placeholder: nil, enabled: true, frame: low, depth: 1,
                                                                scrollable: true, scrollActions: ["up", "down"])], truncatedCount: 0)
-        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: named, vertical: true, alreadyTried: false, contentEverMoved: false, liftedModal: false))
-        XCTAssertNotNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: false, liftedModal: false))
-        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: true, contentEverMoved: false, liftedModal: false))
-        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: true, liftedModal: false))
-        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: false, liftedModal: true))
+        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: named, vertical: true, alreadyTried: false, contentEverMoved: false, finger: .up, liftedModal: false))
+        XCTAssertNotNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: false, finger: .up, liftedModal: false))
+        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: true, contentEverMoved: false, finger: .up, liftedModal: false))
+        XCTAssertNotNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: true, finger: .up, liftedModal: false),
+                        "動いた後でも、始点が一覧の外で一覧がまだ送れると申告していれば払い直す")
+        XCTAssertNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: false, finger: .up, liftedModal: true))
+    }
+
+    /// 動いた後の払い直しは、始点が容器の中・端と申告した容器・申告の無い容器では掛けない
+    func testAfterMovingTheRedirectNeedsAMissedStartAndADeclaration() {
+        func target(_ frame: FTRect, _ actions: [String]?, outer: Bool = false) -> ElementInfo? {
+            let list = ElementInfo(ref: 10, type: "other", identifier: "list0", label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: frame, depth: 1, scrollable: true, scrollActions: actions)
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 2400, height: 1080),
+                                            elements: (outer ? [ElementInfo(ref: 9, type: "scrollView", identifier: nil, label: nil, value: nil,
+                                                                            placeholder: nil, enabled: true,
+                                                                            frame: FTRect(x: 0, y: 0, width: 2400, height: 1080), depth: 0,
+                                                                            scrollable: true, scrollActions: ["forward", "down"])] : []) + [list],
+                                            truncatedCount: 0)
+            return ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false,
+                                            contentEverMoved: true, finger: .down, liftedModal: false)
+        }
+        XCTAssertNotNil(target(low, ["backward", "up"]))
+        XCTAssertNil(target(low, ["forward", "down"]), "上端と申告した一覧")
+        XCTAssertNil(target(low, nil), "申告の無い一覧(iOS)")
+        XCTAssertNil(target(low, ["backward"]), "軸の証拠の無い容器(頁が1つのページャ)の中を縦に払った")
+        XCTAssertNil(target(low, ["backward", "up"], outer: true), "外側が動いた後に、中の別の一覧を続けて送った")
+        XCTAssertNil(target(FTRect(x: 0, y: 0, width: 2400, height: 1080), ["backward", "up"]), "始点が一覧の中")
     }
 
     /// 端送りの払い直しは、その向きへまだ送れると申告している容器だけ(端と申告した・申告の無い容器は払わない = 上端で引っ張って更新を走らせない)

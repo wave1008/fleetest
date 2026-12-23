@@ -82,7 +82,7 @@ final class MCPEmptyFieldClearWordingTests: XCTestCase {
     /// (渡し忘れると既定の "replace" のまま文言が事実と食い違う)
     func testClearInputCallSiteIsWiredWithTheClearVerb() throws {
         let code = try MCPServerSourceText.combined()
-        XCTAssertTrue(code.contains("target: clearTarget, expected: \"\",")
+        XCTAssertTrue(code.contains("target: wrappedField ?? clearTarget, expected: \"\",")
                       && code.contains("requestedAs: \"clear\")"),
             "ft_clear_input が replaceVerificationNote へ requestedAs: \"clear\" を渡していない")
     }

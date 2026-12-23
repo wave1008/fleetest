@@ -57,7 +57,9 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         let rotator: AppDriver = typeDriver ?? driver
+        let beforeRotation = lastKeyboardFreeSnapshot   // 整定の後の配置の確かめの基準(読みは足さない)
         var requests = 1
+        rotationBaseline = beforeRotation.map { (orientation, $0) }
         do {
             _ = try await rotator.rotate(to: orientation)
         } catch DriverError.badResponse(status: 422, body: let body) where isAndroid && appUnderTestStopped {
@@ -93,11 +95,13 @@ extension StepExecutor {
         let verifyMs = DurationConversion.milliseconds(clock.now - verifyStart)
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         // 返った時点の事実(測る口)。整定の所要は整定を飛ばした回は無い
+        var appSettleFacts: [String: String] = [:]
         func recordSettled(settleMs: Int?) {
             var facts = ["orientation": orientation.rawValue, "requests": String(requests), "reads": String(verified.reads),
                          "matched": StepTraceFormat.bool(matched), "rotateMs": String(rotateMs), "verifyMs": String(verifyMs),
                          "totalMs": String(DurationConversion.milliseconds(clock.now - start))]
             if let settleMs { facts["settleMs"] = String(settleMs) }
+            facts.merge(appSettleFacts) { _, new in new }
             trace(.rotateSettled, facts: facts)
             lastRotateTo = (clock.now, orientation.rawValue)
         }
@@ -116,7 +120,27 @@ extension StepExecutor {
         // 木が2回続けて同じ署名になるまで待つ
         var settledSnapshot: SnapshotResponse?
         let settleStart = clock.now
-        if !skippingSettle(step) { settledSnapshot = try? await settledSignature(phase: &phase).snapshot }
+        if !skippingSettle(step) {
+            // XCUITest で回した回は、アプリの中の回転アニメーションの終わりを in-app 側でも待つ(木が静止しても入力が届かない)。
+            // 向きは確認済みなので、待てなくても失敗にしない
+            if typeDriver != nil {
+                do { try await driver.settleAfterRotation(to: orientation) } catch {
+                    appSettleFacts["appSettleFailed"] = error.localizedDescription
+                }
+                appSettleFacts["appSettleMs"] = String(DurationConversion.milliseconds(clock.now - settleStart))
+            }
+            settledSnapshot = try? await settledSignature(phase: &phase).snapshot
+            // 古い配置が2回そろうと整定は返る。配置し直されるまで読み直す(上限は向きの待ちと同じ。尽きても失敗にしない)
+            let deadline = clock.now + .seconds(RotationSettle.deadlineSeconds)
+            var rereads = 0
+            while let tree = settledSnapshot,
+                  OrientationCheck.layoutNotRedone(orientation, before: beforeRotation, after: tree), clock.now < deadline {
+                rereads += 1
+                try? await Task.sleep(for: .seconds(RotationSettle.pollIntervalSeconds))
+                settledSnapshot = try? await settledSignature(phase: &phase).snapshot
+            }
+            if rereads > 0 { appSettleFacts["layoutRereads"] = String(rereads) }
+        }
         let settleMs = skippingSettle(step) ? nil : DurationConversion.milliseconds(clock.now - settleStart)
         dropKeyboardMarksIfRotationRemovedKeyboard(isAndroid: isAndroid, after: settledSnapshot)
         recordSettled(settleMs: settleMs)
@@ -187,6 +211,7 @@ extension StepExecutor {
                     step, action: "swipe", swipes: sentSwipes, owner: latest.sessionBundleID,
                     typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest)))
             }
+            keyboardClosedBeforeSwipe = nil
             let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) }
             if let latest { noteScrimStart(path: path, step: step, in: latest, finger: direction, intent: .search) }
             if try await swipeWithFallback(direction, intent: .search, path: path,
@@ -201,6 +226,10 @@ extension StepExecutor {
             if sentSwipes == times, skippingSettle(step) { break }
             let settled = try await settledSignature(phase: &phase)
             if !settled.settled { unsettled = true }
+            // 払う前にキーボードを閉じた回は、閉じた後の木から比べる(組み直しの動きを送りに数えない)
+            if let previous = keyboardClosedBeforeSwipe ?? latest {
+                declaredEdgeDeparture.record(step: step, before: previous, after: settled.snapshot, finger: direction)
+            }
             // **常に引き継ぐ**: settledSignature は毎回木を撮り直しているので
             // 追加コストは無い。scrollFrame 未指定でもキーボードの開閉は周回ごとに変わりうる
             latest = settled.snapshot
@@ -210,6 +239,12 @@ extension StepExecutor {
             if let gone = await appGoneFailure(owner: settled.snapshot.sessionBundleID, sentSwipes: sentSwipes, swipeKind: "scroll") {
                 return StepOutcome(status: failedWithoutKind(gone))
             }
+        }
+        // 前面が起こしたアプリでも対象アプリでもない送りは注記する(断らない: リンクで開いたブラウザ・openURL の先・OS の設定画面を
+        // 意図して送るシナリオと区別できない)。聞くのは Android で、手元の木の持ち主が起こしたアプリと違うときだけ(緑の経路の往復は 0)
+        if isAndroid, sentSwipes > 0, let launched = launchedBundleID, let owner = latest?.sessionBundleID, owner != launched,
+           let front = await frontAppIfSessionAppLeft(launched, tree: latest, asksAppState: false), front != appUnderTestBundleID {
+            noteCodesThisStep.insert(.scrolledOnOtherApp)
         }
         var notes: [String] = []
         if viaXCUITest { notes.append("fell back to XCUITest") }
@@ -273,6 +308,8 @@ extension StepExecutor {
         var reachedEdge = false
         // 端を、払って確かめずに木の申告(`declaredAtEdge`)だけで確定した。外側の自前の折りたたみ(木に居ない)が残っていても申告は端と言う
         var edgeFromDeclarationOnly = false
+        var edgeReportStale = false
+        var edgeByDeclaration = false
         var sawUnsettled = false
         // 送りの間に見えている中身が一度でも変わった(または確かに動かしたと申告された)か。
         // false のまま「端」と確定した = 1行も動いていない(端に着いたのと区別して言う)
@@ -321,6 +358,7 @@ extension StepExecutor {
         // 払い直しで中身が動いたら注記を残す(`redirectNoted`)
         var redirectedTo: FTRect?
         var redirectNoted = false
+        var movedSinceRedirect = false
         // 短いドラッグの始点にする「動いた中身」の #id(ref は撮るたびに振り直されるので id で控える。EdgeProbe.path)
         var probeAnchorIDs: Set<String> = []
         var startScreen: FTRect?
@@ -328,6 +366,8 @@ extension StepExecutor {
         var edgeBundleID: String?
         var lastEdgeTree: SnapshotResponse?
         var edgeStartTree: SnapshotResponse?
+        // 端の控え(`DeclaredEdgeDeparture`)へ記録した送りの数。記録は送りごと(正味で比べると行って戻った分が消える)
+        var recordedSwipes = 0
         // 明示 scrollFrame を XCUITest の木で解く(DR-241)のは、1周目の比べる範囲(region)を作る前。後で解くと1周目だけ
         // 別の範囲で比べ、動いていないのに「動いた」と数える。読みは1周目へ持ち越す(読みを足さない)
         if limit > 0, step.scrollFrame != nil, typeDriver != nil {
@@ -355,6 +395,11 @@ extension StepExecutor {
             }
             carried = nil
             edgeBundleID = edgeBundleID ?? settled.snapshot.sessionBundleID
+            if sentSwipes > recordedSwipes, let previous = keyboardClosedBeforeSwipe ?? lastEdgeTree {
+                declaredEdgeDeparture.record(step: step, before: previous, after: settled.snapshot, finger: direction)
+                recordedSwipes = sentSwipes
+                keyboardClosedBeforeSwipe = nil
+            }
             lastEdgeTree = settled.snapshot
             edgeStartTree = edgeStartTree ?? settled.snapshot
             if !settled.settled { sawUnsettled = true }
@@ -375,8 +420,8 @@ extension StepExecutor {
                 && seenSignatures.contains(contentSignature)
             unchanged = (contentSignature == previous || revisited) ? unchanged + 1 : 0
             if let previous, contentSignature != previous, !revisited { lastChangeAt = clock.now }
-            if let previous, contentSignature != previous { contentEverMoved = true }
-            if redirectedTo != nil, contentEverMoved, !redirectNoted {
+            if let previous, contentSignature != previous { contentEverMoved = true; movedSinceRedirect = redirectedTo != nil }
+            if redirectedTo != nil, movedSinceRedirect, !redirectNoted {
                 redirectNoted = true
                 noteCodesThisStep.insert(.scrollRedirectedToContainer)
                 if pendingScrollFrameNote == nil { pendingScrollFrameNote = ContainerRedirect.note(vertical: vertical) }
@@ -420,12 +465,12 @@ extension StepExecutor {
             if !retryAfterGrace,
                unchanged >= ScrollSearchVerdict.unchangedRoundsForEdge(snapshot: settled.snapshot,
                                                         remainingJump: jump) {
-                // **端と確定する前に、1度も動いていないなら画面で唯一のその軸の scroll 容器の中で払い直す**(探索の `container-redirect-swipe` と同じ判定)。
+                // **端と確定する前に、既定の払いが一覧を動かしていないなら画面で唯一のその軸の scroll 容器の中で払い直す**(探索の `container-redirect-swipe` と同じ判定)。
                 // 既定の始点が画面の中心で、固定の領域に乗って一覧の外を払うと、署名が2回不変で端と確定して ✅ になった。
                 // 次の周から枠つきの払いで送る(読みは持ち越す = 足さない)。この周の不変は新しい枠では数え直す。払い直しも動かなければ従来どおり端と確定する
                 // 既定の払いの始点(画面の中心)が既に容器の中なら払い直しても同じ所を払うだけなので掛けない(`ContainerRedirect.edgeStartMissed`)
                 if let only = ContainerRedirect.target(in: settled.snapshot, step: step, vertical: vertical, alreadyTried: redirectedTo != nil,
-                                                       contentEverMoved: contentEverMoved, liftedModal: false),
+                                                       contentEverMoved: contentEverMoved, finger: direction, liftedModal: false),
                    ContainerRedirect.edgeStartMissed(only.frame, screen: settled.snapshot.screen),
                    ContainerRedirect.declaresItCanMove(only, finger: direction) {
                     redirectedTo = only.frame
@@ -459,11 +504,13 @@ extension StepExecutor {
                 // 足す前の「余地が無い」を申告する = 束の切れ目で止まって ✅ にした)。待ったら読み直す
                 if try await waitedForGrace() { graceRounds = min(graceRounds + 1, limit); retryAfterGrace = true; continue }
                 reachedEdge = true
+                edgeByDeclaration = true
+                edgeReportStale = sentSwipes == 0 && declaredEdgeDeparture.contradicts(step: step, in: settled.snapshot, finger: direction)
                 // 払った後の周で申告が端になったのは「申告だけで決めた」ではない(注記の「no swipe was sent」が事実に反する)
                 edgeFromDeclarationOnly = sentSwipes == 0
                 break
             }
-            if let jump, let container = ScrollHintJump.webViewContainer(in: settled.snapshot),
+            if let jump, let container = hintDragArea(step: step, in: settled.snapshot),
                await hintDrag(jump: jump, container: container,
                               viewport: settled.snapshot.screen, screen: settled.snapshot.screen, phase: &phase) {
                 hintJumps += 1
@@ -481,6 +528,7 @@ extension StepExecutor {
                 lastWasProbe = true
                 continue
             }
+            keyboardClosedBeforeSwipe = nil
             let path = scrollPath(step: step, intent: .edge, in: settled.snapshot)
             noteScrimStart(path: path, step: step, in: settled.snapshot, finger: direction, intent: .edge)
             // **行が逆順の容器(RN の反転一覧)へは Android の a11y の scroll 操作を使わず、容器の中のストロークで払う**:
@@ -531,12 +579,17 @@ extension StepExecutor {
             // 画面(RN の FlatList)では、動いても型と座標の署名が変わらず「不変」に見える
             if driver.reachedEdgeOnLastSwipe == false {
                 contentEverMoved = true
+                movedSinceRedirect = redirectedTo != nil
                 lastChangeAt = clock.now
                 previous = nil
             }
             if driver.reachedEdgeOnLastSwipe == true {
                 let confirm = try await settledSignature(phase: &phase)
                 if !confirm.settled { sawUnsettled = true }
+                declaredEdgeDeparture.record(step: step, before: keyboardClosedBeforeSwipe ?? settled.snapshot,
+                                             after: confirm.snapshot, finger: direction)
+                recordedSwipes = sentSwipes
+                keyboardClosedBeforeSwipe = nil
                 let confirmed = Self.edgeSignature(confirm.snapshot,
                                                    contentRegion: edgeContentRegion(step: step, in: confirm.snapshot))
                 if confirmed == previous {
@@ -573,7 +626,11 @@ extension StepExecutor {
                 + " that edge, or the swipes did not reach a scrolling list"
                 + (aimed ? "" : " (pass scrollFrame: to aim at the list)"))
         }
-        if edgeFromDeclarationOnly {
+        // 申告でなく送って動かないことで端と確定した = 控えを外す
+        if sentSwipes > 0, reachedEdge, !edgeByDeclaration { declaredEdgeDeparture.confirm(direction) }
+        if edgeReportStale {
+            notes.append(DeclaredEdgeDeparture.staleNote(finger: direction))
+        } else if edgeFromDeclarationOnly {
             notes.append("took the edge from the scroll declaration alone — no swipe was sent to confirm it, so a collapsing header or"
                 + " other scrolling the tree does not show may still be unscrolled")
         }
@@ -987,6 +1044,22 @@ extension StepExecutor {
     // ロケータ指定のない type はフォーカス中の要素へ送る(直前の tap でフォーカスした欄など)。
     // ref: nil = ブリッジがフォーカス中要素へ入力(iOS/Android とも)。ロケータ解決を挟まない。
     func executeDirectUnfocusedType(step: FlowStep, phase: inout PhaseAccumulator) async throws -> StepOutcome {
+        var clearedContent = false
+        let outcome: StepOutcome
+        do {
+            outcome = try await unfocusedTypeBody(step: step, clearedContent: &clearedContent, phase: &phase)
+        } catch {
+            // 言い換えが先(本文を差し替えるので、後だと消した事実が落ちる)
+            let refusal = Self.unfocusedTypeRefusalInDSLTerms(error)
+            throw clearedContent ? Self.notingClearedContent(refusal) : refusal
+        }
+        guard clearedContent, case .failed(let message) = outcome.status else { return outcome }
+        return StepOutcome(status: .failed(TypeReadback.notingClearedContent(message)))
+    }
+
+    /// `clearedContent` は `executeTypeCase` と同じ意味(replace の消去が中身のあった欄を消した)
+    private func unfocusedTypeBody(step: FlowStep, clearedContent: inout Bool,
+                                   phase: inout PhaseAccumulator) async throws -> StepOutcome {
         await noteRefLessInputOnOtherApp()
         let clock = ContinuousClock()
         // **replace はここでも型の有無に関わらず効かせる**(下の clearInput ロケータなし版と
@@ -996,10 +1069,33 @@ extension StepExecutor {
         let text = step.text ?? ""
         if step.replace == true {
             let skipsWhenEmpty = ReplaceClearSkip.allows(profile: fastReplace, step: step.fastReplace, text: text)
-            switch try await performClearInputFocused(phase: &phase, skipsWhenEmpty: skipsWhenEmpty) {
+            var clearTarget: ElementInfo?
+            let clearOutcome: ClearOutcome
+            var emptyRefusal: Error?
+            do {
+                clearOutcome = try await performClearInputFocused(phase: &phase, skipsWhenEmpty: skipsWhenEmpty,
+                                                                  onTarget: { clearTarget = $0 })
+            } catch where UnemptiedFieldAppend.isEmptyRefusal(error) {
+                emptyRefusal = error
+                clearOutcome = .unemptied("\(error)")
+            }
+            switch clearOutcome {
             case .cleared(let fallback, _):
                 replaceFallbackNote = fallback
+                clearedContent = replaceClearSkippedFocusedField == nil
+                    && clearTarget.map { !TypeReadback.normalizedValue(of: $0).isEmpty } == true
             case .failed(let message):
+                return StepOutcome(status: .failed(message))
+            case .unemptied(let message):
+                if let outcome = try await typeOnceIntoUnemptied(before: clearTarget, reader: driver,
+                                                                 runnerRefused: emptyRefusal != nil, text: text,
+                                                                 clearFailure: message, phase: &phase) {
+                    if !step.skipsSettle {
+                        pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: nil, endedWithNewline: false, followsFieldTap: false)
+                    }
+                    return outcome
+                }
+                if let emptyRefusal { throw emptyRefusal }
                 return StepOutcome(status: .failed(message))
             }
         }
@@ -1037,6 +1133,7 @@ extension StepExecutor {
                 // 従えないので載せない。叩きは届いていることがあるので撃ち直さない。Flutter の SearchAnchor は叩くと検索欄を新しい層に開き、
                 // 閉じる前の木に残った古いバーの欄を救済が選ぶ(焦点を申告しない木では見分けられない)
                 phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+                clearedContent = false   // 文言が自分で言う
                 return StepOutcome(status: failed(.driverError,
                     Self.rescuedTypeRefusalMessage(aimedAt: TapTargetGeometry.describe(recovered))
                         + (replaceFallbackNote.map { " (before this, replace: true cleared the focused field: \($0))" }
@@ -1090,6 +1187,10 @@ extension StepExecutor {
                 }) {
                 return StepOutcome(status: .failed(failure))
             }
+            if step.replace != true,
+               let failure = await appendOverwriteFailure(reader: driver, before: recovered, text: text, phase: &phase) {
+                return StepOutcome(status: .failed(failure))
+            }
             // ロケータ有り type(case "type")と同じ判定(TypeKeyboardMark.keyboardBefore の doc)。
             // 「打った後」はここでは読まない —— 次のロケータ操作が解決のために撮る最初の
             // 木で比べる(ブリッジに依存しない)
@@ -1116,6 +1217,15 @@ extension StepExecutor {
         }
         // 事後の照合の「打つ前」: 前の数が要る形(iOS の非 ASCII)だけ打つ直前に木を1枚読む(`TypedInputCheck.Prior(focusedIn:)`)
         let typedPrior = await focusedPriorForTyping(driver, text: text, phase: &phase)
+        // 追記が置き換えになったかの判定(`AppendOverwrite`)の「打つ前の欄」。明示の replace: false だけ木を1枚読む
+        var appendBefore: ElementInfo?
+        if step.replace == false {
+            let readStart = clock.now
+            let before = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - readStart)
+            let focused = before?.elements.filter { $0.focused == true } ?? []
+            if focused.count == 1 { appendBefore = focused[0] }
+        }
         let start = clock.now
         // ブリッジが type の応答に載せた注記(末尾が欄に残らなかった等)は打った直後にこのステップで読む。読まないと、Android の
         // ドライバは読むまで持ち越すので次の操作(tap)の説明に付き、次が検証なら消える(40周目 phys F1・F2)
@@ -1136,12 +1246,15 @@ extension StepExecutor {
                 reader: driver, locate: { TypeReadback.match(of: skipped, in: $0.elements) },
                 clearAgain: { _, _ in
                     switch try await self.performClearInputFocused(phase: &phase) {
-                    case .failed(let message): return message
+                    case .failed(let message), .unemptied(let message): return message
                     case .cleared: return nil
                     }
                 }) {
                 return StepOutcome(status: .failed(failure))
             }
+        }
+        if let failure = await appendOverwriteFailure(reader: driver, before: appendBefore, text: text, phase: &phase) {
+            return StepOutcome(status: .failed(failure))
         }
         // **改行(IME アクション)で焦点は次の欄へ移りうる** —— 叩いた欄を覚えたままだと、続くロケータなしの type が
         // 「焦点が木に無い」(次の欄がキーボードの下)を救済の対象と読んで、叩いた欄(移る前の欄)へ打つ
@@ -1604,7 +1717,7 @@ extension StepExecutor {
         switch try await performClearInputFocused(phase: &phase) {
         case .cleared(let fallback, _):
             return StepOutcome(status: .passed, driverFallback: fallback)
-        case .failed(let message):
+        case .failed(let message), .unemptied(let message):
             return StepOutcome(status: .failed(message))
         }
     }

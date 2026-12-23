@@ -69,16 +69,16 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// `suspect` = 同じ回に木から立てた覆いの疑い(無ければ `none`))。測る口(OI-170 ①)
     case axHitAtCentre = "ax-hit-at-centre"
     /// 可視性検証が注記の無いまま `.pass(.keep)` で降りた段(`stage` = `VisibilityStage` の case 名)。段 `entry`(照合が無効)は残さない。
-    /// 緑の回に検証が走ったか・どの段で降りたかを測る口(OI-801。判定には使わない)
+    /// 緑の回に検証が走ったか・どの段で降りたかを測る口(判定には使わない)
     case visibilityPass = "visibility-pass"
     /// 可視性検証が赤で降りた回の、足切り(`stageInkCutoff`)が測った切り抜きの輝度の標準偏差(`sd`)と閾値(`inkThreshold` = `occlusionInkThreshold`)と赤の段(`stage`)。
-    /// sd を測っていない回は残さない。`visibility-pass` の同じ欄の赤の側(OI-801。判定には使わない)
+    /// sd を測っていない回は残さない。`visibility-pass` の同じ欄の赤の側(判定には使わない)
     case visibilityInk = "visibility-ink"
     /// 撃つ前の判定が「覆いの疑い」(失敗時に名指す相手)を立てた経路と相手(`path` = advisory-overlay / other-layer-cover / pinned-band・`target`・`targetFrame`・
-    /// `suspect`・`suspectType`・`suspectId`(無ければ `none`)・`suspectFrame`・`suppressed` = 名指しを抑える組か)。測る口(OI-781。判定には使わない)
+    /// `suspect`・`suspectType`・`suspectId`(無ければ `none`)・`suspectFrame`・`suppressed` = 名指しを抑える組か)。測る口(判定には使わない)
     case coverSuspect = "cover-suspect"
     /// DSL の tap が撃つ点を決めた木で、その点を含む要素を木の順の後ろ(= 手前に描かれる側)から最大5件(`point`・`target`・`n` = 含む要素の総数・`c1`〜`c5` = `<型> <id> <枠> "<ラベル>"`)。
-    /// 撃った瞬間に何が点にあったかを測る口(OI-768。判定には使わない)
+    /// 撃った瞬間に何が点にあったかを測る口(判定には使わない)
     case tapPointStack = "tap-point-stack"
     /// XCUITest ランナーが、押す前に画面が止まるのを木で待った時間(`ms`。`OKResponse.stableWaitMs`)。押すたびに1つ・XCTest の知らせで済んだ回は無い。
     /// 測る口(判定には使わない)
@@ -86,7 +86,10 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// type の読み返しの打ち直しの消去の前後(`before` = 消す前の値・`afterClear` = 消した後の値・`via` = in-app / xcuitest・`outcome` = cleared / residual。
     /// 値は先頭だけ)。打ち直しが欄を消し切ったかを測る口(DR-322)
     case typeRetypeClear = "type-retype-clear"
-    /// 打った後に欄を OCR で読んだ回の材料(`lines` = 読んだ行を ` | ` で繋いだ先頭・`frame` = 読んだ欄の枠・`verdict` = drawn / not-drawn / nothing-drawn)。
+    /// 届けていないと確定した断りを受けてステップをやり直した回の断り(`reason` = 注記のコード・`detail` = ブリッジの本文。
+    /// やり直しが成功すると失敗文が残らないので、ここにだけ残る)。測る口(判定には使わない)
+    case undeliveredRetry = "undelivered-retry"
+    /// 打った後に欄を OCR で読んだ回の材料(`lines` = 読んだ行を ` | ` で繋いだ先頭・`frame` = 読んだ欄の枠・`verdict` = drawn / not-drawn / nothing-drawn / under-keyboard = 欄がキーボードに掛かるので読まなかった)。
     /// 読めなかった回(行が0)は `lines` が空。打った文字が描かれていないと言った回の原因を測る口(DR-315)
     case typedEchoOCR = "typed-echo-ocr"
     /// type の読み返しが「欄の外の画面の変化 = アプリが入力を消費した」(`type-consumed-by-app`)と読んだ回の、欄の外の差の中身

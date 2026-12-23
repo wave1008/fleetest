@@ -106,7 +106,8 @@ struct DeviceSession {
     var systemAlertProbePending = false
     /// 木が前と同じだった手の後に前面のシステムアラートを聞いた時点のセッションの操作数(`shouldProbeAfterUnchangedTree`)。同じ操作数では聞き直さない
     var alertProbedAtActionCount: Int?
-    /// ft_launch の後でまだ木を読んでいない = `lastSnapshots` は起動前の画面で、「バッチの前の木」に使えない
+    /// ft_launch / ft_terminate / ft_clear_app_data / ft_install の後でまだ木を読んでいない = `lastSnapshots` は前の起動の画面で、
+    /// 「この手の前の木」に使えない(読むのは `beforeActionTree`)
     /// (使うと画面を変えたバッチに「still identical」と言う)。木を記録するたびに消える
     var launchBaselineStale = false
     /// **このセッションが `ft_navigate home` / `appSwitcher` でアプリを背面へ送ったまま**か。

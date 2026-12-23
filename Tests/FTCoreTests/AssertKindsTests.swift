@@ -490,11 +490,13 @@ final class AssertKindsTests: XCTestCase {
             .execute(step)
         let reason = failureReason(outcome.status)
         XCTAssertEqual(reason?.contains("#promo_modal"), true, reason ?? "")
-        XCTAssertEqual(reason?.contains("is covered by"), true, reason ?? "")
-        // OI-633①: 疑いは1行目(事実)に載せず次の行へ(DR-283)
+        // 重なり順の材料が無い木なので「覆う」と断定せず、枠の重なりだけを言う
+        XCTAssertEqual(reason?.contains("frame overlaps that of #promo_modal"), true, reason ?? "")
+        XCTAssertEqual(reason?.contains("is covered by"), false, reason ?? "")
+        // 疑いは1行目(事実)に載せず次の行へ(DR-283)
         let lines = (reason ?? "").split(separator: "\n", omittingEmptySubsequences: false)
-        XCTAssertFalse(lines.first?.contains("is covered by") ?? true, reason ?? "")
-        XCTAssertTrue(lines.dropFirst().contains { $0.contains("is covered by #promo_modal") }, reason ?? "")
+        XCTAssertFalse(lines.first?.contains("overlaps that of") ?? true, reason ?? "")
+        XCTAssertTrue(lines.dropFirst().contains { $0.contains("overlaps that of #promo_modal") }, reason ?? "")
     }
 
     /// 覆いが無ければ従来どおりのメッセージ(余計な文言を足さない)
@@ -509,7 +511,7 @@ final class AssertKindsTests: XCTestCase {
                             expected: "result=new", timeout: 0, occlusionGuard: false)
         let outcome = await StepExecutor(driver: ScriptedDriver(frames: [[target, other]]), isAndroid: false, tunables: RunTunables())
             .execute(step)
-        XCTAssertEqual(failureReason(outcome.status)?.contains("is covered by"), false)
+        XCTAssertEqual(failureReason(outcome.status)?.contains("overlaps that of"), false)
     }
 
     // MARK: - 割り込みハンドラ(アプリ内メッセージ)

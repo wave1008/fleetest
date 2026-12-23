@@ -19,6 +19,8 @@ paths:
   run 前トリアージとモニターは**根拠(`FrozenEvidence`)を束ねた同じ型**を配る。プロセスを跨ぐ
   受け渡しは `FTCore.DeviceFrozenStore`(`.fleetest/frozen-<key>.json`。RunLease と同じ
   pid 生存 + mtime)。**新しい根拠は `isConclusive=false`(警告)から入れる**
+- **消灯を凍結と言わない**(Emulator も)—— 一様な絵を凍結と確定する前に `mWakefulness` を読み、消灯なら点けて撮り直す。sleep/wake が届いたかは
+  キーの送信の成功でなく `mWakefulness` で確かめる(Emulator の gRPC のキーは Android 17 に届かないのに成功を返す。確かめられない回は `displaySleepWake` と記録しない。`ScreenOffRecoveryTests`)
 - **「表示が止まった」(一様でない凍結)は run の境目の `DisplayFreezeWatch` が見る**(判定は `FTCore.DisplayFreezeDetector`
   の 1 箇所 = 同じ絵が 60 秒以上・home で変わらない。docs/design/ の該当節)。**前回の境目の絵は run をまたいで引き継ぐ**
   (`DisplayFreezeWatch.Baseline`。run ごとの控えに戻すと、レーンあたりの本数が少ない run では凍結を永久に疑えない)。**疑いだけでデバイスを触らない**(確定は

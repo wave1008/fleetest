@@ -139,6 +139,7 @@ extension RunOrchestrator {
             let slowestStep = SlowestStepSnapshot()
             let observedScreenStates = LockedValue<Set<DeviceScreenState>>([])
             let failedStepKinds = LockedValue<[String?]>([])
+            let appBridgeSilent = LockedValue(false)
             // **終了イベントは境目の表示の確認まで保留する**(確認が凍結を確定したら合否を失敗へ直して流す = Test Explorer などの
             // 読み手が「合格」を見たまま残らない。NDJSON は scenarioFinished を取り消す口を持たない)。確認を注入していなければ保留しない。
             // 保留の分だけ読み手の受け取り時刻が遅れるので、送った時刻は flowStartedAt / flowEndedAt で別に運ぶ(所要の集計が確認・回復の時間を含まない)
@@ -180,6 +181,7 @@ extension RunOrchestrator {
                     }
                     if case .step(_, _, let result) = event, !result.synthetic, case .failed = result.status {
                         failedStepKinds.withLock { $0.append(result.failureKind) }
+                        if result.notes?.contains(StepNote.appAliveInAppBridgeSilent.rawValue) == true { appBridgeSilent.withLock { $0 = true } }
                     }
                     if case .step(_, _, let result) = event {
                         let states = Set((result.notes ?? []).compactMap(RunDeviceState.init(note:)))
@@ -442,8 +444,9 @@ extension RunOrchestrator {
                     unusableReason = "a bridge that now belongs to another device (\(mismatch))"
                     unusableCause = .bridgeTakenOver
                 case .unreachable(let detail):
-                    unusableReason = detail.map { "an unreachable bridge (\($0))" }
-                        ?? "an unreachable bridge"
+                    unusableReason = ScenarioRunner.unreachableReason(
+                        detail.map { "an unreachable bridge (\($0))" } ?? "an unreachable bridge",
+                        appBridgeSilent: appBridgeSilent.withLock { $0 })
                     unusableCause = .bridgeUnreachable
                 }
             }
@@ -469,7 +472,8 @@ extension RunOrchestrator {
                     unusableCause = .consecutiveFailures
                 case .requeue:
                     let requeued = await discardAndRequeue(item, worker: worker, queue: queue,
-                                                           reason: "an unreachable bridge",
+                                                           reason: ScenarioRunner.unreachableReason(
+                                                               "an unreachable bridge", appBridgeSilent: appBridgeSilent.withLock { $0 }),
                                                            avoidingThisLane: true,
                                                            cause: .bridgeUnreachable)
                     if requeued {

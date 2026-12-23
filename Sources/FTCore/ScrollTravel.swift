@@ -29,7 +29,34 @@ enum ScrollTravel {
             let key = "\(container.x),\(container.y),\(container.width),\(container.height)"
             tally[key] = (container, (tally[key]?.count ?? 0) + 1)
         }
-        return tally.values.max { $0.count < $1.count }?.rect
+        return mostCounted(tally, before: before, after: after)
+    }
+
+    /// 数の最も多い容器。**それが横の棚か、払う前の木に無かったときだけ、払う前の木に同じ要素・同じ枠で居た容器を先に採る** ——
+    /// 縦の払いで現れた・一緒に動いた内側の棚は自分の中身が全部「新しい・動いた」になり、送られた外側の一覧より多く数えられる。
+    /// それ以外は件数のまま(畳まれるヘッダの下の一覧は枠が変わる)。同じ枠で居た容器が無ければ全部から選ぶ
+    private static func mostCounted(_ tally: [String: (rect: FTRect, count: Int)],
+                                    before: SnapshotResponse, after: SnapshotResponse) -> FTRect? {
+        guard let most = tally.values.max(by: { $0.count < $1.count }) else { return nil }
+        let suspect = after.elements.filter { ContainerGeometry.sameFrame($0.frame, most.rect) }.contains { now in
+            let existed = before.elements.contains { old in
+                old.type == now.type && old.identifier == now.identifier
+                    && abs(old.frame.x - now.frame.x) <= 0.5 && abs(old.frame.width - now.frame.width) <= 0.5
+            }
+            return !existed || (now.scrollable == true
+                && (now.scrollAxis == "horizontal" || ContainerGeometry.runsOtherAxis(now, in: after.elements, vertical: true)
+                    || ContainerGeometry.isSidewaysShelf(now, in: after.elements)))
+        }
+        guard suspect else { return most.rect }
+        let stayed = tally.values.filter { entry in
+            after.elements.contains { now in
+                ContainerGeometry.sameFrame(now.frame, entry.rect) && before.elements.contains { old in
+                    old.type == now.type && old.identifier == now.identifier
+                        && ContainerGeometry.sameFrame(old.frame, now.frame)
+                }
+            }
+        }
+        return (stayed.isEmpty ? Array(tally.values) : stayed).max { $0.count < $1.count }?.rect
     }
 
     /// 中身の**入れ替わり**では採れないときの対**: 位置が動いた要素の clip 元。
@@ -50,7 +77,7 @@ enum ScrollTravel {
             let key = "\(container.x),\(container.y),\(container.width),\(container.height)"
             tally[key] = (container, (tally[key]?.count ?? 0) + 1)
         }
-        return tally.values.max { $0.count < $1.count }?.rect
+        return mostCounted(tally, before: before, after: after)
     }
 
     /// `region` の中のラベルの集合が前の木と違うか(id の無い行・id を共有する行の一覧が動いた印)。突き合わせで動いた要素が無い読みを
@@ -98,13 +125,19 @@ enum ScrollTravel {
         })
     }
 
-    /// 払った後の木の `region` に、前の木に無かった `#id` の要素が出たか(中身が入れ替わった印)。記録の文だけに使う(判定には使わない)
+    /// 払った後の木の `region` に前の木に無かった `#id` の要素が出て、**かつ前に `region` に居た `#id` が消えた**か
+    /// (中身が入れ替わった印。探索は飛び越しと数える = DR-263)。前の行が全部残り1つ増えただけの読みは入れ替わりではない
     static func contentReplaced(before: SnapshotResponse, after: SnapshotResponse, region: FTRect) -> Bool {
-        let previous = Set(before.elements.compactMap { $0.identifier }.filter { !$0.isEmpty })
-        return after.elements.contains { element in
-            guard let id = element.identifier, !id.isEmpty, !previous.contains(id) else { return false }
-            return ScrollGeometry.intersection(element.frame, region) != nil
+        func ids(_ elements: [ElementInfo]) -> Set<String> {
+            Set(elements.compactMap { element -> String? in
+                guard let id = element.identifier, !id.isEmpty,
+                      ScrollGeometry.intersection(element.frame, region) != nil else { return nil }
+                return id
+            })
         }
+        let previous = Set(before.elements.compactMap { $0.identifier }.filter { !$0.isEmpty })
+        let now = ids(after.elements)
+        return !now.subtracting(previous).isEmpty && !ids(before.elements).subtracting(now).isEmpty
     }
 
     /// 木に突き合わせの鍵(`uniquelyIdentified`)を持つ要素が1つでもあるか。`measuredTravel` / `measuredContentDirection` は

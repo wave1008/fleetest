@@ -472,13 +472,145 @@ final class UncoverOutsideContainerTests: XCTestCase {
                                                                finger: .down), "the top safe-area band")
     }
 
+    // MARK: 上端の帯・ナビゲーションバーの帯(z の無い木)
+
+    private func navBarTree(_ target: ElementInfo) -> [ElementInfo] {
+        var nav = el(10, "navigationBar", FTRect(x: 0, y: 62, width: 402, height: 54)); nav.depth = 1
+        var back = el(11, "button", id: "BackButton", FTRect(x: 16, y: 66, width: 44, height: 44)); back.depth = 2
+        var content = target; content.depth = 1
+        return [nav, back, content]
+    }
+
+    func testTopEdgeHoldCoversTheGapAboveTheNavigationBarWithoutPaintOrder() {
+        let echo = el(3, "staticText", id: "txt_number_echo", FTRect(x: 16, y: 50, width: 96, height: 20))
+        func hold(_ target: ElementInfo, _ top: SafeAreaTop = .measured(54)) -> Double? {
+            let tree = navBarTree(target)
+            return TapTargetGeometry.topEdgeHoldBottom(tree[2], in: tree, screen: screen, safeAreaTop: top)
+        }
+        XCTAssertEqual(hold(echo), 116, "帯(〜54)にもバー(62〜)にも中心が無い隙間")
+        XCTAssertEqual(hold(echo, .unknown), 116)
+        XCTAssertNil(hold(el(3, "textField", FTRect(x: 16, y: 200, width: 370, height: 34))))
+        let tree = navBarTree(echo)
+        XCTAssertNil(TapTargetGeometry.topEdgeHoldBottom(tree[1], in: tree, screen: screen, safeAreaTop: .measured(80)),
+                     "バーの子孫は対象外")
+        let inBand = el(3, "textField", FTRect(x: 16, y: 4, width: 370, height: 34))
+        XCTAssertEqual(TapTargetGeometry.topEdgeHoldBottom(inBand, in: [inBand], screen: screen, safeAreaTop: .measured(54)), 54)
+        XCTAssertNil(TapTargetGeometry.topEdgeHoldBottom(inBand, in: [inBand], screen: screen, safeAreaTop: .unknown))
+        let sheetBar = el(10, "navigationBar", FTRect(x: 0, y: 450, width: 402, height: 54))
+        let above = el(3, "staticText", FTRect(x: 16, y: 200, width: 96, height: 20))
+        XCTAssertNil(TapTargetGeometry.topEdgeHoldBottom(above, in: [sheetBar, above], screen: screen, safeAreaTop: .measured(54)),
+                     "画面の中ほどのバーは上端から続かない")
+    }
+
+    private func listedUnderTopBar(_ target: ElementInfo, actions: [String]? = nil) -> [ElementInfo] {
+        var tree = navBarTree(target)
+        var list = el(12, "scrollView", id: "list", FTRect(x: 0, y: 0, width: 402, height: 874))
+        list.depth = 1; list.scrollable = true; list.scrollActions = actions
+        tree[2].depth = 2
+        tree.insert(list, at: 2)
+        return tree
+    }
+
+    private func search(_ trees: [[ElementInfo]], finger: String) async -> (StepOutcome, Int) {
+        let driver = TopBarDriver(trees: trees, screen: screen)
+        var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "field_number"), direction: finger, maxSwipes: 8)
+        step.containerInference = true
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+        return (outcome, driver.sends)
+    }
+
+    private func searchUnderTopBar(_ frames: [FTRect], finger: String) async -> (StepOutcome, Int) {
+        await search(frames.map { listedUnderTopBar(el(3, "textField", id: "field_number", $0)) }, finger: finger)
+    }
+
+    func testSearchSendsATargetUnderTheTopBarOutOnce() async throws {
+        let frames = [FTRect(x: 16, y: 10, width: 370, height: 34), FTRect(x: 16, y: 300, width: 370, height: 34)]
+        let (outcome, sends) = await searchUnderTopBar(frames, finger: "down")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(sends, 1)
+        // 出した後に読み直した枠を返す(払う前の枠のまま返すと、続く操作がバーの下を撃つ)
+        let driver = TopBarDriver(trees: frames.map { listedUnderTopBar(el(3, "textField", id: "field_number", $0)) }, screen: screen)
+        var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "field_number"), direction: "down", maxSwipes: 8)
+        step.containerInference = true
+        var phase = StepExecutor.PhaseAccumulator()
+        let result = try await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).runScrollSearch(step: step, phase: &phase)
+        XCTAssertTrue(result.found)
+        XCTAssertGreaterThanOrEqual(driver.readsAfterSend, 1)
+    }
+
+    /// 送る前の読みで、容器が上端に居ないと言えない形(バーの帯の中・申告なし)は撃たない
+    func testSearchDoesNotDragOnTheFirstReadWithoutEvidenceOfBeingScrolled() async {
+        let (outcome, sends) = await searchUnderTopBar([FTRect(x: 16, y: 60, width: 370, height: 34)], finger: "down")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(sends, 0)
+    }
+
+    func testSearchAcceptsATargetThatDoesNotMoveFromUnderTheTopBar() async {
+        let absent = listedUnderTopBar(el(4, "staticText", id: "other", FTRect(x: 16, y: 300, width: 370, height: 34)))
+        let under = listedUnderTopBar(el(3, "textField", id: "field_number", FTRect(x: 16, y: 60, width: 370, height: 34)))
+        let (outcome, sends) = await search([absent, under], finger: "down")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(sends, 2, "探す払い1本 + 帯のドラッグ1本")
+    }
+
+    func testTopEdgeDragNeedsAVerticalScrollerAroundTheTarget() {
+        let target = el(3, "textField", id: "field_number", FTRect(x: 16, y: 10, width: 370, height: 34))
+        func allowed(_ tree: [ElementInfo], swiped: Bool) -> Bool {
+            let found = tree.first { $0.ref == 3 }!
+            return TapTargetGeometry.topEdgeDragAllowed(
+                found, in: SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0), swiped: swiped)
+        }
+        XCTAssertFalse(allowed(navBarTree(target), swiped: true), "容器の外に固定された要素")
+        XCTAssertTrue(allowed(listedUnderTopBar(target), swiped: false), "バーより上")
+        XCTAssertFalse(allowed(listedUnderTopBar(target, actions: ["down"]), swiped: true), "上端と申告した容器")
+        XCTAssertTrue(allowed(listedUnderTopBar(target, actions: ["up", "down"]), swiped: false))
+    }
+
+    func testSearchWithTheOtherFingerDoesNotSendForTheTopBar() async {
+        let (outcome, sends) = await searchUnderTopBar([FTRect(x: 16, y: 10, width: 370, height: 34)], finger: "up")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(sends, 0)
+    }
+
     /// 探索の「見つかった」ゲートがこの判定を通っていること(外すと覆いの下のまま撃って緑になる)
     func testScrollSearchFoundGateConsultsTheCoverCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let search = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
         let settle = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+Settle.swift"), encoding: .utf8)
-        XCTAssertTrue(search.contains("let buriedCover = searchTouchBlock(element, step: step, in: snapshot)"), "本編")
+        XCTAssertTrue(search.contains("var buriedCover = searchTouchBlock(element, step: step, in: snapshot)"), "本編")
         XCTAssertTrue(settle.contains("!buriedUnderBarForTouch(element, step: reverseStep, in: snapshot)")
                       && settle.contains("reverseStep.direction = back.rawValue"), "逆走査も同じ判定を、いま送っている指の向きで通る")
+    }
+}
+
+/// 送った本数(払い・ドラッグ)で台本の次の木へ進む(尽きたら最後を繰り返す)
+private final class TopBarDriver: AppDriver {
+    private let trees: [[ElementInfo]]
+    private let screen: FTRect
+    private(set) var sends = 0
+    private(set) var readsAfterSend = 0
+
+    init(trees: [[ElementInfo]], screen: FTRect) { self.trees = trees; self.screen = screen }
+
+    func status() async throws -> StatusResponse {
+        StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
+    }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func terminate() async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func type(ref: Int?, text: String) async throws {}
+    func tap(ref: Int) async throws {}
+    func tap(x: Double, y: Double) async throws {}
+    func press(ref: Int, duration: Double) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws { sends += 1 }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { sends += 1 }
+    func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
+              pressSeconds: Double, durationSeconds: Double) async throws { sends += 1 }
+    func snapshot() async throws -> SnapshotResponse {
+        if sends > 0 { readsAfterSend += 1 }
+        return SnapshotResponse(sessionBundleID: nil, screen: screen, elements: trees[min(sends, trees.count - 1)], truncatedCount: 0)
     }
 }

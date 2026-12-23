@@ -7,7 +7,7 @@ import Foundation
 /// **起動の手でだけ `.launched` へ戻る**(間に別のステップが通っても `.stoppedByScenario` のまま)。読み手:
 /// back() / activate の「止めたアプリを起こさない」照会を止めた後だけに限る・失敗の時点にプロセスが居なかった事実を
 /// `appCrash`(processGone)に記録するのを `.launched`(起こして、その後このシナリオが止めていない)のときだけに限る・
-/// Android の止めたアプリへの読み・送りの断り。openURL の注入付きの起こし直し等、DSL が知らない起動では戻らない = 記録しない側に倒れる
+/// Android の止めたアプリへの読み・送りの断り。Android の openURL は対象アプリへ届いたと分かる回だけ戻す。iOS の openURL 等、DSL が知らない起動では戻らない = 記録しない側に倒れる
 public enum AppUnderTestLife: Sendable, Equatable { case notLaunched, launched, stoppedByScenario }
 
 public final class AppUnderTestLifeRecord: Sendable {

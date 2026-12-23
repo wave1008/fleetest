@@ -3,7 +3,7 @@
 // 全部が収まる一覧(動かせない)を払うと、枠が少しずれて戻る(Flutter の ClampingScrollPhysics でない iOS の既定など)。
 // 払いの直後の1枚はずれた最中を読むので署名が変わり、「動いた」と数えて端を検知できず、maxSwipes まで回った末に
 // 「まだ動いていた」と失敗し、動いたことを根拠に逆走査(ゆっくりしたドラッグ 8 本)まで撃っていた。
-// **要素の顔ぶれ(型・id・ラベル・値)が同じで枠だけが違う**ときは、木の署名だけでは「本当にずれた」と「戻る途中」を
+// **新しい要素が無く(顔ぶれが同じか、減っただけで)枠が違う**ときは、木の署名だけでは「本当にずれた」と「戻る途中」を
 // 分けられないので、呼び手は整定を待ってから比べ直す(整定後も違えば本物の移動)。
 
 import Foundation
@@ -14,10 +14,35 @@ public enum ScrollSearchBounce {
         var text = ""
         text.reserveCapacity(elements.count * 32)
         for element in elements {
-            text += "\(element.type)|\(element.identifier ?? "")|\(element.label ?? "")"
-            text += "|\(element.value ?? "")|\(element.enabled)|\(element.checked ?? false);"
+            text += identity(element) + ";"
         }
         return text
+    }
+
+    private static func identity(_ element: ElementInfo) -> String {
+        "\(element.type)|\(element.identifier ?? "")|\(element.label ?? "")"
+            + "|\(element.value ?? "")|\(element.enabled)|\(element.checked ?? false)"
+    }
+
+    /// 払いの直後の読みを整定してから比べ直すべきか。待ちが増えるだけで判定は変えない
+    public static func mayBeBouncing(_ before: [ElementInfo], _ after: [ElementInfo]) -> Bool {
+        sameElementsOnlyDisplaced(before, after) || lostElementsAndDisplaced(before, after)
+    }
+
+    /// `after` が `before` から要素が減っただけ(順序は同じ・新しい要素なし)で、残った要素の枠が違うか。
+    /// 跳ね返りの間だけ画面の縁の行が木から消える形。新しい行が入る普通の送りは false
+    static func lostElementsAndDisplaced(_ before: [ElementInfo], _ after: [ElementInfo]) -> Bool {
+        guard !after.isEmpty, after.count < before.count else { return false }
+        var cursor = before.startIndex
+        var displaced = false
+        for element in after {
+            let key = identity(element)
+            while cursor < before.endIndex, identity(before[cursor]) != key { cursor += 1 }
+            guard cursor < before.endIndex else { return false }
+            if before[cursor].frame != element.frame { displaced = true }
+            cursor += 1
+        }
+        return displaced
     }
 
     /// `before` と `after` が「同じ顔ぶれの要素が枠だけ違う」か(= バウンスの途中かもしれない)。

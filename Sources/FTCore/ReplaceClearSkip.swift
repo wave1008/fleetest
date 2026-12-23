@@ -49,3 +49,67 @@ public enum ReplaceClearSkip {
         return value.count > text.count && value.contains(text)
     }
 }
+
+/// 追記(replace: false)のはずが、前の中身が消えて打った文字だけになったか(焦点のタップが語を選択し、打鍵が置き換える形)。
+/// DSL(StepExecutor)と MCP(ft_type)が共有する。**前の値が本当の中身と言える欄だけ**: ブリッジが placeholder を別に申告し、値がそれと違うとき
+/// (申告の無い欄はヒント・説明文を value で返すことがあり、打った後に消えるのが正常 = 区別できないので言わない)
+public enum AppendOverwrite {
+
+    /// 打った後の読み返しに値する形か(打つ前の欄と本文だけで決まる = 読みを足すかの門)
+    public static func wantsCheck(before: ElementInfo, typed: String) -> Bool {
+        guard TypeReadback.isTextInput(before), !TypeReadback.isMaskedInput(before),
+              !(before.placeholder ?? "").isEmpty, !typed.contains(where: \.isNewline) else { return false }
+        let prior = FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: before))
+        let text = FlowMatchMode.normalizeInvisibleCharacters(typed)
+        // 前の値が本文に含まれる = 置き換えと追記後の整形を値から分けられない
+        guard !prior.isEmpty, !text.isEmpty, !text.contains(prior) else { return false }
+        // 1文字の欄(OTP 等)は古い字を捨てて新しい字を入れるのが正当
+        if prior.count == 1 && text.count == 1 { return false }
+        // 0 だけの数値(`0`・`¥0`・`0.00`)は、追記の先頭の 0 をアプリが落とす整形で打った文字だけになる
+        let digits = prior.filter(\.isNumber)
+        return digits.isEmpty || !digits.allSatisfy { $0 == "0" }
+    }
+
+    /// `after` = 打った後に読み返した同じ欄
+    public static func replaced(before: ElementInfo, typed: String, after: ElementInfo) -> Bool {
+        guard wantsCheck(before: before, typed: typed), !TypeReadback.isMaskedInput(after) else { return false }
+        return FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: after))
+            == FlowMatchMode.normalizeInvisibleCharacters(typed)
+    }
+}
+
+/// 置き換えの消去が「値が残った」で終わった欄へ、追記として1回だけ打ってよいかと、その結果の判定。DSL と MCP(ft_type)が共有する。
+/// 欄によっては空でも読み上げの説明文を value に返す(iOS の Compose の SearchBar)= 消去には中身が残ったように見える。
+/// **値が消去の前後で1文字も変わっていないときだけ**打ち、読み返しが打った文字と完全一致したときだけ成功にする
+public enum UnemptiedFieldAppend {
+
+    /// XCUITest ランナーの消去の 422(`ClearResidualCheck.runnerEmptyRefusalPrefix`)か。覆い・焦点などの他の断りは含めない
+    public static func isEmptyRefusal(_ error: Error) -> Bool {
+        guard case DriverError.badResponse(422, let body) = error else { return false }
+        return body.hasPrefix(ClearResidualCheck.runnerEmptyRefusalPrefix)
+    }
+
+    /// 打ってよい欄(`elements` = 消去の後の木)。改行入りは打たない(Enter が走り、値の一致でも確かめられない)
+    public static func target(before: ElementInfo?, in elements: [ElementInfo], typed: String) -> ElementInfo? {
+        guard let before, !typed.isEmpty, !typed.contains(where: \.isNewline),
+              let after = TypeReadback.match(of: before, in: elements),
+              TypeReadback.isTextInput(after), !TypeReadback.isMaskedInput(after), !TypeReadback.isMaskedInput(before) else { return nil }
+        let prior = FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: before))
+        let left = FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: after))
+        return !prior.isEmpty && prior == left ? after : nil
+    }
+
+    /// 打った後の欄が、打った文字だけを持つか
+    public static func holdsOnlyTyped(_ field: ElementInfo?, typed: String) -> Bool {
+        guard let field, !TypeReadback.isMaskedInput(field) else { return false }
+        return FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: field))
+            == FlowMatchMode.normalizeInvisibleCharacters(typed)
+    }
+
+    /// 成功の注記・赤の失敗文に足す事実(CLI の表示)
+    public static let typedNote = "the field could not be emptied and its value did not change, so the text was typed once;"
+        + " the field now reads only the typed text (the old value was guidance text, not content)"
+    public static let typedButNotHeldFact = "the field's value had not changed, so the text was typed once in case it was guidance text,"
+        + " but the field does not read only the typed text afterwards — the text may have been added to the old content;"
+        + " check the field (not typed again)"
+}

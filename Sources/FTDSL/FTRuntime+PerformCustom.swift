@@ -4,6 +4,9 @@ import Foundation
 import FTCore
 
 extension FTDriveCore {
+    /// XCUITest を通ってアラートに塞がれる操作のうち `FlowStep` を通らないもの。本体の先頭で
+    /// `closeRegisteredAlert` を呼ぶ(tap と同じ門)
+    static let alertGatedCommands: Set<String> = ["home", "back", "appSwitcher", "tapAppIcon"]
     /// 任意の async 処理を 1 ステップとして実行・記録する(launch / procedure / wait 等)。
     /// launchTiming は launchApp/restartApp だけが渡す(body 完了後に読む actionMs/waitMs 取得元。
     /// 他の呼び出しは既定 nil = durationMs のみ)。
@@ -15,6 +18,7 @@ extension FTDriveCore {
     func performCustom(description: String, command: String? = nil, launchedBundleID: String? = nil,
                        stoppedBundleID: String? = nil,
                        installedPackagePath: String? = nil,
+                       relaunchedByURL: (() -> Bool)? = nil,
                        file: StaticString, line: UInt,
                        launchTiming: (() -> LaunchTiming?)? = nil,
                        isAssertion: Bool = false,
@@ -82,12 +86,16 @@ extension FTDriveCore {
             if ["home", "tapAppIcon", "terminateApp", "removeApp", "launchApp", "restartApp", "clearAppData", "installApp"]
                 .contains(command) { executor.noteAppSwitcher(opened: false) }
         }
+        // 画面を自分で選んだ後は、起動前の前面の確かめをしない(StepExecutor.unlaunchedAppRefusal。back は確かめる側)
+        if let command, ["launchApp", "restartApp", "home", "appSwitcher", "tapAppIcon", "openURL", "terminateApp", "removeApp",
+                               "clearAppData"].contains(command) { executor.noteScenarioChoseScreen() }
         // 上の一覧のうち、アプリを前面へ出すものだけ(起動の前の絵を控える対象)
         let launches = command == "launchApp" || command == "restartApp"
         if launches { appLaunchedInThisProcess = true }
         if !isAssertion { captureStillFrameBeforeFirstAction() }
         let clock = ContinuousClock()
         let start = clock.now
+        let lifeBeforeLaunch = appUnderTestLife
         let result = FTSync.runThrowing { [executor, launches] in
             // 起動の前の絵を控える(StepExecutor.recordPreLaunchFrame)。**body より前**でなければ意味が無い
             if launches { await executor.recordPreLaunchFrame() }
@@ -100,7 +108,9 @@ extension FTDriveCore {
         switch result {
         case .success:
             status = .passed
-        case .failure(let error):
+        case .failure(var error):
+            // XCUITest を通る操作の断りは「登録すれば閉じる」と言う。登録している人にはそう言わない
+            if let command, Self.alertGatedCommands.contains(command) { error = executor.alertRegistrationNoted(error) }
             status = .failed(error.localizedDescription)
             failureKind = StepFailureKind.of(thrown: error)
         case nil:
@@ -110,8 +120,13 @@ extension FTDriveCore {
         if case .passed = status, let command {
             if stopsAppUnderTest(command: command, stoppedBundleID: stoppedBundleID) {
                 executor.appUnderTestLife.noteStopped(by: command)
+                // 引数なしの terminateApp が実際に止めるのは最後に起こしたアプリ。居ないのを「落ちたかも」と言わない
+                if command == "terminateApp", let last = executor.lastLaunchedAppBundleID, last != appBundleID {
+                    otherAppsStopped.insert(last)
+                }
             } else if Self.stoppingCommands.contains(command) {
                 // 別のアプリを止めた: 対象アプリの生死の記録は動かさない
+                if let stoppedBundleID { otherAppsStopped.insert(stoppedBundleID) }
             } else if ["launchApp", "restartApp"].contains(command), launchedBundleID == appBundleID {
                 executor.appUnderTestLife.noteLaunched()
             } else if command == "installApp" {
@@ -123,7 +138,23 @@ extension FTDriveCore {
                 executor.appUnderTestLife.noteReinstalled(installedPackageID: installedID, targetBundleID: appBundleID)
             }
         }
+        // 起こし直した(失敗した起動も含む = 起動で落ちた形は疑う)
+        if launches, let launchedBundleID { otherAppsStopped.remove(launchedBundleID) }
         let timing = launchTiming?()
+        // installApp は成否によらず控える(途中まで入れ直せばアプリは止まる)
+        if command == "installApp" { installedSinceAppLaunch = true }
+        // openURL は起こし直した回だけ「対象アプリを起こした」に数える
+        let openedByRelaunch = relaunchedByURL?() == true
+        let startedBundleID = openedByRelaunch ? appBundleID : launchedBundleID
+        if case .passed = status, appAbsentBeforeCommand == nil,
+           UnobservedAppProcessLoss.shouldNoteAbsentBeforeLaunch(
+               command: command, launchedBundleID: startedBundleID, target: appBundleID,
+               lifeBeforeLaunch: lifeBeforeLaunch, installedSinceLaunch: installedSinceAppLaunch,
+               bridgeRefused: openedByRelaunch || timing?.inAppBridgeRefusedBeforeLaunch == true) {
+            appAbsentBeforeCommand = command
+        }
+        if case .passed = status, startedBundleID == appBundleID,
+           command == "launchApp" || command == "restartApp" || openedByRelaunch { installedSinceAppLaunch = false }
         // note は perform() の driverFallback と同じく note 欄で運ぶ。StepNote.notes へも積むのは
         // perform() の heldValue と同じ理由(run 横断で率を見たい注記は notes: 経由にする)
         let resolvedNote = note?()

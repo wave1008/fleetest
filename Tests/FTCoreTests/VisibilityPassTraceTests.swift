@@ -1,7 +1,7 @@
 import XCTest
 @testable import FTCore
 
-/// OI-801: 可視性検証が注記の無いまま段の途中で緑に降りた回に、降りた段の名前を trace へ残す(判定は変えない)
+/// 可視性検証が注記の無いまま段の途中で緑に降りた回に、降りた段の名前を trace へ残す(判定は変えない)
 final class VisibilityPassTraceTests: XCTestCase {
     private func run(guardOn: Bool) async -> StepOutcome {
         let element = ElementInfo(ref: 1, type: "staticText", identifier: "msg", label: "hello", value: nil, placeholder: nil,
@@ -27,7 +27,7 @@ final class VisibilityPassTraceTests: XCTestCase {
     }
 }
 
-/// OI-801: 足切りが測った sd と閾値を足跡の欄へ載せる(測っていない回は欄ごと無い)
+/// 足切りが測った sd と閾値を足跡の欄へ載せる(測っていない回は欄ごと無い)
 final class VisibilityInkFactsTests: XCTestCase {
     func testMeasuredSdAndThresholdAreRecorded() {
         XCTAssertEqual(StepTraceFormat.inkFacts(sd: 8.894, threshold: 12), ["sd": "8.89", "inkThreshold": "12.00"])

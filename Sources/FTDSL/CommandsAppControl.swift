@@ -95,7 +95,10 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
     let driver = core.driver
     // package なしで配った回(Android。対象アプリに口が無い)の前面のアプリ。配送の後に1回読む(DR-303)
     let landing = LockedValue<(sentWithoutPackage: Bool, front: String?)>((false, nil))
-    core.performCustom(description: "openURL \"\(url)\"", command: "openURL", file: file, line: line,
+    // 配送の前に in-app の接続が断られて起こし直した事実(UnobservedAppProcessLoss の材料)
+    let relaunch = OpenURLRelaunchSink()
+    core.performCustom(description: "openURL \"\(url)\"", command: "openURL",
+                       relaunchedByURL: { relaunch.relaunchedAfterRefusal }, file: file, line: line,
                        note: {
                            if driver.lastActionNote?.hasPrefix(StepNote.openURLSessionNotRestoredPrefix) == true {
                                return .openURLSessionNotRestored
@@ -108,7 +111,9 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
                            return OpenURLLanding.sentWithoutPackageText(appUnderTest: core.appBundleID, front: state.front)
                        }) {
         landing.withLock { $0 = (false, nil) }
-        try await driver.openURL(url, bundleID: core.appBundleID)
+        try await OpenURLRelaunchSink.$current.withValue(relaunch) {
+            try await driver.openURL(url, bundleID: core.appBundleID)
+        }
         // 対象アプリに口が無く package なしで配った事実(`AndroidDriver.openURL` が載せる)と、そのとき前面に居るアプリを記録する。
         // 前面が対象アプリに戻るまでの肯定の読み・操作に注記が付く(`StepExecutor.noteOpenedURLLanding`)。合否は変えない
         // Android だけ読む(iOS の lastActionNote は note クロージャが読む `open-url-session-not-restored` の控えで、先に読むと消える)
@@ -117,15 +122,23 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
             landing.withLock { $0 = (true, front) }
             core.executor.noteOpenedURLSentWithoutPackage(front != core.appBundleID)
             // 対象アプリに着いたと読めた回だけ帰属の基準にする(ブラウザ等に着いた回に控えると、続く送り・否定が「背面」で断られる)
-            if front == core.appBundleID { core.executor.noteAppEnteredByURL(bundleID: core.appBundleID) }
+            if front == core.appBundleID {
+                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID)
+                core.noteAppUnderTestFoundRunning()
+            }
         } else {
             core.executor.noteOpenedURLSentWithoutPackage(false)
             // Android の package つきの配送は対象アプリへ届く。iOS は着いた先を読めない(in-app の木は常に対象アプリを名乗る)ので控えない
-            if core.platform == "android" { core.executor.noteAppEnteredByURL(bundleID: core.appBundleID) }
+            // 届いた = terminateApp() で止めていてもこの配送が起こした(止めたままと数えると、後の不在が「has not been started since」になる)
+            if core.platform == "android" {
+                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID)
+                core.noteAppUnderTestFoundRunning()
+            }
         }
         // 配送(simctl openurl)はアプリと話さずに成功する = 配送の途中・直後にアプリが落ちても緑のまま返り、次の操作で初めて赤になった。
         // 起こしたアプリが居ないことはプロセスの照会で言える(別のアプリを開く URL でも、対象アプリは背面で生きている)
-        if core.appUnderTestLife == .launched, let evidence = core.appProcessEvidence?(true), !evidence.isEmpty {
+        if core.appUnderTestLife == .launched, let evidence = core.appProcessEvidence?(
+            AppProcessEvidenceRequest(bundleID: core.appBundleID, mayRecordProcessGone: true)), !evidence.isEmpty {
             throw FTCommandError.message("the URL was delivered, but the app under test is not running afterwards"
                 + " (\(evidence.filter { !$0.isEmpty }.joined(separator: " / "))) — it exited or crashed while the URL was being handled")
         }
@@ -358,7 +371,9 @@ public func screenshot(_ filename: String? = nil,
 public func home(file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "home")
     let driver = core.systemDriver
+    let executor = core.executor
     core.performCustom(description: "home", command: "home", file: file, line: line) {
+        try await closeRegisteredAlert(executor, action: "home")
         try await driver.home()
     }
 }
@@ -392,6 +407,8 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         if let refusal = await executor.appLeftRefusal(step: FlowStep(action: "back")) {
             throw AppLeftRefusalError(message: refusal.message, kind: refusal.kind)
         }
+        // 登録済みのアラートが出ていれば、読む・撃つ前に閉じる(tap と同じ門)
+        try await closeRegisteredAlert(executor, action: "back")
         // 直前の type のキーボードが出きるのを先に待つ(StepExecutor.awaitKeyboardBeforeBack)
         try await executor.awaitKeyboardBeforeBack()
         // **Android は前後ともキャッシュを迂回して読む**: Compose の画面は画面が替わった後も a11y のキャッシュが前の画面の木を返す
@@ -412,15 +429,22 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         // 答えられない = XCUITest だけ・旧ブリッジ・Flutter は unknown = 撃つ。照会はドライバが撃つ相手の木を読んだ後 = BackGestureGate。DR-294)
         let gestureSource = UncheckedTransfer(observer)
         let isAndroid = core.platform == "android"
-        let gate = BackGestureGate {
+        let gate = BackGestureGate(probe: {
             isAndroid ? .unknown : BackGestureVerdict.judge(await gestureSource.value.inAppBackGesture())
-        }
+        }, stackAtRoot: {
+            guard !isAndroid, BackGestureVerdict.isAtStackRoot(await gestureSource.value.inAppBackGesture()) else { return false }
+            // in-app の木は去り際の戻るボタンを載せない = そこにも在るならアプリが根の画面に置いた自前のボタン(押す)。読めなければ押す
+            guard let tree = try? await gestureSource.value.snapshot() else { return false }
+            // 別プロセスの画面(書類・連絡先の選択)が前に出ていると、in-app の積みと木は裏の根の画面のもの = 言えない
+            guard (tree.modalScope?.droppedCount ?? 0) == 0 else { return false }
+            return BackGestureVerdict.lacksBackButton(tree)
+        })
         backGate = gate
         // performCustom は FlowStep を通らないので、ドライバへ届く TaskLocal はここで入れる(`settle:` は tap を参照)
         try await SettleOverride.$skip.withValue(!settle) {
             try await BackGestureGate.$current.withValue(gate) { try await driver.back() }
         }
-        // 戻る身振りが無いので撃たなかった(戻るボタンがあれば BridgeClient.back は押す = 旗は立たない)。読みの注記より優先する
+        // 戻る身振りが無い・戻る先が無いので撃たなかった。読みの注記より優先する
         if gate.skippedDrag {
             observedNote = .backNoGesture
             return
@@ -498,7 +522,9 @@ public func appSwitcher(file: StaticString = #filePath, line: UInt = #line) {
             return
         }
     }
+    let executor = core.executor
     core.performCustom(description: "appSwitcher", command: "appSwitcher", file: file, line: line) {
+        try await closeRegisteredAlert(executor, action: "appSwitcher")
         try await driver.openAppSwitcher()
     }
 }
@@ -569,6 +595,7 @@ public func tapAppIcon(_ appIconName: String? = nil,
     let platform = core.platform
     let resolvedName = appIconName ?? core.appDisplayName
     let description = resolvedName.map { "tapAppIcon \"\($0)\"" } ?? "tapAppIcon"
+    let executor = core.executor
     var iconNote: StepNote?
     let status = core.performCustom(description: description, command: "tapAppIcon", file: file, line: line,
                                     note: { iconNote }) {
@@ -579,6 +606,8 @@ public func tapAppIcon(_ appIconName: String? = nil,
                 + "from. Pass the name explicitly (tapAppIcon(\"App Name\")) or set appName in "
                 + "the app profile")
         }
+        // 登録済みのアラートはホーム画面のアイコンも隠す
+        try await closeRegisteredAlert(executor, action: "tapAppIcon")
         let waitSeconds = core.tunables.screenWaitTimeout
 
         // 撃ってよい候補の選び方(AppIconLocator.findTappableIcon。Android は覆われた・切れた・同名重複の候補を飛ばす)。
@@ -667,6 +696,9 @@ public func tapAppIcon(_ appIconName: String? = nil,
             if core.homeScreenSharesRunnerSession {
                 try await core.driver.activate(bundleID: core.appBundleID)
             }
+            // 対象アプリが前面に戻ったと確かめた所だけ戻す(performCustom が tapAppIcon の頭で nil にする。nil のままだと
+            // XCUITest の木の照会と前面の基準が次の launchApp まで効かない)
+            core.executor.launchedBundleID = core.appBundleID
         }
 
         // アイコンを撃つ唯一の口。**inapp-boost モードで対象アプリのプロセスが居なければ、押さずに dylib を注入して起動する**
@@ -1559,6 +1591,13 @@ extension FTDriveCore {
         return "The app under test (\(appBundleID)) is not running — this scenario stopped it — so this step was not sent:"
             + " it would start the app without the in-app bridge, and every later step would fail"
             + FailureTextLayout.remedyLine(StoppedAppAdvice.startAgain(afterStopping: executor.appUnderTestAdviceCommand))
+    }
+}
+
+/// `FlowStep` を通らない操作の前に、登録済み(iosAlertHandler)のアラートを閉じる。閉じられなければ撃たずに投げる
+private func closeRegisteredAlert(_ executor: StepExecutor, action: String) async throws {
+    if let refusal = try await executor.registeredAlertRefusalBeforeDirectOperation(action: action) {
+        throw AppLeftRefusalError(message: refusal.message, kind: refusal.kind)
     }
 }
 

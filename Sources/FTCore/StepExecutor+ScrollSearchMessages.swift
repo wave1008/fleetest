@@ -96,11 +96,13 @@ extension StepExecutor {
     /// adb の往復。select(scroll:) の skipped のような失敗でない経路でも文を組むので、先に評価すると毎回払う)
     /// `frontAlert`: iOS でアプリ自身のアラートが前面(`AlertTreeScope.frontInAppAlert`)。立つと名指しと閉じる案内だけにする(待ち・向き・容器・
     /// キーボードを勧めない = `alertOwnsText`。覆いの下のまま・覆いの申告がある回は名指しを呼び手・申告に任せ、案内は同じく消す)。名指し(`ownDialog`)を呼び手が切った回(MCP)も立てる
+    /// `treeHasScrollArea`: 最後の木に送れる容器の申告か webView がある(`SnapshotContent.hasScrollContainer`)。無い木で自前のダイアログを
+    /// 名指す回は、向きの案内を出さない(送り先が無い)
     static func scrollNotFoundMessage(_ step: FlowStep,
                                       _ result: ScrollSearchResult? = nil,
                                       defaultMaxSwipes: Int, headline: String = ScrollSearchVerdict.notFoundHeadline,
                                       targetStayedCovered: Bool = false, ownDialog: @autoclosure () -> String? = nil,
-                                      frontAlert: Bool = false) -> String {
+                                      frontAlert: Bool = false, treeHasScrollArea: Bool = true) -> String {
         if let gone = result?.appGone { return gone }
         if let refusal = result?.immediateRefusal { return refusal }
         // **fail-fast は別の文**: 実際にはスワイプを1本も送っていないので、通常の
@@ -184,7 +186,8 @@ extension StepExecutor {
                     // 窓の申告があれば事実と閉じ方を先に言う(対象が窓の中の一覧に居る場合もあるので、他の案内は消さない。OI-609)
                     if let dialog = ownDialog() {
                         stopped += FailureTextLayout.splitRemedy(dialog).fact
-                        stoppedRemedy = "If the target is behind it, close the dialog first — swipes do not reach what is behind it.\n" + stoppedRemedy
+                        stoppedRemedy = "If the target is behind it, close the dialog first — swipes do not reach what is behind it.\n"
+                            + (treeHasScrollArea ? stoppedRemedy : "Raising maxSwipes will not help.")
                     }
                 }
             }
@@ -351,7 +354,21 @@ extension StepExecutor {
     /// 木の覆いの申告の名指し(モーダル → 手前の窓の順。`cannot resolve the locator` と同じ順)。申告が無い木・木が無いは nil
     static func coverReportHint(_ snapshot: SnapshotResponse?) -> String? {
         guard let snapshot else { return nil }
-        return modalScopeHint(snapshot) ?? frontWindowCoverHint(snapshot)
+        return modalScopeHint(snapshot).map { modalHintWithFrontWindow($0, snapshot, step: nil) } ?? frontWindowCoverHint(snapshot)
+    }
+
+    /// モーダルと手前の窓の両方の申告がある木では、手前の窓を先に言い、モーダルは条件付きで続ける(手前の窓が落とした要素を
+    /// モーダルのせいにしない。どちらも消さない)。片方だけ・木が空なら `modal`(`modalScopeHint` の文)のまま
+    static func modalHintWithFrontWindow(_ modal: String, _ snapshot: SnapshotResponse, step: FlowStep?) -> String {
+        guard !snapshot.elements.isEmpty, let window = frontWindowCoverHint(snapshot),
+              let scope = snapshot.modalScope, scope.droppedCount > 0 else { return modal }
+        let samples = scope.droppedSamples.isEmpty ? "" : " (" + scope.droppedSamples.joined(separator: "; ") + ")"
+        return FailureTextLayout.appending(
+            "; a modal view or popup layer was also reported to leave \(scope.droppedCount) element group(s) out of the tree\(samples)"
+                + FailureTextLayout.remedyLine("If the target is still missing after that window is closed, it may be behind the modal"
+                    + " — close the modal (dismiss the dialog) too"
+                    + (step.map { modalIdlessElementsClause($0, snapshot) + modalLabellessElementsClause($0, snapshot) } ?? "")),
+            to: window)
     }
 
     /// 木が動かなくなって止めた探索に、`waitSeconds:` が使える(読み込み中の骨組み・末尾の読み込みは待てば伸びる)ことを添える。

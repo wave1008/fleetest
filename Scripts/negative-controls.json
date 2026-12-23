@@ -194,7 +194,7 @@
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
-        "S0010": { "expect": "red", "command": "tap", "failureKind": "driver-unreachable",
+        "S0010": { "expect": "red", "command": "tap", "failureKind": "app-not-running",
                    "appCrash": "crashReport" }
       }
     },
@@ -213,7 +213,7 @@
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
-        "S0010": { "expect": "red", "command": "tap", "failureKind": "driver-unreachable",
+        "S0010": { "expect": "red", "command": "tap", "failureKind": "app-not-running",
                    "appCrash": "crashReport" }
       }
     },
@@ -223,7 +223,7 @@
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード・SIGSEGV)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
-        "S0010": { "expect": "red", "command": "tap", "failureKind": "driver-unreachable",
+        "S0010": { "expect": "red", "command": "tap", "failureKind": "app-not-running",
                    "appCrash": "crashReport" }
       }
     },
@@ -233,7 +233,7 @@
       "guards": "アプリのクラッシュを .ips 付きで記録する(inapp-boost モード)",
       "watches": ["Sources/FTBridgeClient/InAppDriver.swift", "Sources/FTBridgeClient/InAppLauncher.swift", "Sources/FTBridgeClient/SimulatorCrashReport.swift", "Sources/FTBridgeClient/SimulatorAppProcess.swift", "Sources/FTCore/AppCrashRecord.swift"],
       "scenarios": {
-        "S0010": { "expect": "red", "command": "tap", "failureKind": "driver-unreachable",
+        "S0010": { "expect": "red", "command": "tap", "failureKind": "app-not-running",
                    "appCrash": "crashReport" }
       }
     },

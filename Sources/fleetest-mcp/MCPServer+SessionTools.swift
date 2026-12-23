@@ -63,13 +63,17 @@ extension MCPServer {
                                     stoppedByTool: toolStoppedBundleIDs[statusKey])
         // セッションがシステム UI のとき(ロック画面・シェード・ダイアログ)は木を読まないので、キーガードの事実で分ける
         if let session = status.sessionBundleID, session == SystemUITreeKind.systemUIPackage {
-            facts.keyguardShowing = await ForegroundState.keyguardProbe(foregroundDriver)
+            facts.keyguardShowing = await lockedFact(keyguard: await ForegroundState.keyguardProbe(foregroundDriver),
+                                                     suspectsShade: true, args: args)
         }
         if askFront, let session = status.sessionBundleID {
             facts.covering = await ForegroundState.coveringProbe(foregroundDriver)
             if let android = foregroundDriver as? AndroidDriver {
                 facts.shadeHoldsInputFocus = await Self.shadeProbe(android)
-                if facts.shadeHoldsInputFocus.value == true { facts.keyguardShowing = await ForegroundState.keyguardProbe(android) }
+                if facts.shadeHoldsInputFocus.value == true {
+                    facts.keyguardShowing = await lockedFact(keyguard: await ForegroundState.keyguardProbe(android),
+                                                             suspectsShade: true, args: args)
+                }
             }
             facts.front = await ForegroundState.frontProbe(foregroundDriver)
             // iOS は前面のアプリ名を答えない = 真偽だけ聞く(Android は名前で足りる)
@@ -239,6 +243,7 @@ extension MCPServer {
         // ft_clear_app_data が実機で uninstall+install に化けるときの再インストール元
         // (installedPackagePaths 参照)
         installedPackagePaths[installKey] = packagePath
+        launchBaselineStale.insert(installKey)
         // 入れ直したアプリは新しい pid でログに VM サービスの URI を出し直しうる(DR-235)
         semanticsOrderUnavailableApps[installKey] = nil
         // インストール直後の初回起動で権限アラートが出ることがある(systemAlertProbePending 参照)
@@ -464,12 +469,12 @@ extension MCPServer {
         let wantsLandingWait = args["snapshotAfter"] as? Bool == true
             && args["waitFor"] == nil && args["waitForChange"] == nil
         if wantsLandingWait {
-            if lastSnapshots[Self.sessionKey(args)] == nil {
+            if beforeActionTree(args) == nil {
                 _ = try? await freshSnapshot(openURLDriver, args: args)
             }
             openURLArgs["waitForChange"] = true
         }
-        let treeBeforeDelivery = lastSnapshots[Self.sessionKey(args)]
+        let treeBeforeDelivery = beforeActionTree(args)
         do {
             try await openURLDriver.openURL(url, bundleID: openURLBundleID)
         } catch where explicitBundleID == nil && openURLBundleID != nil && openURLDriver is AndroidDriver {
@@ -716,6 +721,7 @@ extension MCPServer {
     /// 下書きへ `clearAppData("<bundle ID>")` を残す(DSL に同じコマンドがある。実機の再インストールでも
     /// 消えるものは同じなので同じ行)
     private func recordClearAppData(bundleID: String, args: [String: Any]) {
+        launchBaselineStale.insert(Self.sessionKey(args))
         recordAction(InteractionLog.Entry(step: FlowStep(action: "clearAppData", text: bundleID), unresolved: nil,
                                           summary: "clearAppData \(bundleID)"), args: args)
     }
@@ -840,6 +846,7 @@ extension MCPServer {
         }
         // 前面が消えたので、覆い探針の記憶(F 節)は使い回さない
         lastScreenProbe[terminateKey] = nil
+        launchBaselineStale.insert(terminateKey)
         // 下書きへ `terminateApp()` を残す(DSL の terminateApp は対象を取らない = セッションのアプリ)
         recordAction(InteractionLog.Entry(step: FlowStep(action: "terminate"), unresolved: nil,
                                           summary: "terminate \(terminateBundleID)"), args: args)

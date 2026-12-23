@@ -236,13 +236,75 @@ public enum TypeReadback {
         ["textField", "secureTextField", "textView", "searchField"].contains(element.type)
     }
 
+    /// 叩いた後の焦点が**別の入力欄にあると識別子で言えるか**(XCUITest ランナーの消去・伏せ字の追記の撃つ前の断り)。
+    /// true は「叩いた要素が入力欄・焦点の identifier が空でなく叩いた欄と違う・それが木の別の入力欄の identifier」のときだけ。
+    /// false に倒す形(断らない): 容器の ref(焦点は中の欄へ移る)・identifier の無い焦点・包みと中身の欄(枠が丸ごと収まり、深さも違う。
+    /// 重なっただけの並びの欄は別の欄 = `FTRect.contains` の中心判定は使わない)
+    public static func focusIsOnAnotherField(focusedIdentifier: String, tapped: ElementInfo,
+                                             elements: [ElementInfo]) -> Bool {
+        guard isTextInput(tapped), !focusedIdentifier.isEmpty, focusedIdentifier != tapped.identifier else { return false }
+        let named = elements.filter { $0.ref != tapped.ref && isTextInput($0) && $0.identifier == focusedIdentifier }
+        return !named.isEmpty && !named.contains { wraps(tapped, $0) || wraps($0, tapped) }
+    }
+
+    /// 直近の読みで、叩く欄とは別の名指しできる入力欄が焦点を持っていたか(true の回だけ、叩いた後の焦点をライブで確かめてから打つ)
+    public static func anotherInputHadFocus(tapped: ElementInfo, elements: [ElementInfo]) -> Bool {
+        elements.contains {
+            $0.focused == true && focusIsOnAnotherField(focusedIdentifier: $0.identifier ?? "", tapped: tapped,
+                                                        elements: elements)
+        }
+    }
+
+    /// 打つ前に焦点を持っていた**別の**入力欄が、打った文字ぶん増えているか(増えていればその欄)。対象が木から消えて
+    /// 読み返せない回の、打鍵がそちらへ入ったことの裏付け。伏せ字の欄は中身を照合できないので長さだけで見る
+    public static func priorFocusedInputThatReceived(_ target: ElementInfo, typed: String, before: [ElementInfo],
+                                                     after: [ElementInfo]) -> ElementInfo? {
+        guard !typed.isEmpty,
+              let was = before.first(where: { $0.focused == true && isTextInput($0) && !isTargetField($0, target: target) })
+        else { return nil }
+        let now = after.filter { element in
+            guard isTextInput(element) else { return false }
+            if let identifier = was.identifier, !identifier.isEmpty { return element.identifier == identifier }
+            return (element.identifier ?? "").isEmpty && element.type == was.type && element.frame == was.frame
+        }
+        guard now.count == 1, let field = now.first else { return nil }
+        let old = normalizedValue(of: was), new = normalizedValue(of: field)
+        guard new.count - old.count >= typed.count, isMaskedInput(was) || new.contains(typed) else { return nil }
+        return field
+    }
+
+    /// 伏せ字の欄への打鍵の後、欄も焦点の要素も読めなかった回に測定の注記へ足す事実(読めた回は空)
+    public static func secureTypeUncheckedSuffix(fieldAfter: Int?, focusRead: Bool) -> String {
+        guard fieldAfter == nil, !focusRead else { return "" }
+        return "; neither the field nor the focused element could be read after typing, so whether the text arrived was not checked"
+    }
+
+    private static func wraps(_ outer: ElementInfo, _ inner: ElementInfo) -> Bool {
+        let o = outer.frame, i = inner.frame
+        return outer.depth < inner.depth && i.x >= o.x && i.y >= o.y
+            && i.x + i.width <= o.x + o.width && i.y + i.height <= o.y + o.height
+    }
+
     /// **叩いて焦点を取り戻したあと、カーソルを末尾へ送ってから打つ・消す対象か**(複数行の欄で、値が既にあるもの)。
+    /// 複数行かは型(textView)か値の改行で見る(Flutter iOS の複数行は XCUITest の木で textField)。
     /// Compose Multiplatform(iOS)の複数行は、焦点を取り戻すとカーソルが先頭へ戻り、叩く位置(右端でも)を変えても動かない
     /// (実測 E2EX-CMP: `type(欄,"L3"); type(別の欄,"p"); type(欄,"x")` が `xL3`・右端を2回叩いて `y` も `yL3`)。
     /// 打ち足しが先頭へ入り(読み返しは文字の集合しか見ず通る)、clearInput は先頭への delete が空振りして4周で不発になった。
     /// Cmd+↓ は文書の末尾へ動かす(同じ実測で `L3y`)。1行の欄は叩いた位置で末尾に着く形なので送らない
     public static func needsCursorAtEndAfterRefocus(_ element: ElementInfo) -> Bool {
-        element.type == "textView" && !normalizedValue(of: element).isEmpty
+        let value = normalizedValue(of: element)
+        return !value.isEmpty && !isMaskedInput(element) && (element.type == "textView" || holdsLineBreak([value]))
+    }
+
+    /// どれかに改行がある = 1行の欄には無い形なので、型が textField でも複数行の欄として扱える
+    public static func holdsLineBreak(_ values: [String]) -> Bool {
+        values.contains { $0.contains(where: \.isNewline) }
+    }
+
+    /// `values` = [消し残り, 消す前の値…]。残りが消す前の値の**末尾の一部**か = 削除がカーソルの手前だけを消した
+    public static func leftAfterCursor(_ values: [String]) -> Bool {
+        guard let left = values.first, !left.isEmpty else { return false }
+        return values.dropFirst().contains { $0.count > left.count && $0.hasSuffix(left) }
     }
 
     /// secure 欄(パスワード等)か。**この型だけは読み返しの材料に使ってはいけない** ——
@@ -281,10 +343,13 @@ public enum TypeReadback {
         + " e.g. pushed up by the keyboard), so whether the text went in was not read back\n"
         + "to check, bring the field back into view (hideKeyboard / rotate back) and read it with valueIs / valueContains"
 
-    /// 打った後に、id を持つ対象が木から居なくなったか(読み返せなかった理由の事実)。
+    /// 打った後に、対象が木から居なくなったか(読み返せなかった理由の事実)。id の無い入力欄(包みの中の欄)は枠が動くと引けないので、
+    /// 入力欄が木に1つも無いときだけ居なくなったと言う(Flutter の横向きはキーボードが一覧を高さ 0 まで縮める)。
     /// 押し上げで欄が木の外へ出た形・一覧へ切り替わった形・自動送信された形は区別できないので、呼び手は赤にせず事実(居なくなった)だけ言う
     public static func leftTheTree(_ target: ElementInfo, in elements: [ElementInfo]) -> Bool {
-        guard let identifier = target.identifier, !identifier.isEmpty else { return false }
+        guard let identifier = target.identifier, !identifier.isEmpty else {
+            return isTextInput(target) && !elements.contains(where: isTextInput)
+        }
         return !elements.contains { $0.identifier == identifier }
     }
 

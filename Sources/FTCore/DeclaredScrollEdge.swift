@@ -63,6 +63,19 @@ public enum DeclaredScrollEdge {
             }
     }
 
+    /// 飛び越しの後の切り替え先(DR-263)。`scrollContainerElement`(画面の中央を含む容器)を基本に、直前の払いで中身が動いた
+    /// 容器(`moved`)がその**内側**の縦に送れる容器なら内側を採る(中央を含まない内側の一覧を外すと、外側へ送って動かず端と読む)
+    static func skippedSearchContainer(step: FlowStep, in snapshot: SnapshotResponse, moved: FTRect?) -> ElementInfo? {
+        guard let outer = scrollContainerElement(step: step, in: snapshot, vertical: true) else { return nil }
+        guard let moved, let inner = ContainerGeometry.scrollContainers(in: snapshot, vertical: true)
+                  .first(where: { ContainerGeometry.sameFrame($0.frame, moved) }),
+              !ContainerGeometry.sameFrame(inner.frame, outer.frame),
+              TapTargetGeometry.contains(outer.frame, inner.frame),
+              inner.scrollAxis != "horizontal", !TypeReadback.isTextInput(inner),
+              !ContainerGeometry.runsOtherAxis(inner, in: snapshot.elements, vertical: true) else { return outer }
+        return inner
+    }
+
     /// 払う前の木の申告から、`finger` へ送る払いが**既に効果が無い**と言えるか(scrollToEdge と、探索の上端の近道 `searchStartsAtDeclaredTop` が使う。行が降順の容器はここで外す = 反転チャット)。
     /// 容器を一意に決められない・申告が無い(iOS・旧ブリッジ)ときは false = 従来どおり撃って確かめる
     static func declaredAtEdge(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {
@@ -108,14 +121,18 @@ public enum DeclaredScrollEdge {
     /// scrollable があるか。あれば端ではない: 外側の ScrollView が [forward] だけでも、バーが戻った後の内側の一覧は
     /// backward を持ち、ブリッジの /scrollAction はその一覧を送る(11/4 の探索 = 12周目の所見 ⑧。同期相手: AndroidRunner の
     /// BridgeRouter.nestedSenderInColumn)。軸は向きの名前(up/down・left/right)か子の並び(`ContainerGeometry.directChildrenFlow`)で
-    /// 決まるものだけ数え、決まらない内側は数えない(分からないものを「送れる」の根拠にしない)
+    /// 決まるものだけ数え、決まらない内側は数えない(分からないものを「送れる」の根拠にしない)。
+    /// **例外は末尾側(指を上へ)の汎用の forward だけ**: 軸が分からなくても端と言わず、払って確かめる(Flutter の縮むヘッダの下の
+    /// 一覧が横向きで2行しか見えず軸が決まらない)。直下の子が縦に2つ以上並ぶか、低い行が1つだけ見えるもの(容器の高さを満たす子1つ = 頁が1つのページャは縦に払わない)。指を下へは、払うと引っ張って更新が走りうるので例外にしない。
+    /// ピッカー(`pickerWheel`)は指の払いで値が回るので数えない。対: BridgeRouter.hasUnknownAxisForwardSender(並びを見ない =
+    /// ここで端と言わなかった回は、頁が1つのページャの上でも指の払いで確かめる。縦の払いで横のページャは動かない)
     static func nestedScrollableMoves(inside container: ElementInfo, in snapshot: SnapshotResponse,
                                       finger: FTSwipeDirection, vertical: Bool) -> Bool {
         guard let start = snapshot.elements.firstIndex(where: { $0.ref == container.ref }) else { return false }
         let column = vertical ? container.frame.x + container.frame.width / 2 : container.frame.y + container.frame.height / 2
         for candidate in snapshot.elements[(start + 1)...] {
             guard candidate.depth > container.depth else { break }
-            guard candidate.scrollable == true, let actions = candidate.scrollActions,
+            guard candidate.scrollable == true, candidate.type != "pickerWheel", let actions = candidate.scrollActions,
                   !ScrollActionAvailability.atEdge(scrollActions: actions, forSwipe: finger) else { continue }
             let lo = vertical ? candidate.frame.x : candidate.frame.y
             let hi = lo + (vertical ? candidate.frame.width : candidate.frame.height)
@@ -125,6 +142,12 @@ public enum DeclaredScrollEdge {
             // 下のバーまで数えて列が揃わず nil になった(E2EY-Android の横向き・FAB が x=2640)
             let flow = ContainerGeometry.directChildrenFlow(of: candidate, in: snapshot.elements)
             if named || flow == (vertical ? .alongY : .alongX) { return true }
+            if finger == .up, flow == nil, candidate.scrollAxis == nil,
+               ContainerGeometry.stacksDirectChildren(of: candidate, in: snapshot.elements)
+                || ContainerGeometry.showsOneShortRow(candidate, in: snapshot.elements),
+               actions.contains("forward"), !actions.contains(where: { ["up", "down", "left", "right"].contains($0) }) {
+                return true
+            }
         }
         return false
     }
@@ -141,5 +164,153 @@ public enum DeclaredScrollEdge {
                 && $0.frame.x + $0.frame.width >= container.frame.x + container.frame.width
                 && $0.frame.y + $0.frame.height >= container.frame.y + container.frame.height
         }
+    }
+}
+
+/// Web の頁の端の申告が古いと分かる控え。Android の Chrome は、送った後も WebView の `scrollActions` を更新せず「上へは動かせない」と言い続ける
+/// (中身が変わるまで)。**端から離れる送りの後の画面が、今の画面とそのまま同じ**なら、そこは端ではない = 申告は信じられない。
+/// 一致は完全一致だけ = 画面の切り替え・起動し直し・中身の変化はどれも一致しなくなり、従来どおり申告に従う。例外は**枠の高さだけが
+/// 変わった**(送りの直後にツールバーが縮む)回で、控えた行がすべて同じ高さに残っていれば同じ画面と見る(`sameAfterResize`)。
+/// 端の側へ戻る送りは、まだ動いていれば控えを今の画面へ付け替え(端かは未確認)、**もう動かない回か、最初に離れた画面へ戻った回**で外す。
+/// Web の頁に限る(ネイティブの申告は送るたびに更新される)。食い違う回に払わないのは scrollToEdge・notExist・select だけ
+/// (本当に端に居たら端の外への払いが頁を再読み込みする)。対象を探す手は払う
+struct DeclaredEdgeDeparture {
+    /// キーは「その端ではもう効かない」指の向き。`left` = 端の外に居ると分かっている画面・`origin` = 離れる前の画面
+    private var left: [FTSwipeDirection: Screen] = [:]
+    private var origin: [FTSwipeDirection: Screen] = [:]
+    /// `left` を控えた読みの容器の枠と要素数(食い違いを測る口。判定には使わない)
+    private var leftShape: [FTSwipeDirection: String] = [:]
+
+    /// 控えた画面。`rows` = 名前がその木で1つの行の y
+    private struct Screen {
+        let signature: String
+        let container: FTRect
+        let rows: [String: Double]
+    }
+
+    mutating func record(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse, finger: FTSwipeDirection) {
+        let opposite: FTSwipeDirection
+        switch finger {
+        case .up: opposite = .down
+        case .down: opposite = .up
+        case .left, .right: return
+        }
+        guard let old = Self.screen(step: step, before), let new = Self.screen(step: step, after) else { return }
+        let moved = Self.contentMoved(step: step, before: before, after: after)
+        if Self.same(left[finger], step: step, before) {
+            if moved && !Self.same(origin[finger], step: step, after) { remember(new, finger, step: step, after) } else { confirm(finger) }
+        }
+        if moved {
+            // 控えの続きでない画面から離れた(別の頁)なら、戻り先も取り直す
+            if !Self.same(left[opposite], step: step, before) { origin[opposite] = old }
+            remember(new, opposite, step: step, after)
+        }
+    }
+
+    private mutating func remember(_ screen: Screen, _ finger: FTSwipeDirection, step: FlowStep, _ snapshot: SnapshotResponse) {
+        left[finger] = screen
+        leftShape[finger] = Self.shape(step: step, snapshot)
+    }
+
+    private static func screen(step: FlowStep, _ snapshot: SnapshotResponse) -> Screen? {
+        guard let signature = signature(step: step, snapshot), let container = container(step: step, snapshot) else { return nil }
+        return Screen(signature: signature, container: container.frame, rows: uniqueRows(container, snapshot).mapValues(\.y))
+    }
+
+    /// 控えた画面と同じか(完全一致、または枠の高さだけの違い)。記録と照合が同じ判定を使う
+    private static func same(_ recorded: Screen?, step: FlowStep, _ snapshot: SnapshotResponse) -> Bool {
+        guard let recorded else { return false }
+        return signature(step: step, snapshot) == recorded.signature || sameAfterResize(recorded, step: step, snapshot)
+    }
+
+    /// 容器の高さだけが控えと違い、控えた行が1つ残らず同じ y に在るか(中身は送られていない = まだ端の外)
+    private static func sameAfterResize(_ recorded: Screen, step: FlowStep, _ snapshot: SnapshotResponse) -> Bool {
+        guard !recorded.rows.isEmpty, let container = container(step: step, snapshot) else { return false }
+        let a = recorded.container, b = container.frame
+        guard a.x == b.x, a.y == b.y, a.width == b.width, a.height != b.height else { return false }
+        // 今の木の側は1つに限らない: 枠が伸びると同じ名前の行(「カートに入れる」)が増える
+        let now = namedRows(container, snapshot)
+        return recorded.rows.allSatisfy { key, y in now[key]?.contains { abs($0.y - y) <= 1 } ?? false }
+    }
+
+    /// `finger` の端に居ると確かめた(送っても動かない)
+    mutating func confirm(_ finger: FTSwipeDirection) {
+        left[finger] = nil
+        origin[finger] = nil
+        leftShape[finger] = nil
+    }
+
+    /// 控えがあるのに画面が一致しなかった回の事実(控えた読みと今の読みの容器の枠・要素数)。控えが無い・一致した回は nil
+    func mismatch(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> String? {
+        guard left[finger] != nil, !contradicts(step: step, in: snapshot, finger: finger) else { return nil }
+        return "recorded \(leftShape[finger] ?? "none") / now \(Self.shape(step: step, snapshot) ?? "none")"
+    }
+
+    private static func shape(step: FlowStep, _ snapshot: SnapshotResponse) -> String? {
+        guard let container = container(step: step, snapshot) else { return nil }
+        let f = container.frame
+        let n = SearchContentRegion.contentElements(f, snapshot.elements).count
+        return "\(StepTraceFormat.number(f.x)),\(StepTraceFormat.number(f.y)) \(StepTraceFormat.number(f.width))x\(StepTraceFormat.number(f.height)) n=\(n)"
+    }
+
+    /// `finger` の端に居るという申告が、控えと食い違うか
+    func contradicts(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {
+        Self.same(left[finger], step: step, snapshot)
+    }
+
+    private static func container(step: FlowStep, _ snapshot: SnapshotResponse) -> ElementInfo? {
+        guard let container = DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: true),
+              container.type == "webView" else { return nil }
+        return container
+    }
+
+    private static func signature(step: FlowStep, _ snapshot: SnapshotResponse) -> String? {
+        guard let container = container(step: step, snapshot) else { return nil }
+        return ContentSignature.of(SearchContentRegion.contentElements(container.frame, snapshot.elements))
+    }
+
+    /// 容器の中の、名前(id・ラベル)がその木で1つの要素
+    private static func uniqueRows(_ container: ElementInfo, _ snapshot: SnapshotResponse) -> [String: (type: String, y: Double)] {
+        namedRows(container, snapshot).compactMapValues { $0.count == 1 ? $0[0] : nil }
+    }
+
+    private static func namedRows(_ container: ElementInfo, _ snapshot: SnapshotResponse) -> [String: [(type: String, y: Double)]] {
+        var found: [String: [(type: String, y: Double)]] = [:]
+        for element in SearchContentRegion.contentElements(container.frame, snapshot.elements) where element.ref != container.ref {
+            let name = (element.identifier ?? "") + "\u{1}" + (element.label ?? "")
+            guard name != "\u{1}" else { continue }
+            found[element.type + "\u{1}" + name, default: []].append((element.type, element.frame.y))
+        }
+        return found
+    }
+
+    /// 中身が縦に送れたか = 両方に居る要素(型・id・ラベルがその木で1つ)のどれかがずれたか、両方に居る要素が1つも無いか、
+    /// 動かない共通の要素(固定ヘッダ等)の外で2つ以上の要素が別の要素へ入れ替わった。
+    /// 署名の違いだけでは言わない(文字の書き換え・割り込みを閉じた変化)。Web の行は id を持たないのでラベルで組む
+    private static func contentMoved(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse) -> Bool {
+        func rows(_ snapshot: SnapshotResponse) -> [String: (type: String, y: Double)] {
+            container(step: step, snapshot).map { uniqueRows($0, snapshot) } ?? [:]
+        }
+        let a = rows(before), b = rows(after)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        let shared = a.keys.filter { b[$0] != nil }
+        if shared.isEmpty || shared.contains(where: { abs((b[$0]?.y ?? 0) - (a[$0]?.y ?? 0)) > 1 }) { return true }
+        // 同じ型が同じ高さに現れた分は文字の書き換え(幅は文字で変わるので見ない)
+        func replaced(_ from: [String: (type: String, y: Double)], _ to: [String: (type: String, y: Double)]) -> [Double] {
+            let fresh = to.filter { from[$0.key] == nil }.map(\.value)
+            return from.filter { gone in to[gone.key] == nil && !fresh.contains { $0.type == gone.value.type && abs($0.y - gone.value.y) <= 1 } }
+                .map(\.value.y)
+        }
+        let gone = replaced(a, b), came = replaced(b, a)
+        guard gone.count >= 2, came.count >= 2, let top = gone.min(), let bottom = gone.max() else { return false }
+        return !shared.contains { key in (a[key]?.y ?? 0) > top && (a[key]?.y ?? 0) < bottom }
+    }
+
+    static func staleNote(finger: FTSwipeDirection) -> String {
+        let edge = finger == .down ? "top" : "bottom"
+        let command = finger == .down ? "scrollUp()" : "scrollDown()"
+        return "no swipe was sent: the web page reports it is at its \(edge), but this run scrolled it away from there and has not seen it"
+            + " get back, so this may be a stale report — it may NOT be at the \(edge). Repeat \(command) until the screen no longer moves"
+            + " (a swipe past the real \(edge) can reload the page)"
     }
 }

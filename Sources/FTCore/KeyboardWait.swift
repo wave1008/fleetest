@@ -37,6 +37,13 @@ public enum KeyboardWait {
             && element.frame.centerX <= keyboard.x + keyboard.width
     }
 
+    /// 枠が、出ているキーボードに少しでも重なるか(接するだけは重なりでない)。矩形の申告が無ければ false
+    static func overlaps(_ frame: FTRect, in snapshot: SnapshotResponse) -> Bool {
+        guard isShown(snapshot), let keyboard = snapshot.keyboardFrame else { return false }
+        return frame.x < keyboard.x + keyboard.width && keyboard.x < frame.x + frame.width
+            && frame.y < keyboard.y + keyboard.height && keyboard.y < frame.y + frame.height
+    }
+
     /// **全画面のキーボード(横向きの抽出ビュー等)が木を隠している**ときのキーボードの枠。出ているキーボードが画面の高さの過半
     /// (「大半」の定義。定数ではない)を占め、木が**空**か、**残る要素が全部キーボードの上の帯にあって中身を持たない**とき
     /// (操作できず・スクロールせず・ラベルも値も無い = 窓の外枠・システムの帯。端末によって1要素残る)。その間アプリの窓は窓一覧に出ず、

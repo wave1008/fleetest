@@ -162,6 +162,16 @@ public enum SystemUIGate {
         public static let scenario = AlertGuidance(
             registration: " and no iosAlertHandler is registered for it",
             remedy: "Register iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it, or dismiss it in the scenario")
+
+        /// このシナリオの登録が押されて使い切られた後は「登録が無い」と言わない(1回の登録 = 1枚)。
+        /// 登録の口を持たない呼び手(`scenario` 以外)の言い方は変えない
+        func afterPresses(_ pressed: Int) -> AlertGuidance {
+            guard pressed > 0, self == .scenario else { return self }
+            return AlertGuidance(
+                registration: " and every iosAlertHandler registered in this scenario has already pressed a button"
+                    + " (one registration answers one alert)",
+                remedy: remedy)
+        }
     }
 
     /// 登録が無いのに前面に出ていたときの助言(操作を止めない側の文言。失敗文言にも足す)。
@@ -192,7 +202,14 @@ public enum SystemUIGate {
         public init(label: String, reason: String) { self.label = label; self.reason = reason }
     }
 
-    /// 横向きの SpringBoard のアラートのボタンは押せない(`StepExecutor.landscapeAlertRemedy` が対処)
+    /// 裏のアプリにもアラートのボタンと同じ指定に当たる要素がある回の事実と対処(ft_batch は対処を `alertButton` に差し替える)。
+    /// このステップを残したまま登録しても、登録はステップ自身がアラートを名指す回は押さない = 対処は「このタップを外す」
+    public static let sameNameInAppFact = "The app behind the alert also has an element matching this selector, and a selector is"
+        + " looked up in the app's screen first, so the step tapped that one, not the alert's button"
+    public static let sameNameInAppRemedy = "To press the alert's button, remove this tap and register iosAlertHandler for it before"
+        + " the step that raises the alert; to press the app's element, close the alert first"
+
+    /// 横向きの SpringBoard のアラートのボタンは押せない(`StepExecutor.landscapeAlertRemedy` が対処。登録の押しが失敗した回は `registeredLandscapeAlertRemedy`)
     public static let landscapeAlertFact = "The device is in landscape, where a system alert's buttons cannot be pressed"
 
     /// 待ち切れなかったときの失敗の言い分。

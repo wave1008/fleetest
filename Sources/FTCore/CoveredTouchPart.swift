@@ -42,6 +42,42 @@ extension TapTargetGeometry {
         }
     }
 
+    /// 対象の中心を含む、押せる別の要素(祖先・子孫と同じ枠は除く)。塗り順の無い木では木の順が手前を表さない = どれが手前かはアプリに聞く
+    public static func pressablesOverCentre(_ target: ElementInfo, in elements: [ElementInfo]) -> [ElementInfo] {
+        let targetLineage = lineage(of: target, in: elements)
+        return elements.filter {
+            AmbiguousMatch.isPressable($0) && !targetLineage.contains($0.ref) && $0.frame != target.frame
+                && $0.frame.containsClosed(x: target.frame.centerX, y: target.frame.centerY)
+        }
+    }
+
+    /// 上の候補のうち、塗り順の答えで対象より手前と言えた、タッチを受ける最も手前の要素。同じ段落の片は数えない
+    /// (折り返した片の外接矩形は他の片の中心を含むが、当たりは字の位置で決まる)
+    public static func pressableAppDrawnOverCentre(_ target: ElementInfo, in elements: [ElementInfo],
+                                                   paintRanks: PaintRankAnswer) -> ElementInfo? {
+        pressablesOverCentre(target, in: elements)
+            .filter { paintRanks.inFront($0, of: target) == true && !paintRanks.sameTextRun($0, target)
+                && receivesTouchesItself($0, in: elements, target: target) }
+            .max { (paintRanks.ranks[$0.ref] ?? 0) < (paintRanks.ranks[$1.ref] ?? 0) }
+    }
+
+    /// `pressableAppDrawnOverCentre` の覆いで撃つ前に断ってよいか(木の順では覆いに見えない組 = 誤れば正しい操作を断る)。
+    /// 対象が押せる部品で、覆いが押せて(無効でなく)対象に重ねて1つの部品にしたもの(ほぼ同じ枠)でないときだけ。
+    /// false は注記に止める(画像・文字の上の透明な押せる層・入力欄の上の透明な受け手は、層こそが受け手)
+    public static func frontPressableRefuses(_ cover: ElementInfo, over target: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        guard AmbiguousMatch.isPressable(target) || SnapshotRenderer.textInputTypes.contains(target.type) else { return false }
+        return cover.enabled && !ContainerGeometry.sameFrame(cover.frame, target.frame)
+            && !isBareLayer(cover, wrapping: target, in: elements)
+    }
+
+    /// 対象を丸ごと含み、自分にも中身にも名前(label・id)が無い層 = 余白つきの部品に重ねた透明な受け手と、別の部品とを木で区別できない
+    private static func isBareLayer(_ cover: ElementInfo, wrapping target: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        let named = { (e: ElementInfo) in !(e.label ?? "").isEmpty || !(e.identifier ?? "").isEmpty }
+        let c = cover.frame, t = target.frame
+        guard c.x <= t.x, c.y <= t.y, c.x + c.width >= t.x + t.width, c.y + c.height >= t.y + t.height else { return false }
+        return !named(cover) && !LocatorResolver.descendants(of: cover, in: elements).contains(where: named)
+    }
+
     /// `element` と枠がぴったり同じで識別子を持つ最も近い祖先(id の無いスクロール容器を包む一覧の入れ物)。無ければ nil。
     /// 名指しのための差し替え(枠が同じなので送りの量・指の範囲は変わらない。手前かの判定には使わない)
     public static func sameFrameIdentifiedWrapper(of element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {

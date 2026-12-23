@@ -141,6 +141,36 @@ final class MCPTypeAppendVerificationTests: XCTestCase {
                        "黙るべき形で読み返しを払っている: \(Array(added))")
     }
 
+    /// 追記のはずが前の中身が消えて打った文字だけ = 赤。前の値が本当の中身と言える欄(placeholder を別に申告)だけ
+    private func appendThenReadsOnlyTyped(placeholder: String?) async throws -> String {
+        let driver = FakeDriver()
+        driver.snapshotResponse = Self.screen(Self.field("tate", placeholder: placeholder, type: "textField"))
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver },
+                               recordSnapshot: { _, _, _ in })
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.scriptedSnapshots = [
+            Self.screen(Self.field("tate", placeholder: placeholder, type: "textField")),
+            Self.screen(Self.field("X", placeholder: placeholder, type: "textField")),
+        ]
+        let content = try await server.call(tool: "ft_type", args: ["ref": 1, "text": "X", "replace": false])
+        return try XCTUnwrap(content.first?["text"] as? String)
+    }
+
+    func testAppendThatReplacedRealContentIsAnError() async throws {
+        do {
+            let text = try await appendThenReadsOnlyTyped(placeholder: "単一行")
+            XCTAssertTrue(text.contains("is gone"), "置き換わったのに成功の返答: \(text)")
+        } catch {
+            XCTAssertTrue("\(error)".contains("is gone"), "\(error)")
+            XCTAssertTrue("\(error)".contains("tate"), "\(error)")
+        }
+    }
+
+    func testAppendIsNotAnErrorWhenThePriorValueMayBeHintText() async throws {
+        let text = try await appendThenReadsOnlyTyped(placeholder: nil)
+        XCTAssertFalse(text.contains("is gone"), text)
+    }
+
     // MARK: - ft_clear_input(同型の掃討)
 
     /// **無条件の「cleared」を断言しない**: 値が残っていたら警告になる

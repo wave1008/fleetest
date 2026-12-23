@@ -155,23 +155,34 @@ final class DriverErrorMessageTests: XCTestCase {
     /// DR-283: アプリの運命の文は1行目が事実だけ・対処は次の行(起動し直せ・ブリッジを上げ直しても効かない 等)
     func testAppFateMessagesPutTheRemedyOnTheNextLine() throws {
         for fate in [AppFate.crashed, .stoppedBySession, .inBackground, .processGone] {
-            let text = try XCTUnwrap(DriverErrorMessage.appFateMessage(fate, detail: "detail-fact", physicalDevice: false))
+            let text = try XCTUnwrap(DriverErrorMessage.appFateMessage(fate, detail: "detail-fact", physicalDevice: false, refused: false))
             let split = FailureTextLayout.splitRemedy(text)
             XCTAssertFalse(split.remedyLines.isEmpty, "\(fate): \(text)")
             XCTAssertFalse(split.fact.lowercased().contains("launch the app again") || split.fact.contains("Launch it again")
                            || split.fact.contains("Bring the app back"), "\(fate): 対処が1行目に混ざった: \(split.fact)")
         }
-        let crashed = try XCTUnwrap(DriverErrorMessage.appFateMessage(.crashed, detail: "detail-fact", physicalDevice: false))
+        let crashed = try XCTUnwrap(DriverErrorMessage.appFateMessage(.crashed, detail: "detail-fact", physicalDevice: false, refused: false))
         XCTAssertTrue(FailureTextLayout.splitRemedy(crashed).fact.contains("detail-fact"), "detail は事実の側: \(crashed)")
     }
 
     /// 実機はクラッシュ報告を読まない(探していない)ので、「報告が無かった」と言わない。Simulator は探した事実を言う
     func testProcessGoneOnPhysicalDoesNotClaimNoCrashReport() throws {
-        let physical = try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: true))
+        let physical = try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: true, refused: false))
         XCTAssertFalse(physical.contains("no crash report was found"), physical)
         XCTAssertTrue(physical.contains("crash reports on a physical device are not read"), physical)
-        let sim = try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: false))
-        XCTAssertTrue(sim.contains("no crash report was found"), sim)
+        let sim = try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: false, refused: false))
+        // 報告は後から書かれることがある = 「まだ」を落とさない
+        XCTAssertTrue(sim.contains("no crash report was found yet"), sim)
+    }
+
+    /// 実機で接続を断られた形はトンネルが無いこともある = 「ブリッジは無事」と言わない。他の形では言う
+    func testProcessGoneOnPhysicalRefusalDoesNotCallTheBridgeFine() throws {
+        func text(physical: Bool, refused: Bool) throws -> String {
+            try XCTUnwrap(DriverErrorMessage.appFateMessage(.processGone, detail: "", physicalDevice: physical, refused: refused))
+        }
+        XCTAssertFalse(try text(physical: true, refused: true).contains("the bridge itself is fine"))
+        XCTAssertTrue(try text(physical: true, refused: false).contains("the bridge itself is fine"))
+        XCTAssertTrue(try text(physical: false, refused: true).contains("the bridge itself is fine"))
     }
 
     /// プロセスが居ない(記録なし)の1行目は「ブリッジの不達」でなくアプリが居ないこと。bridge up を勧めず、入力の途中の可能性を言う
@@ -185,6 +196,33 @@ final class DriverErrorMessageTests: XCTestCase {
             XCTAssertTrue(split.remedyLines.contains("part of it may already have reached the app"), text)
         }
         let error = DriverError.bridgeUnreachable(context: context, detail: "x")
-        XCTAssertEqual(error.stepFailureKind, .driverUnreachable, "run の振り直しの扱いは変えない")
+        XCTAssertEqual(error.stepFailureKind, .appNotRunning, "ブリッジの不達として振り直すと、実機のクラッシュが2回目の緑で消える")
+    }
+
+    // MARK: - アプリは生きているのに in-app ブリッジが答えなかった失敗は、注記と run の振り直しの理由でそう言う
+
+    private func notes(fate: AppFate?) async -> [StepNote] {
+        let element = ElementInfo(ref: 1, type: "button", identifier: "btn", label: "btn", value: nil, placeholder: nil,
+                                  enabled: true, frame: FTRect(x: 10, y: 10, width: 100, height: 40), depth: 0)
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[element]])
+        driver.tapErrors = [DriverError.bridgeUnreachable(
+            context: DriverErrorContext(bridge: .iosInApp, physicalDevice: false, appFate: fate), detail: "timed out")]
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        return await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn"))).notes
+    }
+
+    func testOnlyTheAliveButSilentAppIsNoted() async {
+        let silent = await notes(fate: .aliveButNotAnswering)
+        XCTAssertTrue(silent.contains(.appAliveInAppBridgeSilent), "\(silent)")
+        for fate: AppFate? in [.processGone, nil] {
+            let other = await notes(fate: fate)
+            XCTAssertFalse(other.contains(.appAliveInAppBridgeSilent), "\(other)")
+        }
+    }
+
+    func testTheRequeueReasonSaysSoOnlyWithTheNote() {
+        XCTAssertEqual(ScenarioRunner.unreachableReason("an unreachable bridge", appBridgeSilent: false), "an unreachable bridge")
+        XCTAssertEqual(ScenarioRunner.unreachableReason("an unreachable bridge", appBridgeSilent: true),
+                       "an unreachable bridge — the app's process was still alive, but the in-app bridge inside it did not answer")
     }
 }

@@ -44,6 +44,11 @@ public enum ScenarioReportText {
         "このシナリオが緑で終わった時点で、アプリのプロセス(\(package))が動いていませんでした(このシナリオは止めていません。止まった理由は測っていません)。最後のほうのステップがアプリを操作していたなら、その後に検証を置いて結果を確かめてください"
     }
 
+    /// launchApp() / openURL() の直前に対象アプリが居なかった(inapp-boost の Simulator)
+    public static func appAbsentBeforeLaunch(bundleID: String, command: String) -> String {
+        "\(command)() の直前に、アプリ(\(bundleID))が動いていないか、アプリ内ブリッジなしで動いていました(アプリ内ブリッジのポートで何も待ち受けていませんでした)。このシナリオは起動した後に止めていません。いつ・なぜそうなったかは、どのステップも見ていません"
+    }
+
     /// Simulator のシステムプロセス(SpringBoard 等)の落ち。counts の順と役割は `SimulatorCrashReport.screenSystemProcesses`
     /// last = nil は1回だけ(英語の文と同じ条件 = SimulatorCrashReport.crashSummary)
     public static func systemProcessCrashes(counts: [(file: String, count: Int)], first: String, last: String?,

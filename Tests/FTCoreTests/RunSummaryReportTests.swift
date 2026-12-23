@@ -55,7 +55,7 @@ final class RunSummaryReportTests: XCTestCase {
         XCTAssertTrue(render([], meta: clean).contains("No failures."))
     }
 
-    /// OI-814: 緑でも途中でアプリが居なくなっていた事実は警告に出る。合否・失敗の表は変えない。欄が無い記録は何も足さない
+    /// 緑でも途中でアプリが居なくなっていた事実は警告に出る。合否・失敗の表は変えない。欄が無い記録は何も足さない
     func testAppLossNoticesOfAPassedScenarioAreWarnedWithoutChangingTheResult() throws {
         var lost = record("S1", passed: true)
         lost.appLossNotices = ["the app crashed while this scenario was running, but no step observed it: /x.ips"]

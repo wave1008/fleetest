@@ -83,6 +83,17 @@ extension StepExecutor {
         }
     }
 
+    /// `FlowStep` を通らない XCUITest の操作(home() / back() / appSwitcher() / tapAppIcon())の前の門。`tap` と同じ
+    /// `waitOutSystemUI` = 登録のボタンだけを押す・登録が無ければ何も聞かない。nil = 撃ってよい(操作はまだ送っていない)
+    public func registeredAlertRefusalBeforeDirectOperation(action: String) async throws
+        -> (message: String, kind: StepFailureKind)? {
+        lastAlertPressFailure = nil   // ステップの入口を通らないので、前のステップの控えを持ち越さない
+        var phase = PhaseAccumulator()
+        guard case .failed(let message)? = try await waitOutSystemUI(step: FlowStep(action: action), phase: &phase)
+        else { return nil }
+        return (message, .systemUICovered)
+    }
+
     /// **fallback の木にシステム許可アラートが居たら、登録(iosAlertHandler)のボタンを押す**。
     /// 戻り値 = 押したラベル(nil = 押していない)。呼び出し側は木を取り直して解決をやり直す。
     ///
@@ -164,8 +175,18 @@ extension StepExecutor {
         return StepOutcome(status: failed(.systemUICovered, Self.alertAfterToolWaitFact(step.locatorSummary)))
     }
 
+    /// いつ出たかは言わない(待つ前から出ていたかを観測していない)
     static func alertAfterToolWaitFact(_ target: String) -> String {
-        "a system alert came up in front of the app while the tool was waiting for or scrolling to \(target), so the step was not performed"
+        "a system alert is in front of the app, so the step was not performed (checked after the tool had waited for or scrolled to \(target))"
+    }
+
+    /// スクロール探索の**始点の読み**で対象がアプリの木に無いとき、登録の無いアラートの中に在るか(判定は待ちの打ち切りと同じ
+    /// `targetIsOnUnregisteredSystemAlert`。DR-359)。true なら呼び手は1本も払わない(払うとアラートの裏のアプリを動かして
+    /// 「見つからない」になる)。撃つのは後段のドライバ切替。対象が在る回は聞かない
+    func targetIsOnAlertBeforeSearch(step: FlowStep, in snapshot: SnapshotResponse,
+                                     phase: inout PhaseAccumulator) async -> Bool {
+        guard LocatorResolver.resolveDetailed(step: step, in: snapshot, strictForAssert: step.assert != nil) == nil else { return false }
+        return await targetIsOnUnregisteredSystemAlert(step: step, action: step.action ?? "", phase: &phase) == true
     }
 
     /// tap の撃つ前の有効待ち。有効になれば要素と木をその読みへ差し替えて注記の文を返す。待ち切れなければ撃つ直前の読みへ

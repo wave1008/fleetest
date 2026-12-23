@@ -26,7 +26,7 @@ extension StepExecutor {
                               handsOverSnapshot: Bool) async -> ClearOutcome {
         let answer = await checkClearResidual(treeDriver, residual: residual, locate: locate)
         if answer.notDrawn { return clearedAsResidualNotDrawn(answer, fallback: fallback, handsOverSnapshot: handsOverSnapshot) }
-        return .failed("clearInput reported success but the value remained: \"\(residual)\"" + ClearResidualCheck.screenFact(answer))
+        return .unemptied("clearInput reported success but the value remained: \"\(residual)\"" + ClearResidualCheck.screenFact(answer))
     }
 
     /// XCUITest ブリッジの 422「could not empty the field」を、絵の上で欄が空のとき緑にする。

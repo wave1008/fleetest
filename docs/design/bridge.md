@@ -210,7 +210,7 @@ SpringBoard は system shell なので背面に回らず、`requireForegroundApp
 効かず portrait のまま。iPad の Simulator 2機種・iOS 27.2 で実測)。iPhone 専用アプリの iPad 互換表示は idiom が phone なので
 in-app のまま回し、実際に回る(同じ2機種で実測)。in-app が 501 で断った回は元の向きの控えを捨てる(`BridgeClient.keepsOriginalOrientation`。
 残すと終端の戻しが in-app へ撃って同じ 501 を出す)。inapp-boost モードはこの 501 だけで XCUITest ブリッジへ回し
-(`StepExecutor.executeDirectRotateTo`・ライブ操作は `HybridFallbackDriver`)、422 は回さない。Android は adb(`AndroidDriver`)で直接行うためルートを持たない。XCUITest ランナーは判定に
+(`StepExecutor.executeDirectRotateTo`・ライブ操作は `HybridFallbackDriver`)、422 は回さない。Android は adb(`AndroidDriver`)で直接行うためルートを持たない。inapp-boost モードは XCUITest ブリッジで回した後、in-app の `/rotate` に `settleOnly: true` を送る(回さず、向きの確認と回転の整定だけ。iPad の 501 より前。`AppDriver.settleAfterRotation(to:)`)。XCUITest ランナーはこの欄を知らないので送らない。XCUITest ランナーは判定に
 アプリの窓を読むので、**セッションのアプリが無い・落ちている・背面にいるときは窓を読まず、端末の向きだけを変える**
 (読むと XCTest が Tear Down してランナーごと消える。v118 は 503・422 で断っていたが、人はアプリが止まっていても裏にあっても端末を回せるので
 v332 で改めた)。応答の `unconfirmed`(アプリの窓で確かめていない理由)がそれを言い、ホストは `AppDriver.consumeRotationUnconfirmed` で
@@ -237,7 +237,7 @@ Android の整定判定は**スナップショットの画面サイズ**で行�
 | `501` / `404`(本文 `not found:`) | このブリッジでは**原理的に不可** | XCUITest へフォールバック(DS-4.3 末尾の「in-app で不可・XCUITest で可」) |
 | `404`(ref 不明) | スナップショット取り直しが要る本物の失敗 | 失敗(フォールバックしない。本文前置で 501 系と区別) |
 | `409` | 一時的競合(キーウィンドウ不在・セッション消失) | セッション消失だけ `SessionRecoveryDriver` が張り直す。**フォールバック判定に使わない** |
-| `422` + `reason: "stale-ref"`(全ブリッジ。`ErrorResponse.reason`) | ref が指していた要素が、撃つ時点でもう同じ場所に居ない(`/type` `/clear` と、XCUITest ランナーの `/tap` `/doubleTap` `/press` は撃つ直前の木で(タップ系は押す前の待ちが木を読んで整定した回はその木・それ以外は1回撮り直す・`settle: false` では省く。DR-358)、全 ref 操作はホストの `expect` との identifier・型の矛盾で)。**何も撃っていない**ことの保証 | `DriverError.staleRef` に写し、`StepExecutor.executeActionRetryingUndelivered` が木を撮り直して引き直し、`waitSeconds` の予算内で撃ち直す。**撃ち直してよいのは理由の付いた断り(この行と下の `system-alert-blocked`)だけ**(他の 422 は届いたかもしれない)。撃つ直前の撮り直しは XCUITest ランナーだけ。in-app と Android は `expect` の矛盾だけで断る(in-app の `/press` は常に 501・Android の `AndroidDriver` は `tap` / `press` を座標で送るので `expect` が届かない)。**ホストが添える `expect` は `BridgeClient` 自身の最新の表から作る**ので、ステップ実行器が古い木の ref を撃つ誤りはブリッジでは断てない —— そちらは**ホストの中で同じ型を投げる**: executeAction が撃つ ref に解決に使った要素を `FTCore.RefExpectationScope`(TaskLocal)で添え、`BridgeClient`(iOS)と `AndroidDriver`(自分の表 = 重複の除去・DOM の差し込みの後。tap / press も)が最新の表と照らして、identifier か型(`other` はどちら側でも照合しない = ホストの正規化が書き換える)が食い違えば要求を送らずに `DriverError.staleRef` |
+| `422` + `reason: "stale-ref"`(全ブリッジ。`ErrorResponse.reason`) | ref が指していた要素が、撃つ時点でもう同じ場所に居ない(`/type` `/clear` と、XCUITest ランナーの `/tap` `/doubleTap` `/press` は撃つ直前の木で(タップ系は押す前の待ちが木を読んで整定した回はその木・それ以外は1回撮り直す・`settle: false` では省く。DR-358)、全 ref 操作はホストの `expect` との identifier・型の矛盾で)。**何も撃っていない**ことの保証 | `DriverError.staleRef` に写し、`StepExecutor.executeActionRetryingUndelivered` が木を撮り直して引き直し、`waitSeconds` の予算内で撃ち直す。**撃ち直してよいのは理由の付いた断り(この行と下の `system-alert-blocked`)だけ**(他の 422 は届いたかもしれない)。撃つ直前の撮り直しは XCUITest ランナーだけ。Android は `/tap` `/press` の `guardRef`(ホストが点へ解決した ref)の節だけを読み直す(消えた・点が枠の外・id か文字が別なら断る。`settle: false` では省く。DR-358)。in-app と Android は `expect` の矛盾だけで断る(in-app の `/press` は常に 501・Android の `AndroidDriver` は `tap` / `press` を座標で送るので `expect` が届かない)。**ホストが添える `expect` は `BridgeClient` 自身の最新の表から作る**ので、ステップ実行器が古い木の ref を撃つ誤りはブリッジでは断てない —— そちらは**ホストの中で同じ型を投げる**: executeAction が撃つ ref に解決に使った要素を `FTCore.RefExpectationScope`(TaskLocal)で添え、`BridgeClient`(iOS)と `AndroidDriver`(自分の表 = 重複の除去・DOM の差し込みの後。tap / press も)が最新の表と照らして、identifier か型(`other` はどちら側でも照合しない = ホストの正規化が書き換える)が食い違えば要求を送らずに `DriverError.staleRef` |
 | `422` + `reason: "system-alert-blocked"`(XCUITest ランナーの `/tap` だけ。`InterruptionGuard.notDeliveredReason`) | システムアラートが前面にあり、撃つ前の門(CoordinatePinch)が断った/XCTest が合成せずに諦めた。**届いていない**ことの保証。入力・ダブルタップ・ドラッグ等の同じ 422 には付けない(途中まで届きうる) | `DriverError.systemAlertBlocked`(失敗の経路は `system-ui-covered`)に写し、`iosAlertHandler` の登録があれば `executeActionRetryingUndelivered` が `waitOutSystemUI` で閉じて撃ち直す(注記 `system-alert-retried`)。登録が無ければ閉じずに失敗 |
 | `422` | セッションはあるが**今のこの画面では実行できない**(フォーカス欄が無い・**入力欄でない ref を叩いても焦点が前の欄に残った**(XCUITest の type / clear)・クリアしきれない・type の読み返しが期待値に届かない・**中身のあるマスク欄への追記**・in-app の**座標タップの点が画面外**(ソフトキーボードの上は 501 = inapp-boost モードでは XCUITest ブリッジが撃つ。ブリッジ v197)・**セッションのアプリが背面のままの type / clear / pressEnter**(焦点のライブクエリがランナーを落とすので撃つ前に断る)・**同じく背面のままの tap / swipe / drag / doubleTap / pinch / press**(座標は Find the Application、ref は要素のライブクエリが刺さる。v101)・**home を 3 回送っても前面が外れない**) | 失敗。`clearInput` だけ 409 と同様に typeDriver へ回す(`isClearInputFallback`) |
 | `422`(Android。本文 `no-active-window-root:`) | `/snapshot` の再試行(WAKEUP 注入込み)後もアクティブウィンドウの a11y 根が読めない一時ストール(実測 Pixel 3a/Android 12: 13〜37 秒。app switcher・画面消灯・ウィンドウ遷移の最中に起きる)。**読みの最中に根の窓が窓の一覧から消えた回**(アプリが落ちた・窓が閉じた = 中身は消えた窓のキャッシュ)は WAKEUP せずに1回だけ読み直し、2回続いたときもこの 422(読み直しで根が取れなければ従来の WAKEUP の再試行へ進む) | 失敗(自然回復を待つ)。`DriverError.isNoReadableWindow` が判定・MCP は撃ち直しても同じ答えになることと前面復帰の手を案内する |
@@ -1013,7 +1013,10 @@ iOS ブリッジと区別なく扱える。
   `POST /quiet`・`POST /pickerStep`・`POST /pickerType`・`POST /sliderSet`・`POST /sliderStep`・`POST /semanticsorder` を加えて話す(**`/scrollAction` は Android だけ**:
   端送りの1本を a11y のスクロール操作で送る。指のドラッグは端を越えた余りが SwipeRefreshLayout 等の親へ渡り
   引っ張って更新になるため。宛先は指を置く点を含み軸が合う最小の scrollable、軸が分からなければ送らず
-  ホストが従来のドラッグへ落ちる。契約は BridgeOperations.ScrollActionRequest。iOS 固有の drag/appswitcher/home/hidekeyboard/
+  ホストが従来のドラッグへ落ちる。その容器も入れ子の内側も送れないときは `atEdge`(端)だが、**指を上へ(末尾側)の送りで、点の下に軸を
+  言わないのに `forward` を申告する見えた内側(点と同じ列。NumberPicker を除く)があれば `atEdge` と言わず**(`performed: false` + note)ホストの指の払いに任せる
+  (Flutter の縮むヘッダの下の一覧。指を下へは対象外 = 横のページャの `backward` を拾うと引っ張って更新を起こしうる)。
+  ホストの `DeclaredScrollEdge.nestedScrollableMoves` も同じ形を端と言わない。契約は BridgeOperations.ScrollActionRequest。iOS 固有の drag/appswitcher/home/hidekeyboard/
   appstate/rotate は**ブリッジのエンドポイントとしては持たない**。**機能が無いという意味ではない**
   —— drag / home / hideKeyboard / rotate は `AndroidDriver` がホスト側で adb・注入器を使って
   実装している)
@@ -1285,9 +1288,15 @@ adb へ自動フォールバックする(DR-73)。動機は PoC 実測: スク�
   送出中の `getevent` は1イベントも受けず、guest の入力デバイスは **gpio-keys と
   virtio_input_multi_touch だけ**でキーボードが無い)。**キー系は adb keyevent 固定**にしてある
   (`AndroidDriver` の home/back/appSwitcher/pressEnter。名前付きキーの API は両層とも置いていない)。
-  gpio-keys に載る **KEY_POWER(116)/KEY_SLEEP(142)** だけは届くので sleep-wake 修復は gRPC のまま。
-  KEY_WAKEUP(143) の不発(2026-07-25 実測)も同じ機序。sleep は KEY_SLEEP(非トグル)→直後の
-  POWER トグルは安全
+  gpio-keys に載る **KEY_POWER(116)/KEY_SLEEP(142)** は API 36 では届いたが、**API 37(Android 17・emulator 37.3.10)では
+  RPC が成功を返すのに届かない**(mWakefulness が変わらない)。KEY_WAKEUP(143) の不発(2026-07-25 実測)も同じ機序
+- **sleep-wake 修復は gRPC を先に撃ち(adb が詰まった個体にも届きうる)、端末の申告が変わらなければ adb keyevent で撃ち直す**。
+  消灯は KEY_SLEEP(非トグル)、点灯の KEY_POWER はトグルなので、申告が読めるときは**消灯を確かめてから**送る(消灯が
+  届かない版で点いた画面を消さない)。**変わったと確かめられた回だけ**「sleep/wake で戻した」と記録する
+  (`AndroidHealthProbe.cycleDisplay`)。最初の申告が読めない回は gRPC だけを撃ち(adb には撃たない = 締切が重なる)、
+  消灯を確かめられないまま KEY_POWER を送る。確かめられないので記録しない
+- **一様な絵は消灯でも出る**: Emulator でも凍結と読む前に mWakefulness を見て、消灯なら点けて撮り直す
+  (run の前の点検・失敗直後の事後判定・境目の表示の確認の 3 か所。申告が読めないときは絵の判定のまま)
 - **blank 判定に gRPC PNG のサイズ閾値を使わない**(emulator エンコーダは一様黒でも 51KB。
   30KB 閾値は adb 較正)。gRPC 経路は ImageIO デコード+`uniformFrame` の画素一様判定
 - **grpc-swift は約10MB の単一メッセージ受信で接続切断される**(RGBA 直取り不可。PNG で受けて

@@ -17,34 +17,34 @@ final class StaleRefGuardTests: XCTestCase {
     // MARK: A: 控えた要素がまだ同じ枠に居るか
 
     func testPresentWhenSameIdentifierAndFrame() {
-        XCTAssertTrue(StaleRefGuard.isStillPresent(element(), in: [element(ref: 9)]))
+        XCTAssertTrue(StaleRefGuard.isStillPresent(element(), snapshot: [element()], in: [element(ref: 9)]))
     }
 
     func testPresentWithinOnePointTolerance() {
         let near = element(ref: 9, frame: FTRect(x: 16.9, y: 162.9, width: 370.9, height: 56.9))
-        XCTAssertTrue(StaleRefGuard.isStillPresent(element(), in: [near]))
+        XCTAssertTrue(StaleRefGuard.isStillPresent(element(), snapshot: [element()], in: [near]))
     }
 
     func testMovedElementIsNotPresent() {
         let moved = element(ref: 9, frame: FTRect(x: 16, y: 65, width: 370, height: 72))
-        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), in: [moved]))
+        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), snapshot: [element()], in: [moved]))
     }
 
     func testGoneElementIsNotPresent() {
         let other = element(ref: 9, type: "button", id: "suggestion_apple")
-        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), in: [other]))
-        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), in: []))
+        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), snapshot: [element()], in: [other]))
+        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), snapshot: [element()], in: []))
     }
 
     func testSameFrameButDifferentIdentifierIsNotPresent() {
-        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), in: [element(ref: 9, id: "suggestion_apple")]))
+        XCTAssertFalse(StaleRefGuard.isStillPresent(element(), snapshot: [element()], in: [element(ref: 9, id: "suggestion_apple")]))
     }
 
     func testWithoutIdentifierMatchesByTypeAndLabel() {
         let stored = element(id: nil, label: "Search")
-        XCTAssertTrue(StaleRefGuard.isStillPresent(stored, in: [element(ref: 9, id: nil, label: "Search")]))
-        XCTAssertFalse(StaleRefGuard.isStillPresent(stored, in: [element(ref: 9, id: nil, label: "Other")]))
-        XCTAssertFalse(StaleRefGuard.isStillPresent(stored, in: [element(ref: 9, type: "button", id: nil, label: "Search")]))
+        XCTAssertTrue(StaleRefGuard.isStillPresent(stored, snapshot: [stored], in: [element(ref: 9, id: nil, label: "Search")]))
+        XCTAssertFalse(StaleRefGuard.isStillPresent(stored, snapshot: [stored], in: [element(ref: 9, id: nil, label: "Other")]))
+        XCTAssertFalse(StaleRefGuard.isStillPresent(stored, snapshot: [stored], in: [element(ref: 9, type: "button", id: nil, label: "Search")]))
     }
 
     // MARK: B: ホストの期待との矛盾
@@ -103,17 +103,79 @@ final class StaleRefGuardTests: XCTestCase {
             element(ref: 291, type: "button", id: "IconImage-WaypointNameText", label: "立川駅",
                     frame: FTRect(x: 23, y: 713, width: 355, height: 49)),
         ]
-        XCTAssertTrue(StaleRefGuard.movedSinceSnapshot(stored, in: fresh))
+        XCTAssertTrue(StaleRefGuard.movedSinceSnapshot(stored, snapshot: [stored], in: fresh))
     }
 
     func testNotMovedWhenStillInTheStoredFrame() {
-        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(element(), in: [element(ref: 9)]))
+        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(element(), snapshot: [element()], in: [element(ref: 9)]))
     }
 
     /// 木が読めない・控えが無いときは断らない = 従来どおり撃つ
     func testNoVerdictWithoutAFreshTreeOrAStoredElement() {
-        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(element(), in: nil))
-        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(nil, in: []))
+        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(element(), snapshot: [element()], in: nil))
+        XCTAssertFalse(StaleRefGuard.movedSinceSnapshot(nil, snapshot: [], in: []))
+    }
+
+    // MARK: 同じ見た目の要素が並ぶ一覧(行ごとの「削除」)
+
+    /// 行 = 文字 + 「削除」。`titles` を上から並べる(行の間隔 60)
+    private func list(_ titles: [String], clock: String? = nil) -> [ElementInfo] {
+        var elements: [ElementInfo] = []
+        for (row, title) in titles.enumerated() {
+            let y = 100 + Double(row) * 60
+            elements.append(element(ref: elements.count + 1, type: "staticText", id: nil, label: title,
+                                    frame: FTRect(x: 16, y: y + 10, width: 120, height: 20)))
+            if let clock {
+                elements.append(element(ref: elements.count + 1, type: "staticText", id: nil, label: "\(clock)-\(row)",
+                                        frame: FTRect(x: 160, y: y + 10, width: 80, height: 20)))
+            }
+            elements.append(element(ref: elements.count + 1, type: "button", id: nil, label: "削除",
+                                    frame: FTRect(x: 300, y: y, width: 80, height: 44)))
+        }
+        return elements
+    }
+
+    private func deleteButton(_ row: Int, in tree: [ElementInfo]) -> ElementInfo {
+        tree.filter { $0.type == "button" }[row]
+    }
+
+    /// 先頭に1行差し込まれると、控えた枠には隣の行の「削除」が来る(型・文字・枠は同じ)
+    func testRefusesWhenTheListShiftedUnderATwinButton() {
+        let before = list(["品目 1", "品目 2", "品目 3", "品目 4"])
+        let after = list(["品目 0", "品目 1", "品目 2", "品目 3", "品目 4"])
+        XCTAssertFalse(StaleRefGuard.isStillPresent(deleteButton(2, in: before), snapshot: before, in: after))
+        // 消えて繰り上がる向き・末尾が画面の外へ出る形
+        let removed = list(["品目 2", "品目 3", "品目 4"])
+        XCTAssertTrue(StaleRefGuard.movedSinceSnapshot(deleteButton(1, in: before), snapshot: before, in: removed))
+        let pushed = list(["品目 0", "品目 1", "品目 2", "品目 3"])
+        XCTAssertTrue(StaleRefGuard.movedSinceSnapshot(deleteButton(3, in: before), snapshot: before, in: pushed))
+    }
+
+    func testPassesAStillListOfTwinButtons() {
+        let tree = list(["品目 1", "品目 2", "品目 3"])
+        XCTAssertTrue(StaleRefGuard.isStillPresent(deleteButton(2, in: tree), snapshot: tree, in: tree))
+    }
+
+    /// 隣の時計・カウンタだけが変わり続ける行は断らない(断ると撃ち直しのたびに断って赤になる)
+    func testPassesWhenOnlyTheNeighbouringTextKeepsChanging() {
+        let before = list(["品目 1", "品目 2"], clock: "12:00:01")
+        let after = list(["品目 1", "品目 2"], clock: "12:00:02")
+        XCTAssertTrue(StaleRefGuard.isStillPresent(deleteButton(0, in: before), snapshot: before, in: after))
+    }
+
+    /// 対象の行の外に行が増えただけなら、控えた行は同じ
+    func testPassesWhenARowIsAppendedBelow() {
+        let before = list(["品目 1", "品目 2"])
+        let after = list(["品目 1", "品目 2", "品目 3"])
+        XCTAssertTrue(StaleRefGuard.isStillPresent(deleteButton(0, in: before), snapshot: before, in: after))
+    }
+
+    /// 見た目が唯一の要素は、周りが動いても枠と見た目だけで判定する
+    func testAUniqueTargetIgnoresItsNeighbours() {
+        let before = list(["品目 1"])
+        let after = [before[1], element(ref: 9, type: "staticText", id: nil, label: "品目 1",
+                                        frame: FTRect(x: 16, y: 400, width: 120, height: 20))]
+        XCTAssertTrue(StaleRefGuard.isStillPresent(before[1], snapshot: before, in: after))
     }
 }
 
@@ -408,7 +470,8 @@ final class StaleRefRunnerWiringTests: XCTestCase {
         let refuse = try body(of: "private func refuseIfMovedBeforeFire(", in: router)
         XCTAssertTrue(refuse.contains("guard let ref, !skipSettle, let stored = refElements[ref] else { return }"))
         XCTAssertTrue(refuse.contains("let fresh = settled ?? (try? captureOnce(app))"), "整定した木が無い回に読んでいない")
-        XCTAssertTrue(refuse.contains("StaleRefGuard.movedSinceSnapshot(stored, in: fresh?.elements)"))
+        XCTAssertTrue(refuse.contains(
+            "StaleRefGuard.movedSinceSnapshot(stored, snapshot: Array(refElements.values), in: fresh?.elements)"))
         XCTAssertTrue(refuse.contains("throw refuseStaleRef("))
     }
 }

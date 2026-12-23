@@ -18,6 +18,14 @@ extension StepExecutor {
         return try called.result.get()
     }
 
+    /// 断りの本文だけ(`localizedDescription` の定型の前置きを付けると、足跡の値の上限で理由が切れる)
+    private static func undeliveredDetail(_ error: Error) -> String {
+        switch error as? DriverError {
+        case .staleRef(let detail)?, .clippedOut(let detail)?: return StepExecutor.withoutSnapshotAdvice(detail)
+        default: return error.localizedDescription
+        }
+    }
+
     private func recordUndeliveredRetry(_ reason: StepNote, since start: ContinuousClock.Instant) {
         var retry = undeliveredRetryThisStep ?? UndeliveredRetry(reason: reason, count: 0, milliseconds: 0)
         retry.reason = reason
@@ -31,19 +39,40 @@ extension StepExecutor {
     static let bridgeAlertHandlerAdvice = SystemUIGate.bridgeAlertHandlerAdvice
 
     /// システムアラートの断りで落ちるとき、登録(iosAlertHandler)があるのに「自動で閉じる」と案内しない。
-    /// 登録済みで落ちたのは、閉じて撃ち直す前に予算(waitSeconds)が尽きた・閉じられなかったとき。種別(`systemAlertBlocked`)は保つ
+    /// 登録済みで落ちたのは、閉じて撃ち直す前に予算(waitSeconds)が尽きた・閉じられなかったとき。エラーの型と種別は保つ。
+    /// `/tap` 以外は理由の無い 422(`badResponse`)で断りが来るので、本文に案内があればそれも直す(表示の整形だけ。分岐の根拠にしない)
+    /// `used` = このシナリオの登録が押されて使い切られた(`registered` が false でも「登録すれば」と言わない)
     /// `canClose` = 撃ち直しの経路がある構成(閉じる手段 = `fallbackDriver`)。無い構成では「時間内に閉じられなかった」と言わない
     /// (閉じる試みを1度もしていない)—— 事実だけ言う
-    static func noteAlertRegistration(_ error: Error, registered: Bool, canClose: Bool) -> Error {
-        guard registered, case DriverError.systemAlertBlocked(let detail)? = error as? DriverError else { return error }
-        let trimmed = detail.replacingOccurrences(of: bridgeAlertHandlerAdvice, with: "")
-        guard canClose else {
-            return DriverError.systemAlertBlocked(detail: trimmed
-                + "; iosAlertHandler is registered, but this mode cannot close system alerts during the step (no XCUITest fallback),"
-                + " so the action was not sent again")
+    static func noteAlertRegistration(_ error: Error, registered: Bool, used: Bool, canClose: Bool) -> Error {
+        guard registered || used else { return error }
+        func rewritten(_ detail: String, undeliveredByReason: Bool) -> String {
+            let trimmed = detail.replacingOccurrences(of: bridgeAlertHandlerAdvice, with: "")
+            guard canClose else {
+                return trimmed + "; iosAlertHandler is registered, but this mode cannot close system alerts during the step"
+                    + " (no XCUITest fallback), so the action was not sent again"
+            }
+            guard registered else {
+                return trimmed + "; every iosAlertHandler registered in this scenario has already pressed a button"
+                    + " (one registration answers one alert), so the action was not sent again"
+            }
+            return trimmed + "; iosAlertHandler is registered, but it did not close this alert "
+                + (undeliveredByReason ? "in time" : "before the action was refused") + ", so the action was not sent again"
         }
-        return DriverError.systemAlertBlocked(detail: trimmed
-            + "; iosAlertHandler is registered, but it did not close this alert in time, so the action was not sent again")
+        switch error as? DriverError {
+        case .systemAlertBlocked(let detail)?:
+            return DriverError.systemAlertBlocked(detail: rewritten(detail, undeliveredByReason: true))
+        case .badResponse(let status, let body)? where body.contains(bridgeAlertHandlerAdvice):
+            return DriverError.badResponse(status: status, body: rewritten(body, undeliveredByReason: false))
+        default:
+            return error
+        }
+    }
+
+    /// `noteAlertRegistration` をこの実行器の登録の状態で呼ぶ
+    public func alertRegistrationNoted(_ error: Error) -> Error {
+        Self.noteAlertRegistration(error, registered: systemAlertWatchlist.isWatching,
+                                   used: systemAlertWatchlist.pressedCount > 0, canClose: fallbackDriver != nil)
     }
 
     /// `executeAction` を、届けていないと確定した断り(staleRef / 登録のあるときの systemAlertBlocked)を受けたときだけ
@@ -90,16 +119,14 @@ extension StepExecutor {
                 let blockedByAlert = DriverError.isUndeliveredBySystemAlert(error)
                     && systemAlertWatchlist.isWatching && fallbackDriver != nil
                 guard DriverError.isRetryableStaleRef(error) || blockedByAlert else {
-                    throw Self.noteAlertRegistration(error, registered: systemAlertWatchlist.isWatching,
-                                                         canClose: fallbackDriver != nil)
+                    throw alertRegistrationNoted(error)
                 }
                 // 予算を Duration にするのは最初の断りのとき —— `.seconds(Double)` は範囲外で trap する。範囲外の
                 // waitSeconds は executeStep の入口(FlowStep.secondsArgumentViolation)が先に断るので、isFinite は二重の備え
                 let budget = step.timeout ?? tunables.defaultTimeout
                 let refusedFrom = firstRefusalAt ?? clock.now
                 guard budget.isFinite, budget > 0, clock.now < refusedFrom.advanced(by: .seconds(budget)) else {
-                    throw Self.noteAlertRegistration(error, registered: systemAlertWatchlist.isWatching,
-                                                         canClose: fallbackDriver != nil)
+                    throw alertRegistrationNoted(error)
                 }
                 firstRefusalAt = refusedFrom
                 lastInteraction = savedLast
@@ -119,7 +146,10 @@ extension StepExecutor {
                     continue
                 }
                 let retried = DriverError.retriedNote(for: error)
-                if let retried { noteCodesThisStep.insert(retried) }
+                if let retried {
+                    noteCodesThisStep.insert(retried)
+                    trace(.undeliveredRetry, ["reason": retried.rawValue, "detail": Self.undeliveredDetail(error)])
+                }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
                 phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)

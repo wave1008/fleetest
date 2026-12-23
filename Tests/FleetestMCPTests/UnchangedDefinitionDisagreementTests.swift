@@ -19,6 +19,15 @@ final class UnchangedDefinitionDisagreementTests: XCTestCase {
             step: 1, before: tree, after: [element(ref: 1, frame: FTRect(x: 0, y: 0, width: 100, height: 99))]))
     }
 
+    /// 番号の振り直しだけの違いは食い違いではない(他の違いがあれば ref が違っていても記録する)
+    func testRenumberedRefsAloneWriteNothing() throws {
+        XCTAssertNil(MCPServer.unchangedDefinitionDisagreement(
+            step: 1, before: [element(ref: 1)], after: [element(ref: 101)]))
+        let line = try XCTUnwrap(MCPServer.unchangedDefinitionDisagreement(
+            step: 1, before: [element(ref: 1)], after: [element(ref: 101, enabled: false)]))
+        XCTAssertTrue(line.contains("ContentSignature.same=false looksUnchanged(elements)=true"), line)
+    }
+
     /// enabled だけが変わった: `ContentSignature` は変化、`looksUnchanged` は enabled を見ないので同じ
     func testEnabledOnlyChangeIsRecorded() throws {
         let line = try XCTUnwrap(MCPServer.unchangedDefinitionDisagreement(

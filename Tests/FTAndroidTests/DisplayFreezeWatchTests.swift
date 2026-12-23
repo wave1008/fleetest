@@ -9,6 +9,8 @@ final class DisplayFreezeWatchTests: XCTestCase {
         let lock = NSLock()
         var frames: [Data] = []
         var nudges = 0
+        var asleep = false
+        var wakes = 0
         var nudgeLands = true
         var restores: [String?] = []
         var repairs = 0
@@ -39,6 +41,7 @@ final class DisplayFreezeWatchTests: XCTestCase {
     private func makeWatch(_ probe: Probe) -> DisplayFreezeWatch {
         DisplayFreezeWatch(
             capture: { _ in probe.nextFrame() },
+            wakeIfAsleep: { _, _ in probe.sync { if probe.asleep { probe.wakes += 1 }; return probe.asleep } },
             nudge: { _ in probe.sync { probe.nudges += 1; return probe.nudgeLands } },
             restore: { _, appID in probe.sync { probe.restores.append(appID) } },
             repair: { _, stillFrozen, log in
@@ -94,6 +97,7 @@ final class DisplayFreezeWatchTests: XCTestCase {
         func watch() -> DisplayFreezeWatch {
             DisplayFreezeWatch(
                 capture: { _ in probe.nextFrame() },
+            wakeIfAsleep: { _, _ in probe.sync { if probe.asleep { probe.wakes += 1 }; return probe.asleep } },
                 nudge: { _ in probe.sync { probe.nudges += 1; return true } },
                 restore: { _, _ in },
                 repair: { _, _, _ in probe.sync { probe.repairs += 1 }; return .deviceRestart },
@@ -110,6 +114,20 @@ final class DisplayFreezeWatchTests: XCTestCase {
         XCTAssertEqual(probe.repairs, 1, "凍結と判定したのに repair が1回でない")
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("emulator-5554.json").path),
                        "回復の後は基準を捨てる(捨て忘れると直ったデバイスを次の run が古い基準で疑う。DisplayFreezeWatch が回復後に baseline.save(key, nil) を呼ぶ側)")
+    }
+
+    /// 消灯は同じ絵が続いて home でも変わらないが、凍結ではない(点けて終わり)
+    func testASleepingDeviceIsWokenInsteadOfBeingCalledFrozen() async {
+        let probe = Probe(); probe.frames = [frameA] + Array(repeating: frameA, count: 40)
+        let watch = makeWatch(probe)
+        _ = await watch.check(worker(), restoring: "app") { _ in }
+        probe.now += DisplayFreezeDetector.minSpanSeconds
+        probe.asleep = true
+        let outcome = await watch.check(worker(), restoring: "app") { _ in }
+        XCTAssertEqual(outcome, .healthy)
+        XCTAssertEqual(probe.wakes, 1)
+        XCTAssertEqual(probe.nudges, 0)
+        XCTAssertEqual(probe.repairs, 0)
     }
 
     /// 確認の入力を撃てなかったら判定しない(時計の無い静止画面の健全なデバイスを再起動しない)・SUT にも触らない

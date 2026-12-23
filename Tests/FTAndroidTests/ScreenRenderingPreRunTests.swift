@@ -83,7 +83,7 @@ final class ScreenRenderingPreRunTests: XCTestCase {
         let result = await ScreenRenderingRecoverer.prepareBeforeRun(
             [worker("emulator-1"), worker("emulator-2")], stateDir: dir, locale: "en", repoRoot: dir,
             recoverIOS: { _, _, _ in nil }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0), drawing: { _ in true },
-            repairAndroid: { _, _ in fired.withLock { $0 += 1 }; return .deviceRestart }, log: { _ in })
+            repairAndroid: { _, _ in fired.withLock { $0 += 1 }; return .fired(.deviceRestart) }, log: { _ in })
         XCTAssertEqual(fired.withLock { $0 }, 1)
         XCTAssertEqual(result.repairedWorkers.map(\.label), ["emulator-1"])
         XCTAssertTrue(result.excludedWorkers.isEmpty)
@@ -108,7 +108,7 @@ final class ScreenRenderingPreRunTests: XCTestCase {
             recoverIOS: { _, _, _ in nil },
             isStopped: { calls.withLock { $0 += 1; return $0 > 1 } },
             bootTime: Date(timeIntervalSince1970: 0), drawing: { _ in true },
-            repairAndroid: { _, _ in fired.withLock { $0 += 1 }; return .deviceRestart }, log: { _ in })
+            repairAndroid: { _, _ in fired.withLock { $0 += 1 }; return .fired(.deviceRestart) }, log: { _ in })
         XCTAssertEqual(fired.withLock { $0 }, 0)
         XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "emulator-1"))
         XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "emulator-2"))
@@ -141,7 +141,7 @@ final class ScreenRenderingPreRunTests: XCTestCase {
             [worker("emulator-1"), worker("emulator-2")], stateDir: dir, locale: "en", repoRoot: dir,
             recoverIOS: { _, _, _ in nil }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
             drawing: { _ in true }, deviceGone: { $0.label == "emulator-1" },
-            repairAndroid: { _, _ in nil }, log: { _ in })
+            repairAndroid: { _, _ in .nothing }, log: { _ in })
         XCTAssertEqual(result.workers.map(\.label), ["emulator-2"])
         XCTAssertTrue(result.repairedWorkers.isEmpty)
         XCTAssertTrue(UnrecoveredDeviceStore.list(stateDir: dir, bootTime: nil).isEmpty)

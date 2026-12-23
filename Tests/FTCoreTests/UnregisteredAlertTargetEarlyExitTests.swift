@@ -97,5 +97,32 @@ final class UnregisteredAlertTargetEarlyExitTests: XCTestCase {
         XCTAssertFalse(log.entries.contains("fallback.systemAlert"), "\(log.entries)")
     }
 
+    /// `scroll:` 付きでも、始点の読みで相手がアラートの中なら1本も払わずに押す
+    func testScrollSearchDoesNotSwipeBehindTheAlert() async throws {
+        let log = CallLog()
+        let executor = makeExecutor(log: log, alertInFront: true)
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "許可しない"), direction: "up", timeout: 10)
+
+        let outcome = await executor.execute(step)
+
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status) \(log.entries)") }
+        XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.swipe") || $0.hasPrefix("primary.drag") }, "\(log.entries)")
+        XCTAssertTrue(log.entries.contains { $0.hasPrefix("fallback.tap") }, "\(log.entries)")
+    }
+
+    /// 対象がアプリの木に在る回は聞かない。`notExist` の前奏は対象外
+    func testScrollSearchAsksOnlyWhenTheTargetIsMissingAndNotForNotExists() async throws {
+        let log = CallLog()
+        let executor = makeExecutor(log: log, alertInFront: true)
+        _ = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(label: "地図"), direction: "up", timeout: 2))
+        XCTAssertFalse(log.entries.contains("fallback.systemAlert"), "\(log.entries)")
+
+        let absentLog = CallLog()
+        let absent = makeExecutor(log: absentLog, alertInFront: false)
+        _ = await absent.execute(FlowStep(assert: "notExists", locator: FlowLocator(label: "無い"), direction: "up",
+                                          timeout: 0, maxSwipes: 1))
+        XCTAssertTrue(absentLog.entries.contains { $0.hasPrefix("primary.swipe") }, "\(absentLog.entries)")
+    }
+
     private var dummyPhase = StepExecutor.PhaseAccumulator()
 }

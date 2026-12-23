@@ -134,6 +134,24 @@ final class StoppedAppRelaunchTests: XCTestCase {
         XCTAssertEqual(springBoard.tappedRefs, [7])
     }
 
+    /// tapAppIcon は launchedBundleID を一度落とし、対象アプリが前面に戻ったと確かめたときだけ戻す
+    func testTapAppIconRestoresTheLaunchedAppOnlyWhenItCameBackToTheFront() {
+        func launchedAfter(icon: String?) -> String? {
+            let (primary, xcui, springBoard, probe) = (FakeDriver(), FakeDriver(), FakeDriver(), ProbeLog())
+            springBoard.elements = [ElementInfo(ref: 7, type: "icon", identifier: nil, label: icon ?? Self.iconName,
+                                                value: nil, placeholder: nil, enabled: true,
+                                                frame: FTRect(x: 100, y: 100, width: 60, height: 60), depth: 0)]
+            let core = makeCore(primary: primary, xcui: xcui, springBoard: springBoard, alive: true, probe: probe)
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            scenario { scene(1, "s") { action { launchApp(); tapAppIcon(icon) } } }
+            XCTAssertEqual(springBoard.tappedRefs, [7])
+            return core.executor.launchedBundleID
+        }
+        XCTAssertEqual(launchedAfter(icon: nil), Self.bundle)
+        XCTAssertNil(launchedAfter(icon: "Other App"), "別のアプリのアイコンでは戻さない")
+    }
+
     /// XCUITest 側のドライバの断りの口(`revivalRefusal`)は、このシナリオが止めた後で今も居ないときだけ文を返し、止める前は照会しない
     func testRevivalRefusalOnlyAfterTheScenarioStoppedTheApp() {
         let (primary, xcui, springBoard, probe) = (FakeDriver(), FakeDriver(), FakeDriver(), ProbeLog())
@@ -162,6 +180,23 @@ final class StoppedAppRelaunchTests: XCTestCase {
         XCTAssertEqual(probe.calls, 1, "起動済みへ戻った後は照会しない")
     }
 
+    /// Android の openURL は対象アプリへ届いて起こすので、止めたままの記録を解く(iOS は着いた先を読めないので解かない)
+    func testOpenURLOnAndroidEndsTheStoppedState() {
+        for (platform, expected) in [("android", AppUnderTestLife.launched), ("ios", .stoppedByScenario)] {
+            let primary = FakeDriver()
+            let core = FTDriveCore(driver: primary, platform: platform, app: Self.bundle,
+                                   scenarioID: "T.S0010", scenarioTitle: "t",
+                                   delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: false,
+                                   fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                       .appendingPathComponent("ft-openurl-life-test.json"),
+                                   emit: { _ in })
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            scenario { scene(1, "s") { action { launchApp(); terminateApp(); openURL("app://x") } } }
+            XCTAssertEqual(core.appUnderTestLife, expected, platform)
+        }
+    }
+
     /// processGone を記録してよいのは「このシナリオが対象アプリを起こし、その後止めていない」ときだけ。
     /// 止めた後にアプリを起こさないステップ(home 等)が通っても、止めた印は残る(起こしうる操作だけが解く)
     func testProcessGoneMayBeRecordedOnlyWhileTheLaunchedAppWasNotStopped() {
@@ -169,7 +204,7 @@ final class StoppedAppRelaunchTests: XCTestCase {
             let (primary, xcui, springBoard, probe) = (FakeDriver(), FakeDriver(), FakeDriver(), ProbeLog())
             let core = makeCore(primary: primary, xcui: xcui, springBoard: springBoard, alive: true, probe: probe)
             let seen = LockedValue<Bool?>(nil)
-            core.appProcessEvidence = { flag in seen.withLock { $0 = flag }; return [] }
+            core.appProcessEvidence = { request in seen.withLock { $0 = request.mayRecordProcessGone }; return [] }
             FTRuntime.bootstrap(core: core, dslThread: Thread.current)
             defer { FTRuntime.tearDown() }
             scenario { scene(1, "s") { action { body(); exist("#missing", waitSeconds: 0) } } }

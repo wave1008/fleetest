@@ -118,10 +118,10 @@ export function issueAttributes(text) {
     .map((m) => ({ id: m[1], values: m[2].match(/^- 属性: (.+)$/)?.[1].split("・") ?? [] }));
 }
 
-// 先頭の属性が「据え置き」の項目は open-issues-deferred.md、木に材料なし・低頻度・環境側は open-issues-waiting.md に分けてある(大きさの上限)。
-// 属性の表は open-issues.md にあり3つを数える
+// 先頭の属性が「据え置き」の項目は open-issues-deferred.md(理由が「材料が無い」のものは open-issues-no-material.md)、木に材料なし・低頻度・環境側は open-issues-waiting.md に分けてある(大きさの上限)。
+// 属性の表は open-issues.md にあり4つを数える
 function openIssuesText() {
-  return ["open-issues.md", "open-issues-waiting.md", "open-issues-deferred.md"].map((f) => readFileSync(path.join(DOCS, f), "utf8")).join("\n");
+  return ["open-issues.md", "open-issues-waiting.md", "open-issues-deferred.md", "open-issues-no-material.md"].map((f) => readFileSync(path.join(DOCS, f), "utf8")).join("\n");
 }
 
 test("open-issues の項目は属性の次に運用と優先度の行を持つ", () => {

@@ -1655,6 +1655,21 @@ final class StepExecutorTests: XCTestCase {
         XCTAssertEqual(delegate.verifyScreenCalls, 1, "白フレームを FM に渡してはいけない")
     }
 
+    /// 消灯の白は凍結と呼ばず赤にする(skip は緑で通りうる)
+    func testScreenMatchesOnASleepingDeviceFailsWithoutMarkingFrozen() async throws {
+        let primary = FakeAppDriver(name: "primary", log: CallLog(),
+                                    screenshots: Array(repeating: Self.blankPNG, count: 5))
+        let frozen = LockedBox(0)
+        let executor = StepExecutor(driver: primary, delegate: ScriptedScreenDelegate([false]), isAndroid: true,
+                                    tunables: RunTunables())
+        executor.onDeviceFrozen = { frozen.mutate { $0 += 1 } }
+        executor.screenReportedOff = { true }
+        let status = await executor.execute(FlowStep(assert: "screenMatches", expected: "ホーム画面")).status
+        guard case .failed(let msg) = status else { return XCTFail("\(status)") }
+        XCTAssertTrue(msg.contains("screen is off"), msg)
+        XCTAssertEqual(frozen.value, 0)
+    }
+
     /// 一致した場合は撮り直さない(正常系のコストを増やさない)
     func testScreenMatchesDoesNotRetryWhenItPasses() async throws {
         let log = CallLog()

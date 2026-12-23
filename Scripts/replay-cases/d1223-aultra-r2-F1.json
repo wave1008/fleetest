@@ -1,0 +1,91 @@
+{
+  "id": "d1223-aultra-r2-F1",
+  "finding": "Android(View)の横向きで、キーボードが出たまま上を探すと一覧を1度も送れず、scrollToTop は先頭に居ないのに ✅・tap は「the scroll area reached its end」の赤(2026-12-23 の探索 aultra r2 F1。MCP 9/9)",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.android"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ],
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2ex.android"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.android"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_inputs' scroll: .down"
+      }
+    ],
+    [
+      "ft_rotate",
+      {
+        "orientation": "landscape"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "type '#field_bottom' 'sita' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "forms": [
+    {
+      "name": "scrollTo を上へ(所見の手順)",
+      "steps": [
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#field_number",
+            "direction": "up"
+          }
+        ]
+      ],
+      "expect": [
+        "field_number"
+      ]
+    },
+    {
+      "name": "scrollToTop",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "field_number"
+      ]
+    }
+  ],
+  "redConfirmed": true
+}

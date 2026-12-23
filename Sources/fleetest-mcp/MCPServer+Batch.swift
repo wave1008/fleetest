@@ -766,7 +766,7 @@ extension MCPServer {
         // **手が動く前の起点**(settle-lite の beforeAction と同じ役目)。ループ中は recordSnapshot
         // を呼ばない(呼ぶのは失敗時の throw 直前と成功時の末尾だけ)ので、ここで捕まえておけば
         // 上書きより先に取れる
-        let beforeBatch = launchBaselineStale.contains(Self.sessionKey(args)) ? nil : lastSnapshots[Self.sessionKey(args)]
+        let beforeBatch = beforeActionTree(args)
         let (isAndroid, uiFrameworkHint) = await resolveExecutorHints(batchDriver, args: args)
         let executor = StepExecutor(driver: batchDriver, fallbackDriver: systemUIFallbackDriver(args, isAndroid: isAndroid),
                                     occlusionOCRMode: .off, releasesScrollTouch: !isAndroid,
@@ -863,7 +863,7 @@ extension MCPServer {
                 processEvidence: await androidProcessEvidenceForSwitch(
                     launched: launched, snapshot: tree, driver: batchDriver, args: args),
                 stoppedByTool: toolStoppedBundleIDs[Self.sessionKey(args)],
-                keyguardShowing: await Self.keyguardFact(for: tree, driver: batchDriver)).isEmpty { return true }
+                keyguardShowing: await keyguardFact(for: tree, driver: batchDriver, args: args)).isEmpty { return true }
             return !(await Self.backgroundedSessionNote(tree, driver: batchDriver)).isEmpty
         }
         for (index, plan) in plans.enumerated() {
@@ -1443,6 +1443,10 @@ extension MCPServer {
             + " alert's button first), or write tap '<button>' as a step right after the one that raises the alert"
             + " (irregularHandler does not close system alerts). In landscape its buttons cannot be pressed: send rotateTo .portrait in a call of its own first")
 
+    /// 裏のアプリにも同じ名前がある回の対処(`SystemUIGate.sameNameInAppRemedy` の ft_batch 版)
+    static let batchSameNameAlertRemedy = "To press the alert's button, send the steps that are still to do in a new ft_batch call"
+        + " with alertButton: \"<button>\" in place of this tap (in landscape, send rotateTo .portrait in a call of its own first)"
+
     /// ブリッジがアラートで届けずに断った手の文(シナリオ向けに iosAlertHandler を言う)を、ft_batch の手段で言い直す。
     /// `batchAlertGuidance` が既に載った文には重ねない。`thrown` が nil(別の失敗・覆い = 通知センター等の説明がある回)なら案内は足さず、
     /// 書けない宣言の句だけ外す。断りの case は `/tap` だけが持つ(ほかの操作は素の 422)ので、案内の句が在るかでも拾う(整形だけ)
@@ -1452,6 +1456,9 @@ extension MCPServer {
         var undeliveredTap = false
         if case .systemAlertBlocked = thrown { undeliveredTap = true }
         guard undeliveredTap || trimmed != reason else { return reason }
+        if trimmed.contains(SystemUIGate.sameNameInAppRemedy) {
+            return trimmed.replacingOccurrences(of: SystemUIGate.sameNameInAppRemedy, with: batchSameNameAlertRemedy)
+        }
         // 横向きで出たアラートのボタンは alertButton でも押せない: 効かない案内を足さず、ft_batch で書ける形に直すだけ
         if trimmed.contains(SystemUIGate.registerOrRaiseInPortrait) {
             return trimmed.replacingOccurrences(of: SystemUIGate.registerOrRaiseInPortrait, with: SystemUIGate.raiseInPortrait)

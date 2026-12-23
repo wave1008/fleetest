@@ -32,7 +32,13 @@ final class TypeReadbackTargetTests: XCTestCase {
     func testLeftTheTreeNeedsAnIdentifierThatIsGone() {
         XCTAssertTrue(TypeReadback.leftTheTree(node("textView", id: "field_fruit"), in: [node("other", id: "x")]))
         XCTAssertFalse(TypeReadback.leftTheTree(node("textView", id: "x"), in: [node("other", id: "x")]))
-        XCTAssertFalse(TypeReadback.leftTheTree(node("textField", id: nil), in: []), "id が無ければ居なくなったと言えない")
+        XCTAssertFalse(TypeReadback.leftTheTree(node("other", id: nil), in: []), "id も型も手掛かりが無ければ言えない")
+    }
+
+    /// 包みの中の id の無い欄は枠が動くと引けない。入力欄が木に1つも残っていないときだけ居なくなったと言う
+    func testLeftTheTreeForAnIdlessFieldNeedsNoInputLeftInTheTree() {
+        XCTAssertTrue(TypeReadback.leftTheTree(node("textField", id: nil), in: [node("other", id: "inputView")]))
+        XCTAssertFalse(TypeReadback.leftTheTree(node("textField", id: nil), in: [node("secureTextField", id: "x")]))
     }
 
     /// 注記は入力欄に従えない対処(textIs)・一覧へ切り替わった断定を言わず、事実と valueIs の確かめ方を言う

@@ -79,6 +79,7 @@ extension BridgeRouter {
             Self.tapBeforeTyping(coordinate(app, point))
             tapped = point
             if landing { awaitFocusOnTappedField(app, ref: ref, tapped: point, before: markBefore) }
+            try requireFocusLeftPreviousField(app, ref: ref)
             moveCursorToEndAfterRefocus(app, ref: ref)
         }
         // 末尾の改行1つは本文と分けて送る(改行は Return キー相当で、値には残らない=検証対象外)。
@@ -163,6 +164,7 @@ extension BridgeRouter {
             + " after; the focused element was \(focus.identifier.isEmpty ? "(no id)" : "#" + focus.identifier) \(focus.type.rawValue)"
             + " at (\(Int(focus.frame.minX)),\(Int(focus.frame.minY)) \(Int(focus.frame.width))x\(Int(focus.frame.height)));"
             + " the focused element after typing: \(focusAfter)"
+            + TypeReadback.secureTypeUncheckedSuffix(fieldAfter: fieldAfter, focusRead: matched != nil)
     }
 
     /// 文中に改行を含む /type を読み返さずに送ったときの注記(ホストは driverFallback へ載せる)
@@ -208,7 +210,15 @@ extension BridgeRouter {
             // 読めない・曖昧 = 検証不能なので受理する(TypeReadback.value 参照)
             guard let actual = try awaitCommit(app, target: target,
                                                expected: expected, deadline: deadline) else {
-                targetLeftTree = TypeReadback.leftTheTree(target, in: try captureOnce(app).elements)
+                let after = try captureOnce(app).elements
+                targetLeftTree = TypeReadback.leftTheTree(target, in: after)
+                if targetLeftTree, let other = TypeReadback.priorFocusedInputThatReceived(
+                    target, typed: main, before: elementsBeforeTyping, after: after) {
+                    let name = other.identifier.map { "#\($0)" } ?? other.label.map { "\"\($0)\"" } ?? other.type
+                    throw BridgeError(422, "the text did not go into the target (it is no longer in the screen tree) —"
+                        + " the field that had keyboard focus before typing (\(name)) gained it instead."
+                        + " It was already sent: do not type it again without clearing that field")
+                }
                 break
             }
             // 目標は撃つ前の値 + 本文が既定で、ヒントが value に載る欄では本文だけへ採り直す
@@ -471,7 +481,7 @@ extension BridgeRouter {
               !focusIsRefField(before, ref: ref) else { return }
         var current = after
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
-        while current == before, !current.frame.contains(tapped) {
+        while (current == before && !current.frame.contains(tapped)) || focusIsOnAnotherField(current, ref: ref) {
             guard Date() < deadline else {
                 throw BridgeError(422, "tapping the ref did not move keyboard focus to it within"
                     + " \(FocusWait.waitSeconds)s — focus is still on another field, so typing now"
@@ -481,6 +491,35 @@ extension BridgeRouter {
             guard let mark = Self.focusMark(app) else { return }
             current = mark
         }
+    }
+
+    /// 入力欄を叩いた後も焦点が別の名指しできる入力欄に残っていたら打たない(叩いた点がバーや重なりの下で欄に届かないと、
+    /// 打鍵は前の欄へ入り、対象が送られて木から消えると読み返しでも気づけない)。ライブクエリは直近の読みで別の欄が
+    /// 焦点を持っていた回だけ。焦点が読めない・同じ欄かもしれない回は打つ。伏せ字の欄は `awaitFocusMovedForMaskedType`
+    private func requireFocusLeftPreviousField(_ app: XCUIApplication, ref: Int) throws {
+        guard let target = refElements[ref], TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target),
+              TypeReadback.anotherInputHadFocus(tapped: target, elements: Array(refElements.values)) else { return }
+        /// `seconds` の間に焦点が前の欄を離れたら true(読めない焦点も true = 打つ)
+        func focusLeaves(within seconds: TimeInterval) -> Bool {
+            let deadline = Date().addingTimeInterval(seconds)
+            while let mark = Self.focusMark(app), focusIsOnAnotherField(mark, ref: ref) {
+                guard Date() < deadline else { return false }
+                Thread.sleep(forTimeInterval: FocusWait.pollSeconds)
+            }
+            return true
+        }
+        let waitStart = Date()
+        if focusLeaves(within: FocusWait.waitSeconds) { return }
+        // 断る前に `requireKeyboardFocus` と同じ延長を1回挟む(負荷下は焦点の移動が上限を越える。打鍵の前の XCTest の待ちが
+        // 吸収していた遅れを、この門が先に赤にしない)。**飛ばす経路では延長しない** —— 直前の `awaitFocusOnTappedField` が同じ欄の
+        // 焦点を上限まで見ている。重ねると /type の固定の待ちがホストの時間切れに近づき、入ったのに到達不能になりうる
+        if !QuiescenceWait.skipping {
+            QuiescenceWait.waitPreEvent(app)
+            if focusLeaves(within: FocusWait.waitSeconds) { return }
+        }
+        throw BridgeError(422, "tapping the ref did not move keyboard focus to it within"
+            + " \(String(format: "%.1f", Date().timeIntervalSince(waitStart)))s"
+            + " — focus is still on another field, so nothing was typed")
     }
 
     private static func requireFocusMoved(from before: FocusMark?, to after: FocusMark,
@@ -546,7 +585,8 @@ extension BridgeRouter {
                 let focusWasOnRefField = focusIsRefField(focusBefore, ref: ref)
                 focused = try Self.awaitClearFocusTarget(app, tapped: point, focusBefore: focusBefore,
                                                          focusWasOnRefField: focusWasOnRefField,
-                                                         refIsTextInput: refIsTextInput)
+                                                         refIsTextInput: refIsTextInput,
+                                                         isAnotherField: { self.focusIsOnAnotherField($0, ref: ref) })
             }
         } else {
             let typed = Self.focusedInput(app)
@@ -580,6 +620,7 @@ extension BridgeRouter {
         // 長文は字数に比例して伸ばす(床だけだと 8 秒で打ち切られる)。ホストの待ちより小さい(ClearChunking の doc)
         var deadline = startedAt.addingTimeInterval(Self.clearBudgetSeconds)
         var previous: String?
+        var firstText: String?   // 1周目に読んだ値(包みの ref は控えに値が無い)
         var stagnantRounds = 0
         var rounds = 0
         while let text = try Self.presentRemainingText(of: focused), !text.isEmpty {
@@ -589,6 +630,7 @@ extension BridgeRouter {
             stagnantRounds = (text == previous) ? stagnantRounds + 1 : 0
             if stagnantRounds >= Self.clearMaxStagnantRounds || Date() >= deadline { break }
             previous = text
+            if firstText == nil { firstText = text }
             rounds += 1
             try Self.requirePresent(focused)
             // **右端を押してカーソルを末尾へ寄せるのは2周目の1回だけ**(1周目で残った = カーソルが末尾に無かったときだけ)。
@@ -601,6 +643,9 @@ extension BridgeRouter {
                     if wait > 0 { Thread.sleep(forTimeInterval: wait) }
                 }
                 tapFieldEndIfHittable(app, focused)
+                try Self.requirePresent(focused)
+                moveCursorToEndOfResidual(app, focused,
+                                          values: [text, firstText ?? "", req.ref.flatMap { refElements[$0]?.value } ?? ""])
             }
             // 打鍵は app 全体へ(要素へ向けると、叩いた後に焦点が動いたとき要素スコープの失敗でランナーを落とし得る。
             // 入力先は叩いた欄 = 最前のレスポンダ。下の木で読み返す経路と同じ)
@@ -724,10 +769,26 @@ extension BridgeRouter {
         return unnamedSameType.count == 1
     }
 
-    /// 焦点の欄の右端を叩いてカーソルを末尾へ寄せる。**欄がそこで叩けない(他の部品の裏・画面の外)なら叩かない** ——
-    /// 叩くと手前の部品を押す(実機 iPhone SE3 の CMP: キーボード表示中にパスワード欄が下のタブバーの裏へ回り、
-    /// 枠の右端は「情報」タブの上だった)。叩かなくても削除キーは焦点の欄(最前のレスポンダ)へ届き、
-    /// カーソルが末尾でなければ消し残りは読み返しのループが拾う(消せなければ 422)。isHittable は要素ごとに往復する(数十 ms)
+    /// 焦点が ref の欄でない別の入力欄にあるか(規則は `TypeReadback.focusIsOnAnotherField`)
+    private func focusIsOnAnotherField(_ mark: FocusMark, ref: Int) -> Bool {
+        guard let target = refElements[ref] else { return false }
+        return TypeReadback.focusIsOnAnotherField(focusedIdentifier: mark.identifier, tapped: target,
+                                                  elements: Array(refElements.values))
+    }
+
+    /// 消し残りのある複数行の欄で、カーソルを文書の末尾へ送る(欄の右端を押しても、その高さの行の行末までしか寄らない)。
+    /// 焦点のある欄は押し直していないので `moveCursorToEndAfterRefocus` を通っていない。ref なしの消去もあるので型は
+    /// ライブの欄で見る。焦点が無いまま送るとランナーごと落ちるので、立たなければ送らない
+    private func moveCursorToEndOfResidual(_ app: XCUIApplication, _ field: XCUIElement, values: [String]) {
+        // `values` = 消し残り・消す前の値。型が textField の複数行は改行で見分ける(`TypeReadback.holdsLineBreak`)。
+        // 折り返しただけの長文は改行を持たないので、消し残りが元の値の末尾と一致する(= カーソルより後ろが残った)ことで見分ける
+        guard field.elementType == .textView || TypeReadback.holdsLineBreak(values)
+                || TypeReadback.leftAfterCursor(values),
+              (try? Self.requireKeyboardFocus(app)) != nil else { return }
+        ResponseMeasurement.noteInjection()
+        app.typeKey(.downArrow, modifierFlags: .command)
+    }
+
     /// 叩いて焦点を取り戻した複数行の欄で、カーソルを文書の末尾へ送る(`TypeReadback.needsCursorAtEndAfterRefocus`・Cmd+↓)。
     /// 焦点が無いまま送ると XCTest が失敗しランナーごと落ちるので、**焦点が立つまで待ち(`requireKeyboardFocus`。Flutter 等は遅れて立つ)、
     /// 立たなければ送らない**(失敗の報告は後続の判定が行う。対象は値のある複数行だけなので、待ちの費用はこの形だけが払う)
@@ -738,6 +799,10 @@ extension BridgeRouter {
         app.typeKey(.downArrow, modifierFlags: .command)
     }
 
+    /// 焦点の欄の右端を叩いてカーソルを末尾へ寄せる。**欄がそこで叩けない(他の部品の裏・画面の外)なら叩かない** ——
+    /// 叩くと手前の部品を押す(実機 iPhone SE3 の CMP: キーボード表示中にパスワード欄が下のタブバーの裏へ回り、
+    /// 枠の右端は「情報」タブの上だった)。叩かなくても削除キーは焦点の欄(最前のレスポンダ)へ届き、
+    /// カーソルが末尾でなければ消し残りは読み返しのループが拾う(消せなければ 422)。isHittable は要素ごとに往復する(数十 ms)
     private func tapFieldEndIfHittable(_ app: XCUIApplication, _ field: XCUIElement) {
         guard field.isHittable else { return }
         let frame = field.frame
@@ -751,16 +816,20 @@ extension BridgeRouter {
     /// `clearInput` が値の残存を見逃した。2026-09-17)
     /// **受け入れるのは「タップした点を含む」か「タップ前の焦点から変わった」焦点**。後者を外すと、
     /// 容器の ref(内側に入力欄がちょうど1つ。MCP は警告して撃つ)で焦点が内側の欄へ正しく移っても
-    /// 点を含まないので断ってしまう。待つのは「無焦点」か「タップ前と同じ欄のまま」の間だけ
+    /// 点を含まないので断ってしまう。**ただし別の入力欄と識別子で言える焦点(`isAnotherField`)はどちらでも受け入れない**
+    /// (重なった欄では叩きが隣の欄へ落ち、焦点が「変わる」= そのまま消すと無関係な欄を空にする)。
+    /// 待つのは「無焦点」・「タップ前と同じ欄のまま」・「別の入力欄」の間だけ
     private static func awaitClearFocusTarget(_ app: XCUIApplication, tapped: CGPoint,
                                               focusBefore: FocusMark?,
                                               focusWasOnRefField: Bool,
-                                              refIsTextInput: Bool) throws -> XCUIElement {
+                                              refIsTextInput: Bool,
+                                              isAnotherField: (FocusMark) -> Bool) throws -> XCUIElement {
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
         var lastElsewhere: FocusMark?
         while true {
             if let mark = focusMark(app) {
-                if mark.frame.contains(tapped) || mark != focusBefore || focusWasOnRefField {
+                if !isAnotherField(mark),
+                   mark.frame.contains(tapped) || mark != focusBefore || focusWasOnRefField {
                     let element = focusedInput(app)
                     if element.exists { return element }
                 } else {

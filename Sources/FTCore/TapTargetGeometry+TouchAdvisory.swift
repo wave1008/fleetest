@@ -5,6 +5,46 @@ import Foundation
 
 extension TapTargetGeometry {
 
+    /// **塗り順の分からない木(Android の Web)で、画面に固定された押せる要素の下へ送り込まれた対象の覆い**。木の並びは手前を表さない
+    /// (position:fixed のバーが行より先に並ぶ)ので、「対象は基準の読み(`previous`)から動いた(か現れた)のに、中心を含む押せる要素は
+    /// 同じ枠のまま」で言う。相手は対象を持つ送れる容器の中の物だけ(手前の窓の中の対象と、背面の動かないページの行を取り違えない)。
+    /// 容器を丸ごと含む背景・祖先と子孫は除く。無ければ nil
+    static func screenPinnedCover(_ element: ElementInfo, previous: [ElementInfo], in elements: [ElementInfo]) -> ElementInfo? {
+        func stayed(_ item: ElementInfo) -> Bool {
+            previous.contains {
+                $0.identifier == item.identifier && $0.label == item.label && $0.type == item.type && $0.frame == item.frame
+            }
+        }
+        guard !stayed(element), let index = elements.firstIndex(where: { $0.ref == element.ref }),
+              let scroller = ContainerGeometry.nearestScrollableAncestor(of: element, at: index, in: elements) else { return nil }
+        let inside = Set(LocatorResolver.scopeDescendants(of: scroller, in: elements).map(\.ref))
+        // 祖先は木に出した本当の祖先で引く: 素の depth では、行の入れ物が木に出ない頁で直前の見出しが祖先に見え、覆う側から外れる
+        let parents = LocatorResolver.keptAncestors(of: element, in: elements) ?? ancestors(of: element, in: elements)
+        let family = Set([element.ref] + parents.map(\.ref) + LocatorResolver.scopeDescendants(of: element, in: elements).map(\.ref))
+        let x = element.frame.centerX, y = element.frame.centerY
+        // Web は押せない物でも上に描かれれば押しを取る(position:sticky の見出し)。覆いと見るのは、頁の上端か下端に接する幅いっぱいの文字だけ
+        func pinnedBand(_ item: ElementInfo) -> Bool {
+            scroller.type == "webView" && item.type == "staticText"
+                && item.frame.x <= scroller.frame.x + 1 && item.frame.x + item.frame.width >= scroller.frame.x + scroller.frame.width - 1
+                && (abs(item.frame.y - scroller.frame.y) <= 1
+                    || abs(item.frame.y + item.frame.height - scroller.frame.y - scroller.frame.height) <= 1)
+        }
+        // 見出しは高さが数 px 揺れる: 同じ端に貼り付いたままなら動いていない(枠の完全一致を求めない)
+        func stayedPinned(_ band: ElementInfo) -> Bool {
+            previous.contains {
+                $0.identifier == band.identifier && $0.label == band.label && $0.type == band.type
+                    && $0.frame.x == band.frame.x && $0.frame.width == band.frame.width
+                    && (abs(band.frame.y - scroller.frame.y) <= 1 ? $0.frame.y == band.frame.y
+                        : $0.frame.y + $0.frame.height == band.frame.y + band.frame.height)
+            }
+        }
+        return elements.last {
+            inside.contains($0.ref) && !family.contains($0.ref) && $0.frame != element.frame
+                && $0.frame.containsClosed(x: x, y: y) && !frameContains($0.frame, scroller.frame)
+                && ((AmbiguousMatch.isPressable($0) && stayed($0)) || (pinnedBand($0) && stayedPinned($0)))
+        }
+    }
+
     /// **触れない理由と、送れば出せる向き**(`scroll:` に書く向き。".up" 等)。nil = 触れる。DSL の3か所が同じ判定を使う:
     /// 探索の「見つかった」(触れない間は見つかったにしない)・最初に掴む一致(`[n]` なしなら触れる一致へ替える)・撃つ前の断り。
     /// 別々に判定すると、探索が見つかったと言った対象を撃つ前に断る・断りに従って `scroll:` を書いても同じ断りになる、が起きた
@@ -63,6 +103,58 @@ extension TapTargetGeometry {
             return nil
         }
     }
+
+    /// **指を下へ払う探索(`scroll: .up`)が、もう1本払って出すべき上端の帯**の下端。nil = 対象の中心は帯の外。
+    /// 帯 = 上の安全領域と、画面の上端から続くナビゲーションバー(バーの上の隙間も含む。バー自身の子孫は除く)。
+    /// 重なり順を使わない = z の無い木でも効く。**覆いの断り(`touchBlock`)には足さない**: 払っても動かない対象は
+    /// 呼び手がそのまま「見つかった」にする(送り切ってもバーの裏にある中身を赤にしない)
+    public static func topEdgeHoldBottom(_ element: ElementInfo, in elements: [ElementInfo], screen: FTRect,
+                                         safeAreaTop: SafeAreaTop) -> Double? {
+        let cx = element.frame.centerX, cy = element.frame.centerY
+        guard cy >= screen.y else { return nil }
+        let bars = elements.filter { $0.type == "navigationBar" }
+        // 所属は `scopeDescendants`(`ancestors` の depth だけの復元は、後ろに並ぶ中身をバーの子に数えうる)
+        if bars.contains(where: { bar in
+            bar.ref == element.ref
+                || LocatorResolver.scopeDescendants(of: bar, in: elements).contains { $0.ref == element.ref }
+        }) { return nil }
+        var bottom: Double?
+        if case .measured(let top) = safeAreaTop,
+           topSafeAreaAdvisory(for: element, safeAreaTop: safeAreaTop, screen: screen) != nil {
+            bottom = screen.y + top
+        }
+        for bar in bars {
+            let barBottom = bar.frame.y + bar.frame.height
+            guard barBottom <= screen.y + screen.height * topBarMaximumBottomRatio,
+                  bar.frame.x <= cx, cx <= bar.frame.x + bar.frame.width, cy < barBottom else { continue }
+            bottom = max(bottom ?? barBottom, barBottom)
+        }
+        return bottom
+    }
+    /// 上端の帯のドラッグを撃ってよいか。**縦に送れる容器の中身だけ**(外に固定された要素は動かず、引っ張って更新・シートを閉じる)。
+    /// `swiped` = この探索がもう送った。まだなら、容器が上端に居ないと木から言えるときだけ(申告で戻れる・容器より上に中身がある・
+    /// 中心がステータスバーの高さ = 上の安全領域か上端のバーより上)。上端と申告した容器では撃たない
+    static func topEdgeDragAllowed(_ element: ElementInfo, in snapshot: SnapshotResponse, swiped: Bool) -> Bool {
+        let cx = element.frame.centerX, cy = element.frame.centerY, screen = snapshot.screen
+        let barLimit = screen.y + screen.height * topBarMaximumBottomRatio
+        let aboveTopBar = snapshot.elements.contains { bar -> Bool in
+            guard bar.type == "navigationBar", bar.frame.y + bar.frame.height <= barLimit else { return false }
+            return bar.frame.x <= cx && cx <= bar.frame.x + bar.frame.width && cy < bar.frame.y
+        }
+        let inStatusStrip = aboveTopBar
+            || topSafeAreaAdvisory(for: element, safeAreaTop: snapshot.safeAreaTop, screen: screen) != nil
+        return ContainerGeometry.scrollContainers(in: snapshot, vertical: true).contains { container in
+            let inside = LocatorResolver.scopeDescendants(of: container, in: snapshot.elements)
+            guard inside.contains(where: { $0.ref == element.ref }) else { return false }
+            if let actions = container.scrollActions { return !ScrollActionAvailability.atEdge(scrollActions: actions, forSwipe: .down) }
+            return swiped || inStatusStrip
+                || inside.contains { $0.frame.height > 0 && $0.frame.y + $0.frame.height <= container.frame.y }
+        }
+    }
+
+    /// 上端から続くと数えるナビゲーションバーの下端の上限(画面の高さ比)。大きい題のバー(実測の組で約 0.2)は入り、
+    /// 半開きのシートの中のバー(画面の中ほど)は外れる
+    static let topBarMaximumBottomRatio = 0.25
 
     /// 画面の主たる縦のスクロール容器 = `scrollable` を申告する要素のうち画面の
     /// `primaryContainerMinimumAreaRatio` 以上を占める最大のもの(対象を含む容器が無い形の送り先)

@@ -59,7 +59,8 @@ extension FTDriveCore {
         // 背面で停止したアプリの木は読まない(StepExecutor.appStillInBackground。読むと 45 秒返らない)。絵は XCUITest が撮る
         let executor = self.executor
         let appInBackground = FTSync.run { await executor.appStillInBackground() } ?? false
-        let context = FTSync.run { () async -> (Data?, Bool, String?, Bool) in
+        let screenReportedOff = self.screenReportedOff
+        let context = FTSync.run { () async -> (Data?, Bool, String?, Bool, Bool) in
             let snapshot = appInBackground ? nil : try? await driver.snapshot()
             // **アラートが前面にある失敗では、背面のアプリの要素一覧を載せない**(MCP と同じ規律 = `AlertTreeScope`):
             // 押せなかった画面の一覧を読むと「対象はあったのに撃てなかった」と原因を取り違える。システムアラートは
@@ -84,10 +85,16 @@ extension FTDriveCore {
                     }
                 }
             }
+            // 消灯の事実は木(ロック画面・常時表示 = 失敗文が言う根拠)か端末の申告。申告の問い合わせは白のときだけ
+            let lockScreen = snapshot.map {
+                SystemUITreeKind.isLockScreenOrAlwaysOn(
+                    sessionBundleID: $0.sessionBundleID, identifiers: $0.elements.map(\.identifier))
+            } ?? false
+            let screenOff = evidenceBlank && (lockScreen || screenReportedOff?() == true)
             return (screenshot, evidenceBlank, elementsText,
-                    snapshot.map(FailureScreenshotFacts.omitsSecureKeyboard) ?? false)
+                    snapshot.map(FailureScreenshotFacts.omitsSecureKeyboard) ?? false, screenOff)
         }
-        if let (screenshot, evidenceBlank, elementsText, secureKeyboard) = context {
+        if let (screenshot, evidenceBlank, elementsText, secureKeyboard, screenOff) = context {
             withState {
                 let index = sceneIndexForWriting()
                 record.scenes[index].failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)
@@ -95,6 +102,7 @@ extension FTDriveCore {
                 record.scenes[index].failureUnderSystemAlert = systemAlertPresent
                 record.scenes[index].evidenceFromAppWindowOnly = shotFromAppWindowOnly.value
                 record.scenes[index].failureElements = elementsText
+                record.scenes[index].failureWithScreenOff = screenOff
                 record.scenes[index].failureScreenshotNote = secureKeyboard ? .screenshotOmitsSecureKeyboard : nil
             }
             if secureKeyboard { emit(.log("⚠️ " + StepNote.screenshotOmitsSecureKeyboard.text)) }
@@ -102,7 +110,8 @@ extension FTDriveCore {
             // 凍結の証拠にしない
             if FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: evidenceBlank,
                                                      systemAlertPresent: systemAlertPresent,
-                                                     capturedFromAppWindowOnly: shotFromAppWindowOnly.value) {
+                                                     capturedFromAppWindowOnly: shotFromAppWindowOnly.value,
+                                                     screenOff: screenOff) {
                 markDeviceFrozen()
             }
         }
@@ -136,7 +145,7 @@ extension FTDriveCore {
         default: break
         }
         let processEvidence = stoppedByScenario || (appProcessEvidenceRequiresLaunch && !appLaunchedInThisProcess)
-            ? [] : appProcessEvidence?(appUnderTestLife == .launched) ?? []
+            ? [] : collectProcessEvidence()
         if !processEvidence.isEmpty {
             withState { record.scenes[sceneIndexForWriting()].failureAppProcess = processEvidence }
             emit(.log("⚠️ The app process is not running — it may have crashed: "
@@ -164,6 +173,31 @@ extension FTDriveCore {
                   + (precedingStepWasBackLeftApp ? " — the preceding back() left the app" : "")))
     }
 
+    /// 失敗の証跡でプロセスの生死を訊く相手。主は最後に起こしたアプリ。それが別のアプリのとき、対象アプリは
+    /// このシナリオが起こして止めていないときだけ併せて訊く(起こしていないアプリの不在を「落ちた」と言わない)。
+    /// SpringBoard はプロセスの照会で居ると読めないので訊かない。並びは主が後(クラッシュの記録は後勝ち)
+    static func processEvidenceBundleIDs(lastLaunched: String?, appUnderTest: String, life: AppUnderTestLife,
+                                         otherAppsStopped: Set<String>) -> [String] {
+        let operated = lastLaunched ?? appUnderTest
+        guard operated != appUnderTest else { return [appUnderTest] }
+        var targets = life == .launched ? [appUnderTest] : []
+        if operated != ForegroundState.springboard, !otherAppsStopped.contains(operated) { targets.append(operated) }
+        return targets
+    }
+
+    /// 居なかったアプリの表示行。どのアプリのことかを各アプリの先頭行に添える
+    private func collectProcessEvidence() -> [String] {
+        Self.processEvidenceBundleIDs(lastLaunched: executor.lastLaunchedAppBundleID, appUnderTest: appBundleID,
+                                      life: appUnderTestLife, otherAppsStopped: otherAppsStopped)
+            .flatMap { bundleID -> [String] in
+                let lines = appProcessEvidence?(AppProcessEvidenceRequest(
+                    bundleID: bundleID,
+                    mayRecordProcessGone: bundleID == appBundleID && appUnderTestLife == .launched)) ?? []
+                guard let first = lines.first else { return [] }
+                return ["\(first) (\(bundleID))"] + lines.dropFirst()
+            }
+    }
+
     /// 構文・引数の断りは撃つ前に断る = 常に撃っていない。`.notFound` は呼び手が撃っていないと確かめたときだけ
     static let failureKindsThatFiredNothing: Set<StepFailureKind> = [.selectorSyntax, .argumentRejected]
 
@@ -171,5 +205,18 @@ extension FTDriveCore {
     /// 「窓に吸われたかも」と言う相手が無い
     static func nothingToSwallow(kind: StepFailureKind, nothingFiredThisStep: Bool, precedingTap: Bool) -> Bool {
         (failureKindsThatFiredNothing.contains(kind) || (kind == .notFound && nothingFiredThisStep)) && !precedingTap
+    }
+}
+
+/// `FTDriveCore.appProcessEvidence` への問い合わせ
+public struct AppProcessEvidenceRequest: Sendable, Equatable {
+    public let bundleID: String
+    /// 居なかったときに .ips の無い死(`AppCrashEvidence.processGone`)を記録してよいか。このシナリオが対象アプリを起こし、
+    /// その後止めていないときだけ true(止めた・起こしていないアプリを「止めていないのに居ない」と言わない)
+    public let mayRecordProcessGone: Bool
+
+    public init(bundleID: String, mayRecordProcessGone: Bool) {
+        self.bundleID = bundleID
+        self.mayRecordProcessGone = mayRecordProcessGone
     }
 }

@@ -17,7 +17,18 @@ extension StepExecutor {
         var element = locals.element
         var driverFallback = locals.driverFallback
         var keyboardClosedThisStep = locals.keyboardClosedThisStep
-        defer { locals.start = start; locals.snapshot = snapshot; locals.element = element; locals.driverFallback = driverFallback; locals.keyboardClosedThisStep = keyboardClosedThisStep }
+        // 中のスイッチへ押す点を移した手は、書き戻すのは名指した外側
+        var namedSwitchRow: ElementInfo?
+        defer { locals.start = start; locals.snapshot = snapshot; locals.element = namedSwitchRow ?? element; locals.driverFallback = driverFallback; locals.keyboardClosedThisStep = keyboardClosedThisStep }
+        // 押す直前の木で1回だけ移す(送り・閉じる・待ちの引き直しは step から外側を引くので、その後で呼ぶ)
+        func aimAtNestedSwitch() {
+            guard let inner = NestedSwitch.inner(of: element, in: snapshot.elements, isAndroid: isAndroid) else { return }
+            driverFallback = Self.joinNotes(driverFallback,
+                "touched the switch control inside \(TapTargetGeometry.describe(element))")
+            namedSwitchRow = element
+            nestedSwitchRefThisStep = inner.ref
+            element = inner
+        }
         // 閉じ始めた全面の層(メニュー・ダイアログの背景)が消えるのを短く待つ。待った後の木・対象で続ける(撃つ前の ref は読み直しで無効)
         if !switchedToFallbackDriver, let waited = try await awaitClosingFullScreenLayer(element, in: snapshot, step: step, phase: &phase) {
             guard let again = waited.element else {
@@ -74,8 +85,7 @@ extension StepExecutor {
         // **木に出ないオーバーレイ・ウィンドウ**も同じ理由でここでしか言えない
         // (覆っている実体が elements に1要素も載らない。OverlayWindowOcclusion の doc)。
         // keyboard と同じく座標に依らないので、この時点で載せてよい
-        adviseTarget(OverlayWindowOcclusion.resolve(
-            reported: snapshot.overlayWindowFrames).advisory(for: element))
+        adviseTarget(OverlayWindowOcclusion.forNote(snapshot).advisory(for: element))
         // 帯の外に見えている部分があれば寄せる(bandClearedTap)ので警告は寄せられないときだけ。寄せない枝は `bandAdvisoryIfNotCleared`
         let topBandAdvisory = TapTargetGeometry.topSafeAreaAdvisory(
             for: element, safeAreaTop: snapshot.safeAreaTop, screen: snapshot.screen)
@@ -97,6 +107,7 @@ extension StepExecutor {
         // フォールバックする経路も長押し側だけが必要
         let hold = step.duration ?? FlowStep.defaultTapHoldSeconds
         if hold > 0 {
+            aimAtNestedSwitch()
             // 長押しは press(ref:) = ブリッジが frame の中心へ解決するので、座標に依る
             // チェーン(画面外・遮蔽・中身外し等)が言える。**keyboard/disabled はここでは
             // 足さない**(上ですでに1回付けている。ここで足すと同文が2回付く)
@@ -241,6 +252,7 @@ extension StepExecutor {
         // **操作可能な帯(タブ列・バー)に中心を覆われたままの対象**(送っても外れなかった・キーボードを閉じた後に覆われた)は、
         // 覆われていない見えている部分を押す。床に届かなければ撃たない(中心を撃つとタブへ遷移していた)
         var coverVisiblePartTap: FTRect?
+        if keyboardVisiblePartTap == nil { aimAtNestedSwitch() }
         // 容器の外で1回の送りでは外せない覆いの下に潜った対象は、撃つ点を決める前に断る(下の見えている部分の分岐を通る形でも)
         if keyboardVisiblePartTap == nil, let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
             await traceOuterClipReread(element, in: snapshot, step: step)

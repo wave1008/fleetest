@@ -67,6 +67,27 @@ final class CoverClearAdviceTests: XCTestCase {
         XCTAssertEqual(CoverClearAdvice.advice(target: row, cover: screen, screen: screen, finger: .up), .unknown)
     }
 
+    /// 覆いが送れる一覧の中の行なら、一覧の枠で向きを言う。対象を含む一覧・送れない入れ物は行の枠のまま
+    func testCoveringFrameIsTheScrollAreaHoldingTheCoveringRow() {
+        func el(_ ref: Int, _ frame: FTRect, depth: Int, scrollable: Bool? = nil) -> ElementInfo {
+            var e = ElementInfo(ref: ref, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: frame, depth: depth)
+            e.scrollable = scrollable
+            return e
+        }
+        let target = el(1, FTRect(x: 0, y: 500, width: 400, height: 40), depth: 1)
+        let sheet = FTRect(x: 0, y: 450, width: 400, height: 350)
+        let cover = el(3, FTRect(x: 0, y: 500, width: 400, height: 44), depth: 2)
+        let tree = [target, el(2, sheet, depth: 1, scrollable: true), cover]
+        XCTAssertEqual(CoverClearAdvice.coveringFrame(of: cover, target: target, in: tree), sheet)
+        XCTAssertEqual(CoverClearAdvice.advice(target: target.frame, cover: cover.frame, screen: screen, finger: .up), .unknown)
+        XCTAssertEqual(CoverClearAdvice.advice(target: target.frame, cover: sheet, screen: screen, finger: .up), .sameDirection)
+        XCTAssertEqual(CoverClearAdvice.coveringFrame(of: cover, target: target, in: [target, el(2, sheet, depth: 1), cover]), cover.frame)
+        var inside = target; inside.depth = 2
+        XCTAssertEqual(CoverClearAdvice.coveringFrame(of: cover, target: inside, in: [tree[1], inside, cover]), cover.frame,
+                       "対象も同じ一覧の中なら一覧は覆いではない")
+    }
+
     func testRemedyFollowsPlacement() {
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "up")
         let sheet = FTRect(x: 0, y: 450, width: 400, height: 350)

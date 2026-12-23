@@ -518,6 +518,24 @@ final class SliderValueTests: XCTestCase {
         XCTAssertTrue(text.contains("frame moved") && text.contains("scrolled"), text)
     }
 
+    /// Material 1.13 の Android: 本体は名前だけの slider、値は中の唯一のつまみ
+    func testSliderHostWithOnlyALabelResolvesToItsThumb() {
+        let host = el(1, "slider", id: "slider", label: "メディアの音量", x: 16, width: 370, depth: 1)
+        let thumb = el(2, "slider", value: "8", x: 79, width: 24, depth: 2)
+        guard case .target(let target) = SliderTarget.resolve(host, in: [host, thumb]) else { return XCTFail() }
+        XCTAssertEqual(target.ref, 2)
+        XCTAssertNil(SliderTapPosition.heldFailure(reported: SliderValueOutcome(value: "8", steps: 1), tappedFrame: thumb.frame,
+                                                   area: host.frame, identifier: "slider", wanted: 8, settled: [host, thumb]))
+    }
+
+    /// 中が値を持たなければ本体のまま(Flutter の Android はラベルに値を出す)
+    func testSliderHostKeepsItselfWhenTheInnerOneHasNoValue() {
+        let host = el(1, "slider", label: "50%", x: 16, width: 370, depth: 1)
+        let inner = el(2, "slider", x: 79, width: 24, depth: 2)
+        guard case .target(let target) = SliderTarget.resolve(host, in: [host, inner]) else { return XCTFail() }
+        XCTAssertEqual(target.ref, 1)
+    }
+
     // MARK: - 範囲スライダーの名指し(OI-474)
 
     /// Compose Multiplatform: つまみは入れ物の兄弟(枠の中にあるだけ)・ラベルで名指す
@@ -644,6 +662,27 @@ final class SliderValueTests: XCTestCase {
             driver: ambiguous, reported: SliderValueOutcome(value: "30", steps: 1), frame: twin[0].frame, area: frame,
             identifier: nil, wanted: 30)
         XCTAssertNil(none)
+    }
+
+    /// つまみが元の枠から去り、その枠に入れ物の中心だけが残っても、入れ物の名前を値と読まない(設定アプリの音量で 8 → 3 が赤になった)
+    func testRereadHeldFailureReadsTheThumbWhenOnlyItsContainerIsLeftInTheOldFrame() async throws {
+        let log = CallLog()
+        func tree(_ value: String, x: Double) -> [ElementInfo] {
+            [ElementInfo(ref: 1, type: "slider", identifier: "slider", label: "メディアの音量", value: nil, placeholder: nil,
+                         enabled: true, frame: FTRect(x: 96, y: 500, width: 944, height: 144), depth: 1),
+             ElementInfo(ref: 2, type: "slider", identifier: nil, label: nil, value: value, placeholder: nil,
+                         enabled: true, frame: FTRect(x: x, y: 500, width: 144, height: 144), depth: 2)]
+        }
+        let old = FTRect(x: 523, y: 500, width: 144, height: 144)  // 入れ物の中心 x=568 を含む
+        let area = FTRect(x: 96, y: 500, width: 944, height: 144)
+        let held = FakeAppDriver(name: "d", log: log, snapshotElements: [tree("3", x: 247)])
+        let ok = try await SliderTapPosition.rereadHeldFailure(
+            driver: held, reported: SliderValueOutcome(value: "3", steps: 1), frame: old, area: area, identifier: nil, wanted: 3)
+        XCTAssertNil(ok)
+        let lost = FakeAppDriver(name: "d", log: log, snapshotElements: [tree("4", x: 302), tree("4", x: 302)])
+        let failure = try await SliderTapPosition.rereadHeldFailure(
+            driver: lost, reported: SliderValueOutcome(value: "3", steps: 1), frame: old, area: area, identifier: nil, wanted: 3)
+        XCTAssertTrue(try XCTUnwrap(failure).contains("\"4\""), failure ?? "")
     }
 
     /// id がある側でも、落ち着いた後の木にそのスライダーが無い(1つに決められない)なら断らない

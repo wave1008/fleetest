@@ -383,10 +383,11 @@ final class BridgeRouter {
 
         refFrames = cap.frames
         refIdentity = cap.identities
-        // ref → 要素(handleType の読み返しが identifier / 直前の値を使う)。frame と同じ寿命
-        refElements = Dictionary(uniqueKeysWithValues: zip(cap.elements.map(\.ref), cap.elements))
         refNodeLinks = cap.nodeLinks
         let flagged = withFocusedFlag(cap.elements, app: app)
+        // ref → 要素(handleType の読み返しが identifier / 直前の値を使う)。frame と同じ寿命。**焦点の印を付けた側から作る** ——
+        // /type の「直前に別の欄が焦点を持っていたか」の判定(`TypeReadback` の focused を読むもの)は印が無いと一度も働かない
+        refElements = Dictionary(uniqueKeysWithValues: zip(flagged.map(\.ref), flagged))
         // 隠れたキーボードは画面の外の矩形で来る(KeyboardWait.onScreen と同じ判定)
         let keyboardOnScreen = cap.keyboardFrame.map { $0.minY < cap.screen.maxY } ?? false
         lastReadFocusedRef = keyboardOnScreen ? flagged.first { $0.focused == true }?.ref : nil
@@ -1053,9 +1054,10 @@ final class BridgeRouter {
     private func refuseIfMovedBeforeFire(_ app: XCUIApplication, ref: Int?, settled: Captured?) throws {
         guard let ref, !skipSettle, let stored = refElements[ref] else { return }
         let fresh = settled ?? (try? captureOnce(app))
-        guard StaleRefGuard.movedSinceSnapshot(stored, in: fresh?.elements) else { return }
+        guard StaleRefGuard.movedSinceSnapshot(stored, snapshot: Array(refElements.values), in: fresh?.elements) else { return }
         NSLog("[fleetest] touch: ref [%d] is no longer where the last snapshot saw it — refused", ref)
-        throw refuseStaleRef(ref, "it moved after the last snapshot, before the touch was sent")
+        throw refuseStaleRef(ref, StaleRefGuard.refusalWhy(stored, in: fresh?.elements,
+                                                           otherwise: "it moved after the last snapshot, before the touch was sent"))
     }
 
     /// 木が `threshold` 秒変わっていない状態まで 0.1 秒ごとに読む(`entered` から `StableBeforeTouch.waitCapSeconds` で打ち切る)。
@@ -1948,6 +1950,8 @@ final class BridgeRouter {
         let originY: Int
         /// px / pt(`UIImage.scale`)
         let scale: Double
+        /// 保存の画素と表示の向きの対応(originX/Y・width・height は保存の画素)
+        let rotation: ScreenshotRotation
     }
 
     private static func clamped(_ value: Int, to range: ClosedRange<Int>) -> Int {
@@ -1972,6 +1976,10 @@ final class BridgeRouter {
         let quietSeconds = Double(Self.clamped(req.quietMs, to: BridgeAPI.waitForSettleQuietRangeMs)) / 1000
         let timeoutSeconds = Double(Self.clamped(req.timeoutMs, to: BridgeAPI.waitForSettleTimeoutRangeMs)) / 1000
 
+        // 向きの申告が落ちた絵を弾く材料。読めない(セッション無し・前面にいない)なら nil。要求ごとに1回だけ・XCTest の待ちは掛けない
+        let windowIsLandscape = app == nil ? nil
+            : QuiescenceWait.around(skip: true) { appOrientation() }.map { $0 == .landscape }
+
         var latest: SettleFrame?
         var beforeLastChange: SettleFrame?
         var firstAt: TimeInterval = 0
@@ -1980,7 +1988,7 @@ final class BridgeRouter {
         var frames = 0
         var settled = false
         while true {
-            let frame = autoreleasepool { settleFrame(region: req.region) }
+            let frame = autoreleasepool { settleFrame(region: req.region, windowIsLandscape: windowIsLandscape) }
             now = ProcessInfo.processInfo.systemUptime
             frames += 1
             if let last = latest {
@@ -2009,7 +2017,7 @@ final class BridgeRouter {
 
     /// 1 枚撮って、比べる範囲だけを詰めた画素列にする。範囲が画面に掛からないときは画面全体(の内側)を比べる
     /// (見ていない所の「静止」を黙って返さない側)。画素が読めないときだけ PNG のバイト列にする
-    func settleFrame(region: FTRect?) -> SettleFrame {
+    func settleFrame(region: FTRect?, windowIsLandscape: Bool?) -> SettleFrame {
         // **画面が2枚以上の端末では撮らない**(どちらが表示中かランナーには言えず、主画面は外側を撮る = DisplayRouting)。空の画素列を返す
         // = 比べると常に同じ = 画素では待たずに「静止」と答える(整定は木の比較だけになる)
         if DisplayRouting.isMultiDisplay { return SettleFrame(bytes: Data(), layout: nil) }
@@ -2017,18 +2025,42 @@ final class BridgeRouter {
         let image = shot.image
         guard let cg = image.cgImage else { return SettleFrame(bytes: shot.pngRepresentation, layout: nil) }
         let whole = FTRect(x: 0, y: 0, width: Double(image.size.width), height: Double(image.size.height))
+        // 画素は横向きでも縦のまま = 申告の向きで回して切る。回せるか言えない回は別の場所を切らず、下の PNG 全体の比較にする
+        let declared = Self.declaredRotation(image.imageOrientation)
+        guard let rotation = ScreenshotRotation(
+            declared: declared, storedWidth: cg.width, storedHeight: cg.height,
+            displayWidth: whole.width * Double(image.scale), displayHeight: whole.height * Double(image.scale),
+            windowIsLandscape: windowIsLandscape) else {
+            NSLog("[fleetest] settleFrame cannot orient the screenshot: orientation=%d size=%@ pixels=%dx%d",
+                  image.imageOrientation.rawValue, NSCoder.string(for: image.size), cg.width, cg.height)
+            return SettleFrame(bytes: shot.pngRepresentation, layout: nil)
+        }
         for frame in (region.map { [$0, whole] } ?? [whole]) {
-            if let packed = Self.packedPixels(of: cg, scale: image.scale, frame: frame) { return packed }
+            if let packed = Self.packedPixels(of: cg, scale: image.scale, rotation: rotation, frame: frame) { return packed }
         }
         return SettleFrame(bytes: shot.pngRepresentation, layout: nil)
     }
 
-    /// frame(pt)の内側を `image.scale` で px に直して crop し、画素を行ごとに詰め直す。
+    /// 鏡像は撮影では出ないので回し方を持たない(nil = 比べる範囲を切らない)
+    private static func declaredRotation(_ orientation: UIImage.Orientation) -> ScreenshotRotation.Declared? {
+        switch orientation {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        default: return nil
+        }
+    }
+
+    /// frame(pt・表示の向き)の内側を `image.scale` で px に直し、保存の画素の向きへ写して crop し、画素を行ごとに詰め直す。
     /// **行の stride にはパディングが入りうる**(そのまま比べると画素が同じでも不一致になる)。
     /// 切り出せない(枠が画面外・画素が読めない)ときは nil
-    private static func packedPixels(of cg: CGImage, scale: CGFloat, frame: FTRect) -> SettleFrame? {
+    private static func packedPixels(of cg: CGImage, scale: CGFloat, rotation: ScreenshotRotation,
+                                     frame: FTRect) -> SettleFrame? {
         let inner = BridgeAPI.waitForSettleCompareRect(frame)
-        let rect = CGRect(x: inner.x * scale, y: inner.y * scale, width: inner.width * scale, height: inner.height * scale)
+        let stored = rotation.storedRect(fromDisplay: FTRect(x: inner.x * scale, y: inner.y * scale,
+                                                             width: inner.width * scale, height: inner.height * scale))
+        let rect = CGRect(x: stored.x, y: stored.y, width: stored.width, height: stored.height)
             .integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
         guard !rect.isNull, rect.width >= 1, rect.height >= 1, let crop = cg.cropping(to: rect),
               let data = crop.dataProvider?.data as Data? else { return nil }
@@ -2037,7 +2069,8 @@ final class BridgeRouter {
         guard bytesPerPixel > 0, crop.bytesPerRow >= rowBytes,
               data.count >= crop.bytesPerRow * (crop.height - 1) + rowBytes else { return nil }
         let layout = SettleLayout(width: crop.width, height: crop.height, bytesPerPixel: bytesPerPixel,
-                                  originX: Int(rect.minX), originY: Int(rect.minY), scale: Double(scale))
+                                  originX: Int(rect.minX), originY: Int(rect.minY), scale: Double(scale),
+                                  rotation: rotation)
         if crop.bytesPerRow == rowBytes {
             return SettleFrame(bytes: data.prefix(rowBytes * crop.height), layout: layout)
         }
@@ -2074,8 +2107,11 @@ final class BridgeRouter {
             }
         }
         guard maxX >= minX, maxY >= minY else { return nil }
-        return FTRect(x: Double(layout.originX + minX) / layout.scale, y: Double(layout.originY + minY) / layout.scale,
-                      width: Double(maxX - minX + 1) / layout.scale, height: Double(maxY - minY + 1) / layout.scale)
+        let changed = layout.rotation.displayRect(fromStored: FTRect(
+            x: Double(layout.originX + minX), y: Double(layout.originY + minY),
+            width: Double(maxX - minX + 1), height: Double(maxY - minY + 1)))
+        return FTRect(x: changed.x / layout.scale, y: changed.y / layout.scale,
+                      width: changed.width / layout.scale, height: changed.height / layout.scale)
     }
 
     /// **ホームボタン機かどうか**(iPhone に限る)。ホームボタン機では画面下端から上へのスワイプは
@@ -2401,8 +2437,9 @@ final class BridgeRouter {
     @discardableResult
     func requireRefStillOnScreen(_ app: XCUIApplication, ref: Int) throws -> Captured? {
         guard let stored = refElements[ref], let fresh = try? captureOnce(app) else { return nil }
-        if !StaleRefGuard.isStillPresent(stored, in: fresh.elements) {
-            throw refuseStaleRef(ref, "it is no longer on the screen at the same place")
+        if !StaleRefGuard.isStillPresent(stored, snapshot: Array(refElements.values), in: fresh.elements) {
+            throw refuseStaleRef(ref, StaleRefGuard.refusalWhy(stored, in: fresh.elements,
+                                                               otherwise: "it is no longer on the screen at the same place"))
         }
         return fresh
     }
@@ -2425,7 +2462,7 @@ final class BridgeRouter {
     /// **断らない**(requireRefStillOnScreen と違い挙動を変えない)。撮り直せない・ref が無いときは nil(言えないことは言わない)
     func movedBeforeFire(_ app: XCUIApplication, ref: Int?, point: CGPoint) -> TapHitAreaMiss? {
         guard let ref, let stored = refElements[ref], let fresh = try? captureOnce(app),
-              !StaleRefGuard.isStillPresent(stored, in: fresh.elements) else { return nil }
+              !StaleRefGuard.isStillPresent(stored, snapshot: Array(refElements.values), in: fresh.elements) else { return nil }
         return TapHitAreaMiss(x: Double(point.x), y: Double(point.y), kind: .movedBeforeFire)
     }
 

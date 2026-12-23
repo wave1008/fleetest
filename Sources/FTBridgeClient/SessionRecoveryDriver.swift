@@ -424,6 +424,7 @@ public final class SessionRecoveryDriver: AppDriver, AppProcessAnswering {
     public func restoreOrientationIfNeeded() async throws {
         try await withRecovery { try await base.restoreOrientationIfNeeded() }
     }
+    public func settleAfterRotation(to orientation: FTOrientation) async throws { beginOperation(); try await base.settleAfterRotation(to: orientation) }
     public func consumeRotationUnconfirmed() -> String? { base.consumeRotationUnconfirmed() }
     /// セッション不要(端末の状態)なので回復を挟まない(home と同じ)
     public func setHingeAngle(degrees: Double) async throws { beginOperation(); try await base.setHingeAngle(degrees: degrees) }

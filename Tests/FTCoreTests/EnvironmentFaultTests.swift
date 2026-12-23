@@ -97,6 +97,15 @@ final class EnvironmentFaultTests: XCTestCase {
                        .environmentFault)
     }
 
+    /// 実機は .ips を読めず `appCrash` が載らない。`app-not-running` の失敗も同じ「振り直さない」側へ入れる
+    /// (落ちた回を捨てて2回目が緑になり、クラッシュするアプリが緑・exit 0 になった = 12/23 の実機 iPhone SE3)
+    func testAppNotRunningFailureIsWiredToAppCrashed() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/ScenarioRunner.swift"), encoding: .utf8)
+        XCTAssertTrue(text.contains("event.failureKind == StepFailureKind.appNotRunning.rawValue"))
+        XCTAssertTrue(text.contains("appCrashed: appCrash != nil || appNotRunningFailure"))
+    }
+
     /// **アプリのクラッシュの証拠がある失敗は振り直さない**(`.appCrashed`)。環境の一過性・ドライバ不達
     /// より優先し、合格・凍結は上書きしない。in-app ブリッジはアプリの中に居るので、クラッシュは
     /// ドライバ不達としても現れる(これを `.driverUnreachable` にすると振り直しで緑になる)

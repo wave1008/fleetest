@@ -39,8 +39,7 @@ extension StepExecutor {
         }
         let keyboardOcclusion = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
         adviseTarget(keyboardOcclusion.advisory(for: element))
-        adviseTarget(OverlayWindowOcclusion.resolve(
-            reported: snapshot.overlayWindowFrames).advisory(for: element))
+        adviseTarget(OverlayWindowOcclusion.forNote(snapshot).advisory(for: element))
         // 帯の下に見えている部分があれば指を置く点をそちらへ寄せる(下の bandClearedTap)ので、警告は寄せられないときだけ
         let topBandAdvisory = TapTargetGeometry.topSafeAreaAdvisory(
             for: element, safeAreaTop: snapshot.safeAreaTop, screen: snapshot.screen)

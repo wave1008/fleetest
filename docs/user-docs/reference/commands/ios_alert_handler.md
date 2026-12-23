@@ -143,7 +143,9 @@ the alert to clear (or be closed by a registered button), and fails with
   (home, the app switcher, coordinate drags and long presses). The step fails with
   `a system alert is in front of the app (title: …, buttons: …)` and the alert is left as it
   is — without a registration, the tool never presses an alert button on its own and never retries
-  the operation. **With a registration, a tap is sent again**: when an alert that was not there at
+  the operation. **With a registration, `home()`, `back()`, `appSwitcher()` and `tapAppIcon()` first close an alert
+  that is up when the step starts**, with the registered button, the same way a tap does; if an alert that came up
+  later refuses them, they are not sent again. **With a registration, a tap is sent again**: when an alert that was not there at
   the start of the step comes up just before the tap, that tap is known not to have been delivered,
   so the tool closes the alert with the registered button and sends the tap once more (the report
   notes `system-alert-retried`). Typing, double taps and drags are not sent again — part of them may

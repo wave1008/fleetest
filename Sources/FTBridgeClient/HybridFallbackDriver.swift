@@ -197,6 +197,12 @@ public final class HybridFallbackDriver: AppDriver, AppProcessAnswering {
         return value
     }
 
+    /// in-app(primary)の待ち。背面化・委譲中は primary を撃たない(応答せずタイムアウト分固まる)
+    public func settleAfterRotation(to orientation: FTOrientation) async throws {
+        if delegating { return }
+        try await primary.settleAfterRotation(to: orientation)
+    }
+
     /// 回した先(primary / fallback / foreignApp)のどれかが答えた理由を返す(全員から読んで捨てる = 古い答えを残さない)
     public func consumeRotationUnconfirmed() -> String? {
         var reasons: [String?] = [primary.consumeRotationUnconfirmed(), fallback.consumeRotationUnconfirmed()]

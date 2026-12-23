@@ -131,11 +131,13 @@ public final class InAppDriver: AppDriver {
         // warm 配送のはずが毎回プロセス再起動になり、in-process の状態を黙って捨てる
         // (同じシナリオが xcuitest モードとだけ挙動が食い違う)。サスペンドなら
         // simctl openurl 自体が前面化して配送するので、こちらから起こす必要はない
+        var relaunchedAfterRefusal = false
         do {
             _ = try await client.status(timeout: 3)
         } catch {
             if Self.relaunchesBeforeURL(probeError: error, stoppedBySession: stoppedBySession) {
                 try await launch(bundleID: target)
+                relaunchedAfterRefusal = lastLaunchTimingValue?.inAppBridgeRefusedBeforeLaunch == true
             }
             // それ以外(無応答等)はそのまま配送を試みる
         }
@@ -144,6 +146,9 @@ public final class InAppDriver: AppDriver {
         let ownSchemes = simTarget.flatMap { BridgeClient.appURLSchemes(bundleID: target, target: $0) }
         if Self.mayOpenAnotherApp(url: url, ownSchemes: ownSchemes) {
             await awaitLeavingForeground()
+        } else if relaunchedAfterRefusal {
+            // 別のアプリが開きうる URL の回は言わない
+            OpenURLRelaunchSink.current?.noteRelaunchAfterRefusal()
         }
     }
 
@@ -328,6 +333,9 @@ public final class InAppDriver: AppDriver {
     public func restoreOrientationIfNeeded() async throws {
         try await withCrashContext { try await client.restoreOrientationIfNeeded() }
     }
+    public func settleAfterRotation(to orientation: FTOrientation) async throws {
+        try await withCrashContext { try await client.requestRotationSettle(to: orientation) }
+    }
     public func consumeRotationUnconfirmed() -> String? { client.consumeRotationUnconfirmed() }
     // in-app では原理的に実行できない操作(自プロセス外・座標ジェスチャ)。inapp-boost モードでは StepExecutor /
     // FTDriveCore が XCUITest ブリッジへ回すのでここへは来ない。XCUITest ブリッジが無いとき(ライブ操作・MCP の縮退)
@@ -449,7 +457,7 @@ public final class InAppDriver: AppDriver {
         guard let bundleID = lastBundleID else { return (detail, nil) }
         // .ips はこの Mac の Simulator でしか引けない。実機は生死だけを devicectl で照会する(読めなければ nil = 従来の文)
         guard !context.physicalDevice else { return await physicalAnnotated(detail, bundleID: bundleID) }
-        for attempt in 0..<8 {
+        for attempt in 0..<SimulatorAppProcess.crashReportPollAttempts {
             // within を既定(120s)のままにすると、**前の実行が残した .ips** が先に窓へ入って
             // 古いパスと終了理由を報告してしまう(実測: 94 秒前のレポートを拾った)。
             // 今しがた切断したのだから、対象は数秒以内のものだけでよい。
@@ -458,7 +466,9 @@ public final class InAppDriver: AppDriver {
                 LastAppCrash.shared.record(AppCrashRecord(evidence: .crashReport, path: hit.path, summary: hit.reason))
                 return (detail + " / the app crashed: \(hit.path)\(suffix)", .crashed)
             }
-            if attempt < 7 { try? await Task.sleep(for: .milliseconds(500)) }
+            if attempt < SimulatorAppProcess.crashReportPollAttempts - 1 {
+                try? await Task.sleep(for: .milliseconds(Int(SimulatorAppProcess.crashReportPollMilliseconds)))
+            }
         }
         // .ips が無い = 殺されたとは限らない(実測: SIGSTOP で 60 秒止めたアプリは
         // プロセスとして生きたまま無応答だった)。生死を確かめてから事実どおりの文言に分ける
@@ -473,9 +483,9 @@ public final class InAppDriver: AppDriver {
                 return (detail + " / " + (rewritten.summary ?? ""), nil)
             }
             // プロセスが居ないと確かめた(false)ときだけ運命を言う。生死が分からない(nil)ときは従来の文
-            return (detail + " / no recent crash report found"
-                + " (no .ips appeared within 4s — possibly killed by the OS, memory pressure or a voluntary exit. "
-                + "In inapp-boost mode the backgrounded app can be suspended or terminated)", running == false ? .processGone : nil)
+            // 報告は待ちより後に書かれることがある。死因は測っていないので推測を書かない
+            return (detail + " / " + SimulatorAppProcess.noCrashReportYet(withinSeconds: SimulatorAppProcess.crashReportPollSeconds),
+                    running == false ? .processGone : nil)
         }
     }
 
@@ -494,8 +504,8 @@ public final class InAppDriver: AppDriver {
     }
 
     /// .ips が見つからなかったときの生死確認。simulatorUDID が nil("booted" 起動で宛先が
-    /// 曖昧)や simctl 自体の失敗では判定できない(nil)ので、呼び出し側は通常の
-    /// 「殺された可能性」の文言を使う(判定できない=生きていない、にはしない)
+    /// 曖昧)や simctl 自体の失敗では判定できない(nil)ので、呼び出し側は
+    /// 報告が無かった事実だけを言う(判定できない=生きていない、にはしない)
     /// **協調スレッドプールで待たない**(Shell.run は同期で最大 timeout 秒ブロックする)
     private func appIsStillRunning(bundleID: String) async -> Bool? {
         if let appRunningProbe { return await appRunningProbe(bundleID) }

@@ -8,9 +8,16 @@ private final class LowListDriver: AppDriver {
     let containers: [FTRect]
     private(set) var defaultSwipes = 0
     private(set) var pathSwipes = 0
+    /// 始点も終点も容器の中の払い(キーボードを閉じる前に作った全画面の軌跡は数えない)
+    private(set) var containerPathSwipes = 0
     private var offset = 0.0
     /// false = 容器の中の払いも動かない(払い直しが効かない画面)
     var pathSwipeMoves = true
+    /// 非 nil = hideKeyboard されるまで画面の大半を覆うキーボードが出ていて、木には上の欄だけが居る
+    var keyboard: FTRect?
+    /// true = ブリッジ既定の払いも一覧を動かす
+    var defaultSwipeMoves = false
+    var scrollActions: [String]? = ["up", "down"]
     let created = ContinuousClock.now
     private(set) var firstPathSwipeAfter: Duration?
     init(containers: [FTRect]) { self.containers = containers }
@@ -28,13 +35,22 @@ private final class LowListDriver: AppDriver {
     func tap(ref: Int) async throws {}
     func tap(x: Double, y: Double) async throws {}
     func press(ref: Int, duration: Double) async throws {}
-    func swipe(_ direction: FTSwipeDirection) async throws { defaultSwipes += 1 }
+    func hideKeyboard() async throws { keyboard = nil }
+    func swipe(_ direction: FTSwipeDirection) async throws { defaultSwipes += 1; if defaultSwipeMoves, defaultSwipes <= 2 { offset += 60 } }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
-        guard let path else { defaultSwipes += 1; return }
+        guard let path else { try await swipe(direction); return }
         pathSwipes += 1
+        let inside = containers.contains { c in
+            c.x <= path.fromX && path.fromX <= c.x + c.width && c.y <= path.fromY && path.fromY <= c.y + c.height
+                && c.y <= path.toY && path.toY <= c.y + c.height
+        }
+        guard inside else {
+            if defaultSwipeMoves { offset += 60 }
+            return
+        }
+        containerPathSwipes += 1
         if firstPathSwipeAfter == nil { firstPathSwipeAfter = ContinuousClock.now - created }
-        if pathSwipeMoves, containers.contains(where: { $0.x <= path.fromX && path.fromX <= $0.x + $0.width
-            && $0.y <= path.fromY && path.fromY <= $0.y + $0.height }), pathSwipes <= 2 {
+        if pathSwipeMoves, containerPathSwipes <= 2 {
             offset += 60
         }
     }
@@ -42,13 +58,17 @@ private final class LowListDriver: AppDriver {
         var elements = containers.enumerated().map { index, frame in
             ElementInfo(ref: 10 + index, type: "other", identifier: "list\(index)", label: nil, value: nil,
                         placeholder: nil, enabled: true, frame: frame, depth: 1,
-                        scrollable: true, scrollActions: ["up", "down"])
+                        scrollable: true, scrollActions: scrollActions)
         }
         elements.append(ElementInfo(ref: 1, type: "clickable", identifier: "anchor", label: "行", value: nil,
                                     placeholder: nil, enabled: true,
                                     frame: FTRect(x: 20, y: 800 - offset, width: 300, height: 56), depth: 2))
+        if keyboard != nil {
+            elements = [ElementInfo(ref: 2, type: "textField", identifier: "field", label: "欄", value: nil,
+                                    placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 0, width: 2400, height: 18), depth: 2)]
+        }
         return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 2400, height: 1080),
-                                elements: elements, truncatedCount: 0)
+                                elements: elements, truncatedCount: 0, keyboardShown: keyboard != nil, keyboardFrame: keyboard)
     }
 }
 
@@ -76,6 +96,38 @@ final class ScrollSearchContainerRedirectTests: XCTestCase {
         // 払い直した後の移動量は容器(高さ 400)で量る。画面(1080)で量ると容器いっぱいの払いも「少し」と数える(探索 11/27 alocal F1)
         // (払い直す前の round 1 は画面の払いなので画面で量るのが正しい)
         XCTAssertTrue(reason.contains("moved 60 of 400, content went up"), reason)
+    }
+
+    /// 探索がキーボードを閉じた回は、閉じた後の木が比較の起点 = 画面の組み直しを払いの移動と数えない
+    func testClosingTheKeyboardBeforeASwipeIsNotCountedAsMovement() async throws {
+        let driver = LowListDriver(containers: [low])
+        driver.keyboard = FTRect(x: 0, y: 20, width: 2400, height: 1060)
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
+        XCTAssertNil(driver.keyboard, "前提: キーボードを閉じている")
+        XCTAssertTrue(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes) \(result.status)")
+        XCTAssertGreaterThan(driver.containerPathSwipes, 0)
+    }
+
+    /// 閉じた後の払いが実際に動かした分は移動と数える(払い直しは撃たない)
+    func testASwipeThatMovesAfterClosingTheKeyboardStillCounts() async throws {
+        let driver = LowListDriver(containers: [low])
+        driver.keyboard = FTRect(x: 0, y: 20, width: 2400, height: 1060)
+        driver.defaultSwipeMoves = true
+        driver.scrollActions = ["backward", "up"]  // 送り切った後は端と申告している一覧
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
+        XCTAssertFalse(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes)")
+        XCTAssertEqual(driver.containerPathSwipes, 0)
+    }
+
+    /// 既定の払いが少し動かしてから止まっても、一覧がまだ送れると申告していれば容器の中で払い直す
+    /// (横向き + キーボードを閉じた後の `notExist(…, scroll: .up)` が、在る欄を注記なしで ✅ にした)
+    func testRedirectsAfterTheDefaultSwipesStoppedShortOfTheDeclaredEdge() async throws {
+        let driver = LowListDriver(containers: [low])
+        driver.defaultSwipeMoves = true
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
+        XCTAssertGreaterThan(driver.defaultSwipes, 0, "前提: 既定の払いが動かしている")
+        XCTAssertTrue(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes) \(result.status)")
+        XCTAssertGreaterThan(driver.containerPathSwipes, 0)
     }
 
     func testDoesNotRedirectWhenSeveralContainers() async throws {

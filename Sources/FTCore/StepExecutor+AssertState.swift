@@ -67,10 +67,12 @@ extension StepExecutor {
 
     /// 要素の枠でスクリーンショットを切り、分類器の1位のラベルを状態へ写す。ラベルが [ON]/[OFF] を
     /// 含まない・撮れない・切れないときは nil(a11y の判定のまま)
-    func classifyCheckState(_ element: ElementInfo, screen: FTRect, keyboardShown: Bool,
+    func classifyCheckState(_ element: ElementInfo, in elements: [ElementInfo], screen: FTRect, keyboardShown: Bool,
                             with classifier: VisionClassifier.Model, phase: inout PhaseAccumulator)
         async -> (state: CheckState, classification: VisionClassifier.Classification)? {
-        guard let classification = await classifyElementImage(element, screen: screen, keyboardShown: keyboardShown,
+        // 行の幅いっぱいのスイッチは中のスイッチを切り抜く(行全体の絵には反対の答えが返る。`NestedSwitch`)
+        let cropped = NestedSwitch.inner(of: element, in: elements, isAndroid: isAndroid) ?? element
+        guard let classification = await classifyElementImage(cropped, screen: screen, keyboardShown: keyboardShown,
                                                                with: classifier, phase: &phase),
               let state = CheckStateClassifier.state(forLabel: classification.label) else { return nil }
         return (state, classification)
@@ -92,7 +94,15 @@ extension StepExecutor {
     /// 学習できなかったとき、案内が見本を置けと勧め、本当の理由は文の末尾に回っていた)
     static func checkStateFailure(_ state: CheckState, locator: String,
                                   classification: VisionClassifier.Classification?,
-                                  classifierError: String?, isAndroid: Bool) -> String {
+                                  classifierError: String?, disagreeingAccessibility: CheckState? = nil,
+                                  isAndroid: Bool) -> String {
+        if let disagreeingAccessibility {
+            return "accessibility and CheckStateClassifier disagree about the check state: \(locator)"
+                + " (accessibility: \(disagreeingAccessibility.rawValue); image: \(state.rawValue), and retaking the screenshot did not change it)"
+                + checkStateSourceHint(classification, classifierError: nil)
+                + FailureTextLayout.remedyLine("Look at the attached screenshot and name the side that is right:"
+                    + " prefer: .accessibility or prefer: .classifier (or add a sample image of this control)")
+        }
         if state == .unknown, let classifierError {
             return "the element reports no check state and CheckStateClassifier could not judge it from its image:"
                 + " \(locator) (accessibility has \(isAndroid ? "no checked or selected state" : "no selected trait and no on/off value"); CheckStateClassifier:"
@@ -266,8 +276,7 @@ extension StepExecutor {
         let frozen = StepResult.Status
             .skipped("aborted due to a frozen display (blank frame) — requeued onto another device")
         guard let screenshot = try await unfrozenScreenshot(phase: &phase) else {
-            onDeviceFrozen?()
-            return frozen
+            return blankScreenStatus(frozen: frozen)
         }
         // ステータスバーだけが残った黒(撮れていない・表示の凍結)を FM に渡すと必ず「一致しない」になる。
         // 可視性検証と同じく判定の根拠にしない(凍結の根拠にもしない = 回復は撃たない)
@@ -290,8 +299,7 @@ extension StepExecutor {
         // **撮り直しも白フレーム検査を通す**。素の screenshot() を呼ぶと、凍結した画面を FM に渡して
         // 「画面が一致しない」で落ち、requeue すべき凍結を検証失敗に見せかける
         guard let retryShot = try await unfrozenScreenshot(phase: &phase) else {
-            onDeviceFrozen?()
-            return frozen
+            return blankScreenStatus(frozen: frozen)
         }
         // 撮り直しだけが黒なら、1 枚目の不一致をそのまま返す(見送ると本物の不一致を黒い絵で消す)
         if BlankFrameDetector.isBlackApartFromSystemBars(pngData: retryShot) {
@@ -303,6 +311,15 @@ extension StepExecutor {
         }
         if retryVerdict.pass { return .passed }
         return .failed("the screen does not match the expectation: \(retryVerdict.reason)")
+    }
+
+    /// 白のままだった画面の扱い。消灯なら凍結と言わず赤にする(skip は緑で通りうる)
+    private func blankScreenStatus(frozen: StepResult.Status) -> StepResult.Status {
+        if screenReportedOff?() == true {
+            return .failed("the device screen is off, so the screen was not verified")
+        }
+        onDeviceFrozen?()
+        return frozen
     }
 
     /// スクショを撮り、白フレーム(画面凍結)なら回復を待って最大2回まで撮り直す。

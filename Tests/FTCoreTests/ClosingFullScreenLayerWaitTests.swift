@@ -16,11 +16,12 @@ final class ClosingFullScreenLayerWaitTests: XCTestCase {
     private var target: ElementInfo { el(1, id: "field_fruit", type: "button", frame: FTRect(x: 16, y: 209, width: 370, height: 56), z: 1) }
     private var layer: ElementInfo { el(2, id: nil, label: "Close menu", type: "button", frame: screen, z: 2) }
 
-    private func run(_ trees: [[ElementInfo]], hit: HitTestAnswer = .unavailable) async -> (StepOutcome, FakeAppDriver) {
+    private func run(_ trees: [[ElementInfo]], hit: HitTestAnswer = .unavailable,
+                     action: String = "tap") async -> (StepOutcome, FakeAppDriver) {
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: trees)
         driver.hitTestQueryAnswer = hit
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.3), uiFramework: .reactNative)
-        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "field_fruit"), occlusionGuard: false))
+        let outcome = await executor.execute(FlowStep(action: action, locator: FlowLocator(id: "field_fruit"), occlusionGuard: false))
         return (outcome, driver)
     }
 
@@ -36,6 +37,18 @@ final class ClosingFullScreenLayerWaitTests: XCTestCase {
         let (outcome, _) = await run([[target, layer]])
         guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(message.description.contains("Close menu"), message.description)
+    }
+
+    func testHoldAndDoubleTapWaitForTheClosingLayerToo() async {
+        for action in ["holdStart", "doubleTap"] {
+            let (gone, _) = await run([[target, layer], [target, layer], [target]], action: action)
+            guard case .passed = gone.status else { return XCTFail("\(action): \(gone.status)") }
+            XCTAssertTrue((gone.driverFallback ?? "").contains("it was closing"), "\(action): \(gone.driverFallback ?? "nil")")
+
+            let (stays, _) = await run([[target, layer]], action: action)
+            guard case .failed(let message) = stays.status else { return XCTFail("\(action): \(stays.status)") }
+            XCTAssertTrue(message.description.contains("Close menu"), message.description)
+        }
     }
 
     /// 全面でない覆いには待ちの読み直しを足さない(覆いの無い木と同じ読みの回数)。塗り順の無い木(z なし)でも待たない

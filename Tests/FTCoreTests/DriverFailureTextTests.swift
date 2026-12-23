@@ -127,12 +127,55 @@ final class DriverFailureTextTests: XCTestCase {
         XCTAssertTrue(other.contains("Close it first"), other)
     }
 
+    /// 登録が一致して押しが失敗した回の横向きの対処は、登録を勧めない(登録の無い断りは勧めたまま)
+    func testRegisteredPressFailureInLandscapeDoesNotSuggestRegistering() async {
+        let driver = ThrowingDriver()
+        driver.orientation = .landscape
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        executor.lastAlertPressFailure = SystemUIGate.PressFailure(label: "許可しない", reason: "HTTP 422")
+        let registered = await executor.alertGateFailureMessage(covering: "写真", actualButtons: ["許可しない"])
+        XCTAssertTrue(registered.contains("rotateTo(.portrait)"), registered)
+        XCTAssertTrue(registered.hasSuffix(SystemUIGate.raiseInPortrait), registered)
+        XCTAssertFalse(registered.contains("register iosAlertHandler"), registered)
+        let unregistered = await executor.driverFailureText(for: DriverError.systemAlertBlocked(detail: "an alert"))
+        XCTAssertTrue(unregistered.contains(SystemUIGate.registerOrRaiseInPortrait), unregistered)
+    }
+
     /// ランナーの文との一致(整形が静かに効かなくなるのを防ぐ。ランナーの文を直したらここも直す)
+    /// 裏のアプリにも同じ名前のボタンがある = 撃ったのはそちら。横向きの対処は横向きのときだけ
+    func testSameNameInTheAppIsSaidAndLandscapeOnlyInLandscape() async {
+        let app = ThrowingDriver(), system = ThrowingDriver()
+        app.alertButton = "続ける"
+        system.alertButton = "続ける"
+        let error = DriverError.systemAlertBlocked(detail: "blocked")
+        let executor = StepExecutor(driver: app, fallbackDriver: system, isAndroid: false, tunables: RunTunables())
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "続ける"))
+        app.orientation = .portrait
+        let portrait = await executor.driverFailureText(for: error, step: step)
+        XCTAssertTrue(portrait.contains(SystemUIGate.sameNameInAppFact), portrait)
+        XCTAssertTrue(portrait.contains(SystemUIGate.sameNameInAppRemedy), portrait)
+        XCTAssertFalse(portrait.contains("landscape"), portrait)
+        app.orientation = .landscape
+        let landscape = await executor.driverFailureText(for: error, step: step)
+        XCTAssertTrue(landscape.contains(SystemUIGate.landscapeAlertFact), landscape)
+    }
+
+    /// 対照: 裏に無ければ「裏にもある」と言わない
+    func testAlertOnlyButtonDoesNotClaimASameNameInTheApp() async {
+        let app = ThrowingDriver(), system = ThrowingDriver()
+        system.alertButton = "続ける"
+        let executor = StepExecutor(driver: app, fallbackDriver: system, isAndroid: false, tunables: RunTunables())
+        let text = await executor.driverFailureText(for: DriverError.systemAlertBlocked(detail: "blocked"),
+                                                    step: FlowStep(action: "tap", locator: FlowLocator(label: "続ける")))
+        XCTAssertTrue(text.contains("on a button of"), text)
+        XCTAssertFalse(text.contains(SystemUIGate.sameNameInAppFact), text)
+    }
+
     func testRunnerStillSaysTheSentenceTheRewriteMatches() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"),
                                 encoding: .utf8)
-        XCTAssertTrue(source.contains(StepExecutor.runnerFieldWentAwayPrefix), "Runner の requirePresent の文が変わった")
+        XCTAssertTrue(source.contains(FieldClearRefusal.fieldWentAwayPrefix), "Runner の requirePresent の文が変わった")
     }
 
     /// 起動していない Simulator への接続拒否・応答なしは、ランナーの停止を推測する前に事実(起動していない)を先頭に言う。起動中・読めない・実機・他の失敗は従来の文

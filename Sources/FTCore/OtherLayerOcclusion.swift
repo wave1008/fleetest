@@ -38,6 +38,24 @@ extension TapTargetGeometry {
         return found
     }
 
+    /// 候補のうち、赤になったときの名指し(疑いの控え)に使ってよい最初のもの。**押す前の断りには使わない**(断りは候補の全部)。
+    /// 外すのは、最内のスクロール容器が画面と同じ幅のまま横へはみ出し、木の順で対象より前にある候補 =
+    /// xcuitest の木が画面を移った直後だけ残す、左へ退いた前の画面の行
+    public static func reportableCoverSuspect(for element: ElementInfo, among covers: [ElementInfo],
+                                              in elements: [ElementInfo], screen: FTRect) -> ElementInfo? {
+        guard let targetIndex = elements.firstIndex(where: { $0.ref == element.ref }) else { return covers.first }
+        let t = screenOverrunTolerance
+        return covers.first { cover in
+            guard let container = innermostScrollableAncestor(of: cover, in: elements),
+                  let index = elements.firstIndex(where: { $0.ref == container.ref }), index < targetIndex
+            else { return true }
+            let f = container.frame
+            let shiftedAside = abs(f.width - screen.width) <= t
+                && (f.x < screen.x - t || f.x + f.width > screen.x + screen.width + t)
+            return !shiftedAside
+        }
+    }
+
     /// `otherLayerCoverCandidates` が「送り残し」として外した行(容器の窓の外へ出た別の層の押せる要素)のうち、対象の中心に重なるもの
     /// (木の順で最初)。無ければ nil。**手前だとは言わない**(窓の外の行は描かれていないかもしれない = 木から言えない)。
     /// 対象を丸ごと包む行も拾う(候補の門の「包むラッパーは覆いでない」は外す: 窓の外の行がボタンを包む形が隠れたバーの実測)。

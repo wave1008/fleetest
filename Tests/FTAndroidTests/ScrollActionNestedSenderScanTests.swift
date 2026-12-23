@@ -36,11 +36,44 @@ final class ScrollActionNestedSenderScanTests: XCTestCase {
     func testCandidateConditions() throws {
         let s = try source()
         let start = try XCTUnwrap(s.range(of: "private static AccessibilityNodeInfo nestedSenderInColumn"))
-        let end = try XCTUnwrap(s.range(of: "private static AccessibilityNodeInfo enclosingScrollableWithAction",
+        let end = try XCTUnwrap(s.range(of: "private static boolean isNumberPicker",
                                          range: start.upperBound..<s.endIndex))
         let body = String(s[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(body.contains("child.isScrollable() && !isNumberPicker(child)"), "送ると日付・時刻が変わる")
+        XCTAssertTrue(body.contains("cand == null && !isNumberPicker(child)"))
         XCTAssertTrue(body.contains("scrollAxis(child) == (vertical ? 1 : 2)"))
         XCTAssertTrue(body.contains("scrollActionFor(child, finger, vertical) != null"))
         XCTAssertTrue(body.contains("cross >= crossLo && cross < crossHi"))
+    }
+
+    /// 軸の分からない内側が送れる形は、末尾側(指を上へ)に限って atEdge と言わない(操作は撃たない)
+    func testUnknownAxisSenderLeavesTheSwipeToTheHost() throws {
+        let s = try source()
+        let h = try handler(s)
+        let guardRange = try XCTUnwrap(h.range(of: "finger.equals(\"up\") && hasUnknownAxisForwardSender(target, x, y, 0)"))
+        let edge = try XCTUnwrap(h.range(of: "o.put(\"atEdge\", true)"))
+        XCTAssertLessThan(guardRange.upperBound, edge.lowerBound)
+        XCTAssertTrue(h[guardRange.upperBound..<edge.lowerBound].contains("return BridgeHttpServer.Response.json(200"))
+        let start = try XCTUnwrap(s.range(of: "private static boolean hasUnknownAxisForwardSender"))
+        let end = try XCTUnwrap(s.range(of: "private static AccessibilityNodeInfo enclosingScrollableWithAction",
+                                         range: start.upperBound..<s.endIndex))
+        let body = String(s[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(body.contains("scrollAxis(child) == 0"))
+        XCTAssertTrue(body.contains("ACTION_SCROLL_FORWARD"))
+        XCTAssertTrue(body.contains("x >= b.left && x < b.right"), "同じ列。点を含むことは求めない(横向き)")
+        XCTAssertFalse(body.contains("b.contains(x, y)"))
+        XCTAssertTrue(body.contains("!isNumberPicker(child)"))
+        XCTAssertFalse(body.contains("stacks"), "行は直接の子とは限らない(Flutter)。絞ると途中を端と言う")
+        XCTAssertFalse(body.contains("performAction"))
+    }
+
+    /// ホストは atEdge の無い performed:false を端と読まず、指の払いへ落ちる
+    func testHostFallsBackToTheStrokeWithoutAtEdge() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<3 { url.deleteLastPathComponent() }
+        let driver = try String(contentsOf: url.appendingPathComponent("Sources/FTAndroid/AndroidDriver.swift"), encoding: .utf8)
+        let asked = try XCTUnwrap(driver.range(of: "if answer.performed { return }"))
+        let stroke = try XCTUnwrap(driver.range(of: "try await drag(fromX: stroke.fromX", range: asked.upperBound..<driver.endIndex))
+        XCTAssertFalse(driver[asked.upperBound..<stroke.lowerBound].contains("atEdgeOnLastSwipe"))
     }
 }

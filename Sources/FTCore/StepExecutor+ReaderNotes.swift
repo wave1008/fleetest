@@ -11,13 +11,18 @@ extension StepExecutor {
                                                 .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
                                                 .coveredByFrontElementFromSemantics, .typeFocusNotReported,
                                                 .countInScrollingList, .underSoftKeyboardNotChecked,
-                                                .frameTooShortForTextNotChecked, .edgeCutLabelNotChecked]
+                                                .frameTooShortForTextNotChecked, .edgeCutLabelNotChecked,
+                                                .selectorTextOnScreen, .frontPressableNotRefused, .scrolledOnOtherApp]
     func readerNotesText() -> String? {
         Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
             if note == .absenceCheckedOnAnotherApp || note == .absenceOnStoppedApp,
                let stopped = absenceReadWhileStoppedThisStep, let app = appUnderTestBundleID {
                 return Self.absenceReadWhileStoppedText(appUnderTest: app, owner: stopped.owner, command: stopped.command,
                                                         adviceCommand: appUnderTestAdviceCommand)
+            }
+            if note == .frontPressableNotRefused, let names = frontPressableNotRefusedThisStep {
+                return "the app reports \(names.cover) is drawn in front of the center of \(names.target),"
+                    + " so this may have hit \(names.cover) instead"
             }
             if note == .openedURLLandedOnAnotherApp, let owner = landedOnForeignAppThisStep {
                 return OpenURLLanding.landedText(owner: owner, appUnderTest: appUnderTestBundleID)

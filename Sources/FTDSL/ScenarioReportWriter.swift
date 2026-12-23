@@ -195,9 +195,15 @@ public enum ScenarioReportWriter {
                 // 「凍結」と書くかは凍結の判定(markDeviceFrozen)と同じ FrozenFrameJudgement で決める
                 if FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: scene.evidenceBlank,
                                                          systemAlertPresent: scene.failureUnderSystemAlert,
-                                                         capturedFromAppWindowOnly: scene.evidenceFromAppWindowOnly) {
+                                                         capturedFromAppWindowOnly: scene.evidenceFromAppWindowOnly,
+                                                         screenOff: scene.failureWithScreenOff) {
                     md += lang.pick("\n> ⚠️ The evidence screenshot is a blank frame (frozen device display), so it is not valid evidence.\n",
                                     "\n> ⚠️ 証跡のスクリーンショットが真っ白なフレーム(デバイスの画面の凍結)なので、証跡として使えません。\n")
+                } else if scene.evidenceBlank, scene.failureWithScreenOff {
+                    md += lang.pick("\n> ⚠️ The evidence screenshot is a blank frame because the device screen was off or locked."
+                                    + " This is not counted as a frozen display.\n",
+                                    "\n> ⚠️ 証跡のスクリーンショットが一色なのは、デバイスの画面が消灯かロック中だったためです。"
+                                    + "画面の凍結には数えません。\n")
                 } else if scene.evidenceBlank, scene.evidenceFromAppWindowOnly, !scene.failureUnderSystemAlert {
                     md += lang.pick("\n> ⚠️ The evidence screenshot is a blank frame, but it is a redraw of the app's own window"
                                     + " (the screenshot of the screen as a whole could not be taken), so it is not valid evidence."

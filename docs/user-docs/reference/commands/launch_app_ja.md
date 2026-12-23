@@ -34,6 +34,8 @@ terminateApp()
   表示の書式(ストップウォッチの `00:00.00` と `00` など)が変わり、端末に元からある予定・アラームで並びが変わり、その端末で初めて開くアプリは初回の案内(ようこそ・サインインの勧め)から始まります。シナリオは作成した端末と
   同じ版・言語の端末で回し、既存のデータに依らない書き方(自分で作ったデータを固有の名前で指す)にし、初回の案内は `ifCanSelect` で閉じる手順を置きます。
 - **`terminateApp()` の後の条件と「無い」の検証は、止めた答えになります。** `ifCanSelect` / `repeatWhileCanSelect` / `select` は「無い」で、注記 `the app was stopped by terminateApp` が付きます。`notExist` / `countIs(…, 0)` / `keyboardIsNotShown` は注記 `absence-on-stopped-app`(iOS)/ `absence-checked-on-another-app`(Android)付きで通ります。Android では `home()` / `back()` / `appSwitcher()` を挟んだ後や `notExist(…, scroll:)` でも同じです(ランチャーをスクロールしません)。止めたアプリの「無い」は、レポートの提案「ifCanSelect never matched」には数えません。
+- **シナリオの最初には `launchApp()` を書いてください。** iOS の既定(inapp-boost モード)では、何も起動していないシナリオの最初の操作や検証のときに
+  テスト対象のアプリが前面に無いと、そのステップは「先に `launchApp()` を呼ぶ」という案内つきで失敗します。前のシナリオが残した画面には頼れません。
 - **`launchApp` はアプリのデータ(保存内容・ログイン状態など)を消しません。**
   消えるのはプロセスと画面の状態だけです。データを消すのは `clearAppData()` です。
 - **iOS の既定(inapp-boost モード)では、シナリオの途中にそのシナリオのアプリ以外を `launchApp` / `restartApp` すると失敗します。**

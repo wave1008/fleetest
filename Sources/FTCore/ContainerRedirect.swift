@@ -4,13 +4,64 @@
 import Foundation
 
 enum ContainerRedirect {
-    /// 払い直す先の容器(無ければ nil)。条件: まだ払い直していない・中身が1度も動いていない・枠の指定が無い・関所を外した探索でない・
-    /// キーボードが出ていない・払う軸に動かせる容器(入力欄を除く)がちょうど1つ。複数なら当てずっぽうに選ばない(別の一覧を動かす)
+    /// 払い直す先の容器(無ければ nil)。条件: まだ払い直していない・中身が1度も動いていない(動いた後なら、下の `target` の末尾の2条件)・枠の指定が無い・関所を外した探索でない・
+    /// キーボードが出ていない・払う軸に動かせる容器(入力欄と、払うと値が変わる部品を除く)がちょうど1つ、または1本の入れ子の鎖(最も内側)。
+    /// 並んだ別の一覧は当てずっぽうに選ばない(別の一覧を動かす)
     static func target(in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool, alreadyTried: Bool, contentEverMoved: Bool,
-                       liftedModal: Bool) -> ElementInfo? {
-        guard !alreadyTried, !contentEverMoved, !liftedModal, step.scrollFrame == nil, step.scrollFrameRect == nil,
+                       finger: FTSwipeDirection, liftedModal: Bool, isAndroid: Bool = false) -> ElementInfo? {
+        // 動いた後の払い直しは、容器がちょうど1つのときだけ(入れ子の外側が末尾まで動いた後に、中の別の一覧を続けて送らない)
+        guard let found = candidate(in: snapshot, step: step, vertical: vertical, alreadyTried: alreadyTried,
+                                    liftedModal: liftedModal, onlySole: contentEverMoved, isAndroid: isAndroid) else { return nil }
+        // 動いた後に止まった探索は、既定の払いの始点が容器の外にあり、容器がその向きへまだ送れると申告しているときだけ
+        // (キーボードを閉じる前後の1本目だけ一覧の中を払い、以後は既定の始点が低い一覧の外へ戻る横向きの画面。払い直さないと上端と読んで
+        // 在る要素の notExist を通す)
+        guard contentEverMoved else { return found }
+        // 軸の証拠も求める(申告が汎用の forward だけのページャの中を縦に払うと、項目を押しうる)
+        return edgeStartMissed(found.frame, screen: snapshot.screen) && declaresItCanMove(found, finger: finger)
+            && ContainerGeometry.showsAxis(found, in: snapshot.elements, vertical: vertical) ? found : nil
+    }
+
+    private static func candidate(in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool, alreadyTried: Bool,
+                                  liftedModal: Bool, onlySole: Bool, isAndroid: Bool) -> ElementInfo? {
+        guard !alreadyTried, !liftedModal, step.scrollFrame == nil, step.scrollFrameRect == nil,
               !KeyboardWait.isShown(snapshot) else { return nil }
-        return ContainerGeometry.uniqueListContainer(in: snapshot, vertical: vertical)
+        let containers = ContainerGeometry.scrollContainers(in: snapshot, vertical: vertical)
+            .filter { !TypeReadback.isTextInput($0) && !changesValueWhenSwiped($0) }
+        if containers.count == 1 { return containers[0] }
+        if onlySole { return nil }
+        if containers.isEmpty { return isAndroid ? onlyWebView(in: snapshot) : nil }
+        return innermostOfChain(containers, in: snapshot, vertical: vertical)
+    }
+
+    /// ホイール・スライダーは scrollable を申告するが、払うと一覧が送られずに値が変わる
+    private static func changesValueWhenSwiped(_ element: ElementInfo) -> Bool {
+        ["pickerwheel", "slider"].contains(element.type.lowercased())
+    }
+
+    /// 送れる申告の無い WebView が画面にちょうど1つならそれ(Android の WebView はページが送れても申告しないことがある)
+    private static func onlyWebView(in snapshot: SnapshotResponse) -> ElementInfo? {
+        let found = snapshot.elements.filter {
+            $0.type.lowercased() == "webview" && $0.scrollable != true && $0.frame.width > 0 && $0.frame.height > 0
+                && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    /// 別の軸の容器を除いた残りが、木の上で1本の入れ子(どの2つも祖先と子孫)なら最も内側
+    private static func innermostOfChain(_ containers: [ElementInfo], in snapshot: SnapshotResponse,
+                                         vertical: Bool) -> ElementInfo? {
+        let sameAxis = containers.filter {
+            $0.scrollAxis != (vertical ? "horizontal" : "vertical")
+                && !ContainerGeometry.runsOtherAxis($0, in: snapshot.elements, vertical: vertical)
+        }
+        let ordered = sameAxis.compactMap { container in
+            snapshot.elements.firstIndex { $0.ref == container.ref }
+        }.sorted()
+        for (outer, inner) in zip(ordered, ordered.dropFirst()) {
+            let depth = snapshot.elements[outer].depth
+            guard snapshot.elements[(outer + 1)...inner].allSatisfy({ $0.depth > depth }) else { return nil }
+        }
+        return ordered.last.map { snapshot.elements[$0] }
     }
 
     /// 端送りの既定の払い(ブリッジのストロークは画面の中心から)が、唯一の容器の外から始まるか。中なら払い直しは同じ所を払うだけ
@@ -27,7 +78,7 @@ enum ContainerRedirect {
 
     /// 払い直しで動いたときに残す注記(探索と端送りで同じ言い方)
     static func note(vertical: Bool) -> String {
-        "the default swipe moved nothing, so the swipes were sent inside the only \(vertical ? "vertically" : "horizontally")"
+        "the default swipe was not moving the list, so the swipes were sent inside the only \(vertical ? "vertically" : "horizontally")"
             + " scrollable area on screen instead (pass scrollFrame: to do this from the first swipe)"
     }
 }

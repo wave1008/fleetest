@@ -159,7 +159,7 @@ public struct StepOutcome: Sendable {
     public let healedByFingerprint: Bool
     /// ステップの所要時間内訳。action も assert もない(空)ステップの場合のみ nil
     /// (実行エラー時も catch 節でこの時点までの計測値を積んで返す)
-    public let timing: StepTiming?
+    public internal(set) var timing: StepTiming?
     /// ドライバが通常と違う経路を通ったときの注記。FTRuntime が説明文に括弧書きでそのまま付けるため
     /// 表示済み文言で持つ(例 "fell back to XCUITest" / "activate 不発 → 合成タッチ(...)")。
     /// ロケータのフォールバック(.passedViaFallback)とは別物で、セレクタ更新の提案は出さない。

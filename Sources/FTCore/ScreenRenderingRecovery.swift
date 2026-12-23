@@ -43,10 +43,27 @@ public struct RenderingLaneBook: Sendable, Equatable {
     }
 }
 
+/// 回復の操作の結果(撃つ側が返し、`ScreenRenderingRecovery.conclude` が読む)
+public enum ScreenRepair: Sendable, Equatable {
+    case fired(WorkerRecoveryKind)
+    /// 絵は戻ったが、撃った sleep/wake が端末に届いたと確かめられない = 戻ったと扱い、種類は記録しない
+    case drawingByUnconfirmedMeans
+    /// 何も撃てなかった
+    case nothing
+
+    public init(_ kind: WorkerRecoveryKind?) { self = kind.map(Self.fired) ?? .nothing }
+
+    /// 記録してよい回復の種類
+    public var recordedKind: WorkerRecoveryKind? {
+        guard case .fired(let kind) = self else { return nil }
+        return kind
+    }
+}
+
 /// 回復を撃った結果(`RunOrchestrator.RenderingRecovery` の戻り値)
 public enum RenderingRecoveryOutcome: Sendable, Equatable {
-    /// 撃って、直後の確かめで絵が戻った
-    case recovered(WorkerRecoveryKind)
+    /// 撃って、直後の確かめで絵が戻った(nil = 戻ったが手段を確かめられない = `ScreenRepair.drawingByUnconfirmedMeans`)
+    case recovered(WorkerRecoveryKind?)
     /// 撃ったが、直後の確かめで戻らなかった(案内を公表した)
     case notRecovered(WorkerRecoveryKind?)
     /// このデバイスは今回のマシンの起動以降すでに撃っている = 繰り返さない(案内を公表した)
@@ -192,10 +209,11 @@ public enum ScreenRenderingRecovery {
     }
 
     /// 撃った後: 直後の確かめ(`drawn` = OS 側の絵が全面一様でない)で、戻ったら公表を消し、戻らなければ案内を公表する。
-    /// `kind == nil` = 何も撃てなかった(台帳の記録を戻す)
-    public static func conclude(key: String, name: String, stateDir: URL, kind: WorkerRecoveryKind?, drawn: Bool,
+    /// `.nothing` = 何も撃てなかった(台帳の記録を戻す)。手段が未確認で絵も戻っていない回も同じ
+    public static func conclude(key: String, name: String, stateDir: URL, repair: ScreenRepair, drawn: Bool,
                                 now: Date = Date()) -> RenderingRecoveryOutcome {
-        guard let kind else {
+        let kind = repair.recordedKind
+        if repair == .nothing || (kind == nil && !drawn) {
             try? FileManager.default.removeItem(at: ScreenRecoveryLedger.entryURL(stateDir: stateDir, key: key))
             return .notAttempted
         }
@@ -209,8 +227,9 @@ public enum ScreenRenderingRecovery {
     }
 
     /// 回復の完了ログの「何の後か」。撃った段を事実どおりに言う(sleep/wake で済んだのに「再起動」と言わない)
-    static func recoveredPhrase(_ kind: WorkerRecoveryKind) -> String {
+    static func recoveredPhrase(_ kind: WorkerRecoveryKind?) -> String {
         switch kind {
+        case nil: return "a sleep/wake that could not be confirmed to have reached the device"
         case .displaySleepWake: return "sleep/wake"
         case .displayServerRestart: return "restarting the display server"
         default: return "the restart"
@@ -218,7 +237,7 @@ public enum ScreenRenderingRecovery {
     }
 
     public static func run(key: String?, name: String, stateDir: URL, bootTime: Date? = MachineBoot.time(),
-                           repair: () async -> WorkerRecoveryKind?, drawn: () async -> Bool,
+                           repair: () async -> ScreenRepair, drawn: () async -> Bool,
                            log: @Sendable (String) -> Void) async -> RenderingRecoveryOutcome {
         guard let key else { return .notAttempted }
         guard begin(key: key, name: name, stateDir: stateDir, bootTime: bootTime) == .fire else {
@@ -231,11 +250,11 @@ public enum ScreenRenderingRecovery {
 
     /// `begin` が `.fire` を返した後に撃つ。**`begin` を2回通さない**(1回目の記録を2回目が「撃った後」と読み、撃たずに案内へ落ちる)
     public static func fire(key: String, name: String, stateDir: URL,
-                            repair: () async -> WorkerRecoveryKind?, drawn: () async -> Bool,
+                            repair: () async -> ScreenRepair, drawn: () async -> Bool,
                             log: @Sendable (String) -> Void) async -> RenderingRecoveryOutcome {
-        let kind = await repair()
-        let isDrawn = kind == nil ? false : await drawn()
-        let outcome = conclude(key: key, name: name, stateDir: stateDir, kind: kind, drawn: isDrawn)
+        let result = await repair()
+        let isDrawn = result == .nothing ? false : await drawn()
+        let outcome = conclude(key: key, name: name, stateDir: stateDir, repair: result, drawn: isDrawn)
         switch outcome {
         case .recovered(let kind): log("✅ \(name): the screen is drawing again after \(recoveredPhrase(kind))")
         case .notRecovered: log("⚠️ \(name): restarting the device did not bring the screen back — the machine may need a restart")

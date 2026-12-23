@@ -743,6 +743,7 @@ extension StepExecutor {
         let coverHint = await notFoundCoverOrScopeHint(step, lastSnapshot, askFlutterDialog: reason == nil)
         return failed(.notFound, FailureTextLayout.composed(
             "element not found: \(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)",
+            step.unusedTypeOnlyAlternativeFact(in: lastSnapshot),
             Self.truncationAndKeyboardHint(lastSnapshot, step: step, keyboardFree: lastKeyboardFreeSnapshot),
             tapDiagnosisHint(lastSnapshot?.elements),
             Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
@@ -1544,6 +1545,8 @@ extension StepExecutor {
         // 一度でも上限に当たったら以後は最初から天井で撮る(exists と同じ latch)
         var needsCeiling = false
         var retakeDelays = checkStateRetakeDelays[...]
+        /// 直近の読みで、撮り直しても分類器と割れたままだったときの a11y の答え
+        var disagreeingAccessibility: CheckState?
         while true {
             let start = clock.now
             if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
@@ -1567,27 +1570,30 @@ extension StepExecutor {
                 resolvedHere = (scoped.element, scoped.usedFallback)
             }
             lastSnapshot = snapshot
-            if let (element, fallback) = resolvedHere {
+            if let (matched, fallback) = resolvedHere {
                 found = true
+                // 状態を持たない行は中の部品で判定する(`RowStatePart`)。掴んだ要素は一致した行のまま
+                let element = RowStatePart.inner(of: matched, in: snapshot.elements, isAndroid: isAndroid) ?? matched
                 let accessibilityState = checkState(of: element, step: step)
                 var state = accessibilityState
                 lastClassification = nil
                 lastImageRefusal = nil
+                disagreeingAccessibility = nil
                 if classifier != nil, prefersClassifier || state == .unknown {
                     lastImageRefusal = CheckStateImageEligibility.refusal(
                         for: element, in: snapshot.elements, screen: snapshot.screen,
                         explicitClassifier: step.preferCheckStateClassifier == true)
                 }
                 if let classifier, prefersClassifier || state == .unknown, lastImageRefusal == nil {
-                    if let result = await classifyCheckState(element, screen: snapshot.screen,
+                    if let result = await classifyCheckState(element, in: snapshot.elements, screen: snapshot.screen,
                                                                 keyboardShown: KeyboardWait.isShown(snapshot),
                                                                 with: classifier, phase: &phase) {
                         state = result.state
                         lastClassification = result.classification
                         noteCodesThisStep.insert(.checkStateClassified)
                         // **割れたら緑でも赤でも決めない**: 絵は木より遅れる(前のシナリオの画面が返ることがある)ので、撮り直して読み直す。
-                        // 待ちは締め切りの判定より先 = 古い絵の答えで緑にも赤にもしない。尽きたら分類器を採る
-                        // (`prefer: classifier` は a11y が信用できない部品のための指定)
+                        // 待ちは締め切りの判定より先 = 古い絵の答えで緑にも赤にもしない。尽きたら分類器の答えを採るが、
+                        // **割れたままの緑はステップに `prefer: .classifier` が書いてあるときだけ**(a11y が信用できない部品のための指定。DR-369)
                         if accessibilityState != .unknown, state != .unknown, state != accessibilityState {
                             if let delay = retakeDelays.popFirst() {
                                 let waitStart = clock.now
@@ -1596,6 +1602,7 @@ extension StepExecutor {
                                 continue
                             }
                             noteCodesThisStep.insert(.checkStateDisagreed)
+                            if step.preferCheckStateClassifier != true { disagreeingAccessibility = accessibilityState }
                         }
                     } else if classifierFailureThisStep != nil {
                         // 答えを使わなかった = a11y の読みのまま判定する
@@ -1608,8 +1615,8 @@ extension StepExecutor {
                 // 絵に写っていない要素の「報告なし」は OFF と言えない(分類器が見ていれば答えが出ていた)
                 let unseen = state == .unknown && lastImageRefusal?.isHidden == true
                 let satisfied = wantChecked ? state == .on : (state == .off || (state == .unknown && !unseen))
-                if satisfied {
-                    resolvedElementThisStep = element
+                if satisfied, disagreeingAccessibility == nil {
+                    resolvedElementThisStep = matched
                     return .passed(fallback: fallback)
                 }
             }
@@ -1635,7 +1642,7 @@ extension StepExecutor {
                           Self.checkStateFailureWithoutImage($0, locator: step.locatorSummary, isAndroid: isAndroid)
                       } ?? Self.checkStateFailure(lastState, locator: step.locatorSummary,
                                                  classification: lastClassification, classifierError: classifierError,
-                                                 isAndroid: isAndroid))
+                                                 disagreeingAccessibility: disagreeingAccessibility, isAndroid: isAndroid))
                       + tapDiagnosisHint(lastSnapshot?.elements))
             : failed(.notFound, FailureTextLayout.composed(
                 "element not found: \(step.locatorSummary)",

@@ -41,7 +41,8 @@ final class OI390ScopedNegativeConsultTests: XCTestCase {
                  timeout: 0.2, occlusionGuard: false)
     }
 
-    private func run(inApp: [ElementInfo], xcuitest: [ElementInfo], foreground: Bool = true)
+    private func run(inApp: [ElementInfo], xcuitest: [ElementInfo], foreground: Bool = true,
+                     launched: String? = "com.example.cmp")
         async -> (outcome: StepOutcome, xcuitestSnapshots: Int) {
         let inAppDriver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [inApp])
         let xcuitestDriver = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [xcuitest])
@@ -49,7 +50,7 @@ final class OI390ScopedNegativeConsultTests: XCTestCase {
         let executor = StepExecutor(driver: inAppDriver, typeDriver: xcuitestDriver, delegate: FakeVisibilityDelegate(visible: true),
                                     occlusionOCRMode: .off, fmVisibilityCheckEnabled: false, isAndroid: false,
                                     tunables: RunTunables(), uiFramework: .uikit)
-        executor.launchedBundleID = "com.example.cmp"
+        executor.launchedBundleID = launched
         let outcome = await executor.execute(step)
         return (outcome, xcuitestDriver.snapshotCallCount)
     }
@@ -75,6 +76,16 @@ final class OI390ScopedNegativeConsultTests: XCTestCase {
         XCTAssertTrue(outcome.notes.contains(.xcuitestTreeNoMatch), "\(outcome.notes)")
         XCTAssertFalse(outcome.notes.contains(.absenceContradictedByXCUITestTree))
         XCTAssertEqual(snapshots, 1)
+    }
+
+    /// 照会する相手が分からない(home の後など)ときは従来どおり緑で、照会しなかったと注記する
+    func testNoLaunchedAppIsNotedAndNotConsulted() async {
+        let (outcome, snapshots) = await run(inApp: Self.childlessInApp, xcuitest: Self.xcuitestWithTarget, launched: nil)
+        XCTAssertEqual("\(outcome.status)", "\(StepResult.Status.passed)")
+        XCTAssertTrue(outcome.notes.contains(.xcuitestTreeNotConsulted), "\(outcome.notes)")
+        XCTAssertEqual(snapshots, 0)
+        let (healthy, _) = await run(inApp: Self.healthyInApp, xcuitest: Self.xcuitestWithTarget, launched: nil)
+        XCTAssertFalse(healthy.notes.contains(.xcuitestTreeNotConsulted), "照会の条件に当たらない形には付けない")
     }
 
     /// スコープが空でない → 照会を撃たない

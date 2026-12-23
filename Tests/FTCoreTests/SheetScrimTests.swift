@@ -53,10 +53,12 @@ final class SheetScrimTests: XCTestCase {
     /// シートの中を送った後の木(xcuitest の E2EX-CMP で採った形): 一覧の上へ流れた行が暗幕の下端より上から始まり形A は崩れるが、同じ暗幕が残っている
     func testScrimPersistsWhileRowsScrolledAboveItsBottomStayInTheTree() {
         let start = el(30, "button", "シートを閉じる", FTRect(x: 0, y: 0, width: 402, height: 437))
-        let after = [page, el(2, "button", nil, FTRect(x: 177, y: 368, width: 48, height: 48)),
+        let continued = [page, el(2, "button", nil, FTRect(x: 177, y: 368, width: 48, height: 48)),
                      el(8, "button", "row_sheet_08", FTRect(x: 16, y: 319, width: 370, height: 56)),
                      el(9, "button", "row_sheet_09", FTRect(x: 16, y: 375, width: 370, height: 56)),
                      el(31, "button", "シートを閉じる", FTRect(x: 0, y: 0, width: 402, height: 368))]
+        XCTAssertEqual(SheetScrim.find(in: snap(continued, portrait))?.ref, 31, "下端より下へ続く並び")
+        let after = continued.filter { $0.ref != 9 }
         XCTAssertNil(SheetScrim.find(in: snap(after, portrait)), "前提: 形A は崩れる")
         XCTAssertTrue(SheetScrim.persists(start, in: snap(after, portrait)))
         let closed = [page, el(10, "button", "btn_behind", FTRect(x: 16, y: 120, width: 370, height: 44))]
@@ -64,6 +66,19 @@ final class SheetScrimTests: XCTestCase {
         let unlabeled = el(30, "button", nil, FTRect(x: 0, y: 0, width: 402, height: 437))
         XCTAssertFalse(SheetScrim.persists(unlabeled, in: snap(after.filter { $0.ref != 31 } + [el(31, "button", nil, FTRect(x: 0, y: 0, width: 402, height: 368))], portrait)),
                        "ラベルの無い暗幕は形だけで見る")
+    }
+
+    /// 中を送った後に始めた探索(xcuitest の E2EX-CMP で採った形): 切り取られない行が暗幕の下端より上へはみ出していても見つける
+    func testScrimIsFoundWhenARowRunPokesAboveItsBottom() {
+        func row(_ ref: Int, y: Double, width: Double = 370) -> ElementInfo {
+            el(ref, "button", "row_\(ref)", FTRect(x: 16, y: y, width: width, height: 56))
+        }
+        let cover = el(30, "button", nil, FTRect(x: 0, y: 0, width: 402, height: 368))
+        let handle = el(2, "button", nil, FTRect(x: 177, y: 368, width: 48, height: 48))
+        XCTAssertEqual(SheetScrim.find(in: snap([page, handle, row(12, y: 323), row(13, y: 379), cover], portrait))?.ref, 30)
+        XCTAssertNil(SheetScrim.find(in: snap([page, handle, row(12, y: 323), cover], portrait)), "下へ続く行が無い")
+        XCTAssertNil(SheetScrim.find(in: snap([page, handle, row(12, y: 323), row(13, y: 400), cover], portrait)), "隙間がある")
+        XCTAssertNil(SheetScrim.find(in: snap([page, handle, row(12, y: 323, width: 300), row(13, y: 379), cover], portrait)), "幅が違う")
     }
 
     // MARK: - 探索

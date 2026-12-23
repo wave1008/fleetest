@@ -16,6 +16,19 @@ final class CursorAtEndAfterRefocusTests: XCTestCase {
         XCTAssertTrue(TypeReadback.needsCursorAtEndAfterRefocus(field(type: "textView", value: "L3")))
     }
 
+    /// Flutter iOS の複数行は textField で来る。値(消し残り)の改行で見分ける
+    func testATextFieldHoldingALineBreakIsMultiline() {
+        XCTAssertTrue(TypeReadback.needsCursorAtEndAfterRefocus(field(type: "textField", value: "\n三行目")))
+        XCTAssertFalse(TypeReadback.needsCursorAtEndAfterRefocus(field(type: "secureTextField", value: "a\nb")))
+        XCTAssertTrue(TypeReadback.holdsLineBreak(["三行目", "一行目\n三行目"]))
+        XCTAssertFalse(TypeReadback.holdsLineBreak(["三行目", ""]))
+        // 折り返しただけの長文(改行なし)は、残りが元の値の末尾かで見る
+        XCTAssertTrue(TypeReadback.leftAfterCursor(["word24 word25", "", "word01 word24 word25"]))
+        XCTAssertFalse(TypeReadback.leftAfterCursor(["word01", "word01"]), "1文字も減っていない")
+        XCTAssertFalse(TypeReadback.leftAfterCursor(["word01", "word01 word02"]), "先頭側が残った")
+        XCTAssertFalse(TypeReadback.leftAfterCursor(["", "word01"]))
+    }
+
     /// 空の欄は先頭 = 末尾。1行の欄は叩いた位置で末尾に着く形なので送らない
     func testEmptyMultilineAndSingleLineFieldsAreLeftAlone() {
         XCTAssertFalse(TypeReadback.needsCursorAtEndAfterRefocus(field(type: "textView", value: nil)))
