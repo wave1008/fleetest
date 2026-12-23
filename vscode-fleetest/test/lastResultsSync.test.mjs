@@ -79,10 +79,19 @@ test("absorb: current に無い id(dry-run 等の未記録)は snapshot から�
 
 // ---- reconfigure ----
 // fs.watch は登録時に解決した project のディレクトリで固定なので、fleetest.project を切り替えても
-// 新プロジェクトでの CLI 実行がツリーへ届かなかった。DEBOUNCE_MS(1 秒)の後に反映されるので、
-// 各段は 1.5 秒待つ。
+// 新プロジェクトでの CLI 実行がツリーへ届かなかった。反映は DEBOUNCE_MS(1 秒)の後。
 
 const DEBOUNCE_WAIT_MS = 1500;
+
+/** 反映されるまで書き直す。fs.watch は登録の直後の変更を落とす(macOS・40並列の実測 57/160 回。1秒後なら 0/160)ので、
+ * 1回書いて待つだけだと並列実行中に赤になる。同じ値の書き直しは差分にならず反映は増えない。尽きたら呼び手の assert が落ちる */
+async function writeUntil(write, condition, attempts = 5) {
+  for (let i = 0; i < attempts && !condition(); i++) {
+    write();
+    const deadline = Date.now() + 3000; // DEBOUNCE_MS より長く(短いと書き直しが反映を先送りし続ける)
+    while (!condition() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+  }
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function makeWorkspace(projects) {
@@ -118,14 +127,13 @@ test("reconfigure: プロジェクト切替後は新プロジェクトの last-r
   });
   try {
     // last-results/<project>/ の直下はプロファイルごとのサブディレクトリ
-    writeResult(root, "ProjA", "ios-inapp-boost", "Login.S0010", "passed");
-    await sleep(DEBOUNCE_WAIT_MS);
+    await writeUntil(() => writeResult(root, "ProjA", "ios-inapp-boost", "Login.S0010", "passed"), () => applied >= 1);
+    await sleep(DEBOUNCE_WAIT_MS); // 遅れて分かれた通知を切替の前に出し切る(旧監視が残る不具合を、切替後の反映と数え違えない)
     assert.equal(applied, 1, "切替前: ProjA への書き込みが反映される(実験系の陽性対照)");
 
     config.project = "ProjB";
     sync.reconfigure();
-    writeResult(root, "ProjB", "ios-inapp-boost", "Login.S0010", "failed");
-    await sleep(DEBOUNCE_WAIT_MS);
+    await writeUntil(() => writeResult(root, "ProjB", "ios-inapp-boost", "Login.S0010", "failed"), () => applied >= 2);
     assert.equal(applied, 2, "切替後: ProjB への書き込みが反映されない(監視先が旧プロジェクトのまま)");
   } finally {
     sync.dispose();
@@ -148,14 +156,13 @@ test("reconfigure: スナップショットを捨てるので、同じ id・同�
     onResultsApplied: () => { applied += 1; },
   });
   try {
-    writeResult(root, "ProjA", "ios-inapp-boost", "Login.S0010", "passed");
-    await sleep(DEBOUNCE_WAIT_MS);
+    await writeUntil(() => writeResult(root, "ProjA", "ios-inapp-boost", "Login.S0010", "passed"), () => applied >= 1);
+    await sleep(DEBOUNCE_WAIT_MS); // 遅れて分かれた通知を切替の前に出し切る(旧監視が残る不具合を、切替後の反映と数え違えない)
     assert.equal(applied, 1);
 
     config.project = "ProjB";
     sync.reconfigure();
-    writeResult(root, "ProjB", "ios-inapp-boost", "Login.S0010", "passed");
-    await sleep(DEBOUNCE_WAIT_MS);
+    await writeUntil(() => writeResult(root, "ProjB", "ios-inapp-boost", "Login.S0010", "passed"), () => applied >= 2);
     assert.equal(applied, 2);
   } finally {
     sync.dispose();

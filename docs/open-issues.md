@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 0 |  |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 5 | OI-378・OI-628・OI-682・OI-692・OI-907 |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 6 | OI-378・OI-628・OI-682・OI-692・OI-907・OI-955 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 2 | OI-678・OI-905 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 0 |  |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 1 | OI-820 |
@@ -153,6 +153,22 @@
 - 追記(2026-12-13・探索 r1 aultra F2): Flutter・Emulator の形の再発と、**打鍵は届いていた**材料 — M1Ultra Pixel 10 Pro(Android 17)-01・E2EX-Flutter「入力の種類」・横向き・5 回中 2 回: `type("#field_first","ab")` → `rotateTo(.landscape)` → `type("#field_bottom","xyz", scroll: .down)` → `hideKeyboard()` → `select("#field_first", scroll: .up)`(found・欄の上端 = 容器の上端)→ `type("#field_first","c")` が 500「cannot type into the field that was tapped (the node could not be refreshed, so reading it would return stale text, 4000ms waited; read back "ab", refresh failed, ACTION_SET_TEXT accepted 4 times, the IME window is in front; …) refind: 0 editable node(s) in the tree …」(run 20261212-180939Z-a11d4e58 ほか1回)。赤の直後の `ft_hide_keyboard` → `ft_snapshot` で `#field_first` の `value="abc"` = "c" は入っていた(届いた打鍵を「分からない」として赤)。View・CMP の同じ手順は ✅(各 1/1)。なぜ5回中2回だけ節の引き直しに失敗するかは材料不足
 - 再発(2026-12-23 の探索・版 3437e6700): 実機の形は DSL でも出る。Pixel 4a・E2E-CMP・横向きで、入力済みの欄への2回目の `type` が 500 で赤 2/2。Pixel 3a は 1/1 で緑
 - 次の一手(2026-12-23): 元の形(連絡先)の再発は 0。12/18 の E2EX-Flutter の時刻ピッカーは id の無い欄がキーボードで 468px 動いて見失った形で、同じ日の直し(押す前に引いた欄を控える)で消えるかを見る
+
+### OI-955 CMP(iOS・xcuitest モード)の複数行の欄へ、別の欄を挟んで `type(…, replace: false)` で打ち足すと、ほぼ毎回打ち直しになり、数%は打ち直しても崩れて 422 で赤になる
+- 状態: 再現済み
+- 確認: ec3328e57(2026-12-24)
+- 属性: 要測定・デバイスで採る
+- 運用: 再実行で吸収 — 数%の赤。打ち足さず全文を打つ(既定の置き換え)形で避けられるかは未確認
+- 優先度: 低 — 低率の誤った失敗。誤った緑ではない(読み返しが食い違いを見て赤にする)
+- 費用: 重 — 見込み・不確か: 直すとランナーの入力処理と版上げになり、xcuitest モードの回帰が要る
+
+出典: 0.39.0 の回帰(2026-12-24・`E2E-CMP/ios-xcuitest` の `テキスト入力が正しくechoされること.S0060`。85 件中 1 件の赤)と、その反復
+- 観測: `type("#field_multiline","L3")` → `type("#field_password","p")` → `type("#field_multiline","x", replace: false)` が「the field does not hold the typed text after retyping (3 character(s) against the expected 3)」。失敗後の木は `LL3`(期待 `L3x`)。緑の回にも注記「retyped the whole text 1 time(s)」が付き、所要は約 1.9 秒 → 約 4.2 秒
+- 版の対照(同じシナリオの `--broadcast`・iPhone 18 Pro(iOS 27.3)。打ち直し/失敗/回数): ec3328e57 = 70/3/80(3台)・7318357fa = 10/0/10(M4Max)・0.38.0 = 21/3/24(M1Ultra)・4bb01679f = 9/1/10(M4Max)・その1つ前 = 24/0/24(M1Ultra)。**どの版でも出る** = 版の変更が原因ではない
+- 時期の偏り: 仮想デバイスの過去の記録は 2026-11-03〜12-22 で打ち直しが約1割・失敗 0。12-23 以降は約9割。SUT(12-19 のビルド)・Xcode / iOS の版・run.json の effectiveSettings は同じ。単独で回すか全件の中で回すかでも説明できない
+- 原因の観測: なし — 何が 12-23 に変わったかは不明。ランナーは焦点を取り戻した後に Cmd+↓ でカーソルを末尾へ送ってから打つ(`moveCursorToEndAfterRefocus`)が、それより後にカーソルが先頭へ戻る競合かは推測
+- 次の一手: 1回目の打鍵の直後の値・打ち直しの各段(Cmd+↓・delete・打鍵)の値と時刻をランナーのログに足し、`LL3` になる順序を採る
+- 検証の所要(2026-12-24): 版の対照と過去の記録の集計・約 30 分
 
 ### 次の一手: 測る口を足す
 ### OI-678 SwiftUI のメニュー項目・Picker(.menu) を tap した直後の in-app の整定が返った時点の木が 0 要素で、待たない読み(`waitSeconds: 0`)が「cannot decide」で赤

@@ -44,12 +44,15 @@ async function waitForArgv(dir, name, timeoutMs = 3000) {
   const file = path.join(dir, `${name}.argv`);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (fs.existsSync(file)) {
-      return fs.readFileSync(file, "utf8");
+    // 起動の側がファイルを作ってから書き終えるまでは空で読める = 中身が入るまで待つ
+    const argv = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    if (argv) {
+      return argv;
     }
     await new Promise((r) => setTimeout(r, 25));
   }
-  return undefined;
+  // 空のままでも「作られた」は返す(起動しないことを確かめるテストが見逃さない)
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined;
 }
 
 /** MonitorDeviceStreamController に渡す最小 fake deps。writeMonitorControl と post を記録する。 */
