@@ -2,8 +2,8 @@
 
 [in Japanese(日本語)](suppress_handler_ja.md)
 
-Lets a scenario operate a modal itself instead of having a declared
-[`irregularHandler`](./irregular_handler.md) close it automatically.
+Lets a scenario operate a modal or alert itself instead of having a declared
+[`irregularHandler`](./irregular_handler.md) or [`iosAlertHandler`](./ios_alert_handler.md) close it automatically.
 
 ## Functions
 
@@ -62,10 +62,10 @@ condition {
 - **Forgetting to call `enableHandler()` after `disableHandler()` leaves suppression on for the
   rest of the scenario** — after an abort, only `afterEach()` still runs, so any interruption
   during cleanup will not be auto-closed either. Use the block form when this matters.
-- OS system dialogs (permission prompts) are not affected by any of these — that is a separate
-  mechanism, see [iosAlertHandler](./ios_alert_handler.md). In particular, an alert that a
-  scenario is resolving directly (`tap("Allow")`, `ifCanSelect`) is never taken from it either
-  way, suppressed or not.
+- **iOS system alerts registered with [iosAlertHandler](./ios_alert_handler.md) are not closed either while suppressed.** The check
+  for an alert covering the app stays on: a step that operates or checks the app behind the alert waits for the alert to go away and
+  fails if it does not (the message says "Automatic closing is suppressed here"). A step that names the alert's own button, such as
+  `tap("Allow")`, works as usual.
 
 ### Link
 - [index](../../index.md)

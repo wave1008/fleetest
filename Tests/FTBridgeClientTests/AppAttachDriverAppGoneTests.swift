@@ -107,4 +107,23 @@ final class AppAttachDriverAppGoneTests: XCTestCase {
             XCTAssertEqual(stub.paths, ["POST /appstate", "POST /session", "POST /swipe"], "\(stub.paths)")
         }
     }
+
+    /// ホームへ出た後の activate は、ランナーへ前面化を送る(既定実装の launch = 何もしない、に落ちると戻していないのに成功を返す)
+    func testActivateBringsTheTargetBackToTheForeground() async throws {
+        let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":false}"#)
+        defer { stub.stop() }
+        try await driver(stub).activate(bundleID: Self.target)
+        let body = stub.body(for: "POST /session") ?? ""
+        XCTAssertTrue(body.contains("\"activate\":true") && body.contains(Self.target), "\(stub.paths) \(body)")
+    }
+
+    func testActivateRefusesAnotherAppAndAStoppedTarget() async throws {
+        let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":false}"#)
+        defer { stub.stop() }
+        let driver = driver(stub)
+        do { try await driver.activate(bundleID: "com.example.other"); XCTFail("別のアプリを受けた") } catch {}
+        driver.appIsRunning.withLock { $0 = { _ in false } }
+        do { try await driver.activate(bundleID: Self.target); XCTFail("止まったアプリを起こした") } catch {}
+        XCTAssertNil(stub.body(for: "POST /session"), "\(stub.paths)")
+    }
 }

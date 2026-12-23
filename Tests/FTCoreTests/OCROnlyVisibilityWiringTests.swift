@@ -33,7 +33,7 @@ final class OCROnlyVisibilityWiringTests: XCTestCase {
         XCTAssertFalse(text.contains("guard let delegate else { return nil }"),
                        "delegate が無いだけで guard を止めると OCR だけの検証が効かない")
         XCTAssertTrue(text.contains(
-            "let fmAvailable = fmConfigured && FMVisionSupport.isSupported && !FMNoVerdictInjection.isActive(environment: ProcessInfo.processInfo.environment)"))
+            "let fmAvailable = fmConfigured && delegate?.acceptsImages == true && !FMNoVerdictInjection.isActive(environment: ProcessInfo.processInfo.environment)"))
     }
 
     /// FM の段を使わない / 使えないとき FM を呼ばず OCROnlyVisibility へ落ち、FM に訊いていないので

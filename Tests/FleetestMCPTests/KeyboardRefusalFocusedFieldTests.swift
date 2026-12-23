@@ -20,7 +20,7 @@ final class KeyboardRefusalFocusedFieldTests: XCTestCase {
     private func refusal(tool: String, focused: Bool) async -> String? {
         let (field, occlusion) = underKeyboard(focused: focused)
         return await MCPServer.$currentTool.withValue(tool) {
-            MCPServer.keyboardRefusal(field, keyboardOcclusion: occlusion, tree: [field], isAndroid: false)
+            MCPServer.keyboardRefusal(field, keyboardOcclusion: occlusion, tree: [field], isAndroid: false)?.message
         }
     }
 
@@ -47,13 +47,13 @@ final class KeyboardRefusalFocusedFieldTests: XCTestCase {
                                 enabled: true, frame: FTRect(x: 20, y: 500, width: 360, height: 70), depth: 2)
         inner.focused = true
         let message = await MCPServer.$currentTool.withValue("ft_type") {
-            MCPServer.keyboardRefusal(field, keyboardOcclusion: occlusion, tree: [field, inner], isAndroid: true)
+            MCPServer.keyboardRefusal(field, keyboardOcclusion: occlusion, tree: [field, inner], isAndroid: true)?.message
         }
         XCTAssertNil(message)
         var elsewhere = inner
         elsewhere.frame = FTRect(x: 20, y: 100, width: 360, height: 40)
         let refused = await MCPServer.$currentTool.withValue("ft_type") {
-            MCPServer.keyboardRefusal(field, keyboardOcclusion: occlusion, tree: [field, elsewhere], isAndroid: true)
+            MCPServer.keyboardRefusal(field, keyboardOcclusion: occlusion, tree: [field, elsewhere], isAndroid: true)?.message
         }
         XCTAssertNotNil(refused)
         XCTAssertFalse(refused?.contains("XCUITest") ?? true, "Android の断りに XCUITest の説明を出さない")

@@ -133,7 +133,7 @@ final class DriverFailureTextTests: XCTestCase {
         driver.orientation = .landscape
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
         executor.lastAlertPressFailure = SystemUIGate.PressFailure(label: "許可しない", reason: "HTTP 422")
-        let registered = await executor.alertGateFailureMessage(covering: "写真", actualButtons: ["許可しない"])
+        let registered = await executor.alertGateFailureMessage(covering: "写真", actualButtons: ["許可しない"], frontTitle: nil, pressedTitle: nil)
         XCTAssertTrue(registered.contains("rotateTo(.portrait)"), registered)
         XCTAssertTrue(registered.hasSuffix(SystemUIGate.raiseInPortrait), registered)
         XCTAssertFalse(registered.contains("register iosAlertHandler"), registered)

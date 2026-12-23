@@ -44,4 +44,77 @@ final class KeyboardCloseBeforeTapTests: XCTestCase {
         }
         XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(ref:") }, "\(driver.calls)")
     }
+
+    private func screenWithField(focused: Bool) -> SnapshotResponse {
+        var response = screen(keyboard: true)
+        var field = ElementInfo(ref: 2, type: "searchField", identifier: "search", label: nil, value: "駅", placeholder: nil,
+                                enabled: true, frame: FTRect(x: 16, y: 300, width: 370, height: 44), depth: 1)
+        field.focused = focused
+        response.elements = [button, field]
+        return response
+    }
+
+    private func tapUnderKeyboard(focused: Bool) async throws -> (message: String, calls: [String]) {
+        let driver = FakeDriver()
+        driver.snapshotResponse = screenWithField(focused: focused)
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        do {
+            _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+            XCTFail("閉じられないのに撃った: \(driver.calls)")
+            return ("", driver.calls)
+        } catch { return (error.localizedDescription, driver.calls) }
+    }
+
+    /// 閉じるのを試して閉じなかった後は、同じ手を勧めない。焦点の欄があれば ft_hide_keyboard も同じ所で止まる
+    func testDoesNotAdviseTheCloseItJustTried() async throws {
+        let (message, calls) = try await tapUnderKeyboard(focused: true)
+        XCTAssertTrue(message.contains("was tried and did not work"), message)
+        XCTAssertFalse(message.contains("ft_hide_keyboard"), message)
+        XCTAssertTrue(message.contains("ft_scroll_to"), message)
+        XCTAssertFalse(calls.contains("home"), "\(calls)")
+    }
+
+    /// 焦点の欄が無ければ、Enter は勧めず、ft_hide_keyboard が使う別の手(ホームへ出て戻る)を言う。tap の途中ではアプリを離れない
+    func testNamesTheWayOutOfAStrandedKeyboardWithoutLeavingTheApp() async throws {
+        let (message, calls) = try await tapUnderKeyboard(focused: false)
+        XCTAssertTrue(message.contains("No field in the tree reports keyboard focus"), message)
+        XCTAssertTrue(message.contains("ft_hide_keyboard has one more way"), message)
+        XCTAssertFalse(message.contains("pressEnter"), message)
+        XCTAssertFalse(calls.contains("home"), "\(calls)")
+    }
+
+    func testHideKeyboardToolClosesAStrandedKeyboardByGoingHomeAndBack() async throws {
+        let driver = FakeDriver()
+        driver.snapshotResponse = screenWithField(focused: false)
+        let closed = screen(keyboard: false)
+        driver.onLifecycle = { [driver] in driver.snapshotResponse = closed }
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        let content = try await server.call(tool: "ft_hide_keyboard", args: [:])
+        let text = content.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        XCTAssertTrue(driver.calls.contains("home") && driver.calls.contains("activate(com.example)"), "\(driver.calls)")
+        XCTAssertTrue(text.contains("did not terminate it"), text)
+    }
+
+    /// 閉じなかったとき、焦点の欄が無ければ Enter を勧めない(行き先が無くランナーが断る)
+    func testHideKeyboardToolDoesNotAdviseEnterWhenNothingHasFocus() async throws {
+        for focused in [true, false] {
+            let driver = FakeDriver()
+            driver.snapshotResponse = screenWithField(focused: focused)
+            let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+            do {
+                _ = try await server.call(tool: "ft_hide_keyboard", args: [:])
+                XCTFail("閉じていないのに成功した")
+            } catch {
+                XCTAssertEqual(error.localizedDescription.contains("ft_type pressEnter: true"), focused, error.localizedDescription)
+            }
+        }
+    }
+
+    /// キーボードが出ていて焦点の欄が無い木では、閉じ方を言う。焦点の欄があれば(入力の途中)言わない
+    func testKeyboardNoteNamesAMissingFocus() {
+        XCTAssertTrue(MCPServer.keyboardCoverageNote(screenWithField(focused: false)).contains("no field in this tree reports keyboard focus"))
+        XCTAssertFalse(MCPServer.keyboardCoverageNote(screenWithField(focused: true)).contains("keyboard focus"))
+        XCTAssertEqual(MCPServer.keyboardCoverageNote(screen(keyboard: false)), "")
+    }
 }

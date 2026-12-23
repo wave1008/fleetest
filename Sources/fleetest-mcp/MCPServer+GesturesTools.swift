@@ -77,7 +77,9 @@ extension MCPServer {
                                         uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference,
                                         fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace)
             executor.notesLandscapeWithoutRotate = false
+            SlowCallWatchdog.mark("swiping")
             let outcome = await executor.execute(step)
+            Self.splitSwipePhase(outcome)
             guard outcome.status.isSuccess else {
                 throw Self.executorFailure(outcome)
             }
@@ -87,7 +89,7 @@ extension MCPServer {
                 + Self.keyboardSwipeAreaNote(cached)
                 + Self.changedHint(args, otherwise: " If anything moved, the old refs are stale"
                     + " — take a fresh ft_snapshot before using any ref")
-                + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
+                + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false, firstRead: executor.settledTree)))
         }
 
         // **探索(ft_scroll_to)と同じ StepExecutor に委ねる**(DSL の
@@ -101,6 +103,7 @@ extension MCPServer {
         // `StepExecutor.swipeWithFallback`(StepExecutor+Settle.swift:479
         // `DriverError.isBridgeIncapable(error), let td = typeDriver`)にしか無いため、
         // XCUITest ブリッジが無いときに ft_swipe が 501 のまま終わっていた
+        SlowCallWatchdog.mark("checking the scrollFrame")
         let scrollFrameArg = try await resolveScrollFrameArg(args, driver: swipeDriver)
         let scrollFrameLabelNote = scrollFrameArg.note.isEmpty ? ""
             : "note: the scrollFrame ref was re-checked against the current tree\(scrollFrameArg.note).\n"
@@ -111,7 +114,9 @@ extension MCPServer {
                                     fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace)
         executor.notesLandscapeWithoutRotate = false
         executor.declaredEdgeDeparture = sessions[Self.sessionKey(args)]?.declaredEdgeDeparture ?? DeclaredEdgeDeparture()
+        SlowCallWatchdog.mark("swiping")
         let outcome = await executor.execute(step)
+        Self.splitSwipePhase(outcome)
         sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
         guard outcome.status.isSuccess else {
             // **容器なし/経路なしの文言は StepExecutor(FTCore)側の1本だけ**
@@ -145,12 +150,22 @@ extension MCPServer {
         }
         let fallbackNote = outcome.driverFallback.map { " (\($0))" } ?? ""
         // 容器指定の払いも慣性を残す(CMP の横カルーセル: 3.6 秒待った後でも続く ref の tap が 6/8 で押せていない)
-        let coastingNote = await selfRenderedCoastingNote(swipeDriver, args: args, step: step)
+        let coastingNote = await selfRenderedCoastingNote(swipeDriver, step: step, isAndroid: isAndroid, uiFramework: uiFrameworkHint)
+        // 自前描画は上で読み直しているので、送りの直後の木は古いかもしれない
+        let settledTree = uiFrameworkHint?.isSelfRendered == true ? nil : executor.settledTree
         return text(scrollFrameLabelNote + "swipe \(direction.rawValue) sent inside \(containerName)."
             + fallbackNote + coastingNote
             + Self.changedHint(args, otherwise: " If anything moved, the old refs are stale"
                 + " — take a fresh ft_snapshot before using any ref")
-            + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false)))
+            + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false, firstRead: settledTree)))
+    }
+
+    /// 送りの所要を「送信・読み・待ち」に分けて内訳へ載せる。送信にはランナーが慣性の止まりを見届ける時間を含む
+    private static func splitSwipePhase(_ outcome: StepOutcome) {
+        guard let timing = outcome.timing else { return }
+        SlowCallWatchdog.splitCurrentPhase([("sending the swipe and waiting for it to come to rest", Double(timing.actionMs ?? 0) / 1000),
+                                            ("reading the tree to confirm it settled", Double(timing.snapshotMs ?? 0) / 1000),
+                                            ("waiting between those reads", Double(timing.waitMs ?? 0) / 1000)])
     }
 
     /// 自前描画(Compose・Flutter)の iOS は swipe が慣性の途中で返り、続く tap は慣性を止めるだけで押下にならない
@@ -164,7 +179,11 @@ extension MCPServer {
     /// 払った後の木にすり替わり、waitForChange が変化を見つけられず、世代も進んで手持ちの ref を押し出す)
     func selfRenderedCoastingNote(_ driver: AppDriver, args: [String: Any], step: FlowStep) async -> String {
         let hints = await resolveExecutorHints(driver, args: args)
-        guard !hints.isAndroid, hints.uiFrameworkHint?.isSelfRendered == true else { return "" }
+        return await selfRenderedCoastingNote(driver, step: step, isAndroid: hints.isAndroid, uiFramework: hints.uiFrameworkHint)
+    }
+
+    func selfRenderedCoastingNote(_ driver: AppDriver, step: FlowStep, isAndroid: Bool, uiFramework: AppUIFramework?) async -> String {
+        guard !isAndroid, uiFramework?.isSelfRendered == true else { return "" }
         var previous: SnapshotResponse?
         for _ in 0..<Self.coastSettleMaxReads {
             guard let tree = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) else {
@@ -324,21 +343,44 @@ extension MCPServer {
         return (executor, isAndroid)
     }
 
-    /// replace の引き直しの前に、欄を押し出しているキーボードを閉じる。閉じたときだけ true。Android は木からキーボードが
-    /// 消えるのを待ってから返す(dumpsys は閉じても木は数秒残す = 直後の読みで欄がまだ見えない)
-    func closeKeyboardWithoutEnter(_ driver: AppDriver, args: [String: Any]) async -> Bool {
+    /// 別の操作の前に閉じようとした結果。`stranded` = 焦点の欄の無いまま残っている(Enter では閉じられない)
+    enum KeyboardCloseAttempt: Equatable {
+        case closed
+        case notShown
+        case failed(reason: String, stranded: Bool)
+    }
+
+    /// replace の引き直し・キーボードの下の対象への操作の前に閉じる。Android は木からキーボードが
+    /// 消えるのを待ってから返す(dumpsys は閉じても木は数秒残す = 直後の読みで欄がまだ見えない)。
+    /// アプリを背面へ出して閉じる手は使わない(閉じることを頼まれた ft_hide_keyboard だけ)
+    func closeKeyboardWithoutEnter(_ driver: AppDriver, args: [String: Any]) async throws -> KeyboardCloseAttempt {
         let (executor, isAndroid) = await hideKeyboardExecutor(driver, args: args)
+        executor.hideKeyboardLeavesAppWhenStranded = false
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
-        guard outcome.status.isSuccess, !executor.hideKeyboardFoundNoKeyboard else { return false }
+        guard outcome.status.isSuccess else {
+            // 接続断・届いたか不明・前面に居ないは「閉じなかった」ではない(別の手を勧めない)
+            if let cause = outcome.thrownDriverError, Self.returnKeyAdviceIsPointless(cause) {
+                throw Self.executorFailure(outcome, prefix: "closing the keyboard first failed: ")
+            }
+            return .failed(reason: FailureTextLayout.splitRemedy(Self.failureReason(outcome)).fact,
+                           stranded: executor.hideKeyboardLeftStranded)
+        }
+        guard !executor.hideKeyboardFoundNoKeyboard else { return .notShown }
         if isAndroid { _ = await awaitKeyboardLeftTree(driver) }
-        return true
+        return .closed
     }
 
     /// キーボードの下の対象は、副作用なしで閉じて(Enter を送らない = ft_hide_keyboard と同じ)から引き直す(DR-195。DSL の tap と同じ)。
-    /// 閉じられなかった・閉じても下のままなら nil = 呼び手が従来どおり断る(DR-41)
+    /// 閉じても下のままなら nil = 呼び手が `refusal` で断る(DR-41)。閉じようとして閉じなかったら、**同じ手(ft_hide_keyboard)を勧めずに**
+    /// 試した事実と残る手を言って断る
     func refAfterClosingKeyboard(_ ref: Int, driver: AppDriver, args: [String: Any], operation: String,
-                                 closedAlready: Bool) async throws -> (ref: Int, note: String)? {
-        guard !closedAlready, await closeKeyboardWithoutEnter(driver, args: args) else { return nil }
+                                 closedAlready: Bool, refusal: KeyboardRefusal) async throws -> (ref: Int, note: String)? {
+        guard !closedAlready else { return nil }
+        let attempt = try await closeKeyboardWithoutEnter(driver, args: args)
+        if case .failed(let reason, let stranded) = attempt, Self.platformName(args) != "android" {
+            throw MCPError(refusal.afterFailedClose(reason: reason, stranded: stranded))
+        }
+        guard attempt == .closed else { return nil }
         let reached = try await verifiedRef(ref, driver: driver, args: args, operation: operation, keyboardClosed: true)
         return (reached.ref, " (the target was under the soft keyboard, so the keyboard was closed first without sending Enter)" + reached.note)
     }
@@ -374,7 +416,9 @@ extension MCPServer {
         let outcome = await executor.execute(FlowStep(action: "hideKeyboard"))
         guard outcome.status.isSuccess else {
             // 届いたか分からない失敗では別の手を勧めない(閉じたかも分からない・Enter は送信や検索を走らせる)
-            throw Self.executorFailure(outcome, prefix: "hideKeyboard failed: ", suffix: isAndroid || Self.returnKeyAdviceIsPointless(outcome.thrownDriverError) ? ""
+            // 焦点の申告が無ければ Enter の行き先も無いことがある
+            throw Self.executorFailure(outcome, prefix: "hideKeyboard failed: ", suffix: isAndroid || executor.hideKeyboardLeftStranded
+                || Self.returnKeyAdviceIsPointless(outcome.thrownDriverError) ? ""
                 : " — ft_type pressEnter: true may close it, but Return also fires the field's action"
                     + " (submit, search or moving to the next field)")
         }
@@ -1186,7 +1230,7 @@ extension MCPServer {
             reported: snapshot?.keyboardFrame, in: snapshot?.elements ?? [], screen: snapshot?.screen)
         if let refusal = Self.keyboardRefusal(element, keyboardOcclusion: keyboard,
                                                   tree: snapshot?.elements ?? [], isAndroid: isAndroid) {
-            throw MCPError(refusal)
+            throw MCPError(refusal.message)
         }
         if let snapshot, let refusal = Self.keyboardCoverRefusal(element, in: snapshot, keyboardOcclusion: keyboard,
                                                                  label: "[\(element.ref)]") {

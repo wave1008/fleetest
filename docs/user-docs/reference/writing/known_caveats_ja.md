@@ -111,15 +111,18 @@
 - [Android のインストール中だけ Play Protect の検証を切る](../commands/install_app_ja.md#注意点) — アプリは Google へ送られず、終わると設定を元に戻します。有効のままだと `adb install` がダイアログで止まります。
 
 ### iOS のシステムアラート(iosAlertHandler)
+- [1つの登録で既定2枚まで閉じ、残りはシナリオの終わりまで残る](../commands/ios_alert_handler_ja.md#注意点) — 残っている間に一致しないアラートが前に出ると、そのステップは失敗します。1枚だけなら `times: 1` を指定します。
+- [抑止中(suppressHandler / disableHandler)は登録したボタンも押さない](../commands/ios_alert_handler_ja.md#注意点) — 覆われているかの確認は残るので、裏のアプリを操作するステップは失敗します。
 - [同じタイトルにボタン違いで複数登録してよい](../commands/ios_alert_handler_ja.md#注意点) — 出ているアラートのボタンに合うものが押されます。
 - [空または * と見えない文字だけの分岐は宣言時に失敗する](../commands/ios_alert_handler_ja.md#注意点) — どのアラートにも一致してしまうためです。具体的な文言を書きます。
-- [作成中と本番で出る許可のアラートは同じとは限らない](../commands/ios_alert_handler_ja.md#注意点) — 許可は端末ごとに覚えられるので、アプリが求めうる許可を1枚ずつ登録します。
+- [作成中と本番で出る許可のアラートは同じとは限らない](../commands/ios_alert_handler_ja.md#注意点) — 許可は端末ごとに覚えられるので、アプリが求めうる許可をそれぞれ登録します。
 - [連絡先の許可で「続ける」を押すと共有の画面が出て、アプリを覆う](../commands/ios_alert_handler_ja.md#注意点) — アラートではないので `iosAlertHandler` では閉じられません。連絡先の許可は「許可しない」で答えます。
 - [登録が無くても、対象を待ったタップは待つ間に出たアラートで失敗する](../commands/ios_alert_handler_ja.md#注意点) — 裏のアプリへは押しません。文言が挙げるアラートを登録します。
 
 ### irregularHandler
 - [操作の待機中・検証の待機中のどちらでも発火する](../commands/irregular_handler_ja.md#注意点) — 検証のポーリング中に開いたモーダルも、タップ中に開いたものと同じように閉じられます。
-- [既定では1ステップ最大10回まで閉じる](../commands/irregular_handler_ja.md#注意点) — `maxDismissals:` で変えられます。2回閉じても残れば諦め、「完全には閉じられなかった」と記録します。
+- [`times:` を書かなければシナリオの終わりまで何度でも閉じる](../commands/irregular_handler_ja.md#注意点) — 残しても遅くなりません。1回で外すなら `times: 1` を指定します。
+- [`times:` とは別に、1ステップで閉じるのは最大10回まで](../commands/irregular_handler_ja.md#注意点) — 2回(`times: 1` なら1回)閉じても残れば諦め、「完全には閉じられなかった」と記録します。
 - [条件判定も割り込みを閉じてから答える](../commands/irregular_handler_ja.md#注意点) — 閉じないと覆われた対象が気づかないうちに「無い」と読まれ、誤った分岐になります。
 - [OS のシステムダイアログ(権限の許可等)には効かない](../commands/irregular_handler_ja.md#注意点) — 別プロセスが描画するため対象外です。`iosAlertHandler` を使います。
 - [閉じるタップの直前に iOS のシステムアラートが出てもステップは失敗しない](../commands/irregular_handler_ja.md#注意点) — タップは届いていないので見送り、アラートを `iosAlertHandler` の登録で閉じてから閉じ直します。登録が無ければアラートの失敗になります。
@@ -187,6 +190,7 @@
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
 - [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native と Flutter の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
+- [フォーカスの無いまま残ったキーボードは、ホームへ出て閉じる(iOS)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `hideKeyboard()` は、どの欄にもフォーカスが無く背景のタップでも閉じないとき、ホーム画面へ出てアプリを前面へ戻します。アプリは再起動しませんが、一瞬バックグラウンドになります。
 - [現時点の制約: inapp-boost の Flutter はリターンキーが既定(↵)の1行の欄にも Enter を送らない](../commands/press_enter_hide_keyboard_ja.md#注意点) — `TextInputAction.newline` の欄です(Enter なら閉じられます。`unspecified`・`none` の欄は Enter でも閉じません)。欄が複数行かを読めないためです。アプリの閉じるボタンなどで閉じます。
 - [キーボードの下にある対象は先にキーボードを閉じてから操作される](../commands/press_enter_hide_keyboard_ja.md#注意点) — `tap` / `type` / `clearInput` は先に副作用のない手段で閉じます。閉じられないと、上端が見えていれば見えている部分を押し(`type` / `clearInput` はフォーカスが当たったと確認してから入力する・消す)、見えていなければ触らず失敗します。リターンキーが必要なら先に `pressEnter()` を呼びます。探索の MCP `ft_tap` / `ft_type` はキーボードを閉じず、対象がキーボードの下にあれば何も送らずに失敗にします(先に `ft_hide_keyboard` で閉じます)。
 - [検証はキーボードを閉じない](../commands/press_enter_hide_keyboard_ja.md#注意点) — 閉じるのは `tap` / `type` / `clearInput` と、スクロールして探すときだけです。入力の後にキーボードより下の要素を検証するなら、先に `hideKeyboard()` を呼びます(探索の MCP の操作は手順によって閉じるので、作成中は再現しないことがあります)。キーボードの下のボタンやタブへの検証と、そこの文字を読めなかった文字の検証は、注記 `under-soft-keyboard-not-checked` 付きで通ります。
@@ -246,12 +250,12 @@
 
 ### suppressHandler, useHandler, disableHandler, enableHandler
 - [suppressHandler { } はブロック形で失敗しても自動で戻る](../commands/suppress_handler_ja.md#注意点) — モーダルとのやり取りが1ブロックに収まるならこちらを使います。
+- [抑止中は iosAlertHandler の登録も閉じない](../commands/suppress_handler_ja.md#注意点) — アラートに覆われたままアプリを操作するステップは失敗します。アラートのボタンはシナリオで押します。
 - [条件・操作・検証を跨げるのは disableHandler() / enableHandler() だけ](../commands/suppress_handler_ja.md#注意点) — `condition {}` で存在を確認して `action {}` で操作したいときに使います。
 - [useHandler { } は入れ子のブロックだけ自動クローズを戻す](../commands/suppress_handler_ja.md#注意点) — 外側の抑止は終わらず、ブロックを抜けると再び抑止に戻ります。
 - [抑止してもアプリが割り込みを出すこと自体は止められない](../commands/suppress_handler_ja.md#注意点) — 止まるのはツールが閉じることだけで、モーダル中のタップは遮られることがあります。
 - [抑止したまま失敗すると失敗の注記が追加される](../commands/suppress_handler_ja.md#注意点) — 成功したステップには何も足されません。
 - [enableHandler() の呼び忘れは抑止がシナリオ終了まで続く](../commands/suppress_handler_ja.md#注意点) — 中断後の `afterEach()` で出た割り込みも閉じられません。気になるならブロック形を使います。
-- [OS のシステムダイアログは抑止の影響を受けない](../commands/suppress_handler_ja.md#注意点) — シナリオが直接操作しているアラートも、抑止の有無に関わらず奪われません。
 
 ### swipe, swipePointToPoint, swipeElementToElement, swipeBy
 - [swipe だけが指の動きを方向として扱う](../commands/swipe_ja.md#注意点) — `scroll*` 系はコンテンツ基準です(`.down` は指が上へ動きます)。向きを取り違えないでください。

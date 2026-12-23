@@ -7,6 +7,9 @@ import UniformTypeIdentifiers
 import FTTestSupport
 
 final class StepExecutorTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
     /// 白ベタ = BlankFrameDetector が凍結と判定する画像
     static let blankPNG: Data = makePNG { context in
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
@@ -1414,7 +1417,7 @@ final class StepExecutorTests: XCTestCase {
         fallback.systemAlertFrames = [SystemAlertProbeResponse(present: true, title: "位置情報"),
                                       SystemAlertProbeResponse(present: false)]
         let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
-        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*位置情報*", button: "許可"))
+        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*位置情報*", button: "許可", times: 1))
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 5)
 
         guard case .passed = await executor.execute(step).status else {
@@ -1478,7 +1481,7 @@ final class StepExecutorTests: XCTestCase {
         fallback.systemAlertFrames = [SystemAlertProbeResponse(present: true, title: "トラッキングの許可"),
                                       SystemAlertProbeResponse(present: false)]
         let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
-        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*トラッキング*", button: "許可"))
+        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*トラッキング*", button: "許可", times: 1))
         let step = FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 5)
 
         guard case .passed = await executor.execute(step).status else {
@@ -1558,7 +1561,7 @@ final class StepExecutorTests: XCTestCase {
         fallback.systemAlertFrames = [SystemAlertProbeResponse(present: true, title: "位置情報"),
                                       SystemAlertProbeResponse(present: false)]
         let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
-        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*位置情報*", button: "許可"))
+        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*位置情報*", button: "許可", times: 1))
         guard case .passed = await executor.execute(
             FlowStep(action: "tap", locator: FlowLocator(id: "target"), timeout: 5)).status else {
             XCTFail("閉じたら進むこと"); return

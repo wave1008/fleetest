@@ -48,6 +48,58 @@ final class SystemAlertButtonTapTests: XCTestCase {
             ], truncatedCount: 0)
     }
 
+    /// ft_batch の launch と一緒の alertButton は、**起動した後に**出るアラートを待って押す(起動前に調べて「無い」と断らない)
+    func testBatchWithLaunchWaitsForTheAlertThatComesUpAfterTheLaunch() async throws {
+        let app = SnapshotResponse(
+            sessionBundleID: "com.apple.Maps", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+            elements: [element(1, "button", "検索", depth: 2)], truncatedCount: 0)
+        driver.snapshotResponse = app
+        // 1回目の照会ではまだ出ていない
+        var probes = 0
+        driver.onSystemAlertProbe = { [self] in
+            probes += 1
+            if probes == 3 { arrangeLocationAlert() }
+            else if probes > 3, driver.scriptedSystemAlert?.present != true { driver.snapshotResponse = app }
+        }
+        let result = try await server.call(tool: "ft_batch", args: ["launch": "com.apple.Maps", "alertButton": "許可しない", "steps": "tap '検索'"])
+        let text = result.compactMap { $0["text"] as? String }.joined()
+        let calls = driver.calls
+        let launch = try XCTUnwrap(calls.firstIndex(of: "launch(com.apple.Maps)"), "\(calls)")
+        let press = try XCTUnwrap(calls.firstIndex(of: "tap(ref:4)"), "\(calls)")
+        XCTAssertLessThan(launch, press, "\(calls)")
+        XCTAssertTrue(text.contains("Pressed \"許可しない\""), text)
+        XCTAssertTrue(text.contains("1. tap"), text)
+        XCTAssertEqual(calls.filter { $0 == "launch(com.apple.Maps)" }.count, 1, "\(calls)")
+    }
+
+    /// 出なければ、起動はしたことと、手順を送っていないことを言う
+    func testBatchWithLaunchSaysSoWhenNoAlertComesUp() async throws {
+        driver.scriptedSystemAlert = SystemAlertProbeResponse(present: false, title: nil, buttons: [])
+        driver.snapshotResponse = SnapshotResponse(
+            sessionBundleID: "com.apple.Maps", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+            elements: [element(1, "button", "検索", depth: 2)], truncatedCount: 0)
+        do {
+            _ = try await server.call(tool: "ft_batch", args: ["launch": "com.apple.Maps", "alertButton": "許可しない", "steps": "tap '検索'"])
+            XCTFail("アラートが無いのに進んだ")
+        } catch {
+            let text = error.localizedDescription
+            XCTAssertTrue(text.contains("0. launch com.apple.Maps — ok"), text)
+            XCTAssertTrue(text.contains("No step was run"), text)
+            XCTAssertTrue(text.contains("without launch:"), text)
+            XCTAssertTrue(text.contains("no alert is in front of the app"), text)
+        }
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(driver.calls)")
+    }
+
+    /// Android には無い引数なので、起動する前に断る
+    func testBatchWithLaunchRefusesAlertButtonOnAndroidBeforeLaunching() async throws {
+        do {
+            _ = try await server.call(tool: "ft_batch", args: ["platform": "android", "launch": "com.example", "alertButton": "許可", "steps": "tap 'a'"])
+            XCTFail("断らなかった")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("the app was not launched"), error.localizedDescription) }
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("launch(") }, "\(driver.calls)")
+    }
+
     func testPressesTheNamedButtonInsideTheAlertAndReturnsToTheApp() async throws {
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
         arrangeLocationAlert()

@@ -666,7 +666,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
   profile 無しで in-app のポートに繋いでも `ExploreDriverResolver` が同じデバイスの XCUITest へ振り替える。
   シナリオの実行だけがプロファイルのモードで回る(`scenarioIOSMode`。実機は xcuitest = `suppliedIOSMode`・応答に `iosRunModeNote`)ので、
   探索と本番でセレクタの数え方(`[n]`・複数候補の先頭)が割れうる。
-  システムアラートは `ft_tap alertButton:`(SpringBoard へ向けて押し、`attach` で戻る)。`ft_tap`(対象つき)・`ft_type`・`ft_batch` は `alertButton` を本来の操作と一緒に受け、押してから操作する(`MCPServer.withSystemAlertPressedFirst`。押せなければ何も撃たない。計測でアラートの往復が1周あたり4〜6回あった)。システムアラートが無ければ、アプリ内のアラート(木の中の alert)の同じ名前のボタンを押す(`pressInAppAlertButton`。押した後もどれかのアラートが前面なら = 閉じなかった・次のアラートが開いた、残りを撃たない)。
+  システムアラートは `ft_tap alertButton:`(SpringBoard へ向けて押し、`attach` で戻る)。`ft_tap`(対象つき)・`ft_type`・`ft_batch` は `alertButton` を本来の操作と一緒に受け、押してから操作する(`MCPServer.withSystemAlertPressedFirst`。押せなければ何も撃たない。`ft_batch` の `launch:` と一緒のときだけは、起動後にアラートを最大5秒待ってから押す = `pressAlertAfterLaunch`。押した直後に続きの先頭で宣言した `iosAlertHandler` のアラートが出ていれば続ける = `leadingAlertRules`。計測でアラートの往復が1周あたり4〜6回あった)。システムアラートが無ければ、アプリ内のアラート(木の中の alert)の同じ名前のボタンを押す(`pressInAppAlertButton`。押した後もどれかのアラートが前面なら = 閉じなかった・次のアラートが開いた、残りを撃たない)。
   xcuitest モードではダブルタップ(Compose)・ピンチ(Flutter)が効かず、応答に切り分けを添える(`MCPServer.iosModeHint`。表と実測は docs/commands.md)
 - **宛先そのものも探す**(`BridgeDiscovery`)。`port` 未指定で既定 8123 が無応答なら範囲(8123〜8154)を走査し、**生きているブリッジが1本だけなら自動採用**
   (採用理由を stderr へ)・**複数ならデバイス名付きで列挙してエラー**(別デバイスを黙って操作させない)・0本なら `fleetest bridge up` を案内する。

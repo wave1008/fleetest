@@ -17,6 +17,16 @@ final class OCRSupportTests: XCTestCase {
         XCTAssertTrue(OCRSupport.isSupported(environment: [OCRSupport.fakeUnsupportedKey: "0"], osSupported: true))
     }
 
+    /// 既定は実際の OS の答え(差し替えが残ると production の門が開いたままになる)。環境変数の「非対応」は差し替えより強い
+    func testTheOSAnswerIsOverriddenOnlyInsideTheTestScope() {
+        XCTAssertNil(OCRSupport.osSupportsOCRForTesting.value)
+        OCRSupport.withOSSupportForTesting {
+            XCTAssertTrue(OCRSupport.isSupported(environment: [:]))
+            XCTAssertFalse(OCRSupport.isSupported(environment: [OCRSupport.fakeUnsupportedKey: "1"]))
+        }
+        XCTAssertEqual(OCRSupport.isSupported(environment: [:]), OCRSupport.osSupportsOCR)
+    }
+
     func testRequirementNamesTheOSVersion() {
         XCTAssertEqual(OCRSupport.requirement,
                        "fleetest matches or locates text with on-device OCR (Vision text recognition) only on macOS 27+")

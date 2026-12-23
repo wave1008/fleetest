@@ -13,9 +13,9 @@ public enum OCRSupport {
     /// 陽性対照の注入口: macOS 27+ の上でも macOS 26 として振る舞う(文字の照合だけ止まる)
     public static let fakeUnsupportedKey = "FT_FAKE_OCR_UNSUPPORTED"
 
-    /// 純粋関数(テスト用)。`osSupported` は実際の OS の答え
-    public static func isSupported(environment: [String: String], osSupported: Bool = osSupportsOCR) -> Bool {
-        osSupported && environment[fakeUnsupportedKey] != "1"
+    /// 純粋関数(テスト用)。`osSupported` の省略は OS の答え
+    public static func isSupported(environment: [String: String], osSupported: Bool? = nil) -> Bool {
+        (osSupported ?? osAnswer) && environment[fakeUnsupportedKey] != "1"
     }
 
     /// テストの差し替え口(タスクの中だけ効く = 並行するテストに漏れない)。nil = 実際の答え。
@@ -30,6 +30,18 @@ public enum OCRSupport {
         if #available(macOS 27, *) { return true }
         return false
     }()
+
+    /// テストの差し替え口(プロセス全体 = `Task.detached` の中・`isSupported(environment:)`・段の決め方にも効く。production では nil =
+    /// `OCRSupportTests` が固定)。**OCR の経路を前提にしたテストのクラスは `withOSSupportForTesting` で包む** —— 包まないと macOS 26 の
+    /// 機械だけで落ちる(M4Max)。Vision 自体は macOS 26 でも読める。止めているのはツールの方針(冒頭)だけ
+    static let osSupportsOCRForTesting = LockedValue<Bool?>(nil)
+    static var osAnswer: Bool { osSupportsOCRForTesting.value ?? osSupportsOCR }
+
+    public static func withOSSupportForTesting(_ body: () -> Void) {
+        osSupportsOCRForTesting.value = true
+        defer { osSupportsOCRForTesting.value = nil }
+        body()
+    }
 
     /// 無効理由(ユーザー向け文言。失敗文・注記・doctor 出力で共用)。OS が対応していないのではなくツールの方針なので「requires」と言わない
     public static let requirement = "fleetest matches or locates text with on-device OCR (Vision text recognition) only on macOS 27+"

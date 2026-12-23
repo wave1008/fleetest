@@ -50,13 +50,13 @@ class システムアラートの操作 {
 
     /// `iosAlertHandler` の正常系: 予告した権限アラートが自動で押され、背面の操作が続行する。
     /// 陽性対照(登録があるのに押せず止まる側)は _disabled/94。
-    /// **登録の消費も観測する**: 発火後の scene 2 は監視が解除された状態で普通に動く
+    /// **登録の消費も観測する**(`times: 1`): 発火後の scene 2 は監視が解除された状態で普通に動く
     @Test("予告したアラートは自動で閉じられ、操作が続行する")
     func S0020() {
         scenario {
             scene(1, "予告してからアラートが出る操作をする") {
                 condition {
-                    iosAlertHandler(alert: "*写真ライブラリ*", button: "許可しない")
+                    iosAlertHandler(alert: "*写真ライブラリ*", button: "許可しない", times: 1)
                     clearAppData()
                     launchApp()
                     tap("#nav_diagnostics", scroll: .down)
@@ -76,6 +76,39 @@ class システムアラートの操作 {
                     // ホームは先頭へ戻るので #nav_diagnostics は折り返しの下(木には居るが見えない)。
                     // テキストの可視性検証が有効な run(fmTextVisibilityCheck / ocrTextVisibilityCheck)では見えない一致は通らないため、送ってから確かめる
                     exist("#nav_diagnostics", scroll: .down)
+                }
+            }
+        }
+    }
+
+    /// 1回の登録(既定 = 2枚まで)が、アプリを消して起動し直した後の2枚目も閉じること。
+    /// 押した直後の閉じる途中のアラートを2枚目と数えると、2枚目が閉じられずに落ちる
+    @Test("1つの登録が2枚目のアラートも閉じる")
+    func S0030() {
+        scenario {
+            scene(1, "1枚目を閉じる") {
+                condition {
+                    iosAlertHandler(alert: "*写真ライブラリ*", button: "許可しない")
+                    clearAppData()
+                    launchApp()
+                    tap("#nav_diagnostics", scroll: .down)
+                }.action {
+                    tap("#btn_request_photos")
+                    tap("#btn_freeze_3s")
+                }.expectation {
+                    select("#txt_photos_result").textIs("photos=denied")
+                }
+            }
+            scene(2, "権限を戻して出し直した2枚目も、登録し直さずに閉じる") {
+                condition {
+                    clearAppData()
+                    launchApp()
+                    tap("#nav_diagnostics", scroll: .down)
+                }.action {
+                    tap("#btn_request_photos")
+                    tap("#btn_freeze_3s")
+                }.expectation {
+                    select("#txt_photos_result").textIs("photos=denied")
                 }
             }
         }

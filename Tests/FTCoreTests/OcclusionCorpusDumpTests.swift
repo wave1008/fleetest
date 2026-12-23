@@ -6,6 +6,9 @@ import XCTest
 @testable import FTCore
 
 final class OcclusionCorpusDumpTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
 
     private func tempDir() -> URL {
         let dir = FileManager.default.temporaryDirectory

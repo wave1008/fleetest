@@ -795,7 +795,8 @@ extension MCPServer {
                 let framelessAppeared = Self.framelessMatch(waitFor, in: snapshot).map { now in
                     beforeAction?.framelessTexts?.contains { $0.label == now.label } != true
                 } ?? false
-                let unchangedSinceAction = !waited.found && !framelessAppeared
+                // 位置の無い文字で早く終えた回は、結果が届く前かもしれない(1 秒未満しか見ていない)ので「効かなかったかも」と言わない
+                let unchangedSinceAction = !waited.found && !framelessAppeared && waited.framelessStopAfter == nil
                     && beforeAction.map { Self.looksUnchanged($0, snapshot) } == true
                 let dialogHint = unchangedSinceAction
                     ? await Self.systemDialogHint(bridge: bridges[Self.sessionKey(args)], driver: snapshotDriver, app: snapshot) : ""
@@ -806,6 +807,7 @@ extension MCPServer {
                                                collapsingBulk: effectiveArgs["expandBulk"] as? Bool != true) + Self.waitMatchedBeforeNote(waitFor, before: beforeAction, now: snapshot, canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
                     : Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                             alertStopAfter: waited.alertStopAfter,
+                                            framelessStopAfter: waited.framelessStopAfter, before: beforeAction,
                                             explain: explainMiss)
                         + Self.appearedPromptNote(before: beforeAction, now: snapshot)
                         + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
@@ -1142,17 +1144,35 @@ extension MCPServer {
     /// (chrome 自身とその部分木は除外済み)。**座標形は断らない**(キーを押す意図があり得る。
     /// `keyboardCoordinateWarning`)。DSL の tap は据え置き(注記のみ)
     static func keyboardRefusal(_ target: ElementInfo, keyboardOcclusion: KeyboardOcclusion,
-                                tree: [ElementInfo], isAndroid: Bool) -> String? {
+                                tree: [ElementInfo], isAndroid: Bool) -> KeyboardRefusal? {
         guard let advisory = keyboardOcclusion.advisory(for: target) else { return nil }
         if typesWithoutTouching(target, in: tree) { return nil }
         // 断る理由はプラットフォームごとの事実だけを言う(Android に XCUITest の説明を出さない)
         let consequence = isAndroid
             ? "A touch there would land on the keyboard, not on the element."
             : "The finger would press a key and type into the focused field."
-        return "refusing to act on \(RefGuard.describe(target)): \(advisory). \(consequence)"
-            + " Close the keyboard with ft_hide_keyboard (it sends no Enter; ft_navigate back on Android), or"
-            + " ft_scroll_to the element, then take a fresh ft_snapshot. ft_type pressEnter: true also closes it"
-            + " on some screens but fires the field's action, and in a multiline field it adds a newline instead"
+        return KeyboardRefusal(fact: "refusing to act on \(RefGuard.describe(target)): \(advisory). \(consequence)")
+    }
+
+    /// キーボードの下の対象を断る文。閉じるのを試したかで対処が変わる(試して閉じなかった手をもう一度勧めない)
+    struct KeyboardRefusal: Equatable {
+        let fact: String
+
+        var message: String {
+            fact + " Close the keyboard with ft_hide_keyboard (it sends no Enter; ft_navigate back on Android), or"
+                + " ft_scroll_to the element, then take a fresh ft_snapshot. ft_type pressEnter: true also closes it"
+                + " on some screens but fires the field's action, and in a multiline field it adds a newline instead"
+        }
+
+        func afterFailedClose(reason: String, stranded: Bool) -> String {
+            fact + " Closing the keyboard first was tried and did not work (\(reason))."
+                + (stranded
+                    ? " No field in the tree reports keyboard focus, so Enter may have no field to go to. ft_hide_keyboard has one more"
+                        + " way for this case: it goes to the home screen and back (the app is not relaunched). Then take a fresh ft_snapshot"
+                    : " ft_scroll_to the element to bring it above the keyboard, then take a fresh ft_snapshot. ft_type pressEnter:"
+                        + " true closes the keyboard on some screens but fires the field's action, and in a multiline field it adds"
+                        + " a newline instead")
+        }
     }
 
     /// **いま焦点を持つ欄への ft_type / ft_clear_input は、ドライバがタップせずに打つ**(DSL の reachPastKeyboard と同じ)。
@@ -1237,8 +1257,9 @@ extension MCPServer {
     static let tappingAlertButtonPhase = "tapping the alert button"
     static let reattachingPhase = "re-attaching to the app"
 
-    static func systemAlertGate(_ target: ElementInfo, driver: AppDriver,
-                                bridge: String?) async -> SystemAlertGate {
+    /// `declared`: この呼び出しの宣言(iosAlertHandler)。それが閉じるアラートなら断らない(手の開始時に実行器が閉じてから撃つ)
+    static func systemAlertGate(_ target: ElementInfo, driver: AppDriver, bridge: String?,
+                                declared: [SystemAlertRule] = []) async -> SystemAlertGate {
         let probe: SystemAlertProbeResponse?
         SlowCallWatchdog.mark("probing for a system alert")
         switch await driver.systemAlert() {
@@ -1251,6 +1272,7 @@ extension MCPServer {
                 + " if the screen did not respond, check for an alert with"
                 + " `ft_launch bundleId: com.apple.springboard`.")
         }
+        if let probe, declared.contains(where: { SystemAlertDismissal.ruleApplies($0, to: probe) }) { return .proceed(note: "") }
         guard let what = Self.describeFrontSystemAlert(probe) else { return .proceed(note: "") }
         let consequence: String
         switch bridge {
@@ -1454,7 +1476,8 @@ extension MCPServer {
     /// (`submitted=-` → `submitted=physical`)。
     /// 返す ref は**セッション ref**(ブリッジへ渡す前に呼び手が `nativeRef` を通すこと)
     func verifiedRef(_ ref: Int, driver: AppDriver,
-                             args: [String: Any], operation: String, keyboardClosed: Bool = false) async throws -> (ref: Int, note: String) {
+                             args: [String: Any], operation: String, keyboardClosed: Bool = false,
+                             declaredAlerts: [SystemAlertRule] = []) async throws -> (ref: Int, note: String) {
         sessions[Self.sessionKey(args), default: DeviceSession()].refRetarget = nil
         sessions[Self.sessionKey(args)]?.refHitTests = nil
         var sessionRef = resolveSessionRef(ref, args: args)
@@ -1507,7 +1530,7 @@ extension MCPServer {
         let key = Self.sessionKey(args)
         var probeNote = ""
         if launchedBundleIDs[key] != "com.apple.springboard" {
-            switch await Self.systemAlertGate(target, driver: driver, bridge: bridges[key]) {
+            switch await Self.systemAlertGate(target, driver: driver, bridge: bridges[key], declared: declaredAlerts) {
             case .refuse(let refusal): throw MCPError(refusal)
             case .proceed(let note): probeNote = note
             }
@@ -1552,8 +1575,8 @@ extension MCPServer {
             // **拒否せず警告して撃つ**(理由は RefGuard の宣言)。**キーボード被覆だけは断る**(`keyboardRefusal` の doc)
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
-                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed) { return reached }
-                throw MCPError(refusal)
+                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal) { return reached }
+                throw MCPError(refusal.message)
             }
             if let refusal = Self.aboveScreenRefusal(found, screen: fresh.screen, label: "[\(ref)]") {
                 throw MCPError(refusal)
@@ -1571,8 +1594,8 @@ extension MCPServer {
         case .found(let found, let moved):
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
-                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed) { return reached }
-                throw MCPError(refusal)
+                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal) { return reached }
+                throw MCPError(refusal.message)
             }
             // **キーボードで枠が細い帯に潰れた・せり上がったバーに覆われた対象は撃たない**(DSL は閉じてから撃つ。判定は `PreFireGuard`)
             if let refusal = Self.keyboardCoverRefusal(found, in: fresh, keyboardOcclusion: keyboardOcclusion,

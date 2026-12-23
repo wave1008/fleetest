@@ -51,6 +51,7 @@ extension MCPServer {
                 let explain = framelessMiss ? false : firstTime("waitMissExplained")
                 waitNote = Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                                  alertStopAfter: waited.alertStopAfter,
+                                                 framelessStopAfter: waited.framelessStopAfter, before: nil,
                                                  explain: explain)
                     + Self.appearedPromptNote(before: previousRead, now: snapshot)
                     + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
@@ -748,7 +749,7 @@ extension MCPServer {
                 var afterClear: SnapshotResponse? = try await readAfterClear()
                 var refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
                 if refoundField == nil, let shown = afterClear, KeyboardWait.isShown(shown),
-                   await closeKeyboardWithoutEnter(typeDriver, args: args) {
+                   (try? await closeKeyboardWithoutEnter(typeDriver, args: args)) == .closed {
                     // キーボードが欄を押し下げて木から消す形(横向き・全画面 IME・CMP)。DSL と同じく閉じて一度だけ引き直す
                     afterClear = try await readAfterClear()
                     refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }

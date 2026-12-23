@@ -151,9 +151,14 @@ extension FTDriveCore {
         // one-shot のガードは窓が過ぎたら戻ってこないので、後続の exist 系で自動押下が効いた頃には
         // 手遅れになる(受け手が実際に踏んだ形。Warmup のオンボーディング列が全滅した)。
         // **要求された要素が解決できたときはここへ来ない** = シナリオ自身のアラート操作は奪わない
-        guard FTSync.run({ await executor.dismissSystemAlert(in: fsnap, via: fb) }) ?? nil != nil else {
-            return result(false)
+        // 押したばかりのアラートが閉じる途中だった回は、閉じ終わるのを待った分だけ手元の木が古い。撮り直してもう1回だけ見る
+        let wasClosing = executor.pressedAlertStillClosing != nil
+        var pressed = FTSync.run({ await executor.dismissSystemAlert(in: fsnap, via: fb) }) ?? nil
+        if pressed == nil, wasClosing, let again = FTSync.run({ try? await fb.snapshot() }) ?? nil {
+            if LocatorResolver.resolve(step: step, in: again, strictForAssert: true) != nil { return result(true) }
+            pressed = FTSync.run({ await executor.dismissSystemAlert(in: again, via: fb) }) ?? nil
         }
+        guard pressed != nil || wasClosing else { return result(false) }
         guard let after = readPrimary() else { return result(false) }
         return result(LocatorResolver.resolve(step: step, in: after, strictForAssert: true) != nil)
     }

@@ -310,7 +310,7 @@ enum BatchArgSpecTable {
         for rawToken in splitTopLevel(inner, separator: ",") {
             let token = rawToken.trimmingCharacters(in: .whitespaces)
             guard !token.isEmpty else { return nil }
-            // `name:?` = 省略できるラベル付き引数(`irregularHandler(detect, dismiss:, maxDismissals:?)`)
+            // `name:?` = 省略できるラベル付き引数(`irregularHandler(detect, dismiss:, times:?)`)
             if token.hasSuffix(":") || token.hasSuffix(":?") {
                 let name = String(token.hasSuffix(":?") ? token.dropLast(2) : token.dropLast())
                 guard isIdentifier(name) else { return nil }
@@ -477,8 +477,9 @@ enum BatchStepResolver {
     /// ビルダが宣言するキーは必ずこの4表のどれか1つに載る(載せ忘れると、その引数を書いた行が
     /// 「does not accept」で弾かれる。`BatchKeyTypeCoverageTests` が漏れを検出する)
     static let stringKeys: Set<String> = ["selector", "text", "linkText", "direction", "to", "scrollFrame",
-                                          "orientation", "scroll", "detect", "dismiss", "value", "visibility"]
-    static let intKeys: Set<String> = ["maxSwipes", "repeat", "ref"]
+                                          "orientation", "scroll", "detect", "dismiss", "value", "visibility",
+                                          "alert", "button"]
+    static let intKeys: Set<String> = ["maxSwipes", "repeat", "ref", "times"]
     static let doubleKeys: Set<String> = [
         // x/y は座標タップ(`tap x: 120 y: 640`)。単位は snapshot の screen と同じ
         // (iOS = pt / Android = px)なので整数で書かれることが多いが、型は Double で揃える
@@ -544,7 +545,7 @@ enum BatchStepResolver {
 
     /// 引用符で囲めば意図どおりになる欄 = 画面へ打つ・画面の文字と比べる自由な文字列だけ。`selector` / `scrollFrame` は入れない
     /// (`tap 12` は ref のつもりで書かれ、`'12'` にするとラベル「12」の別の要素を押す)・選択肢の欄(`scroll` 等)も囲んでも通らない
-    private static let freeTextKeys: Set<String> = ["text", "linkText", "value", "detect", "dismiss"]
+    private static let freeTextKeys: Set<String> = ["text", "linkText", "value", "detect", "dismiss", "alert", "button"]
 
     /// 値は綴りを保たない(`09` は 9.0 で届く)ので、直した形は綴らない
     private static func quoteRemedy(dictKey: String) -> String {

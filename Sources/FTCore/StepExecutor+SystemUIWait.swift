@@ -27,8 +27,7 @@ extension StepExecutor {
     /// 登録は「次にアラートが出る」という予告でもあるため。
     /// fallback(XCUITest ランナー)が無い構成も同様に何もしない。
     ///
-    /// **発火した登録は台帳から外れる**(1回の登録 = 1枚のアラート)。全部外れたら
-    /// 以後この関数は即 nil を返す = 監視の解除。
+    /// **登録は `times` 枚押したら台帳から外れる**。全部外れたら以後この関数は即 nil を返す = 監視の解除。
     /// **アラートは重なり得る**ので、閉じたあとは戻らずに**もう一度確かめてから**進む
     func waitOutSystemUI(step: FlowStep,
                          phase: inout PhaseAccumulator) async throws -> StepResult.Status? {
@@ -39,19 +38,28 @@ extension StepExecutor {
         guard SystemUIGate.isCovered(probe) else { return nil }
         systemUICoveredThisStep = true
 
-        let deadline = clock.now.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout))
+        // このステップで最後に押したアラートの題名(押した直後は閉じる途中の同じアラートがまだ読める)。直前の ifCanSelect が押した分も含む
+        var pressedTitle = pressedAlertStillClosing?.title
+        var budget = AlertGateBudget(deadline: clock.now.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout)),
+                                     window: alertClosingWindow)
+        budget.note(front: probe, afterPress: pressedTitle != nil, now: clock.now)
         var backoff = PollBackoff()
         var covering = SystemUIGate.describeCovering(probe)
         // **最後に読めたボタンの並び**を持ち回る(失敗の言い分に実際の名前を出すため。
         // 読めた回のものを残す = 消えかけの1枚で空になっても直前の観測を捨てない)
         var actualButtons = probe?.buttons ?? []
+        // 最後に読めた前面のアラートの題名(`covering` は題名が無いとボタンの並びになるので、題名の比較には使わない)
+        var frontTitle = probe?.title
+        // `probe` が直近の照会の答えか(聞けずに前の答えを保った回は、もう前面に無いアラートかもしれない = 即失敗の根拠にしない)
+        var frontIsFresh = true
         while true {
             // **予算は毎周確かめる**(②で閉じ続けられる限り回るので、③だけに置くと
             // 「閉じても消えない」画面で無限に回る ——
             // 変異テストで実際にハングして見つけた。消費が有限なのは偶然の歯止めであって設計ではない)
-            guard clock.now < deadline else {
+            guard clock.now < budget.deadline else {
                 return failed(.systemUICovered,
-                              await alertGateFailureMessage(covering: covering, actualButtons: actualButtons))
+                              await alertGateFailureMessage(covering: covering, actualButtons: actualButtons,
+                                                            frontTitle: frontTitle, pressedTitle: pressedTitle))
             }
             start = clock.now
             let fsnap = try await fb.snapshot()
@@ -61,21 +69,39 @@ extension StepExecutor {
             // ② 宣言があれば閉じる。**閉じたら戻らずに確かめ直す** —— 権限アラートは
             //    重なることがあり(位置情報の直後に通知など)、1枚閉じただけで進むと
             //    2枚目に覆われたまま撃つことになる
-            if await dismissSystemAlert(in: fsnap, via: fb) != nil {
+            if await dismissSystemAlert(in: fsnap, via: fb, until: budget.deadline) != nil {
+                pressedTitle = lastPressedAlert?.title
                 noteCodesThisStep.insert(.waitedForSystemUI)
-                probe = await probeSystemAlert(fb, phase: &phase)
+                let read = await probeSystemAlert(fb, phase: &phase)
+                frontIsFresh = read != nil
+                probe = SystemUIGate.frontAfter(read, last: probe, pressedTitle: pressedTitle)
                 covering = SystemUIGate.describeCovering(probe) ?? covering
+                if let probe { frontTitle = probe.title }
                 if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
+                budget.note(front: probe, afterPress: true, now: clock.now)
                 if !SystemUIGate.isCovered(probe) { return nil }
                 continue   // 次の1枚を同じ順序で扱う
+            }
+            // 1枚押した後に、残りの登録のどれも閉じない別の題名のアラートが前面なら、待っても閉じるものが無い(Apple マップの
+            // 初回起動 = 位置情報の次に連絡先。5 秒を丸ごと待ってから落ちていた)。題名が同じ・読めないうちは、押したアラートが
+            // 閉じる途中かもしれないので待つ
+            if frontIsFresh, let pressedTitle, let probe, let title = probe.title, !title.isEmpty, title != pressedTitle, !probe.buttons.isEmpty,
+               !systemAlertWatchlist.rules.contains(where: { SystemAlertDismissal.ruleApplies($0, to: probe) }) {
+                return failed(.systemUICovered,
+                              await alertGateFailureMessage(covering: covering, actualButtons: actualButtons,
+                                                            frontTitle: frontTitle, pressedTitle: pressedTitle))
             }
             // ③ 撃たずに待つ(予算の確認はループ先頭)
             start = clock.now
             try await Task.sleep(for: backoff.nextDelay())
             phase.waitMs += DurationConversion.milliseconds(clock.now - start)
-            probe = await probeSystemAlert(fb, phase: &phase)
+            let read = await probeSystemAlert(fb, phase: &phase)
+            frontIsFresh = read != nil
+            probe = SystemUIGate.frontAfter(read, last: probe, pressedTitle: pressedTitle)
             covering = SystemUIGate.describeCovering(probe) ?? covering
+            if let probe { frontTitle = probe.title }
             if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
+            budget.note(front: probe, afterPress: pressedTitle != nil, now: clock.now)
             if !SystemUIGate.isCovered(probe) {
                 noteCodesThisStep.insert(.waitedForSystemUI)
                 return nil
@@ -107,8 +133,18 @@ extension StepExecutor {
     /// 記録する。押し続けても終わらない画面は `waitOutSystemUI` の予算が打ち切る
     @discardableResult
     public func dismissSystemAlert(in snapshot: SnapshotResponse,
-                                   via fallback: AppDriver) async -> String? {
-        guard let (button, index) = systemAlertWatchlist.buttonToTap(in: snapshot.elements),
+                                   via fallback: AppDriver, until deadline: ContinuousClock.Instant? = nil) async -> String? {
+        // 抑止中(suppressHandler / disableHandler)は押さない。覆われている事実は変わらないので門の判断は呼び手に残す
+        guard !handlersSuppressed else {
+            if systemAlertWatchlist.buttonToTap(in: snapshot.elements) != nil { suppressedInterruptionSeenThisStep = true }
+            lastAlertPressFailure = nil
+            return nil
+        }
+        guard let snapshot = await treeAfterPressedAlertCloses(snapshot, via: fallback, until: deadline) else {
+            lastAlertPressFailure = nil
+            return nil
+        }
+        guard let (button, index, alert) = systemAlertWatchlist.buttonToTap(in: snapshot.elements),
               let label = button.label else {
             // 一致しない回は前のアラートの「押せなかった」を引きずらない。ただし題名もラベルも一致して枠だけがアラートの外へ
             // はみ出す形(横向き)は「一致しない」でなく、押さなかった事実として控える(押しに行かない = 横向きは押せない)
@@ -124,10 +160,32 @@ extension StepExecutor {
             return nil
         }
         lastAlertPressFailure = nil
+        lastPressedAlert = alert.label.map { ($0, ContinuousClock.now) }
         systemAlertWatchlist.notePressed(index)
         onSystemAlertDismissed?(
-            SystemAlertDismissal.actionDescription(pressed: button, in: snapshot.elements))
+            SystemAlertDismissal.actionDescription(pressed: button, on: alert))
         return label
+    }
+
+    /// 登録は押した後も残りうる(`times`)ので、**押した直後の木に写る閉じる途中の同じアラートを2枚目と読んで押さない**
+    /// (押すと枚数を無駄にし、消えたアラートの跡 = 裏のアプリに指が届く)。同じ題名に当たる間は `alertClosingWindow` まで撮り直す。
+    /// 窓を過ぎても残るなら、閉じなかったか同じ題名の次の1枚なので、そのまま返して押させる。
+    /// nil = 押さない: 呼び手の期限(`deadline`)が来た・撮り直せなかった(古い ref)・前面が変わった(**呼び手は撮り直す前の木で「シナリオ自身の操作ではない」と決めている**ので、
+    /// 新しく出た別のアラートは次の周の判断に任せる)
+    private func treeAfterPressedAlertCloses(_ snapshot: SnapshotResponse, via fallback: AppDriver,
+                                             until deadline: ContinuousClock.Instant?) async -> SnapshotResponse? {
+        guard let pressed = lastPressedAlert else { return snapshot }
+        var tree = snapshot
+        var backoff = PollBackoff()
+        while let hit = systemAlertWatchlist.buttonToTap(in: tree.elements), hit.alert.label == pressed.title,
+              ContinuousClock.now - pressed.at < alertClosingWindow {
+            guard deadline.map({ ContinuousClock.now < $0 }) ?? true,
+                  (try? await Task.sleep(for: backoff.nextDelay())) != nil,
+                  let fresh = try? await fallback.snapshot(),
+                  systemAlertWatchlist.buttonToTap(in: fresh.elements)?.alert.label == pressed.title else { return nil }
+            tree = fresh
+        }
+        return tree
     }
 
     /// **ツールが時間を使って待った後(有効待ち・ロケータの再試行)、撃つ前にシステムアラートをもう一度確かめる**(入口の門は待つ前の1回

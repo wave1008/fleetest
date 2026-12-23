@@ -233,3 +233,7 @@ paths:
 - **描画崩壊の検査(iOS Simulator のみ)の検査点を、通る検証ごとに動かさない**。今は「画素で文字を確認した検証が無い区間の終わり」に1回(スクリーンショットは inapp-boost 約 50〜65ms・xcuitest 約 110ms)で、
   検証ごとに動かすなら費用を測り直す。**崩壊の判定は `FTCore.RenderCollapse` の1箇所だけ**(呼び手は答えを写す。閾値 3 と向きの門の根拠は MN-90)。
   アプリのログの Metal エラーを信号にしない
+- **OS の版でテストを割らない**(DR-335): 実行器は FM に画像を渡せるかを `delegate.acceptsImages` に聞く(`FMVisionSupport.isSupported` を直接見ない =
+  `ReplayDelegateDispatchTests`)。OCR の経路を前提にするテストのクラスは `invokeTest` を `OCRSupport.withOSSupportForTesting` で包む。
+  版で飛ばしてよいのは、**実物の Vision が返す読みそのもの**を固定したテストだけ(`RegionTextCorpusTests`)。
+  破ると macOS 26 の機械(M4Max)だけで赤になる(2026-12-23 に約 96 件)

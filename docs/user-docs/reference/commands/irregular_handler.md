@@ -9,13 +9,14 @@ it automatically whenever it does.
 
 | function | description |
 |---|---|
-| `irregularHandler(detect, dismiss:, maxDismissals: 10)` | Declares an interruption. Whenever `detect` resolves during any later step (operation or assertion), it is closed automatically — `dismiss` is tapped if given, otherwise `detect` itself is tapped. Typically declared once in `beforeEach()`. |
+| `irregularHandler(detect, dismiss:, times:)` | Declares an interruption. Whenever `detect` resolves during any later step (operation or assertion), it is closed automatically — `dismiss` is tapped if given, otherwise `detect` itself is tapped. Typically declared once in `beforeEach()`. `times:` is how many closes in total this declaration makes before it is removed (never removed when omitted). |
 
 ## Example
 
 ```swift
 func beforeEach() {
     irregularHandler("#promo_modal", dismiss: "#btn_promo_close")
+    irregularHandler("#welcome", dismiss: "#btn_start", times: 1)   // removed after one close
 }
 ```
 
@@ -24,8 +25,10 @@ func beforeEach() {
 - **Fires during both operation and assertion waits.** Because assertions poll each cycle
   against the current tree, a modal that opens while a scenario is waiting on `exist` /
   `textIs` gets closed too, not just when the scenario is mid-tap.
-- **Up to 10 closes per step** by default (`maxDismissals:` to change it; a value of 0 or less is treated as 1) — enough for a modal
-  that reopens mid-step. If the same thing is still on screen after two closes, the tool gives
+- **Without `times:`, it keeps closing until the end of the scenario.** Leaving it declared costs no time (it is only matched against the
+  element list already read). Pass `times: 1` to close it once and handle later ones in the scenario (a value of 0 or less is treated as 1).
+- **Separately from `times:`, one step closes it at most 10 times** — enough for a modal
+  that reopens mid-step. If the same thing is still on screen after two closes (one with `times: 1`), the tool gives
   up and records that it was not fully closed.
 - **Conditions close interruptions before answering.** `ifCanSelect` and
   `repeatWhileCanSelect` close a declared interruption first, then judge — otherwise a covered
@@ -85,7 +88,7 @@ irregularHandler 'Stay safe on your route' dismiss: 'OK'; tap '#station_row'; ta
   step sends its interaction — at the start, while it re-reads the screen to find its target, or while it waits for
   the target to become enabled).
 - `ft_draft_scenario` writes it once as an `irregularHandler(...)` line, even if several calls declared it.
-- `ft_batch` does not take `maxDismissals:` (the default limit applies).
+- `times:` works as in a scenario (a value below 1 is refused). A declaration with `times:` is written to the draft once per call.
 
 ### Link
 - [index](../../index.md)

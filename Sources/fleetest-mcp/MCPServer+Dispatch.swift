@@ -1114,10 +1114,10 @@ extension MCPServer {
         return folded
     }
 
-    /// 内訳を添える下限(秒)。**根拠**: 地図の計測で、説明の要らない呼び出し(waitFor の空振りの
-    /// 切り上げ・データ消去を含む)の最長は 12.8 秒。それを超えた1本(25.2 秒)は理由が読めなかった。
+    /// 内訳を添える下限(秒)。**根拠**: 地図の計測で、普通の ft_tap・ft_swipe(snapshotAfter 付き)は 2〜4 秒。利用者が
+    /// 理由を聞いた 5.6〜6.6 秒の ft_swipe・13.5 秒の ft_batch は 15 秒の下限では内訳が出ず、読み手から切り分けられなかった。
     /// **尽きたとき**: 内訳が付かないだけ(⏱ の総計は常に出る)
-    static let elapsedBreakdownSeconds: Double = 15
+    static let elapsedBreakdownSeconds: Double = 5
 
     /// 1秒未満はミリ秒・以上は小数1桁の秒(読み手が桁を数えなくて済む形)
     static func elapsedText(milliseconds: Double) -> String {
@@ -1188,6 +1188,8 @@ extension MCPServer {
             return try await scrollTo(args)
 
         case "ft_batch":
+            // launch: と一緒の alertButton は、起動した後に出るアラートのこと = 起動の後で待って押す(batch の中)
+            if args["launch"] is String { return try await batch(args) }
             return try await withSystemAlertPressedFirst(args) { try await self.batch($0) }
 
         case "ft_rotate":

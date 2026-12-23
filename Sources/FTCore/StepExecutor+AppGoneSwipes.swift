@@ -8,7 +8,8 @@ extension StepExecutor {
     /// 1行が「Detail: …」で終わり、節が detail の一部に読めるので足さない)。
     /// 切断の文はそのまま残す(1行目の末尾へ節を足す)。failureKind は変えない(型で仕分けた結果をそのまま使う = DR-1)
     func driverFailureTextNotingSentSwipes(for error: Error, step: FlowStep) async -> String {
-        let text = await driverFailureText(for: error, step: step)
+        var text = await driverFailureText(for: error, step: step)
+        if let leaving = leavingAppForKeyboard { text = FailureTextLayout.addingToFact(leaving, to: text) }
         switch error as? DriverError {
         case .bridgeUnreachable?:
             guard let sent = scrollSwipesThisStep, sent > 0 else { return text }

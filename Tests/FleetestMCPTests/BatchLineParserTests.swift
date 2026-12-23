@@ -117,9 +117,7 @@ final class BatchLineParserTests: XCTestCase {
     }
 
     /// signature のラベル全体(waitSeconds 以外も)と keys の差。**ft_batch が意図して受けないラベルだけ**を表に置く
-    private static let labelsNotAcceptedInBatch: [String: Set<String>] = [
-        "irregularHandler": ["maxDismissals"],   // 既定のまま(FlowStep に欄を足さない)
-    ]
+    private static let labelsNotAcceptedInBatch: [String: Set<String>] = [:]
 
     func testSignatureLabelsMissingFromBuilderKeysAreExactlyTheKnownGaps() throws {
         var gaps: [String: Set<String>] = [:]
@@ -323,10 +321,14 @@ final class BatchLineParserTests: XCTestCase {
 
     func testUnsupportedLabelNamesItselfAndListsWhatIsSupported() {
         XCTAssertThrowsError(
-            try resolve(command: "irregularHandler", line: "irregularHandler '#a' dismiss: '#b' maxDismissals: 3")
+            // いまは signature のラベルを全部受けるので、受けないラベルのある形を keys で作る
+            try BatchStepResolver.resolve(command: "irregularHandler",
+                                          signature: XCTUnwrap(DSLCommandIndex.all.first { $0.name == "irregularHandler" }).signature,
+                                          args: BatchLineParser.parse("irregularHandler '#a' dismiss: '#b' times: 3").args,
+                                          declaredKeys: ["detect", "dismiss"], stepIndex: 0)
         ) { error in
             let message = (error as? BatchStepResolver.ResolveError)?.message ?? "\(error)"
-            XCTAssertTrue(message.contains("\"maxDismissals:\""), message)
+            XCTAssertTrue(message.contains("\"times:\""), message)
             XCTAssertTrue(message.contains("does not support"), message)
             XCTAssertTrue(message.contains("detect, dismiss"), message)
         }
@@ -608,6 +610,9 @@ final class BatchLineParserTests: XCTestCase {
             FlowStep(action: "scrollToEdge", direction: "down", endMarginRatio: 0.1),
             FlowStep(action: "irregularHandler", locator: selA.primary, fallbacks: fallbacks(selA),
                      text: "OK||閉じる"),
+            FlowStep(action: "irregularHandler", locator: selA.primary, fallbacks: fallbacks(selA), text: "OK||閉じる", maxSwipes: 3),
+            FlowStep(action: "iosAlertHandler", text: "許可しない||拒否", expected: "*位置情報*||*location*"),
+            FlowStep(action: "iosAlertHandler", text: "許可しない||拒否", expected: "*位置情報*||*location*", maxSwipes: 3),
             FlowStep(action: "waitForSettle"),
             FlowStep(action: "waitForSettle", locator: selA.primary, fallbacks: fallbacks(selA),
                      timeout: 5, quietSeconds: 1.2, throwsException: false),

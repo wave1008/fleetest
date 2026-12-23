@@ -93,7 +93,7 @@ extension MCPServer {
     /// ft_tap / ft_type / ft_batch が共有する。対象と一緒なら「押してから操作」を1回で(`withSystemAlertPressedFirst`)
     nonisolated(unsafe) static let alertButtonProperty: [String: Any] = ["type": "string", "description": "iOS: first press "
         + "this button of the alert in front of the app — the system alert (SpringBoard), or else the app's own alert — and "
-        + "return to the app, then do the rest of this call — one call instead of two. Alone on ft_tap it only presses the button. The alert note names its buttons"]
+        + "return to the app, then do the rest of this call — one call instead of two. With ft_batch launch: it waits for the alert after the launch. Alone on ft_tap it only presses the button. The alert note names its buttons"]
 
     nonisolated(unsafe) static let selectorTargetProperty: [String: Any] = [
         "type": "string",
@@ -412,7 +412,10 @@ extension MCPServer {
             + "direction: .down (argument names as ft_dsl_commands prints). A passing batch converts "
             + "1:1 into scenario lines. Lifecycle/data-wiping commands and assertions are rejected. "
             + "irregularHandler '<interruption>' dismiss: '<button>' declares a dialog that may pop up: a later "
-            + "step of this call closes it if it is showing before that step acts (not carried over to the next call). "
+            + "step of this call closes it if it is showing before that step acts (not carried over to the next call). It watches "
+            + "the app's own tree only: an iOS system alert (a location or notification permission) is not closed by it. For one that "
+            + "may come up, start with iosAlertHandler alert: '*<part of its title>*' button: '<button>' (nothing happens if it never "
+            + "appears; one declaration answers up to \(SystemAlertRule.defaultTimes) alerts; times: changes that); for one that is certain to, tap '<its button>' as a step also works. "
             + "Only the FIRST step may use ref: N (re-checked, then converted to its selector; refused "
             + "when no unique selector exists — ft_tap it instead, or write the selector yourself); later steps need selectors, since "
             + "an earlier step can make a ref stale. A selector on several elements acts on the first and says so; "
@@ -454,8 +457,9 @@ extension MCPServer {
         ], extra: afterActionProperties(), required: ["target"]),
         tool("ft_hide_keyboard", "Close the soft keyboard (no-op when none is up). Android sends back and waits "
             + "until the tree stops reporting it. iOS taps an empty spot above the keyboard (nothing operable "
-            + "there); if that does not close it, it fails without sending Return — ft_type pressEnter: true "
-            + "may close it but also fires the field's action (submit, search, next field)",
+            + "there); if that does not close it and no field in the tree reports keyboard focus, it goes to the home screen and "
+            + "back (the app is not relaunched). With a focused field it fails without sending Return — ft_type "
+            + "pressEnter: true may close it but also fires the field's action (submit, search, next field)",
             afterActionProperties()),
         tool("ft_clear_app_data", "Wipe the app's data and permissions; stops the app (ft_launch after). "
             + "A scenario that needs a clean start should call clearAppData() itself (runs do not reset app data); "

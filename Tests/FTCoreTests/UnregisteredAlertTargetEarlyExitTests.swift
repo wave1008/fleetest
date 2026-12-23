@@ -75,15 +75,15 @@ final class UnregisteredAlertTargetEarlyExitTests: XCTestCase {
         XCTAssertEqual(log.entries.filter { $0 == "fallback.systemAlert" }.count, 1, "\(log.entries)")
     }
 
-    /// 登録がある間はこの経路を通らない(門 `SystemUIGate` / `waitOutSystemUI` が担う)
-    func testRegisteredHandlerSkipsTheEarlyCheck() async throws {
+    /// 登録が残っていても聞く(登録は1枚押した後も残る)。見るだけなので、登録のボタンも相手のボタンもここでは押さない
+    func testRemainingRegistrationDoesNotHideTheTargetOnTheAlert() async throws {
         let log = CallLog()
         let executor = makeExecutor(log: log, alertInFront: true, registered: true)
         let hit = await executor.targetIsOnUnregisteredSystemAlert(
             step: FlowStep(action: "tap", locator: FlowLocator(label: "許可しない"), timeout: 10),
             action: "tap", phase: &dummyPhase)
-        XCTAssertNil(hit)
-        XCTAssertFalse(log.entries.contains("fallback.systemAlert"), "\(log.entries)")
+        XCTAssertEqual(hit, true, "\(log.entries)")
+        XCTAssertFalse(log.entries.contains { $0.hasPrefix("fallback.tap") }, "\(log.entries)")
     }
 
     /// select は掴むだけ = SpringBoard のセッションを張らない

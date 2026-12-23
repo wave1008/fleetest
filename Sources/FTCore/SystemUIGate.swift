@@ -143,6 +143,18 @@ public enum SystemUIGate {
     /// ブリッジの断りの文言が末尾に付けるシナリオ向けの案内(使い方は `StepExecutor.bridgeAlertHandlerAdvice`)
     public static let bridgeAlertHandlerAdvice = "; in a scenario, iosAlertHandler closes it automatically"
 
+    /// ボタンの名前を読めなかったときの対処(同上)
+    public static let unreadableButtonsAdvice = "Dismiss it in the scenario instead."
+
+    /// 登録がどれも一致しなかったときの対処(シナリオ向け。ft_batch は書ける形に差し替える)
+    public static let registerMatchingAdvice = "Register the one you want pressed with iosAlertHandler(...), or dismiss it in the scenario."
+
+    /// 当たる登録があるのに、待ちの上限で押せずに終わったときの対処
+    public static let longerWaitAdvice = "Give the step a longer waitSeconds."
+
+    /// 自動で閉じるのを止めている区間で覆われたときの対処(シナリオだけ。ft_batch には抑止の手が無い)
+    public static let suppressedAdvice = "Close the alert in the scenario, or narrow the suppressed range (suppressHandler / disableHandler)."
+
     /// SpringBoard のシートを出さないための答え方(シナリオ向け。ft_batch は `alertButton` に差し替える)
     public static let denyButtonAdvice = "with its deny button (iosAlertHandler)"
 
@@ -152,7 +164,15 @@ public enum SystemUIGate {
     public static let raiseInPortrait = "raise it in portrait"
     public static let registerOrRaiseInPortrait = "register iosAlertHandler before the step that raises the alert, or " + raiseInPortrait
 
-    /// 登録の無いアラートへの対処の言い方。**呼び手の書ける手段で言う**(ft_batch の1回の呼び出しに iosAlertHandler は書けない)。
+    /// 「覆われている」と読めた後の照会の読み方。**聞けなかった回(nil)を「消えた」と読むのは、最後に読めた前面が押したアラートのときだけ**
+    /// (題名が同じ・読めない)。押していない・別のアラートが前面だった回は最後に読めた答えを保つ(捨てると、覆われたまま緑・裏のアプリへのタップになる)
+    static func frontAfter(_ read: SystemAlertProbeResponse?, last: SystemAlertProbeResponse?, pressedTitle: String?) -> SystemAlertProbeResponse? {
+        guard read == nil, let last, isCovered(last) else { return read }
+        guard let pressedTitle else { return last }
+        return (last.title ?? "").isEmpty || last.title == pressedTitle ? nil : last
+    }
+
+    /// 登録の無いアラートへの対処の言い方。**呼び手の書ける手段で言う**(ft_batch はいま出ている1枚を alertButton で押せる)。
     /// `registration` = 事実の文の続き(登録の口を持たない呼び手は空)・`remedy` = 対処の行
     public struct AlertGuidance: Sendable, Equatable {
         public let registration: String
@@ -163,13 +183,28 @@ public enum SystemUIGate {
             registration: " and no iosAlertHandler is registered for it",
             remedy: "Register iosAlertHandler(alert: \"*…*\", button: \"…\") before the step that triggers it, or dismiss it in the scenario")
 
-        /// このシナリオの登録が押されて使い切られた後は「登録が無い」と言わない(1回の登録 = 1枚)。
+        /// 前面のアラートに当たる登録があるのに押さなかった・押せなくなった回は「登録が無い」と言わない。
         /// 登録の口を持たない呼び手(`scenario` 以外)の言い方は変えない
+        func describing(_ probe: SystemAlertProbeResponse, watchlist: SystemAlertWatchlist, suppressed: Bool) -> AlertGuidance {
+            guard self == .scenario else { return self }
+            if suppressed, watchlist.rules.contains(where: { SystemAlertDismissal.ruleApplies($0, to: probe) }) {
+                return AlertGuidance(registration: " and automatic closing is suppressed here, so the iosAlertHandler registered for it was not used",
+                                     remedy: SystemUIGate.suppressedAdvice)
+            }
+            if watchlist.usedUpRules.contains(where: { SystemAlertDismissal.ruleApplies($0, to: probe) }) {
+                return AlertGuidance(registration: " and the iosAlertHandler registered for it has already pressed a button"
+                                         + " as many times as its times allows",
+                                     remedy: "Raise times: on that iosAlertHandler, or dismiss the alert in the scenario")
+            }
+            return afterPresses(watchlist.isWatching ? 0 : watchlist.pressedCount)
+        }
+
+        /// 登録が全部使い切られた後の、どの登録にも当たらないアラート
         func afterPresses(_ pressed: Int) -> AlertGuidance {
             guard pressed > 0, self == .scenario else { return self }
             return AlertGuidance(
                 registration: " and every iosAlertHandler registered in this scenario has already pressed a button"
-                    + " (one registration answers one alert)",
+                    + " as many times as its times allows",
                 remedy: remedy)
         }
     }
@@ -212,6 +247,18 @@ public enum SystemUIGate {
     /// 横向きの SpringBoard のアラートのボタンは押せない(`StepExecutor.landscapeAlertRemedy` が対処。登録の押しが失敗した回は `registeredLandscapeAlertRemedy`)
     public static let landscapeAlertFact = "The device is in landscape, where a system alert's buttons cannot be pressed"
 
+    /// このステップで押したアラートと、いま前面のアラートの関係。同じ題名は「閉じなかった」のか「同じ題名の次の1枚」かを観測して
+    /// いないので、「別のアラート」とも「一致しない」とも言わない
+    public enum PressedAlertRelation: Sendable, Equatable {
+        case notPressed, sameTitle, anotherTitle, titleUnreadable
+
+        public init(pressedTitle: String?, frontTitle: String?) {
+            guard let pressedTitle else { self = .notPressed; return }
+            guard let frontTitle, !frontTitle.isEmpty else { self = .titleUnreadable; return }
+            self = frontTitle == pressedTitle ? .sameTitle : .anotherTitle
+        }
+    }
+
     /// 待ち切れなかったときの失敗の言い分。
     ///
     /// ここに来る時点で登録は必ずある(門が登録の有無で閉じる)。一致しなかったのだから、
@@ -222,12 +269,13 @@ public enum SystemUIGate {
     /// `pressFailure`: 一致して押そうとして失敗した事実。あるときは「一致しない」と言わず、そのとおり言う(横向きで押せない
     /// アラートが「一致しない」と読めた)。`landscapeRemedy`: 横向きのときの対処(呼び手が渡す = 既定を置かない)
     public static func failureMessage(covering: String?, actualButtons: [String],
-                                      declaredButtons: [String], pressFailure: PressFailure?,
-                                      landscapeRemedy: String?) -> String {
+                                      declaredButtons: [String], pressFailure: PressFailure?, suppressed: Bool, matchesFront: Bool,
+                                      pressed: PressedAlertRelation,
+                                      landscapeRemedy: String?, inAppBridge: Bool) -> String {
         var message = "system UI is covering the app"
         if let covering { message += " (\(covering))" }
-        message += ". The in-app bridge could still reach the app, but a person could not,"
-            + " so the step was not performed."
+        message += inAppBridge ? ". The in-app bridge could still reach the app, but a person could not, so the step was not performed."
+            : ", so the step was not performed."
         if let pressFailure {
             message += " A registered iosAlertHandler entry (\(declaredButtons.joined(separator: " / "))) matched the button"
                 + " \"\(pressFailure.label)\" on it, but pressing it failed (\(pressFailure.reason)), so the alert stayed."
@@ -236,17 +284,54 @@ public enum SystemUIGate {
             }
             return message
         }
-        message += " None of the registered iosAlertHandler entries"
-            + " (\(declaredButtons.joined(separator: " / "))) matched a button on it."
+        if suppressed {
+            // 押さなかったのは抑止のせい。「一致しない」とも「登録せよ」とも言わない
+            let labels = actualButtons.filter { !$0.isEmpty }.map { "\"\($0)\"" }.joined(separator: " / ")
+            return message + " Automatic closing is suppressed here, so the registered iosAlertHandler entries were not used."
+                + (labels.isEmpty ? "" : " Buttons on this alert: \(labels).") + FailureTextLayout.remedyLine(suppressedAdvice)
+        }
+        // 前面のアラートに当たる登録が残っているのに押さずに終わった(待ちの上限)。「一致しない」と言わない
+        if matchesFront, pressed != .sameTitle {
+            return message + " A registered iosAlertHandler entry (\(declaredButtons.joined(separator: " / "))) matches it,"
+                + " but the step's wait ended before its button was pressed." + FailureTextLayout.remedyLine(longerWaitAdvice)
+        }
+        // 登録を押し切って外れた後の、次のアラート(登録が無いまま門に来ることは無い)
+        let usedUp = "Every registered iosAlertHandler entry has already been used up (times)"
+        if pressed == .sameTitle {
+            message += " iosAlertHandler has just pressed a button on an alert with this title, but one is still in front"
+                + " (it did not close, or another one with that title opened)." + (declaredButtons.isEmpty ? " \(usedUp)." : "")
+        } else {
+            message += declaredButtons.isEmpty ? " \(usedUp)" + (pressed == .anotherTitle ? ", and this is another alert." : ".")
+                : " None of the registered iosAlertHandler entries (\(declaredButtons.joined(separator: " / "))) matched a button on it."
+        }
         let actual = actualButtons.filter { !$0.isEmpty }
         if actual.isEmpty {
             message += " This alert reported no button labels, so there is nothing to match"
-                + FailureTextLayout.remedyLine("Dismiss it in the scenario instead.")
+                + FailureTextLayout.remedyLine(unreadableButtonsAdvice)
         } else {
             message += " Buttons on this alert: "
                 + actual.map { "\"\($0)\"" }.joined(separator: " / ") + "."
-                + FailureTextLayout.remedyLine("Register the one you want pressed with iosAlertHandler(...), or dismiss it in the scenario.")
+                + FailureTextLayout.remedyLine(matchesFront ? longerWaitAdvice : registerMatchingAdvice)
         }
         return message
+    }
+}
+
+/// アラートの門(操作・検証)の予算。ステップの待ちの上限は「閉じても消えないアラートを押し続けない」ためのものなので、1枚押した後に
+/// **初めて前面に来た題名**には、閉じて確かめるぶん(`window`)だけ延ばす(`waitSeconds: 0` の検証で、重なった2枚目を照合もせずに落とさない)。
+/// 同じ題名では延びないので、延びるのは題名の数まで
+struct AlertGateBudget {
+    private(set) var deadline: ContinuousClock.Instant
+    let window: Duration
+    private var seen: Set<String> = []
+
+    init(deadline: ContinuousClock.Instant, window: Duration) {
+        self.deadline = deadline
+        self.window = window
+    }
+
+    mutating func note(front: SystemAlertProbeResponse?, afterPress: Bool, now: ContinuousClock.Instant) {
+        guard let front, front.present, let title = front.title, !title.isEmpty, seen.insert(title).inserted, afterPress else { return }
+        deadline = max(deadline, now.advanced(by: window))
     }
 }

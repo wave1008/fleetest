@@ -79,7 +79,7 @@ final class MCPBatchStepFactsTests: XCTestCase {
         XCTAssertFalse(text.contains("waiting for the screen"), text)
     }
 
-    /// シナリオの宣言(iosAlertHandler)でなく、ft_batch で書ける手段を言う
+    /// シナリオの書き方(括弧のある iosAlertHandler)でなく、ft_batch で書ける手段を言う
     func testASystemAlertRefusalPointsAtBatchMeans() async throws {
         let driver = FakeDriver()
         driver.tapError = DriverError.systemAlertBlocked(
@@ -88,7 +88,7 @@ final class MCPBatchStepFactsTests: XCTestCase {
         XCTAssertTrue(text.contains("FAILED"), text)
         XCTAssertTrue(text.contains("alertButton: \"<button>\""), text)
         XCTAssertTrue(text.contains("tap '<button>' as a step"), text)
-        XCTAssertFalse(text.contains("iosAlertHandler"), text)
+        XCTAssertFalse(text.contains("iosAlertHandler("), text)
     }
 
     /// 失敗文に添える助言(登録の無いアラート)も同じ言い方
@@ -96,7 +96,8 @@ final class MCPBatchStepFactsTests: XCTestCase {
         let advice = SystemUIGate.unregisteredAdvice("\"Allow?\"", inAppBridge: false, guidance: MCPServer.batchAlertGuidance)
         XCTAssertTrue(advice.contains("a system alert (\"Allow?\") is in front of the app"), advice)
         XCTAssertTrue(advice.contains("alertButton"), advice)
-        XCTAssertFalse(advice.contains("iosAlertHandler"), advice)
+        XCTAssertFalse(advice.contains("iosAlertHandler("), advice)
+        XCTAssertTrue(advice.contains("declare iosAlertHandler alert:"), advice)
         // 既に載っている文には重ねない・別の失敗には足さない
         let blocked = DriverError.systemAlertBlocked(detail: "x")
         XCTAssertEqual(MCPServer.batchAlertAdvice(advice, thrown: blocked), advice)
@@ -111,7 +112,7 @@ final class MCPBatchStepFactsTests: XCTestCase {
         let body = "a system alert is in front of the app" + SystemUIGate.bridgeAlertHandlerAdvice
         let other = MCPServer.batchAlertAdvice(body, thrown: .badResponse(status: 422, body: body))
         XCTAssertTrue(other.contains("alertButton"), other)
-        XCTAssertFalse(other.contains("iosAlertHandler"), other)
+        XCTAssertFalse(other.contains("iosAlertHandler("), other)
         XCTAssertFalse(other.contains("was not performed"), other)
         let tap = MCPServer.batchAlertAdvice(body, thrown: .systemAlertBlocked(detail: body))
         XCTAssertTrue(tap.contains("This step was not performed, so include it."), tap)

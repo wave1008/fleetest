@@ -146,8 +146,8 @@ final class FailureTextLayoutTests: XCTestCase {
         let advice = SystemUIGate.unregisteredAdvice("a", title: "Allow “B” to x?", currentAppDisplayName: "A", inAppBridge: true, guidance: .scenario)
         XCTAssertTrue(advice.components(separatedBy: "\n")[0].contains("left over"), advice)
         assertRemedyOnLaterLine(
-            SystemUIGate.failureMessage(covering: "c", actualButtons: ["OK"], declaredButtons: ["Allow"], pressFailure: nil,
-                                        landscapeRemedy: nil),
+            SystemUIGate.failureMessage(covering: "c", actualButtons: ["OK"], declaredButtons: ["Allow"], pressFailure: nil, suppressed: false, matchesFront: false,
+                                        pressed: .notPressed, landscapeRemedy: nil, inAppBridge: true),
             remedy: "Register the one you want pressed")
     }
 

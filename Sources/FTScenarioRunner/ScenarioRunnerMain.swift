@@ -1037,6 +1037,7 @@ struct RunScenario: AsyncParsableCommand {
 /// FoundationModels のロードはシナリオ実行より重いことがあるため、
 /// screenLooksLike / occlusion-guard が実際に必要になった初回にのみ FMReplayDelegate を作る
 final class LazyFMDelegate: ReplayDelegate {
+    var acceptsImages: Bool { FMVisionSupport.isSupported }
     private var underlying: ReplayDelegate?
     private var checked = false
 

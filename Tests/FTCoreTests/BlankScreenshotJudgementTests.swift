@@ -219,6 +219,7 @@ final class BlankScreenshotJudgementTests: XCTestCase {
     // MARK: - screenLooksLike
 
     private final class ScreenVerdictDelegate: ReplayDelegate {
+        var acceptsImages: Bool { true }
         private(set) var calls = 0
         func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? {
             calls += 1
@@ -240,7 +241,6 @@ final class BlankScreenshotJudgementTests: XCTestCase {
 
     /// 黒い絵を FM に渡さない(渡すと必ず「一致しない」)。凍結扱いにもしない(回復は撃たない)
     func testScreenLooksLikeDoesNotJudgeABlackScreenshot() async throws {
-        guard FMVisionSupport.isSupported else { throw XCTSkip(FMVisionSupport.requirement) }
         let (outcome, delegate) = await screenLooksLike(shots: [try Self.blackPNG()])
         guard case .skipped(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(reason.contains("black apart from the system bars"), reason)
@@ -250,7 +250,6 @@ final class BlankScreenshotJudgementTests: XCTestCase {
 
     /// 撮り直しだけが黒なら 1 枚目の不一致を返す(見送ると本物の不一致を黒い絵で消す)
     func testScreenLooksLikeKeepsTheFirstMismatchWhenOnlyTheRetakeIsBlack() async throws {
-        guard FMVisionSupport.isSupported else { throw XCTSkip(FMVisionSupport.requirement) }
         let (outcome, delegate) = await screenLooksLike(shots: [FindImageTests.screenPNG(), try Self.blackPNG()])
         guard case .failed(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(reason.contains("a different screen"), reason)

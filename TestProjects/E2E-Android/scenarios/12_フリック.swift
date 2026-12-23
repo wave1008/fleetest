@@ -104,14 +104,17 @@ class フリックが正しく動くこと {
                     tap("#nav_scroll")
                     scrollToBottom(scrollFrame: "#list_rows")
                 }.expectation {
-                    select("#txt_scroll_top").textIs("top=row_30")
+                    // 下端に居ることは最後の行で確かめる(先頭に見える行は画面の高さで変わる: エミュレータは row_30・Pixel 3a は row_32)
+                    exist("#row_40")
+                    select("#txt_scroll_top").textIsNot("top=row_01")
+                    writeMemo("topAtBottom", select("#txt_scroll_top").text ?? "")
                 }
             }
             scene(2, "下端から flickTopToBottom を撃つと先頭の行が戻る") {
                 action {
                     flickTopToBottom(scrollFrame: "#list_rows")
                 }.expectation {
-                    select("#txt_scroll_top").textIsNot("top=row_30")
+                    select("#txt_scroll_top").textIsNot(readMemo("topAtBottom"))
                 }
             }
         }

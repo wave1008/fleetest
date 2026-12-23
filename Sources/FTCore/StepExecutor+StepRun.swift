@@ -20,6 +20,8 @@ extension StepExecutor {
         resetInterruptScope()
         // 「hideKeyboard が何も送らなかった」はステップごと(**入口の1か所で戻す** = hideKeyboard の処理へ届く前に失敗した
         // ステップにも前の値が残らない。MCP の ft_batch / ft_hide_keyboard が読む)
+        hideKeyboardLeftStranded = false
+        leavingAppForKeyboard = nil
         hideKeyboardFoundNoKeyboard = false
         // 探索の注記は段ごと(消さないと、探索しなかった後続の段にも前の段の注記が付き続けた)
         scrollSearchNote = nil

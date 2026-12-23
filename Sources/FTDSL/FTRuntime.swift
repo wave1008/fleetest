@@ -366,7 +366,7 @@ public final class FTDriveCore {
     /// 最初の操作の直前の1枚を撮ったか(captureStillFrameBeforeFirstAction)。1シナリオ = 1 FTDriveCore
     /// なので印はインスタンスに持つ
     var capturedBeforeFirstAction = false
-    /// DSL の `iosAlertHandler` からの登録(発火したら台帳から外れる。
+    /// DSL の `iosAlertHandler` からの登録(`times` 枚押したら台帳から外れる。
     /// 規則の意味は FTCore.SystemAlertRule)
     func addSystemAlertRule(_ rule: SystemAlertRule) {
         executor.systemAlertWatchlist.register(rule)
@@ -375,12 +375,12 @@ public final class FTDriveCore {
     /// DSL の `irregularHandler` が宣言した割り込み(アプリ内メッセージ)を実行器へ渡す。
     /// **`||` / `(a|b)` の代替(fallbacks)も渡す** —— primary だけ渡すと日本語版の文言だけ閉じない
     func addInterruptHandler(detect: FTSelector, dismiss: FTSelector,
-                             maxDismissals: Int = InterruptDismissalLimit.maxPerStep) {
+                             times: Int? = nil) {
         executor.interruptHandlers.append(
             StepExecutor.InterruptHandler(detect: detect.primary, dismiss: dismiss.primary,
                                           detectFallbacks: detect.fallbacks,
                                           dismissFallbacks: dismiss.fallbacks,
-                                          maxDismissals: maxDismissals))
+                                          times: times))
     }
 
     /// 失敗時に「アプリより手前にある別プロセスの window」を問い合わせる(Android のみ設定される)。

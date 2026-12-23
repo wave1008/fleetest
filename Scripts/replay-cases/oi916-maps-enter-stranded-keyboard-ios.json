@@ -1,0 +1,33 @@
+{
+  "id": "oi916-maps-enter-stranded-keyboard-ios",
+  "finding": "OI-916: iOS の Apple マップで検索の Enter の後、焦点の欄が無いままキーボードが残り、hideKeyboard で閉じられない。閉じる手(DR-370)はホームへ出てアプリを前面へ戻す",
+  "platform": "ios",
+  "setup": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "reset": [
+    ["ft_terminate", { "bundleId": "com.apple.Maps" }]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 10,
+  "forms": [
+    {
+      "name": "MCP の ft_hide_keyboard で閉じる(キーボードが残らなかった周では何もせずに成功する)",
+      "steps": [
+        ["ft_batch", { "launch": "com.apple.Maps", "steps": "tap '#MapsSearchTextField' waitSeconds: 10; type '立川駅'; pressEnter" }],
+        ["ft_hide_keyboard", {}]
+      ],
+      "expect": ["立川駅"],
+      "reject": ["soft keyboard covers"]
+    },
+    {
+      "name": "DSL と同じ hideKeyboard の行で閉じる",
+      "steps": [
+        ["ft_batch", { "launch": "com.apple.Maps", "steps": "tap '#MapsSearchTextField' waitSeconds: 10; type '立川駅'; pressEnter; hideKeyboard" }]
+      ],
+      "expect": ["立川駅"],
+      "reject": ["soft keyboard covers"]
+    }
+  ],
+  "redNote": "直しを外した版での赤は未確認。キーボードが残るのは低頻度(依頼元 17〜20 回中 1〜3 回)で、手元では約 515 回撃って 0 回(2026-12-23)。緑は「残った回に閉じられた」ことを示さない。確かめるには、残った回が出る端末(依頼元は M1 Max・iPhone 17・iOS 27.3・高い負荷)で回す"
+}

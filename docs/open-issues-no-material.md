@@ -164,20 +164,21 @@
 - 関係: OI-839
 - 判断(2026-12-23・要測定の処理): 据え置き。半透明の覆い越しに見えている字を FM が読み違えた回と区別できず、緩めると `.hidden` の誤った緑になる。覆いの不透明さの申告が手に入ったら見直す
 
-### OI-916 iOS(xcuitest)の Apple マップで `tap` → `type` → `pressEnter` が ✅ の後、焦点の欄が無いままキーボードが残り、`hideKeyboard` / `ft_hide_keyboard` で閉じられない(背景のタップも Enter も効かない)
+### OI-916 iOS(xcuitest)の Apple マップで `tap` → `type` → `pressEnter` が ✅ の後、焦点の欄が無いままキーボードが残る(閉じる手は DR-370 で入れた。残る原因が未観測)
 - 状態: 再現済み
 - 確認: 277728cb7(0.37.0・2026-12-21 の利用者の報告・MCP から。17回中1回)
 - 属性: 据え置き・材料が無い・低頻度
-- 運用: 回避不可 — 閉じる手が無く、アプリの起こし直しで立て直すしかない(入力済みの状態を失う・約50秒)。赤になる側で誤った緑ではない
+- 運用: 回避可 — `hideKeyboard` / `ft_hide_keyboard` がホームへ出て前面へ戻して閉じにいく(状態は保つ・DR-370。実際に残った回での効きは未観測)。検索では Enter より候補のタップを使う
 - 優先度: 低 — 1/17・狙った再現なし・MCP の探索で観測
-- 費用: 軽 — 見込み: 出た回に、キーボードを持っているもの(XCUITest の木の焦点・キーボードの窓)と、前面へ戻す(`ft_launch resume: true`)・下へのスワイプで閉じるかを採る
+- 費用: 軽 — 見込み: 出た回に、キーボードを持っているもの(XCUITest の木の焦点・キーボードの窓)を採る
 
 出典: 利用者の報告(M1 Max・iPhone 17(iOS 27.3)・日本語・ヘッドレス・com.apple.Maps・iOS モード xcuitest)
 - 観測: `ft_batch` の `tap '#MapsSearchTextField'; type '立川駅'; pressEnter` が3ステップとも ✅、返った木に「the soft keyboard covers (0,573 402x301)」の注記だけ。画面は立川駅の情報カードで、その下に英字(QWERTY)のキーボードが残った(入力前は日本語かな)。続く `hideKeyboard` は背景のタップで閉じず、Enter はランナーが「nothing has keyboard focus」で断った。`ft_hide_keyboard` も「tapping (108, 112) above the keyboard did not close it」。カードを上へドラッグして経路画面へ進んでもキーボードは残った
 - 原因の観測: 未観測 — なぜ焦点の欄が無いのにキーボードが残るか(どの窓・どのレスポンダが持っているか)は記録に無い。ランナーの `hasKeyboardFocus` の照会が焦点無しと答えた事実まで
 - 再現の試み(2026-12-21・M2Ultra・iPhone 18 Pro(iOS 27.3)・ja-JP・xcuitest): `launch` → `tap '#MapsSearchTextField'` → `type '立川駅'` → `pressEnter` を 計 約 330 回(1台で 43 回の後、8台の並列で 285 回。並列の間の load average は 130〜140)。キーボードが残った回は 0。負荷の下では Maps が入力の途中で終わった回が1回(別事象)。依頼元は高い負荷の下で出た可能性がある(ユーザー)
+- 再現の試み(2026-12-23・M1Ultra・MCP の `ft_batch`・同じ3手): iPhone 18 Pro 系 5台で各 25 回・依頼元と同じ機種の iPhone 17 で 60 回。残った回は 0(依頼元の追加の報告は約 20 回中 3 回)。閉じる手は偽のドライバの単体テスト(`StrandedKeyboardTests`)で確かめた
 - 検証の所要(2026-12-21): 1台 → 8台の並列で再現を試す・約 30 分(ループの用意を含む)
-- 次の一手: 依頼元に近い構成(M1 Max・iPhone 17・ヘッドレス)で並列に回すか、出た回の記録を依頼元から得る。再現した回の木と照会の答えを採り、閉じる手(前面へ戻す・スワイプ)が効くかを観測してから、自動の手か案内かを決める。焦点の無いキーボードを pressEnter の後に注記で言う案(報告の(2))は、焦点が木に出ないままキーボードが出る正当な形(隠し入力欄・OTP)と見分けられるかを先に確かめる(MN-108)
+- 次の一手: 出た回の木と焦点の照会の答えを採る(依頼元の記録でも可)。閉じる手と、焦点の欄が無いことを言う注記(`keyboardCoverageNote`)は入れた
 - 関係: 報告の(3)(ft_batch の hideKeyboard の失敗文がランナーの pressEnter 向けの断りのまま)は 2026-12-21 に直した(`StepExecutor.runnerPressEnterNoFocusPrefix`)
 - 判断(2026-12-23・要測定の処理): 据え置き。報告 1/17・再現の試み約 330 回で 0。案内文は 12/21 に直した。依頼元の記録が来たら見直す
 
@@ -918,6 +919,7 @@
 - 再発(探索 2026-11-29(`_work/explore-20261129/findings-r<周>-<担当>.md`・版 5913887e4)・r1-phys F3): 上の 11/27 の別の形と同じ。iPhone SE3 の実機・xcuitest モード・E2E-CMP の 36_表示条件を切り替える S0010 の step 13(`setTextSize(.extraLarge)` + launchApp の後)の `tap("#nav_lifecycle", scroll: .down)` が「covered by staticText コントロール, so this may have hit … instead」付きの ✅ → step 14 の `tap("#btn_open_display")` が見つからず赤(1/1。通常の文字サイズの step 2 の同じ tap は素直に緑)
 - 追記(2026-12-08・探索 r2 iultra F2): 同型・上のバーの形 — M1Ultra -01・E2EX-iOS(SwiftUI)の入力の種類・inapp-boost(Simulator)・3/3: 横向きで type number / multiline / `type("#field_bottom", "xyz")`(一覧が下へ送られる)→ `rotateTo(.portrait)` → `select("#txt_number_echo", scroll: .up).textIs("number=42")` → `select ✅` / `⚠️ not visible: returned an empty element` / `textIs … ❌ text visibility check failed (on screen): … [notRendered] … FM transcribed nothing`。失敗時の木 `[1] other scroll (0,0 402x874)`・`staticText "number=42" id=txt_number_echo (16,47 89x20)`・`navigationBar id=入力の種類 (0,62 402x54)`。絵では number=42 はステータスバーとナビゲーションバーのぼかしの下。払いの記録は無い。MCP の `ft_scroll_to "#txt_number_echo" direction: up` も「was already on screen (no scroll needed)」= 探索の入口が「画面に居る」と判断して払わない点は MCP と DSL で同じ。追試の別の手順は ✅(1回中0回)
   - 材料: 材料不足(木の上では要素は画面の内側 y=47・容器は全画面と申告。探索が「画面に居る」と判断した筋書きは推測)。元の項目(SE3 のタブバーの下)と違い、Simulator・上のナビゲーションバーの形で、`select` が ✅ を返し検証が赤になる
+- 再発(2026-12-23・実機の回帰): 11/29 の再発と同じ端末・同じシナリオ(SE3・xcuitest・E2E-CMP の表示条件 S0010)。文字を大きくした後の `tap("#nav_lifecycle")` が「covered by staticText コントロール」付きの ✅ → `#btn_open_display` が見つからず赤(1/1。回し直していない)
 
 ### OI-170 塗り順の無い iOS の木で、覆われた・描かれていない要素を in-app が押す
 - 状態: 再現済み
@@ -1003,6 +1005,7 @@ SwiftUI・CMP・Flutter の iOS の in-app の木は塗り順 `z` を持たな�
 - 検証の所要(12/5): 実機の run 1本と木・絵・当たり判定の読み 約10分
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — 12/5 に SE3 の実機で測り、木・可視域・当たり判定のどれにも材料が無いと分かった(赤で止まる = 誤った緑にならない)
 - 追記(2026-12-14〜15・17回目のシナリオ作成の評価・va_cmp_se3): 同型の再発。iPhone SE3(実機・xcuitest モード)の CMP で、`ft_batch` の同じ呼び出しの中で `type '#field_single' '…'` の直後に `type '#field_multiline' '…'` を撃つと `the text did not go into the field — another input field (#field_single) changed instead` となり、2つ目の文字列が最初の欄に連結された(reports-digest.md:963)。回避: 1呼び出しに1つの `type` にして間に `hideKeyboard()` を挟む。OI-386(SE3 実機・窓が縮んだ画面の複数行の欄への焦点タップが1つ上の欄に当たる)と同じ形か、OI-682 の追記(焦点の残っていた欄へ入る帰属の文)と同じ根。未判別
+- 再発(2026-12-23・SE3・実機の回帰 E2E-CMP・xcuitest): 同じステップが同じ文言(422・「#field_single が変わった・送り直さない」)で赤(1/1。回し直していない)
 
 ### OI-279 CMP の iOS で、要素の中心への XCUITest のタップが効かず、作成時に誤った欠陥の起票・座標のシナリオを生む
 - 状態: 再現済み

@@ -1406,7 +1406,21 @@ extension StepExecutor {
         case .notClosed(let what): tried = what
         }
         guard hideKeyboardFallsBackToEnter else {
-            return StepOutcome(status: .failed("the keyboard is still shown: \(tried); Enter was not sent"))
+            // Enter を送らない呼び手(MCP)は、焦点の欄が無いかを木で見る(ランナーに聞く口は Enter を撃つものしか無い)
+            // 閉じた木は1回では信じない(キーボードが出たままでも枠を申告しない瞬間がある = Enter の後と同じ)
+            var now = try await freshSnapshot(.afterOwnMove)
+            if !KeyboardWait.isShown(now) {
+                try await Task.sleep(for: .seconds(Self.keyboardClosedConfirmSeconds))
+                now = try await freshSnapshot(.afterOwnMove)
+            }
+            guard KeyboardWait.isShown(now) else {
+                return StepOutcome(status: .passed, driverFallback: "the keyboard closed after a delay: \(tried)")
+            }
+            guard StrandedKeyboard.isStranded(now) else {
+                return StepOutcome(status: .failed("the keyboard is still shown: \(tried); Enter was not sent"))
+            }
+            return try await closeStrandedKeyboard(tried: tried, noFocus: "no field in the tree reports keyboard focus",
+                                                   before: now, step: step, phase: &phase)
         }
         // **背景で閉じなければ Enter**(ユーザー決定)。Enter はキーボードを閉じる操作ではなく欄の確定操作(検索・送信・
         // 次の欄への移動)なので、撃ったことを必ず注記に出す
@@ -1436,11 +1450,8 @@ extension StepExecutor {
             // XCUITest ランナーが「焦点の欄が無い」で Enter を撃たずに断った(xcuitest モード・inapp-boost の回送の両方)。
             // ランナーの本文は pressEnter 向けの案内(「欄を叩いてから Enter を押せ」)なので、hideKeyboard の事実と対処に言い換える。
             // 種別は付けない(背景のタップは撃った)
-            return StepOutcome(status: .failed(
-                "the keyboard is still shown: \(tried); Enter was not sent: nothing has keyboard focus (the keyboard stays up"
-                + " without a focused field, so Enter has no field to go to)"
-                + FailureTextLayout.remedyLine("Close it with the app's own control, or tap the input field the keyboard"
-                    + " belongs to and run hideKeyboard() again (Enter then goes to that field and fires its return-key action)")))
+            return try await closeStrandedKeyboard(tried: tried, noFocus: "nothing has keyboard focus (the keyboard stays up without a"
+                                                   + " focused field, so Enter has no field to go to)", before: beforeEnter, step: step, phase: &phase)
         }
         guard enter.status.isSuccess else {
             return StepOutcome(status: .failed("the keyboard was not closed: \(tried), and"
@@ -1477,6 +1488,71 @@ extension StepExecutor {
         return StepOutcome(status: .passed,
                            driverFallback: Self.joinNotes("closed the keyboard: \(tried), so \(enterNote)",
                                                           vanishedNote, enter.driverFallback))
+    }
+
+    /// **焦点の欄の無いまま残ったキーボードは、ホームへ出てアプリを前面へ戻すと閉じる**(実測の報告: iOS の Apple マップで検索の Enter の後に
+    /// 残り、空きのタップも Enter も効かず、この手だけが画面の状態を保って閉じた = OI-916)。アプリは起動し直さない。
+    /// 撃つのは閉じることを明示的に求めた hideKeyboard だけ(`hideKeyboardLeavesAppWhenStranded`)で、1回だけ。閉じたかを測って言う。
+    /// **戻す口は XCUITest 側**(`typeDriver ?? driver`): inapp-boost の主ドライバの activate は注入付きの再起動に落ちて状態を失う
+    /// `noFocus` = 焦点が無いと言える根拠(ランナーが断った / 木に申告が無いだけ)。後者は断定しない
+    func closeStrandedKeyboard(tried: String, noFocus: String, before: SnapshotResponse?, step: FlowStep,
+                               phase: inout PhaseAccumulator) async throws -> StepOutcome {
+        hideKeyboardLeftStranded = true
+        let fact = "the keyboard is still shown: \(tried); Enter was not sent: \(noFocus)"
+        // inapp-boost の戻す口は対象アプリ専用(別のアプリを戻せと言うと、ホームへ出た後で断る)
+        let bundleID = typeDriver == nil
+            ? before?.sessionBundleID ?? lastLaunchedAppBundleID ?? appUnderTestBundleID
+            : (lastLaunchedAppBundleID == nil || lastLaunchedAppBundleID == appUnderTestBundleID ? appUnderTestBundleID : nil)
+        guard hideKeyboardLeavesAppWhenStranded, let bundleID, bundleID != "com.apple.springboard" else {
+            return StepOutcome(status: .failed(fact + FailureTextLayout.remedyLine(StrandedKeyboard.manualRemedy)))
+        }
+        let mover = typeDriver ?? driver
+        let clock = ContinuousClock()
+        let start = clock.now
+        // ブリッジが答えて断った(badResponse)だけをこの文で言う。不達・届いたか不明・取り消しは**投げたまま**(型から種別と届いたかの案内が付く)
+        leavingAppForKeyboard = "; this happened while going to the home screen and back to close a keyboard no field had focus for,"
+            + " so \(bundleID) may still be in the background"
+        do {
+            try await mover.home()
+        } catch DriverError.badResponse(_, let body) {
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            return StepOutcome(status: .failed(fact + "; going to the home screen and back to close it failed too: \(body)"
+                + FailureTextLayout.remedyLine(StrandedKeyboard.manualRemedy)))
+        } catch {
+            if (error as? DriverError)?.deliveryIsUnknown != false { noteAppMayHaveLeft(true) }
+            throw error
+        }
+        // ここから戻し終えるまで、アプリは背面
+        noteAppMayHaveLeft(true)
+        if let alive = appAliveProbe, await alive(bundleID) == false {
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            return StepOutcome(status: .failed(fact + "; went to the home screen to close it, and \(bundleID) is no longer running"))
+        }
+        do {
+            try await mover.activate(bundleID: bundleID)
+        } catch DriverError.badResponse(_, let body) {
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            return StepOutcome(status: .failed(fact + "; went to the home screen to close it, but \(bundleID) did not come back"
+                + " to the foreground: \(body)"))
+        }
+        noteAppMayHaveLeft(false)
+        leavingAppForKeyboard = nil
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+        var after = try await awaitKeyboardClosed(within: step.timeout ?? tunables.defaultTimeout, phase: &phase)
+        // 前面へ戻った後に出直すキーボードを「閉じた」と言わない(出直しきるまで続けて見る)
+        let watchUntil = clock.now + .seconds(Self.keyboardReturnWatchSeconds)
+        while !KeyboardWait.isShown(after), clock.now < watchUntil {
+            try await Task.sleep(for: .seconds(KeyboardWait.pollSeconds))
+            after = try await freshSnapshot(.afterOwnMove)
+        }
+        guard !KeyboardWait.isShown(after) else {
+            return StepOutcome(status: .failed(fact + "; went to the home screen and back to \(bundleID), and that did not"
+                + " close it either" + FailureTextLayout.remedyLine(StrandedKeyboard.manualRemedy)))
+        }
+        hideKeyboardLeftStranded = false
+        return StepOutcome(status: .passed, driverFallback: "closed the keyboard by going to the home screen and back to"
+            + " \(bundleID): \(tried), and \(noFocus) (the app was in the background for a moment; this step did not terminate it"
+            + (appAliveProbe == nil ? ", but if it had ended by itself there, coming back started it again)" : ")"))
     }
 
     /// キーボードを閉じた結果。`after` は閉じたのを確かめた木(主ドライバ)
@@ -1694,6 +1770,11 @@ extension StepExecutor {
     /// Enter の後に「閉じた」と読んでから読み直すまでの間(秒)。**根拠**: 上の閉じるアニメーション約 0.3 秒より長く空ける。
     /// **尽きたときの発話**: 読み直しでまだ出ていれば「Enter でも閉じなかった」と失敗にする
     static let keyboardClosedConfirmSeconds: Double = 0.5
+
+    /// ホームから前面へ戻した後、キーボードが出直さないかを見続ける長さ(秒)。**根拠**: 焦点が残っている欄のキーボードは前面へ戻ると出直し、
+    /// XCUITest の木で上がりきるまで 0.6〜0.9 秒(`KeyboardWait.appearSeconds` の実測)。その間は「出ていない」と読める。
+    /// **尽きたときの発話**: 出直さなければ閉じたと言う(注記)・出直したら「戻しても閉じなかった」と失敗にする
+    static let keyboardReturnWatchSeconds: Double = 1.5
 
     /// 同じ点が同じ拒否(別の窓が手前)を返し続けたとき、その点を見切るまでの秒数。**根拠**: 実測なし(暫定)。トーストなら消えるのを待てるが、
     /// 入力バー(inputAccessoryView)のようにキーボードと一緒に居座る窓は永久に同じ答えを返す(既定の 5 秒を毎回使い切っていた)。

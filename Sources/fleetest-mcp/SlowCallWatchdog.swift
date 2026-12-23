@@ -88,6 +88,28 @@ struct SlowCallWatchdog: Sendable {
         }
     }
 
+    /// いまの段のここまでの所要から、中身の測れたぶん(実行器の `StepTiming`)を名前付きの段へ移す(残りは元の段に残る)。
+    /// 段の所要より多くは移さない = 内訳の合計は総計を超えない。呼び出しの外では何もしない
+    static func splitCurrentPhase(_ parts: [(phase: String, seconds: Double)]) {
+        let callID = MCPServer.currentCallID
+        guard callID != 0 else { return }
+        entries.withLock { entries in
+            guard var entry = entries[callID] else { return }
+            entry.closeSegment(at: Date())
+            guard let source = entry.spent.firstIndex(where: { $0.phase == entry.phase }) else { return }
+            for part in parts {
+                let moved = min(max(0, part.seconds), entry.spent[source].seconds)
+                entry.spent[source].seconds -= moved
+                if let index = entry.spent.firstIndex(where: { $0.phase == part.phase }) {
+                    entry.spent[index].seconds += moved
+                } else {
+                    entry.spent.append((part.phase, moved))
+                }
+            }
+            entries[callID] = entry
+        }
+    }
+
     /// `mark` の前の段階へ戻す(入れ子の段階を抜けたとき。外側の段階の経過秒は外側の開始から数える)
     static func restore(_ previous: (phase: String, since: Date)?) {
         let callID = MCPServer.currentCallID

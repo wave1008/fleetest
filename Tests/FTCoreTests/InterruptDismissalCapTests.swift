@@ -12,7 +12,8 @@ import XCTest
 /// 割り込みが `appearances` 回湧くドライバ。dismiss を叩くと消える(`dismissible == false` なら
 /// 叩いても消えない = 閉じられない相手の再現)
 private final class InterruptingDriver: AppDriver {
-    private let appearances: Int
+    /// テストの途中で増やすと、閉じ終えた割り込みがまた湧く
+    var appearances: Int
     private let dismissible: Bool
     private var dismissed = 0
     private var shown = true
@@ -155,12 +156,12 @@ private final class ClosingAnimationDriver: AppDriver {
 
 final class InterruptDismissalCapTests: XCTestCase {
 
-    private func executor(_ driver: AppDriver, maxDismissals: Int? = nil) -> StepExecutor {
+    private func executor(_ driver: AppDriver, times: Int? = nil) -> StepExecutor {
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
-        let handler = maxDismissals.map {
+        let handler = times.map {
             StepExecutor.InterruptHandler(detect: FlowLocator(id: "promo_modal"),
                                           dismiss: FlowLocator(id: "btn_promo_close"),
-                                          maxDismissals: $0)
+                                          times: $0)
         } ?? StepExecutor.InterruptHandler(detect: FlowLocator(id: "promo_modal"),
                                            dismiss: FlowLocator(id: "btn_promo_close"))
         executor.interruptHandlers = [handler]
@@ -262,22 +263,62 @@ final class InterruptDismissalCapTests: XCTestCase {
                        outcome.driverFallback ?? "")
     }
 
-    /// **上限は宣言ごとに指定できる**(2026-08-20 の受け手要望)。湧く頻度は配信側の設定次第で
-    /// こちらからは決められないので、既定の3で足りないシナリオは自分で上げられる
+    /// 使い切って外れる宣言が閉じ切れなかったら、次の機会が無いので1回目でも注記で言う
+    func testTheLastCloseThatDidNotWorkIsReported() async throws {
+        let driver = InterruptingDriver(appearances: 9, dismissible: false)
+        let once = executor(driver, times: 1)
+        let outcome = await once.execute(waitForTarget(timeout: 1))
+        XCTAssertEqual(driver.taps, 1)
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("still"), outcome.driverFallback ?? "")
+    }
+
+    /// `times` は合計回数: 使い切った宣言は外れ、次のステップでも閉じない。書かなければ外れない(DR-373)
+    func testTimesIsTheTotalAcrossSteps() async throws {
+        let driver = InterruptingDriver(appearances: 1)
+        let limited = executor(driver, times: 2)
+        _ = await limited.execute(waitForTarget())
+        XCTAssertEqual(driver.taps, 1)
+        XCTAssertEqual(limited.interruptHandlers.count, 1, "1回残っているのに外れた")
+        driver.appearances = 2
+        _ = await limited.execute(waitForTarget())
+        XCTAssertEqual(driver.taps, 2, "2ステップ目で残りの1回を閉じていない")
+        XCTAssertTrue(limited.interruptHandlers.isEmpty, "使い切った宣言が残っている")
+        driver.appearances = 3
+        _ = await limited.execute(waitForTarget(timeout: 1))
+        XCTAssertEqual(driver.taps, 2, "使い切った後も閉じている")
+
+        let endless = InterruptingDriver(appearances: 3)
+        let unlimited = executor(endless)
+        _ = await unlimited.execute(waitForTarget(timeout: 20))
+        XCTAssertEqual(endless.taps, 3)
+        XCTAssertEqual(unlimited.interruptHandlers.count, 1)
+        XCTAssertNil(unlimited.interruptHandlers.first?.times)
+    }
+
+    /// 1ステップの上限(10)は、それより大きい `times` を書いても効く
+    func testThePerStepLimitHoldsForALargerTimes() async throws {
+        let driver = InterruptingDriver(appearances: 30)
+        let limited = executor(driver, times: 12)
+        _ = await limited.execute(waitForTarget(timeout: 20))
+        XCTAssertEqual(driver.taps, 10)
+        XCTAssertEqual(limited.interruptHandlers.count, 1)
+    }
+
+    /// `times` は宣言ごとに指定できる
     func testHonoursThePerHandlerLimit() async throws {
         let driver = InterruptingDriver(appearances: 9)
-        _ = await executor(driver, maxDismissals: 5).execute(waitForTarget(timeout: 20))
+        _ = await executor(driver, times: 5).execute(waitForTarget(timeout: 20))
         XCTAssertEqual(driver.taps, 5, "宣言した上限(5)まで閉じていない(\(driver.taps) 回)")
 
         let low = InterruptingDriver(appearances: 9)
-        _ = await executor(low, maxDismissals: 1).execute(waitForTarget())
+        _ = await executor(low, times: 1).execute(waitForTarget())
         XCTAssertEqual(low.taps, 1, "宣言した上限(1)を超えて閉じている(\(low.taps) 回)")
     }
 
     /// **0 以下は 1 に丸める**(「閉じない宣言」は宣言しないのと同じ。書き間違いを黙って通さない)
     func testClampsNonPositiveLimits() async throws {
         let driver = InterruptingDriver(appearances: 9)
-        _ = await executor(driver, maxDismissals: 0).execute(waitForTarget())
+        _ = await executor(driver, times: 0).execute(waitForTarget())
         XCTAssertEqual(driver.taps, 1, "0 指定で1回も閉じていない")
     }
 

@@ -7,6 +7,9 @@ import Foundation
 
 /// FM フック。実装は FTFoundationModels 側(画面検証・occlusion-guard)。
 public protocol ReplayDelegate: AnyObject {
+    /// 画像を渡せるか。**実行器は OS の版(FMVisionSupport)を直接見ずにこれを聞く** —— OS で決めると、偽の delegate を渡したテストが
+    /// macOS 26 の機械で FM の段を1度も通らずに落ちる(M4Max で約 96 件)。既定実装を置かない(渡し忘れをコンパイルで止める)
+    var acceptsImages: Bool { get }
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)?
     /// occlusion-guard: ツリー上は一致した要素が、実際にスクショ上で覆われず/切れず/
     /// 明瞭に描画されているかを FM に照合させる。visible=false なら assert を誤った緑として反転する。

@@ -473,9 +473,9 @@ extension StepExecutor {
     private func stageNoStageConfigured(_ e: inout VisibilityEvidence) -> VisibilityStageOutcome {
         let fmConfigured = fmVisibilityCheckEnabled && delegate != nil
         e.fmConfigured = fmConfigured
-        // FM に画像を渡せるか(macOS 27+、かつ陽性対照の注入が無いこと)。false でも
+        // FM に画像を渡せるか(delegate の答え = 実物は macOS 27+、かつ陽性対照の注入が無いこと)。false でも
         // スクショ・ink・OCR 近道までは進み、FM だけを撃たずに OCROnlyVisibility へ落ちる(V18)
-        let fmAvailable = fmConfigured && FMVisionSupport.isSupported && !FMNoVerdictInjection.isActive(environment: ProcessInfo.processInfo.environment)
+        let fmAvailable = fmConfigured && delegate?.acceptsImages == true && !FMNoVerdictInjection.isActive(environment: ProcessInfo.processInfo.environment)
         e.fmAvailable = fmAvailable
         guard fmConfigured || occlusionOCRMode != .off else { return .pass(.keep) }
         return .next

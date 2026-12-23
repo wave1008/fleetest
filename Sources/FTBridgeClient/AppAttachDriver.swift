@@ -511,6 +511,15 @@ public final class AppAttachDriver: AppDriver {
     public func install(packagePath: String) async throws -> String? { nil }
     public func uninstall(bundleID: String) async throws {}
     public func launch(bundleID: String) async throws {}
+    /// 状態を保ったまま前面へ戻す(home() の後)。**既定実装(launch = 何もしない)に落とさない** —— 戻していないのに成功を返す。
+    /// 対象のアプリだけ。プロセスが居なければ起こさずに投げる(in-app ブリッジ無しの冷間起動になる)
+    public func activate(bundleID: String) async throws {
+        guard bundleID == self.bundleID else {
+            throw DriverError.badResponse(status: 422, body: "this driver is attached to \(self.bundleID), not \(bundleID)")
+        }
+        try await activateRunningApp(checkingProcess: true)
+        attached = true
+    }
     /// セッションを持つのは XCUITest 側だけなので、ここは素通しする(no-op にしない)
     public func attach(bundleID: String) async throws { try await client.attach(bundleID: bundleID) }
     public func terminate() async throws {}

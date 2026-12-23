@@ -174,12 +174,18 @@ extension StepExecutor {
 
     /// システムアラートの門が期限で落ちるときの失敗文(操作の門と検証の門の共有)。押す手が失敗した事実があれば「一致しない」と言わず、
     /// 横向きなら「縦へ戻してから」を添える
-    func alertGateFailureMessage(covering: String?, actualButtons: [String]) async -> String {
+    func alertGateFailureMessage(covering: String?, actualButtons: [String], frontTitle: String?, pressedTitle: String?) async -> String {
         var landscape = false
         if lastAlertPressFailure != nil { landscape = (try? await driver.status())?.orientation == .landscape }
         return SystemUIGate.failureMessage(covering: covering, actualButtons: actualButtons,
                                            declaredButtons: systemAlertWatchlist.describedRules,
-                                           pressFailure: lastAlertPressFailure,
-                                           landscapeRemedy: landscape ? Self.registeredLandscapeAlertRemedy : nil)
+                                           pressFailure: lastAlertPressFailure, suppressed: handlersSuppressed,
+                                           matchesFront: systemAlertWatchlist.rules.contains {
+                                               SystemAlertDismissal.ruleApplies($0, to: SystemAlertProbeResponse(
+                                                   present: true, title: frontTitle, buttons: actualButtons))
+                                           },
+                                           pressed: .init(pressedTitle: pressedTitle, frontTitle: frontTitle),
+                                           landscapeRemedy: landscape ? Self.registeredLandscapeAlertRemedy : nil,
+                                           inAppBridge: primaryCaptureOmitsSystemUI)
     }
 }

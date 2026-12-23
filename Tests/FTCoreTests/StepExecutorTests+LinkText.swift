@@ -8,6 +8,9 @@ import XCTest
 /// `tap(sel, linkText:)` の OCR の撮り直し(LinkTextLocator.ocrShotAttempts)を StepExecutor ごと通す。
 /// witness: E2EY-CMP の Android(M1Ultra)で、画面の切り替えの途中の白い絵を撮って「OCR read no text」で落ちた
 final class StepExecutorLinkTextTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
     /// FakeAppDriver の木の画面と同じ寸法(400x800)の白い絵。text が nil なら文字を描かない
     private func shot(_ text: String?) throws -> Data {
         let ctx = try XCTUnwrap(CGContext(data: nil, width: 400, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
@@ -78,8 +81,6 @@ final class StepExecutorLinkTextTests: XCTestCase {
 
     /// 反対側: XCUITest の木の同じ要素にリンクの子が無ければ(CMP・UIKit の形)、今までどおり OCR で決める
     func testFallsBackToOCRWhenTheAppXCUITestTreeHasNoLinkChild() async throws {
-        // 差し替え口は OCR を動かさない(読みは TaskBudget の detached の中 = 実際の答え)。OCR の無い機械では確かめられない
-        try XCTSkipUnless(OCRSupport.osSupportsOCR, "OCR の無い macOS では OCR の経路を確かめられない")
         let primary = FakeAppDriver(name: "inapp", log: CallLog(), snapshotElements: [[paragraph()]],
                                     screenshots: [try shot("Please accept the Terms of Service")])
         let xcuitest = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [[paragraph()]])
@@ -191,7 +192,6 @@ final class StepExecutorLinkTextTests: XCTestCase {
     /// アプリの XCUITest の木を読んだ時間も、OCR の読み直しの予算(外枠)に数える。木の読みに 2 秒かかり読み手が死んだままの回が、
     /// 外枠 4 秒を越えて読み直さないこと(数えないと 2 + 4 秒まで読み直す)
     func testTheAppXCUITestTreeReadCountsTowardsTheCommandTimeout() async throws {
-        try XCTSkipUnless(OCRSupport.osSupportsOCR, "OCR の無い macOS では OCR の経路を確かめられない")
         setenv(OCRDeadInjection.environmentKey, "1", 1)
         defer { unsetenv(OCRDeadInjection.environmentKey) }
         _ = await RegionText.awaitModelCompile(mode: .on)

@@ -1306,7 +1306,7 @@ extension MCPServer {
     static func waitFor(_ selector: String, driver: AppDriver, before: SnapshotResponse?, first: SnapshotResponse,
                         seconds: Double, elementLimit: Int? = nil) async throws
         -> (found: Bool, snapshot: SnapshotResponse, partialSeenAfter: Double?, partialHint: String,
-            refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?) {
+            refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?, framelessStopAfter: Double?) {
         var partialSeenAfter: Double?
         var partialHint = ""
         // 構文は呼び手が待つ前に門(parseSelectorArgument)で確かめ済み。ここで弾かれたら通貨の除外を掛けない側に倒す
@@ -1320,7 +1320,7 @@ extension MCPServer {
             partialSeenAfter = elapsed
             partialHint = hint
         }
-        if matches(selector, in: first) { return (true, first, nil, "", false, nil, nil) }
+        if matches(selector, in: first) { return (true, first, nil, "", false, nil, nil, nil) }
         SlowCallWatchdog.mark("waiting for \(selector) (cap \(secondsText(seconds)))")
         notePartial(first, elapsed: 0)
         let start = Date()
@@ -1336,9 +1336,12 @@ extension MCPServer {
             latest = driver.supportsCacheBypass
                 ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
             refetched = true
-            if matches(selector, in: latest) { return (true, latest, nil, "", true, nil, nil) }
+            if matches(selector, in: latest) { return (true, latest, nil, "", true, nil, nil, nil) }
             if waitBlockingAlert(before: before, first: first, previous: previous, now: latest) != nil {
-                return (false, latest, nil, "", true, nil, Date().timeIntervalSince(start))
+                return (false, latest, nil, "", true, nil, Date().timeIntervalSince(start), nil)
+            }
+            if framelessSettled(selector, previous: previous, now: latest) {
+                return (false, latest, nil, "", true, nil, nil, Date().timeIntervalSince(start))
             }
             notePartial(latest, elapsed: Date().timeIntervalSince(start))
             if !looksUnchanged(previous, latest) { lastChange = Date() }
@@ -1347,11 +1350,11 @@ extension MCPServer {
             if Date() < deadline,
                quietCutoffApplies(cap: seconds, partialSeen: partialSeenAfter != nil, latest: latest),
                Date().timeIntervalSince(lastChange) >= waitForQuietCutoffSeconds {
-                return (false, latest, nil, "", true, Date().timeIntervalSince(start), nil)
+                return (false, latest, nil, "", true, Date().timeIntervalSince(start), nil, nil)
             }
         }
         // ループが1周も回らなかった(seconds <= 0 等)ときは latest === first のまま = 未撃ち直し
-        return (false, latest, partialSeenAfter, partialHint, refetched, nil, nil)
+        return (false, latest, partialSeenAfter, partialHint, refetched, nil, nil, nil)
     }
 
     /// セレクタ式(`#id` / ラベル / `.type` / `||` 等)がこの画面に1つでも当たるか。
@@ -1369,11 +1372,40 @@ extension MCPServer {
               let parsed = try? parseSelectorArgument(selector, argument: "waitFor") else { return nil }
         let locators = ([parsed.primary] + parsed.fallbacks).filter { $0.label != nil && $0.id == nil && $0.scope == nil }
         guard !locators.isEmpty else { return nil }
-        return texts.first { text in
+        let matched = texts.filter { text in
             let element = ElementInfo(ref: 0, type: "staticText", identifier: nil, label: text.label, value: nil, placeholder: nil,
                                       enabled: true, frame: snapshot.screen, depth: 0)
             return locators.contains { LocatorResolver.resolvedCandidates($0, elements: [element])?.isEmpty == false }
         }
+        // 画面の中の部品に在るものを先に(横のページャは画面外の頁の文字も並べる)
+        return matched.first { framelessContainer($0, in: snapshot) != nil } ?? matched.first
+    }
+
+    /// 位置の無い文字への一致で待ちを終えてよいか。**見つかった扱いにはしない**(`framelessMatch`)が、同じ文字が同じ容器に2回続けて在れば、
+    /// 待っても位置は付かない見込みなので止める(1回だけの形 = 次の読みで要素になる・閉じる途中、は止めない)。
+    /// 容器を求めるのは、画面のどこの文字か言えない回(容器が無い・画面外・一覧や画面全体)に別の行の文字で止めないため。
+    /// 式がラベル以外の候補(`#fare` 等)を持つ回は、その本物の要素を待ち続ける。容器は ref でなく id・ラベル・枠で同定する(ref は木ごとに変わる)
+    static func framelessSettled(_ selector: String, previous: SnapshotResponse, now: SnapshotResponse) -> Bool {
+        guard let parsed = try? parseSelectorArgument(selector, argument: "waitFor"),
+              ([parsed.primary] + parsed.fallbacks).allSatisfy({ $0.label != nil && $0.id == nil && $0.scope == nil }),
+              let text = framelessMatch(selector, in: now), let before = framelessMatch(selector, in: previous), text.label == before.label,
+              let container = framelessContainer(text, in: now), let old = framelessContainer(before, in: previous) else { return false }
+        return container.identifier == old.identifier && container.label == old.label && container.frame == old.frame
+    }
+
+    /// 位置の無い文字を持つ、画面の中に見える・一覧や画面全体ではない要素
+    private static func framelessContainer(_ text: FramelessText, in snapshot: SnapshotResponse) -> ElementInfo? {
+        guard let ref = text.containerRef, let container = snapshot.elements.first(where: { $0.ref == ref }),
+              container.scrollable != true, container.frame.width > 0, container.frame.height > 0,
+              screenHoldsCentre(of: container.frame, screen: snapshot.screen),
+              // 半分 = 画面の大半を占める入れ物は「どの部品の文字か」を言えない(実測: 運賃の入れ物は1行ぶん・検索結果の一覧は画面の 9 割)
+              container.frame.width * container.frame.height < snapshot.screen.width * snapshot.screen.height / 2 else { return nil }
+        return container
+    }
+
+    private static func screenHoldsCentre(of frame: FTRect, screen: FTRect) -> Bool {
+        let x = frame.x + frame.width / 2, y = frame.y + frame.height / 2
+        return x >= screen.x && x <= screen.x + screen.width && y >= screen.y && y <= screen.y + screen.height
     }
 
     /// 要素木の軽量指紋(ft_navigate の back 判定・ft_screenshot の鮮度判定で使う)。

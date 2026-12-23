@@ -487,26 +487,59 @@ extension StepExecutor {
         // 重なりもあるので、閉じられる限り繰り返す(操作側②と同じ)
         var actualButtons = probe?.buttons ?? []
         var dismissedAny = false
+        // 検証の本体のポーリング・直前の ifCanSelect が押したばかりのアラートも「押した」に数える(この門が押した回だけだと、
+        // 閉じる途中の1枚を「登録のどれも一致しない」と言って落とす)
+        var pressedTitle = pressedAlertStillClosing?.title
+        // 押しても消えないアラートで、登録の枚数ぶん押し続けない(操作側の `waitOutSystemUI` と同じ予算)
+        var budget = AlertGateBudget(deadline: clock.now.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout)),
+                                     window: alertClosingWindow)
+        budget.note(front: probe, afterPress: pressedTitle != nil, now: clock.now)
+        var backoff = PollBackoff()
         while SystemUIGate.isCovered(probe) {
-            start = clock.now
-            guard let fsnap = try? await fb.snapshot() else { break }
-            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-            guard await dismissSystemAlert(in: fsnap, via: fb) != nil else { break }
-            dismissedAny = true
-            noteCodesThisStep.insert(.waitedForSystemUI)
-            probe = await probeSystemAlert(fb, phase: &phase)
+            if !dismissedAny || clock.now < budget.deadline {
+                start = clock.now
+                guard let fsnap = try? await fb.snapshot() else {
+                    // 木が読めなかっただけなら、上限までは読み直す
+                    guard clock.now < budget.deadline, (try? await Task.sleep(for: backoff.nextDelay())) != nil else { break }
+                    continue
+                }
+                phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+                if await dismissSystemAlert(in: fsnap, via: fb, until: budget.deadline) != nil {
+                    dismissedAny = true
+                    pressedTitle = lastPressedAlert?.title
+                    noteCodesThisStep.insert(.waitedForSystemUI)
+                    probe = SystemUIGate.frontAfter(await probeSystemAlert(fb, phase: &phase), last: probe, pressedTitle: pressedTitle)
+                    if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
+                    budget.note(front: probe, afterPress: true, now: clock.now)
+                    continue
+                }
+            }
+            // 押さなかった周は、いま前面の答えで決める(閉じ終わるのを待って戻った回は、手元の答えが古い)
+            probe = SystemUIGate.frontAfter(await probeSystemAlert(fb, phase: &phase), last: probe, pressedTitle: pressedTitle)
             if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
+            guard let front = probe, SystemUIGate.isCovered(front) else { break }
+            budget.note(front: front, afterPress: pressedTitle != nil, now: clock.now)
+            // 待つ値打ちがあるのは2つだけ: 登録が閉じられる次の1枚(予算まで。抑止中と、押すのに失敗した回は待っても閉じない)・
+            // 押したアラートが閉じる途中(窓の終わりまで。使い切って登録が外れた後も・`waitSeconds: 0` でも待つ。題名が読めない瞬間を
+            // 含む = 操作側と同じ)。どちらでもなければその場で落とす
+            let closable = clock.now < budget.deadline && !handlersSuppressed && lastAlertPressFailure == nil
+                && systemAlertWatchlist.rules.contains { SystemAlertDismissal.ruleApplies($0, to: front) }
+            let closing = pressedAlertStillClosing.map { (front.title ?? "").isEmpty || $0.title == front.title } ?? false
+            guard closable || closing else { break }
+            start = clock.now
+            guard (try? await Task.sleep(for: backoff.nextDelay())) != nil else { break }
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
         }
-        // **覆いの下で出した緑は捨てて判定し直す**: 人手には見えていない画面で下した判定は
-        // 根拠にならない。閉じたあとの画面で改めて答えを出す(検証は読み取りだけなので
+        // **覆いの下で出した答えは捨てて判定し直す**: 人手には見えていない画面で下した判定は
+        // 根拠にならない。覆いが消えた画面で改めて答えを出す(検証は読み取りだけなので
         // 撃ち直しの危険は無い)。やり直しは1回だけ = ここから先は再入しない
-        if dismissedAny, !SystemUIGate.isCovered(probe) {
+        if !SystemUIGate.isCovered(probe) {
             resolvedViaSystemUIThisStep = false
             return try await dispatchAssert(assert, step: step, phase: &phase)
         }
         return failed(.systemUICovered,
                       await alertGateFailureMessage(covering: SystemUIGate.describeCovering(probe),
-                                                    actualButtons: actualButtons))
+                                                    actualButtons: actualButtons, frontTitle: probe?.title, pressedTitle: pressedTitle))
     }
 
     private func dispatchAssert(_ assert: String, step: FlowStep,

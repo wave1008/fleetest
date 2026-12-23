@@ -117,6 +117,65 @@ final class ScrollSearchPreflightTests: XCTestCase {
         XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: top[1], in: top, vertical: true))
     }
 
+    /// 浅く切られた縁の行(文字は枠の中)。iPhone SE で一覧の外の行を「見つかった」にした形
+    private func shallowlyClipped(last: ElementInfo) -> [ElementInfo] {
+        [el(1, id: nil, y: 0, w: 375, h: 667, depth: 1, scrollable: true),
+         el(2, id: "list_rows", x: 16, y: 230, w: 343, h: 281, depth: 2),
+         el(3, id: "row_01", x: 16, y: 300, w: 343, h: 56, depth: 3), el(4, id: "row_02", x: 16, y: 356, w: 343, h: 56, depth: 3),
+         el(5, id: "row_03", x: 16, y: 412, w: 343, h: 56, depth: 3), last,
+         el(7, id: nil, x: 170, y: 486, w: 35, h: 20, depth: 4)]
+    }
+
+    func testUndeclaredListWhoseEdgeRowIsShallowlyClippedIsNotTreatedAsARow() {
+        let clipped = shallowlyClipped(last: el(6, id: "row_04", x: 16, y: 468, w: 343, h: 43, depth: 3))
+        XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: clipped[1], in: clipped, vertical: true))
+        XCTAssertTrue(ScrollFrameResolution.contentContinuesPastFrame(of: clipped[1], in: clipped, vertical: true))
+        // 上端で切られた形
+        let top = [el(1, id: nil, y: 0, w: 375, h: 667, depth: 1, scrollable: true),
+                   el(2, id: "list_rows", x: 16, y: 230, w: 343, h: 281, depth: 2),
+                   el(3, id: "row_05", x: 16, y: 230, w: 343, h: 43, depth: 3), el(4, id: "row_06", x: 16, y: 273, w: 343, h: 56, depth: 3),
+                   el(5, id: "row_07", x: 16, y: 329, w: 343, h: 56, depth: 3)]
+        XCTAssertNil(ScrollFrameResolution.enclosingScrollable(of: top[1], in: top, vertical: true))
+        // 見えているのが 1pt だけの縁の行(縁の行自身を隣と数えない)
+        let sliver = shallowlyClipped(last: el(6, id: "row_04", x: 16, y: 468, w: 343, h: 1, depth: 3))
+            .map { $0.ref == 2 ? el(2, id: "list_rows", x: 16, y: 230, w: 343, h: 239, depth: 2) : $0 }.filter { $0.ref != 7 }
+        XCTAssertTrue(ScrollFrameResolution.edgeRowIsShorterThanItsStack(Array(sliver.dropFirst(2)), of: sliver[1], vertical: true))
+        // 行どうしが同じ id なのに縁の子だけ違う id = 見出し
+        let header = [el(1, id: nil, y: 0, w: 375, h: 667, depth: 1, scrollable: true), el(2, id: "card", x: 16, y: 230, w: 343, h: 200, depth: 2),
+                      el(3, id: "header", x: 16, y: 230, w: 343, h: 43, depth: 3), el(4, id: "row", x: 16, y: 273, w: 343, h: 56, depth: 3),
+                      el(5, id: "row", x: 16, y: 329, w: 343, h: 56, depth: 3)]
+        XCTAssertEqual(ScrollFrameResolution.enclosingScrollable(of: header[1], in: header, vertical: true)?.ref, 1)
+        // 縁に接しない・間隔が揃わない・長さが同じなら従来どおり容器へ切り替える
+        for last in [el(6, id: "row_04", x: 16, y: 468, w: 343, h: 30, depth: 3), el(6, id: "row_04", x: 16, y: 480, w: 343, h: 31, depth: 3)] {
+            let tree = shallowlyClipped(last: last)
+            XCTAssertEqual(ScrollFrameResolution.enclosingScrollable(of: tree[1], in: tree, vertical: true)?.ref, 1)
+        }
+    }
+
+    /// 実アプリの木で、行の切り替えを新しく止めるのは何件か(増えたら1件ずつ見てから変える)
+    func testRealAppCorpusRarelyReadsARowAsAClippedStack() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/RealAppSnapshots")
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }
+        XCTAssertGreaterThan(files.count, 40, "コーパスに届いていない")
+        var fired: [String] = []
+        for file in files {
+            let elements = try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: file)).elements
+            for e in elements where e.scrollable != true {
+                let inside = LocatorResolver.descendants(of: e, in: elements)
+                for vertical in [true, false] where !inside.contains(where: { $0.scrollable == true })
+                    && !ViewportCount.contentContinuesPastEdge(of: e, in: elements)
+                    && !ScrollFrameResolution.clippedEdgeChildContinues(inside, of: e, vertical: vertical)
+                    && ScrollFrameResolution.edgeRowIsShorterThanItsStack(inside, of: e, vertical: vertical) {
+                    fired.append("\(file.lastPathComponent) [\(e.ref)] \(e.type) \(e.identifier ?? "-") \(e.label ?? "-") \(e.frame) vertical=\(vertical)")
+                }
+            }
+        }
+        // 5件は Android の設定の本物の一覧(recycler_view とそれを包む4つ。最後の行 231 → 140 が画面の下端で切れている)= 真の一覧
+        XCTAssertEqual(fired.count, 5, fired.joined(separator: "\n"))
+        XCTAssertEqual(fired.filter { !$0.hasPrefix("and-settings_root.json ") }, [])
+    }
+
     /// 横の棚を横に探す: 右の縁のタイルが棚の右端 386 で切られ、その子の文字は枠の外 → 横へ動く容器へ切り替えない
     func testUndeclaredShelfWhoseEdgeTileIsClippedIsNotTreatedAsARow() {
         let container = ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,

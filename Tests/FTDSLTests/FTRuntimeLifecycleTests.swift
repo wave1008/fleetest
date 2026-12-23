@@ -5,6 +5,9 @@ import FTCore
 /// procedure(共通ステップ)と beforeEach / afterEach の記録・中断セマンティクス。
 /// DSL コマンドはカレントスレッドのグローバル状態を触るため、各テストで bootstrap → tearDown する。
 final class FTRuntimeLifecycleTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
 
     /// 常に同じ 1 要素(#cleanup)を返すドライバ。tap / clearAppData の呼び出しだけ記録する
     private final class StubDriver: AppDriver {

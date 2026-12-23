@@ -19,6 +19,47 @@ final class MCPElapsedBreakdownTests: XCTestCase {
         XCTAssertFalse((fast.last?["text"] as? String ?? "").contains("("))
     }
 
+    /// 内訳を添える下限の既定(リテラルで固定)
+    func testTheBreakdownThreshold() { XCTAssertEqual(MCPServer.elapsedBreakdownSeconds, 5) }
+
+    /// 段の所要を中身へ分けても合計は変わらず、段の所要より多くは移さない
+    func testSplittingAPhaseKeepsTheTotal() async throws {
+        let watchdog = SlowCallWatchdog.start(callID: 990_002, tool: "ft_swipe")
+        defer { watchdog.finish() }
+        let start = Date()
+        let spent = try await MCPServer.$currentCallID.withValue(990_002) { () async throws -> [(phase: String, seconds: Double)] in
+            SlowCallWatchdog.mark("swiping")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            SlowCallWatchdog.splitCurrentPhase([("sending", 0.1), ("reading", 60)])
+            return SlowCallWatchdog.breakdown(minimumSeconds: 0)
+        }
+        XCTAssertEqual(try XCTUnwrap(spent.first { $0.phase == "sending" }).seconds, 0.1, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(spent.reduce(0) { $0 + $1.seconds }, Date().timeIntervalSince(start) + 0.05, "分けた段が二重に数えられている")
+        XCTAssertGreaterThanOrEqual(spent.reduce(0) { $0 + $1.seconds }, 0.29)
+    }
+
+    /// 容器つきの ft_swipe は、整定が見届けた木を返す木に使う(同じ画面をもう一度読まない)
+    func testASwipeReusesTheSettledTree() async throws {
+        func reads(snapshotAfter: Bool) async throws -> Int {
+            let driver = FakeDriver()
+            let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            var count = 0
+            // 送りの前後で木を変える(同じだと「変わっていない」の読み直しが入る)
+            driver.onSnapshot = { [weak driver] in
+                count += 1
+                if count == 4, let driver {
+                    driver.snapshotResponse.elements.append(ElementInfo(ref: 98, type: "staticText", identifier: nil, label: "next", value: nil,
+                                                                        placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 600, width: 90, height: 20), depth: 1))
+                }
+            }
+            _ = try await server.call(tool: "ft_swipe", args: ["finger": "up", "scrollFrame": 1, "snapshotAfter": snapshotAfter])
+            return count
+        }
+        let without = try await reads(snapshotAfter: false), with = try await reads(snapshotAfter: true)
+        XCTAssertEqual(with, without)
+    }
+
     /// 段階の積算: 入れ子を抜けても外側の段階へ足し戻す(`phaseSince` は外側の開始へ戻るので積算には使えない)
     func testPhasesAreAccumulatedAcrossNestedMarks() async throws {
         let watchdog = SlowCallWatchdog.start(callID: 990_001, tool: "ft_tap")

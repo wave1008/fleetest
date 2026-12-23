@@ -111,15 +111,18 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Android install verification is turned off during install](../commands/install_app.md#notes) — Play Protect's check is disabled temporarily and restored, so the app is never sent to Google; set `playProtectBypass` to false to stop this.
 
 ### iosAlertHandler
+- [One registration closes up to two alerts by default and stays until the end of the scenario](../commands/ios_alert_handler.md#notes) — while it stays, a step fails when an alert matching no registration is in front. Pass `times: 1` for a single alert.
+- [Registered buttons are not pressed while suppressHandler / disableHandler is in effect](../commands/ios_alert_handler.md#notes) — the check for a covering alert stays on, so a step that operates the app behind it fails.
 - [The same title can be registered several times with different buttons](../commands/ios_alert_handler.md#notes) — the one matching a button on the alert shown is pressed.
 - [Empty or all-wildcard alternative fails at declaration](../commands/ios_alert_handler.md#notes) — an empty alternative or one of only `*` and invisible characters would match any alert, so declare concrete text.
-- [The permission alerts while writing and in the run can differ](../commands/ios_alert_handler.md#notes) — each device remembers the answers, so register every permission the app may ask for, one call per alert.
+- [The permission alerts while writing and in the run can differ](../commands/ios_alert_handler.md#notes) — each device remembers the answers, so register every permission the app may ask for.
 - [Continuing the contacts permission alert shows a sharing sheet that covers the app](../commands/ios_alert_handler.md#notes) — it is not an alert, so `iosAlertHandler` cannot close it. Answer the contacts permission with the deny button.
 - [Without a registration, a tap that waited for its target fails if an alert came up meanwhile](../commands/ios_alert_handler.md#notes) — it is not sent to the app behind the alert. Register the alert the message names.
 
 ### irregularHandler
 - [Fires during operation and assertion waits](../commands/irregular_handler.md#notes) — assertions poll the current tree, so a modal opening during `exist` / `textIs` is closed too.
-- [Up to 10 closes per step](../commands/irregular_handler.md#notes) — change with `maxDismissals:`; if the same thing remains after two closes, the tool gives up and records it was not fully closed.
+- [Without `times:`, it keeps closing until the end of the scenario](../commands/irregular_handler.md#notes) — leaving it declared costs no time; pass `times: 1` to remove it after one close.
+- [Separately from `times:`, at most 10 closes per step](../commands/irregular_handler.md#notes) — if the same thing remains after two closes (one with `times: 1`), the tool gives up and records it was not fully closed.
 - [Conditions close interruptions first](../commands/irregular_handler.md#notes) — `ifCanSelect` and `repeatWhileCanSelect` close declared interruptions before judging so a covered target does not read as "not found".
 - [OS system dialogs are not touched](../commands/irregular_handler.md#notes) — permission prompts and "Open in …?" belong to `iosAlertHandler`, not this.
 - [An iOS system alert just before the dismissal tap does not fail the step](../commands/irregular_handler.md#notes) — the tap was not delivered, so it is skipped; the alert is closed by its `iosAlertHandler` registration and the interruption is dismissed again. Without a registration the step fails as an alert failure.
@@ -187,6 +190,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`pressEnter` newline vs. commit depends on the field](../commands/press_enter_hide_keyboard.md#notes) — the field decides, not the command; see `type` for the same question about a trailing `\n`.
 - [`pressEnter()` after the keyboard is closed reaches the field on Android](../commands/press_enter_hide_keyboard.md#notes) — if the field keeps focus, its commit action fires. iOS fails, saying no field has keyboard focus.
 - [iOS `hideKeyboard()` differs by framework](../commands/press_enter_hide_keyboard.md#notes) — a background tap or the following Enter closes it, and that Enter fires the field's return-key action (search, submit); it fails if neither closes it; React Native and Flutter inapp-boost release the focused field first and send no Enter; in a multi-line field Enter inserts a new line (Flutter inapp-boost sends none to a field whose return key is ↵ and fails).
+- [A keyboard left up with no focused field is closed by leaving the app (iOS)](../commands/press_enter_hide_keyboard.md#notes) — when no field has focus and a background tap does not close it, `hideKeyboard()` goes to the home screen and brings the app back. The app is not relaunched, but it is in the background for a moment.
 - [Current limitation: Flutter inapp-boost sends no Enter to a single-line field whose return key is the default ↵ either](../commands/press_enter_hide_keyboard.md#notes) — `TextInputAction.newline` (Enter would close it; with `unspecified` or `none` Enter does not close it anyway); fleetest cannot read whether the field is multi-line; close the keyboard with the app's own control.
 - [A target under the keyboard](../commands/press_enter_hide_keyboard.md#notes) — `tap` / `type` / `clearInput` scroll first, then close the keyboard without side effects; if that fails, the visible part is pressed when the top edge shows (`type` / `clearInput` act only after confirming focus moved to the field), otherwise the step fails untouched. MCP `ft_tap` / `ft_type` do not close it: a target under the keyboard is refused without sending anything (close it with `ft_hide_keyboard` first).
 - [Assertions do not close the keyboard](../commands/press_enter_hide_keyboard.md#notes) — only `tap` / `type` / `clearInput` and scrolling searches do. To verify an element below the keyboard after typing, call `hideKeyboard()` first (MCP operations close it in some steps, so this may not show while writing). Assertions on a button or tab under the keyboard, and text assertions whose text the visibility check could not read there, pass with the note `under-soft-keyboard-not-checked`.
@@ -246,12 +250,12 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### suppressHandler, useHandler, disableHandler, enableHandler
 - [Prefer the block form `suppressHandler { }`](../commands/suppress_handler.md#notes) — automatic closing is restored even when a step inside fails.
+- [iosAlertHandler registrations are suppressed too](../commands/suppress_handler.md#notes) — a step that operates the app behind an alert fails; press the alert's button in the scenario.
 - [`disableHandler()` / `enableHandler()` span sections](../commands/suppress_handler.md#notes) — they are the only pair that spans `condition` / `action` / `expectation`.
 - [`useHandler { }` is nested only](../commands/suppress_handler.md#notes) — it restores closing for the nested block, then the outer suppression resumes.
 - [Suppressing does not stop the interruption showing](../commands/suppress_handler.md#notes) — only closing is stopped, so a tap sent while a modal is up can still be swallowed.
 - [Failure note while suppressed](../commands/suppress_handler.md#notes) — a failing step gets "a declared interruption was on screen but automatic closing is suppressed here"; nothing is added on success.
 - [Forgetting `enableHandler()` leaves suppression on](../commands/suppress_handler.md#notes) — it stays on for the rest of the scenario, including `afterEach()` cleanup; use the block form.
-- [OS system dialogs are unaffected](../commands/suppress_handler.md#notes) — permission prompts belong to `iosAlertHandler`, and an alert the scenario resolves directly is never taken either way.
 
 ### swipe, swipePointToPoint, swipeElementToElement, swipeBy
 - [`swipe` direction is the finger's movement](../commands/swipe.md#notes) — it is the only command not content-based; every `scroll*` command uses content direction, so `.down` moves the finger up.

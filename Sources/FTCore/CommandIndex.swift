@@ -89,23 +89,23 @@ public enum DSLCommandIndex {
               "Names a group of steps (DSL commands allowed inside); the report folds the passed ones. A throw fails the scenario."),
         .init("verify", "structure", "verify(message) { }",
               "Records the block as one check step. Zero assertions inside is inconclusive."),
-        .init("irregularHandler", "structure", "irregularHandler(detect, dismiss:, maxDismissals:?)",
-              "Declares an in-app message to close automatically whenever it appears."),
-        .init("iosAlertHandler", "structure", "iosAlertHandler(alert:, button:)",
-              "Announces ONE upcoming OS system alert (permission / ATT) and the button to press on it."
+        .init("irregularHandler", "structure", "irregularHandler(detect, dismiss:, times:?)",
+              "Declares an in-app message to close automatically whenever it appears. times: removes the entry after that many closes (default: never)."),
+        .init("iosAlertHandler", "structure", "iosAlertHandler(alert:, button:, times:?)",
+              "Announces an upcoming OS system alert (permission / ATT) and the button to press on it."
                   + " alert: (which alert, matched against its title) is mandatory."
-                  + " Register before the action that triggers it; the entry is removed once pressed."
+                  + " Register before the action that triggers it; the entry is removed after pressing times alerts (default 2)."
                   + " Both fields use selector syntax: || alternatives (ja/en devices) and *"
                   + " for the match mode (bare = exact, *x* = contains)."
                   + " Titles embed the app name, so alert: is written *x* in practice"
                   + " (alert: \"*トラッキング*||*track your activity*\", button: \"許可||Allow\")."),
         .init("suppressHandler", "structure", "suppressHandler { }",
-              "Runs the block without closing declared interruptions, so the scenario can"
+              "Runs the block without closing declared interruptions (irregularHandler and iosAlertHandler), so the scenario can"
                   + " check or operate the modal itself. It does not stop the app from showing one."),
         .init("useHandler", "structure", "useHandler { }",
               "Inside suppressHandler or disableHandler, restores automatic closing for the block."),
         .init("disableHandler", "structure", "disableHandler()",
-              "Stops closing declared interruptions until enableHandler(). Unlike suppressHandler,"
+              "Stops closing declared interruptions (irregularHandler and iosAlertHandler) until enableHandler(). Unlike suppressHandler,"
                   + " this spans condition/action/expectation blocks."),
         .init("enableHandler", "structure", "enableHandler()",
               "Resumes what disableHandler() stopped."),
@@ -179,7 +179,7 @@ public enum DSLCommandIndex {
         .init("pressEnter", "operation", "pressEnter(settle:)",
               "Fires the Enter/IME action on the focused input."),
         .init("hideKeyboard", "operation", "hideKeyboard(settle:)",
-              "Closes the soft keyboard (iOS: taps an empty spot above it, then Enter if that did not close it)."),
+              "Closes the soft keyboard (iOS: taps an empty spot above it, then Enter if that did not close it, or home and back if no field has focus)."),
         .init("clearInput", "operation",
               "clearInput(selector, settle:, waitSeconds:, scroll:, maxSwipes:) / clearInput(settle:)",
               "Empties an input field. type replaces the content by default, so this is for emptying without typing."

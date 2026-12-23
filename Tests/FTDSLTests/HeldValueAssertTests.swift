@@ -55,6 +55,7 @@ final class HeldValueAssertTests: XCTestCase {
     /// occlusion-guard(fmTextVisibilityCheck)が実際に走る条件を作るための delegate。
     /// 「見えている」と答えるので、ガードは通るが**走ったこと自体**は snapshot 回数に出る
     private final class VisibleDelegate: ReplayDelegate {
+        var acceptsImages: Bool { true }
         func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
         func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                                   screenshotPNG: Data) async
@@ -65,6 +66,7 @@ final class HeldValueAssertTests: XCTestCase {
 
     /// 「見えない」と答える delegate(骨組みの行 = 文字が描かれていない形)
     private final class InvisibleDelegate: ReplayDelegate {
+        var acceptsImages: Bool { true }
         func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
         func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                                   screenshotPNG: Data) async

@@ -15,7 +15,7 @@ final class RegionTextCorpusTests: XCTestCase {
     /// Vision / Core ML は複数プロセスが同時に撃つと答えを誤る(SharedResource.visionML の doc)。
     /// `swift test --parallel` でもこのクラスのテストは1本ずつ走らせる
     override func invokeTest() {
-        do { try SharedResource.visionML.locked { super.invokeTest() } } catch { XCTFail("\(error)") }
+        do { try SharedResource.visionML.locked { OCRSupport.withOSSupportForTesting { super.invokeTest() } } } catch { XCTFail("\(error)") }
     }
 
     private struct Manifest: Decodable {
@@ -60,6 +60,8 @@ final class RegionTextCorpusTests: XCTestCase {
     /// 日本語込みでも等倍で読める。言語規則(ASCII は英語だけ)は速度(2.3 倍)のために残す。
     /// ここが動いたら言語補正・拡大の段・一致規則・Vision の版のどれかが変わっている
     func testJapaneseModelMisreadsAsciiAndTheLadderRescuesIt() async throws {
+        // 実物の Vision の読みを固定している(製品が OCR を使う macOS 27 以降のモデル。26 は同じ画像を別の読みで返す)
+        guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 の Vision の読みを固定したテスト") }
         for crop in try manifest().crops {
             let (data, rect) = try png(crop.file)
             for (step, expected) in crop.readableAtWithJapanese {
@@ -78,6 +80,8 @@ final class RegionTextCorpusTests: XCTestCase {
     /// 本番の経路(言語は期待文字列から決める)。**ASCII の期待文字列は等倍で読める**ので段は上がらず、
     /// **描かれていない crop は読めないまま FM へ回る** —— ここが逆転すると見逃し(誤った緑)になる
     func testResolveFollowsTheLanguageRule() async throws {
+        // 実物の Vision の読みを固定している(製品が OCR を使う macOS 27 以降のモデル。26 は同じ画像を別の読みで返す)
+        guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 の Vision の読みを固定したテスト") }
         for crop in try manifest().crops {
             let (data, rect) = try png(crop.file)
             let resolvedRaw = await RegionText.resolve(expected: crop.expectedText, pngData: data,

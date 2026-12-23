@@ -55,6 +55,23 @@ final class ReplayDelegateDispatchTests: XCTestCase {
         return nil
     }
 
+    /// 実行器は OS の版でなく delegate の `acceptsImages` に聞く。OS を直接見ると、偽の delegate を渡したテストが
+    /// macOS 26 の機械だけで FM の段を通らず落ちる(M4Max で約 96 件)
+    func testStepExecutorAsksTheDelegateInsteadOfTheOS() throws {
+        let core = Self.repoRoot.appendingPathComponent("Sources/FTCore")
+        let files = try FileManager.default.contentsOfDirectory(atPath: core.path).filter { $0.hasPrefix("StepExecutor") && $0.hasSuffix(".swift") }
+        XCTAssertGreaterThan(files.count, 5, "走査が壊れている")
+        var asks = 0
+        for file in files {
+            let lines = try source("Sources/FTCore/\(file)").split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            XCTAssertFalse(lines.contains { $0.contains("FMVisionSupport.isSupported") }, "\(file): delegate.acceptsImages を使う")
+            asks += lines.filter { $0.contains(".acceptsImages") }.count
+        }
+        XCTAssertEqual(asks, 2, "可視性の検証と screenLooksLike の2箇所")
+        XCTAssertFalse(try XCTUnwrap(block(after: "public extension ReplayDelegate", in: source("Sources/FTCore/StepExecutor+Results.swift")))
+            .contains("acceptsImages"), "既定実装を置くと渡し忘れが黙って通る")
+    }
+
     func testEveryDefaultImplementationIsAlsoAProtocolRequirement() throws {
         let source = try source("Sources/FTCore/StepExecutor+Results.swift")
         let requirements = functionNames(

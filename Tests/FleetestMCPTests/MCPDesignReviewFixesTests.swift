@@ -266,8 +266,12 @@ final class MCPDesignReviewFixesTests: XCTestCase {
         let title = ElementInfo(ref: 1, type: "staticText", identifier: "title", label: "見出し", value: nil,
                                 placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 60, width: 200, height: 30),
                                 depth: 0)
+        // フォーカスのある欄が無いと、Enter の案内でなくホームへ出て戻る回復になる(`StrandedKeyboard`)
+        let field = ElementInfo(ref: 2, type: "textField", identifier: "field", label: nil, value: "a",
+                                placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 120, width: 300, height: 40),
+                                depth: 0, focused: true)
         var withKeyboard = SnapshotResponse(sessionBundleID: "com.example.app", screen: screen,
-                                            elements: [title], truncatedCount: 0)
+                                            elements: [title, field], truncatedCount: 0)
         withKeyboard.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
         driver.snapshotResponse = withKeyboard
         do {

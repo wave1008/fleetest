@@ -100,12 +100,12 @@ final class ConnectionLossDeliveryTests: XCTestCase {
         XCTAssertFalse(text.contains("pressEnter"), text)
     }
 
-    /// 3つの呼び手が全部 `executorFailure` を通る(戻すと配達の注記が黙って消える)
+    /// 4つの呼び手(うち1つはキーボードを先に閉じる手)が全部 `executorFailure` を通る(戻すと配達の注記が黙って消える)
     func testEveryDelegatedGestureThrowsThroughExecutorFailure() throws {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/fleetest-mcp/MCPServer+GesturesTools.swift")
         let source = try String(contentsOf: path, encoding: .utf8)
-        XCTAssertEqual(source.components(separatedBy: "throw Self.executorFailure(outcome").count - 1, 3)
+        XCTAssertEqual(source.components(separatedBy: "throw Self.executorFailure(outcome").count - 1, 4)
         XCTAssertFalse(source.contains("throw MCPError(reason)"))
     }
 

@@ -146,6 +146,11 @@ extension MCPServer {
             throw MCPError("Pressed \"\(label)\" on the system alert \(title), but what is in front afterwards could not be read."
                 + "\(back) The rest of this call was not sent — check with ft_snapshot, then send it again")
         }
+        // 続きが宣言(iosAlertHandler)で閉じるアラートなら送ってよい(手の開始時に実行器が閉じてから撃つ)
+        if restFollows, let after = afterPress, after.present, after.title != alert.title,
+           Self.leadingAlertRules(args).contains(where: { SystemAlertDismissal.ruleApplies($0, to: after) }) {
+            return ("Pressed \"\(label)\" on the system alert \(title); another one declared in steps came up.\(back)", true)
+        }
         // 押した後に別の(題の違う)アラートが前面なら、続きの操作は送らない(座標の続きはそのアラートへ黙って届く。撃ち直しもしない)
         if restFollows, let after = afterPress, after.present, after.title != alert.title {
             let next = after.title.map { "\"\($0)\"" } ?? "(untitled)"
@@ -159,6 +164,31 @@ extension MCPServer {
             return (still, true)
         }
         return ("Pressed \"\(label)\" on the system alert \(title).\(back)", true)
+    }
+
+    /// ft_batch の `launch:` と一緒の `alertButton`: 起動の後に出るアラートを待ってから押す(起動直後はまだ出ていないのが普通)。
+    /// 待つ上限はセレクタの手の既定の待ち(`tap '<ボタン>'` を1手目に書いたのと同じ)。出なければ押す側の断りで落ちる
+    func pressAlertAfterLaunch(_ label: String, driver d: AppDriver, args: [String: Any]) async throws -> String {
+        let clock = ContinuousClock()
+        let start = clock.now
+        waiting: while clock.now - start < .seconds(FlowStep.defaultWaitSeconds) {
+            switch await d.systemAlert() {
+            case .value(let alert) where alert.present: break waiting
+            case .value: break
+            case .notAnswerable, .failed: break waiting  // 押す側が理由を言って断る
+            }
+            // アプリ自身のアラートは、名指したボタンを持つものだけ待つのをやめる理由になる
+            if let tree = try? await d.snapshot(bypassingCache: d.supportsCacheBypass),
+               let alert = AlertTreeScope.frontInAppAlert(in: tree),
+               AlertTreeScope.buttonLabels(of: alert, in: tree).contains(where: { Self.alertButtonMatches($0, label) }) { break waiting }
+            try await Task.sleep(for: .seconds(FocusWait.pollSeconds))
+        }
+        let waited = String(format: "%.1f", Double((clock.now - start) / .milliseconds(1)) / 1000)
+        do {
+            return try await pressSystemAlertButton(label, driver: d, args: args, restFollows: true).sentence
+        } catch {
+            throw MCPAnnotatedError(underlying: error, suffix: "", prefix: "waited \(waited)s for the alert after the launch: ")
+        }
     }
 
     static let springboardBundleID = "com.apple.springboard"

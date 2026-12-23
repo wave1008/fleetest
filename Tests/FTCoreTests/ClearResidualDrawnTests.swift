@@ -3,6 +3,9 @@ import XCTest
 
 /// clearInput が消え残りと読んだ値が欄に描かれているかの判定(純粋関数)と、StepExecutor への配線
 final class ClearResidualDrawnTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
     private let residual = "検索候補は次のとおりです"
 
     // MARK: - 判定

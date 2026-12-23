@@ -160,6 +160,8 @@ final class MCPServer {
     var rpcTraceEnabled = false
     /// ドライバ生成の差し替え口。nil = 実デバイスを解決する(既定)
     let makeDriver: ((_ args: [String: Any]) async throws -> AppDriver)?
+    /// ft_batch が SpringBoard を読むドライバ(`systemUIFallbackDriver`)のテスト用の差し替え。production は nil のまま
+    var systemUIDriverForTesting: AppDriver?
     /// 接続断の診断が読む事実の差し替え口(テスト用)。nil = 実運用(`ConnectionFacts.live`)。
     /// 非 nil のときだけ、`makeDriver` があっても `connectionLostHint` が働く(`makeDriver` の意味は変えない)
     var connectionFacts: ConnectionFacts?

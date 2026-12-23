@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 @testable import FTCore
 
 final class VisibilityCheckCharacterizationTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
 
     // MARK: - 部品
 
@@ -65,6 +68,7 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
 
     /// FM が observedText と state を指定どおりに返す偽 delegate(`FakeVisibilityDelegate` は observedText を返さない)
     private final class ScriptedVerdictDelegate: ReplayDelegate {
+        var acceptsImages: Bool { true }
         struct Verdict { var visible: Bool; var state: String; var observed: String; var reason = "scripted" }
         private let verdicts: [Verdict]
         private(set) var calls = 0

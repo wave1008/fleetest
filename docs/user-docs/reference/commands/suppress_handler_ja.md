@@ -2,8 +2,8 @@
 
 [in English](suppress_handler.md)
 
-宣言済みの [`irregularHandler`](./irregular_handler_ja.md) に自動で閉じさせず、シナリオ自身が
-モーダルを操作するための区間を作ります。
+宣言済みの [`irregularHandler`](./irregular_handler_ja.md) と [`iosAlertHandler`](./ios_alert_handler_ja.md) に自動で閉じさせず、
+シナリオ自身がモーダルやアラートを操作するための区間を作ります。
 
 ## 関数
 
@@ -62,9 +62,9 @@ condition {
   効いたままになります** —— 中断した場合、その後に実行されるのは `afterEach()` だけなので、
   片付けの最中に出た割り込みも自動では閉じられません。これが気になる場合はブロック形を
   使ってください。
-- OS のシステムダイアログ(権限の許可等)はどちらにも影響されません —— あちらは別の機構です
-  ([iosAlertHandler](./ios_alert_handler_ja.md) 参照)。とくに、シナリオが直接操作している
-  アラート(`tap("許可")` や `ifCanSelect`)は、抑止の有無に関わらず奪われません。
+- **iOS のシステムアラート([iosAlertHandler](./ios_alert_handler_ja.md) の登録)も、抑止中は閉じません。** ただし、アラートがアプリを
+  覆っているかの確認は残ります。覆われたままアプリを操作・検証するステップは、アラートが消えるのを待ち、消えなければ失敗します
+  (失敗メッセージに「Automatic closing is suppressed here」と出ます)。アラートのボタンを指定する `tap("許可")` などはそのまま動きます。
 
 ### Link
 - [index](../../index_ja.md)

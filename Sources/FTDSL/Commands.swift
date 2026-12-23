@@ -78,11 +78,11 @@ public func expectation(_ body: () -> Void) -> CAEChain { CAEChain().expectation
 /// 追加のスナップショットは取らない(操作前に持っているものへ照合するだけ)ので正常系のコストはゼロ。
 /// **OS 側のダイアログ(権限・ATT 等)はここに書かない** — 別プロセス(SpringBoard)が描くのでアプリの木に載らない。
 /// `iosAlertHandler` で予告する(宣言が無ければ閉じない。宣言なしで閉じるのは openURL の初回確認だけ)
-/// `maxDismissals` は**1ステップで閉じる上限**(既定10 = `InterruptDismissalLimit.maxPerStep`)。湧く頻度は配信側の設定次第で
-/// こちらからは決められないので、宣言ごとに変えられる。**0 以下は 1 に丸める** ——
-/// 「閉じない宣言」は宣言しないのと同じなので、書き間違いを黙って通さない
+/// `times` は**この宣言が外れるまでに閉じる合計回数**(`iosAlertHandler` と同じ意味)。書かなければ外れない。**0 以下は 1 に丸める** ——
+/// 「閉じない宣言」は宣言しないのと同じなので、書き間違いを黙って通さない。1ステップで閉じる回数はこれと別に
+/// `InterruptDismissalLimit.maxPerStep` までで打ち切る
 public func irregularHandler(_ detect: String, dismiss: String? = nil,
-                             maxDismissals: Int = InterruptDismissalLimit.maxPerStep,
+                             times: Int? = nil,
                              file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "irregularHandler")
     let detectSelector = FTSelector.parse(detect)
@@ -97,11 +97,11 @@ public func irregularHandler(_ detect: String, dismiss: String? = nil,
     }
     // **セレクタ丸ごと渡す**(`||` / `(a|b)` の代替も)。primary だけだと日本語版の文言が閉じない
     core.addInterruptHandler(detect: detectSelector, dismiss: dismissSelector,
-                             maxDismissals: maxDismissals)
+                             times: times)
 }
 
 public func irregularHandler(_ detect: Sel, dismiss: Sel? = nil,
-                             maxDismissals: Int = InterruptDismissalLimit.maxPerStep,
+                             times: Int? = nil,
                              file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "irregularHandler")
     let declarationError = detect.ftSelector.preflightError.map { "irregularHandler detect: \($0)" }
@@ -113,7 +113,7 @@ public func irregularHandler(_ detect: Sel, dismiss: Sel? = nil,
     }
     core.addInterruptHandler(detect: detect.ftSelector,
                              dismiss: (dismiss ?? detect).ftSelector,
-                             maxDismissals: maxDismissals)
+                             times: times)
 }
 
 /// 宣言(`irregularHandler` / `iosAlertHandler`)の誤りを、宣言の時点で失敗ステップとして落とす(登録はしない)。
@@ -124,7 +124,7 @@ func rejectDeclaration(_ core: FTDriveCore, command: String, description: String
                  commandError: error, commandErrorKind: kind, file: file, line: line)
 }
 
-/// **出たら押してほしい OS のシステムアラート**(権限ダイアログ・ATT 等)を1枚ぶん予告する。
+/// **出たら押してほしい OS のシステムアラート**(権限ダイアログ・ATT 等)を予告する。
 /// `irregularHandler`(アプリ内メッセージ用)の OS アラート版 —— あちらはアプリの木に載る
 /// ものを閉じるが、**OS のアラートは別プロセス(SpringBoard)でアプリの木に載らない**ので、
 /// XCUITest ランナー経由の別の監視(SystemUIGate)が要る。`iosMode` が inapp-boost / xcuitest のどちらでも効く。
@@ -139,15 +139,16 @@ func rejectDeclaration(_ core: FTDriveCore, command: String, description: String
 /// `*` = 一致方法(bare = 完全一致・`x*` = 前方・`*x` = 後方・`*x*` = 部分)。
 /// 題名にはアプリ名が埋め込まれるので、実用上 `alert` は `*x*` で書くことになる。
 ///
-/// **1回の呼び出し = 1枚のアラートの予告**。押せたら登録は外れ、全部外れたら監視も止まる
-/// (登録が無い間は判定の往復を1回も払わない)。同じアラートを2枚待つなら2回呼ぶ。
+/// **`times` 枚(既定2)押したら登録は外れ**、全部外れたら監視も止まる(登録が無い間は判定の往復を1回も払わない)。
+/// 1枚しか出ないと分かっていて、残りのステップで確認の時間を払いたくないなら `times: 1`。1未満は1として扱う。
+/// `irregularHandler` の `times` も同じ意味(あちらは残しても遅くならないので、既定では外れない)。
 /// アラートが出る操作の**前に**呼ぶこと(beforeEach() に書けば各 @Test の前に登録される)。
 ///
 /// ボタンのラベルは**各分岐の完全一致**で、ツールは既定ボタンを推測しない(取り違えると
 /// 意図しない権限のまま run が緑で進む)。押したことは必ず run ログに残る。
 /// 登録があるのにアラートを覆ったまま押せなければ、そのステップは
 /// `system-ui-covered` で失敗し、**実際に画面に在るボタン名**をメッセージに出す
-public func iosAlertHandler(alert: String, button: String,
+public func iosAlertHandler(alert: String, button: String, times: Int = SystemAlertRule.defaultTimes,
                             file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "iosAlertHandler")
     if let error = ValuePattern.patternError(alert, argument: "alert")
@@ -156,7 +157,7 @@ public func iosAlertHandler(alert: String, button: String,
                           error: error, kind: .argumentRejected, file: file, line: line)
         return
     }
-    core.addSystemAlertRule(SystemAlertRule(alert: alert, button: button))
+    core.addSystemAlertRule(SystemAlertRule(alert: alert, button: button, times: times))
 }
 
 @available(*, unavailable, message: "specify which alert this button belongs to: iosAlertHandler(alert: \"*title part*\", button: \"label\") — a bare button label can press the wrong window's button")

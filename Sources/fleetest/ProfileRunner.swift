@@ -680,9 +680,10 @@ enum ProfileRunner {
     /// **台帳が新しければ1回も呼ばない** —— モニターが動いていれば既に埋まっている
     /// (FMLivenessProbe.refresh の門①)。埋まっていないときだけ 1〜2 秒払う。
     /// ApiRunCommand と共用。
+    /// `visionSupported` もテストの差し替え口(macOS 26 の機械でも同じ経路を通す)
     /// `readLiveness` はテストの差し替え口(既定は `FMLivenessProbe.refresh` = 台帳が古いと FM を実際に呼ぶ)
     static func warnIfFMDegraded(
-        fm: FMConfig,
+        fm: FMConfig, visionSupported: Bool = FMVisionSupport.isSupported,
         readLiveness: () async -> FMLiveness.Reading = { await FMLivenessProbe.refresh() },
         log: (String) -> Void
     ) async {
@@ -691,7 +692,7 @@ enum ProfileRunner {
         // (0.7〜4.7 秒・FMCallSlots を取る)ので、結果を捨てる run で払わない
         let usesVision = fm.fmTextVisibilityCheck || fm.screenLooksLike
         guard fm.enabled, usesVision else { return }
-        guard FMVisionSupport.isSupported else {
+        guard visionSupported else {
             log("⚠️ \(FMVisionSupport.requirement): \(visionLossDescription(fm))")
             return
         }

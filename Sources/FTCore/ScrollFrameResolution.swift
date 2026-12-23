@@ -116,6 +116,7 @@ public enum ScrollFrameResolution {
     /// CMP の `#list_rows` / `#list_chat` は scrollable を申告せず、行が枠の外へはみ出す)。切り替えると画面全体の容器を払い「何も動かなかった」で赤になった(回帰で実測)。
     /// **縁の行を枠で切って載せる木(XCUITest の CMP)は縁を跨ぐ物が無い**ので、縁で切られた子の中身が同じ縁の外へ続くことでも一覧と見る
     /// (`clippedEdgeChildContinues`。回帰で実測: `#row_09` 16,678 370x14 = 下端 692 で切られ、その子の文字 696 は枠の外)
+    /// 切られた子の中身が枠の中に収まる浅い切れ方は、等間隔に並ぶ同じ形の行の端の1つだけが短いことで見る(`edgeRowIsShorterThanItsStack`)
     /// **容器は払う向きへ動くと言えるものだけ**: 向きの申告が払う軸と違う側だけなら外し、横は申告か子の横の並びがあるときだけ(DR-190 と同じ。
     /// 画面全体の縦の容器へ横のページャ `#pager_main` を切り替え、横に払えなかった)
     public static func enclosingScrollable(of element: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> ElementInfo? {
@@ -123,7 +124,8 @@ public enum ScrollFrameResolution {
         guard element.scrollable != true,
               !descendants.contains(where: { $0.scrollable == true }),
               !ViewportCount.contentContinuesPastEdge(of: element, in: elements),
-              !clippedEdgeChildContinues(descendants, of: element, vertical: vertical) else { return nil }
+              !clippedEdgeChildContinues(descendants, of: element, vertical: vertical),
+              !edgeRowIsShorterThanItsStack(descendants, of: element, vertical: vertical) else { return nil }
         func holds(_ c: ElementInfo) -> Bool {
             guard c.ref != element.ref, c.scrollable == true, c.frame.width > 0, c.frame.height > 0,
                   c.frame.contains(element.frame),
@@ -140,11 +142,13 @@ public enum ScrollFrameResolution {
         return elements.filter(holds).min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
-    /// スクロールを申告しない要素の中身が枠の外へ続くか(申告の無い一覧の形。`enclosingScrollable` が行と見ない条件と同じ2つ)。
+    /// スクロールを申告しない要素の中身が枠の外へ続くか(申告の無い一覧の形。`enclosingScrollable` が行と見ない条件と同じ3つ)。
     /// MCP の ft_swipe の下書きが「申告が無い = スクロールしない領域」と決める前に見る(続くならスクロールしうる = 決めない)
     public static func contentContinuesPastFrame(of element: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
-        ViewportCount.contentContinuesPastEdge(of: element, in: elements)
-            || clippedEdgeChildContinues(LocatorResolver.descendants(of: element, in: elements), of: element, vertical: vertical)
+        let descendants = LocatorResolver.descendants(of: element, in: elements)
+        return ViewportCount.contentContinuesPastEdge(of: element, in: elements)
+            || clippedEdgeChildContinues(descendants, of: element, vertical: vertical)
+            || edgeRowIsShorterThanItsStack(descendants, of: element, vertical: vertical)
     }
 
     /// 払う軸の縁で切られて載る子孫(枠の中で縁に接する)があり、その子孫の子孫が同じ縁の外へ続いているか(1 = 端数の遊び)。
@@ -169,6 +173,39 @@ public enum ScrollFrameResolution {
                 }
                 j = descendants.index(after: j)
             }
+        }
+        return false
+    }
+
+    /// 等間隔に並ぶ同じ形の子(深さ・型・直交する向きの位置と広さが同じ)のうち、**枠の縁に接する端の1つだけが他より短い**か = 縁で切られた行。
+    /// 実測(iPhone SE の CMP `#list_rows` 下端 511): 切られた行 468〜511 は文字 486〜506 が枠の中に残り、`clippedEdgeChildContinues` では見えない。
+    /// 画面全体の容器へ切り替え、一覧の枠の外 519 の行を「見つかった」にしてから隣の棚を押した。
+    /// 限界: スクロールしない区画の最後の行を**外側の容器**が切った形も一覧と読む。最後の行だけ低いカード(副題が無い等)・id の無い見出しも同じ。
+    /// 同じ長さの隣が2つ以上・間隔も同じ(1 = 端数の遊び)を求める —— カードの中の文字の並びは長さも間隔も揃わない
+    static func edgeRowIsShorterThanItsStack(_ descendants: [ElementInfo], of element: ElementInfo, vertical: Bool) -> Bool {
+        let slack = 1.0
+        func along(_ r: FTRect) -> (lo: Double, hi: Double) { vertical ? (r.y, r.y + r.height) : (r.x, r.x + r.width) }
+        func across(_ r: FTRect) -> (Double, Double) { vertical ? (r.x, r.width) : (r.y, r.height) }
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= slack }
+        let frame = along(element.frame)
+        for edge in descendants where edge.frame.width > 0 && edge.frame.height > 0 {
+            let e = along(edge.frame)
+            let atLow = near(e.lo, frame.lo), atHigh = near(e.hi, frame.hi)
+            guard atLow != atHigh else { continue }
+            // 縁の子から内側へ向かう順。gap は隣との間
+            let stack = descendants.filter {
+                let s = along($0.frame)
+                return $0.ref != edge.ref && $0.depth == edge.depth && $0.type == edge.type && near(across($0.frame).0, across(edge.frame).0)
+                    && near(across($0.frame).1, across(edge.frame).1) && (atHigh ? s.hi <= e.lo + slack : s.lo >= e.hi - slack)
+            }.sorted { atHigh ? along($0.frame).hi > along($1.frame).hi : along($0.frame).lo < along($1.frame).lo }
+            guard stack.count >= 2 else { continue }
+            // 隣どうしが同じ id(行の部品名)なのに縁の子だけ違うなら、一覧の行でなく見出し(実アプリのコーパス: 見出し 42.6 + 行 46.4 が2つ)
+            if let id = stack[0].identifier, !id.isEmpty, stack[1].identifier == id, edge.identifier != id { continue }
+            let (first, second) = (along(stack[0].frame), along(stack[1].frame))
+            let length = first.hi - first.lo
+            let gap = atHigh ? e.lo - first.hi : first.lo - e.hi
+            let nextGap = atHigh ? first.lo - second.hi : second.lo - first.hi
+            if near(second.hi - second.lo, length), near(gap, nextGap), e.hi - e.lo < length - slack { return true }
         }
         return false
     }

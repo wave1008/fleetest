@@ -54,7 +54,7 @@ extension StepExecutor {
             }
             guard registered else {
                 return trimmed + "; every iosAlertHandler registered in this scenario has already pressed a button"
-                    + " (one registration answers one alert), so the action was not sent again"
+                    + " as many times as its times allows, so the action was not sent again"
             }
             return trimmed + "; iosAlertHandler is registered, but it did not close this alert "
                 + (undeliveredByReason ? "in time" : "before the action was refused") + ", so the action was not sent again"

@@ -190,6 +190,15 @@ public final class StepExecutor {
     /// 登録が一致して押そうとしたが押す手が失敗した直近の事実(`dismissSystemAlert` が書き、押せたら消す。ステップの入口で消す)。
     /// 門が期限で落ちるとき「一致しない」と言わないために使う
     var lastAlertPressFailure: SystemUIGate.PressFailure?
+    /// 最後に押したシステムアラートの題名と時刻(`treeAfterPressedAlertCloses` が、閉じる途中の同じアラートを押し直さないために見る)
+    var lastPressedAlert: (title: String, at: ContinuousClock.Instant)?
+    /// 押したアラートが閉じるアニメーションの間とみなす長さ。実測(iOS 27.3 Simulator・写真の権限・5回): 押した次の照会(0.6 秒以内)で
+    /// もう前面に無い = 普段は待たない。1 秒はその上の余裕で、尽きたら「閉じなかったか同じ題名の次の1枚」として押す。テストが差し替える
+    var alertClosingWindow: Duration = .seconds(1)
+    /// 押してから `alertClosingWindow` が過ぎていないアラート(閉じる途中かもしれない)
+    public var pressedAlertStillClosing: (title: String, at: ContinuousClock.Instant)? {
+        lastPressedAlert.flatMap { ContinuousClock.now - $0.at < alertClosingWindow ? $0 : nil }
+    }
     /// `backgroundedAppRefusal` の断りの種類。既定は app-in-background で、openURL の後に inactive のままの理由がシステムアラートだったときだけ
     /// system-ui-covered(アプリは背面ではない)。`appLeftRefusal` が撃つ前に既定へ戻す
     var backgroundedRefusalKind: StepFailureKind = .appInBackground
@@ -316,45 +325,7 @@ public final class StepExecutor {
     var awaitReadableVision: @Sendable () async -> RegionText.ReadableVisionWait = {
         await RegionText.awaitReadableVisionOutcome()
     }
-    /// 割り込みハンドラ(アプリ内メッセージ・自前のお知らせダイアログ用)。
-    /// **閉じ方はアプリ作者しか知らない**ので、ツールが推測せずプロジェクト側で1回宣言してもらう
-    /// (DSL の `irregularHandler`)。detect が現在のスナップショットで解決できたら dismiss をタップし、
-    /// 取り直してから本来の操作を続ける。宣言が無ければ何もしない = 正常系のコストはゼロ
-    /// (**追加のスナップショットを取らない**。既に手元にあるものへ照合するだけ)
-    public struct InterruptHandler: Sendable {
-        public let detect: FlowLocator
-        public let dismiss: FlowLocator
-        /// セレクタの `||` / `(a|b)` の残り(先頭は detect / dismiss)。**照合は先に書いたほうが勝つ**
-        /// (他のコマンドの `||` と同じ規則)。ここを落とすと日本語版の文言だけ閉じない
-        public let detectFallbacks: [FlowLocator]
-        public let dismissFallbacks: [FlowLocator]
-        /// **1ステップで閉じる上限**(既定 `InterruptDismissalLimit.maxPerStep`)。
-        /// 宣言ごとに変えられる —— 湧く頻度は配信側の設定次第で、こちらからは決められない。
-        /// 上限そのものを外せないのは、**閉じても消えない相手に無限に付き合わない**ため
-        public let maxDismissals: Int
-        public init(detect: FlowLocator, dismiss: FlowLocator,
-                    detectFallbacks: [FlowLocator] = [], dismissFallbacks: [FlowLocator] = [],
-                    maxDismissals: Int = InterruptDismissalLimit.maxPerStep) {
-            self.detect = detect
-            self.dismiss = dismiss
-            self.detectFallbacks = detectFallbacks
-            self.dismissFallbacks = dismissFallbacks
-            self.maxDismissals = max(1, maxDismissals)
-        }
-        public var detectChain: [FlowLocator] { [detect] + detectFallbacks }
-        public var dismissChain: [FlowLocator] { [dismiss] + dismissFallbacks }
-        /// 注記・回数の鍵。代替が無ければ `detect.summary` と同じ文字列
-        public var key: String { detectChain.map(\.summary).joined(separator: "||") }
-        /// 先に書いたほうが勝つ(`||` と同じ)
-        public func matchDetect(in snapshot: SnapshotResponse) -> ElementInfo? {
-            LocatorResolver.matchFirst(detectChain, in: snapshot)
-        }
-        public func matchDismiss(in snapshot: SnapshotResponse) -> ElementInfo? {
-            LocatorResolver.matchFirst(dismissChain, in: snapshot)
-        }
-    }
-
-    /// 宣言順に評価する。1ステップにつき**1回だけ**発火する(閉じても消えない相手で無限に回らないため)
+    /// 宣言順に評価する。`times` 回閉じた宣言はここから外す(`InterruptHandler`)
     public var interruptHandlers: [InterruptHandler] = []
 
     /// **自動クローズを止めている入れ子の深さ**(`suppressHandler { }`。Shirates 準拠の名前)。
@@ -362,7 +333,8 @@ public final class StepExecutor {
     /// 検証・操作したいとき**のためのもの(宣言する場所をずらす回避策を書かせない)。
     ///
     /// **止まるのは「こちらが閉じること」だけ**: 割り込みが出ること自体はアプリの都合なので、
-    /// 抑止しても「送った操作が吸われる」形は変わらない(責務表は docs/commands.md)
+    /// 抑止しても「送った操作が吸われる」形は変わらない(責務表は docs/commands.md)。
+    /// `iosAlertHandler` の登録も同じく押さない(`dismissSystemAlert`)。覆われているかの門(`waitOutSystemUI`)は残る
     public var handlerSuppressionDepth = 0
 
     /// `disableHandler()` で止めているか(`enableHandler()` で戻す)。
@@ -778,6 +750,15 @@ public final class StepExecutor {
     /// iOS の hideKeyboard が、背景を叩いても閉じないとき Enter まで送るか。DSL は送る(ユーザー決定)。MCP は送らない ——
     /// エージェントは「閉じたい」だけで送信・検索を起こしうる(Return は欄の確定操作)。要るなら Enter を明示して送る
     public var hideKeyboardFallsBackToEnter = true
+    /// iOS の hideKeyboard が、焦点の欄の無いまま残ったキーボードを、ホームへ出てアプリを前面へ戻して閉じるか(`closeStrandedKeyboard`)。
+    /// 閉じることを明示的に求めた手だけ true。tap・type の途中で閉じる呼び手(MCP の closeKeyboardWithoutEnter)は false ——
+    /// アプリを一瞬背面へ出す副作用(ロック画面・再生の停止など)を、頼まれていない手で起こさない
+    public var hideKeyboardLeavesAppWhenStranded = true
+    /// 直前のステップの hideKeyboard が閉じられず、木のどの欄もキーボードの焦点を申告していなかったか(ステップの入口で戻す)。
+    /// 呼び手が「Enter なら閉じるかも」を勧めない材料
+    public internal(set) var hideKeyboardLeftStranded = false
+    /// `closeStrandedKeyboard` がホームへ出てから戻し終えるまでの間に投げたエラーの文へ足す事実(型だけでは、背面に残ったかもしれないと伝わらない)
+    var leavingAppForKeyboard: String?
     /// 直前のステップの hideKeyboard が「キーボードが出ていなかった = 何も撃たなかった」で通ったか(ステップの入口で毎回戻す。iOS は実行機の確認・Android は
     /// `AppDriver.hideKeyboardIfShown` の答え。MCP の ft_hide_keyboard が
     /// 「送った」と言わずに済ませるため。DSL のレポートには出さない = 冪等の無操作に注記を付けない)。
@@ -921,7 +902,7 @@ public final class StepExecutor {
     /// **1ステップにつき1回だけ**発火させるための状態でもある(閉じても消えない相手に対して
     /// アサーションのポーリングごとにタップし続けるのを防ぐ)
     private var interruptNote: String?
-    /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptHandler.maxDismissals`)
+    /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptDismissalLimit.maxPerStep`)
     private(set) var interruptDismissals: [String: Int] = [:]
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
     var interruptDismissalTotal = 0
@@ -1034,6 +1015,8 @@ public final class StepExecutor {
     var nextResolveBypassesCache = false
     /// 直近の `settledSignature` が2枚続けて同じ署名を見たときの木(見なかった・打ち切った回は nil)。次のステップへ渡すかは呼び手が決める
     var lastSettleEvidence: SettledTreeCarry?
+    /// 直前の操作の後の整定が2枚続けて同じと見届けた木(MCP の snapshotAfter の最初の読みに使う)。動き続けた・動きが閾値の内で残った回は nil
+    public var settledTree: SnapshotResponse? { lastSettleEvidence?.snapshot }
     /// **この読みがステップの最後のデバイスとのやり取りである呼び手だけが呼ぶ**(後に操作を撃つ呼び手が呼ぶと、次のステップが操作の前の木で解決する)。
     /// 渡すのは直前の `settledSignature` が静止を見たときだけ
     func carrySettledTreeToNextStep() {
@@ -1311,9 +1294,9 @@ public final class StepExecutor {
             return
         }
         let clock = ContinuousClock()
-        for handler in interruptHandlers {
+        for (index, handler) in interruptHandlers.enumerated() {
             let key = handler.key
-            guard (interruptDismissals[key] ?? 0) < handler.maxDismissals else { continue }
+            guard (interruptDismissals[key] ?? 0) < InterruptDismissalLimit.maxPerStep else { continue }
             guard handler.matchDetect(in: snapshot) != nil else { continue }
             guard let target = handler.matchDismiss(in: snapshot) else {
                 interruptDismissUnresolved = key
@@ -1336,11 +1319,14 @@ public final class StepExecutor {
                 // **撃っていないと確定した断り(stale-ref / clipped-out)は数えない**: ステップの撃ち直し(executeActionRetryingUndelivered)と
                 // 条件判定の次の読みで閉じ直せる。数えると、出てくる途中の割り込みで1回断られただけで以後閉じず、分岐が黙って飛ぶ
                 if !DriverError.isRetryableStaleRef(error) {
-                    interruptDismissals[key] = handler.maxDismissals
+                    interruptDismissals[key] = InterruptDismissalLimit.maxPerStep
                     interruptDismissUncertain = (key, error.localizedDescription)
                 }
                 throw error
             }
+            // 数えるのは**届いたと分かったときだけ**(届いたか分からない・断られた手は上の catch で抜ける)。整定が投げても数えは残す
+            let usedUp = interruptHandlers[index].noteClosed()
+            if usedUp { interruptHandlers.remove(at: index) }
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // **整定してから取り直す**(受け手報告)。閉じた直後の1枚は
             // **消えるアニメーションの最中**のことがあり、そのとき背面はまだ覆われている扱い =
@@ -1356,9 +1342,10 @@ public final class StepExecutor {
             // **閉じた直後にまだ居る = 閉じられていない**。同じ相手に上限まで付き合わず、
             // その場で打ち切って注記に残す(dismiss セレクタが効いていない疑い)。
             // **1回目では切らない** —— 閉じるアニメーションの最中に撮った木で早合点しないため
-            if handler.matchDetect(in: snapshot) != nil, lastDismissedInterrupt == key {
+            // 使い切って外れる宣言には次の機会が無いので、1回目でも残っていることを言う
+            if handler.matchDetect(in: snapshot) != nil, lastDismissedInterrupt == key || usedUp {
                 interruptStuck = true
-                interruptDismissals[key] = handler.maxDismissals
+                interruptDismissals[key] = InterruptDismissalLimit.maxPerStep
             }
             lastDismissedInterrupt = key
             return

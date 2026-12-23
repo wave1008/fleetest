@@ -200,12 +200,16 @@ extension MCPServer {
     /// (比べる木がある呼び手は続く `appearedPromptNote` が言い、無くても返す木はアラートだけに絞られ `snapshotBody` の注記が名指す)
     /// `final`: 返す木。一致する文字が位置を持たずに在れば「現れなかった」と言わず、そのとおり言う(`framelessMatch`)
     static func waitMissHeadline(_ waitFor: String, in final: SnapshotResponse, seconds: Double, quietStopAfter: Double?,
-                                 alertStopAfter: Double?, explain: Bool = true) -> String {
+                                 alertStopAfter: Double?, framelessStopAfter: Double?,
+                                 before: SnapshotResponse?, explain: Bool = true) -> String {
         if framelessMiss(waitFor, in: final, found: false, alertStopAfter: alertStopAfter), let text = framelessMatch(waitFor, in: final) {
             return "waitFor \"\(waitFor)\" matches a text that is there but has no position: \(describeFrameless(text, in: final))."
                 + " It is not counted as found — no selector or ref reaches it and whether it is drawn cannot be confirmed from the"
                 + " tree (a scenario's exist / tap does not match it either) — but its content can be read as is; the wait "
-                + (quietStopAfter.map { "stopped after \(secondsText($0)) because the screen had stopped changing" }
+                + (framelessStopAfter.map { "stopped after \(secondsText(($0 * 10).rounded() / 10)) because two reads in a row had it"
+                    + (before?.framelessTexts?.contains { $0.label == text.label } == true
+                        ? " (it was already there before the action, so it does not show the action's result — wait for the new value itself if it should change)" : "") }
+                   ?? quietStopAfter.map { "stopped after \(secondsText($0)) because the screen had stopped changing" }
                    ?? "ran to the \(secondsText(seconds)) cap")
         }
         if let stopped = alertStopAfter {
@@ -1357,6 +1361,9 @@ extension MCPServer {
         guard let kb = occlusion.frame else { return "" }
         let header = "the soft keyboard covers"
             + " (\(Int(saturating: kb.x)),\(Int(saturating: kb.y)) \(Int(saturating: kb.width))x\(Int(saturating: kb.height)))"
+        // 検索の確定の後などに、焦点の欄の無いまま残った形(OI-916)。Enter では閉じられないので閉じる手を名指す
+        let unfocused = StrandedKeyboard.isStranded(snapshot)
+            ? "; no field in this tree reports keyboard focus — if you are done typing, close it with ft_hide_keyboard" : ""
         // **入力欄も数える**(キーボードの下に隠れる代表が入力欄。interactiveTypes はタップの受け手だけで入力欄を含まない)
         let covered = snapshot.elements.filter {
             (RefGuard.interactiveTypes.contains($0.type) || TypeReadback.isTextInput($0)) && occlusion.covers($0)
@@ -1368,13 +1375,13 @@ extension MCPServer {
                     + " close the keyboard (ft_navigate back on Android) or scroll inside the"
                     + " container to reach it\n"
             }
-            return "note: \(header); nothing tappable is beneath it\n"
+            return "note: \(header); nothing tappable is beneath it\(unfocused)\n"
         }
         let listed = covered.prefix(8).map { "[\($0.ref)] \(RefGuard.describe($0))" }
             .joined(separator: " ")
         let more = covered.count > 8 ? " (+\(covered.count - 8) more)" : ""
         return "note: \(header). \(covered.count) listed element(s) are beneath it and a tap would"
-            + " hit the keyboard instead: \(listed)\(more)\n"
+            + " hit the keyboard instead: \(listed)\(more)\(unfocused)\n"
     }
 
     /// ラベル付きだが極端に細い要素(掴めないほど狭い可能性)。

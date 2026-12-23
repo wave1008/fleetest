@@ -19,6 +19,8 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
     /// アラートが閉じるまで対象を出さないアプリ側
     private final class AppDriverStub: AppDriver, @unchecked Sendable {
         var showsTarget = false
+        /// 対象が無い間も別の要素を出す(空の木は `ifCanSelect` が別に読み直す)
+        var showsOther = false
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "-", osVersion: "-", sessionBundleID: nil)
         }
@@ -30,7 +32,8 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
             SnapshotResponse(
                 sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                 elements: showsTarget
-                    ? [element("button", id: "btnStart", label: "はじめる", depth: 0, ref: 9)] : [],
+                    ? [element("button", id: "btnStart", label: "はじめる", depth: 0, ref: 9)]
+                    : showsOther ? [element("staticText", label: "読み込み中", depth: 0, ref: 8)] : [],
                 truncatedCount: 0)
         }
         func tap(ref: Int) async throws {}
@@ -47,6 +50,8 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
         let app: AppDriverStub
         private(set) var tappedRefs: [Int] = []
         var dismissed = false
+        /// 押した後も木に写り続ける枚数(閉じるアニメーション)。写らなくなった時に対象が現れる
+        var lingering = 0
         init(app: AppDriverStub) { self.app = app }
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "-", osVersion: "-", sessionBundleID: nil)
@@ -56,9 +61,11 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
         func launch(bundleID: String) async throws {}
         func isAppForeground(bundleID: String) async throws -> Bool { false }
         func snapshot() async throws -> SnapshotResponse {
-            SnapshotResponse(
+            let gone = dismissed && lingering == 0
+            if gone { app.showsTarget = true } else if dismissed { lingering -= 1 }
+            return SnapshotResponse(
                 sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
-                elements: dismissed ? [] : [
+                elements: gone ? [] : [
                     element("alert", label: "位置情報の使用を許可しますか?", depth: 1, ref: 1),
                     element("button", label: "許可しない", depth: 2, ref: 2),
                     element("button", label: "アプリの使用中は許可", depth: 2, ref: 3),
@@ -68,7 +75,7 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
         func tap(ref: Int) async throws {
             tappedRefs.append(ref)
             dismissed = true
-            app.showsTarget = true
+            if lingering == 0 { app.showsTarget = true }
         }
         func tap(x: Double, y: Double) async throws {}
         func type(ref: Int?, text: String) async throws {}
@@ -133,6 +140,26 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
 
         XCTAssertEqual(alert.tappedRefs, [3], "一覧の先頭に一致するボタンを押すこと")
         XCTAssertTrue(ran, "閉じた後に見直して成立させること(閉じただけで not met は無意味)")
+    }
+
+    /// 前のガードが押したアラートがまだ閉じる途中なら、閉じ終わった画面を読み直して答える(押し直さない)
+    func test閉じる途中のアラートを待ってから読み直す() {
+        let app = AppDriverStub()
+        let alert = AlertDriverStub(app: app)
+        alert.lingering = 1
+        app.showsOther = true
+        FTRuntime.bootstrap(core: makeCore(app: app, alert: alert, buttons: ["アプリの使用中は許可"]), dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+
+        var first = false, second = false
+        scenario { scene(1, "s") { action {
+            ifCanSelect("#btnStart") { first = true }
+            ifCanSelect("#btnStart") { second = true }
+        } } }
+
+        XCTAssertEqual(alert.tappedRefs, [3])
+        XCTAssertFalse(first)
+        XCTAssertTrue(second, "閉じる前の画面で「無い」と答えた")
     }
 
     /// 陰性対照: ラベル未設定なら閉じない(= 従来どおり not met)

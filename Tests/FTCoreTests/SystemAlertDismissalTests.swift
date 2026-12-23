@@ -69,7 +69,7 @@ final class SystemAlertDismissalTests: XCTestCase {
                         frame: FTRect(x: 0, y: 0, width: 10, height: 10), depth: 1),
             button("アプリの使用中は許可"),
         ]
-        let described = SystemAlertDismissal.actionDescription(pressed: tree[1], in: tree)
+        let described = SystemAlertDismissal.actionDescription(pressed: tree[1], on: tree[0])
         XCTAssertTrue(described.contains("アプリの使用中は許可"), described)
         XCTAssertTrue(described.contains("“マップ”"), "どのアラートを押したかが要る: \(described)")
         XCTAssertTrue(described.contains("iosAlertHandler"),
@@ -79,9 +79,23 @@ final class SystemAlertDismissalTests: XCTestCase {
     /// 題の無いアラートでも「押した」ことは残す(題が無いから黙る、にしない)
     func test題が無くても押したことは残す() {
         let target = button("OK")
-        let described = SystemAlertDismissal.actionDescription(pressed: target, in: [target])
+        let untitled = ElementInfo(ref: 2, type: "alert", identifier: nil, label: "", value: nil, placeholder: nil, enabled: true,
+                                   frame: target.frame, depth: 1)
+        let described = SystemAlertDismissal.actionDescription(pressed: target, on: untitled)
         XCTAssertTrue(described.contains("OK"), described)
         XCTAssertTrue(described.contains("iosAlertHandler"), described)
+    }
+
+    /// 大きいアラートの枠の中に別のアラートが重なるとき、登録に一致した側を返す(枠だけで推すと先頭の大きい側の題名になる)
+    func test重なったアラートでは登録に一致した側を返す() {
+        func el(_ ref: Int, _ type: String, _ label: String, _ y: Double, _ h: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 300, height: h), depth: 1)
+        }
+        let tree = [el(1, "alert", "位置情報の使用", 0, 400), el(2, "alert", "通知の送信", 100, 200), el(3, "button", "許可", 200, 40)]
+        let hit = SystemAlertDismissal.ruleToApply(in: tree, rules: [SystemAlertRule(alert: "*通知*", button: "許可")])
+        XCTAssertEqual(hit?.alert.ref, 2)
+        XCTAssertEqual(hit?.button.ref, 3)
     }
 
     func test一覧に無いラベルのボタンは押さない() {

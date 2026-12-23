@@ -49,7 +49,7 @@ fleetest の Swift DSL は Shirates(Classic)の慣習に準拠しています。
 | `sendKeys` | `type("…")` / `type(sel, "…")` | `type(sel, "…")` は既定でクリアしてから入力します(Shirates の `sendKeys` は追記で、クリアは別のコマンドです)。Shirates と同じく追記したいときは `replace: false` を付けます |
 | `pressBack` | `back()` | 両 OS で使える(iOS はナビゲーションバーの戻るボタンが無ければエッジスワイプに落ちる) |
 | `pressHome` | `home()` | 両 OS で使える |
-| `irregularHandler { }`(ラムダ登録) | `irregularHandler(sel, dismiss:, maxDismissals:)` | ラムダではなくセレクタで宣言する形。出るかどうか決まっていないアプリ内モーダルを出るたびに自動で閉じる |
+| `irregularHandler { }`(ラムダ登録) | `irregularHandler(sel, dismiss:, times:)` | ラムダではなくセレクタで宣言する形。出るかどうか決まっていないアプリ内モーダルを出るたびに自動で閉じる |
 | `goPreviousApp` | `appSwitcher()` | アプリスイッチャーを開くだけで、直前のアプリへの切り替えまでは行わない |
 | `displayedIs` | `visibility:` 引数 + 実行プロファイルの `fmTextVisibilityCheck` / `ocrTextVisibilityCheck` | 可視性の確認は独立したアサーションではなく、各コマンドの引数として指定する |
 | `doUntilTrue` | `doUntilTrue` | ブロックの throw は即失敗(Shirates の既定はリトライ)。`retryOnError` 等の引数は無い |

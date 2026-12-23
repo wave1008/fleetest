@@ -2,32 +2,38 @@
 
 [in Japanese(日本語)](ios_alert_handler_ja.md)
 
-Announces one upcoming iOS system alert (permission prompt, ATT, "Open in …?") and the button
+Announces an upcoming iOS system alert (permission prompt, ATT, "Open in …?") and the button
 to press on it.
 
 ## Functions
 
 | function | description |
 |---|---|
-| `iosAlertHandler(alert:, button:)` | Registers one upcoming system alert. `alert:` (which alert, matched against its title) is required. Both `alert:` and `button:` use selector matching syntax (`\|\|` for alternatives, `*` for the match mode). Registers are consumed on press: register again for a second alert. |
+| `iosAlertHandler(alert:, button:, times: 2)` | Registers an upcoming system alert. `alert:` (which alert, matched against its title) is required. Both `alert:` and `button:` use selector matching syntax (`\|\|` for alternatives, `*` for the match mode). `times:` is how many alerts this registration closes before it is removed (2 by default). |
 
 ## Example
 
 ```swift
-iosAlertHandler(alert: "*Photo Library*", button: "Don't Allow")
+iosAlertHandler(alert: "*Photo Library*", button: "Don't Allow||Don’t Allow")   // iOS uses both apostrophes
 iosAlertHandler(alert: "*wants to track*||*トラッキング*",
                  button: "Allow||許可")                              // both locales
+iosAlertHandler(alert: "*Notifications*", button: "Allow", times: 1)   // removed after one alert
 ```
 
 ## Notes
 
+- **By default one registration closes up to two alerts.** If only one comes up, the registration stays until the end of the scenario.
+  While it stays, each step checks for an alert (about 0.07 seconds), and a step fails when an alert that matches no registration is in
+  front. Pass `times: 1` when you know only one will come up.
+- **While [`suppressHandler { }` / `disableHandler()`](./suppress_handler.md) is in effect, registered buttons are not pressed either.** The
+  check for an alert covering the app stays on, so a step that operates the app behind it fails. Press the alert's button in the scenario.
 - **You may register the same title several times with different buttons**; the one that matches a button on the alert actually shown is pressed (for example an OS update nag that appears as two alerts, with "Later" and "Remind Me Tomorrow").
 - **An empty alternative, or one with nothing but `*` and invisible characters (for example `"\u{200B}*"`), fails at the declaration** — it would match any alert.
 - **Answering the contacts permission alert with "Continue" makes iOS show a contacts sharing sheet next.** The sheet is not an alert, so `iosAlertHandler` cannot close it, and it covers the app so that touches do not reach it (a not-found failure names the sheet). Register the contacts alert with the deny button.
 - **Without a registration, a tap that had to wait for its target is not sent if an alert came up meanwhile.** When the tool waited for the target to become enabled or to appear, it checks once for a system alert right before tapping; if one is in front, the step fails (`system-ui-covered`) instead of reaching the app behind it, and the message names the alert so you can register it. Steps that did not wait are not checked.
 - **The permission alerts you saw while writing are not necessarily the ones the real run shows.** Each device remembers the answers, so an alert
   you answered on the device you wrote on does not appear again, while the run's device may show another permission first (location, contacts,
-  notifications and so on). Register each permission the app may ask for, one call per alert.
+  notifications and so on). Register each permission the app may ask for.
 
 ## Why this exists
 
@@ -52,8 +58,8 @@ confirmation.
   `*x` = suffix, `*x*` = contains. Alert titles embed the app's display name
   ("\"MyApp\" Would Like to Access…"), so `alert:` is written `*x*` in practice.
   `#id` / `.type` cannot be used (they are matched as literal text, so they never match a title or button and nothing is pressed).
-- **One call announces one alert.** The registration is consumed once a matching alert is
-  pressed; register again to handle a second alert. Register before the action that triggers
+- **A registration is removed after closing `times:` alerts** (2 by default; a value of 0 or less is treated as 1).
+  When none are left, the check for alerts stops too. Register before the action that triggers
   the alert — `beforeEach()` works, registering it once per `@Test` (same lifetime as
   `irregularHandler`).
 - **Registrations are tried in order**, and only pressed when the scenario's own requested
@@ -98,6 +104,9 @@ the alert to clear (or be closed by a registered button), and fails with
 
 - The failure message lists the alert's actual buttons — since labels match exactly, this is
   the way to learn the correct string without capturing a fast-vanishing alert on video.
+- When one alert was closed and a different one that matches no remaining registration comes up next, the step fails right away
+  instead of waiting (the first launch of Apple Maps, for example, asks for location and then for contacts). To close both,
+  register each, or put them in one when the button is the same: `alert: "*location*||*contacts*"`.
 - A failure that happens under a system alert leaves the app's element list out of the report
   (nothing in it could be reached) and says so; the alert's title and buttons are in the failure
   message instead.
@@ -152,7 +161,24 @@ the alert to clear (or be closed by a registered button), and fails with
   already have gone through.
 - **`clearAppData()` resets permissions**, so the same prompts appear again on the next run —
   useful when a scenario should always start from the not-yet-decided state.
-- For using this from MCP, see [MCP server](../tools/mcp_server.md).
+
+### Using it from MCP's `ft_batch`
+
+The same declaration can be written as one line in `ft_batch`'s `steps`. Use it when an alert may or may not appear, such as
+right after a launch: the call goes through in one go instead of stopping at the alert.
+
+```
+iosAlertHandler alert: '*location*' button: "Don't Allow||Don’t Allow"; tap 'Search'; type 'Tokyo Station'
+```
+
+- It applies **only to the later steps of that call**. It is not carried over to the next call — write it in
+  each call that needs it. An alert raised by the last step stays up: declare it in the next call too, or press it with
+  `alertButton`.
+- As in a scenario, one declaration closes up to two alerts. Change it with `times: 1` and so on (a value below 1 is refused).
+- Only an alert whose title and button both match is closed. The step that closed it says which button was pressed on which alert.
+- If an alert that does not match is in front, that step fails as it does in a scenario, and the reply lists the alert's buttons.
+- It is for iOS only. With `platform: android` the call is refused and nothing is sent.
+- To press just the alert that is up now, use `alertButton` ([MCP server](../tools/mcp_server.md)).
 
 ### Link
 - [index](../../index.md)

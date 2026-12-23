@@ -587,18 +587,25 @@ final class MCPBatchTests: XCTestCase {
         }
     }
 
+    /// irregularHandler も DSL と同じ `times:` を受け、実行器と下書きへ渡す
+    func testIrregularHandlerTakesTimes() throws {
+        func plan(_ line: String) throws -> FlowStep { try MCPServer.planBatchStep(line, stepIndex: 0).step }
+        let limited = try plan("irregularHandler '#a' dismiss: '#b' times: 3"), plain = try plan("irregularHandler '#a' dismiss: '#b'")
+        XCTAssertEqual(try MCPServer.interruptHandler(from: limited).times, 3)
+        XCTAssertNil(try MCPServer.interruptHandler(from: plain).times)
+        XCTAssertThrowsError(try plan("irregularHandler '#a' times: 0"))
+    }
+
     // MARK: - 未対応ラベルは名指しで拒否される(黙って捨てない)
 
     func testUnsupportedLabelIsRejectedByName() async {
         do {
             _ = try await server.call(tool: "ft_batch",
-                                      args: steps("irregularHandler '#a' dismiss: '#b' maxDismissals: 3"))
+                                      args: steps("irregularHandler '#a' dismiss: '#b' maxTimes: 3"))
             XCTFail("未対応ラベルが通った")
         } catch {
-            // DSL にはあって ft_batch が受けない引数(tap の引数は全部受けるようになった)
             let message = error.localizedDescription
-            XCTAssertTrue(message.contains("maxDismissals"), message)
-            XCTAssertTrue(message.contains("does not support"), message)
+            XCTAssertTrue(message.contains("maxTimes"), message)
             XCTAssertTrue(message.contains("dismiss"), message)
         }
         XCTAssertEqual(driver.calls, [])
@@ -669,6 +676,15 @@ final class MCPBatchTests: XCTestCase {
         let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
         let line = "irregularHandler(\"安全に目的地に到達するために\", dismiss: \"OK\")"
         XCTAssertEqual(draft.components(separatedBy: line).count - 1, 1, draft)
+    }
+
+    /// `times:` 付きは使い切ると外れるので、まとめずに呼び出しごとの行を残す
+    func testDeclarationWithTimesAppearsOncePerCallInTheDraft() async throws {
+        for _ in 0..<2 {
+            _ = try await server.call(tool: "ft_batch", args: steps("irregularHandler 'お知らせ' dismiss: 'OK' times: 1; tap '#login_btn'"))
+        }
+        let draft = body(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
+        XCTAssertEqual(draft.components(separatedBy: "irregularHandler(\"お知らせ\", dismiss: \"OK\", times: 1)").count - 1, 2, draft)
     }
 
     /// **宣言は操作として数えない**(画面を変えないので、古い ref の注記の「このセッションの操作が原因」を誤らせない)

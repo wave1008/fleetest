@@ -1088,9 +1088,8 @@ private func ifCanSelectImpl(_ selector: FTSelector, waitSeconds: Double,
 /// **1つの CAE ブロックの内側にしか置けない**。`condition` で止めて `expectation` で戻す形は
 /// `disableHandler()` / `enableHandler()` でしか書けない(ユーザー指摘)。
 ///
-/// **OS のシステムダイアログ(権限の許可等)はここでは止まらない** —— あちらはシナリオの
-/// `iosAlertHandler` による自動押下で、別の機構(そもそも要求した要素が解決できるときは
-/// 自動押下は走らない = シナリオの操作を奪わない)
+/// **`iosAlertHandler` の登録も押さない**(DR-373)。ただし登録が残っている間の「覆われているか」の確認は残るので、
+/// アラートの裏のアプリを操作するステップは待った末に失敗する(アラート自身のボタンを名指すステップは通る)
 public func suppressHandler(_ body: () -> Void) {
     let core = FTRuntime.requireCore(command: "suppressHandler")
     core.executor.handlerSuppressionDepth += 1

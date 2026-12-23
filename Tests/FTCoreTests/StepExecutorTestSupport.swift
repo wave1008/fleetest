@@ -96,11 +96,16 @@ final class FakeAppDriver: AppDriver {
 
     /// 非 nil なら `GET /systemalert` が落ちる(USB の token 無し・待ち受け断の擬似)
     var systemAlertError: Error?
+    /// この回数だけ答えた後の `GET /systemalert` が落ちる
+    var systemAlertFailsAfter: Int?
+    /// 落とす回(1始まり)
+    var systemAlertFailingCalls: Set<Int> = []
 
     func systemAlert() async -> Probe<SystemAlertProbeResponse> {
         systemAlertCallCount += 1
         log.entries.append("\(name).systemAlert")
         if let systemAlertError { return .failed(systemAlertError.localizedDescription) }
+        if systemAlertFailingCalls.contains(systemAlertCallCount) || systemAlertCallCount > systemAlertFailsAfter ?? .max { return .failed("the connection was lost") }
         guard let frames = systemAlertFrames, !frames.isEmpty else { return .notAnswerable }
         return .value(frames[min(systemAlertCallCount - 1, frames.count - 1)])
     }
@@ -544,6 +549,24 @@ final class FakeAppDriver: AppDriver {
     /// pressEnter() の後に呼ぶ(Enter でキーボードが閉じる形を表すのに使う)
     var afterPressEnter: (() -> Void)?
 
+    /// true のときだけホーム・前面へ戻すを受ける(false = AppDriver の既定と同じく home は 501)
+    var supportsHome = false
+    var homeError: Error?
+    var activateError: Error?
+    /// activate の後に呼ぶ(前面へ戻すとキーボードが閉じる形を表すのに使う)
+    var afterActivate: (() -> Void)?
+    func home() async throws {
+        guard supportsHome else { throw DriverError.badResponse(status: 501, body: "This driver does not support the home button") }
+        log.entries.append("\(name).home")
+        if let homeError { throw homeError }
+    }
+    func activate(bundleID: String) async throws {
+        guard supportsHome else { return try await launch(bundleID: bundleID) }
+        log.entries.append("\(name).activate(\(bundleID))")
+        if let activateError { throw activateError }
+        afterActivate?()
+    }
+
     /// 非 nil なら clearInput(ref:) がこのエラーを throw する(409/501 切替の検証用)
     var clearInputError: Error?
 
@@ -585,6 +608,7 @@ final class FakeAppDriver: AppDriver {
 
 /// occlusion-guard 検証用の最小 delegate。verifyElementVisible だけ意味を持たせる。
 final class FakeVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     /// テスト中に切り替えられる(門が可視の判定で消費されることを見るテストが使う)
     var visible: Bool
     /// true の間は「答え無し」(nil)を返す。控えに nil が入らないことを見るテストが使う
@@ -609,6 +633,7 @@ final class FakeVisibilityDelegate: ReplayDelegate {
 /// FM が判定を返せない(実呼び出しの失敗・ブレーカ開・直列化待ちの期限切れ)ときの delegate。
 /// `verifyElementVisible` は nil を返す = 実装(ReplayAssist)が FM 失敗時に返す形そのもの
 final class NoVerdictVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     private(set) var visibleCalls = 0
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
     func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
@@ -622,6 +647,7 @@ final class NoVerdictVisibilityDelegate: ReplayDelegate {
 /// verifyElementVisible が呼び出しごとに指定の visible 列を返す(尽きたら最後を繰り返す)。
 /// 過渡的オーバーレイ(covered→visible)の poll-until-visible 検証用。
 final class SequenceVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     private let results: [Bool]
     /// 見えないと答えるときの状態(`.hidden` の「描かれていない」に数えるのは notRendered だけ = VisibilityVerdict.ofRed)
     private let hiddenState: String
@@ -641,6 +667,7 @@ final class SequenceVisibilityDelegate: ReplayDelegate {
 /// ガード自身の所要(FM の直列化待ち+推論)が単独でステップの待ち予算を食い潰す退行の再現用 ——
 /// `delayMs` をステップの `timeout` より長くすると、1回目の評価だけで deadline を跨がせられる
 final class SlowSequenceVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     private let results: [Bool]
     private let delayMs: UInt64
     private(set) var calls = 0
@@ -662,6 +689,7 @@ final class SlowSequenceVisibilityDelegate: ReplayDelegate {
 /// screenMatches の撮り直し検証用: verdict を順番に返し、呼び出し回数を数える
 /// (列を使い切ったら最後の verdict を返し続ける)
 final class ScriptedScreenDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     private(set) var verifyScreenCalls = 0
     private let verdicts: [Bool]
     init(_ verdicts: [Bool]) { self.verdicts = verdicts }
@@ -675,6 +703,7 @@ final class ScriptedScreenDelegate: ReplayDelegate {
 /// screenMatches 検証用: verifyScreen が常に pass を返し、呼び出し回数を数える
 /// (screenLooksLikeEnabled=false で呼ばれないことの検証用)
 final class CountingScreenDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     private(set) var verifyScreenCalls = 0
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? {
         verifyScreenCalls += 1

@@ -6,22 +6,6 @@ import ImageIO
 @testable import FTCore
 
 final class VisibilitySelectionTests: XCTestCase {
-    /// FM の答え(偽の delegate)を使うテスト。macOS 26 では FM の段を撃たない(`FMVisionSupport.isSupported` が偽 = OCR だけの判定へ落ちる)ので飛ばす
-    private static let needsFMVision: Set<String> = [
-        "testSelectVisibleTakesTheLaterDrawnMatchWhenTheFirstStaysUndrawn", "testSelectVisibleKeepsTheFirstMatchWhenItIsDrawnOnTheRetake",
-        "testSelectVisibleReturnsEmptyWhenNoMatchIsDrawn", "testSelectHiddenTakesTheUndrawnMatchConfirmedTwice",
-        "testSelectHiddenDoesNotTakeAMatchThatIsDrawnOnTheRetake", "testSelectHiddenDoesNotTakeAMatchThatMovedToAnotherPositionOnTheRetake",
-        "testExistHiddenSaysTheUndrawnReadWasNotConfirmed", "testExistHiddenPassesWhileTheLaunchGateIsOpenAndLeavesItOpen",
-        "testExistHiddenDoesNotPassOnAMisreading", "testExistHiddenPassesOnAnUndrawnMatch", "testExistHiddenFailsWhenEveryMatchIsDrawn",
-        "testExistHiddenDoesNotPassWhenFMReadsOnlySymbolsOverInk",
-    ]
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        let name = String(describing: name.split(separator: " ").last ?? "").replacingOccurrences(of: "]", with: "")
-        if Self.needsFMVision.contains(name), !FMVisionSupport.isSupported { throw XCTSkip(FMVisionSupport.requirement) }
-    }
-
     private func label(_ ref: Int, y: Double, type: String = "staticText") -> ElementInfo {
         ElementInfo(ref: ref, type: type, identifier: nil, label: "Price", value: nil, placeholder: nil, enabled: true,
                     frame: FTRect(x: 16, y: y, width: 200, height: 24), depth: 0)
@@ -326,6 +310,7 @@ final class VisibilitySelectionTests: XCTestCase {
 
 /// FM が常に「別の文字が描かれている」(textMismatch)と答える
 private final class MisreadingVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
     func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                               screenshotPNG: Data) async -> (visible: Bool, state: String, reason: String, observedText: String)? {
@@ -335,6 +320,7 @@ private final class MisreadingVisibilityDelegate: ReplayDelegate {
 
 /// FM が常に記号だけを読んだと答える(実際の delegate は照合の正規化で空 = notRendered と返す)
 private final class SymbolOnlyVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
     func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                               screenshotPNG: Data) async -> (visible: Bool, state: String, reason: String, observedText: String)? {
@@ -344,6 +330,7 @@ private final class SymbolOnlyVisibilityDelegate: ReplayDelegate {
 
 /// FM が常に「読める文字が無い」(notRendered)と答える
 private final class NotRenderedVisibilityDelegate: ReplayDelegate {
+    var acceptsImages: Bool { true }
     func verifyScreen(expected: String, screenshotPNG: Data) async -> (pass: Bool, reason: String)? { nil }
     func verifyElementVisible(expectedText: String, frame: FTRect, screen: FTRect,
                               screenshotPNG: Data) async -> (visible: Bool, state: String, reason: String, observedText: String)? {

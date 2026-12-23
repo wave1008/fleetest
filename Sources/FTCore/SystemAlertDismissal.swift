@@ -11,12 +11,11 @@
 
 import Foundation
 
-/// `iosAlertHandler`(DSL)の登録1件 = **1枚のアラートの予告**。
+/// `iosAlertHandler`(DSL)の登録1件 = **これから出るアラートの予告**(`times` 枚まで)。
 /// `alert`(どのアラートか)は必須 —— ボタンのラベルだけでは「なんのウィンドウの
 /// 許可ボタンか」が読めず、無関係のアラート(別アプリの許可要求が前面に出る形)を
-/// 押し得る。押せたら台帳から外れる(`SystemAlertWatchlist`)。
-/// 同じアラートを2枚待つなら2回登録する。台帳が空の間は監視そのものが走らない
-/// = 判定の往復(約 73ms/ステップ)を払わない。
+/// 押し得る。`times` 枚押したら台帳から外れる(`SystemAlertWatchlist`)。
+/// 台帳が空の間は監視そのものが走らない = 判定の往復(約 73ms/ステップ)を払わない。
 ///
 /// **`alert` も `button` もセレクタと同じ記法**: `||` で候補を並べ(日英両対応)、
 /// `*` で一致方法を選ぶ(bare = 完全一致 / `x*` = 前方 / `*x` = 後方 / `*x*` = 部分)。
@@ -28,69 +27,82 @@ import Foundation
 /// `"許可"` が「許可しない」を押す事故を防ぐ —— `*許可*` と書けば部分一致になるが、
 /// その危険も含めて書き手の選択になる(セレクタと同じ)
 public struct SystemAlertRule: Sendable, Equatable {
+    /// 登録が外れるまでに押す枚数の既定(ユーザー決定 DR-372。同じアラートの出し直しまで1回の登録で拾う)
+    public static let defaultTimes = 2
+
     /// アラートの題名に当てるパターン
     public let alert: String
     /// 押すボタンのラベルに当てるパターン
     public let button: String
+    /// この登録が外れるまでに押す合計の枚数(1以上。0以下は1と読む)。`irregularHandler` の `times` と同じ意味
+    public let times: Int
 
-    public init(alert: String, button: String) {
+    public init(alert: String, button: String, times: Int = SystemAlertRule.defaultTimes) {
         self.alert = alert
         self.button = button
+        self.times = max(1, times)
     }
 
     /// 失敗メッセージ・ログ用の表示形
-    public var described: String { "\(alert)→\(button)" }
+    public var described: String {
+        "\(alert)→\(button)" + (times == Self.defaultTimes ? "" : " (times: \(times))")
+    }
 }
 
 /// `iosAlertHandler` の登録と発火をまとめて持つ台帳。
 /// StepExecutor はこれを1つ持つだけで、登録の列・除去・監視判定を個別に持たない。
 ///
-/// **1回の登録 = 1枚のアラートの予告**。押せたら外れる。台帳が**空なら監視しない**
-/// = 判定の往復を1回も払わない。シナリオの書き手はアラートが出る操作の**前に**登録し、
-/// 同じアラートを2枚待つなら2回登録する —— `許可` のような汎用ラベルを複数のアラートが
-/// 使う場合も、登録が枚数ぶんあるので取り合いにならない。
+/// 登録ごとに残りの枚数を持ち、**押すたびに減らして 0 で外す**。台帳が**空なら監視しない**
+/// = 判定の往復を1回も払わない。シナリオの書き手はアラートが出る操作の**前に**登録する。
 ///
 /// 値型で実装する(状態を共有する必要が無く、持ち主は StepExecutor の1箇所だけ)。
 /// 寿命は StepExecutor と同じ = シナリオ1本。`beforeEach()` に書けば各 @Test の前に登録される
 public struct SystemAlertWatchlist: Sendable {
-    private var watches: [SystemAlertRule]
-    /// 押せて外れた登録の数。`isWatching == false` だけでは「登録が無かった」と「使い切った」を分けられない(失敗文が言い分ける)
-    public private(set) var pressedCount = 0
+    private var watches: [(rule: SystemAlertRule, remaining: Int)]
+    /// 押した登録の表示形(押した順・1枚1件)。`isWatching == false` だけでは「登録が無かった」と「使い切った」を分けられない
+    /// (失敗文が言い分ける)。ft_batch の下書きは、どの宣言が押したかをここから引く
+    public private(set) var pressedRules: [String] = []
+    public var pressedCount: Int { pressedRules.count }
+    /// `times` 枚押して外れた登録(「登録が無い」と「使い切った」を、いま前面のアラートについて言い分ける)
+    public private(set) var usedUpRules: [SystemAlertRule] = []
 
     public init(rules: [SystemAlertRule] = []) {
-        watches = rules
+        watches = rules.map { ($0, $0.times) }
     }
 
     /// 登録(DSL の `iosAlertHandler` から。宣言順を保って末尾へ足す)
     public mutating func register(_ rule: SystemAlertRule) {
-        watches.append(rule)
+        watches.append((rule, rule.times))
     }
 
     /// まだ見張る必要があるか。**空 = 監視しない**(判定の往復を払わない)
     public var isWatching: Bool { !watches.isEmpty }
 
-    /// この木で押すべきボタン(登録順・先に成立したもの)。除去はしない ——
-    /// タップは失敗し得るので、**押せたと確定してから** `notePressed` で外す
-    public func buttonToTap(in elements: [ElementInfo]) -> (button: ElementInfo, index: Int)? {
-        SystemAlertDismissal.ruleToApply(in: elements, rules: watches)
-            .map { ($0.button, $0.ruleIndex) }
+    /// まだ残っている登録(登録順)
+    public var rules: [SystemAlertRule] { watches.map(\.rule) }
+
+    /// この木で押すべきボタン(登録順・先に成立したもの)。枚数は減らさない ——
+    /// タップは失敗し得るので、**押せたと確定してから** `notePressed` で減らす
+    public func buttonToTap(in elements: [ElementInfo]) -> (button: ElementInfo, index: Int, alert: ElementInfo)? {
+        SystemAlertDismissal.ruleToApply(in: elements, rules: rules)
+            .map { ($0.button, $0.ruleIndex, $0.alert) }
     }
 
     /// `SystemAlertDismissal.matchedButtonOutsideFrame` の台帳版
     public func matchedButtonOutsideFrame(in elements: [ElementInfo]) -> ElementInfo? {
-        SystemAlertDismissal.matchedButtonOutsideFrame(in: elements, rules: watches)
+        SystemAlertDismissal.matchedButtonOutsideFrame(in: elements, rules: rules)
     }
 
-    /// 押せたことを記録し、**その登録を台帳から外す**(発火して不要になった)。
-    /// 同じアラートがもう1枚来る前提は残らない —— 待つなら書き手がもう1回登録する
+    /// 押せたことを記録し、残りの枚数を減らす。使い切った登録は台帳から外す
     public mutating func notePressed(_ index: Int) {
         guard watches.indices.contains(index) else { return }
-        watches.remove(at: index)
-        pressedCount += 1
+        pressedRules.append(watches[index].rule.described)
+        watches[index].remaining -= 1
+        if watches[index].remaining <= 0 { usedUpRules.append(watches.remove(at: index).rule) }
     }
 
     /// 失敗メッセージ用の表示形(登録順)
-    public var describedRules: [String] { watches.map { $0.described } }
+    public var describedRules: [String] { watches.map { $0.rule.described } }
 }
 
 public enum SystemAlertDismissal {
@@ -100,14 +112,14 @@ public enum SystemAlertDismissal {
     /// アラートが重なっているとき(位置情報の直後に ATT など)、木の全ボタンから選ぶと
     /// 「題名は A に一致したのに B のボタンを押す」= `alert:` を必須にした意味が消える
     public static func ruleToApply(in elements: [ElementInfo], rules: [SystemAlertRule])
-        -> (button: ElementInfo, ruleIndex: Int)? {
+        -> (button: ElementInfo, ruleIndex: Int, alert: ElementInfo)? {
         guard !rules.isEmpty else { return nil }
         let alerts = elements.filter { $0.type == "alert" && !($0.label ?? "").isEmpty }
         guard !alerts.isEmpty else { return nil }
         for (index, rule) in rules.enumerated() {
             for alert in alerts where ValuePattern.patternMatches(rule.alert, value: alert.label) {
                 let scoped = elements.filter { isWithinAlert($0, alert: alert) }
-                if let hit = buttonToTap(in: scoped, pattern: rule.button) { return (hit, index) }
+                if let hit = buttonToTap(in: scoped, pattern: rule.button) { return (hit, index, alert) }
             }
         }
         return nil
@@ -152,17 +164,22 @@ public enum SystemAlertDismissal {
         return nil
     }
 
+    /// 前面のアラート(題名とボタン名の照会)を、この登録が閉じるか。MCP が「続きの宣言が閉じる」と判断する2箇所が共有する
+    public static func ruleApplies(_ rule: SystemAlertRule, to alert: SystemAlertProbeResponse) -> Bool {
+        alert.present && ValuePattern.patternMatches(rule.alert, value: alert.title)
+            && alert.buttons.contains { ValuePattern.patternMatches(rule.button, value: $0) }
+    }
+
     /// 押したことを run ログへ残す文言。**記録が無いのは沈黙**である ——
     /// 権限という後に響く状態を自動で変えている以上、「何を押したか」はレポートから
     /// 読めなければならない。受け手報告: テスト対象アプリの前面に
     /// **マップの**許可アラートが出た = 一覧のラベルが一致すれば**無関係のアプリの権限を
     /// 自動で許可し得る**。ラベルの選び方(推測しない)は誤爆の確率を下げるだけで、
     /// 誤爆したときに気付ける保証は別に要る
-    public static func actionDescription(pressed button: ElementInfo,
-                                         in elements: [ElementInfo]) -> String {
+    /// `alert` は `ruleToApply` が一致させたもの(枠から推し直すと、重なったアラートの別の題名を言う)
+    public static func actionDescription(pressed button: ElementInfo, on alert: ElementInfo) -> String {
         let label = button.label ?? "(no label)"
-        guard let title = elements.first(where: { $0.type == "alert" })?.label,
-              !title.isEmpty else {
+        guard let title = alert.label, !title.isEmpty else {
             return "pressed \"\(label)\" on a system alert (iosAlertHandler)"
         }
         return "pressed \"\(label)\" on the system alert \"\(title)\" (iosAlertHandler)"

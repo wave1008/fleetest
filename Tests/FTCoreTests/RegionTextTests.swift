@@ -12,7 +12,7 @@ final class RegionTextTests: XCTestCase {
     /// Vision / Core ML は複数プロセスが同時に撃つと答えを誤る(SharedResource.visionML の doc)。
     /// `swift test --parallel` でもこのクラスのテストは1本ずつ走らせる
     override func invokeTest() {
-        do { try SharedResource.visionML.locked { super.invokeTest() } } catch { XCTFail("\(error)") }
+        do { try SharedResource.visionML.locked { OCRSupport.withOSSupportForTesting { super.invokeTest() } } } catch { XCTFail("\(error)") }
     }
 
     // MARK: - readable(純関数)
@@ -218,6 +218,8 @@ final class RegionTextTests: XCTestCase {
     /// キリル文字の同形異字で返った読みも、英字の期待なら畳んで照合する(本物の Vision を通す。英語の認識器は描いた「ар」を
     /// `аp`(U+0430 + ラテン文字の p)と返す = macOS 27.2 で実測。ロシア語の認識器や大文字・4文字の語はラテン文字で返るので使えない)
     func testResolveFoldsCyrillicLookalikeReadingForLatinExpected() async throws {
+        // 実物の Vision の読みを固定している(製品が OCR を使う macOS 27 以降のモデル。26 は同じ画像を別の読みで返す)
+        guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 の Vision の読みを固定したテスト") }
         let png = makeTextPNG("\u{0430}\u{0440}")
         let rect = FTRect(x: 0, y: 0, width: 240, height: 80)
         let resolvedRaw = await RegionText.resolve(expected: "ap", pngData: png, frame: rect, screen: rect)
@@ -506,6 +508,9 @@ final class RegionTextProbeWithRetryTests: XCTestCase {
 /// `RegionText.awaitReadableVision` — 空の転写の確かめが未準備の Vision(探りが空)で撃たれたとき、読めるまで探り直して待つ。
 /// 実測(負荷テスト): E2E-CMP の `wv_result=-` が FM の空振り + 確かめの OCR の空で赤。同じ絵を後で読むと 3/3 読めた
 final class RegionTextAwaitReadableVisionTests: XCTestCase {
+    /// OCR の経路を前提にする(包まないと macOS 26 の機械で落ちる = `OCRSupport.osSupportsOCRForTesting`)
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
 
     override func setUp() {
         super.setUp()

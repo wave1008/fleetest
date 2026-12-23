@@ -70,7 +70,7 @@ MCP サーバーの環境変数に `FT_MCP_CONCURRENT_DEVICES=0` を設定する
 | `ft_rotate` | デバイスを回転し、新しい向きの要素一覧を返す。回転前の ref は位置ではなく要素の同一性で照合し直すので、返った一覧の新しい ref を使う。シナリオの `rotateTo()` と違い終了時に向きを戻さないので、次の作業へ渡す前に自分で戻す |
 | `ft_fold` | 折りたたみ端末を畳む/開く(状態 "fold" / "unfold"、またはヒンジ角) |
 | `ft_navigate` | 戻る / ホーム / タスク切替 |
-| `ft_hide_keyboard` | ソフトキーボードを閉じる(Android は戻る操作。iOS はキーボードの上の空いた所をタップし、閉じなければ失敗にする。Return は送らない) |
+| `ft_hide_keyboard` | ソフトキーボードを閉じる(Android は戻る操作。iOS はキーボードの上の空いた所をタップする。それで閉じず、フォーカスのある欄も無ければ、ホーム画面へ出てアプリを前面へ戻す。フォーカスのある欄があれば失敗にする。Return は送らない) |
 | `ft_open_url` | アプリを再起動せずディープリンクを配送する(`ft_launch` は逆に必ず再起動する)。配送は非同期なので、`snapshotAfter: true` は画面が変わるのを待ってから読む(目的地固有の物を待つなら `waitFor`、待たずに読むなら `waitForChange: false`) |
 | `ft_clear_input` | 入力欄を空にする。欄は `selector` か `ref` で指せる(既定はフォーカス中のもの)(`ft_type` は既定で置き換えるので、何も入力せずに空にしたいときに使う) |
 | `ft_clear_app_data` | アプリのデータと権限をリセットする(iOS 実機は `ft_install` のパスか `packagePath:` で uninstall + install に振り替える)。Apple のアプリ(`com.apple.*`)は iOS Simulator でだけ消せる(データコンテナとそのアプリグループのコンテナ。消せたものと消せなかったものは応答に並ぶ。連絡先のように端末全体のストアに置かれたデータは残る)。iPhone 実機・SpringBoard・Simulator と確認できない宛先(`udid` を渡す)では拒否される |
@@ -99,6 +99,9 @@ MCP サーバーの環境変数に `FT_MCP_CONCURRENT_DEVICES=0` を設定する
 iOS のシステムアラート(位置情報の許可など)は `ft_tap alertButton: "許可しない"` のように
 ボタン名を指定すると、1回の呼び出しで押してアプリへ戻ります(ボタン名はアラートの注記に出ます)。
 `ft_tap` の `selector` や `ft_type`・`ft_batch` と一緒に `alertButton` を渡すと、アラートを押してからその操作まで1回で行います。
+`ft_batch` の `launch` と一緒に渡すと、起動した後にアラートが出るのを待って押します(5秒待っても出なければ、手順は1つも送らずに失敗します)。
+`ft_batch` の `irregularHandler` は、シナリオと同じくシステムアラートを閉じません。
+出るか分からないアラートには、`steps` の先頭に `iosAlertHandler alert: '*位置情報*' button: '許可しない'` と書きます。出たときだけ閉じて先へ進みます([iosAlertHandler](../commands/ios_alert_handler_ja.md#mcp-の-ft_batch-で使う))。
 ボタンがアラートの枠の外にあるとき(横向きで出たアラート)は押さずに、縦向きに戻すよう案内します。
 押した後も同じ題のアラートが残っていれば、成功とは返さずにそのことを伝えます(押し直しはしません)。
 システムアラートが出ていなければ、アプリ自身が出したアラートのボタンを押します。

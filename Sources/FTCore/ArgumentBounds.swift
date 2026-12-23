@@ -59,6 +59,8 @@ public enum ArgumentBounds {
         "maxElements": Bound(min: 1, max: Double(BridgeAPI.maxSnapshotElementsCeiling)),
         "maxSwipes": Bound(min: 0, max: swipeCountCeiling),
         "lastN": Bound(min: 1),
+        // irregularHandler / iosAlertHandler の閉じる回数(ft_batch の DSL 行だけ)。上限なし = 押す回数はステップごとの待ちの予算が止める
+        "times": Bound(min: 1),
         "maxWidth": Bound(min: 1),
         "quality": Bound(min: 0, minExclusive: true, max: 1),
         "holdSeconds": Bound(min: 0, minExclusive: true, max: gestureSecondsCeiling),

@@ -20,7 +20,11 @@ extension MCPServer {
     private static let batchAllowedCategories: Set<String> = ["operation", "scroll"]
     /// 区分は structure だが**デバイスに触らない宣言**なので通すもの。実行器へ登録するだけで
     /// `StepExecutor.execute` には渡さない(効くのはその呼び出しの後続の手だけ = 呼び出しを跨がない)
-    static let batchDeclarationCommands: Set<String> = ["irregularHandler"]
+    static let batchDeclarationCommands: Set<String> = ["irregularHandler", "iosAlertHandler"]
+
+    static func isBatchDeclaration(_ step: FlowStep) -> Bool {
+        step.action.map(batchDeclarationCommands.contains) ?? false
+    }
 
     /// app カテゴリ(ライフサイクル・破壊的)を弾いたときの具体的な代替。
     /// 「なぜ弾いたか + 代わりに何を呼ぶか」(CLAUDE.md の例: launchApp → ft_launch)
@@ -64,10 +68,10 @@ extension MCPServer {
         step.locator == nil
     }
 
-    /// 残りの手の前でプロセスを聞くか。**相手は次に撃つ手**(irregularHandler の宣言はループの先頭で continue して
+    /// 残りの手の前でプロセスを聞くか。**相手は次に撃つ手**(宣言はループの先頭で continue して
     /// 確認まで届かないので飛ばす。宣言を「次の手」と読むと、その後の座標の手を聞かずに撃つ)。撃つ手が残っていなければ聞かない
     static func batchProcessCheckNeeded(beforeRemaining remaining: some Collection<FlowStep>) -> Bool {
-        remaining.first { $0.action != "irregularHandler" }.map(batchStepNeedsProcessCheck) ?? false
+        remaining.first { !isBatchDeclaration($0) }.map(batchStepNeedsProcessCheck) ?? false
     }
 
     static let batchStepBuilders: [String: BatchStepBuilder] = [
@@ -261,8 +265,8 @@ extension MCPServer {
         },
         // 割り込みの宣言(DSL の `irregularHandler`)。dismiss のセレクタは**書いたまま** `text` に持つ
         // (`OK||閉じる` の代替を下書きと実行の両方で落とさないため。locator は detect)。
-        // `maxDismissals:` は受けない(既定 = InterruptDismissalLimit.maxPerStep。FlowStep に欄を足さない)
-        "irregularHandler": BatchStepBuilder(keys: ["detect", "dismiss"]) { raw in
+        // `times:` は書いたときだけ `maxSwipes` に載せる(書かなければ外れない。意味は iosAlertHandler と同じ合計回数)
+        "irregularHandler": BatchStepBuilder(keys: ["detect", "dismiss", "times"]) { raw in
             guard let detectText = raw["detect"] as? String, !detectText.isEmpty else {
                 throw MCPError("irregularHandler requires the selector of the interruption to watch for")
             }
@@ -271,8 +275,26 @@ extension MCPServer {
             let dismissText = (raw["dismiss"] as? String) ?? detectText
             let dismiss = try MCPServer.parseSelectorArgument(dismissText, argument: "dismiss")
             let step = FlowStep(action: "irregularHandler", locator: detect.primary,
-                                fallbacks: batchFallbacks(detect), text: dismiss.text)
-            return (step, "irregularHandler \"\(detect.text)\" → dismiss \"\(dismiss.text)\"")
+                                fallbacks: batchFallbacks(detect), text: dismiss.text, maxSwipes: raw["times"] as? Int)
+            return (step, "irregularHandler \"\(detect.text)\" → dismiss \"\(dismiss.text)\""
+                        + (step.maxSwipes.map { " (times: \($0))" } ?? ""))
+        },
+        // iOS のシステムアラートの宣言(DSL の `iosAlertHandler`)。題名のパターンは `expected`・ボタンのパターンは `text` に
+        // **書いたまま**持つ(下書きの `ScenarioCodeGen` が同じ欄を読む)。検査は DSL と同じ `ValuePattern.patternError`
+        // `times:` は `maxSwipes` に載せる(scrollXxx の `repeat` と同じ流儀 = FlowStep に欄を足さない。値域は `ArgumentBounds`)
+        "iosAlertHandler": BatchStepBuilder(keys: ["alert", "button", "times"]) { raw in
+            guard let alert = raw["alert"] as? String, let button = raw["button"] as? String else {
+                throw MCPError("iosAlertHandler requires both alert: (which alert, matched against its title — usually '*part of the"
+                    + " title*') and button: (the button to press on it)")
+            }
+            if let error = ValuePattern.patternError(alert, argument: "alert")
+                ?? ValuePattern.patternError(button, argument: "button") {
+                throw MCPError("iosAlertHandler: \(error)")
+            }
+            let limit = raw["times"] as? Int ?? SystemAlertRule.defaultTimes
+            return (FlowStep(action: "iosAlertHandler", text: button, expected: alert, maxSwipes: limit),
+                    "iosAlertHandler \"\(alert)\" → press \"\(button)\""
+                        + (limit == SystemAlertRule.defaultTimes ? "" : " (times: \(limit))"))
         },
         "swipeElementToElement": BatchStepBuilder(
             keys: ["selector", "to", "durationSeconds", "maxGestureSeconds", "settle", "waitSeconds"]
@@ -545,7 +567,7 @@ extension MCPServer {
     /// (`BatchStepResolver.resolve` が stepIndex とセレクタの有無で判定する)。通った場合、
     /// `raw["ref"]` に整数が入り、`builder.build` はまだ呼ばない(セレクタが無いので呼べない)
     /// —— `pendingRef` に包んで返し、解決は `batch(_:)` 側(driver 取得後)に委ねる
-    private static func planBatchStep(_ line: String, stepIndex: Int) throws -> BatchPlannedStep {
+    static func planBatchStep(_ line: String, stepIndex: Int) throws -> BatchPlannedStep {
         let parsed: BatchParsedLine
         do {
             parsed = try BatchLineParser.parse(line)
@@ -638,7 +660,8 @@ extension MCPServer {
     private func resolvePendingBatchRef(_ pending: PendingBatchRef, driver: AppDriver,
                                         args: [String: Any]) async throws
         -> (step: FlowStep, summary: String, note: String) {
-        let (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command)
+        let (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command,
+                                                             declaredAlerts: Self.leadingAlertRules(args))
         guard let snapshot = lastSnapshots[Self.sessionKey(args)],
               let element = snapshot.elements.first(where: { $0.ref == resolvedRef }) else {
             // verifiedRef が撮り直した木に無いことは実際には起きない(見つからなければ .gone で
@@ -716,7 +739,8 @@ extension MCPServer {
         var plans: [BatchPlannedStep] = []
         for (index, line) in dslLines.enumerated() {
             do {
-                plans.append(try Self.planBatchStep(line, stepIndex: index))
+                // ref を書けるのは最初に撃つ手。その前の宣言は木を変えないので数えない
+                plans.append(try Self.planBatchStep(line, stepIndex: plans.filter { !Self.isBatchDeclaration($0.step) }.count))
             } catch {
                 var message = "step \(index + 1): \(error.localizedDescription)"
                 // 閉じ忘れの引用符は後続の手をこの手に呑み込む(splitSteps は引用符の中の `;` で
@@ -731,18 +755,30 @@ extension MCPServer {
             }
         }
 
+        if Self.platformName(args) == "android",
+           let index = plans.firstIndex(where: { $0.step.action == "iosAlertHandler" }) {
+            throw MCPError("step \(index + 1): iosAlertHandler is for iOS (on Android a system dialog is in the element list — write"
+                + " tap '<button>', or irregularHandler '<text on the dialog>' dismiss: '<button>') — nothing was sent"
+                + (args["launch"] == nil ? "" : ", the app was not launched"))
+        }
+
         // **launch: は ft_launch の本体をそのまま通す**(門・起動の記憶・下書きの起点を2つ持たない)。
         // 起動し直した後の画面に、起動前に読んだ ref は残らないので、1手目の ref は断る
         var lines: [String] = []
         let clock = ContinuousClock()
         if let launchBundle = args["launch"] as? String {
-            if plans[0].pendingRef != nil {
-                throw MCPError("step 1: a ref comes from the screen before the relaunch, which launch:"
+            let alertButton = try Self.stringArgument(args, "alertButton")
+            if alertButton != nil, Self.platformName(args) == "android" {
+                throw MCPError("alertButton is for iOS (on Android a system dialog is in the element list — write tap '<button>'"
+                    + " as the first step) — nothing was sent, the app was not launched")
+            }
+            if let index = plans.firstIndex(where: { $0.pendingRef != nil }) {
+                throw MCPError("step \(index + 1): a ref comes from the screen before the relaunch, which launch:"
                     + " replaces — write the first step with a selector (give it waitSeconds: if the"
                     + " first screen takes a while)")
             }
             var launchArgs = args
-            for key in ["steps", "launch", "waitFor", "waitSeconds", "snapshotAfter", "resume"] {
+            for key in ["steps", "launch", "alertButton", "waitFor", "waitSeconds", "snapshotAfter", "resume"] {
                 launchArgs[key] = nil
             }
             launchArgs["bundleId"] = launchBundle
@@ -757,6 +793,14 @@ extension MCPServer {
                                         prefix: "launch \(launchBundle) failed — no step was run: ")
             }
             lines.append("0. launch \(launchBundle) — ok (\(Int((clock.now - start) / .milliseconds(1)))ms)")
+            if let alertButton {
+                do {
+                    lines.append("0. " + (try await pressAlertAfterLaunch(alertButton, driver: try await driver(args), args: args)))
+                } catch {
+                    throw MCPAnnotatedError(underlying: error, suffix: "", prefix: lines.joined(separator: "\n")
+                        + "\nNo step was run; the app stays launched, so send the steps again without launch:. ")
+                }
+            }
         }
 
         let batchDriver = try await driver(args)
@@ -784,14 +828,15 @@ extension MCPServer {
 
         // **1手目の ref はここで初めて解決する**(driver が要る: RefGuard の再照合と
         // SelectorNaming の一意性検査)。それでも実行ループの前 —— 「全手を実行前に検証する」を
-        // 崩さない。パーサが ref を1手目にしか通さないので、plans[1...] は pendingRef を持たない
+        // 崩さない。パーサが ref を最初に撃つ手にしか通さないので、pendingRef は多くて1つ
         var refResolutionNote: String?
         var firstStepRetargeted: String?
-        if let pending = plans[0].pendingRef {
+        let firstActing = plans.firstIndex { !Self.isBatchDeclaration($0.step) }
+        if let refIndex = plans.firstIndex(where: { $0.pendingRef != nil }), let pending = plans[refIndex].pendingRef {
             let resolved = try await resolvePendingBatchRef(pending, driver: batchDriver, args: args)
-            plans[0].step = resolved.step
-            plans[0].summary = resolved.summary
-            plans[0].pendingRef = nil
+            plans[refIndex].step = resolved.step
+            plans[refIndex].summary = resolved.summary
+            plans[refIndex].pendingRef = nil
             refResolutionNote = resolved.note
             // verifiedRef が今この呼び出しの中で立てた印(冒頭で消してから立てる)を1手目の記録へ渡す
             firstStepRetargeted = sessions[Self.sessionKey(args)]?.refRetarget?.note
@@ -867,22 +912,58 @@ extension MCPServer {
                 keyguardShowing: await keyguardFact(for: tree, driver: batchDriver, args: args)).isEmpty { return true }
             return !(await Self.backgroundedSessionNote(tree, driver: batchDriver)).isEmpty
         }
+        // 宣言で閉じたシステムアラート(権限の状態を変えるので、押したボタンと題名を必ず手の行で言う)
+        let closedAlerts = LockedValue<[String]>([])
+        executor.onSystemAlertDismissed = { message in closedAlerts.withLock { $0.append(message) } }
+        func takeClosedAlertsNote() -> String {
+            let messages = closedAlerts.withLock { taken in
+                defer { taken = [] }
+                return taken
+            }
+            return messages.map { " (\($0))" }.joined()
+        }
+        // 宣言が押した枚数を下書きの記録へ写す(下書きの登録の行は、押した枚数 + まだ使える宣言のぶん要る)
+        var alertSummaries: [String: String] = [:]   // 登録の表示形 → 宣言の手の要約
+        var countedPresses = 0
+        func noteAnsweredAlerts() {
+            let pressed = executor.systemAlertWatchlist.pressedRules
+            for summary in pressed.dropFirst(countedPresses).compactMap({ alertSummaries[$0] }) {
+                interactions.markAlertAnswered(summary: summary, device: draftDeviceKey(args))
+            }
+            countedPresses = pressed.count
+        }
         for (index, plan) in plans.enumerated() {
-            if plan.step.action == "irregularHandler" {
-                executor.interruptHandlers.append(try Self.interruptHandler(from: plan.step))
+            if Self.isBatchDeclaration(plan.step) {
+                let isSystemAlert = plan.step.action == "iosAlertHandler"
+                var needed = 1
+                if isSystemAlert {
+                    let rule = try Self.systemAlertRule(from: plan.step)
+                    executor.systemAlertWatchlist.register(rule)
+                    alertSummaries[rule.described] = plan.summary
+                    needed = executor.systemAlertWatchlist.rules.filter { $0 == rule }.count
+                } else {
+                    executor.interruptHandlers.append(try Self.interruptHandler(from: plan.step))
+                }
                 // 同じ宣言は記録を1つにする(1回ごとの宣言なので、呼び出しのたびに書かれる。
                 // 下書きでは冒頭に1回あれば足りる)。**recordAction を通さない** —— 画面を変えない宣言を操作回数に
                 // 数えると、古い ref の注記が「このセッション自身の操作が原因」と誤って言う
                 // **宛先の台の印を付け、重複もその台の範囲で見る**(印が無いと scope(all:device:) がどの台の下書きにも残し、
                 // 別の台の同じ宣言がこの台の宣言を落とす)
                 let device = draftDeviceKey(args)
-                if !interactions.scope(all: false, device: device).contains(where: {
-                    $0.step?.action == "irregularHandler" && $0.summary == plan.summary }) {
+                // `times:` を書いた irregularHandler はまとめない: 使い切ると外れるので、1行に減らすと下書きの閉じる回数が実際より足りなくなる
+                if (!isSystemAlert && plan.step.maxSwipes != nil) || interactions.scope(all: false, device: device).filter({
+                    $0.step?.action == plan.step.action && $0.summary == plan.summary
+                        && !(isSystemAlert && $0.alertAnswersAreFull) }).count < needed {
                     interactions.record(InteractionLog.Entry(step: plan.step, unresolved: nil, summary: plan.summary,
                                                              deviceKey: device))
                 }
-                lines.append("\(index + 1). \(plan.summary) — declared (a later step of this call closes it"
-                    + " if it is showing before that step acts; not carried over to the next call)")
+                lines.append("\(index + 1). \(plan.summary) — declared " + (isSystemAlert
+                    ? "(a later step of this call presses that button if this system alert is in front; up to"
+                        + " \(plan.step.maxSwipes ?? SystemAlertRule.defaultTimes) alert(s); not carried over to the next call)"
+                        + (executor.fallbackDriver == nil ? " (warning: system alerts cannot be read on this connection, so nothing"
+                            + " will be pressed)" : "")
+                    : "(a later step of this call closes it"
+                    + " if it is showing before that step acts; not carried over to the next call)"))
                 continue
             }
             // 手ごとに段を区切る(mcp-rpc.log の phases)。区切らないと、1手目の照合や alertButton が最後に付けた段の名前が
@@ -917,8 +998,9 @@ extension MCPServer {
                 throw MCPError(lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")
                     + "\(index + 1). \(plan.summary) — REFUSED, nothing was sent: \(mistake)")
             }
-            executor.nextStepSetsPicker = plans[(index + 1)...].first { $0.step.action != "irregularHandler" }?.step.action == "setPickerValue"
+            executor.nextStepSetsPicker = plans[(index + 1)...].first { !Self.isBatchDeclaration($0.step) }?.step.action == "setPickerValue"
             let outcome = await executor.execute(plan.step)
+            noteAnsweredAlerts()
             sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
             sessions[Self.sessionKey(args), default: DeviceSession()].keyboardKnownAbsent = executor.keyboardKnownAbsent
             let ms = Int((clock.now - start) / .milliseconds(1))
@@ -939,18 +1021,19 @@ extension MCPServer {
                 // コメント用の名前は実行で解決した要素から(ft_tap 等の1手ずつの記録と同じ。無いと #id の行のコメントがセレクタの言い直しになる)
                 if recorded.locator != nil { recorded.targetName = Self.draftTargetName(outcome.resolvedElement) }
                 var entry = InteractionLog.Entry(step: recorded, unresolved: nil, summary: plan.summary)
-                if index == 0 { entry.retargeted = firstStepRetargeted }
+                if index == firstActing { entry.retargeted = firstStepRetargeted }
                 if !outcome.status.isSuccess {
                     entry.failure = Self.failureReason(outcome).split(whereSeparator: \.isNewline).first.map(String.init) ?? "failed"
                 }
                 recordAction(entry, args: args)
             }
-            let refNote = index == 0 ? (refResolutionNote ?? "") : ""
+            let refNote = index == firstActing ? (refResolutionNote ?? "") : ""
             guard outcome.status.isSuccess else {
                 let reason = Self.failureReason(outcome)
                 var coveredNote = ""
                 if let thrown = outcome.thrownDriverError { coveredNote = await coveredDriverErrorHint(thrown, args: args) }
                 lines.append("\(index + 1). \(plan.summary) — FAILED (\(ms)ms): \(Self.batchAlertAdvice(Self.batchWritableAdvice(reason), thrown: coveredNote.isEmpty ? outcome.thrownDriverError : nil))"
+                    + takeClosedAlertsNote()
                     + (outcome.driverFallback.map { " (\($0))" } ?? "")
                     + Self.settleWaitNote(outcome.trace)
                     + Self.undeliveredRetryNote(executor.undeliveredRetryThisStep, delivered: false) + refNote
@@ -996,7 +1079,7 @@ extension MCPServer {
             } else {
                 pendingTypeKeyboardChecks[Self.sessionKey(args)] = nil
             }
-            var okLine = "\(index + 1). \(plan.summary) — ok (\(ms)ms)"
+            var okLine = "\(index + 1). \(plan.summary) — ok (\(ms)ms)" + takeClosedAlertsNote()
             if case .passedViaFallback(let locator) = outcome.status {
                 okLine += " (matched via the fallback \(locator.summary))"
             }
@@ -1080,7 +1163,7 @@ extension MCPServer {
             let seconds = try Self.doubleArgument(args, "waitSeconds") ?? Self.defaultWaitSeconds
             let first: SnapshotResponse
             let waited: (found: Bool, snapshot: SnapshotResponse, partialSeenAfter: Double?, partialHint: String,
-                         refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?)
+                         refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?, framelessStopAfter: Double?)
             do {
                 // 最後の手が type なら、キーボードが上がりきるのを払ってから読む(返す木にキーボードが無いと、
                 // 直後の座標の手・ref の手が「キーボードは無い」前提で撃たれる)
@@ -1104,7 +1187,8 @@ extension MCPServer {
                     // ft_batch は waitForChange を持たない
                     + Self.waitMatchedBeforeNote(waitFor, before: beforeBatch, now: final, canWaitForChange: false)
                 : Self.waitMissHeadline(waitFor, in: final, seconds: seconds, quietStopAfter: waited.quietStopAfter,
-                                        alertStopAfter: waited.alertStopAfter, explain: explainMiss)
+                                        alertStopAfter: waited.alertStopAfter,
+                                        framelessStopAfter: waited.framelessStopAfter, before: beforeBatch, explain: explainMiss)
                     // alert は batchAlertAppearedNote が先に言う(重ねない)
                     + (Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap).isEmpty
                        ? Self.appearedPromptNote(before: beforeBatch, now: final) : "")
@@ -1222,9 +1306,13 @@ extension MCPServer {
 
     /// ft_batch はブロック(`withScroll*(scrollFrame:) { }`)を書けない。DSL の探索失敗の「withScroll* で包め」は、
     /// バッチで書ける `scrollTo … scrollFrame: … direction:`(その後に tap)へ言い換える
-    /// 権限の答え方の `iosAlertHandler` も書けないので、`alertButton` に替える
+    /// 権限の答え方は、いま出ているアラートを押せる `alertButton` に替える。宣言が一致しなかった回の対処は括弧の無い形で書く
     static func batchWritableAdvice(_ original: String) -> String {
         let reason = original.replacingOccurrences(of: SystemUIGate.denyButtonAdvice, with: "with its deny button (alertButton)")
+            .replacingOccurrences(of: SystemUIGate.registerMatchingAdvice, with: "In a new ft_batch call, declare iosAlertHandler with a"
+                + " title and a button that match it, or press the button with alertButton.")
+            .replacingOccurrences(of: SystemUIGate.unreadableButtonsAdvice, with: "Look at it with ft_screenshot before sending the rest.")
+            .replacingOccurrences(of: SystemUIGate.rotateToPortraitCall, with: "rotateTo .portrait")
         guard let regex = try? NSRegularExpression(
             pattern: #"consider wrapping the step in withScroll(\w+)\(scrollFrame: ("[^"]*")\) \{ \}"#) else { return reason }
         let range = NSRange(reason.startIndex..., in: reason)
@@ -1297,7 +1385,29 @@ extension MCPServer {
         let dismiss = try parseSelectorArgument(dismissText, argument: "dismiss")
         return StepExecutor.InterruptHandler(detect: detect, dismiss: dismiss.primary,
                                              detectFallbacks: step.fallbacks ?? [],
-                                             dismissFallbacks: dismiss.fallbacks)
+                                             dismissFallbacks: dismiss.fallbacks,
+                                             times: step.maxSwipes)
+    }
+
+    /// `steps` の最初に撃つ手より前に宣言された `iosAlertHandler`(`alertButton` で1枚押した後の前面が、続きの宣言が閉じるアラートかの判断に使う)。
+    /// ref の門が、宣言の閉じるアラートで断らないためにも使う)。**閉じるのは最初に撃つ手の開始時**なので、撃つ手が無い・`rotateTo`
+    /// (アラートの門を通らない)なら空。構文の誤りはここでは言わない(本体の検証が言う)
+    static func leadingAlertRules(_ args: [String: Any]) -> [SystemAlertRule] {
+        guard let steps = args["steps"] as? String else { return [] }
+        let plans = flattenBatchLines(steps).map { try? planBatchStep($0, stepIndex: 0) }
+        guard let first = plans.firstIndex(where: { !($0.map { isBatchDeclaration($0.step) } ?? false) }),
+              let acting = plans[first], acting.step.action != "rotateTo" else { return [] }
+        return plans[..<first].compactMap { $0 }.filter { $0.step.action == "iosAlertHandler" }
+            .compactMap { try? systemAlertRule(from: $0.step) }
+    }
+
+    /// 宣言の手(`iosAlertHandler`)から台帳の登録を作る(DSL の `FTRuntime.addSystemAlertRule` と同じ写像)
+    static func systemAlertRule(from step: FlowStep) throws -> SystemAlertRule {
+        guard let alert = step.expected, let button = step.text else {
+            throw MCPError("iosAlertHandler step is missing its alert/button patterns")
+        }
+        return SystemAlertRule(alert: alert, button: button,
+                               times: step.maxSwipes ?? SystemAlertRule.defaultTimes)
     }
 
     /// **バッチの間にアプリ内の alert が出た**ことの注記(事実だけ。撃ち直さない = docs/commands.md
@@ -1410,6 +1520,7 @@ extension MCPServer {
     /// シナリオでは通る同じ行が MCP では通らなかった(Apple マップの起動直後の位置情報のアラートで実地)。
     /// 差し替えドライバ(テスト)・Android では nil
     func systemUIFallbackDriver(_ args: [String: Any], isAndroid: Bool) -> AppDriver? {
+        if let systemUIDriverForTesting { return isAndroid ? nil : systemUIDriverForTesting }
         guard makeDriver == nil, !isAndroid else { return nil }
         let key = Self.sessionKey(args)
         guard let port = Self.systemUIFallbackPort(bridge: bridges[key], connectedPort: connectedPorts[key]) else { return nil }
@@ -1437,13 +1548,14 @@ extension MCPServer {
         return " (pressed \(target) at \(point)\(top))"
     }
 
-    /// ft_batch で前面のシステムアラートに止まったときの案内。**iosAlertHandler は書けない**(シナリオの宣言)・irregularHandler は
-    /// アプリの中の表示しか閉じない(DSL と同じ)ので、効く手段の2つだけを言う
+    /// ft_batch で前面のシステムアラートに止まったときの案内。いま出ている1枚を押す手段と、
+    /// 次からは止まらない書き方(`iosAlertHandler` の宣言)を言う。irregularHandler はアプリの中の表示しか閉じない(DSL と同じ)
     static let batchAlertGuidance = SystemUIGate.AlertGuidance(
         registration: "",
         remedy: "To go on, send the steps that are still to do in a new ft_batch call with alertButton: \"<button>\" (it presses the"
             + " alert's button first), or write tap '<button>' as a step right after the one that raises the alert"
-            + " (irregularHandler does not close system alerts). In landscape its buttons cannot be pressed: send rotateTo .portrait in a call of its own first")
+            + " (irregularHandler does not close system alerts). When it is not certain that the alert appears, declare iosAlertHandler alert:"
+            + " '*<part of its title>*' button: '<button>' before that step instead. In landscape its buttons cannot be pressed: send rotateTo .portrait in a call of its own first")
 
     /// 裏のアプリにも同じ名前がある回の対処(`SystemUIGate.sameNameInAppRemedy` の ft_batch 版)
     static let batchSameNameAlertRemedy = "To press the alert's button, send the steps that are still to do in a new ft_batch call"

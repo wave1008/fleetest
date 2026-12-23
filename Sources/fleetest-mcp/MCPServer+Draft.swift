@@ -86,7 +86,7 @@ extension MCPServer {
         // 一覧の番号(1 起点・刈り込み後)→ steps の位置。scenes: もこの対応で読む
         var stepIndexForListing: [Int] = []
         var resolved = 0
-        // 範囲で最初の launch(condition の launchApp() に写る)。先に宣言(irregularHandler)があっても位置 0 とは限らない
+        // 範囲で最初の launch(condition の launchApp() に写る)。先に宣言(irregularHandler / iosAlertHandler)があっても位置 0 とは限らない
         let firstLaunch = Self.conditionLaunchIndex(in: scope)
         for (position, entry) in scope.enumerated() {
             stepIndexForListing.append(resolved)
@@ -232,7 +232,7 @@ extension MCPServer {
             todo.step = nil
             todo.todoNote = "TODO: the exploration pressed something on SpringBoard here (\(entry.summary)) — "
                 + (name.map { "if it was the home-screen icon of an app, use tapAppIcon(\"\($0)\") " } ?? "if it was an app icon, use tapAppIcon(name) ")
-                + "(a tap selector resolves against the app's tree, not the home screen); if it was a system alert button, close the alert with an irregular handler"
+                + "(a tap selector resolves against the app's tree, not the home screen); if it was a system alert button, declare the alert with iosAlertHandler"
             return todo
         }
     }
@@ -242,13 +242,13 @@ extension MCPServer {
     /// 「起動 → … → 離脱 → タップ」に入れ替わる(`all: true` で踏む)。nil のときその launch は TODO(restartApp)で残る
     static func conditionLaunchIndex(in scope: [InteractionLog.Entry]) -> Int? {
         guard let index = scope.firstIndex(where: \.isLaunch) else { return nil }
-        let actedBefore = scope[..<index].contains { $0.unresolved != nil || ($0.step != nil && $0.step?.action != "irregularHandler") }
+        let actedBefore = scope[..<index].contains { $0.unresolved != nil || ($0.step.map { !isBatchDeclaration($0) } ?? false) }
         return actedBefore ? nil : index
     }
 
     /// DSL の行を持たない記録(step も unresolved も無い)を、行の位置に残す TODO コメントへ直す。
     /// 範囲で最初の launch(`isFirstLaunch`)が対象アプリなら `launchApp()`(condition)が担うので nil
-    /// (位置 0 で見ない = 先に irregularHandler の宣言があると誤って「起動し直した」と言う)。
+    /// (位置 0 で見ない = 先に宣言があると誤って「起動し直した」と言う)。
     /// **resume(activate)は DSL に対応が無い**ので、状態を保った前面化だったことを残す
     static func unrenderedStepNote(_ entry: InteractionLog.Entry, position: Int, isFirstLaunch: Bool,
                                    target: String) -> String? {
@@ -266,7 +266,7 @@ extension MCPServer {
         }
         if entry.bundleID == MCPServer.springboardBundleID {
             return "TODO: the exploration attached to SpringBoard here (\(what)) to act on the home screen or a"
-                + " system alert, not the app — in a scenario, close the alert with an irregular handler or drop these steps"
+                + " system alert, not the app — in a scenario, declare it with iosAlertHandler or drop these steps"
         }
         if let bundleID = entry.bundleID {
             return "TODO: the exploration brought \(bundleID) to the front without relaunching"

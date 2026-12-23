@@ -19,6 +19,7 @@ struct ScreenVerdict {
 // MARK: - ReplayDelegate 実装
 
 public final class FMReplayDelegate: ReplayDelegate {
+    public var acceptsImages: Bool { FMVisionSupport.isSupported }
 
     public init() {}
 

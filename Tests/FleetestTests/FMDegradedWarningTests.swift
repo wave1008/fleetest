@@ -17,6 +17,8 @@ import XCTest
 @testable import fleetest
 
 final class FMDegradedWarningTests: XCTestCase {
+    override func invokeTest() { OCRSupport.withOSSupportForTesting { super.invokeTest() } }
+
     private var dir: URL!
     private var savedEnv: String?
 
@@ -50,7 +52,7 @@ final class FMDegradedWarningTests: XCTestCase {
 
     private func warnings(fm: FMConfig) async -> [String] {
         var lines: [String] = []
-        await ProfileRunner.warnIfFMDegraded(fm: fm) { lines.append($0) }
+        await ProfileRunner.warnIfFMDegraded(fm: fm, visionSupported: true) { lines.append($0) }
         return lines
     }
 
@@ -159,12 +161,18 @@ final class FMDegradedWarningTests: XCTestCase {
             XCTAssertEqual(reads, 0, "視覚系を使わない run で死活確認を撃った: \(fm)")
             XCTAssertEqual(lines, [])
         }
-        // 陽性対照: 視覚系を使う run では読む(macOS 26 では視覚非対応の警告で先に抜ける)
+        // 陽性対照: 視覚系を使う run では読む。画像入力の無い機械では読まずに抜ける
         var reads = 0
         await ProfileRunner.warnIfFMDegraded(
-            fm: FMConfig(enabled: true, fmTextVisibilityCheck: true, screenLooksLike: false),
+            fm: FMConfig(enabled: true, fmTextVisibilityCheck: true, screenLooksLike: false), visionSupported: true,
             readLiveness: { reads += 1; return FMLiveness.Reading(text: nil, vision: nil) }) { _ in }
-        XCTAssertEqual(reads, FMVisionSupport.isSupported ? 1 : 0)
+        XCTAssertEqual(reads, 1)
+        var lines: [String] = []
+        await ProfileRunner.warnIfFMDegraded(
+            fm: FMConfig(enabled: true, fmTextVisibilityCheck: true, screenLooksLike: false), visionSupported: false,
+            readLiveness: { reads += 1; return FMLiveness.Reading(text: nil, vision: nil) }) { lines.append($0) }
+        XCTAssertEqual(reads, 1)
+        XCTAssertTrue(lines.first?.contains(FMVisionSupport.requirement) == true, "\(lines)")
     }
 
     /// FM を使わない run(fm.enabled=false)は台帳を読みに行く前に返る。

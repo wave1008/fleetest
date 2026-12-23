@@ -183,6 +183,10 @@ extension ScenarioCodeGen {
             case "irregularHandler":
                 guard let name else { return nil }
                 return ja ? "\(name)が出たら閉じるように登録する" : "Register a handler that dismisses \(name)"
+            case "iosAlertHandler":
+                guard let button = step.text else { return nil }
+                return ja ? "システムアラートが出たら\(quote(button))を押すように登録する"
+                    : "Register a handler that presses \(quote(button)) on the system alert"
             case "swipeElementToElement":
                 guard let name else { return nil }
                 let end = quote(endName(of: step))

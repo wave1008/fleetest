@@ -112,10 +112,13 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     var scriptedSystemAlert: SystemAlertProbeResponse?
     /// true = ref のタップでアラートが閉じる(本物はボタンを押すと閉じる)
     var tapClosesSystemAlert = false
+    /// 照会に答える直前に呼ぶ(何回目かの照会でアラートが出る形を作る)
+    var onSystemAlertProbe: (() -> Void)?
 
     func systemAlert() async -> Probe<SystemAlertProbeResponse> {
         do { try record("systemAlert", "systemAlert") } catch { return .failed(error.localizedDescription) }
         guard answers.contains(.systemAlert) else { return .notAnswerable }
+        onSystemAlertProbe?()
         return .value(scriptedSystemAlert ?? SystemAlertProbeResponse(present: false, title: nil, buttons: []))
     }
 

@@ -311,8 +311,14 @@ public enum ScenarioCodeGen {
             case "irregularHandler":
                 // dismiss は書いたままの文字列(`text`)。detect と同じなら DSL の既定(dismiss 省略)に任せる
                 guard let dismiss = step.text else { return nil }
-                return dismiss == selector ? "irregularHandler(\(literal(selector)))"
-                    : "irregularHandler(\(literal(selector)), dismiss: \(literal(dismiss)))"
+                let limit = step.maxSwipes.map { ", times: \($0)" } ?? ""
+                return dismiss == selector ? "irregularHandler(\(literal(selector))\(limit))"
+                    : "irregularHandler(\(literal(selector)), dismiss: \(literal(dismiss))\(limit))"
+            case "iosAlertHandler":
+                // 題名は `expected`・ボタンは `text`・times は `maxSwipes`(ft_batch の宣言が書いたまま入れる)
+                guard let alert = step.expected, let button = step.text else { return nil }
+                let limit = step.maxSwipes.map { $0 == SystemAlertRule.defaultTimes ? "" : ", times: \($0)" } ?? ""
+                return "iosAlertHandler(alert: \(literal(alert)), button: \(literal(button))\(limit))"
             case "swipeElementToElement":
                 guard let endLocator = step.endLocator else { return nil }
                 var args = [literal(selector), literal(FTSelector.serialize(primary: endLocator, fallbacks: []))]

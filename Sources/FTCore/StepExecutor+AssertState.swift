@@ -270,7 +270,7 @@ extension StepExecutor {
             return .skipped("FM verification is disabled (Foundation Models unavailable)")
         }
         // スクショを撮る前に落とす(画像を渡せない環境では検証自体が成立しない)
-        guard FMVisionSupport.isSupported else {
+        guard delegate.acceptsImages else {
             return .skipped("screen verification is disabled (\(FMVisionSupport.requirement))")
         }
         let frozen = StepResult.Status

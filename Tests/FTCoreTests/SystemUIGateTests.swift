@@ -141,8 +141,8 @@ final class SystemAlertWatchlistTests: XCTestCase {
 
     /// 名指しを全部処理したら isWatching が落ちる(= 監視の解除)。処理前は見張る
     func testNamedRulesReleaseTheWatchOnceAllArePressed() {
-        var list = SystemAlertWatchlist(rules: [SystemAlertRule(alert: "*写真*", button: "許可しない"),
-                                                SystemAlertRule(alert: "*トラッキング*", button: "許可")])
+        var list = SystemAlertWatchlist(rules: [SystemAlertRule(alert: "*写真*", button: "許可しない", times: 1),
+                                                SystemAlertRule(alert: "*トラッキング*", button: "許可", times: 1)])
         XCTAssertTrue(list.isWatching)
         let photos = [el("alert", "写真ライブラリへのアクセス"), el("button", "許可しない", ref: 2)]
         guard let first = list.buttonToTap(in: photos) else { XCTFail("1枚目が選ばれること"); return }
@@ -155,12 +155,28 @@ final class SystemAlertWatchlistTests: XCTestCase {
         XCTAssertFalse(list.isWatching, "全部処理したら監視を解除すること")
     }
 
-    /// **1回の登録 = 1枚のアラート**。押したら外れ、台帳が空になれば監視も止まる。
-    /// 同じラベルを2枚待つなら**2回登録**すればよい —— 登録は枚数ぶんあるので、
-    /// `許可` のような汎用ラベルを複数のアラートが使っても取り合いにならない
-    func testOneRegistrationServesOneAlert() {
-        var list = SystemAlertWatchlist(rules: [SystemAlertRule(alert: "*何かの許可*", button: "許可"),
-                                                SystemAlertRule(alert: "*何かの許可*", button: "許可")])
+    /// 既定は2枚で外れる(リテラルで固定 = 既定を変える変更を黙って通さない)。指定すればその枚数・1未満は1
+    func testARegistrationIsRemovedAfterItsNumberOfPresses() {
+        let alert = [el("alert", "何かの許可"), el("button", "許可", ref: 2)]
+        func presses(_ rule: SystemAlertRule) -> Int {
+            var list = SystemAlertWatchlist(rules: [rule])
+            while let hit = list.buttonToTap(in: alert), list.pressedCount < 10 { list.notePressed(hit.index) }
+            XCTAssertFalse(list.isWatching)
+            XCTAssertEqual(list.pressedRules, Array(repeating: rule.described, count: list.pressedCount))
+            return list.pressedCount
+        }
+        XCTAssertEqual(presses(SystemAlertRule(alert: "*何か*", button: "許可")), 2)
+        XCTAssertEqual(presses(SystemAlertRule(alert: "*何か*", button: "許可", times: 1)), 1)
+        XCTAssertEqual(presses(SystemAlertRule(alert: "*何か*", button: "許可", times: 3)), 3)
+        XCTAssertEqual(presses(SystemAlertRule(alert: "*何か*", button: "許可", times: 0)), 1)
+        XCTAssertEqual(SystemAlertRule(alert: "a", button: "b").described, "a→b")
+        XCTAssertEqual(SystemAlertRule(alert: "a", button: "b", times: 1).described, "a→b (times: 1)")
+    }
+
+    /// 同じ登録を2回書けば、枚数はその合計
+    func testTwoRegistrationsAddUp() {
+        var list = SystemAlertWatchlist(rules: [SystemAlertRule(alert: "*何かの許可*", button: "許可", times: 1),
+                                                SystemAlertRule(alert: "*何かの許可*", button: "許可", times: 1)])
         let alert = [el("alert", "何かの許可"), el("button", "許可", ref: 2)]
         guard let first = list.buttonToTap(in: alert) else { XCTFail(); return }
         list.notePressed(first.index)
@@ -183,7 +199,7 @@ final class SystemAlertWatchlistTests: XCTestCase {
 
     /// 消費済みの名指しは選定から外れる(同じアラートを二度押さない)
     func testAHandledNamedRuleIsNotSelectedAgain() {
-        var list = SystemAlertWatchlist(rules: [SystemAlertRule(alert: "*写真*", button: "許可しない")])
+        var list = SystemAlertWatchlist(rules: [SystemAlertRule(alert: "*写真*", button: "許可しない", times: 1)])
         let photos = [el("alert", "写真ライブラリへのアクセス"), el("button", "許可しない", ref: 2)]
         guard let first = list.buttonToTap(in: photos) else { XCTFail(); return }
         list.notePressed(first.index)
@@ -199,6 +215,20 @@ final class SystemAlertWatchlistTests: XCTestCase {
 }
 
 final class SystemUIGateTests: XCTestCase {
+    /// 使い切った後の文は、前面の題名を読めて違うと分かった回だけ「別のアラート」と言う
+    func testUsedUpTextNamesAnotherAlertOnlyWhenTheTitleWasRead() {
+        func text(front: String?) -> String {
+            SystemUIGate.failureMessage(covering: front, actualButtons: ["OK"], declaredButtons: [], pressFailure: nil, suppressed: false, matchesFront: false,
+                                        pressed: .init(pressedTitle: "A", frontTitle: front), landscapeRemedy: nil, inAppBridge: true)
+        }
+        XCTAssertTrue(text(front: "B").contains("already been used up (times), and this is another alert"), text(front: "B"))
+        for unread in [nil, ""] {
+            XCTAssertFalse(text(front: unread).contains("another"), text(front: unread))
+            XCTAssertTrue(text(front: unread).contains("already been used up"), text(front: unread))
+        }
+        XCTAssertTrue(text(front: "A").contains("it did not close, or another one"), text(front: "A"))
+    }
+
     /// ランナーの断りの文(別ターゲット = 定数を共有できない)が `bridgeAlertHandlerAdvice` で終わること。ずれると MCP の言い直しが黙って効かなくなる
     func testTheRunnerRefusalEndsWithTheSharedAdvice() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -245,7 +275,7 @@ final class SystemUIGateTests: XCTestCase {
         let message = SystemUIGate.failureMessage(
             covering: "トラッキングを許可しますか?",
             actualButtons: ["Appにトラッキングしないよう要求", "許可"],
-            declaredButtons: ["アプリの使用中は許可", "許可"], pressFailure: nil, landscapeRemedy: nil)
+            declaredButtons: ["アプリの使用中は許可", "許可"], pressFailure: nil, suppressed: false, matchesFront: false, pressed: .notPressed, landscapeRemedy: nil, inAppBridge: true)
         XCTAssertTrue(message.contains("トラッキングを許可しますか?"),
                       "何が覆っているかを名指しすること: \(message)")
         XCTAssertTrue(message.contains("アプリの使用中は許可 / 許可"),
@@ -261,8 +291,8 @@ final class SystemUIGateTests: XCTestCase {
     func testFailureMessageSaysMatchedButNotPressedAndTheLandscapeRemedy() {
         let message = SystemUIGate.failureMessage(
             covering: "写真ライブラリ", actualButtons: ["許可しない"], declaredButtons: ["許可しない"],
-            pressFailure: .init(label: "許可しない", reason: "HTTP 422"),
-            landscapeRemedy: "rotateTo(.portrait) first")
+            pressFailure: .init(label: "許可しない", reason: "HTTP 422"), suppressed: false, matchesFront: false,
+            pressed: .notPressed, landscapeRemedy: "rotateTo(.portrait) first", inAppBridge: true)
         XCTAssertFalse(message.contains("matched a button on it"), "一致したのに「一致しない」と言わない: \(message)")
         XCTAssertTrue(message.contains("matched the button \"許可しない\""), message)
         XCTAssertTrue(message.contains("pressing it failed (HTTP 422)"), message)
@@ -270,15 +300,20 @@ final class SystemUIGateTests: XCTestCase {
 
         let portrait = SystemUIGate.failureMessage(
             covering: "写真ライブラリ", actualButtons: ["許可しない"], declaredButtons: ["許可しない"],
-            pressFailure: .init(label: "許可しない", reason: "HTTP 422"), landscapeRemedy: nil)
+            pressFailure: .init(label: "許可しない", reason: "HTTP 422"), suppressed: false, matchesFront: false, pressed: .notPressed, landscapeRemedy: nil, inAppBridge: true)
         XCTAssertFalse(portrait.contains("rotateTo"), "縦向きには言わない: \(portrait)")
+        // XCUITest のブリッジ(MCP・xcuitest モード)では、in-app ブリッジの話をしない
+        let xcuitest = SystemUIGate.failureMessage(covering: "写真", actualButtons: ["許可しない"], declaredButtons: ["許可"],
+                                                   pressFailure: nil, suppressed: false, matchesFront: false, pressed: .notPressed, landscapeRemedy: nil, inAppBridge: false)
+        XCTAssertFalse(xcuitest.contains("in-app bridge"), xcuitest)
+        XCTAssertTrue(xcuitest.contains("so the step was not performed."), xcuitest)
     }
 
     /// **読めなかったときは黙らずにそう言う**。「出していない」のか「読めなかった」のかで
     /// 受け手の次の一手が変わる(前者ならラベルを足す・後者はシナリオで閉じるしかない)
     func testFailureMessageSaysSoWhenNoButtonLabelsCouldBeRead() {
         let message = SystemUIGate.failureMessage(covering: "何か", actualButtons: ["", ""],
-                                                  declaredButtons: ["許可"], pressFailure: nil, landscapeRemedy: nil)
+                                                  declaredButtons: ["許可"], pressFailure: nil, suppressed: false, matchesFront: false, pressed: .notPressed, landscapeRemedy: nil, inAppBridge: true)
         XCTAssertTrue(message.contains("no button labels"),
                       "読めなかったことを明示すること: \(message)")
         XCTAssertFalse(message.contains("Buttons on this alert"),

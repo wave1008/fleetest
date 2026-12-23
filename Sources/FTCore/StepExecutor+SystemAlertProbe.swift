@@ -34,12 +34,12 @@ extension StepExecutor {
         return .failed(FailureTextLayout.addingToFact(" (note: \(StepNote.landscapeWithoutRotate.text))", to: message))
     }
 
-    /// 失敗ステータスに「前面のシステムアラート」を添える(登録が無いときだけ・1往復)。
+    /// 失敗ステータスに「前面のシステムアラート」を添える(登録のどれも閉じないものだけ・1往復)。
     /// 時間切れ・操作が効かなかった失敗の原因がアラートなら、その題名が失敗文言に出る
     func annotatedWithSystemAlert(_ status: StepResult.Status,
                                   phase: inout PhaseAccumulator) async -> StepResult.Status {
         guard case .failed(let message) = status else { return status }
-        guard let probe = await unregisteredSystemAlert(phase: &phase) else {
+        guard let probe = await alertNoRegistrationCloses(phase: &phase) else {
             // 照会が落ちていたら「アラートは無かった」とは言えない —— 確かめられなかったことを添える
             // (登録がある回は waitOutSystemUI / 検証の門で落ちたぶんが残っている)
             guard let reason = systemAlertProbeFailure else { return status }
@@ -48,21 +48,36 @@ extension StepExecutor {
         let advice = SystemUIGate.unregisteredAdvice(SystemUIGate.describeUnregistered(probe),
                                                       title: probe.title,
                                                       currentAppDisplayName: expectedAppDisplayName,
-                                                      inAppBridge: primaryCaptureOmitsSystemUI, guidance: unregisteredAlertGuidance.afterPresses(systemAlertWatchlist.pressedCount))
+                                                      inAppBridge: primaryCaptureOmitsSystemUI,
+                                                      guidance: unregisteredAlertGuidance.describing(
+                                                          probe, watchlist: systemAlertWatchlist, suppressed: handlersSuppressed))
         return .failed(FailureTextLayout.appending(" — " + advice, to: message))
+    }
+
+    /// 失敗文に添えるアラート。登録が残っていても、そのどれも閉じないアラート(抑止中は全部)なら言う(1枚押した後も登録は残る = 黙ると原因の名前が消える)。
+    /// 登録の門(`systemUICovered`)で落ちた回は、その失敗文がもう題名とボタンを言っている
+    private func alertNoRegistrationCloses(phase: inout PhaseAccumulator) async -> SystemAlertProbeResponse? {
+        guard systemAlertWatchlist.isWatching else { return await unregisteredSystemAlert(phase: &phase) }
+        guard failureKindThisStep != .systemUICovered, let fb = fallbackDriver,
+              let probe = await probeSystemAlert(fb, phase: &phase), SystemUIGate.isCovered(probe),
+              handlersSuppressed || !systemAlertWatchlist.rules.contains(where: { SystemAlertDismissal.ruleApplies($0, to: probe) })
+        else { return nil }
+        noteCodesThisStep.insert(.systemAlertPresent)
+        return probe
     }
     /// 待ちの周回でアラートを聞く間隔の下限。根拠: 打ち切りが遅れるのは最大この長さ(12 秒 → 約 1 秒)で、本物の待ちに足す照会は
     /// 1 秒に1問(SpringBoard への GET 1回)まで。尽きたとき = 照会しないだけ(待ちは従来どおり続く)
     static let unregisteredAlertCheckInterval: Duration = .seconds(1)
 
-    /// 待ちの周回でアプリの木に相手が無いとき、**登録の無い**システムアラートが前面にあり、SpringBoard の木でロケータが解けるか。
+    /// 待ちの周回でアプリの木に相手が無いとき、システムアラートが前面にあり、SpringBoard の木でロケータが解けるか。
     /// true なら呼び手は待ちを打ち切る(撃つのは待ちの後のドライバ切替 = 解ける木の側)。払うのはアプリの木で外した周回だけ
-    /// (照会1問。前面に出ているときだけ木を1回)。登録がある間は `waitOutSystemUI` / `SystemUIGate` が担う・`select` は掴むだけなので見ない
+    /// (照会1問。前面に出ているときだけ木を1回)。**登録の有無は問わない**(見るだけで閉じない。
+    /// 登録は1枚押した後も残るので、残っている間に黙ると、別のアラートのボタンを相手にした scroll 付きの手が裏のアプリを払う)・`select` は掴むだけなので見ない
     /// **nil = 聞けなかった**(呼び手はこの待ちの間もう聞かない)。この照会は速さのためだけなので、落ちた跡(注記
     /// `.systemAlertProbeFailed` と理由)は残さない —— 残すと、照会の通らない構成(実機の token 無し等)で待った手が全部注記付きになる。
     /// 失敗時の1問(`annotatedWithSystemAlert`)は別に聞くので、落ちたステップの説明は従来どおり残る
     func targetIsOnUnregisteredSystemAlert(step: FlowStep, action: String, phase: inout PhaseAccumulator) async -> Bool? {
-        guard action != "select", step.locator != nil, !systemAlertWatchlist.isWatching, let fb = fallbackDriver else { return nil }
+        guard action != "select", step.locator != nil, let fb = fallbackDriver else { return nil }
         let notedBefore = noteCodesThisStep.contains(.systemAlertProbeFailed)
         let reasonBefore = systemAlertProbeFailure
         let probe = await probeSystemAlert(fb, phase: &phase)
@@ -116,7 +131,8 @@ extension StepExecutor {
             systemAlertAdvisoryThisStep = SystemUIGate.unregisteredAdvice(
                 SystemUIGate.describeUnregistered(probe), title: probe.title,
                 currentAppDisplayName: expectedAppDisplayName,
-                inAppBridge: primaryCaptureOmitsSystemUI, guidance: unregisteredAlertGuidance.afterPresses(systemAlertWatchlist.pressedCount))
+                inAppBridge: primaryCaptureOmitsSystemUI, guidance: unregisteredAlertGuidance.describing(
+                    probe, watchlist: systemAlertWatchlist, suppressed: handlersSuppressed))
         }
     }
 }

@@ -45,6 +45,9 @@ struct InteractionLog {
         var retargeted: String?
         /// step なしの手を、この文のまま TODO として行の位置に残す(下書きの生成時に作る)
         var todoNote: String?
+        /// `iosAlertHandler` の宣言が押した枚数。シナリオの登録は `times` 枚で外れるので、達した行には次の分を数えない
+        var alertAnswers = 0
+        var alertAnswersAreFull: Bool { alertAnswers >= (step?.maxSwipes ?? SystemAlertRule.defaultTimes) }
     }
 
     private(set) var entries: [Entry] = []
@@ -64,9 +67,32 @@ struct InteractionLog {
 
     mutating func record(_ entry: Entry) {
         entries.append(entry)
+        trimToMaximum()
+    }
+
+    private mutating func trimToMaximum() {
         if entries.count > Self.maximumEntries {
             entries.removeFirst()
             droppedFromFront += 1
+        }
+    }
+
+    /// 枚数の残る最初の同じ宣言へ1枚数える。どれも使い切っていたら、同じ宣言の行をその後ろに足す(下書きの登録の枚数を足りなくしない)。
+    /// **直近の launch 以降だけを見る**(記録する側の `scope(all: false, …)` と同じ範囲。
+    /// 前の launch の宣言に印が付くと、下書きの行が足りなくなる)
+    mutating func markAlertAnswered(summary: String, device: String?) {
+        let start = entries.lastIndex { $0.isLaunch && ($0.deviceKey == nil || $0.deviceKey == device) } ?? entries.startIndex
+        let same = entries[start...].indices.filter {
+            entries[$0].step?.action == "iosAlertHandler" && entries[$0].summary == summary && entries[$0].deviceKey == device
+        }
+        guard let last = same.last else { return }
+        if let index = same.first(where: { !entries[$0].alertAnswersAreFull }) {
+            entries[index].alertAnswers += 1
+        } else {
+            var another = entries[last]
+            another.alertAnswers = 1
+            entries.insert(another, at: last + 1)
+            trimToMaximum()
         }
     }
 
