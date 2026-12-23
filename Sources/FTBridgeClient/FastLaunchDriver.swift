@@ -169,6 +169,7 @@ public final class FastLaunchDriver: AppDriver {
     public var pointScale: Double { base.pointScale }
     public var verifiesTypedText: Bool { base.verifiesTypedText }
     public var retapsFocusedFieldWithoutPriorTap: Bool { base.retapsFocusedFieldWithoutPriorTap }
+    public var clearsEmptyFieldWhileTyping: Bool { base.clearsEmptyFieldWhileTyping }
     public var tapsWithSystemTouch: Bool { base.tapsWithSystemTouch }
     public func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
         await base.backGestureEdgeWidths()

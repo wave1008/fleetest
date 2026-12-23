@@ -97,9 +97,21 @@ extension BridgeClient {
             ref = nil
         }
         if let ref { try refuseIfStepExpectationContradicts(ref) }
-        let res: OKResponse = try await post("/type", body: TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
-                                                                focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref)),
-                                             timeout: timeout(forTypedText: text))
+        func send(clearFirst: Bool) async throws -> OKResponse {
+            try await post("/type", body: TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
+                                                      focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
+                                                      clearFirst: clearFirst ? true : nil),
+                           timeout: timeout(forTypedText: text))
+        }
+        let clearFirst = TypeClearFirstScope.isOn
+        let res: OKResponse
+        do { res = try await send(clearFirst: clearFirst) } catch is ClearFirstRefused {
+            // 何も送られていない = 呼び手のやり直し(読み直し → 消去の段)へ返す。ここで消去から撃つと、消去で欄が動いた後の
+            // 引き直し・消した事実・消去の失敗の救済を呼び手が失う。次の1回はまとめない(同じ断りで回り続けない)
+            mutable.withLock { $0.clearFirstRefused = true }
+            throw ClearFirstRefused()
+        }
+        if !clearFirst { mutable.withLock { $0.clearFirstRefused = false } }
         // ランナーの打ち直し(TypeReadback.Plan.retype)の申告。tap と同じく driverFallback へ運ぶ
         lastActionNote = res.note
     }

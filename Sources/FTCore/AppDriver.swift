@@ -407,6 +407,9 @@ public protocol AppDriver {
     /// (true のドライバは叩き直す = 欄が丸ごとキーボードの下なら撃たずに断られる)。**プロトコル要件として宣言すること**・
     /// **ラッパーは type / clear を撃つ側の値へ転送すること**(verifiesTypedText と同じ理由)
     var retapsFocusedFieldWithoutPriorTap: Bool { get }
+    /// `type` が `TypeClearFirstScope` を読み、欄を空にしてから打つか(XCUITest ランナーだけ true。DR-375)。
+    /// **ラッパーは type を撃つ側の値へ転送すること**(verifiesTypedText と同じ理由)
+    var clearsEmptyFieldWhileTyping: Bool { get }
     /// ジェスチャナビゲーションが back として奪う画面物理端からの帯幅(px。左右)。
     /// 既定 nil = 除外なし(iOS・3ボタン navigation)。**プロトコル要件として宣言すること**
     /// (install(packagePath:) と同じ理由)。**ラッパードライバは base の値を透過すること**
@@ -873,6 +876,7 @@ public extension AppDriver {
     /// 既定は false(待たない側)。XCUITest ランナーのクライアントだけが true を宣言する
     var tapsWithSystemTouch: Bool { false }
     var retapsFocusedFieldWithoutPriorTap: Bool { false }
+    var clearsEmptyFieldWhileTyping: Bool { false }
 
     /// 既定は 1(木が pt = iOS 系)。px で木を返す Android だけが密度を申告する
     var pointScale: Double { 1 }

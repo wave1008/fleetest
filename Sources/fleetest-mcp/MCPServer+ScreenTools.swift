@@ -547,7 +547,8 @@ extension MCPServer {
             + " to the next field instead of inserting it; check the field's value with ft_snapshot)"
     }
 
-    func ftType(_ args: [String: Any]) async throws -> [[String: Any]] {
+    /// `joinsClear: false` = まとめて送る type が「何も送っていない」で断られた後のやり直し(消去を先に撃つ)
+    func ftType(_ args: [String: Any], joinsClear: Bool = true) async throws -> [[String: Any]] {
         // **Enter は別ツールにしない**が、**入力を伴わない pressEnter も要る**:
         // iOS はソフトキーボードを閉じる手段が pressEnter しかない(hideKeyboard は Android 専用。
         // docs/commands.md)。そのため text は「pressEnter だけを撃つとき」は省略できる
@@ -630,6 +631,8 @@ extension MCPServer {
         // 消去を先に撃つと `ref: nil` が焦点の欄 = 前の欄を空にし、その後の救済が別の欄へ打つ
         var rescuedNativeRef: Int?
         var rescuedField: ElementInfo?
+        // ref なしの手が打つ直前に読んだ木の焦点の欄(消去を打鍵の要求に任せるかの材料)
+        var focusedForJoin: (field: ElementInfo, tree: SnapshotResponse)?
         // 打った(消した)直後の生読みの控え。clear-only + Enter は消去後の引き直しの読みをここへ入れ、後段の確かめと同じ木で ref を使う
         var verificationCache: SnapshotResponse??
         // **ref を渡さない手の失敗に前面の SpringBoard アラートを名指しする**(消去の失敗も打鍵の失敗も同じ添え書き = 判定と文言は1箇所)。
@@ -657,8 +660,10 @@ extension MCPServer {
             // MCP は木の読みも撃つ手も同じドライバの ref 空間なので外す理由が無い(DSL の typeDriver が無い構成と同じ扱い)
             if targetRef == nil,
                let tapped = lastTapTargets[Self.sessionKey(args)],
-               let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
-               InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
+               let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) {
+              if !InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
+                focusedForJoin = fresh.elements.first { $0.focused == true }.map { ($0, fresh) }
+              } else {
                 let focused = fresh.elements.first { $0.focused == true }
                 let focusedName = focused.map(RefGuard.describe)
                 if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {
@@ -682,6 +687,7 @@ extension MCPServer {
                         + (clearOnly ? " — the field that has focus was cleared; pass the field's ref)"
                                      : " — the text went to whichever field has focus; pass the field's ref)")
                 }
+              }
             }
         }
         // **欄が空と読めた回は消去を省く**(`ReplaceClearSkip`。DR-361。判定・無効スイッチ・安全網は DSL と同じ)。
@@ -691,7 +697,13 @@ extension MCPServer {
                                            text: content ?? "", field: priorElement)
         // 消去が「値が残った」で断られ、追記として1回打つ回(`UnemptiedFieldAppend`。DSL と同じ判定)
         var unemptied: (before: ElementInfo, failure: Error)?
-        if wantsReplace, !skipsReplaceClear {
+        // 打つドライバが消去も引き受ける回は、消去の往復と消えたかの読み直しを撃たない(DSL と同じ判定)
+        let joinsReplaceClear = joinsClear && wantsReplace && !skipsReplaceClear
+            && ReplaceClearSkip.joinsClear(profile: executionDefaults(args).fastReplace, step: args["fastReplace"] as? Bool,
+                                           text: content ?? "", field: priorElement ?? focusedForJoin?.field,
+                                           in: priorElement == nil ? focusedForJoin?.tree : lastSnapshots[Self.sessionKey(args)],
+                                           named: priorElement != nil, driver: typeDriver)
+        if wantsReplace, !skipsReplaceClear, !joinsReplaceClear {
             // ref なしは直前に読んだ木の焦点の欄(古ければ値が一致せず断りのまま)
             let beforeClear = rescuedField ?? priorElement
                 ?? lastSnapshots[Self.sessionKey(args)]?.elements.first { $0.focused == true }
@@ -792,7 +804,7 @@ extension MCPServer {
             rescuedNativeRef = moved.ref
         }
         // ref なしで救済先も決まらないまま置き換えた回は、焦点の欄を消した(どの欄かは打った後の読みで言う)
-        if wantsReplace, unemptied == nil, targetRef == nil, rescuedNativeRef == nil {
+        if wantsReplace, unemptied == nil, !joinsReplaceClear, targetRef == nil, rescuedNativeRef == nil {
             note += " (replace: no field was named, so the field that has focus was cleared — pass the field's ref to name it)"
         }
         // 打った後の照合(secure の数・改行の宛先・replace / 追記の読み返し・ref なしの入った先)は打った直後の**生読み**を見る
@@ -881,7 +893,9 @@ extension MCPServer {
             SlowCallWatchdog.mark(Self.sendingTextPhase)
             do {
                 do {
-                    try await typeDriver.type(ref: resolvedTypeRef, text: content)
+                    try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
+                        try await typeDriver.type(ref: resolvedTypeRef, text: content)
+                    }
                 } catch DriverError.staleRef where relocatedTypeRef != nil && resolvedTypeRef == relocatedTypeRef {
                     // 消去の後に引いた欄が撃つ瞬間にまた動いた(キーボードの出入りで y が往復するアラートの欄)。
                     // stale-ref は「撃つ前に断った = 届いていない」と確定している断りなので、読み直して一度だけ撃ち直してよい
@@ -901,6 +915,9 @@ extension MCPServer {
                 // 出現待ちは次の ref 操作の撮り直しで払う(verifiedRef。DSL の pendingTypeKeyboard と同じ = 読みを足さない)
                 pendingTypeKeyboardChecks[Self.sessionKey(args)] = PendingTypeKeyboardCheck(
                     before: keyboardBeforeType, typedNewline: content.hasSuffix("\n"))
+            } catch is ClearFirstRefused {
+                // 何も送られていないと確定している断り。読み直しから1回だけやり直す(元の ref のまま = 付け替えの注記と記録を作り直す)
+                return try await ftType(args, joinsClear: false)
             } catch {
                 // **ref なしで撃った失敗だけ**、前面の SpringBoard アラートを名指しする
                 // 一発物の照会を添える(SystemUIGate の申告は木に載らないので、素の失敗は
@@ -909,18 +926,18 @@ extension MCPServer {
                 if resolvedTypeRef == nil {
                     // 消去は済んでいる(replace)なら、消した事実と、届いたか分からない手なら入っているかもしれない旨も言う
                     var afterClear = ""
-                    if wantsReplace, !skipsReplaceClear, unemptied == nil {
+                    if wantsReplace, !skipsReplaceClear, !joinsReplaceClear, unemptied == nil {
                         afterClear = " The field had already been cleared (replace)"
                             + ((error as? DriverError)?.deliveryIsUnknown == true
                                 ? ", and the new text may already have been typed (fully or in part)." : ".")
                     }
                     if let annotated = await alertAnnotated(error, afterClear: afterClear) { throw annotated }
                 }
-                if wantsReplace, skipsReplaceClear {
+                if wantsReplace, skipsReplaceClear || joinsReplaceClear {
                     // 消去は省いた(欄は空と読めていた)ので「消去は済んでいる」とは言わない。届いたか分からない手だけ読み直しを案内する
                     if (error as? DriverError)?.deliveryIsUnknown == true {
                         throw MCPAnnotatedError(underlying: error,
-                                                suffix: " — replace: clearing was skipped (the field read as empty), and the new text may already"
+                                                suffix: " — replace: \(joinsReplaceClear ? "the field read as empty" : "clearing was skipped (the field read as empty)"), and the new text may already"
                                                     + " have been typed (fully or in part) — ft_snapshot to read the field before typing again")
                     }
                     throw error

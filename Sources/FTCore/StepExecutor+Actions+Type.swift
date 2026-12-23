@@ -172,9 +172,13 @@ extension StepExecutor {
         }
         var typesIntoFocusAfterClear = false
         var typesViaTypeDriverAfterClear = false
+        // 打つドライバが消去も引き受ける回(`ReplaceClearSkip.joinsClear`)は、消去の往復と消えたかの読み直しを撃たない
+        let joinsReplaceClear = step.replace == true && !skipsReplaceClear && typeDriver == nil
+            && ReplaceClearSkip.joinsClear(profile: fastReplace, step: step.fastReplace, text: text, field: element,
+                                           in: snapshot, named: true, driver: actingDriver)
         // **replace の消去は、容器を送る・キーボードの向こうへ届かせる段の後**(消去も欄へ焦点を当てるタップを伴う。先に撃つと
         // キーボードの下の欄で焦点のタップがキーの上になり、ブリッジが撃たずに断って赤になった = 9周目の探索 im4 F1)
-        if step.replace == true, !skipsReplaceClear {
+        if step.replace == true, !skipsReplaceClear, !joinsReplaceClear {
             let clearOutcome: ClearOutcome
             var emptyRefusal: Error?
             do {
@@ -346,7 +350,9 @@ extension StepExecutor {
             let firingElement = TapTargetGeometry.typeRefElement(element, in: snapshot.elements, isAndroid: isAndroid,
                                                                  bridgeRetapsFocused: actingDriver.retapsFocusedFieldWithoutPriorTap)
             try await RefExpectationScope.firing(firingElement) {
-                try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : firingElement.ref, text: step.text ?? "")
+                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
+                    try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : firingElement.ref, text: step.text ?? "")
+                }
             }
             // ランナーの打ち直しの申告(TypeReadback.Plan.retype → OKResponse.note)。tap と同じく合流
             driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)

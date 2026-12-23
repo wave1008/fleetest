@@ -196,6 +196,7 @@ public final class AppAttachDriver: AppDriver {
     public var pointScale: Double { client.pointScale }
     public var verifiesTypedText: Bool { client.verifiesTypedText }
     public var retapsFocusedFieldWithoutPriorTap: Bool { client.retapsFocusedFieldWithoutPriorTap }
+    public var clearsEmptyFieldWhileTyping: Bool { client.clearsEmptyFieldWhileTyping }
     public var tapsWithSystemTouch: Bool { client.tapsWithSystemTouch }
 
     /// タッチ(tap・press・doubleTap)は `fresh` で包む: この間の操作は in-app ブリッジが撃っており、ランナーの木の履歴は

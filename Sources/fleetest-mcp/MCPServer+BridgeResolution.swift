@@ -36,7 +36,7 @@ extension MCPServer {
                 knownExplicitIdentity = known
             }
         }
-        let udidPorts = await bridgePorts(forUDID: udid)
+        let udidPorts = await bridgePorts(forUDID: udid, explicitPort: port)
         guard udidPorts.isEmpty else {
             return try reconcilePort(port, udid: udid, udidPorts: udidPorts)
         }
@@ -612,9 +612,13 @@ extension MCPServer {
     /// 素通し** —— 「見つからない」と「そのブリッジは答えられない」を混ぜないため。
     /// **scan の応答をそのまま濾すだけ**: scan は全ポートへ並列 timeout 2s で
     /// 既に status を撃っており、その StatusResponse は udid を含む(BridgeDTO.swift)
-    static func bridgePorts(forUDID udid: String) async -> [UInt16] {
-        explorationOrder(await BridgeDiscovery.scan(excluding: 0, repoRoot: try? RepoRoot.find())
-            .filter { $0.udid == udid })
+    /// `explicitPort` が無ければ、採る先(その udid の XCUITest)が答えた時点で走査を終える。明示の port は全部の応答と突き合わせる
+    static func bridgePorts(forUDID udid: String, explicitPort: UInt16?) async -> [UInt16] {
+        let root = try? RepoRoot.find()
+        let found = explicitPort == nil
+            ? await BridgeDiscovery.scan(repoRoot: root, until: { $0.udid == udid && $0.bridge != "inapp" })
+            : await BridgeDiscovery.scan(excluding: 0, repoRoot: root)
+        return explorationOrder(found.filter { $0.udid == udid })
     }
 
     /// udid だけの呼び出しが使うポートの順(先頭が採られる)。**XCUITest を先に置く**(MCP の画面操作は iOS では常に

@@ -324,27 +324,9 @@ public enum BridgeDiscovery {
     /// 「居ない」の根拠は connect の `.refused` だけ(`mayBeListening`)—— 答えない = 居ないと畳まない。
     /// `ready == false` で答えたものは従来どおり対象外(答えている = silent ではない)
     public static func scanDetailed(excluding preferred: UInt16, repoRoot: URL?) async -> ScanResult {
-        enum Outcome: Sendable { case found(Found), silent(Silent), absent }
-        return await withTaskGroup(of: Outcome.self) { group in
+        await withTaskGroup(of: ScanOutcome.self) { group in
             for port in portRange where port != preferred {
-                group.addTask {
-                    let endpoint = repoRoot.map { BridgeEndpoint.load(port: port, repoRoot: $0) }
-                        ?? BridgeEndpoint(port: port)
-                    let recorded = repoRoot.flatMap { BridgeDeviceRecord.load(port: port, repoRoot: $0) }
-                    let status: StatusResponse
-                    do {
-                        status = try await BridgeClient(endpoint: endpoint, timeoutSeconds: 2).status(timeout: 2)
-                    } catch DriverError.bridgeUnreachable, DriverError.bridgeConnectionRefused {
-                        return mayBeListening(port: port, repoRoot: repoRoot)
-                            ? .silent(silentEntry(port: port, recorded: recorded, repoRoot: repoRoot)) : .absent
-                    } catch {
-                        // HTTP では答えた(401 のトークン不一致・読めない本文)= 「答えない」ではない。従来どおり一覧に載せない
-                        return .absent
-                    }
-                    guard status.ready else { return .absent }
-                    return .found(Found(port: port, device: status.device, bridge: status.bridge ?? "xcuitest",
-                                        udid: resolveUDID(reported: status.udid, recorded: recorded)))
-                }
+                group.addTask { await scanOutcome(port: port, repoRoot: repoRoot) }
             }
             var found: [Found] = []
             var silent: [Silent] = []
@@ -356,6 +338,51 @@ public enum BridgeDiscovery {
                 }
             }
             return ScanResult(found: found, silent: silent.sorted { $0.port < $1.port })
+        }
+    }
+
+    enum ScanOutcome: Sendable { case found(Found), silent(Silent), absent }
+
+    private static func scanOutcome(port: UInt16, repoRoot: URL?) async -> ScanOutcome {
+        let endpoint = repoRoot.map { BridgeEndpoint.load(port: port, repoRoot: $0) }
+            ?? BridgeEndpoint(port: port)
+        let recorded = repoRoot.flatMap { BridgeDeviceRecord.load(port: port, repoRoot: $0) }
+        let status: StatusResponse
+        do {
+            status = try await BridgeClient(endpoint: endpoint, timeoutSeconds: 2).status(timeout: 2)
+        } catch DriverError.bridgeUnreachable, DriverError.bridgeConnectionRefused {
+            return mayBeListening(port: port, repoRoot: repoRoot)
+                ? .silent(silentEntry(port: port, recorded: recorded, repoRoot: repoRoot)) : .absent
+        } catch {
+            // HTTP では答えた(401 のトークン不一致・読めない本文)= 「答えない」ではない。従来どおり一覧に載せない
+            return .absent
+        }
+        guard status.ready else { return .absent }
+        return .found(Found(port: port, device: status.device, bridge: status.bridge ?? "xcuitest",
+                            udid: resolveUDID(reported: status.udid, recorded: recorded)))
+    }
+
+    /// 範囲を並列に走査し、**`isDecisive` に当たるものが答えた時点で残りを待たずに返す**(返すのはそこまでに答えた全部)。
+    /// 背面に回った in-app ブリッジは待受したまま答えないので、全部を待つと1本居るだけで毎回 2 秒の時間切れを払う。
+    /// 当たるものが無ければ `scan` と同じ結果。使ってよいのは「1本決まれば他は要らない」呼び手だけ(一覧・不在の判断には使わない)
+    public static func scan(repoRoot: URL?, until isDecisive: @Sendable (Found) -> Bool) async -> [Found] {
+        await collect(ports: Array(portRange), until: isDecisive) { port in
+            if case .found(let entry) = await scanOutcome(port: port, repoRoot: repoRoot) { return entry }
+            return nil
+        }
+    }
+
+    static func collect(ports: [UInt16], until isDecisive: @Sendable (Found) -> Bool,
+                        probe: @escaping @Sendable (UInt16) async -> Found?) async -> [Found] {
+        await withTaskGroup(of: Found?.self) { group in
+            for port in ports { group.addTask { await probe(port) } }
+            var found: [Found] = []
+            for await entry in group {
+                guard let entry else { continue }
+                found.append(entry)
+                if isDecisive(entry) { group.cancelAll(); break }
+            }
+            return found
         }
     }
 

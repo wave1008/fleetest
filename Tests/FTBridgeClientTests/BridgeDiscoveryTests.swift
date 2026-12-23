@@ -309,4 +309,25 @@ final class BridgeDiscoveryTests: XCTestCase {
         XCTAssertTrue(text.contains("bring the app to the front"), text)
         XCTAssertTrue(text.contains("fleetest bridge up"), text)
     }
+
+    /// 決め手が答えたら、答えないポート(背面に回った in-app)の時間切れを待たない
+    func testCollectReturnsAsSoonAsTheDecisiveBridgeAnswers() async {
+        let clock = ContinuousClock()
+        let start = clock.now
+        let found = await BridgeDiscovery.collect(ports: [1, 2], until: { $0.udid == "U" }) { port in
+            if port == 1 { return BridgeDiscovery.Found(port: 1, device: "d", bridge: "xcuitest", udid: "U") }
+            try? await Task.sleep(for: .seconds(5))
+            return nil
+        }
+        XCTAssertEqual(found.map(\.port), [1])
+        XCTAssertLessThan(clock.now - start, .seconds(4))
+    }
+
+    /// 決め手が無ければ全部の応答を返す
+    func testCollectReturnsEveryAnswerWithoutADecisiveOne() async {
+        let found = await BridgeDiscovery.collect(ports: [1, 2, 3], until: { _ in false }) { port in
+            port == 2 ? nil : BridgeDiscovery.Found(port: port, device: "d", bridge: "inapp", udid: "U")
+        }
+        XCTAssertEqual(Set(found.map(\.port)), [1, 3])
+    }
 }

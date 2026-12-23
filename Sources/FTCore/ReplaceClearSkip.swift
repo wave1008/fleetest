@@ -39,6 +39,18 @@ public enum ReplaceClearSkip {
         return (element.value ?? "").isEmpty
     }
 
+    /// **消去を打鍵と1回の要求にまとめてよい欄か**(DR-375)。空の「申告」は要らない —— 消去を省かず、ドライバが打つ直前に見直して消す。
+    /// **焦点がすでに欄にあり、画面の唯一の入力欄のときだけ**: 焦点のタップが要らず、delete と本文が別の欄へ入りようが無い
+    /// (欄が複数だと、焦点の移り損ね・delete で前の桁へ戻る確認コードの欄で、別の欄を消して打つ)
+    /// `named` = 欄を ref で名指しする手。ランナーはキーボードが出ている木でしか「押さずに打てる欄」と認めないので、出ていなければまとめない
+    /// (ハードウェアキーボードの構成で、毎回断られて1往復を捨てる)
+    public static func joinsClear(profile: Bool, step: Bool?, text: String, field: ElementInfo?, in snapshot: SnapshotResponse?,
+                                  named: Bool, driver: AppDriver) -> Bool {
+        guard let snapshot, !named || KeyboardWait.isShown(snapshot), driver.clearsEmptyFieldWhileTyping, allows(profile: profile, step: step, text: text), let field,
+              field.focused == true, TypeReadback.isTextInput(field) else { return false }
+        return TypeReadback.isSoleEmptyInput(in: snapshot.elements)
+    }
+
     /// 省いた回の打った後の読み返しが、打った文字列の**ほかに中身を持つ**(= 省いた判定が誤っていた)か。
     /// 値が打った文字列を含み、それより長いときだけ true。含まない値(自動修正・書式付け・打鍵の落ち)は読み返しの既存の規則に任せる。
     /// 不可視文字はそろえて比べる(`verifyTypedText` と同じ正規化)
@@ -112,4 +124,22 @@ public enum UnemptiedFieldAppend {
     public static let typedButNotHeldFact = "the field's value had not changed, so the text was typed once in case it was guidance text,"
         + " but the field does not read only the typed text afterwards — the text may have been added to the old content;"
         + " check the field (not typed again)"
+}
+
+/// まとめた type(`TypeRequest.clearFirst`)の断り(`BridgeAPI.clearFirstRefusedReason`)。**何も送っていない**と確定している。
+/// 投げた後のドライバは `clearsEmptyFieldWhileTyping` が false なので、読み直しから1回やり直せば消去を先に撃つ。
+/// `DriverError.staleRef` にしない = 欄は動いておらず、「要素が動いた」という記録と待ちの予算を付けると事実と違う
+public struct ClearFirstRefused: Error, LocalizedError {
+    public init() {}
+    public var errorDescription: String? { "the field could not be emptied in the same request as the typing; nothing was sent" }
+}
+
+/// `type` へ「消してから打つ」を渡す口(`TypeRequest.clearFirst`)。`BridgeClient.type` が読む。撃つ側は `ReplaceClearSkip.joinsClear` が
+/// true の手だけを包む(読まないドライバに渡すと、消されずに追記になる)
+public enum TypeClearFirstScope {
+    @TaskLocal public static var isOn = false
+
+    public static func typing<T>(clearFirst: Bool, _ body: () async throws -> T) async rethrows -> T {
+        try await $isOn.withValue(clearFirst) { try await body() }
+    }
 }

@@ -92,12 +92,15 @@ extension StepExecutor {
         // 上限: 2回目以降の断りは最初の断りから waitSeconds までしか撃ち直さない(各試行の有効待ちも waitSeconds で打ち切られる)
         var firstRefusalAt: ContinuousClock.Instant?
         var backoff = PollBackoff()
+        var clearFirstRefused = false
         while true {
             let savedLast = lastInteraction
             let savedAwaiting = tapAwaitingNextTree
             let savedPrevious = previousTapTree
             let savedUnchanged = unchangedEarlierTaps
             let savedTapTarget = lastTapTarget
+            // 入口が捨てる。戻さないと、ロケータなしの type のやり直しが「直前に消した / 打った欄」を忘れ、焦点を取った別の欄へ打つ
+            let savedFieldTouch = lastFieldTouchTarget
             let attemptStart = clock.now
             do {
                 let outcome = try await executeAction(action, step: step, fingerprint: fingerprint, phase: &phase)
@@ -115,6 +118,15 @@ extension StepExecutor {
                     assertionReadAfterOwnMove = true
                 }
                 return outcome
+            } catch is ClearFirstRefused where !clearFirstRefused {
+                // まとめた type の断り。待っても変わる物は無い = 予算(waitSeconds: 0 を含む)に関係なくすぐ1回やり直す
+                clearFirstRefused = true
+                lastInteraction = savedLast
+                tapAwaitingNextTree = savedAwaiting
+                previousTapTree = savedPrevious
+                unchangedEarlierTaps = savedUnchanged
+                lastTapTarget = savedTapTarget
+                lastFieldTouchTarget = savedFieldTouch
             } catch {
                 let blockedByAlert = DriverError.isUndeliveredBySystemAlert(error)
                     && systemAlertWatchlist.isWatching && fallbackDriver != nil
@@ -134,6 +146,7 @@ extension StepExecutor {
                 previousTapTree = savedPrevious
                 unchangedEarlierTaps = savedUnchanged
                 lastTapTarget = savedTapTarget
+                lastFieldTouchTarget = savedFieldTouch
                 if blockedByAlert {
                     // ステップ開始の確認(executeAction の入口の waitOutSystemUI)の後に出たアラート。同じ門で閉じる/待つ:
                     // 登録のボタンが無ければ予算まで待って systemUICovered で落ちる(登録は「次に出る」という予告でもある)

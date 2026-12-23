@@ -217,6 +217,10 @@ final class FakeAppDriver: AppDriver {
     /// **既定 true**(AppDriver の既定 false とは逆)。type 読み返しテスト以外の全既存テストは
     /// 読み返しの発動を意図していないので、明示的に false へ落とすテストだけが対象になる
     var verifiesTypedText = true
+    /// 消去を打鍵の要求で引き受けるドライバ(XCUITest)を装う
+    var clearsEmptyFieldWhileTyping = false
+    /// type ごとの「消してから打つ」の指定(`TypeClearFirstScope`)
+    private(set) var typedClearFirst: [Bool] = []
     /// in-app ブリッジの真似(焦点の欄でも直前の tap が無ければ叩き直す)
     var retapsFocusedFieldWithoutPriorTap = false
     /// tap が本物の指と同じ経路を通るドライバ(XCUITest)を装う(既定 false = AppDriver の既定と同じ)
@@ -307,12 +311,23 @@ final class FakeAppDriver: AppDriver {
         afterCoordinateTap?()
     }
 
+    /// まとめた type(clearFirst)を1回だけ「何も送っていない」で断る(XCUITest のクライアントと同じく、断った後は引き受けない)
+    var refusesClearFirst = false
+    /// その断りの後の画面(nil = 変わらない)
+    var elementsAfterRefusal: [ElementInfo]?
+
     func type(ref: Int?, text: String) async throws {
         if let typeError {
             log.entries.append("\(name).type(throws)")
             throw typeError
         }
         log.entries.append("\(name).type(ref:\(ref.map(String.init) ?? "nil"))")
+        typedClearFirst.append(TypeClearFirstScope.isOn)
+        if refusesClearFirst, TypeClearFirstScope.isOn {
+            clearsEmptyFieldWhileTyping = false
+            if let elementsAfterRefusal { snapshotElements = [elementsAfterRefusal] }
+            throw ClearFirstRefused()
+        }
         onMutatingCall?()
     }
 

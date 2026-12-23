@@ -1066,14 +1066,21 @@ extension StepExecutor {
         // 同じヘルパを通す)。ここで見落とすと `type(text, replace: true)` だけ無言で追記に戻る
         var replaceFallbackNote: String?
         replaceClearSkippedFocusedField = nil
+        var joinsReplaceClear = false
         let text = step.text ?? ""
         if step.replace == true {
             let skipsWhenEmpty = ReplaceClearSkip.allows(profile: fastReplace, step: step.fastReplace, text: text)
             var clearTarget: ElementInfo?
             let clearOutcome: ClearOutcome
             var emptyRefusal: Error?
+            let joins: (ElementInfo, SnapshotResponse) -> Bool = { [driver, fastReplace, typeDriver] field, tree in
+                let answer = typeDriver == nil && ReplaceClearSkip.joinsClear(profile: fastReplace, step: step.fastReplace, text: text,
+                                                                             field: field, in: tree, named: false, driver: driver)
+                joinsReplaceClear = answer
+                return answer
+            }
             do {
-                clearOutcome = try await performClearInputFocused(phase: &phase, skipsWhenEmpty: skipsWhenEmpty,
+                clearOutcome = try await performClearInputFocused(phase: &phase, skipsWhenEmpty: skipsWhenEmpty, joinsClear: joins,
                                                                   onTarget: { clearTarget = $0 })
             } catch where UnemptiedFieldAppend.isEmptyRefusal(error) {
                 emptyRefusal = error
@@ -1125,7 +1132,9 @@ extension StepExecutor {
             let keyboardBefore = retypeRescueKeyboardFrame
             let start = clock.now
             do {
-                try await driver.type(ref: recovered.ref, text: text)
+                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
+                    try await driver.type(ref: recovered.ref, text: text)
+                }
             } catch where typeDriver != nil && DriverError.isTextInputFallback(error) {
                 // typeDriver がある = inapp-boost モードで主ドライバは in-app。その 409 は「打たずに断った」(焦点が別の欄・受け口が無い・
                 // 挿入の失敗・キーウィンドウが無い)で、どれかは文言に入れない(検知の入力から決まらない)。**xcuitest モードの 409 は
@@ -1234,7 +1243,7 @@ extension StepExecutor {
             try await td.type(ref: nil, text: text)
             bridgeNote = td.lastActionNote
         } else {
-            try await driver.type(ref: nil, text: text)
+            try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) { try await driver.type(ref: nil, text: text) }
             bridgeNote = driver.lastActionNote
         }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)

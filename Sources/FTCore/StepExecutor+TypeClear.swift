@@ -1049,8 +1049,10 @@ extension StepExecutor {
     /// executeDirectUnfocusedClearInput からも呼ぶ
     /// `skipsWhenEmpty`: type の replace が焦点の欄を**木から特定でき、空と読めたとき**だけ消去を省く(`ReplaceClearSkip`。DR-361。
     /// 焦点を木に出さない構成・叩いた容器へ焦点救済が入る形では特定できないので消す = 従来どおり)。省いたら `replaceClearSkippedFocusedField` に欄を残す
+    /// `joinsClear` = 焦点の欄の消去を、続く打鍵の要求に任せるか(`ReplaceClearSkip.joinsClear`)。true を返した欄はここでは消さない
     /// `onTarget` = 消す欄の、消す前の姿(木から特定できたときだけ呼ぶ)
     func performClearInputFocused(phase: inout PhaseAccumulator, skipsWhenEmpty: Bool = false,
+                                  joinsClear: ((ElementInfo, SnapshotResponse) -> Bool)? = nil,
                                   onTarget: ((ElementInfo) -> Void)? = nil) async throws -> ClearOutcome {
         let clock = ContinuousClock()
         let snapStart = clock.now
@@ -1063,6 +1065,11 @@ extension StepExecutor {
         if skipsWhenEmpty, let focusedBefore, ReplaceClearSkip.fieldIsEmpty(focusedBefore),
            tapTargetBeforeThisStep.map({ !InputFocusRescue.focusIsElsewhere(from: $0, in: beforeSnapshot.elements) }) ?? true {
             replaceClearSkippedFocusedField = focusedBefore
+            return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
+        }
+        if let joinsClear, let focusedBefore,
+           tapTargetBeforeThisStep.map({ !InputFocusRescue.focusIsElsewhere(from: $0, in: beforeSnapshot.elements) }) ?? true,
+           joinsClear(focusedBefore, beforeSnapshot) {
             return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
         }
 

@@ -257,6 +257,7 @@ public final class InAppDriver: AppDriver {
     /// 固定 false で StepExecutor 側の読み返しを常に働かせる
     public var verifiesTypedText: Bool { false }
     public var retapsFocusedFieldWithoutPriorTap: Bool { true }
+    public var clearsEmptyFieldWhileTyping: Bool { false }
     /// **client.tapsWithSystemTouch を転送しない**(in-app は合成タッチを窓へ直接送る = システムの経路を通らない)
     public var tapsWithSystemTouch: Bool { false }
     public func tap(ref: Int) async throws { try await withCrashContext { try await client.tap(ref: ref) } }

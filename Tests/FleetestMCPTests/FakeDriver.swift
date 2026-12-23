@@ -320,6 +320,10 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     /// 配線だけを見るテスト用(この偽物は値を書き換えないので、読み返しを通すと「値が変わらない」で落ちる)
     var typedTextVerified = false
     var verifiesTypedText: Bool { typedTextVerified }
+    /// 消去を打鍵の要求で引き受けるドライバ(XCUITest)を装う
+    var clearsEmptyFieldWhileTyping = false
+    /// type ごとの「消してから打つ」の指定(`TypeClearFirstScope`)
+    private(set) var typedClearFirst: [Bool] = []
 
     /// type が投げるエラー(呼び出しは calls に積んでから投げる)。DriverError の種類で案内が変わる経路のテスト用
     var typeError: Error?
@@ -327,7 +331,15 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     /// 打った直後の `lastActionNote`(Android の注入器が欄を読み返せたときの注記を模す)
     var scriptedTypeNote: String?
 
+    /// まとめた type(clearFirst)を1回だけ「何も送っていない」で断る(XCUITest のクライアントと同じく、断った後は引き受けない)
+    var refusesClearFirst = false
+
     func type(ref: Int?, text: String) async throws {
+        typedClearFirst.append(TypeClearFirstScope.isOn)
+        if refusesClearFirst, TypeClearFirstScope.isOn {
+            clearsEmptyFieldWhileTyping = false
+            throw ClearFirstRefused()
+        }
         try record("type(ref:\(ref.map(String.init) ?? "nil"),text:\(text))", "type")
         if let typeError { throw typeError }
         if let scriptedTypeNote { lastActionNote = scriptedTypeNote }

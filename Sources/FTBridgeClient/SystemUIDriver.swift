@@ -96,6 +96,7 @@ public final class SystemUIDriver: AppDriver {
     public var pointScale: Double { client.pointScale }
     public var verifiesTypedText: Bool { client.verifiesTypedText }
     public var retapsFocusedFieldWithoutPriorTap: Bool { client.retapsFocusedFieldWithoutPriorTap }
+    public var clearsEmptyFieldWhileTyping: Bool { client.clearsEmptyFieldWhileTyping }
     public var tapsWithSystemTouch: Bool { client.tapsWithSystemTouch }
     public func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
         await client.backGestureEdgeWidths()

@@ -16,7 +16,7 @@ final class BridgeScanCallerAuditTests: XCTestCase {
     static let scanCallers: [String: (count: Int, handling: String)] = [
         "fleetest-mcp/DeviceInventory.swift": (1, "表示だけ(判断に使わない)"),
         "fleetest-mcp/MCPServer+ConnectionLoss.swift": (1, "診断の補助(ConnectionFacts.live の1箇所。呼ぶ側は facts.scan)。待受の有無は mayBeListening で別に見る"),
-        "fleetest-mcp/MCPServer+BridgeResolution.swift": (1, "udid で濾すだけ。無いときは portForIOS が mayBeListening / 診断で補う"),
+        "fleetest-mcp/MCPServer+BridgeResolution.swift": (2, "udid で濾すだけ(1つは採る先が答えた時点で打ち切る)。無いときは portForIOS が mayBeListening / 診断で補う"),
         "fleetest/BridgeCommand.swift": (2, "bridge down: 載らなかったポートは probeStatus と unresponsiveButBoundRefusal で別に門を掛ける"),
         "fleetest/ApiLiveCommand.swift": (2, "udid の一致を探して乗り換えるだけ。載らなければ busyRunnerPort(ps + 接続試行)と自動起動の門が見る"),
     ]
@@ -49,7 +49,7 @@ final class BridgeScanCallerAuditTests: XCTestCase {
     }
 
     func testScanCallersAreExactlyTheAuditedSet() throws {
-        let found = try counts(pattern: #"\.scan\(excluding"#)
+        let found = try counts(pattern: #"\.scan\((excluding|repoRoot:)"#)
         XCTAssertEqual(found, Self.scanCallers.mapValues(\.count),
                        "scan の呼び手が変わった。答えなかったポート(busy)をどう扱うかを表に書くか、scanDetailed を使うこと")
     }
@@ -62,7 +62,7 @@ final class BridgeScanCallerAuditTests: XCTestCase {
 
     /// 走査が Sources に届いていること(空の一致で等号が成り立たない)
     func testScanReachesSources() throws {
-        XCTAssertFalse(try counts(pattern: #"\.scan\(excluding"#).isEmpty)
+        XCTAssertFalse(try counts(pattern: #"\.scan\((excluding|repoRoot:)"#).isEmpty)
     }
 
     /// 宛先省略の解決が、走査の silent を判定へ渡していること(渡さない `silent: []` に戻すと「唯一」と言って採る)

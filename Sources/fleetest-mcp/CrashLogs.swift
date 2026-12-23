@@ -12,7 +12,7 @@ import Foundation
 
 enum CrashLogs {
 
-    /// mobile-mcp と同じ「生ログを全部返す」を避けるための最終防波堤。呼び出し側の maxLines が
+    /// 生ログを全部返さないための最終防波堤。呼び出し側の maxLines が
     /// これを超えても、ここでクランプする
     static let hardMaxLines = 400
 

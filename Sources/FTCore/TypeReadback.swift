@@ -371,6 +371,19 @@ public enum TypeReadback {
         return !elements.contains { $0.identifier == identifier }
     }
 
+    /// 入力欄が1つだけで、空と読めるか(伏せ字は値から空を読めないので false)。ホストと XCUITest ランナーが同じ条件で見る(DR-375)
+    public static func isSoleEmptyInput(in elements: [ElementInfo]) -> Bool {
+        let inputs = elements.filter(isTextInput)
+        guard inputs.count == 1, !isMaskedInput(inputs[0]) else { return false }
+        return normalizedValue(of: inputs[0]).isEmpty
+    }
+
+    /// 空と読めた欄を確かめずに空にする delete の数。空の読みは「空白だけ」と「placeholder と同じ文字列が入っている」を含む
+    /// (木は後者も値なしで返す)ので、placeholder の文字数も覆う。空の欄への delete は何も起きない
+    public static func deletesForEmptyReading(_ element: ElementInfo, invisibleContent: Int) -> Int {
+        max(invisibleContent, element.placeholder?.count ?? 0)
+    }
+
     /// 値の正規化(nil・placeholder と同値は「未入力」= 空文字)
     public static func normalizedValue(of element: ElementInfo) -> String {
         guard let value = element.value, !value.isEmpty else { return "" }

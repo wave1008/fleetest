@@ -412,3 +412,4 @@
 - DR-372 `iosAlertHandler` の登録が外れるまでの枚数を `times:` で指定でき、既定は2
 - DR-373 `irregularHandler` と `iosAlertHandler` の `times:` は同じ「外れるまでの合計回数」・抑止は両方に効く
 - DR-374 MCP の `waitFor` は、位置の無い文字が2回続けて同じ部品の中に在れば待ちを終える(見つかった扱いにはしない)
+- DR-375 XCUITest で空と読めた欄の消去は、入力と1回の要求にまとめる(`fastReplace` に従う)

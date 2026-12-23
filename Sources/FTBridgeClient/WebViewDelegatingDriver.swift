@@ -128,6 +128,14 @@ public final class WebViewDelegatingDriver: AppDriver {
     public var verifiesTypedText: Bool {
         mode == .delegated ? delegated.verifiesTypedText : primary.verifiesTypedText
     }
+    /// domInterop の type は自分で叩いて読み返し、打ち直しもする(1回の要求に収まらない)ので任せない
+    public var clearsEmptyFieldWhileTyping: Bool {
+        switch mode {
+        case .delegated: return delegated.clearsEmptyFieldWhileTyping
+        case .domInterop: return false
+        default: return primary.clearsEmptyFieldWhileTyping
+        }
+    }
     public var retapsFocusedFieldWithoutPriorTap: Bool {
         mode == .delegated ? delegated.retapsFocusedFieldWithoutPriorTap : primary.retapsFocusedFieldWithoutPriorTap
     }

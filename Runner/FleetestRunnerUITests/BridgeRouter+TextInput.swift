@@ -67,6 +67,15 @@ extension BridgeRouter {
             try requireExpectedRef(ref, expect: req.expect)
             fresh = try requireRefStillOnScreen(app, ref: ref)
         }
+        // `clearFirst`(TypeRequest の doc): 欄を押さずに打て、他に入力欄が無いときだけ delete を本文と同じ打鍵に載せる。それ以外は撃たずに
+        // 断る(`/clear` の焦点の確かめ・反映の待ち・消去の後の撮り直しを、ここに2つ目として持たない。ホストが画面の読み直しからやり直す)
+        var leadingDeletes = 0
+        if req.clearFirst == true, let ref = req.ref {
+            guard !req.text.contains("\n"), let tree = fresh, TypeReadback.isSoleEmptyInput(in: tree.elements),
+                  let field = tree.elements.first(where: TypeReadback.isTextInput),
+                  alreadyFocusedInput(app, ref) != nil else { throw Self.clearFirstRefused }
+            leadingDeletes = TypeReadback.deletesForEmptyReading(field, invisibleContent: Self.invisibleContentDeleteBurst)
+        }
         let focusBefore = focusBeforeTappingNonInput(app, ref: req.ref)
         var tapped: CGPoint?
         if let ref = req.ref, alreadyFocusedInput(app, ref) == nil {
@@ -95,7 +104,8 @@ extension BridgeRouter {
         if !main.contains("\n"),
            let target = req.ref.flatMap({ refElements[$0] }),
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
-            let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: Array(refElements.values))
+            let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: Array(refElements.values),
+                                               leadingDeletes: leadingDeletes)
             // 本文を入れ切ってから発火する(app 全体へ送るのは従来どおり。要素への typeText は
             // ランナーごと落ちうる)
             if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
@@ -126,8 +136,13 @@ extension BridgeRouter {
            let captured = try? captureOnce(app),
            let target = Self.matchFocusedElement(focusAfter, in: captured.elements),
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
+            if req.clearFirst == true, req.ref == nil {
+                guard TypeReadback.isSoleEmptyInput(in: captured.elements) else { throw Self.clearFirstRefused }
+                leadingDeletes = TypeReadback.deletesForEmptyReading(target, invisibleContent: Self.invisibleContentDeleteBurst)
+            }
             // 基準はタップの後の木(撃つ前の木だと、タップで変わった焦点の表示を「アプリの反応」と読む)
-            let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements)
+            let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements,
+                                               leadingDeletes: leadingDeletes)
             if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
             return note
         }
@@ -135,6 +150,7 @@ extension BridgeRouter {
         // (値そのものは出さない = 伏せ字)。この欄に限る(通常の欄は読み返しが担う・取得1回ぶんを払わない)
         let secureProbe = maskedRef || focusAfter.type == .secureTextField
         let valueBefore = secureProbe ? (req.ref.flatMap { refElements[$0] }.map { TypeReadback.normalizedValue(of: $0).count }) : nil
+        if req.clearFirst == true { throw Self.clearFirstRefused }
         refusedClear = nil
         ResponseMeasurement.noteInjection()
         app.typeText(req.text)
@@ -148,6 +164,10 @@ extension BridgeRouter {
         // 複数行の欄・焦点が移るフォームで誤った赤と遅さを生む。確かめたい書き手は改行を pressEnter() で分ける
         return main.contains("\n") ? Self.multilineUnverifiedNote : nil
     }
+
+    /// `clearFirst` を引き受けられない断り。**何も送っていない**(ホストが読み直しからやり直す)
+    private static let clearFirstRefused = BridgeError(
+        422, "the field cannot be emptied in the same request (nothing was sent)", reason: BridgeAPI.clearFirstRefusedReason)
 
     /// 伏せ字の欄への type の測定の注記。打鍵の前の文字数(欄の木の値)・打鍵の後の同じ欄の文字数・焦点の識別。
     /// 取れない値は「unread」と書く。判定には使わない
@@ -178,9 +198,11 @@ extension BridgeRouter {
     /// (secure 欄を読み返しに乗せると伏せ字を literal 文字として撃ち込む。TypeReadback.isMaskedInput の doc)。
     /// 戻り値は driverFallback へ運ぶ注記(打ち直しが起きたときだけ non-nil)。
     /// `elementsBeforeTyping` は全文が欠けたときの判定にだけ使う。
+    /// `leadingDeletes` = 空と読めた欄の、木に出ない空白を消す delete の数(`TypeRequest.clearFirst`)。
     /// 末尾の改行は呼び手が本体の読み返し成立後に別送する(呼び手側のコメント参照)
     private func performTypeReadback(_ app: XCUIApplication, target initialTarget: ElementInfo, main: String,
-                                     elementsBeforeTyping initialElements: [ElementInfo]) throws -> String? {
+                                     elementsBeforeTyping initialElements: [ElementInfo],
+                                     leadingDeletes: Int = 0) throws -> String? {
         var target = initialTarget
         var elementsBeforeTyping = initialElements
         var relocatedByFocus = false
@@ -193,7 +215,8 @@ extension BridgeRouter {
         }
         refusedClear = nil
         let expected = TypeReadback.normalizedValue(of: target) + main
-        var pending = main
+        // delete は空の欄では何も起きない = 期待値は変わらない。最初の打鍵にだけ載せる(追送・打ち直しは読めた値から組む)
+        var pending = String(repeating: XCUIKeyboardKey.delete.rawValue, count: leadingDeletes) + main
         var previous: String?
         var stagnantRounds = 0
         var rounds = 0
