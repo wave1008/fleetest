@@ -192,6 +192,11 @@ public final class StepExecutor {
     var lastAlertPressFailure: SystemUIGate.PressFailure?
     /// 最後に押したシステムアラートの題名と時刻(`treeAfterPressedAlertCloses` が、閉じる途中の同じアラートを押し直さないために見る)
     var lastPressedAlert: (title: String, at: ContinuousClock.Instant)?
+    /// 押したが、届いたか分からないまま失敗したシステムアラート。前面から消えたと読めるまで残し、その間は同じ題名を押さない
+    /// (同じ題名の次の1枚とは見分けられないので、それも押さずに赤にする)。`ruleIndex` は消えたときに枚数へ数える登録
+    public internal(set) var uncertainAlertPress: (title: String, ruleIndex: Int, failure: SystemUIGate.PressFailure, at: ContinuousClock.Instant)?
+    /// このステップで `uncertainAlertPress` の相手が閉じたと分かった(検証は、押す前の木で出した赤を判定し直す)
+    var uncertainPressSettledThisStep = false
     /// 押したアラートが閉じるアニメーションの間とみなす長さ。実測(iOS 27.3 Simulator・写真の権限・5回): 押した次の照会(0.6 秒以内)で
     /// もう前面に無い = 普段は待たない。1 秒はその上の余裕で、尽きたら「閉じなかったか同じ題名の次の1枚」として押す。テストが差し替える
     var alertClosingWindow: Duration = .seconds(1)

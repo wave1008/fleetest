@@ -58,6 +58,8 @@ confirmation.
   `*x` = suffix, `*x*` = contains. Alert titles embed the app's display name
   ("\"MyApp\" Would Like to Access…"), so `alert:` is written `*x*` in practice.
   `#id` / `.type` cannot be used (they are matched as literal text, so they never match a title or button and nothing is pressed).
+- **If a press gets no answer from the device, the same alert is not pressed again**, because the first press may have worked. If the
+  alert closes, the scenario continues; if it stays, the step fails and says that the result of the press is unknown.
 - **A registration is removed after closing `times:` alerts** (2 by default; a value of 0 or less is treated as 1).
   When none are left, the check for alerts stops too. Register before the action that triggers
   the alert — `beforeEach()` works, registering it once per `@Test` (same lifetime as

@@ -132,7 +132,7 @@ final class DriverFailureTextTests: XCTestCase {
         let driver = ThrowingDriver()
         driver.orientation = .landscape
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
-        executor.lastAlertPressFailure = SystemUIGate.PressFailure(label: "許可しない", reason: "HTTP 422")
+        executor.lastAlertPressFailure = SystemUIGate.PressFailure(label: "許可しない", reason: "HTTP 422", mayHaveLanded: false)
         let registered = await executor.alertGateFailureMessage(covering: "写真", actualButtons: ["許可しない"], frontTitle: nil, pressedTitle: nil)
         XCTAssertTrue(registered.contains("rotateTo(.portrait)"), registered)
         XCTAssertTrue(registered.hasSuffix(SystemUIGate.raiseInPortrait), registered)

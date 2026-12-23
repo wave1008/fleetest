@@ -713,13 +713,27 @@ extension StepExecutor {
                 // **どちらでも解決できないときだけ**システム許可アラートを閉じる(閉じたら
                 // 木を取り直して1回やり直す)。解決できているならシナリオ自身がそのアラートを
                 // 操作しようとしているので奪わない(dismissSystemAlert の宣言)
-                if resolved == nil, LocatorResolver.resolveDetailed(step: step, in: fsnap) == nil,
-                   await dismissSystemAlert(in: fsnap, via: fb) != nil {
-                    start = clock.now
-                    fsnap = (try? await fb.snapshot()) ?? fsnap
-                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-                    snapshot = (try? await driver.snapshot()) ?? snapshot
-                    resolved = LocatorResolver.resolve(step: step, in: snapshot)
+                if resolved == nil, LocatorResolver.resolveDetailed(step: step, in: fsnap) == nil {
+                    var dismissed = await dismissSystemAlert(in: fsnap, via: fb) != nil
+                    if uncertainAlertPress != nil {
+                        // 押した手が届いたか分からない。閉じたと分かるまで進まず(門が待つ)、残れば門の文で落とす
+                        if let blocked = try await waitOutSystemUI(step: step, phase: &phase) { return StepOutcome(status: blocked) }
+                        dismissed = uncertainAlertPress == nil
+                        // 印が残って通ったのは、対象がアラートの木で解けた回だけ。裏のアプリの木は採らない
+                        if !dismissed {
+                            fsnap = (try? await fb.snapshot()) ?? fsnap
+                            if let uncertain = uncertainAlertPress, LocatorResolver.resolveDetailed(step: step, in: fsnap) == nil {
+                                return StepOutcome(status: await failedByUncertainAlertPress(uncertain.failure))
+                            }
+                        }
+                    }
+                    if dismissed {
+                        start = clock.now
+                        fsnap = (try? await fb.snapshot()) ?? fsnap
+                        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+                        snapshot = (try? await driver.snapshot()) ?? snapshot
+                        resolved = LocatorResolver.resolve(step: step, in: snapshot)
+                    }
                 }
                 if let r = LocatorResolver.resolveDetailed(step: step, in: fsnap),
                    resolved == nil || r.quality == .exact {

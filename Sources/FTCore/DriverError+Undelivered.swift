@@ -29,6 +29,20 @@ extension DriverError {
         if case DriverError.systemAlertBlocked? = error as? DriverError { return true }
         return false
     }
+
+    /// システムアラートのボタンを押す1回のタップの失敗が、**届いたかもしれない**失敗か(true なら押し直さない = DR-136)。
+    /// 押していないと言えるのは、送る前の失敗と、ランナーが答えた 4xx・503 だけ(`/systemui/tap` の断りはタップの前
+    /// = `SystemAlertUnknownPressTests` がランナーのソースで固定。例外は `InterruptionGuard` が後から差し替える 422 で、XCTest が合成せずに
+    /// 諦めた回 = MN-64.5)。500 は合成の途中の例外を含むので「かもしれない」側
+    static func systemAlertPressMayHaveLanded(_ error: Error) -> Bool {
+        guard let driverError = error as? DriverError else { return !isDefiniteDeliveryFailure(error) }
+        switch driverError {
+        case .badResponse(let status, _): return !((400..<500).contains(status) || status == 503)
+        case .bridgeUnreachable, .deliveryUnknown: return true
+        case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .realTouchElsewhere,
+             .argumentRejected, .returnKeyInsertsLine, .notDelivered, .displayNotApplied: return false
+        }
+    }
 }
 
 /// 届けずに断られて引き直した事実。`reason` は最後に断られた理由の注記・`milliseconds` は断られた試行と引き直しまでの間隔の合計

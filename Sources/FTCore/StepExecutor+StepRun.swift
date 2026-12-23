@@ -72,6 +72,7 @@ extension StepExecutor {
         if step.action != "setPickerValue" { pickerDeferredTree = nil; pickerRunBaseline = nil }
         systemAlertProbeFailure = nil
         lastAlertPressFailure = nil
+        uncertainPressSettledThisStep = false
         // iOS の序数は木の並びに依存し、モード(in-app / XCUITest)で別の要素を指しうる(`FlowLocator.hasUnscopedOrdinal`)
         if !isAndroid, step.locator?.hasUnscopedOrdinal == true { noteCodesThisStep.insert(.ordinalWithoutScope) }
         // デバイスに触る前に断る(アクションも検証も通る入口。秒数の型へ変える所が下流に散っている)

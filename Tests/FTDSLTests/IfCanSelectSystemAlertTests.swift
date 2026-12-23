@@ -52,6 +52,9 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
         var dismissed = false
         /// 押した後も木に写り続ける枚数(閉じるアニメーション)。写らなくなった時に対象が現れる
         var lingering = 0
+        /// 押す要求の応答が返らない。`landsAnyway` = それでもアラートは閉じる
+        var tapGetsNoAnswer = false
+        var landsAnyway = false
         init(app: AppDriverStub) { self.app = app }
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "-", osVersion: "-", sessionBundleID: nil)
@@ -74,8 +77,13 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
         }
         func tap(ref: Int) async throws {
             tappedRefs.append(ref)
-            dismissed = true
-            if lingering == 0 { app.showsTarget = true }
+            if !tapGetsNoAnswer || landsAnyway { dismissed = true }
+            if dismissed, lingering == 0 { app.showsTarget = true }
+            if tapGetsNoAnswer { throw DriverError.bridgeUnreachable(context: DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false), detail: "the request timed out") }
+        }
+        func systemAlert() async -> Probe<SystemAlertProbeResponse> {
+            .value(dismissed ? SystemAlertProbeResponse(present: false)
+                : SystemAlertProbeResponse(present: true, title: "位置情報の使用を許可しますか?", buttons: ["許可しない", "アプリの使用中は許可"]))
         }
         func tap(x: Double, y: Double) async throws {}
         func type(ref: Int?, text: String) async throws {}
@@ -160,6 +168,24 @@ final class IfCanSelectSystemAlertTests: XCTestCase {
         XCTAssertEqual(alert.tappedRefs, [3])
         XCTAssertFalse(first)
         XCTAssertTrue(second, "閉じる前の画面で「無い」と答えた")
+    }
+
+    /// 押す要求の応答が無い回: 閉じていれば見直して成立・残っていれば「無い」と答えずに失敗。どちらも押し直さない(DR-136)
+    func test届いたか分からない押しの後は押し直さず無いとも言わない() {
+        for lands in [true, false] {
+            let app = AppDriverStub()
+            app.showsOther = true
+            let alert = AlertDriverStub(app: app)
+            alert.tapGetsNoAnswer = true
+            alert.landsAnyway = lands
+            let core = makeCore(app: app, alert: alert, buttons: ["アプリの使用中は許可"])
+            let outcome = core.canSelect(FTSelector.parse("#btnStart"), waitSeconds: 0)
+            XCTAssertEqual(alert.tappedRefs, [3], "lands=\(lands)")
+            XCTAssertEqual(outcome.found, lands)
+            if lands { XCTAssertNil(outcome.unread) } else {
+                XCTAssertTrue(outcome.unread?.reason.contains("without knowing whether it reached the alert") ?? false, "\(outcome)")
+            }
+        }
     }
 
     /// 陰性対照: ラベル未設定なら閉じない(= 従来どおり not met)

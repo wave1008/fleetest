@@ -234,7 +234,11 @@ public enum SystemUIGate {
     public struct PressFailure: Sendable, Equatable {
         public let label: String
         public let reason: String
-        public init(label: String, reason: String) { self.label = label; self.reason = reason }
+        /// 押す要求が届いたか分からない(押し直していない)。false = 押していないと分かっている
+        public let mayHaveLanded: Bool
+        public init(label: String, reason: String, mayHaveLanded: Bool) {
+            self.label = label; self.reason = reason; self.mayHaveLanded = mayHaveLanded
+        }
     }
 
     /// 裏のアプリにもアラートのボタンと同じ指定に当たる要素がある回の事実と対処(ft_batch は対処を `alertButton` に差し替える)。
@@ -276,6 +280,11 @@ public enum SystemUIGate {
         if let covering { message += " (\(covering))" }
         message += inAppBridge ? ". The in-app bridge could still reach the app, but a person could not, so the step was not performed."
             : ", so the step was not performed."
+        if let pressFailure, pressFailure.mayHaveLanded {
+            return message + " A registered iosAlertHandler entry (\(declaredButtons.joined(separator: " / "))) matched the button"
+                + " \"\(pressFailure.label)\" on it, and a press was sent, but whether it reached the alert is unknown"
+                + " (\(pressFailure.reason)). It was not pressed again, and no later reading showed that this alert had closed."
+        }
         if let pressFailure {
             message += " A registered iosAlertHandler entry (\(declaredButtons.joined(separator: " / "))) matched the button"
                 + " \"\(pressFailure.label)\" on it, but pressing it failed (\(pressFailure.reason)), so the alert stayed."
@@ -333,5 +342,10 @@ struct AlertGateBudget {
     mutating func note(front: SystemAlertProbeResponse?, afterPress: Bool, now: ContinuousClock.Instant) {
         guard let front, front.present, let title = front.title, !title.isEmpty, seen.insert(title).inserted, afterPress else { return }
         deadline = max(deadline, now.advanced(by: window))
+    }
+
+    /// 届いたか分からない押しの後は、閉じ終わるのを見るぶんだけ延ばす(応答の時間切れだけで予算を使い切り、閉じたアラートを赤にしない)
+    mutating func noteUncertainPress(at pressed: ContinuousClock.Instant) {
+        deadline = max(deadline, pressed.advanced(by: window))
     }
 }

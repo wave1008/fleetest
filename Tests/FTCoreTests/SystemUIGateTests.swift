@@ -291,7 +291,7 @@ final class SystemUIGateTests: XCTestCase {
     func testFailureMessageSaysMatchedButNotPressedAndTheLandscapeRemedy() {
         let message = SystemUIGate.failureMessage(
             covering: "写真ライブラリ", actualButtons: ["許可しない"], declaredButtons: ["許可しない"],
-            pressFailure: .init(label: "許可しない", reason: "HTTP 422"), suppressed: false, matchesFront: false,
+            pressFailure: .init(label: "許可しない", reason: "HTTP 422", mayHaveLanded: false), suppressed: false, matchesFront: false,
             pressed: .notPressed, landscapeRemedy: "rotateTo(.portrait) first", inAppBridge: true)
         XCTAssertFalse(message.contains("matched a button on it"), "一致したのに「一致しない」と言わない: \(message)")
         XCTAssertTrue(message.contains("matched the button \"許可しない\""), message)
@@ -300,7 +300,7 @@ final class SystemUIGateTests: XCTestCase {
 
         let portrait = SystemUIGate.failureMessage(
             covering: "写真ライブラリ", actualButtons: ["許可しない"], declaredButtons: ["許可しない"],
-            pressFailure: .init(label: "許可しない", reason: "HTTP 422"), suppressed: false, matchesFront: false, pressed: .notPressed, landscapeRemedy: nil, inAppBridge: true)
+            pressFailure: .init(label: "許可しない", reason: "HTTP 422", mayHaveLanded: false), suppressed: false, matchesFront: false, pressed: .notPressed, landscapeRemedy: nil, inAppBridge: true)
         XCTAssertFalse(portrait.contains("rotateTo"), "縦向きには言わない: \(portrait)")
         // XCUITest のブリッジ(MCP・xcuitest モード)では、in-app ブリッジの話をしない
         let xcuitest = SystemUIGate.failureMessage(covering: "写真", actualButtons: ["許可しない"], declaredButtons: ["許可"],

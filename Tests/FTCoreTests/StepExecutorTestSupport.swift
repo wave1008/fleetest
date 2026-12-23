@@ -283,8 +283,15 @@ final class FakeAppDriver: AppDriver {
     /// ref タップが先頭から順に投げるエラー(使い切ったら成功する)。ブリッジの断りの擬似
     var tapErrors: [Error] = []
 
+    /// ref タップが返る(投げる)までの時間。応答の時間切れの擬似
+    var tapDelay: Duration?
+    /// ref タップが成否を返す直前に呼ぶ(失敗する回も。`afterTap` は成功した回だけ)
+    var beforeTapReturns: (() -> Void)?
+
     func tap(ref: Int) async throws {
         log.entries.append("\(name).tap(ref:\(ref))")
+        if let tapDelay { try? await Task.sleep(for: tapDelay) }
+        beforeTapReturns?()
         if !tapErrors.isEmpty { throw tapErrors.removeFirst() }
         afterTap?()
     }

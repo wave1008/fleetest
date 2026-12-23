@@ -35,13 +35,15 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         var probe = await probeSystemAlert(fb, phase: &phase)
-        guard SystemUIGate.isCovered(probe) else { return nil }
+        // 届いたか分からない押しが残る間は、照会が失敗した回を「覆われていない」と読まない(答えが来れば probeSystemAlert が印を外す)
+        guard SystemUIGate.isCovered(probe) || uncertainAlertPress != nil else { return nil }
         systemUICoveredThisStep = true
 
         // このステップで最後に押したアラートの題名(押した直後は閉じる途中の同じアラートがまだ読める)。直前の ifCanSelect が押した分も含む
         var pressedTitle = pressedAlertStillClosing?.title
         var budget = AlertGateBudget(deadline: clock.now.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout)),
                                      window: alertClosingWindow)
+        if let uncertain = uncertainAlertPress { budget.noteUncertainPress(at: uncertain.at) }   // `waitSeconds: 0` でも閉じ終わるのを見る
         budget.note(front: probe, afterPress: pressedTitle != nil, now: clock.now)
         var backoff = PollBackoff()
         var covering = SystemUIGate.describeCovering(probe)
@@ -82,6 +84,11 @@ extension StepExecutor {
                 if !SystemUIGate.isCovered(probe) { return nil }
                 continue   // 次の1枚を同じ順序で扱う
             }
+            if let uncertain = uncertainAlertPress {
+                budget.noteUncertainPress(at: uncertain.at)
+                noteCodesThisStep.insert(.waitedForSystemUI)
+            }
+            if uncertainPressSettledThisStep { pressedTitle = lastPressedAlert?.title }
             // 1枚押した後に、残りの登録のどれも閉じない別の題名のアラートが前面なら、待っても閉じるものが無い(Apple マップの
             // 初回起動 = 位置情報の次に連絡先。5 秒を丸ごと待ってから落ちていた)。題名が同じ・読めないうちは、押したアラートが
             // 閉じる途中かもしれないので待つ
@@ -101,8 +108,8 @@ extension StepExecutor {
             covering = SystemUIGate.describeCovering(probe) ?? covering
             if let probe { frontTitle = probe.title }
             if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
-            budget.note(front: probe, afterPress: pressedTitle != nil, now: clock.now)
-            if !SystemUIGate.isCovered(probe) {
+            budget.note(front: probe, afterPress: pressedTitle != nil || uncertainAlertPress != nil, now: clock.now)
+            if !SystemUIGate.isCovered(probe), uncertainAlertPress == nil {
                 noteCodesThisStep.insert(.waitedForSystemUI)
                 return nil
             }
@@ -114,6 +121,7 @@ extension StepExecutor {
     public func registeredAlertRefusalBeforeDirectOperation(action: String) async throws
         -> (message: String, kind: StepFailureKind)? {
         lastAlertPressFailure = nil   // ステップの入口を通らないので、前のステップの控えを持ち越さない
+        uncertainPressSettledThisStep = false
         var phase = PhaseAccumulator()
         guard case .failed(let message)? = try await waitOutSystemUI(step: FlowStep(action: action), phase: &phase)
         else { return nil }
@@ -140,6 +148,13 @@ extension StepExecutor {
             lastAlertPressFailure = nil
             return nil
         }
+        if let uncertain = uncertainAlertPress {
+            settleUncertainAlertPress(tree: snapshot)
+            guard uncertainAlertPress == nil else {
+                lastAlertPressFailure = uncertain.failure
+                return nil
+            }
+        }
         guard let snapshot = await treeAfterPressedAlertCloses(snapshot, via: fallback, until: deadline) else {
             lastAlertPressFailure = nil
             return nil
@@ -150,13 +165,20 @@ extension StepExecutor {
             // はみ出す形(横向き)は「一致しない」でなく、押さなかった事実として控える(押しに行かない = 横向きは押せない)
             lastAlertPressFailure = systemAlertWatchlist.matchedButtonOutsideFrame(in: snapshot.elements)
                 .flatMap { hit in hit.label.map {
-                    SystemUIGate.PressFailure(label: $0, reason: "the button's frame lies outside the alert's frame, so it was not tapped")
+                    SystemUIGate.PressFailure(label: $0, reason: "the button's frame lies outside the alert's frame, so it was not tapped", mayHaveLanded: false)
                 } }
             return nil
         }
-        do { try await fallback.tap(ref: button.ref) } catch {
+        do { try await fallback.tap(ref: button.ref) } catch where DriverError.systemAlertPressMayHaveLanded(error) {
+            // 届いたか分からない(DR-136)。押せていれば閉じる途中なので、次の周で同じボタンを押し直すと裏のアプリに当たる
+            let failure = SystemUIGate.PressFailure(label: label, reason: error.localizedDescription, mayHaveLanded: true)
+            lastAlertPressFailure = failure
+            uncertainAlertPress = (alert.label ?? "", index, failure, ContinuousClock.now)
+            onSystemAlertDismissed?(SystemAlertDismissal.uncertainPressDescription(button: button, on: alert))
+            return nil
+        } catch {
             // 一致したが押せなかった(横向きの SpringBoard 等)。台帳は進めない。門の失敗文が「一致しない」と言わないよう控える
-            lastAlertPressFailure = SystemUIGate.PressFailure(label: label, reason: error.localizedDescription)
+            lastAlertPressFailure = SystemUIGate.PressFailure(label: label, reason: error.localizedDescription, mayHaveLanded: false)
             return nil
         }
         lastAlertPressFailure = nil
@@ -165,6 +187,54 @@ extension StepExecutor {
         onSystemAlertDismissed?(
             SystemAlertDismissal.actionDescription(pressed: button, on: alert))
         return label
+    }
+
+    /// 届いたか分からない押しの相手が閉じたと、照会の答えで言えたら印を外す。**前面が別の題名なだけでは外さない** ——
+    /// 照会は最前面の1枚しか返さず、相手がその裏に残っていれば押し直してしまう(木で確かめるのは `settleUncertainAlertPress(tree:)`)
+    func settleUncertainAlertPress(front: SystemAlertProbeResponse) {
+        if !front.present { countUncertainAlertPress() }
+    }
+
+    private func settleUncertainAlertPress(tree: SnapshotResponse) {
+        guard let uncertain = uncertainAlertPress,
+              SystemAlertDismissal.showsOnlyOtherAlerts(in: tree.elements, than: uncertain.title) else { return }
+        countUncertainAlertPress()
+    }
+
+    /// 相手が閉じたので、普通に押せた1枚と同じ扱いにする(数えないと `times` より多く押しうる)
+    private func countUncertainAlertPress() {
+        guard let uncertain = uncertainAlertPress else { return }
+        uncertainAlertPress = nil
+        uncertainPressSettledThisStep = true
+        lastAlertPressFailure = nil
+        lastPressedAlert = (uncertain.title, ContinuousClock.now)
+        systemAlertWatchlist.notePressed(uncertain.ruleIndex)
+    }
+
+    /// 届いたか分からない押しの相手が、閉じたと言えないまま照会にも答えが無い回の失敗
+    func failedByUncertainAlertPress(_ failure: SystemUIGate.PressFailure) async -> StepResult.Status {
+        lastAlertPressFailure = failure
+        return failed(.systemUICovered, await alertGateFailureMessage(covering: nil, actualButtons: [], frontTitle: nil, pressedTitle: nil))
+    }
+
+    /// `ifCanSelect` と検証の門用: 届いたか分からない押しの相手が閉じるのを `alertClosingWindow` まで待つ。
+    /// 戻り値 = 閉じたと言えなかったときの事実(nil = 印が無いか、閉じた)
+    public func uncertainAlertStillInFront(via fallback: AppDriver) async -> String? {
+        var backoff = PollBackoff()
+        var phase = PhaseAccumulator()
+        while let uncertain = uncertainAlertPress {
+            let front = await probeSystemAlert(fallback, phase: &phase)
+            if let title = front?.title, !title.isEmpty, title != uncertain.title, let tree = try? await fallback.snapshot() {
+                settleUncertainAlertPress(tree: tree)
+            }
+            guard uncertainAlertPress != nil else { return nil }
+            guard ContinuousClock.now - uncertain.at < alertClosingWindow,
+                  (try? await Task.sleep(for: backoff.nextDelay())) != nil else {
+                return "a press of \"\(uncertain.failure.label)\" on the system alert \"\(uncertain.title)\" was sent without knowing"
+                    + " whether it reached the alert (\(uncertain.failure.reason)); it was not pressed again"
+            }
+        }
+        return nil
     }
 
     /// 登録は押した後も残りうる(`times`)ので、**押した直後の木に写る閉じる途中の同じアラートを2枚目と読んで押さない**

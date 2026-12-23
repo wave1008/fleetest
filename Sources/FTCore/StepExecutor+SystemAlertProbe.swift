@@ -103,7 +103,9 @@ extension StepExecutor {
         let start = clock.now
         defer { phase.snapshotMs += DurationConversion.milliseconds(clock.now - start) }
         switch await fb.systemAlert() {
-        case .value(let probe): return probe
+        case .value(let probe):
+            settleUncertainAlertPress(front: probe)
+            return probe
         case .notAnswerable: return nil
         case .failed(let reason):
             noteCodesThisStep.insert(.systemAlertProbeFailed)

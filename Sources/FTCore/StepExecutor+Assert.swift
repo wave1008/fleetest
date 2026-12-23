@@ -479,7 +479,17 @@ extension StepExecutor {
         let clock = ContinuousClock()
         var start = clock.now
         var probe = await probeSystemAlert(fb, phase: &phase)
-        guard SystemUIGate.isCovered(probe) else { return status }
+        // 照会が失敗しただけの回は、押した相手が閉じたと言えるまで緑にも赤にも使わない。閉じていても別のアラートが前面かもしれないので聞き直す
+        if !SystemUIGate.isCovered(probe), let uncertain = uncertainAlertPress {
+            guard await uncertainAlertStillInFront(via: fb) == nil else { return await failedByUncertainAlertPress(uncertain.failure) }
+            probe = await probeSystemAlert(fb, phase: &phase)
+        }
+        guard SystemUIGate.isCovered(probe) else {
+            // 検証の本体が押したが応答を失い、もう閉じていた。押す要求の時間切れで期限が過ぎ、押す前の画面で出した赤なので判定し直す
+            guard uncertainPressSettledThisStep, case .failed = status else { return status }
+            noteCodesThisStep.insert(.waitedForSystemUI)
+            return try await dispatchAssert(assert, step: step, phase: &phase)
+        }
 
         // **登録があるなら、まず閉じてみる**。照合せずに失敗へ落とすと、失敗メッセージの
         // 「どの登録も一致しなかった」が**やっていないことをやったと書く**ことになる
@@ -513,22 +523,30 @@ extension StepExecutor {
                     budget.note(front: probe, afterPress: true, now: clock.now)
                     continue
                 }
+                if let uncertain = uncertainAlertPress { budget.noteUncertainPress(at: uncertain.at) }
+                if uncertainPressSettledThisStep { pressedTitle = lastPressedAlert?.title }
             }
             // 押さなかった周は、いま前面の答えで決める(閉じ終わるのを待って戻った回は、手元の答えが古い)
             probe = SystemUIGate.frontAfter(await probeSystemAlert(fb, phase: &phase), last: probe, pressedTitle: pressedTitle)
             if let read = probe?.buttons, !read.isEmpty { actualButtons = read }
             guard let front = probe, SystemUIGate.isCovered(front) else { break }
-            budget.note(front: front, afterPress: pressedTitle != nil, now: clock.now)
+            budget.note(front: front, afterPress: pressedTitle != nil || uncertainAlertPress != nil, now: clock.now)
             // 待つ値打ちがあるのは2つだけ: 登録が閉じられる次の1枚(予算まで。抑止中と、押すのに失敗した回は待っても閉じない)・
             // 押したアラートが閉じる途中(窓の終わりまで。使い切って登録が外れた後も・`waitSeconds: 0` でも待つ。題名が読めない瞬間を
             // 含む = 操作側と同じ)。どちらでもなければその場で落とす
             let closable = clock.now < budget.deadline && !handlersSuppressed && lastAlertPressFailure == nil
                 && systemAlertWatchlist.rules.contains { SystemAlertDismissal.ruleApplies($0, to: front) }
             let closing = pressedAlertStillClosing.map { (front.title ?? "").isEmpty || $0.title == front.title } ?? false
+                || (uncertainAlertPress != nil && clock.now < budget.deadline)
             guard closable || closing else { break }
             start = clock.now
             guard (try? await Task.sleep(for: backoff.nextDelay())) != nil else { break }
             phase.waitMs += DurationConversion.milliseconds(clock.now - start)
+        }
+        // ループは照会の失敗でも抜ける(`frontAfter`)。押した相手が閉じたと言えなければ、覆いが消えたと読まない
+        if !SystemUIGate.isCovered(probe), let uncertain = uncertainAlertPress {
+            guard await uncertainAlertStillInFront(via: fb) == nil else { return await failedByUncertainAlertPress(uncertain.failure) }
+            probe = await probeSystemAlert(fb, phase: &phase)
         }
         // **覆いの下で出した答えは捨てて判定し直す**: 人手には見えていない画面で下した判定は
         // 根拠にならない。覆いが消えた画面で改めて答えを出す(検証は読み取りだけなので

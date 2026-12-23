@@ -164,6 +164,12 @@ public enum SystemAlertDismissal {
         return nil
     }
 
+    /// 木に別のアラートだけが在り、`title` のアラートは無いか。アラートが1枚も無い木は false(読み落としと見分けられない)
+    static func showsOnlyOtherAlerts(in elements: [ElementInfo], than title: String) -> Bool {
+        let titles = elements.filter { $0.type == "alert" }.map { $0.label ?? "" }
+        return !titles.isEmpty && titles.allSatisfy { !$0.isEmpty && $0 != title }
+    }
+
     /// 前面のアラート(題名とボタン名の照会)を、この登録が閉じるか。MCP が「続きの宣言が閉じる」と判断する2箇所が共有する
     public static func ruleApplies(_ rule: SystemAlertRule, to alert: SystemAlertProbeResponse) -> Bool {
         alert.present && ValuePattern.patternMatches(rule.alert, value: alert.title)
@@ -183,5 +189,11 @@ public enum SystemAlertDismissal {
             return "pressed \"\(label)\" on a system alert (iosAlertHandler)"
         }
         return "pressed \"\(label)\" on the system alert \"\(title)\" (iosAlertHandler)"
+    }
+
+    /// 押す要求の後に応答が無かった回の記録(押したとは言わない)
+    public static func uncertainPressDescription(button: ElementInfo, on alert: ElementInfo) -> String {
+        "sent a press of \"\(button.label ?? "(no label)")\" to the system alert \"\(alert.label ?? "")\" (iosAlertHandler),"
+            + " but whether it reached the alert is unknown; it was not pressed again"
     }
 }

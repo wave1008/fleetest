@@ -158,8 +158,14 @@ extension FTDriveCore {
             if LocatorResolver.resolve(step: step, in: again, strictForAssert: true) != nil { return result(true) }
             pressed = FTSync.run({ await executor.dismissSystemAlert(in: again, via: fb) }) ?? nil
         }
-        guard pressed != nil || wasClosing else { return result(false) }
+        // 押した手が届いたか分からない(押し直さない)。閉じたと言えなければ「無い」と言わない(割り込みの interruptDismissUncertain と同じ)
+        let pressUncertain = executor.uncertainAlertPress != nil
+        let stillInFront = pressUncertain ? FTSync.run({ await executor.uncertainAlertStillInFront(via: fb) }) ?? nil : nil
+        guard pressed != nil || wasClosing || pressUncertain else { return result(false) }
         guard let after = readPrimary() else { return result(false) }
-        return result(LocatorResolver.resolve(step: step, in: after, strictForAssert: true) != nil)
+        if LocatorResolver.resolve(step: step, in: after, strictForAssert: true) != nil { return result(true) }
+        guard let stillInFront else { return result(false) }
+        return CanSelectOutcome(found: false, dismissed: dismissed, unread: SnapshotReadFailure(
+            reason: stillInFront + ", so whether the selector is absent cannot be decided", kind: nil, isDecision: true))
     }
 }
