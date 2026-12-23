@@ -392,4 +392,35 @@ extension MCPServer {
     static func isSymbolOnlyLabel(_ label: String) -> Bool {
         !label.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
     }
+
+    /// 「名前: 」で終わる押せる要素。値が後から付くとラベルが変わり、全文一致のセレクタが外れる
+    /// (実アプリの経路画面で、読み込み中に読んだラベルのまま押して外れていた)。**末尾の空白まで揃った形だけ** ——
+    /// 「:」で終わるだけの見出し・フォームの項目名は値が付かない。1つに決まる id を持つ要素は id で指せるので黙る。
+    /// 切って印字される長いラベルは truncatedLabelNote が部分一致を案内する
+    static func unfilledLabelNote(_ snapshot: SnapshotResponse, abbreviated: Bool = false) -> String {
+        var labels: [String] = []
+        var forms: [String] = []
+        for element in snapshot.elements where element.type == "clickable" || element.type == "button" {
+            guard let label = element.label, let last = label.last, last.isWhitespace,
+                  label.count <= SnapshotRenderer.labelDisplayLimit, !label.contains(where: \.isNewline) else { continue }
+            let name = label.trimmingCharacters(in: .whitespaces)
+            guard let colon = name.last, colon == ":" || colon == "：", name.count > 1, !labels.contains(label) else { continue }
+            if let id = element.identifier, !id.isEmpty,
+               !snapshot.elements.contains(where: { $0.identifier == id && $0.ref != element.ref }) { continue }
+            let form = name + "*"
+            guard selectorPicks(form, element, in: snapshot) else { continue }
+            labels.append(label)
+            forms.append(form)
+            if labels.count == maxUnfilledLabelsListed { break }
+        }
+        guard !labels.isEmpty else { return "" }
+        let write = forms.joined(separator: " / ")
+        guard !abbreviated else { return "note: labels ending in \":\" may still get a value — select with \(write)\n" }
+        return "note: nothing follows the \":\" in " + labels.map { "\"\($0)\"" }.joined(separator: ", ")
+            + " — a value may be filled in later, and the label as listed then stops matching. Select by the part before it: "
+            + write + "\n"
+    }
+
+    /// 書き方が分かれば足りるので並べるのは数件(注記1本の量を抑える)
+    static let maxUnfilledLabelsListed = 3
 }

@@ -115,7 +115,9 @@ extension MCPServer {
                     if alertClause.isEmpty, let changed = Self.frontAppChangedMiss(
                         selector, parsed: parsed!, launched: launchedBundleIDs[Self.sessionKey(args)], snapshot: snapshot,
                         isAndroid: isAndroid, framework: knownUIFramework(args: args)) {
-                        throw MCPError(changed + "\n" + (await attachedCurrentScreen(snapshot, driver: d, args: args)))
+                        throw MCPError(changed + "\n"
+                            + Self.dialogRetryHint(tool: Self.currentTool, args: args, selector: selector, snapshot: snapshot)
+                            + (await attachedCurrentScreen(snapshot, driver: d, args: args)))
                     }
                     // snapshotAfter を頼んだ呼び出しには今の画面を添える(断りの次に必ず ft_snapshot を撮っていた = Apple マップの計測。
                     // ft_batch の失敗も木を添える)。頼んでいなければ従来の「ft_snapshot を撮れ」。

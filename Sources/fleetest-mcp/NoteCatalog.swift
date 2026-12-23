@@ -154,6 +154,10 @@ enum NoteCatalog {
         Entry(key: "framelessTextsNote", contexts: [.snapshot, .scrollTo], abbreviates: false) { input, _ in
             MCPServer.framelessTextsNote(input.snapshot)
         },
+        // ft_scroll_to には載せない: 値を待つ形は画面を開いた直後に出るもので、送って出てきた行では見ていない
+        Entry(key: "unfilledLabelNote", contexts: [.snapshot], abbreviates: true) { input, abbreviated in
+            MCPServer.unfilledLabelNote(input.snapshot, abbreviated: abbreviated)
+        },
         Entry(key: "truncatedLabelNote", contexts: [.snapshot, .scrollTo], abbreviates: true) { input, abbreviated in
             // **短縮形をさらに短くした**: 実運用の記録で 105 B が **6回/run**
             // 出ていた(Bench/measurements.md)。短縮形なのに満額の指示をそのまま繰り返して

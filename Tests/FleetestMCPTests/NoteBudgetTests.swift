@@ -35,7 +35,9 @@ final class NoteBudgetTests: XCTestCase {
     // どの読み方でも見えず、エージェントは「運賃は表示されていない」と誤って報告する。申告
     // `framelessTexts` でしか出ないのでコーパスでは黙る(NoteCoverageTests.knownSilent に理由)。
     // 台帳は docs/mcp-audit-rounds.md の当該節
-    static let budget = 20
+    // 21 本目 = `unfilledLabelNote`(2026-12-23)。根拠は「デバイスの witness + 固定コーパス全数で誤検知0」の側。
+    // 「名前: 」の後に値が付いてラベルが変わり、読んだとおりのセレクタが外れる(台帳の当該節)
+    static let budget = 21
 
     /// **等号**で照合する。`<=` にすると「上限に余裕があるうちは黙って増やせる」ことになり、
     /// ラチェットとして機能しない(`knownSilent` を等号で照合しているのと同じ理由 ——
@@ -64,6 +66,8 @@ final class NoteBudgetTests: XCTestCase {
             "webViewUnreadNote",
             // 2026-12-16: 申告(framelessTexts)由来。knownSilent に理由付きで登録
             "framelessTextsNote",
+            // 2026-12-23: 読み込み中の「名前: 」。knownSilent に理由付きで登録
+            "unfilledLabelNote",
         ]
         let actual = Set(NoteCatalog.snapshotNotes.map(\.key))
         XCTAssertEqual(

@@ -285,6 +285,9 @@ final class NoteCoverageTests: XCTestCase {
         // それより前のブリッジで採った(欄自体が無い)。木の形からは決まらない(大きさ0の文字は elements に入らない)。
         // 発火は Apple マップの経路一覧(運賃の文字)で確認。両方向は FramelessTextsNoteTests で固定
         "framelessTextsNote",
+        // **読み込み中の一瞬の木でしか出ない**(値が届くとラベルが変わる)。コーパスの and-directions_tabs にある
+        // 「運転モード: 」は選択中で押せない `other` なので対象外。両方向は DialogRetryHintTests で固定
+        "unfilledLabelNote",
     ]
 
     /// 1画面ぶんの注記の合計バイトの上限。**エージェントは木を読みに来ているのであって
