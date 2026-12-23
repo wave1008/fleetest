@@ -1031,8 +1031,8 @@ extension StepExecutor {
             }
             toolWaitedForTarget = toolWaitedForTarget || waited.replaced
         }
-        // 閉じかけの全面の層は、長押し・doubleTap・要素のドラッグでも tap と同じだけ待つ(tap は自分の分岐で待つ)
-        if ["holdStart", "doubleTap", "swipeElementToElement"].contains(action), !switchedToFallbackDriver,
+        // 閉じ始めた全面の層(メニュー・ダイアログの背景)が消えるのを短く待つ。待った後の木・対象で続ける(撃つ前の ref は読み直しで無効)
+        if ["tap", "holdStart", "doubleTap", "swipeElementToElement"].contains(action), !switchedToFallbackDriver,
            let waited = try await awaitClosingFullScreenLayer(element, in: snapshot, step: step, phase: &phase) {
             guard let again = waited.element else {
                 return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — \(waited.note)"))
@@ -1188,7 +1188,8 @@ extension StepExecutor {
             // pinch / swipeBy は「要素を掴んで動かす」形で、無効でも意味があるので対象外
             // pinch / gesture は中心がキーボードの下ならそう言う(注記のみ。swipeBy は容器の枠がキーボードの下まで伸びるのが通常で、
             // 中心が下でも払いは画面の中で切られるので言わない = 毎回の注記にしない)
-            let doubleTapAdvisory = action == "doubleTap" ? await doubleTapAdvisoryResult(element, in: snapshot) : nil
+            let touched = action == "doubleTap" ? nestedSwitchToTouch(element, in: snapshot) ?? element : element
+            let doubleTapAdvisory = action == "doubleTap" ? await doubleTapAdvisoryResult(touched, in: snapshot) : nil
             if doubleTapAdvisory?.namingSuppressed == true { noteCodesThisStep.insert(.occluderNamingSuppressed) }
             let gestureAdvisory = action == "doubleTap"
                 ? Self.joinNotes(doubleTapAdvisory?.text, duplicateRegionAdvisory(element, in: snapshot))
@@ -1208,7 +1209,11 @@ extension StepExecutor {
                 // tap と同じく撃った要素の記録を残す(覆いの疑いの控え `noteCoverSuspect` は記録が無いと捨てられ、
                 // 後続の赤が覆いを名指せなかった)。入口は doubleTap の記録を消す = ここで作り直す
                 await recordInteraction(step: step, element: element, in: snapshot)
-                switch await coveredTouchPlan(element, in: snapshot, step: step) {
+                if touched.ref != element.ref {
+                    gestureTarget = touched.frame
+                    driverFallback = Self.joinNotes(driverFallback, NestedSwitch.touchedNote(element))
+                }
+                switch await coveredTouchPlan(touched, in: snapshot, step: step) {
                 case .none: break
                 case .refuse(let message): return StepOutcome(status: failedWithoutKind(message))
                 case .part(let rect, let note):

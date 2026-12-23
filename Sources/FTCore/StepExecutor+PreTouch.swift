@@ -420,7 +420,7 @@ extension StepExecutor {
                 suspectPath = "advisory-overlay"
             }
             // 名指さない組(`OccluderNaming`)は疑いに記録しない。抑えた事実は赤の案内を組む時点で注記にする(`coveredTouchHint`)
-            if kindResult.namingSuppressed, lastInteraction?.target.ref == element.ref {
+            if kindResult.namingSuppressed, interactionIsFor(element) {
                 lastInteraction?.coverSuspectSuppressed = true
             }
             let covers = isAndroid ? [] : TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements,
@@ -547,7 +547,7 @@ extension StepExecutor {
                 }
                 if suspect == nil,
                    let other = TapTargetGeometry.axHitElsewhere(target: element, in: snapshot.elements, axHit: lands?.axHit),
-                   lastInteraction?.target.ref == element.ref {
+                   interactionIsFor(element) {
                     lastInteraction?.axHitSuspect = TapTargetGeometry.describe(other)
                 }
                 // 測る口(OI-170 ①。注記 `ax-hit-other-element-at-centre` の doc)
@@ -754,19 +754,20 @@ extension StepExecutor {
 
     /// 探索が送って木を動かした先の対象が、XCUITest の当たり判定では押せず、同じ中心を持つ別の押せる要素は押せる
     /// (= 対象は別の層の下に送り込まれている)ときの、その要素の名指し。**探索が「見つかった」と言わないためだけに使う**
-    /// (撃つ前の断りにはしない: XCUITest の false は SwiftUI で送って戻した FAB で誤る)。同じ理由で、直前の読みから
+    /// (撃つ前の断りにはしない: XCUITest の false は SwiftUI で送って戻した FAB で誤る)。同じ理由で、
     /// 枠が変わっていない対象(浮いたボタンは送りで動かない)には掛けない。中心が重ならなければ何も聞かない
-    /// Android は当たり判定が無いので幾何で言う(`screenPinnedCover`)。基準は探索の始めの読み(端に着いた後の直前の読みは対象も動かない)
+    /// Android は当たり判定が無いので幾何で言う(`screenPinnedCover`)。比べる基準は両 OS とも探索の始めの読み(端に着いた後の直前の読みは対象も動かない)
     func unhittableUnderAnotherPressable(_ element: ElementInfo, previous: SnapshotResponse?,
                                          start: SnapshotResponse? = nil,
                                          in snapshot: SnapshotResponse) async -> String? {
+        guard let base = start ?? previous else { return nil }
         if isAndroid {
-            guard !paintOrderIsReal(snapshot.elements), let base = start ?? previous else { return nil }
+            guard !paintOrderIsReal(snapshot.elements) else { return nil }
             return TapTargetGeometry.screenPinnedCover(element, previous: base.elements, in: snapshot.elements)
                 .map(TapTargetGeometry.describe)
         }
-        guard !primaryCaptureOmitsSystemUI, let previous else { return nil }
-        let unmoved = previous.elements.contains {
+        guard !primaryCaptureOmitsSystemUI else { return nil }
+        let unmoved = base.elements.contains {
             $0.identifier == element.identifier && $0.label == element.label && $0.type == element.type
                 && $0.frame == element.frame
         }

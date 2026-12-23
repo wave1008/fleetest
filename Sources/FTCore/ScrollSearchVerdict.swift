@@ -436,7 +436,9 @@ extension ScrollSearchVerdict {
 
     /// 横の払いで画面ごと入れ替わったか(指の払いが「前の画面へ戻る」身振りになった形)。ナビゲーションバーの題・名前が1つも残らず、
     /// バーの外の id の付いた要素も1つも残らないときだけ true。横のページャ・カルーセル(バーか外の要素が残る)、
-    /// バーの無い画面(Compose / Flutter / Android)は区別できないので false。バーの中の子は id を見ない(画面の題は画面をまたいで同じ id を持つ)
+    /// バーの無い画面(Compose / Flutter / Android)は区別できないので false。バーの中の子は id を見ない(画面の題は画面をまたいで同じ id を持つ)。
+    /// **戻るボタンが在って、消えるか名前(= 戻り先の題)が替わったことも求める**(題も中身もページごとに替わるページャを戻る向きに
+    /// 送った形は、戻るボタンが無いか同じまま)。名前の同じ戻るボタンが続く画面へ戻った形は見分けられず false
     static func horizontalSwipeReplacedScreen(before: SnapshotResponse, after: SnapshotResponse) -> Bool {
         func split(_ snapshot: SnapshotResponse) -> (bar: Set<String>, content: Set<String>) {
             let bars = snapshot.elements.filter {
@@ -455,7 +457,12 @@ extension ScrollSearchVerdict {
             }
             return (bar, content)
         }
+        func backButtons(_ snapshot: SnapshotResponse) -> [String] {
+            snapshot.elements.filter { $0.identifier == "BackButton" && $0.type == "button" }.map { $0.label ?? "" }
+        }
         let old = split(before), new = split(after)
+        let backBefore = backButtons(before)
+        guard !backBefore.isEmpty, backBefore != backButtons(after) else { return false }
         return !old.bar.isEmpty && !old.content.isEmpty && !after.elements.isEmpty
             && old.bar.isDisjoint(with: new.bar) && old.content.isDisjoint(with: new.content)
     }

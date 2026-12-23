@@ -347,6 +347,7 @@ extension MCPServer {
                                     fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace,
                                     defersPartialSheetRecovery: true)
         executor.notesLandscapeWithoutRotate = false
+        executor.declaredEdgeDeparture = sessions[Self.sessionKey(args)]?.declaredEdgeDeparture ?? DeclaredEdgeDeparture()
         executor.namesInAppAlertInSearchFailure = false  // アラートは下の失敗文の分岐(`frontInAppAlertWithButtons`)が名指す
         wireAppGoneGuard(executor, driver: scrollDriver, isAndroid: isAndroid, args: args)
         wireDialogSearchGate(executor, driver: scrollDriver, isAndroid: isAndroid, args: args)
@@ -359,6 +360,7 @@ extension MCPServer {
         SlowCallWatchdog.mark("scroll search")
         var outcome = await executor.execute(step)
         SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("scroll search", outcome))
+        sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
         if let switched = executor.scrollFrameSwitchNote { scrollFrameLabelNote += "note: \(switched).\n" }  // 探索が行の容器へ差し替えた注記(DSL は driverFallback)
         // **必ず撮り直す**(0スワイプで見つかった回も)。executor が解決に使った木を再利用して
         // 1枚ぶん(iOS 実測 2.0s)節約する案は実装して**撤回**した ——
@@ -491,12 +493,14 @@ extension MCPServer {
                                                  containerInference: executionDefaults(args).containerInference,
                                                  fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace)
                 retryExecutor.notesLandscapeWithoutRotate = false
+                retryExecutor.declaredEdgeDeparture = executor.declaredEdgeDeparture
                 retryExecutor.namesInAppAlertInSearchFailure = false  // アラートは下の失敗文の分岐(`frontInAppAlertWithButtons`)が名指す
                 wireAppGoneGuard(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
                 wireDialogSearchGate(retryExecutor, driver: scrollDriver, isAndroid: isAndroid, args: args)
                 SlowCallWatchdog.mark("sheet rescue: searching again")
                 outcome = await retryExecutor.execute(step)
                 SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("sheet rescue: searching again", outcome))
+                sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = retryExecutor.declaredEdgeDeparture
                 after = try await freshSnapshot(scrollDriver, args: args)
                 rescueMs = Int((timingClock.now - rescueStart) / .milliseconds(1))
                 // **再試行後にシートが元より縮んでいたら名指しする**(実測: Apple

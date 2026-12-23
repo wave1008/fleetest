@@ -16,4 +16,18 @@ public enum NestedSwitch {
               inner.frame.centerY >= outer.y, inner.frame.centerY <= outer.y + outer.height else { return nil }
         return inner
     }
+
+    /// 中のスイッチへ移した手の注記(tap・長押し・doubleTap・hold で同じ)
+    static func touchedNote(_ element: ElementInfo) -> String {
+        "touched the switch control inside \(TapTargetGeometry.describe(element))"
+    }
+}
+
+extension StepExecutor {
+    /// `element` の代わりに触る中のスイッチ(無ければ nil)。覆いの控えの照合に使う ref も控える
+    func nestedSwitchToTouch(_ element: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {
+        guard let inner = NestedSwitch.inner(of: element, in: snapshot.elements, isAndroid: isAndroid) else { return nil }
+        nestedSwitchRefThisStep = inner.ref
+        return inner
+    }
 }

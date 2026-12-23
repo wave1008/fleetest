@@ -78,4 +78,17 @@ final class NestedSwitchTests: XCTestCase {
         XCTAssertTrue(outcome.driverFallback?.contains("touched the switch control inside") == true,
                       "\(outcome.driverFallback ?? "nil")")
     }
+
+    func testDoubleTapAndHoldAimAtTheInnerSwitch() async {
+        for action in ["doubleTap", "holdStart"] {
+            for (isAndroid, x) in [(false, 336.5), (true, 201.0)] {
+                let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [row])
+                let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: isAndroid, tunables: RunTunables())
+                let outcome = await executor.execute(FlowStep(action: action, locator: FlowLocator(id: "sw_all_day")))
+                XCTAssertEqual(action == "doubleTap" ? driver.lastDoubleTap?.x : driver.lastHold?.x, x, "\(action) android=\(isAndroid)")
+                XCTAssertEqual(outcome.driverFallback?.contains("touched the switch control inside") == true, !isAndroid,
+                               "\(action): \(outcome.driverFallback ?? "nil")")
+            }
+        }
+    }
 }

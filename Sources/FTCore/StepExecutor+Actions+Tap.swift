@@ -22,20 +22,10 @@ extension StepExecutor {
         defer { locals.start = start; locals.snapshot = snapshot; locals.element = namedSwitchRow ?? element; locals.driverFallback = driverFallback; locals.keyboardClosedThisStep = keyboardClosedThisStep }
         // 押す直前の木で1回だけ移す(送り・閉じる・待ちの引き直しは step から外側を引くので、その後で呼ぶ)
         func aimAtNestedSwitch() {
-            guard let inner = NestedSwitch.inner(of: element, in: snapshot.elements, isAndroid: isAndroid) else { return }
-            driverFallback = Self.joinNotes(driverFallback,
-                "touched the switch control inside \(TapTargetGeometry.describe(element))")
+            guard let inner = nestedSwitchToTouch(element, in: snapshot) else { return }
+            driverFallback = Self.joinNotes(driverFallback, NestedSwitch.touchedNote(element))
             namedSwitchRow = element
-            nestedSwitchRefThisStep = inner.ref
             element = inner
-        }
-        // 閉じ始めた全面の層(メニュー・ダイアログの背景)が消えるのを短く待つ。待った後の木・対象で続ける(撃つ前の ref は読み直しで無効)
-        if !switchedToFallbackDriver, let waited = try await awaitClosingFullScreenLayer(element, in: snapshot, step: step, phase: &phase) {
-            guard let again = waited.element else {
-                return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — \(waited.note)"))
-            }
-            (element, snapshot) = (again, waited.snapshot)
-            driverFallback = Self.joinNotes(driverFallback, waited.note)
         }
         // 飲まれたタップの証跡(LastInteraction 参照)。**操作の前**に採る = 比較の基準は
         // 「この操作を撃つ直前の画面」でなければ意味がない

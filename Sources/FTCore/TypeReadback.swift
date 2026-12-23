@@ -343,6 +343,24 @@ public enum TypeReadback {
         + " e.g. pushed up by the keyboard), so whether the text went in was not read back\n"
         + "to check, bring the field back into view (hideKeyboard / rotate back) and read it with valueIs / valueContains"
 
+    /// 欄が打つ前の位置に無く、焦点の欄でも打った文字を確かめられなかったときの注記(ランナーの応答)。動いたのか画面が替わったのかは区別できない
+    public static let targetMovedNote = "the field was no longer where it was before typing (it moved, or the app changed the screen),"
+        + " and the typed text could not be confirmed; not re-sent\nto check, read the field with valueIs / valueContains"
+
+    /// 焦点の欄 `focused` を、枠が動いて引けなくなった id の無い欄 `target` の移動先と見てよいか。id のある対象は id で引けるので対象外。
+    /// 同じ型・大きさ・横位置の id の無い入力欄で、**打つ前の木にその形の欄が対象のほかに無い**こと(桁ごとに欄が分かれた確認コードは
+    /// 打つと焦点が次の欄へ移る。取り違えると別の欄を読んで「入った」と言う)
+    static func isMovedField(_ target: ElementInfo, _ focused: ElementInfo, before: [ElementInfo]) -> Bool {
+        guard (target.identifier ?? "").isEmpty, isTextInput(target), isTextInput(focused), !isMaskedInput(focused),
+              sameShape(focused, target), abs(focused.frame.x - target.frame.x) <= 1 else { return false }
+        return !before.contains { sameShape($0, target) && $0.frame != target.frame }
+    }
+
+    private static func sameShape(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
+        (a.identifier ?? "").isEmpty && a.type == b.type
+            && abs(a.frame.width - b.frame.width) <= 1 && abs(a.frame.height - b.frame.height) <= 1
+    }
+
     /// 打った後に、対象が木から居なくなったか(読み返せなかった理由の事実)。id の無い入力欄(包みの中の欄)は枠が動くと引けないので、
     /// 入力欄が木に1つも無いときだけ居なくなったと言う(Flutter の横向きはキーボードが一覧を高さ 0 まで縮める)。
     /// 押し上げで欄が木の外へ出た形・一覧へ切り替わった形・自動送信された形は区別できないので、呼び手は赤にせず事実(居なくなった)だけ言う

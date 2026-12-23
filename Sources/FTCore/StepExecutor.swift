@@ -1244,8 +1244,14 @@ public final class StepExecutor {
     /// 撃つ前の重なりの疑いを、この手の操作の記録(`lastInteraction`)に控える。記録が別の要素のもの(この手が記録を
     /// 作らない操作)なら控えない = 別の手の失敗に紐づけない
     func noteCoverSuspect(_ cover: String, for element: ElementInfo) {
-        guard let target = lastInteraction?.target, target.ref == element.ref || nestedSwitchRefThisStep == element.ref else { return }
+        guard interactionIsFor(element) else { return }
         lastInteraction?.coverSuspect = cover
+    }
+
+    /// 操作の記録がこの要素のものか(中のスイッチへ移した手は、記録が外側・撃つのが中)
+    func interactionIsFor(_ element: ElementInfo) -> Bool {
+        guard let target = lastInteraction?.target else { return false }
+        return target.ref == element.ref || nestedSwitchRefThisStep == element.ref
     }
 
     /// 直前の tap が解決に使った木(撃つ前)。tap 以外の操作の後は nil。ft_batch が手ごとに「画面が変わったか」を
@@ -1377,8 +1383,8 @@ public final class StepExecutor {
     var pendingScrollFrameNote: String?
     /// 払いの直前に `keyboardSafePath` がキーボードを閉じた回の、閉じて整定した後の木。探索が払うたびに nil へ戻して読む
     var keyboardClosedBeforeSwipe: SnapshotResponse?
-    /// この実行で端から離れたのを見た Web の頁の控え(端の申告の古さの検知)
-    var declaredEdgeDeparture = DeclaredEdgeDeparture()
+    /// この実行で端から離れたのを見た Web の頁の控え(端の申告の古さの検知)。MCP は呼び出しごとに実行器を作るので `DeviceSession` で持ち越す
+    public var declaredEdgeDeparture = DeclaredEdgeDeparture()
     /// 注記 `front-pressable-not-refused` が名指す覆いと対象(ステップごと)
     var frontPressableNotRefusedThisStep: (cover: String, target: String)?
     /// 探索が scrollFrame を行の容器へ差し替えたときの注記(`ScrollFrameResolution.enclosingScrollableNote`)。それ以外は nil。

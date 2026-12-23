@@ -32,6 +32,22 @@ final class ClosingFullScreenLayerWaitTests: XCTestCase {
         XCTAssertTrue((outcome.driverFallback ?? "").contains("it was closing"), outcome.driverFallback ?? "nil")
     }
 
+    /// 層を待つ間に出たシステムアラートの裏へ撃たない(どの操作も同じ答え)
+    func testAlertThatCameUpWhileWaitingStopsEveryTouch() async {
+        for action in ["tap", "holdStart", "doubleTap"] {
+            let log = CallLog()
+            let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [[target, layer], [target, layer], [target]])
+            let system = FakeAppDriver(name: "fallback", log: log, snapshotElements: [[]])
+            system.systemAlertFrames = [SystemAlertProbeResponse(present: true, title: "位置情報", buttons: ["許可しない"])]
+            let executor = StepExecutor(driver: driver, fallbackDriver: system, isAndroid: false,
+                                        tunables: RunTunables(defaultTimeout: 0.3), uiFramework: .reactNative)
+            let outcome = await executor.execute(FlowStep(action: action, locator: FlowLocator(id: "field_fruit"), occlusionGuard: false))
+            guard case .failed(let message) = outcome.status else { XCTFail("\(action): \(outcome.status)"); continue }
+            XCTAssertTrue(message.description.contains("system alert"), "\(action): \(message.description)")
+            XCTAssertFalse(log.entries.contains { $0.hasPrefix("primary.tap") || $0.hasPrefix("primary.hold") || $0.hasPrefix("primary.doubleTap") }, "\(log.entries)")
+        }
+    }
+
     /// 層が残り続けるなら、待ちを上限で打ち切って従来の断り(撃たない)。待った事実は注記に残さず断りの文が言う側に任せる
     func testLayerThatStaysIsStillRefusedAfterTheWait() async {
         let (outcome, _) = await run([[target, layer]])

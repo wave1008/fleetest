@@ -78,7 +78,7 @@ enum ContainerRedirect {
 
     /// 払い直しで動いたときに残す注記(探索と端送りで同じ言い方)
     static func note(vertical: Bool) -> String {
-        "the default swipe was not moving the list, so the swipes were sent inside the only \(vertical ? "vertically" : "horizontally")"
-            + " scrollable area on screen instead (pass scrollFrame: to do this from the first swipe)"
+        "the default swipe was not moving the list, so the swipes were sent inside the only (or, when nested, the innermost)"
+            + " \(vertical ? "vertically" : "horizontally") scrollable area on screen instead (pass scrollFrame: to do this from the first swipe)"
     }
 }

@@ -9,9 +9,10 @@ final class HorizontalSwipeBackTests: XCTestCase {
                     enabled: true, frame: frame, depth: 1)
     }
 
-    private func screen(title: String, content: [String]) -> [ElementInfo] {
+    private func screen(title: String, back: String? = nil, content: [String]) -> [ElementInfo] {
         [element(1, "navigationBar", id: title, frame: FTRect(x: 0, y: 62, width: 390, height: 54)),
          element(2, "staticText", id: "txt_screen_title", label: title, frame: FTRect(x: 100, y: 75, width: 190, height: 17))]
+            + (back.map { [element(3, "button", id: "BackButton", label: $0, frame: FTRect(x: 8, y: 67, width: 80, height: 44))] } ?? [])
             + content.enumerated().map { index, id in
                 element(10 + index, "button", id: id, label: id, frame: FTRect(x: 20, y: 200 + Double(index) * 60, width: 300, height: 44))
             }
@@ -34,7 +35,7 @@ final class HorizontalSwipeBackTests: XCTestCase {
     }
 
     func testAbsenceSearchStopsWhenTheSwipeWentBack() async {
-        let (outcome, swipes) = await run([screen(title: "Stepper", content: ["btn_plus"]),
+        let (outcome, swipes) = await run([screen(title: "Stepper", back: "Home", content: ["btn_plus"]),
                                            screen(title: "Home", content: ["nav_pager"])], step: absence())
         XCTAssertTrue(reason(outcome).contains("the swipe changed the screen"), "\(outcome.status)")
         XCTAssertTrue(reason(outcome).contains("absence not verified: "), reason(outcome))
@@ -53,6 +54,24 @@ final class HorizontalSwipeBackTests: XCTestCase {
         XCTAssertFalse(reason(outcome).contains("the swipe changed the screen"), "\(outcome.status)")
     }
 
+    /// 途中の画面へ戻った形も、戻るボタンの名前(戻り先の題)が替わるので止める
+    func testGoingBackToAScreenThatStillHasABackButtonStops() async {
+        let (outcome, swipes) = await run([screen(title: "Detail", back: "List", content: ["btn_plus"]),
+                                           screen(title: "List", back: "Home", content: ["row"])], step: absence())
+        XCTAssertTrue(reason(outcome).contains("the swipe changed the screen"), "\(outcome.status)")
+        XCTAssertEqual(swipes, 1)
+    }
+
+    /// 題も中身もページごとに替わるページャを戻る向きに送っても、戻るボタンが無いか同じままなら画面は替わっていない
+    func testPagingBackwardThatReplacesEverythingFindsTheTarget() async {
+        for back in [nil, "Home"] {
+            let (outcome, _) = await run([screen(title: "Page 2", back: back, content: ["page_2"]),
+                                          screen(title: "Page 1", back: back, content: ["page_1"])],
+                                         step: FlowStep(action: "scrollTo", locator: FlowLocator(id: "page_1"), direction: "right", maxSwipes: 4))
+            guard case .passed = outcome.status else { XCTFail("\(outcome.status)"); continue }
+        }
+    }
+
     /// 先へ送る向き(指が左)は戻る身振りにならない。題も中身もページごとに替わるページャを止めない
     func testPagingForwardThatReplacesEverythingKeepsSearching() async {
         let (outcome, _) = await run([screen(title: "Page 1", content: ["page_1"]),
@@ -66,7 +85,7 @@ final class HorizontalSwipeBackTests: XCTestCase {
                              elements: elements, truncatedCount: 0)
         }
         // バーと題(両画面で同じ id)を外し、共通の id を残さない = 断る理由が「バーが無い」だけの形
-        let before = snapshot(Array(screen(title: "A", content: ["a"]).dropFirst(2)))
+        let before = snapshot(Array(screen(title: "A", back: "Home", content: ["a"]).dropFirst(2)))
         let after = snapshot(Array(screen(title: "B", content: ["b"]).dropFirst(2)))
         XCTAssertFalse(ScrollSearchVerdict.horizontalSwipeReplacedScreen(before: before, after: after))
     }

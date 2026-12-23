@@ -174,7 +174,9 @@ public enum DeclaredScrollEdge {
 /// 端の側へ戻る送りは、まだ動いていれば控えを今の画面へ付け替え(端かは未確認)、**もう動かない回か、最初に離れた画面へ戻った回**で外す。
 /// Web の頁に限る(ネイティブの申告は送るたびに更新される)。食い違う回に払わないのは scrollToEdge・notExist・select だけ
 /// (本当に端に居たら端の外への払いが頁を再読み込みする)。対象を探す手は払う
-struct DeclaredEdgeDeparture {
+public struct DeclaredEdgeDeparture {
+    public init() {}
+
     /// キーは「その端ではもう効かない」指の向き。`left` = 端の外に居ると分かっている画面・`origin` = 離れる前の画面
     private var left: [FTSwipeDirection: Screen] = [:]
     private var origin: [FTSwipeDirection: Screen] = [:]

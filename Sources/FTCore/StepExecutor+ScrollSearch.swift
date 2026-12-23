@@ -289,7 +289,6 @@ extension StepExecutor {
             let readRound = attempt + declaredTopRetries  // 失敗文の round もこの値(払いの重みで attempt を戻す前の番号 = `read rN` の札と同じ)
             logSearchRead("read r\(readRound)", snapshot, container: SearchContentRegion.region(searchStep, in: snapshot))
             // 枠を書かない横の払いが画面を替えた(戻る身振りになった)なら、解決も次の払いもしない。戻る身振りは指が右だけ
-            // (指が左は先へ送る向き = 題も中身もページごとに替わるページャが正しく進んだ形と区別できない)
             if swipes > 0, !interruptionClosedThisRead, direction == .right,
                step.scrollFrame == nil, step.scrollFrameRect == nil, searchStep.scrollFrameRect == nil, let startSnapshot,
                let stopped = swipeChangedScreenStop(step: step, before: startSnapshot, after: snapshot,

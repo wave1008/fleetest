@@ -291,9 +291,10 @@ final class CoveredTouchPlanWiringTests: XCTestCase {
 
     func testEveryFingerTouchFireSiteConsultsThePlan() throws {
         let actions = try source("StepExecutor+Actions.swift")
-        // tap(押すだけ)・長押し・doubleTap・swipeElementToElement の始点
+        // tap(押すだけ)・長押し・swipeElementToElement の始点。doubleTap と holdStart は中のスイッチへ移した後の要素(`touched`)で聞く
         XCTAssertGreaterThanOrEqual(actions.components(separatedBy: "coveredTouchPlan(element").count - 1, 4)
-        XCTAssertTrue(try source("StepExecutor+Hold.swift").contains("coveredTouchPlan(element"), "holdStart")
+        XCTAssertTrue(actions.contains("coveredTouchPlan(touched"), "doubleTap")
+        XCTAssertTrue(try source("StepExecutor+Hold.swift").contains("coveredTouchPlan(touched"), "holdStart")
     }
 
     func testTypeAndClearRefuseInsteadOfPressingAPart() throws {

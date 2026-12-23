@@ -110,7 +110,9 @@ extension MCPServer {
                                     uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference,
                                     fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace)
         executor.notesLandscapeWithoutRotate = false
+        executor.declaredEdgeDeparture = sessions[Self.sessionKey(args)]?.declaredEdgeDeparture ?? DeclaredEdgeDeparture()
         let outcome = await executor.execute(step)
+        sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
         guard outcome.status.isSuccess else {
             // **容器なし/経路なしの文言は StepExecutor(FTCore)側の1本だけ**
             // (scrollFrameFailFastMessage)。MCP 側で二重に持たない
@@ -532,10 +534,14 @@ extension MCPServer {
         var doubleTapSelector = ""
         var doubleTapResolvedRef: Int?
         if let ref = try Self.intArgument(args, "ref") {
-            let (element, labelNote) = try await verifiedElement(ref, driver: doubleTapDriver, args: args)
+            let (named, labelNote) = try await verifiedElement(ref, driver: doubleTapDriver, args: args)
             var bandPoint: (x: Double, y: Double, note: String)?
             var coverPart: (x: Double, y: Double, note: String)?
             let doubleTapTree = lastSnapshots[Self.sessionKey(args)]
+            // ft_tap と同じ: 行の幅いっぱいのスイッチは中のスイッチを押す(`NestedSwitch`)。記録・再現は名指した ref のまま
+            let element = doubleTapTree.flatMap {
+                NestedSwitch.inner(of: named, in: $0.elements, isAndroid: Self.platformName(args) == "android")
+            } ?? named
             switch Self.coveredRefTouch(element, in: doubleTapTree, scale: doubleTapDriver.pointScale, ref: ref,
                                         operation: "double tap",
                                         paintOrderIsReal: refTreePaintOrderIsReal(doubleTapTree, driver: doubleTapDriver, args: args),
@@ -562,12 +568,12 @@ extension MCPServer {
             }
             doubleTapPoint = coverPart.map { ($0.x, $0.y) } ?? bandPoint.map { ($0.x, $0.y) } ?? (element.frame.centerX, element.frame.centerY)
             doubleTapWhat = "[\(ref)]"
-            doubleTapResolvedRef = element.ref
+            doubleTapResolvedRef = named.ref
             doubleTapNote = try await refGestureGuard(element, driver: doubleTapDriver, isAndroid: doubleTapDriver is AndroidDriver,
                                                        operation: "double tap", args: args)
-                + labelNote + (bandPoint?.note ?? "") + (coverPart?.note ?? "")
-                + (coverPart != nil ? suppressedTopBandWarning(ref: element.ref, args: args) : "")
-            doubleTapSelector = reproductionNote(resolvedRef: element.ref, args: args, innerTextOK: true)
+                + labelNote + (element.ref == named.ref ? "" : " (touched the switch control inside [\(ref)])") + (bandPoint?.note ?? "") + (coverPart?.note ?? "")
+                + (coverPart != nil ? suppressedTopBandWarning(ref: named.ref, args: args) : "")
+            doubleTapSelector = reproductionNote(resolvedRef: named.ref, args: args, innerTextOK: true)
         } else if let x = try Self.doubleArgument(args, "x"), let y = try Self.doubleArgument(args, "y") {
             if let offscreen = Self.offscreenCoordinateError(
                 x: x, y: y, screen: await coordinateScreen(doubleTapDriver, args: args),

@@ -837,6 +837,12 @@ extension MCPServer {
             let keyboardBeforeType = lastSnapshots[Self.sessionKey(args)]
             // 事後の照合の「打つ前」(`TypedInputCheck`。DSL と同じ入口)。ref なしは前の数が要る形だけ打つ直前に木を読む
             let typedPrior: TypedInputCheck.Prior
+            // 追記が置き換えになったかの判定(`AppendOverwrite`)の「打つ前の欄」。対象なしの追記は、焦点の欄を打つ直前の木で控える(DSL と同じ)
+            var appendBefore = wantsReplace ? nil : rescuedField ?? priorElement
+            func soleFocused(_ tree: SnapshotResponse?) -> ElementInfo? {
+                let focused = tree?.elements.filter { $0.focused == true } ?? []
+                return focused.count == 1 ? focused[0] : nil
+            }
             SlowCallWatchdog.mark(Self.readingBeforeTypingPhase)
             if let priorElement {
                 typedPrior = TypedInputCheck.Prior(target: priorElement, priorValue: priorValue ?? "", replace: wantsReplace,
@@ -855,6 +861,7 @@ extension MCPServer {
                     before = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
                 }
                 typedPrior = TypedInputCheck.Prior(focusedIn: before?.elements)
+                if !wantsReplace, appendBefore == nil { appendBefore = soleFocused(before) }
                 // この読みでブリッジの ref の表が作り直されるので、救済の ref はこの木から引き直す(古い木の ref で撃たない)
                 if let rescuedField, rescuedNativeRef != nil {
                     guard let moved = before.flatMap({ Self.relocateAfterClear(rescuedField, in: $0.elements) }) else {
@@ -865,6 +872,9 @@ extension MCPServer {
                 }
             } else {
                 typedPrior = TypedInputCheck.Prior(focusedIn: nil)
+                if !wantsReplace, appendBefore == nil {
+                    appendBefore = soleFocused(try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass))
+                }
             }
             var bridgeReadTheFieldBack = false
             SlowCallWatchdog.mark(Self.sendingTextPhase)
@@ -976,14 +986,14 @@ extension MCPServer {
                 throw MCPError(failure + " (the text was already sent; ft_snapshot shows the field — do not type it again blindly)")
             }
             // **追記が置き換えになった回は赤**(判定は DSL と共有 = `AppendOverwrite`。読みは下の追記の読み返しと同じ1枚)
-            if !wantsReplace, let priorElement, AppendOverwrite.wantsCheck(before: priorElement, typed: content),
+            if let appendBefore, AppendOverwrite.wantsCheck(before: appendBefore, typed: content),
                let fresh = await cachedVerification(),
-               let field = TypeReadback.match(of: priorElement, in: fresh.elements),
-               AppendOverwrite.replaced(before: priorElement, typed: content, after: field) {
+               let field = TypeReadback.match(of: appendBefore, in: fresh.elements),
+               AppendOverwrite.replaced(before: appendBefore, typed: content, after: field) {
                 recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
                                   replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
                 throw MCPError("replace: false appends, but the field's earlier content"
-                    + " \"\(SnapshotRenderer.truncate(TypeReadback.normalizedValue(of: priorElement), 30))\" is gone: it now reads only the typed text"
+                    + " \"\(SnapshotRenderer.truncate(TypeReadback.normalizedValue(of: appendBefore), 30))\" is gone: it now reads only the typed text"
                     + " (the app or the OS replaced it, e.g. the focusing tap selected a word). The text was already sent;"
                     + " ft_snapshot shows the field — do not type it again blindly")
             }

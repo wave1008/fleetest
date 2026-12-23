@@ -121,6 +121,18 @@ final class BuriedTargetBySearchTests: XCTestCase {
         XCTAssertEqual(alone.queries, 0)
     }
 
+    /// 端に着いて最後の1本で動かなかった対象も、探索の始めから動いていれば聞く(直前の読みだけと比べると、覆いの下の対象を見つかったにする)
+    func testTargetThatMovedSinceTheSearchStartedIsStillAskedAtTheEnd() async {
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: [[]])
+        driver.hitTestQueryByID = ["row": .hittable(false), "over": .hittable(true)]
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let now = snapshot([row, over])
+        let moved = await executor.unhittableUnderAnotherPressable(row, previous: now, start: snapshot([element(1, id: "row", y: 700), over]), in: now)
+        XCTAssertNotNil(moved)
+        let still = await executor.unhittableUnderAnotherPressable(row, previous: snapshot([]), start: now, in: now)
+        XCTAssertNil(still)
+    }
+
     /// 探索の配線: 送った先で隠れていれば見つかったにせず、もう1本送る
     func testSearchKeepsSendingPastABuriedRead() async {
         let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: [

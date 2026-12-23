@@ -36,7 +36,7 @@ final class BridgeRouter {
     // 現在のセッション状態。直近スナップショットの ref→frame 対応表を保持し、
     // tap/press は座標タップとして解決する(要素クエリ再構築より頑健)。
     private(set) var app: XCUIApplication?
-    private var sessionBundleID: String?
+    var sessionBundleID: String?
     private var refFrames: [Int: CGRect] = [:]
     /// `/hittable` が ref から XCUIElement を引き直すための手掛かり(直近の /snapshot 由来)。
     /// **タップ経路では使わない** —— タップは従来どおり座標で撃つ(クエリの往復を払わない)
@@ -56,6 +56,12 @@ final class BridgeRouter {
     /// /type・/clear が「焦点が既にある欄を押し直さない」ために読む(押し直すと短い間隔の2回押しになり iOS の編集メニューが出て残る)
     var lastReadFocusedRef: Int?
     var focusedRefForThisRequest: Int?
+    /// 直前の /clear が「空にできない」で断ったときに欄が持っていた値。値が入力を映さない欄(固定の案内文)かもしれないので、
+    /// 続く /type は値が動かなくても追送しない(届いていれば二重に入る)。捨てるのは次の /clear・実際に打った /type・launch()
+    /// (Simulator の起動は simctl + attach なので捨てられない)
+    /// (間に POST /session の activate・attach や、打つ前に断った /type が挟まるので、POST の入口では捨てない)。使うのは同じアプリで、
+    /// 欄の id が両方読めて違うのでないときだけ
+    var refusedClear: (value: String, field: String?, bundleID: String?)?
     /// `/systemui/snapshot` が振る ref。**アプリの refFrames と別に持つ**のが要点 ——
     /// 同じ表に書くと、システム UI を1枚撮っただけで直前のアプリの ref が全部無効になる
     /// (xcuitest モードはブリッジが1本しかなく、主ドライバと共有している)
@@ -317,6 +323,7 @@ final class BridgeRouter {
         } else if req.activate == true {
             target.activate()
         } else {
+            refusedClear = nil
             target.launch()
         }
         guard target.state == .runningForeground || target.wait(for: .runningForeground, timeout: BridgeRouter.launchForegroundWaitSeconds) else {

@@ -60,23 +60,26 @@ extension StepExecutor {
             snapshot = lifted.snapshot
             driverFallback = Self.joinNotes(driverFallback, lifted.note)
         }
-        adviseTarget(await occlusionAdvisoryNoted(for: element, in: snapshot))
+        // 行の幅いっぱいのスイッチは中のスイッチに指を置く(tap と同じ。返す要素は名指した外側)
+        let touched = nestedSwitchToTouch(element, in: snapshot) ?? element
+        if touched.ref != element.ref { driverFallback = Self.joinNotes(driverFallback, NestedSwitch.touchedNote(element)) }
+        adviseTarget(await occlusionAdvisoryNoted(for: touched, in: snapshot))
         // 中心が容器の外に落ちる要素だけ、見えている部分の中心を撃つ(tap の座標タップ分岐と同じ規律)
         // 操作可能な帯に中心を覆われたままなら、覆われていない見えている部分に指を置く(薄ければ置かない)
         var coverPartRect: FTRect?
-        switch await coveredTouchPlan(element, in: snapshot, step: step) {
+        switch await coveredTouchPlan(touched, in: snapshot, step: step) {
         case .none: break
         case .refuse(let message): return (element, snapshot, driverFallback, message)
         case .part(let part, let note):
             coverPartRect = part
             driverFallback = Self.joinNotes(driverFallback, note)
         }
-        let inferred = coverPartRect ?? TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements,
+        let inferred = coverPartRect ?? TapTargetGeometry.visibleTapRect(for: touched, in: snapshot.elements,
                                        inferring: step.containerInference ?? true,
                                        scale: driver.pointScale)
-        let declared = inferred == nil ? DeclaredVisibleFrame.lastResortTapRect(for: element, scale: driver.pointScale) : nil  // 確かめの後だけ
+        let declared = inferred == nil ? DeclaredVisibleFrame.lastResortTapRect(for: touched, scale: driver.pointScale) : nil  // 確かめの後だけ
         if declared != nil { driverFallback = Self.joinNotes(driverFallback, Self.declaredVisiblePartNote) }
-        let rect = inferred ?? declared ?? element.frame
+        let rect = inferred ?? declared ?? touched.frame
         let duration = step.duration ?? tunables.defaultHoldDuration
         let band = await bandClearedTap(for: rect, snapshot: snapshot)
         if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }

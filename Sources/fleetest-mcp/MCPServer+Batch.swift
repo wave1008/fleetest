@@ -775,6 +775,7 @@ extension MCPServer {
                                     fastSwipe: executionDefaults(args).fastSwipe,
                                     fastReplace: executionDefaults(args).fastReplace)
         executor.notesLandscapeWithoutRotate = false
+        executor.declaredEdgeDeparture = sessions[Self.sessionKey(args)]?.declaredEdgeDeparture ?? DeclaredEdgeDeparture()
         executor.unregisteredAlertGuidance = Self.batchAlertGuidance
         // 手の間でこの関数が木を撮り直さない(座標の手の前の読みは、解決を使わない手の前だけ)ので持ち越せる(StepExecutor.carriesSettledTreeBetweenSteps)
         executor.carriesSettledTreeBetweenSteps = true
@@ -918,6 +919,7 @@ extension MCPServer {
             }
             executor.nextStepSetsPicker = plans[(index + 1)...].first { $0.step.action != "irregularHandler" }?.step.action == "setPickerValue"
             let outcome = await executor.execute(plan.step)
+            sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
             sessions[Self.sessionKey(args), default: DeviceSession()].keyboardKnownAbsent = executor.keyboardKnownAbsent
             let ms = Int((clock.now - start) / .milliseconds(1))
             // **実行した手はそのまま記録する**(利用者が書いた式のまま — 解決後の要素ではない。

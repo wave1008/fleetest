@@ -12,7 +12,7 @@ final class DoubleTapInteractionRecordTests: XCTestCase {
         let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
         let marker = "if action == \"doubleTap\" {\n                // tap と同じく"
         guard let start = source.range(of: marker) else { return XCTFail("doubleTap の記録の分岐が無い") }
-        let tail = String(source[start.lowerBound...].prefix(600))
+        let tail = String(source[start.lowerBound...].prefix(1000))
         let record = tail.range(of: "recordInteraction(step: step, element: element, in: snapshot)")
         let plan = tail.range(of: "coveredTouchPlan(")
         XCTAssertNotNil(record, "doubleTap が撃った要素の記録を残していない")

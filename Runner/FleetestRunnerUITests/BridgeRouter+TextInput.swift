@@ -135,6 +135,7 @@ extension BridgeRouter {
         // (値そのものは出さない = 伏せ字)。この欄に限る(通常の欄は読み返しが担う・取得1回ぶんを払わない)
         let secureProbe = maskedRef || focusAfter.type == .secureTextField
         let valueBefore = secureProbe ? (req.ref.flatMap { refElements[$0] }.map { TypeReadback.normalizedValue(of: $0).count }) : nil
+        refusedClear = nil
         ResponseMeasurement.noteInjection()
         app.typeText(req.text)
         if secureProbe {
@@ -178,8 +179,19 @@ extension BridgeRouter {
     /// 戻り値は driverFallback へ運ぶ注記(打ち直しが起きたときだけ non-nil)。
     /// `elementsBeforeTyping` は全文が欠けたときの判定にだけ使う。
     /// 末尾の改行は呼び手が本体の読み返し成立後に別送する(呼び手側のコメント参照)
-    private func performTypeReadback(_ app: XCUIApplication, target: ElementInfo, main: String,
-                                     elementsBeforeTyping: [ElementInfo]) throws -> String? {
+    private func performTypeReadback(_ app: XCUIApplication, target initialTarget: ElementInfo, main: String,
+                                     elementsBeforeTyping initialElements: [ElementInfo]) throws -> String? {
+        var target = initialTarget
+        var elementsBeforeTyping = initialElements
+        var relocatedByFocus = false
+        var movedAndUnread = false
+        var notResentAfterRefusedClear = false
+        let refusedBeforeTyping = refusedClear.flatMap { refused -> String? in
+            guard refused.bundleID == sessionBundleID else { return nil }
+            if let cleared = refused.field, let typed = initialTarget.identifier, !cleared.isEmpty, !typed.isEmpty, cleared != typed { return nil }
+            return refused.value
+        }
+        refusedClear = nil
         let expected = TypeReadback.normalizedValue(of: target) + main
         var pending = main
         var previous: String?
@@ -219,6 +231,20 @@ extension BridgeRouter {
                         + " the field that had keyboard focus before typing (\(name)) gained it instead."
                         + " It was already sent: do not type it again without clearing that field")
                 }
+                // id の無い欄は枠で引くので、キーボードの出現で動くと引けない。焦点の欄で1回だけ引き直す(ライブクエリはこの回だけ)。
+                // 引き直した後は読むだけで打たない(下の relocatedByFocus。次の画面の似た欄と見分け切れない)
+                if !targetLeftTree, !relocatedByFocus, !after.contains(where: { TypeReadback.sameField(target, $0) }) {
+                    relocatedByFocus = true
+                    if let focus = Self.focusMark(app), let moved = Self.matchFocusedElement(focus, in: after),
+                       TypeReadback.isMovedField(target, moved, before: elementsBeforeTyping) {
+                        // 動く前の欄を別の欄と数えない
+                        elementsBeforeTyping.removeAll { TypeReadback.isTargetField($0, target: initialTarget) }
+                        target = moved
+                        pending = ""
+                        continue loop
+                    }
+                }
+                movedAndUnread = relocatedByFocus && !targetLeftTree
                 break
             }
             // 目標は撃つ前の値 + 本文が既定で、ヒントが value に載る欄では本文だけへ採り直す
@@ -233,8 +259,13 @@ extension BridgeRouter {
             let priorCount = expected.count - main.count
             let readbackTarget = TypeReadback.readbackTarget(expected: expected, typedOnly: main, actual: actual,
                                                              protectedPrefixCount: priorCount)
-            switch TypeReadback.plan(expected: readbackTarget, actual: actual,
-                                     protectedPrefixCount: readbackTarget == expected ? priorCount : 0) {
+            let plan = TypeReadback.plan(expected: readbackTarget, actual: actual,
+                                         protectedPrefixCount: readbackTarget == expected ? priorCount : 0)
+            if relocatedByFocus, plan != .done, plan != .whitespaceAltered {
+                movedAndUnread = true
+                break loop
+            }
+            switch plan {
             case .unverifiable where TypeReadback.retypeBrokeField(retypes: retypes, expected: readbackTarget, actual: actual),
                  .retype where retypes >= TypeReadback.maxRetypes:
                 switch TypeReadback.retypeEnd(actual: actual, previous: previous, beforeRetype: beforeRetype) {
@@ -275,6 +306,11 @@ extension BridgeRouter {
                         consumedByApp = true
                         break loop
                     }
+                    // 別の欄へ入った回の断りより後 = 赤を注記に変えない
+                    if refusedBeforeTyping == actual {
+                        notResentAfterRefusedClear = true
+                        break loop
+                    }
                 }
                 valueAtLastResend = actual
                 pending = missing
@@ -299,6 +335,10 @@ extension BridgeRouter {
         }
         // 打ち直した事実は注記で返す(ホストは driverFallback へ載せる = 緑の run で何回起きたかを数える口)
         if targetLeftTree { return TypeReadback.targetLeftTreeNote }
+        if movedAndUnread { return TypeReadback.targetMovedNote }
+        if notResentAfterRefusedClear {
+            return "the field still shows the value it had when it could not be emptied, so whether the text went in was not confirmed; not re-sent"
+        }
         if valueCutAtLimit {
             return "the accessibility tree cuts a field's value at \(TypeReadback.xctestValueUTF16Limit) UTF-16 units;"
                 + " that much was read back and matched, the rest could not be read and was not re-sent"
@@ -565,6 +605,7 @@ extension BridgeRouter {
     }
 
     private func clearFocusedInput(_ body: Data) throws {
+        refusedClear = nil
         let req = try decode(ClearRequest.self, body)
         let app = try requireForegroundAppForInput()
         let focused: XCUIElement
@@ -661,6 +702,7 @@ extension BridgeRouter {
             }
         }
         if let residual = try Self.presentRemainingText(of: focused) {
+            refusedClear = (residual, req.ref.flatMap { refElements[$0]?.identifier }, sessionBundleID)
             // 残った値そのものは出さない(パスワード欄も通る経路)。長さと周回数だけ出す
             throw BridgeError(422, "could not empty the field"
                 + " (\(residual.count) character(s) still there after \(rounds) round(s))")
@@ -673,6 +715,7 @@ extension BridgeRouter {
                 let elements = try captureOnce(app).elements
                 guard let left = TypeReadback.value(of: target, in: elements), !left.isEmpty else { break }
                 guard Date() < deadline else {
+                    refusedClear = (left, target.identifier, sessionBundleID)
                     throw BridgeError(422, "could not empty the field (\(left.count) character(s)"
                         + " still there after \(rounds) round(s); the focused element reported empty)")
                 }
