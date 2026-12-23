@@ -391,6 +391,8 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
 
 - **`irregularHandler("#promo_modal", dismiss: "#btn_promo_close")`** を宣言すると、以降どのステップでも
   出た時点で閉じてから本来の操作を続ける(`StepExecutor.dismissInterruption`)。
+  欄を指定しない type / clearInput / pressEnter は木を読まずに送るので、前処理 `dismissInterruptionBeforeFocusedInput` が閉じる。
+  座標の操作と対象を指定しないジェスチャの前では閉じない。
   各所に `ifCanSelect` を撒く必要がなくなる
 - **宣言の寿命はシナリオ1本**(ハンドラは `FTDriveCore` が持つ = 1プロセス1シナリオ)。
   `beforeEach()` に書けば各 `@Test` の前に自動で入るので実質1箇所で済む。

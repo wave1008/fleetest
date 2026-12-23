@@ -909,7 +909,7 @@ public final class StepExecutor {
     /// 直前に閉じた割り込みの detect(閉じた直後にまた一致したかを見る)
     var lastDismissedInterrupt: String?
     /// 閉じたのに消えない相手を諦めたか(注記に残す)
-    private var interruptStuck = false
+    private(set) var interruptStuck = false
     /// 検出は当たったのに dismiss が解決できず閉じられなかった宣言の detect(失敗したときだけ注記に出す)
     private var interruptDismissUnresolved: String?
     /// このスコープで、閉じるタップが届いたか分からないまま失敗した割り込み(検出の要約と失敗)。撃ち直さない(DR-136)ので、

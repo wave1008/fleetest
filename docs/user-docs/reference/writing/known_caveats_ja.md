@@ -123,6 +123,8 @@
 - [操作の待機中・検証の待機中のどちらでも発火する](../commands/irregular_handler_ja.md#注意点) — 検証のポーリング中に開いたモーダルも、タップ中に開いたものと同じように閉じられます。
 - [`times:` を書かなければシナリオの終わりまで何度でも閉じる](../commands/irregular_handler_ja.md#注意点) — 残しても遅くなりません。1回で外すなら `times: 1` を指定します。
 - [`times:` とは別に、1ステップで閉じるのは最大10回まで](../commands/irregular_handler_ja.md#注意点) — 2回(`times: 1` なら1回)閉じても残れば諦め、「完全には閉じられなかった」と記録します。
+- [欄を指定しない `type` / `clearInput` と `pressEnter` の前でも閉じる](../commands/irregular_handler_ja.md#注意点) — 入力中の欄があれば閉じずに送ります。入力できる欄がまだ画面に無い間は、遅れて出る割り込みを最大 1.5 秒待ちます。
+- [座標の操作や対象を指定しない `swipe` / `scroll` / `flick` の前では閉じない](../commands/irregular_handler_ja.md#注意点) — 先に検証か、対象を指定した操作を置きます。
 - [条件判定も割り込みを閉じてから答える](../commands/irregular_handler_ja.md#注意点) — 閉じないと覆われた対象が気づかないうちに「無い」と読まれ、誤った分岐になります。
 - [OS のシステムダイアログ(権限の許可等)には効かない](../commands/irregular_handler_ja.md#注意点) — 別プロセスが描画するため対象外です。`iosAlertHandler` を使います。
 - [閉じるタップの直前に iOS のシステムアラートが出てもステップは失敗しない](../commands/irregular_handler_ja.md#注意点) — タップは届いていないので見送り、アラートを `iosAlertHandler` の登録で閉じてから閉じ直します。登録が無ければアラートの失敗になります。

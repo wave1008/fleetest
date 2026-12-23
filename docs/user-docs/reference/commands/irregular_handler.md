@@ -9,7 +9,7 @@ it automatically whenever it does.
 
 | function | description |
 |---|---|
-| `irregularHandler(detect, dismiss:, times:)` | Declares an interruption. Whenever `detect` resolves during any later step (operation or assertion), it is closed automatically — `dismiss` is tapped if given, otherwise `detect` itself is tapped. Typically declared once in `beforeEach()`. `times:` is how many closes in total this declaration makes before it is removed (never removed when omitted). |
+| `irregularHandler(detect, dismiss:, times:)` | Declares an interruption. Whenever `detect` resolves during a later step (operation or assertion; exceptions are in [Notes](#notes)), it is closed automatically — `dismiss` is tapped if given, otherwise `detect` itself is tapped. Typically declared once in `beforeEach()`. `times:` is how many closes in total this declaration makes before it is removed (never removed when omitted). |
 
 ## Example
 
@@ -30,6 +30,11 @@ func beforeEach() {
 - **Separately from `times:`, one step closes it at most 10 times** — enough for a modal
   that reopens mid-step. If the same thing is still on screen after two closes (one with `times: 1`), the tool gives
   up and records that it was not fully closed.
+- **It also closes before a `type` / `clearInput` without a selector and before `pressEnter`.** If a field is already taking input, the
+  text or Enter is sent as it is and nothing is closed. Because an interruption can appear
+  slightly after the tap that caused it, the tool waits up to 1.5 seconds while no input field is on screen yet.
+- **It does not close before coordinate operations or gestures without a target** (`swipe`, `scroll`, `flick` and so on). If an
+  interruption may be showing, put an assertion such as `exist`, or an operation with a selector, before them.
 - **Conditions close interruptions before answering.** `ifCanSelect` and
   `repeatWhileCanSelect` close a declared interruption first, then judge — otherwise a covered
   target would silently read as "not found" and the scenario would take a wrong branch instead

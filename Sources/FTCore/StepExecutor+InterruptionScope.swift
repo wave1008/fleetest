@@ -29,4 +29,57 @@ extension StepExecutor {
         guard interruptDismissalTotal > before, let key = lastDismissedInterrupt else { return nil }
         return InterruptDismissal(key: key, count: interruptDismissalTotal, snapshot: current)
     }
+
+    /// 欄を指定しない入力(type / clearInput / pressEnter)の前に、宣言された割り込みを閉じる。欄を指定する手は対象の解決が
+    /// 木を読むときに閉じるが、この3つは焦点の欄へ直に送るので、Android のブリッジは割り込みの前で焦点を4秒待って 409 で断る。
+    /// - **入力を受ける欄が見えていれば閉じない**(焦点を申告する入力欄、またはキーボードと入力欄の両方)。そのまま送れば届く。焦点を奪わない
+    ///   バナーを先に閉じると、そのタップが焦点を外して通っていた入力を落とす。入力欄でない要素(WebView・一覧・ダイアログのボタン)の
+    ///   焦点では判断しない。キーボードだけが見えて欄が木に無いときは閉じる(許可のダイアログの後ろにキーボードが残る形と見分けられない)
+    /// - 割り込みは直前のタップから遅れて出る(Google マップの許可で観測)ので、**欄もキーボードも無い間だけ** `FocusWait` の上限まで見続ける。
+    ///   欄があるのに焦点を申告しない木(容器に id が付く Android・Flutter 等)では待たない
+    /// - **木を読めない・閉じるボタンが動いた(stale-ref)失敗を外へ出さない**(この3つは元々木を読まずに送れる)。期限まで読み直し、
+    ///   だめなら入力へ進む。stale-ref を投げるとステップごとやり直され、入口が捨てた「直前に触った欄」(lastFieldTouchTarget)が
+    ///   戻らずに別の欄へ作用しうる
+    /// - 宣言が無ければ木も読まない = コストゼロ
+    func dismissInterruptionBeforeFocusedInput(phase: inout PhaseAccumulator) async throws {
+        guard !interruptHandlers.isEmpty else { return }
+        let clock = ContinuousClock()
+        var deadline = clock.now + .seconds(FocusWait.waitSeconds)
+        while true {
+            let closedBefore = interruptDismissalTotal
+            do {
+                var snapshot = try await readBeforeFocusedInput(phase: &phase)
+                if snapshot.truncatedCount > 0, !SnapshotTruncation.isAtCeiling(snapshot) {
+                    // 間引かれた木では、欄も割り込みも「無い」と言えない。以後このステップは上限を上げて読む
+                    elementLimitCeilingLatchedThisStep = true
+                    snapshot = try await readBeforeFocusedInput(phase: &phase)
+                }
+                let fields = snapshot.elements.filter(TypeReadback.isTextInput)
+                let keyboardShown = KeyboardWait.isShown(snapshot)
+                if fields.contains(where: { $0.focused == true }) || (keyboardShown && !fields.isEmpty) { return }
+                try await dismissInterruption(in: &snapshot, phase: &phase)
+                if interruptDismissalTotal == closedBefore,
+                   handlersSuppressed || interruptStuck || keyboardShown || !fields.isEmpty { return }
+            } catch where DriverError.isNoReadableWindow(error) || DriverError.isRetryableStaleRef(error) {}
+            if interruptDismissalTotal > closedBefore {
+                // 続けて出る2枚目(Android の許可)と、ほかの宣言も閉じる。回数は宣言ごとの上限(InterruptDismissalLimit)が抑える
+                guard !interruptHandlers.isEmpty else { return }
+                deadline = clock.now + .seconds(FocusWait.waitSeconds)
+                continue
+            }
+            guard clock.now < deadline else { return }
+            let waitStart = clock.now
+            try await Task.sleep(for: .seconds(FocusWait.pollSeconds))
+            phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
+        }
+    }
+
+    private func readBeforeFocusedInput(phase: inout PhaseAccumulator) async throws -> SnapshotResponse {
+        // Android は撮る前に頼んだ木にだけキーボードの表示を載せる(awaitFocusBeforeKeyInput と同じ)
+        driver.captureKeyboardStateOnNextSnapshot()
+        let clock = ContinuousClock()
+        let start = clock.now
+        defer { phase.snapshotMs += DurationConversion.milliseconds(clock.now - start) }
+        return try await freshSnapshot(.afterOwnMove)
+    }
 }

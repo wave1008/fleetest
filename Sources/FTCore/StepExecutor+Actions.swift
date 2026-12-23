@@ -151,15 +151,18 @@ extension StepExecutor {
             return try await executeDirectScrollTo(step: step, phase: &phase)
         }
         if action == "type", step.locator == nil, step.fallbacks?.isEmpty ?? true {
+            try await dismissInterruptionBeforeFocusedInput(phase: &phase)
             return try await executeDirectUnfocusedType(step: step, phase: &phase)
         }
         if action == "pressEnter" {
+            try await dismissInterruptionBeforeFocusedInput(phase: &phase)
             return try await executeDirectPressEnter(forHideKeyboard: false, phase: &phase)
         }
         if action == "hideKeyboard" {
             return try await executeDirectHideKeyboard(step: step, phase: &phase)
         }
         if action == "clearInput", step.locator == nil, step.fallbacks?.isEmpty ?? true {
+            try await dismissInterruptionBeforeFocusedInput(phase: &phase)
             return try await executeDirectUnfocusedClearInput(phase: &phase)
         }
         // holdEnd はロケータを取らない(何も送らない・ブリッジが離す時刻まで待つだけ)
