@@ -36,7 +36,7 @@ extension StepExecutor {
         lastTreeThisStep = nil
         notVisibleSelectionThisStep = nil
         scrollSwipesThisStep = nil
-        slowDragsThisStep = nil
+        slowDragsThisStep = nil; reverseSweepSpentThisStep = nil
         fastSwipeThisStep = RestingDrag.fastSwipeEffective(profile: fastSwipe, step: original.fastSwipe)
         gestureDeliveredThisStep = false
         actsOnFallbackTreeThisStep = false
@@ -169,7 +169,7 @@ extension StepExecutor {
                                        ? resolvedElementThisStep : nil,
                                    notVisibleSelection: outcome.status.isSuccess
                                        ? notVisibleSelectionThisStep : nil,
-                                   scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
+                                   scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep, reverseSweep: reverseSweepSpentThisStep,
                                    failureKind: failureKind(for: outcome.status),
                                    evidenceImage: failureEvidenceImage(status),
                                    evidenceSource: failureEvidenceSource(status),
@@ -223,7 +223,7 @@ extension StepExecutor {
                                    guardEntered: guardEnteredThisStep,
                                    observedChecked: observedCheckedThisStep,
                                    resolvedElement: resolvedElementThisStep,
-                                   scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
+                                   scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep, reverseSweep: reverseSweepSpentThisStep,
                                    failureKind: failureKind(for: status),
                                    evidenceImage: failureEvidenceImage(status),
                                    evidenceSource: failureEvidenceSource(status))
@@ -245,7 +245,7 @@ extension StepExecutor {
                                // stale/skipped を立てた後に例外が出ると、分子だけ数えて
                                // 分母が落ちる(guardStaleFrame > guarded が起こりうる)
                                guardEntered: guardEnteredThisStep,
-                               scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep,
+                               scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep, reverseSweep: reverseSweepSpentThisStep,
                                // 投げられたエラーは**型で**仕分ける(文言一致で数えない)。
                                // 分からない型は nil のまま = 推測しない
                                failureKind: StepFailureKind.of(thrown: error)

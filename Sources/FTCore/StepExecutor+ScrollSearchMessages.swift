@@ -517,12 +517,6 @@ extension StepExecutor {
     }
 
     /// 直近の回の事実に書き足す
-    /// 明示した scrollFrame の部分木の外で当たった回の記録(見つからなかった扱いの理由)
-    func noteSearchTraceEntry(attempt: Int, outside element: ElementInfo) {
-        scrollSearchTrace.append("round \(attempt): only outside scrollFrame \(StepTraceFormat.rect(element.frame))")
-    }
-
-
     func noteSearchTrace(_ text: String) {
         guard let last = scrollSearchTrace.last else { return }
         scrollSearchTrace[scrollSearchTrace.count - 1] = Self.appendingTraceNote(text, to: last)

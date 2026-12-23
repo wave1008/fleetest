@@ -1,6 +1,6 @@
 // ScrollMotionEvidence.swift
 // 探索の失敗文の「まだ動いていた(maxSwipes を上げよ)」「逆走査で戻した」の材料になる「払いで中身が動いたか」の判定(文言の側だけが使う。
-// 逆走査を撃つかの門 contentEverMoved は木の署名の差のまま)。
+// 逆走査を撃つかの門 contentEverMoved は木の署名の差のまま。`heldStill` だけは逆走査を止める判定にも使う)。
 // 呼び手: StepExecutor+ScrollSearch.swift(最後の払いの比較)・StepExecutor+Settle.swift(逆走査のドラッグごと)
 
 import Foundation
@@ -48,5 +48,46 @@ enum ScrollMotionEvidence {
         let plainBefore = before.filter { ($0.identifier ?? "").isEmpty }, plainAfter = after.filter { ($0.identifier ?? "").isEmpty }
         guard plainBefore.count == plainAfter.count else { return true }
         return zip(plainBefore, plainAfter).contains { differs($0, $1) }
+    }
+
+    /// 払った領域(`area`)の中が2つの読みで動いていないか。逆走査の「もう動かない」・「戻した」の判定。**領域の外は見ない** ——
+    /// 木全体で比べると、一覧の後ろの地図の要素や時計が変わるだけで「まだ動いている」と読み、1ページも戻せない横のページャ
+    /// (半ページに届かないドラッグは離すと元へ戻る)で上限の本数まで引き続けた(Apple マップの経路一覧で 8 本)。
+    /// 木の順に対にして、型・id・文字が同じで、どの要素のずれも `minimumShiftDp` 未満なら動いていない。並び・数が違えば動いた側に倒す
+    /// (早く止めると飛び越した行を拾えない)。領域の中に要素が無い読みは木全体で比べる。
+    /// **中心が枠の外の要素も、枠と重なれば位置と大きさだけ比べる**: 枠より大きいカードの途中では中心が枠の外にあり、固定のボタンだけが残って「動かない」と読む。
+    /// 文字は比べない(枠を覆う背景・祖先の文字は、枠の外の変化でも変わる。枠を丸ごと含んで枠より大きい要素は、中心が枠の中でも同じ)。縁に付いただけの隣のページは揺れで重なりに出入りするので、重なりが下限に満たなければ除く。
+    /// **見分けの付かない要素(型・id・文字が同じものが他にも在る)のずれは、見分けの付く要素も同じだけずれた回だけ揺れと認める**:
+    /// 等間隔に並ぶ同じ見た目の行は、間隔の整数倍に近い送りで隣の行と重なって見える(そのとき見分けの付く行は大きく動く)
+    static func heldStill(before: SnapshotResponse, after: SnapshotResponse, area: FTRect, pointScale: Double) -> Bool {
+        let floor = minimumShiftDp * max(pointScale, 1)
+        func inside(_ e: ElementInfo) -> Bool { area.containsClosed(x: e.frame.centerX, y: e.frame.centerY) }
+        func collected(_ elements: [ElementInfo]) -> [ElementInfo] {
+            elements.filter { e in
+                if inside(e) { return true }
+                guard let overlap = ScrollGeometry.intersection(e.frame, area) else { return false }
+                return overlap.width >= floor && overlap.height >= floor
+            }
+        }
+        let treeBefore = comparable(before), treeAfter = comparable(after)
+        var a = collected(treeBefore), b = collected(treeAfter)
+        let wholeTree = a.isEmpty || b.isEmpty
+        if wholeTree { a = treeBefore; b = treeAfter }
+        guard a.count == b.count else { return false }
+        func identity(_ e: ElementInfo) -> [String?] { [e.type, e.identifier, e.label, e.value] }
+        let copies = Dictionary(a.map { (identity($0), 1) }, uniquingKeysWith: +)
+        func shift(_ x: ElementInfo, _ y: ElementInfo) -> [Double] {
+            [y.frame.x - x.frame.x, y.frame.y - x.frame.y, y.frame.width - x.frame.width, y.frame.height - x.frame.height]
+        }
+        var told: [[Double]] = [], untold: [[Double]] = []
+        for (x, y) in zip(a, b) {
+            guard x.type == y.type, x.identifier == y.identifier else { return false }
+            let backdrop = TapTargetGeometry.frameContains(x.frame, area) && x.frame.width * x.frame.height > area.width * area.height
+            if wholeTree || (!backdrop && (inside(x) || inside(y))) { guard x.label == y.label, x.value == y.value else { return false } }
+            let moved = shift(x, y)
+            guard moved.allSatisfy({ abs($0) < floor }) else { return false }
+            if copies[identity(x)] == 1 { told.append(moved) } else if moved.contains(where: { abs($0) >= 1 }) { untold.append(moved) }
+        }
+        return untold.allSatisfy { one in told.contains { zip($0, one).allSatisfy { abs($0 - $1) < 1 } } }
     }
 }

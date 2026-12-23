@@ -131,6 +131,8 @@ extension MCPServer {
     static func matchIsOutsideScrollFrame(_ hit: ElementInfo, step: FlowStep,
                                           in snapshot: SnapshotResponse) -> Bool {
         guard let container = scrollFrameContainer(step: step, in: snapshot) else { return false }
+        // ページ番号の表示は枠の外でも見つかったにする(探索本体と同じ規則)
+        if ScrollFrameResolution.isPageIndicatorOutsideFrame(hit, step: step, in: snapshot) { return false }
         return !container.contains(hit.frame)
     }
 
@@ -371,12 +373,17 @@ extension MCPServer {
     /// その時間がスワイプに帰属して読まれる(実測: 実機 Android の「2 swipe(s)」の探索が逆走査7本で 25 秒)。
     /// 既定値を置かない(新しい呼び手の渡し忘れをコンパイルで止める)
     static func scrollTimingNote(totalMs: Int, swipes: Int?, slowDrags: Int?, rescueMs: Int?,
-                                 timing: StepTiming?) -> String {
+                                 timing: StepTiming?, reverseSweep: ReverseSweepSpent?) -> String {
         guard totalMs >= scrollTimingNoteThresholdMs || rescueMs != nil else { return "" }
         var parts: [String] = []
         if let swipes {
             let drags = slowDrags.map { $0 > 0 ? " + \($0) slow no-fling drag(s)" : "" } ?? ""
             parts.append("\(swipes) swipe(s)\(drags)")
+        }
+        // 逆走査は総計の内数。順方向と分けて言う(ドラッグの本数だけでは、どちらに時間を使ったか読めない)
+        if let reverseSweep {
+            parts.append("of this, sweeping back the opposite way took \(Self.elapsedText(milliseconds: Double(reverseSweep.ms)))"
+                + " (\(reverseSweep.drags) of the slow drags)")
         }
         if let timing {
             let phases = [("reading the tree", timing.snapshotMs), ("gestures", timing.actionMs), ("waiting", timing.waitMs)]
@@ -388,6 +395,13 @@ extension MCPServer {
         }
         let detail = parts.isEmpty ? "" : " (\(parts.joined(separator: "; ")))"
         return "note: search took \(Self.elapsedText(milliseconds: Double(totalMs)))\(detail).\n"
+    }
+
+    /// ft_batch の手の所要のうち、逆走査とそれ以外(探索・見つけた後の操作)の内訳。逆走査が走らなければ空
+    static func batchSweepTimeNote(totalMs: Int, _ sweep: ReverseSweepSpent?) -> String {
+        guard let sweep else { return "" }
+        return " = \(Self.elapsedText(milliseconds: Double(sweep.ms))) sweeping back the opposite way"
+            + " + \(Self.elapsedText(milliseconds: Double(max(0, totalMs - sweep.ms)))) everything else"
     }
 
     /// Android の通知シェード等が入力フォーカスを持つか。**読めなければ `.notAnswerable`**(`shadeHoldsInputFocus` は

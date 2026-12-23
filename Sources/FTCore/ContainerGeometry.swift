@@ -687,7 +687,15 @@ extension ContainerGeometry {
 extension ContainerGeometry {
     /// 逆走査の相手: 動きを観測した容器、無ければ形から採った容器。**Android で木が送れる容器を申告しているなら、申告と包み合わない
     /// 容器は相手にしない**(ブラウザのツールバーが出入りして「動いた容器」になり、下へなぞってタブ一覧を開いた)
-    static func reverseSweepArea(scrolled: FTRect?, in snapshot: SnapshotResponse, isAndroid: Bool) -> FTRect? {
+    /// `explicit` = 利用者が書いた scrollFrame の枠。**相手がその外へはみ出すなら `explicit` を相手にする**: 動いた容器は一覧と一緒に動く後ろの表示も拾う
+    /// (Apple マップの経路一覧はページごとに後ろの地図も動き、画面全体が相手になって地図の上を 8 本なぞった = 一覧は1度も動かない)
+    static func reverseSweepArea(scrolled: FTRect?, explicit: FTRect?, in snapshot: SnapshotResponse, isAndroid: Bool) -> FTRect? {
+        guard let area = observedSweepArea(scrolled: scrolled, in: snapshot, isAndroid: isAndroid) else { return nil }
+        guard let explicit, !TapTargetGeometry.frameContains(explicit, area) else { return area }
+        return explicit
+    }
+
+    private static func observedSweepArea(scrolled: FTRect?, in snapshot: SnapshotResponse, isAndroid: Bool) -> FTRect? {
         let declared = isAndroid ? snapshot.elements.filter { $0.scrollable == true || $0.type == "webView" }.map(\.frame) : []
         func allowed(_ area: FTRect) -> Bool {
             declared.isEmpty || declared.contains {

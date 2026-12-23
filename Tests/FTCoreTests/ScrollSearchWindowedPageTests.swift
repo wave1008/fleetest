@@ -57,9 +57,9 @@ final class ScrollSearchWindowedPageTests: XCTestCase {
         let dialogBody = element(2, "other", id: "dl", frame: FTRect(x: 189, y: 156, width: 903, height: 2370), scrollable: true)
         let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1280, height: 2856),
                                         elements: [page, dialogBody], truncatedCount: 0)
-        XCTAssertNil(ContainerGeometry.reverseSweepArea(scrolled: toolbar, in: snapshot, isAndroid: true))
-        XCTAssertEqual(ContainerGeometry.reverseSweepArea(scrolled: toolbar, in: snapshot, isAndroid: false), toolbar)
-        XCTAssertEqual(ContainerGeometry.reverseSweepArea(scrolled: pageFrame, in: snapshot, isAndroid: true), pageFrame)
+        XCTAssertNil(ContainerGeometry.reverseSweepArea(scrolled: toolbar, explicit: nil, in: snapshot, isAndroid: true))
+        XCTAssertEqual(ContainerGeometry.reverseSweepArea(scrolled: toolbar, explicit: nil, in: snapshot, isAndroid: false), toolbar)
+        XCTAssertEqual(ContainerGeometry.reverseSweepArea(scrolled: pageFrame, explicit: nil, in: snapshot, isAndroid: true), pageFrame)
     }
 
     func testTheHintDragStaysInsideTheNamedFrame() {

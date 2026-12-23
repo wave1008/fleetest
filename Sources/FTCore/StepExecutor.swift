@@ -787,6 +787,8 @@ public final class StepExecutor {
     var scrollSwipesThisStep: Int?
     /// このステップで撃った slowDrag の本数(execute が StepOutcome.slowDrags に載せる)。slowDrag が書く
     var slowDragsThisStep: Int?
+    /// このステップの逆走査の本数と所要(execute が StepOutcome.reverseSweep に載せる)。走らなければ nil。reverseSweep が積む
+    var reverseSweepSpentThisStep: ReverseSweepSpent?
     /// 直近の `slowDrag` が、始点が押せる要素の脇(`refusingStartBesidePressables`)で断って false を返したか。slowDrag の呼び出しごとに書き直す。
     /// 呼び手が「撃てなかった」のうち、別の経路(始点を確かめない払い)へ落としてはいけない断りを見分ける(再生ケース oi631)
     var slowDragRefusedBesidePressables = false

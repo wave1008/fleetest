@@ -467,17 +467,12 @@ extension StepExecutor {
                         + " use the size of the scroll area \(TapTargetGeometry.describe(declared))")
                 }
             }
-            // スクロール探索でも type+index フォールバックは誤検知のもとなので使わない
-            var traced = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
-            let resolvedInAppBeforeNarrowing = traced
             // **明示した scrollFrame の部分木の外の一致は、その一覧の行として扱わない**(`matchInsideScrollFrame`)
-            if let (element, _) = traced, let narrowed = ScrollFrameResolution.matchInsideScrollFrame(step, matched: element, in: snapshot) {
-                traced = narrowed.match
-                if narrowed.match == nil { noteSearchTraceEntry(attempt: readRound, outside: element) }
-            }
+            let searchMatch = ScrollFrameResolution.searchMatch(step, in: snapshot)
+            var traced = searchMatch.match
             // スコープの容器が in-app の木で空の形(CMP の ScrollableTabRow 等)は、探索の各周の解決を XCUITest の木で補う(DR-199)。
             // 撃つ操作の ref は後段(executeAction の解決)が引き直すので、ここは「見つかったか・どこか」だけに使う
-            if traced == nil, resolvedInAppBeforeNarrowing == nil,
+            if traced == nil, !searchMatch.inTree,
                let tree = await scopedPresenceTree(step: step, snapshot: snapshot, phase: &phase),
                let found = LocatorResolver.resolve(step: step, in: tree, strictForAssert: true) {
                 traced = found
@@ -485,7 +480,8 @@ extension StepExecutor {
             }
             // 待ちの読み直し(払わずに同じ回を読み直す)は1つにまとめる(長い waitSeconds: で記録が膨らみ、前の回の理由が押し出されないように)。
             // **間に払いがあった回はまとめない** —— 動かなかった払いは同じ回の番号で払い直す(`ScrollSearchBudget`)= 払った本数と記録の数を揃える
-            let entry = "round \(readRound): " + (traced.map { StepTraceFormat.rect($0.0.frame) } ?? "not in the tree")
+            let entry = "round \(readRound): " + (traced.map { StepTraceFormat.rect($0.0.frame) }
+                ?? searchMatch.outside.map { "only outside scrollFrame \(StepTraceFormat.rect($0.frame))" } ?? "not in the tree")
             if !(scrollSearchTrace.last?.hasPrefix(entry) ?? false) || swipes != swipesAtLastTraceEntry {
                 // 払いの端数・動かなかった払いで round を進めなかった追加の送りは印を付ける(同じ round の行が並ぶ理由)
                 let extraSend = lastTraceRound == readRound && swipes != swipesAtLastTraceEntry
@@ -518,7 +514,8 @@ extension StepExecutor {
                 // 枠なしのステップでキーボード表示中に `scrollContainer` が返す容器(キーボードの上の払いの置き場)は見切れの判定に使わない:
                 // 容器の外に固定された見出し(容器の上のエコーの文字)を「はみ出した」と読み、動かない寄せを撃ってから注記していた(Pixel 4a で実測)。
                 // キーボードの下はすぐ下の `excludingKeyboard` が別に除く
-                let explicitFrame = step.scrollFrame != nil || step.scrollFrameRect != nil
+                let explicitFrame = (step.scrollFrame != nil || step.scrollFrameRect != nil)
+                    && !ScrollFrameResolution.isPageIndicatorOutsideFrame(element, step: step, in: snapshot)
                 let containerViewport = ((explicitFrame ? scrollContainer(step: step, in: snapshot,
                                                                          vertical: direction == .up || direction == .down) : nil)
                                 ?? ContainerGeometry.searchClipContainer(of: element, in: snapshot.elements,
@@ -1199,7 +1196,8 @@ extension StepExecutor {
                               // 半開きシートで呼び手が展開・再試行するなら、逆走査はそちらの
                               // 再試行(全画面高)に譲る(defersPartialSheetRecovery の宣言参照)
                               !(defersPartialSheetRecovery && containerIsPartialHeight),
-                              let container = ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer, in: snapshot, isAndroid: isAndroid)
+                              let container = ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer,
+                                  explicit: SearchContentRegion.explicitScrollFrameRegion(searchStep, in: snapshot, vertical: vertical), in: snapshot, isAndroid: isAndroid)
                                   .flatMap({ ScrollGeometry.intersection($0, snapshot.screen) }),
                               !noteSweepWithheld(&result)
                         else { return result }
@@ -1324,7 +1322,8 @@ extension StepExecutor {
                                            maxTruncatedDuringSearch: truncatedDuringSearch)
         if startedOnOther == nil, movedByEvidence, !frameOtherAxis, recoverOnMiss, step.containerInference ?? true,
            let latest = previousSnapshot,
-           let container = ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer, in: latest, isAndroid: isAndroid)
+           let container = ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer,
+               explicit: SearchContentRegion.explicitScrollFrameRegion(searchStep, in: latest, vertical: direction == .up || direction == .down), in: latest, isAndroid: isAndroid)
                .flatMap({ ScrollGeometry.intersection($0, latest.screen) }),
            !noteSweepWithheld(&exhausted) {
             let recoveredBySweep = try await reverseSweep(step: step, container: container,

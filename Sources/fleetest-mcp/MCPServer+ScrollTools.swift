@@ -14,8 +14,15 @@ extension MCPServer {
     static func scrollPhaseName(_ base: String, _ outcome: StepOutcome) -> String {
         var parts: [String] = []
         if let swipes = outcome.scrollSwipes { parts.append("\(swipes) swipe\(swipes == 1 ? "" : "s")") }
-        if let drags = outcome.slowDrags, drags > 0 { parts.append("\(drags) slow drag\(drags == 1 ? "" : "s")") }
+        if let drags = outcome.slowDrags.map({ $0 - (outcome.reverseSweep?.drags ?? 0) }), drags > 0 { parts.append("\(drags) slow drag\(drags == 1 ? "" : "s")") }
         return parts.isEmpty ? base : "\(base) (\(parts.joined(separator: ", ")))"
+    }
+
+    /// いまの段から逆走査のぶんを自分の段へ分ける(順方向の探索と混ぜると、どちらが遅いか記録から読めない)。走らなければ何もしない
+    static func splitReverseSweepPhase(_ base: String, _ outcome: StepOutcome) {
+        guard let sweep = outcome.reverseSweep else { return }
+        SlowCallWatchdog.splitCurrentPhase([("\(base) sweeping back (\(sweep.drags) slow drag\(sweep.drags == 1 ? "" : "s"))",
+                                             Double(sweep.ms) / 1000)])
     }
 
     /// `scrollFrame` 引数の解決結果。**ref(整数)は rect へ、文字列は locator へ**
@@ -360,6 +367,7 @@ extension MCPServer {
         SlowCallWatchdog.mark("scroll search")
         var outcome = await executor.execute(step)
         SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("scroll search", outcome))
+        Self.splitReverseSweepPhase("scroll search:", outcome)
         sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
         if let switched = executor.scrollFrameSwitchNote { scrollFrameLabelNote += "note: \(switched).\n" }  // 探索が行の容器へ差し替えた注記(DSL は driverFallback)
         // **必ず撮り直す**(0スワイプで見つかった回も)。executor が解決に使った木を再利用して
@@ -477,7 +485,7 @@ extension MCPServer {
                     }
                     outcome = StepOutcome(status: .passed, notes: outcome.notes,
                                           resolvedElement: alreadyThere,
-                                          scrollSwipes: outcome.scrollSwipes, slowDrags: outcome.slowDrags)
+                                          scrollSwipes: outcome.scrollSwipes, slowDrags: outcome.slowDrags, reverseSweep: outcome.reverseSweep)
                     sheetNote = Self.sheetRescueMarker
                         + "— the list had stopped moving inside a partially open sheet, so"
                         + " [\(grabber.ref)] \(RefGuard.describe(grabber)) was dragged up to expand it,"
@@ -500,6 +508,7 @@ extension MCPServer {
                 SlowCallWatchdog.mark("sheet rescue: searching again")
                 outcome = await retryExecutor.execute(step)
                 SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("sheet rescue: searching again", outcome))
+                Self.splitReverseSweepPhase("sheet rescue:", outcome)
                 sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = retryExecutor.declaredEdgeDeparture
                 after = try await freshSnapshot(scrollDriver, args: args)
                 rescueMs = Int((timingClock.now - rescueStart) / .milliseconds(1))
@@ -645,7 +654,7 @@ extension MCPServer {
                 return text(failedSwitched + scrollFrameLabelNote + sheetNote + containerGoneNote + truncatedDuringSearch
                     + Self.scrollTimingNote(totalMs: Int((timingClock.now - timingStart) / .milliseconds(1)),
                                             swipes: outcome.scrollSwipes, slowDrags: outcome.slowDrags,
-                                            rescueMs: rescueMs, timing: outcome.timing)
+                                            rescueMs: rescueMs, timing: outcome.timing, reverseSweep: outcome.reverseSweep)
                     + Self.sheetExpandedWithoutMatchHeadline(selectorText, truncation: Self.truncationHint(after)) + "\n"
                     + inheritedNote
                     + SnapshotRenderer.render(after, flagging: cache.ghostFlags(after),
@@ -659,7 +668,7 @@ extension MCPServer {
                 + Self.scrollTimingNote(totalMs: Int((timingClock.now - timingStart)
                                                      / .milliseconds(1)),
                                         swipes: outcome.scrollSwipes, slowDrags: outcome.slowDrags,
-                                        rescueMs: rescueMs, timing: outcome.timing)
+                                        rescueMs: rescueMs, timing: outcome.timing, reverseSweep: outcome.reverseSweep)
                 + "scrollTo \"\(selectorText)\" did not reach the element"
                 + " (\(reason))\(manualExpand)\(Self.truncationHint(after))."
                 + " \(Self.visibleLabelsHint(after))"
@@ -787,7 +796,7 @@ extension MCPServer {
         let totalMs = Int((timingClock.now - timingStart) / .milliseconds(1))
         let timingNote = Self.scrollTimingNote(totalMs: totalMs, swipes: outcome.scrollSwipes,
                                                slowDrags: outcome.slowDrags,
-                                               rescueMs: rescueMs, timing: outcome.timing)
+                                               rescueMs: rescueMs, timing: outcome.timing, reverseSweep: outcome.reverseSweep)
         // **ghostNote と render で ghostFlags を共有**: 同じ `after` に対する
         // 応答1回ぶんのキャッシュ。SnapshotAnnotationCache のコメント参照(寿命はこの呼び出しだけ)
         let cache = SnapshotAnnotationCache()

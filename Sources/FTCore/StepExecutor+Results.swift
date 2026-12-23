@@ -200,6 +200,9 @@ public struct StepOutcome: Sendable {
     /// scrollSwipes に数えないので、所要の内訳を分けて言うために運ぶ(1本 最大3秒。実機 Android は
     /// adb input swipe になり1本 約3.5秒 = 2 スワイプの探索が 25 秒かかった時間をスワイプに帰属させていた)
     public let slowDrags: Int?
+    /// 逆走査(見つからずに端・上限まで来た後の、逆向きの探し直し)の本数と所要。走らなければ nil。本数は `slowDrags` の内数。
+    /// 結果 JSON には載せない(MCP が順方向の探索と分けて言うために運ぶ)
+    public let reverseSweep: ReverseSweepSpent?
     /// 失敗したときの素性(`StepFailureKind`)。**言えない失敗では nil のまま**。
     /// notes と同じ累積器方式(`failureKindThisStep`)で内側から立て、`execute` の出口で載せる
     public let failureKind: StepFailureKind?
@@ -240,7 +243,7 @@ public struct StepOutcome: Sendable {
                notes: [StepNote] = [], trace: [StepTraceEntry] = [], guardEntered: Bool = false,
                observedChecked: Bool? = nil, resolvedElement: ElementInfo? = nil,
                notVisibleSelection: ElementInfo? = nil,
-               scrollSwipes: Int? = nil, slowDrags: Int? = nil, failureKind: StepFailureKind? = nil,
+               scrollSwipes: Int? = nil, slowDrags: Int? = nil, reverseSweep: ReverseSweepSpent? = nil, failureKind: StepFailureKind? = nil,
                thrownDriverError: DriverError? = nil,
                evidenceImage: Data? = nil,
                evidenceSource: EvidenceImageSource? = nil,
@@ -269,6 +272,7 @@ public struct StepOutcome: Sendable {
         self.notVisibleSelection = notVisibleSelection
         self.scrollSwipes = scrollSwipes
         self.slowDrags = slowDrags
+        self.reverseSweep = reverseSweep
         self.status = status
         self.healedStep = healedStep
         self.healedByFingerprint = healedByFingerprint

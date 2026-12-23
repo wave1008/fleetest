@@ -153,6 +153,18 @@ final class SheetExpansionRevealTests: XCTestCase {
                        "端で一部がはみ出しただけの行を外と読まない")
     }
 
+    /// 枠の外でも、ただ1つのページ番号の表示は見つかったにする(探索本体と同じ規則。2つあれば外のまま)
+    func testTheOnlyPageIndicatorOutsideTheFrameCounts() {
+        let pager = element(90, "pager", nil, "scrollView", 0, 144, 402, 600)
+        let page = element(91, "row", "経路", "cell", 0, 200, 402, 44)
+        let indicator = element(92, "dots", "3ページ目", "pageIndicator", 8, 800, 386, 14)
+        let other = element(93, "dots2", "1ページ目", "pageIndicator", 8, 60, 386, 14)
+        var scrollStep = step("3ページ目")
+        scrollStep.scrollFrame = FTSelector.parse("#pager").primary
+        XCTAssertFalse(MCPServer.matchIsOutsideScrollFrame(indicator, step: scrollStep, in: snapshot([pager, page, indicator])))
+        XCTAssertTrue(MCPServer.matchIsOutsideScrollFrame(indicator, step: scrollStep, in: snapshot([pager, page, indicator, other])))
+    }
+
     /// ft_scroll_to の救済の分岐が、外の一致を .passed にしない(判定を外す変異で落ちる)
     func testRescueBranchDoesNotPassAnOutsideMatch() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

@@ -310,7 +310,7 @@ extension StepExecutor {
                            // 注記を載せる枝は分母も載せる。読みが投げた後の枝なので、欄は perform の catch の失敗の枝と同じ
                            // (observedChecked は載せない = 観測が終わっていない)
                            guardEntered: guardEnteredThisStep,
-                           scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep)
+                           scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep, reverseSweep: reverseSweepSpentThisStep)
     }
 
     /// 止めたアプリへの「無い」の注記。owner あり = Android で前面の別のアプリの木を読んだ(対象については何も言えない)/

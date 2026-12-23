@@ -117,11 +117,15 @@ extension StepExecutor {
         // 覆いの判定(縁のバー・送れば離れる覆い)は**いま送っている指の向き**で読む(元の step の向きは逆)
         var reverseStep = step
         reverseStep.direction = back.rawValue
-        var previous: String?
         reverseSweepStop = nil
         reverseSweepDragsSent = 0
         reverseSweepMovedContent = false
         reverseSweepReachedStart = false
+        let sweepClock = ContinuousClock(), sweepBegan = sweepClock.now
+        defer {
+            reverseSweepSpentThisStep = ReverseSweepSpent(drags: (reverseSweepSpentThisStep?.drags ?? 0) + reverseSweepDragsSent,
+                ms: (reverseSweepSpentThisStep?.ms ?? 0) + DurationConversion.milliseconds(sweepClock.now - sweepBegan))
+        }
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
         // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
         let sweepStart = try await freshSnapshot(.afterOwnMove)
@@ -138,7 +142,7 @@ extension StepExecutor {
             let snapshot = try await freshSnapshot(.afterOwnMove)
             logSearchRead("read back\(reverseSweepDragsSent)", snapshot, container: container)
             // 「戻した」の材料なので止まる間際の揺れは数えない(`ScrollMotionEvidence`)
-            if ScrollMotionEvidence.moved(before: sweepStart, after: snapshot, pointScale: driver.pointScale) {
+            if !ScrollMotionEvidence.heldStill(before: sweepStart, after: snapshot, area: container, pointScale: driver.pointScale) {
                 reverseSweepMovedContent = true
             }
             // 本番の払いと同じ確かめ: このドラッグが一覧でなく前面の覆い(シート・ダイアログ)を閉じたら、続けず止める
@@ -153,11 +157,13 @@ extension StepExecutor {
                 reverseSweepStop = .coverClosed(sweptContainerGoneResult(step: step, container: container))
                 return nil
             }
+            // 2本目から: このドラッグが払った領域の中を動かさなかった(1本目だけで決めない = 飲まれた1本で諦めない)
+            let heldStill = reverseSweepDragsSent > 1
+                && ScrollMotionEvidence.heldStill(before: previousRead, after: snapshot, area: container, pointScale: driver.pointScale)
             previousRead = snapshot
             let crossed = start.map { ScrollRecoveryGeometry.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
                                                                  region: container, finger: back) } ?? 0
-            if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot,
-                                                     strictForAssert: true),
+            if let (element, fallback) = ScrollFrameResolution.searchMatch(step, in: snapshot).match,
                !ScrollRecoveryGeometry.liesBeyondStart(element.frame, crossed: crossed, container: container, finger: back) {
                 // **見つけただけでは足りない**(本編の探索と同じ規則): 容器の縁で見切れている
                 // 要素は frame がクランプされていてタップが外れる。まだ戻せるなら送り続ける
@@ -167,7 +173,8 @@ extension StepExecutor {
                 // 横に完全に画面外の要素を「拾い直した」と返していた(探索本体は 81db3385 で塞いだが、
                 // この逆走査には無かった = 通り過ぎた要素への exist(scroll:) が遅い成功に化ける経路)
                 // 覆いの下に潜った対象も本編と同じく拾い直したと言わない(`buriedUnderBarForTouch`)
-                if !TapTargetGeometry.isClippedByViewport(element, screen: container),
+                if !TapTargetGeometry.isClippedByViewport(element, screen: ScrollFrameResolution.isPageIndicatorOutsideFrame(element, step: step, in: snapshot)
+                                                            ? snapshot.screen : container),
                    !TapTargetGeometry.isOffscreenForSearch(element, in: snapshot.elements, screen: snapshot.screen, vertical: vertical, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: step.containerInference ?? true, scale: driver.pointScale),
                    !buriedUnderBarForTouch(element, step: reverseStep, in: snapshot) {
                     // 空打ちの抜き先・流れ続けの判定は**いま送っている指の向き**(reverseStep)で読む
@@ -189,12 +196,10 @@ extension StepExecutor {
                 return nil
             }
             // 反対の端まで戻った(もう動かない)なら、この画面には無い
-            let signature = ContentSignature.of(snapshot.elements)
-            if signature == previous {
+            if heldStill {
                 reverseSweepReachedStart = true
                 return nil
             }
-            previous = signature
         }
         return nil
     }

@@ -237,7 +237,7 @@ extension ScrollFrameResolution {
     /// 一覧の中を逆へ払うと、一覧ではなく外側(シート)を動かす。実測(Google マップの経路詳細・計測2周とも): シートの見出しの
     /// 「中央線」が #details_cardlist の上に見えていて、それを一覧の上に見切れた行と読んで指を下へ3回払い、シートを畳んでから
     /// 枠の外の見出しを「見つかった」と返した。nil = 絞らない(scrollFrame が無い・rect・解決できない・部分木が空 = 子を出さない構成・
-    /// 元の一致が部分木の中)。実アプリのコーパスでは、容器の枠の中で子孫でない要素は重ね物(キーボード・バー・見出し)だけだった
+    /// 元の一致が部分木の中・部分木の外にだけ居るページ番号の表示 = `pageIndicatorType`)。実アプリのコーパスでは、容器の枠の中で子孫でない要素は重ね物(キーボード・バー・見出し)だけだった
     struct ScrollFrameNarrowing {
         let match: (ElementInfo, FlowLocator?)?
     }
@@ -250,6 +250,33 @@ extension ScrollFrameResolution {
         guard !inside.isEmpty, !inside.contains(where: { $0.ref == element.ref }) else { return nil }
         var scoped = snapshot
         scoped.elements = inside
-        return ScrollFrameNarrowing(match: LocatorResolver.resolve(step: step, in: scoped, strictForAssert: true))
+        if let match = LocatorResolver.resolve(step: step, in: scoped, strictForAssert: true) { return ScrollFrameNarrowing(match: match) }
+        return isOnlyPageIndicator(element, in: snapshot) ? nil : ScrollFrameNarrowing(match: nil)
+    }
+
+    /// ページ番号の表示の型名。**枠の外の一致のうちこれだけは見つかったにする** —— 一覧の行ではありえず、「3ページ目」になるまで送る探索では
+    /// ページャの枠の外に置かれたこの表示が目印になる(外すと目的のページを通り過ぎて端まで送った。Apple マップの経路一覧)
+    static let pageIndicatorType = "pageIndicator"
+
+    /// 木にただ1つのページ番号の表示か。2つ以上あると、どれが scrollFrame のページャのものか言えない(隣のページャの「3ページ目」で1度も送らずに成功する)
+    static func isOnlyPageIndicator(_ element: ElementInfo, in snapshot: SnapshotResponse) -> Bool {
+        element.type == pageIndicatorType && snapshot.elements.filter { $0.type == pageIndicatorType }.count == 1
+    }
+
+    /// `element` が、明示した scrollFrame の部分木の外の(ただ1つの)ページ番号の表示か。true なら見切れを枠で量らない(枠の外に居るのが正しい位置)
+    public static func isPageIndicatorOutsideFrame(_ element: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse) -> Bool {
+        guard isOnlyPageIndicator(element, in: snapshot), step.scrollFrameRect == nil, let locator = step.scrollFrame,
+              let container = ScrollFrameResolution.resolve(locator, in: snapshot) else { return false }
+        return !LocatorResolver.descendants(of: container, in: snapshot.elements).contains { $0.ref == element.ref }
+    }
+
+    /// 探索の1回の読みの解決(前向き・逆走査で同じ)。`outside` = 枠の外にだけ居て見つからなかった扱いにした一致(記録用)・
+    /// `inTree` = 枠で絞る前に一致があったか
+    static func searchMatch(_ step: FlowStep, in snapshot: SnapshotResponse)
+        -> (match: (ElementInfo, FlowLocator?)?, outside: ElementInfo?, inTree: Bool) {
+        // スクロール探索でも type+index フォールバックは誤検知のもとなので使わない
+        guard let found = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) else { return (nil, nil, false) }
+        guard let narrowed = matchInsideScrollFrame(step, matched: found.0, in: snapshot) else { return (found, nil, true) }
+        return (narrowed.match, narrowed.match == nil ? found.0 : nil, true)
     }
 }

@@ -1000,6 +1000,7 @@ extension MCPServer {
             }
             executor.nextStepSetsPicker = plans[(index + 1)...].first { !Self.isBatchDeclaration($0.step) }?.step.action == "setPickerValue"
             let outcome = await executor.execute(plan.step)
+            Self.splitReverseSweepPhase("step \(index + 1)", outcome)
             noteAnsweredAlerts()
             sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
             sessions[Self.sessionKey(args), default: DeviceSession()].keyboardKnownAbsent = executor.keyboardKnownAbsent
@@ -1032,7 +1033,7 @@ extension MCPServer {
                 let reason = Self.failureReason(outcome)
                 var coveredNote = ""
                 if let thrown = outcome.thrownDriverError { coveredNote = await coveredDriverErrorHint(thrown, args: args) }
-                lines.append("\(index + 1). \(plan.summary) — FAILED (\(ms)ms): \(Self.batchAlertAdvice(Self.batchWritableAdvice(reason), thrown: coveredNote.isEmpty ? outcome.thrownDriverError : nil))"
+                lines.append("\(index + 1). \(plan.summary) — FAILED (\(ms)ms\(Self.batchSweepTimeNote(totalMs: ms, outcome.reverseSweep))): \(Self.batchAlertAdvice(Self.batchWritableAdvice(reason), thrown: coveredNote.isEmpty ? outcome.thrownDriverError : nil))"
                     + takeClosedAlertsNote()
                     + (outcome.driverFallback.map { " (\($0))" } ?? "")
                     + Self.settleWaitNote(outcome.trace)
@@ -1079,7 +1080,7 @@ extension MCPServer {
             } else {
                 pendingTypeKeyboardChecks[Self.sessionKey(args)] = nil
             }
-            var okLine = "\(index + 1). \(plan.summary) — ok (\(ms)ms)" + takeClosedAlertsNote()
+            var okLine = "\(index + 1). \(plan.summary) — ok (\(ms)ms\(Self.batchSweepTimeNote(totalMs: ms, outcome.reverseSweep)))" + takeClosedAlertsNote()
             if case .passedViaFallback(let locator) = outcome.status {
                 okLine += " (matched via the fallback \(locator.summary))"
             }
