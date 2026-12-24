@@ -30,6 +30,37 @@ extension StepExecutor {
         return InterruptDismissal(key: key, count: interruptDismissalTotal, snapshot: current)
     }
 
+    /// **ステップの外で対象を確かめる呼び手(ft_batch の ref)が、断られた後に**宣言された割り込みを閉じる(確かめ直すため)。覆われたままでは
+    /// 対象が木に無く、別のアプリのダイアログ(Android の許可)なら前面のアプリも違って見える。`onPressed` は押すたびに押した時点で呼ぶ。
+    /// 動いた相手・読めない窓は閉じずに返す(呼び手の確かめが今の画面で断る)。**届いたか分からない押しは投げる**(DR-136。
+    /// 続けるとステップの入口が回数を戻し、同じボタンを押し直す)。宣言が無ければ木も読まない
+    public func closeDeclaredInterruptionsBeforeResolving(onPressed: @escaping (String) -> Void) async throws {
+        guard !interruptHandlers.isEmpty else { return }
+        resetInterruptScope()
+        onInterruptionPressed = onPressed
+        defer {
+            onInterruptionPressed = nil
+            keepsInterruptScopeOnce = interruptStuck
+        }
+        var phase = PhaseAccumulator()
+        do {
+            var snapshot = try await freshSnapshot(.afterOwnMove)
+            if snapshot.truncatedCount > 0, !SnapshotTruncation.isAtCeiling(snapshot) {
+                // 間引かれた木では、割り込みが「無い」と言えない。`retakenAtElementLimitCeiling` は使わない(中で閉じるので下の門より先に押す)
+                elementLimitCeilingLatchedThisStep = true
+                snapshot = try await freshSnapshot(.afterOwnMove)
+            }
+            // 続けて出る2枚目・別の宣言の相手も閉じる(消えない相手は上限に達した扱いで飛ばす)。回数は宣言ごとの上限(InterruptDismissalLimit)が抑える
+            while true {
+                // 落ちたアプリの後ろに出た別のアプリのボタンは押さない(ステップの入口と同じ門。断りは呼び手の確かめが言う)
+                guard await appGoneFailure(owner: snapshot.sessionBundleID) == nil else { return }
+                let before = interruptDismissalTotal
+                try await dismissInterruption(in: &snapshot, phase: &phase)
+                guard interruptDismissalTotal > before else { return }
+            }
+        } catch where DriverError.isNoReadableWindow(error) || DriverError.isRetryableStaleRef(error) {}
+    }
+
     /// 欄を指定しない入力(type / clearInput / pressEnter)の前に、宣言された割り込みを閉じる。欄を指定する手は対象の解決が
     /// 木を読むときに閉じるが、この3つは焦点の欄へ直に送るので、Android のブリッジは割り込みの前で焦点を4秒待って 409 で断る。
     /// - **入力を受ける欄が見えていれば閉じない**(焦点を申告する入力欄、またはキーボードと入力欄の両方)。そのまま送れば届く。焦点を奪わない

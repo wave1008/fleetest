@@ -231,6 +231,55 @@ final class InterruptBeforeFocusedInputTests: XCTestCase {
         XCTAssertEqual(driver.closes, 1)
     }
 
+    // MARK: ref の照合が断られた後に閉じる入口(closeDeclaredInterruptionsBeforeResolving)
+
+    private func closeForRef(_ driver: CoveredFieldDriver) async throws -> [String] {
+        var pressed: [String] = []
+        try await executor(driver).closeDeclaredInterruptionsBeforeResolving { pressed.append($0) }
+        return pressed
+    }
+
+    /// 続けて出る2枚目も閉じ、押すたびに言う
+    func testClosingForARefClosesConsecutiveInterruptions() async throws {
+        let driver = CoveredFieldDriver(dialogs: 2)
+        let pressed = try await closeForRef(driver)
+        XCTAssertEqual(driver.closes, 2)
+        XCTAssertEqual(pressed.count, 2, "\(pressed)")
+    }
+
+    /// 間引かれた木に割り込みが無ければ、上限を上げて読み直して閉じる
+    func testClosingForARefFindsATruncatedInterruption() async throws {
+        let driver = CoveredFieldDriver()
+        driver.truncates = true
+        _ = try await closeForRef(driver)
+        XCTAssertEqual(driver.closes, 1)
+    }
+
+    /// 閉じた直後に木を読めなくても落とさず、閉じた事実を失わない
+    func testClosingForARefKeepsTheFactWhenTheScreenIsUnreadable() async throws {
+        let driver = CoveredFieldDriver()
+        driver.unreadableAfterClose = true
+        let pressed = try await closeForRef(driver)
+        XCTAssertEqual(driver.closes, 1)
+        XCTAssertEqual(pressed.count, 1, "\(pressed)")
+    }
+
+    /// 届かずに断られた押し(stale-ref)は、落とさず・押したとも言わない
+    func testClosingForARefDoesNotReportAStaleTap() async throws {
+        let driver = CoveredFieldDriver()
+        driver.staleTaps = 1000
+        let pressed = try await closeForRef(driver)
+        XCTAssertEqual(driver.closes, 0)
+        XCTAssertEqual(pressed, [])
+    }
+
+    /// 普通のタップの 4xx は、番号だけでは届いていないと言わない(システムアラートの押しとはここが違う)
+    func testA4xxOfAnOrdinaryTapMayHaveLanded() {
+        let error = DriverError.badResponse(status: 409, body: "x")
+        XCTAssertTrue(DriverError.tapMayHaveLanded(error))
+        XCTAssertFalse(DriverError.systemAlertPressMayHaveLanded(error))
+    }
+
     /// 宣言が無ければ木を読まない / 欄があれば焦点の申告が無くても待たない(読むのは1枚)
     func testCostsNothingWithoutADeclarationAndOneReadWhenAFieldIsShown() async throws {
         let driver = CoveredFieldDriver(dialogs: 0, reportsFocus: false)

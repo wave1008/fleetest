@@ -178,6 +178,7 @@ iosAlertHandler alert: '*location*' button: "Don't Allow||Don’t Allow"; tap 'S
   `alertButton`.
 - As in a scenario, one declaration closes up to two alerts. Change it with `times: 1` and so on (a value below 1 is refused).
 - Only an alert whose title and button both match is closed. The step that closed it says which button was pressed on which alert.
+- When the first step uses a ref, the declared alert is also closed before the step acts. If the target is then not found, the reply still says which button was pressed.
 - If an alert that does not match is in front, that step fails as it does in a scenario, and the reply lists the alert's buttons.
 - It is for iOS only. With `platform: android` the call is refused and nothing is sent.
 - To press just the alert that is up now, use `alertButton` ([MCP server](../tools/mcp_server.md)).

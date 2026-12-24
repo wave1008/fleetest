@@ -1477,7 +1477,7 @@ extension MCPServer {
     /// 返す ref は**セッション ref**(ブリッジへ渡す前に呼び手が `nativeRef` を通すこと)
     func verifiedRef(_ ref: Int, driver: AppDriver,
                              args: [String: Any], operation: String, keyboardClosed: Bool = false,
-                             declaredAlerts: [SystemAlertRule] = []) async throws -> (ref: Int, note: String) {
+                             declaredAlerts: [SystemAlertRule] = [], staleAsGiven: Bool? = nil) async throws -> (ref: Int, note: String) {
         sessions[Self.sessionKey(args), default: DeviceSession()].refRetarget = nil
         sessions[Self.sessionKey(args)]?.refHitTests = nil
         var sessionRef = resolveSessionRef(ref, args: args)
@@ -1510,7 +1510,8 @@ extension MCPServer {
         // **isStale の注記を先頭に置く**: 何に当たったかの前に、番号の出所が古いことを言う
         // **先頭は空白・末尾に余白を残さない**(RefGuard の警告群と同じ形。ここだけ裸の
         // "note:" で始まると "done.note:" と密着し、末尾空白は次の " (selector:" と二重になる)
-        let staleNote = resolved.isStale
+        let isStale = staleAsGiven ?? resolved.isStale
+        let staleNote = isStale
             ? " note: [\(ref)] is from an older snapshot (refs have been renumbered since)."
                 + " It was matched as \(RefGuard.describe(target)) and re-located in the current"
                 + " tree — prefer refs from the latest snapshot."
@@ -1545,7 +1546,7 @@ extension MCPServer {
         let takenRightAfterOwnAction = generationFollowsOwnAction(containing: ref, args: args)
         let screenChangedNote = Self.screenChangedUnderRefNote(
             ref: ref, takenFrom: takenFrom, fresh: fresh,
-            isStale: resolved.isStale, matched: target, actedSinceTakenFrom: actedSinceTakenFrom,
+            isStale: isStale, matched: target, actedSinceTakenFrom: actedSinceTakenFrom,
             takenRightAfterOwnAction: takenRightAfterOwnAction,
             loadingNoteShownBefore: loadingRefNoteShown.contains(key))
         // 「操作の直後の読み」の分岐で言ったときだけ立てる(その分岐の条件と同じ)
@@ -1575,7 +1576,7 @@ extension MCPServer {
             // **拒否せず警告して撃つ**(理由は RefGuard の宣言)。**キーボード被覆だけは断る**(`keyboardRefusal` の doc)
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
-                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal) { return reached }
+                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal, declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven) { return reached }
                 throw MCPError(refusal.message)
             }
             if let refusal = Self.aboveScreenRefusal(found, screen: fresh.screen, label: "[\(ref)]") {
@@ -1594,7 +1595,7 @@ extension MCPServer {
         case .found(let found, let moved):
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
-                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal) { return reached }
+                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal, declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven) { return reached }
                 throw MCPError(refusal.message)
             }
             // **キーボードで枠が細い帯に潰れた・せり上がったバーに覆われた対象は撃たない**(DSL は閉じてから撃つ。判定は `PreFireGuard`)

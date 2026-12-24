@@ -237,6 +237,382 @@ final class MCPBatchSystemAlertHandlerTests: XCTestCase {
         XCTAssertTrue(refused.contains("step 3"), refused)
     }
 
+    /// ref の対象がキーボードの下でも宣言は効く。アラートが初めから前面にある回・キーボードを閉じる間に出た回・
+    /// 最後に読んだ木がキーボードの出る前(直前が type)の回
+    func testTheDeclarationAlsoCoversARefUnderTheKeyboard() async throws {
+        for (alertUpFirst, afterType) in [(true, false), (false, false), (true, true)] {
+            startOver()
+            func tree(keyboard: Bool) -> SnapshotResponse {
+                var tree = SnapshotResponse(
+                    sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                    elements: [ElementInfo(ref: 1, type: "button", identifier: "btn_low", label: "送信", value: nil, placeholder: nil,
+                                           enabled: true, frame: FTRect(x: 20, y: 700, width: 300, height: 40), depth: 1),
+                               // 木に載る最も上の要素。これより下の空きを叩いてキーボードを閉じる
+                               ElementInfo(ref: 2, type: "staticText", identifier: nil, label: "見出し", value: nil, placeholder: nil,
+                                           enabled: true, frame: FTRect(x: 20, y: 80, width: 300, height: 30), depth: 1)],
+                    truncatedCount: 0)
+                if keyboard { tree.keyboardFrame = FTRect(x: 0, y: 600, width: 402, height: 274) }
+                return tree
+            }
+            func raise() {
+                raiseAlert()
+                driver.scriptedSystemAlert = board.scriptedSystemAlert
+            }
+            board.onTap = { [self] in driver.scriptedSystemAlert = nil }
+            driver.snapshotResponse = tree(keyboard: !afterType)
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            if afterType {
+                server.pendingTypeKeyboardChecks[MCPServer.sessionKey([:])] =
+                    PendingTypeKeyboardCheck(before: driver.snapshotResponse, typedNewline: false)
+                driver.snapshotResponse = tree(keyboard: true)
+            }
+            driver.onTap = { [self] in
+                driver.onTap = nil
+                XCTAssertNil(driver.scriptedSystemAlert, "アラートが前面のままキーボードを閉じにいった")
+                driver.snapshotResponse = tree(keyboard: false)
+                if !alertUpFirst { raise() }
+            }
+            // ランナーと同じく、アラートが前面にある間の ref の tap は届けずに断る
+            driver.onTapThrowing = { [self] in
+                if driver.scriptedSystemAlert != nil { throw DriverError.systemAlertBlocked(detail: "a system alert is in front of the app") }
+            }
+            if alertUpFirst { raise() }
+            let text = await failure("\(declaration); tap ref: 1")
+            XCTAssertEqual(board.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:3)"], "\(alertUpFirst): \(text)")
+            XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(ref") }, ["tap(ref:1)"],
+                           "\(alertUpFirst): \(text)")
+            XCTAssertTrue(text.contains("All 2 step(s) passed"), "\(alertUpFirst): \(text)")
+        }
+    }
+
+    /// アプリの木に出るダイアログが1手目の ref を隠していたら、閉じて照合し直す: Android の許可(前面が別のアプリになる)・
+    /// 対象が木から消えるアプリ内アラート。宣言が当たらなければ今までどおり断る
+    func testADeclaredInterruptionThatHidesTheRefIsClosed() async throws {
+        for (platform, owner) in [("android", "com.google.android.permissioncontroller"), ("ios", "com.example.app")] {
+            startOver()
+            if platform == "android" { driver.answers = .android }
+            var args: [String: Any] = ["platform": platform]
+            if platform == "android" { args["serial"] = "emulator-5554" }
+            let app = driver.snapshotResponse
+            _ = try await server.call(tool: "ft_snapshot", args: args)
+            func raise() {
+                func element(_ ref: Int, _ type: String, _ label: String, _ y: Double) -> ElementInfo {
+                    ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 40, y: y, width: 300, height: 48), depth: type == "alert" ? 1 : 2)
+                }
+                driver.snapshotResponse = SnapshotResponse(
+                    sessionBundleID: owner, screen: app.screen,
+                    elements: [element(7, "alert", "お知らせ", 300), element(8, "button", "閉じる", 400)], truncatedCount: 0)
+                driver.onTap = { [self] in
+                    driver.onTap = nil
+                    driver.snapshotResponse = app
+                }
+            }
+            raise()
+            let text = await failure("irregularHandler 'お知らせ' dismiss: '閉じる'; tap ref: 1", args)
+            XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)", "tap(ref:1)"], "\(platform): \(text)")
+            XCTAssertTrue(text.contains("All 2 step(s) passed"), "\(platform): \(text)")
+            XCTAssertTrue(text.contains("closed the declared interruption"), "\(platform): \(text)")
+
+            raise()
+            let before = driver.calls.count
+            let refused = await failure("irregularHandler '別のお知らせ' dismiss: '閉じる'; tap ref: 1", args)
+            XCTAssertFalse(refused.hasPrefix("通った"), "\(platform): \(refused)")
+            XCTAssertFalse(driver.calls[before...].contains { $0.hasPrefix("tap(") }, "\(platform): \(refused)")
+        }
+    }
+
+    /// ダイアログを閉じた後に ref が断られても、閉じたことを言う(手は1つも送っていない)
+    func testAClosedDialogIsReportedWhenTheRefIsThenRefused() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = noticeOnly()
+        driver.onTap = { [self] in
+            driver.onTap = nil
+            driver.snapshotResponse.elements = []
+        }
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertTrue(text.contains("no step was run"), text)
+        XCTAssertTrue(text.contains("closed the declared interruption"), text)
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)"], text)
+        // 宣言は下書きに残る(送り直しでは宣言を書かないことがある)
+        let draft = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "ja"])
+            .compactMap { $0["text"] as? String }.joined()
+        XCTAssertTrue(draft.contains("irregularHandler("), draft)
+    }
+
+    /// ref が断られた回に押した1枚も、下書きの枚数に数える(数えないと、送り直しでもう1枚押したとき登録の行が足りない)
+    func testAPressBeforeARefusedRefIsCountedInTheDraft() async throws {
+        let app = driver.snapshotResponse
+        for _ in 0..<2 {
+            driver.snapshotResponse = app
+            driver.snapshotResponse.keyboardFrame = FTRect(x: 0, y: 700, width: 402, height: 174)   // 出ている間だけ照合の前に押す
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            raiseAlert()
+            driver.scriptedSystemAlert = board.scriptedSystemAlert
+            board.onTap = { [self] in
+                driver.scriptedSystemAlert = nil
+                driver.snapshotResponse.elements = []
+            }
+            let ref = try XCTUnwrap(server.lastSnapshots.values.first?.elements.first?.ref)
+            let text = await failure("\(declaration) times: 1; tap ref: \(ref)")
+            XCTAssertTrue(text.contains("no step was run"), text)
+        }
+        let draft = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "ja"])
+            .compactMap { $0["text"] as? String }.joined()
+        XCTAssertEqual(draft.components(separatedBy: "iosAlertHandler(alert:").count - 1, 2, draft)
+    }
+
+    /// 自前のお知らせと、対象(#login_btn = ref 1)が両方載った木
+    private func treeWithNotice() -> SnapshotResponse {
+        var tree = driver.snapshotResponse
+        func element(_ ref: Int, _ type: String, _ label: String, _ y: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 40, y: y, width: 300, height: 48), depth: 1)
+        }
+        tree.elements += [element(7, "staticText", "お知らせ", 300), element(8, "button", "閉じる", 400)]
+        return tree
+    }
+
+    /// お知らせが対象を木から消している画面
+    private func noticeOnly() -> SnapshotResponse {
+        var tree = treeWithNotice()
+        tree.elements.removeAll { $0.ref < 7 }
+        return tree
+    }
+
+    private let notice = "irregularHandler 'お知らせ' dismiss: '閉じる'"
+
+    /// 宣言が閉じた変化を「このセッションは何もしていない」と言わない
+    func testClosingCountsAsThisSessionsOwnAction() async throws {
+        let app = driver.snapshotResponse
+        driver.snapshotResponse = treeWithNotice()
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = noticeOnly()
+        driver.onTap = { [self] in
+            driver.onTap = nil
+            driver.snapshotResponse = app
+        }
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertTrue(text.contains("All 2 step(s) passed"), text)
+        XCTAssertFalse(text.contains("no action since that snapshot"), text)
+        XCTAssertTrue(text.contains("this session's own actions since that snapshot"), text)
+        XCTAssertFalse(text.contains("older snapshot"), "最新の ref を古いと言った: \(text)")
+    }
+
+    /// キーボードのために先に閉じたアラートは、照合が終わるまで自分の操作と数えない(数えると、位置とラベルの変わった対象を断る)
+    func testAnAlertClosedFirstDoesNotTightenTheRefCheck() async throws {
+        driver.snapshotResponse.keyboardFrame = FTRect(x: 0, y: 700, width: 390, height: 144)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let old = driver.snapshotResponse.elements[0]
+        driver.snapshotResponse.elements = [
+            ElementInfo(ref: 1, type: old.type, identifier: old.identifier, label: "続ける", value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 10, y: 300, width: 100, height: 40), depth: 1)]
+        raiseAlert()
+        driver.scriptedSystemAlert = board.scriptedSystemAlert
+        board.onTap = { [self] in driver.scriptedSystemAlert = nil }
+        let text = await failure("\(declaration); tap ref: 1")
+        XCTAssertEqual(board.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:3)"], text)
+        XCTAssertTrue(text.contains("All 2 step(s) passed"), text)
+    }
+
+    /// 対象とダイアログが同じ木に載っている画面では、照合してから閉じる(先に閉じると、採った木との違いで動いていない対象を断る)
+    func testATargetListedTogetherWithTheDialogIsNotRefused() async throws {
+        func row(_ ref: Int, _ y: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "button", identifier: "btn_add", label: "追加\(ref)", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 40, y: y, width: 80, height: 40), depth: 1)
+        }
+        var app = driver.snapshotResponse
+        app.elements = [row(1, 200), row(2, 320)]
+        var covered = app
+        covered.elements += [
+            ElementInfo(ref: 7, type: "alert", identifier: nil, label: "お知らせ", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 20, y: 280, width: 340, height: 200), depth: 1),
+            ElementInfo(ref: 8, type: "button", identifier: nil, label: "閉じる", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 200, y: 420, width: 100, height: 40), depth: 2)]
+        driver.snapshotResponse = covered
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.onTap = { [self] in
+            driver.onTap = nil
+            driver.snapshotResponse = app
+        }
+        let text = await failure("\(notice); tap ref: 2")
+        XCTAssertTrue(text.contains("All 2 step(s) passed"), text)
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)", "tap(ref:2)"], text)
+    }
+
+    /// 1つ目の宣言の相手が閉じても残るとき、2つ目の宣言の相手も閉じる
+    func testAnotherDeclarationIsStillClosedWhenOneStays() async throws {
+        let app = driver.snapshotResponse
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        var both = noticeOnly()
+        both.elements.append(ElementInfo(ref: 9, type: "button", identifier: "btn_promo", label: "広告", value: nil, placeholder: nil,
+                                         enabled: true, frame: FTRect(x: 40, y: 500, width: 300, height: 48), depth: 1))
+        driver.snapshotResponse = both
+        driver.onTap = { [self] in
+            if driver.calls.last(where: { $0.hasPrefix("tap(") }) == "tap(ref:9)" { driver.snapshotResponse = app }
+        }
+        let text = await failure("\(notice); irregularHandler '#btn_promo'; tap ref: 1")
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)", "tap(ref:8)", "tap(ref:9)", "tap(ref:1)"], text)
+        XCTAssertTrue(text.contains("All 3 step(s) passed"), text)
+    }
+
+    /// 送る前に断れる番号・落ちたアプリの代わりに前面へ出た別アプリでは、宣言のボタンも押さない
+    func testNothingIsPressedForAnInvalidRefOrAnotherAppAfterACrash() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = noticeOnly()
+        let unknown = await failure("\(notice); tap ref: 999")
+        XCTAssertTrue(unknown.contains("unknown ref"), unknown)
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(driver.calls)")
+
+        // まだ1枚も撮っていないセッションでも同じ
+        startOver()
+        driver.snapshotResponse = noticeOnly()
+        let neverRead = await failure("\(notice); tap ref: 999")
+        XCTAssertTrue(neverRead.contains("unknown ref"), neverRead)
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(driver.calls)")
+
+        startOver()
+        driver.answers = .android
+        server.launchedBundleIDs[MCPServer.sessionKey([:])] = "com.example.app"
+        server.androidPackageRunning = { _, _ in false }
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        var other = treeWithNotice()
+        other.sessionBundleID = "com.example.other"
+        driver.snapshotResponse = other
+        server.bridges[MCPServer.sessionKey([:])] = "android"
+        // 間引かれた木(上限を上げて読み直す)でも同じ
+        for truncated in [0, 5] {
+            driver.snapshotResponse.truncatedCount = truncated
+            let crashed = await failure("\(notice); tap ref: 1")
+            XCTAssertFalse(crashed.hasPrefix("通った"), crashed)
+            XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(truncated): \(driver.calls)")
+        }
+    }
+
+    /// SpringBoard に向けたセッションで名指したボタンより先に、宣言のボタンを押さない
+    func testTheDeclarationDoesNotPreemptARefOnSpringBoard() async throws {
+        server.launchedBundleIDs[MCPServer.sessionKey([:])] = "com.apple.springboard"
+        raiseAlert()
+        driver.scriptedSystemAlert = board.scriptedSystemAlert
+        driver.snapshotResponse = board.snapshotResponse
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let text = await failure("\(declaration); tap ref: 2")
+        XCTAssertFalse(board.calls.contains("tap(ref:3)"), text)
+        XCTAssertTrue((driver.calls + board.calls).contains("tap(ref:2)"), "\(driver.calls) \(board.calls) \(text)")
+    }
+
+    /// 閉じる押しが届いたか分からなければ、押し直さず・手も送らず、宣言の押しだったと言う
+    func testAnUncertainClosingPressIsReportedAndNotRepeated() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let both = treeWithNotice()
+        driver.snapshotResponse = noticeOnly()
+        // ダイアログが残ったまま対象も木に載る = 失敗を握りつぶすと照合し直しが通り、手の入口が同じボタンを押し直す
+        driver.onTapThrowing = { [self] in
+            driver.snapshotResponse = both
+            throw DriverError.badResponse(status: 500, body: "lost")
+        }
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)"], text)
+        XCTAssertTrue(text.contains("without knowing whether it arrived"), text)
+        XCTAssertTrue(text.contains("no step was run"), text)
+    }
+
+    /// ダイアログを閉じた後の照合がキーボードも閉じる回でも、渡された時点で最新だった ref を古いと言わない
+    func testARefStaysCurrentWhenTheKeyboardIsClosedAfterTheDialog() async throws {
+        func tree(keyboard: Bool) -> SnapshotResponse {
+            func element(_ ref: Int, _ type: String, _ label: String, _ y: Double) -> ElementInfo {
+                ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 20, y: y, width: 300, height: 40), depth: 1)
+            }
+            var tree = SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                        elements: [element(1, "button", "送信", 700), element(2, "staticText", "見出し", 80)],
+                                        truncatedCount: 0)
+            if keyboard { tree.keyboardFrame = FTRect(x: 0, y: 600, width: 402, height: 274) }
+            return tree
+        }
+        driver.snapshotResponse = tree(keyboard: false)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = noticeOnly()
+        driver.onTap = { [self] in
+            driver.snapshotResponse = tree(keyboard: true)
+            driver.onTap = { [self] in
+                driver.onTap = nil
+                driver.snapshotResponse = tree(keyboard: false)
+            }
+        }
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertTrue(text.contains("All 2 step(s) passed"), text)
+        XCTAssertTrue(text.contains("the keyboard was closed first"), text)
+        XCTAssertFalse(text.contains("older snapshot"), "最新の ref を古いと言った: \(text)")
+    }
+
+    /// 直前の入力のキーボードが上がるのを待ってから閉じる(上がる前の位置で押すと、上がってきたキーボードに当たる)
+    func testTheKeyboardOfAPrecedingTypeIsAwaitedBeforeClosing() async throws {
+        let app = driver.snapshotResponse
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let key = MCPServer.sessionKey([:])
+        server.pendingTypeKeyboardChecks[key] = PendingTypeKeyboardCheck(before: app, typedNewline: false)
+        let hidden = noticeOnly()
+        var shown = hidden
+        shown.keyboardFrame = FTRect(x: 0, y: 700, width: 402, height: 174)
+        driver.snapshotResponse = shown
+        driver.scriptedSnapshots = [hidden, hidden, shown]
+        var keyboardAtPress: FTRect?
+        driver.onTap = { [self] in
+            driver.onTap = nil
+            keyboardAtPress = driver.snapshotResponse.keyboardFrame
+            driver.snapshotResponse = app
+        }
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertEqual(driver.calls.first { $0.hasPrefix("tap(") }, "tap(ref:8)", text)
+        XCTAssertNotNil(keyboardAtPress, "キーボードが上がる前に押した: \(text)")
+    }
+
+    /// 閉じる前の読みが失敗したら、入力のキーボードを待つ印を残す(次の呼び出しが待てる)
+    func testTheKeyboardMarkSurvivesAFailedRead() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let key = MCPServer.sessionKey([:])
+        server.pendingTypeKeyboardChecks[key] = PendingTypeKeyboardCheck(before: driver.snapshotResponse, typedNewline: false)
+        driver.snapshotFailsFromReadNumber = 1
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertFalse(text.hasPrefix("通った"), text)
+        XCTAssertNotNil(server.pendingTypeKeyboardChecks[key], text)
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, text)
+    }
+
+    /// 引数が足りない・併用できない手は、ダイアログを押す前に断る
+    func testAMalformedRefStepIsRefusedBeforeAnythingIsPressed() async throws {
+        for step in ["setPickerValue ref: 1", "type ref: 1", "tap ref: 1 x: 1 y: 2"] {
+            startOver()
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            driver.snapshotResponse = noticeOnly()
+            let text = await failure("\(notice); \(step)")
+            XCTAssertFalse(text.hasPrefix("通った"), "\(step): \(text)")
+            XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(step): \(text)")
+        }
+    }
+
+    /// 閉じても消えない相手は、2回で見切ったら1手目の入口でも押し直さない
+    func testADialogThatStaysIsNotPressedMoreOftenForARef() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let revealed = treeWithNotice()
+        driver.snapshotResponse = noticeOnly()
+        driver.onTap = { [self] in driver.snapshotResponse = revealed }
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)", "tap(ref:8)", "tap(ref:1)"], text)
+    }
+
+    /// 届いていないと確定した失敗を「届いたか分からない」と言わず、包まずに返す(包むと接続の復旧の対象から外れる)
+    func testAnUndeliveredClosingPressIsNotReportedAsSent() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = noticeOnly()
+        driver.tapError = DriverError.notDelivered(context: DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false), detail: "gone")
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertFalse(text.contains("without knowing whether it arrived"), text)
+        XCTAssertFalse(text.contains("a declaration acted"), text)
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:8)"], text)
+    }
+
     /// `alertButton` で1枚目を押した直後の2枚目が、続きの先頭で宣言したアラートなら続ける。宣言していないアラートなら今までどおり止まる
     func testAlertButtonGoesOnWhenTheNextAlertIsDeclared() async throws {
         func arrange() {

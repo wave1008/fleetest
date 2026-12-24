@@ -374,14 +374,16 @@ extension MCPServer {
     /// 閉じても下のままなら nil = 呼び手が `refusal` で断る(DR-41)。閉じようとして閉じなかったら、**同じ手(ft_hide_keyboard)を勧めずに**
     /// 試した事実と残る手を言って断る
     func refAfterClosingKeyboard(_ ref: Int, driver: AppDriver, args: [String: Any], operation: String,
-                                 closedAlready: Bool, refusal: KeyboardRefusal) async throws -> (ref: Int, note: String)? {
+                                 closedAlready: Bool, refusal: KeyboardRefusal,
+                                 declaredAlerts: [SystemAlertRule], staleAsGiven: Bool?) async throws -> (ref: Int, note: String)? {
         guard !closedAlready else { return nil }
         let attempt = try await closeKeyboardWithoutEnter(driver, args: args)
         if case .failed(let reason, let stranded) = attempt, Self.platformName(args) != "android" {
             throw MCPError(refusal.afterFailedClose(reason: reason, stranded: stranded))
         }
         guard attempt == .closed else { return nil }
-        let reached = try await verifiedRef(ref, driver: driver, args: args, operation: operation, keyboardClosed: true)
+        let reached = try await verifiedRef(ref, driver: driver, args: args, operation: operation, keyboardClosed: true,
+                                           declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven)
         return (reached.ref, " (the target was under the soft keyboard, so the keyboard was closed first without sending Enter)" + reached.note)
     }
 

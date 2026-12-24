@@ -909,6 +909,10 @@ public final class StepExecutor {
     /// **1ステップにつき1回だけ**発火させるための状態でもある(閉じても消えない相手に対して
     /// アサーションのポーリングごとにタップし続けるのを防ぐ)
     private var interruptNote: String?
+    /// 次の数え直しを1回だけ見送る(ステップの前に閉じようとして消えなかった相手を、そのステップの入口でまた押さない)
+    var keepsInterruptScopeOnce = false
+    /// 閉じるボタンを押した事実を、整定の読みが投げても失わないように押した時点で知らせる口(`closeDeclaredInterruptionsBeforeResolving` だけが使う)
+    var onInterruptionPressed: ((String) -> Void)?
     /// このステップの相手そのものを先に押した宣言の鍵(押した要素が、押す前の木でステップのロケータにも一致した)。
     /// 見つからない失敗(`.notFound`)のときだけ注記に出す。後から別の宣言が閉じると `interruptNote` は変わるので別に控える
     private var interruptPressedStepTarget: String?
@@ -1337,9 +1341,11 @@ public final class StepExecutor {
                 if !DriverError.isRetryableStaleRef(error) {
                     interruptDismissals[key] = InterruptDismissalLimit.maxPerStep
                     interruptDismissUncertain = (key, error.localizedDescription)
+                    if DriverError.tapMayHaveLanded(error) { onInterruptionPressed?("a press to close the declared interruption \(key) was sent without knowing whether it arrived") }
                 }
                 throw error
             }
+            onInterruptionPressed?("closed the declared interruption \(key)")
             // 押した要素が、同じ木でこのステップの相手でもあったか(見つからない失敗のときに言う)
             if LocatorResolver.matchFirst(interruptStepLocators, in: snapshot)?.ref == target.ref { interruptPressedStepTarget = key }
             // 数えるのは**届いたと分かったときだけ**(届いたか分からない・断られた手は上の catch で抜ける)。整定が投げても数えは残す
@@ -1374,6 +1380,11 @@ public final class StepExecutor {
     /// 条件判定の入口(`beginInterruptionScope`)が共有する
     /// `locators` = このステップの相手(条件判定の入口は渡さない)
     func resetInterruptScope(locators: [FlowLocator] = []) {
+        if keepsInterruptScopeOnce {
+            keepsInterruptScopeOnce = false
+            interruptStepLocators = locators
+            return
+        }
         interruptNote = nil
         interruptPressedStepTarget = nil
         interruptStepLocators = locators

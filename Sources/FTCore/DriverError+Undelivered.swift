@@ -30,6 +30,13 @@ extension DriverError {
         return false
     }
 
+    /// 普通のタップの失敗が、**届いたかもしれない**失敗か。`systemAlertPressMayHaveLanded` と違い、HTTP の番号だけでは「届いていない」と
+    /// 言わない(4xx の意味はブリッジごとに違う)
+    static func tapMayHaveLanded(_ error: Error) -> Bool {
+        if case DriverError.badResponse? = error as? DriverError { return true }
+        return systemAlertPressMayHaveLanded(error)
+    }
+
     /// システムアラートのボタンを押す1回のタップの失敗が、**届いたかもしれない**失敗か(true なら押し直さない = DR-136)。
     /// 押していないと言えるのは、送る前の失敗と、ランナーが答えた 4xx・503 だけ(`/systemui/tap` の断りはタップの前
     /// = `SystemAlertUnknownPressTests` がランナーのソースで固定。例外は `InterruptionGuard` が後から差し替える 422 で、XCTest が合成せずに

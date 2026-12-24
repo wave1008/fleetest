@@ -624,6 +624,10 @@ extension MCPServer {
         if let ref = raw["ref"] as? Int {
             var withoutRef = raw
             withoutRef["ref"] = nil
+            // 引数の誤りは、宣言がダイアログを押す前に断る(本番の組み立ては ref が解決した後)
+            var probe = withoutRef
+            probe["selector"] = "#ref"
+            _ = try builder.build(probe)
             return BatchPlannedStep(step: FlowStep(action: command), summary: "\(command) ref \(ref)",
                                     pendingRef: PendingBatchRef(ref: ref, raw: withoutRef, builder: builder, command: command))
         }
@@ -657,11 +661,23 @@ extension MCPServer {
     /// `verifiedRef` が RefGuard で再照合する(gone は throw・ghost/moved は警告付きで進む —
     /// ft_tap の扱いと食い違わせない)。掴めた要素からステップを組む純粋な部分は
     /// `buildResolvedRefStep` に切り出してある(デバイスへ触れないのでテストしやすい)
-    private func resolvePendingBatchRef(_ pending: PendingBatchRef, driver: AppDriver,
-                                        args: [String: Any]) async throws
+    /// `closeDeclared` = 照合が断ったときに宣言のダイアログを閉じる(true = 閉じたので1度だけ照合し直す)。**断られる前には閉じない** ——
+    /// 対象とダイアログが同じ木に載っている画面では、閉じた後の木と採った木を比べると、動いていない対象まで「別の行」と断る
+    private func resolvePendingBatchRef(_ pending: PendingBatchRef, driver: AppDriver, args: [String: Any],
+                                        closeDeclared: () async throws -> Bool) async throws
         -> (step: FlowStep, summary: String, note: String) {
-        let (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command,
-                                                             declaredAlerts: Self.leadingAlertRules(args))
+        let alerts = Self.leadingAlertRules(args)
+        // 1回目の照合が木を撮って世代を進めるので、番号が古いかは渡された時点で決める(閉じた後の照合が、最新の ref を「古い」と言わない)
+        let staleAsGiven = resolveSessionRef(pending.ref, args: args)?.isStale
+        let resolvedRef: Int, refNote: String
+        do {
+            (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command,
+                                                           declaredAlerts: alerts)
+        } catch let refusal as MCPError {
+            guard try await closeDeclared() else { throw refusal }
+            (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command,
+                                                           declaredAlerts: alerts, staleAsGiven: staleAsGiven)
+        }
         guard let snapshot = lastSnapshots[Self.sessionKey(args)],
               let element = snapshot.elements.first(where: { $0.ref == resolvedRef }) else {
             // verifiedRef が撮り直した木に無いことは実際には起きない(見つからなければ .gone で
@@ -836,8 +852,96 @@ extension MCPServer {
         var refResolutionNote: String?
         var firstStepRetargeted: String?
         let firstActing = plans.firstIndex { !Self.isBatchDeclaration($0.step) }
+        // 宣言で閉じたダイアログ(システムアラートは権限の状態を変えるので、押したボタンと題名を必ず手の行で言う)
+        let closedAlerts = LockedValue<[String]>([])
+        executor.onSystemAlertDismissed = { message in closedAlerts.withLock { $0.append(message) } }
+        func takeClosedAlertsNote() -> String {
+            let messages = closedAlerts.withLock { taken in
+                defer { taken = [] }
+                return taken
+            }
+            return messages.map { " (\($0))" }.joined()
+        }
+        // 宣言が押した枚数を下書きの記録へ写す(下書きの登録の行は、押した枚数 + まだ使える宣言のぶん要る)
+        var alertSummaries: [String: String] = [:]   // 登録の表示形 → 宣言の手の要約
+        var countedPresses = 0
+        func noteAnsweredAlerts() {
+            let pressed = executor.systemAlertWatchlist.pressedRules
+            for summary in pressed.dropFirst(countedPresses).compactMap({ alertSummaries[$0] }) {
+                interactions.markAlertAnswered(summary: summary, device: draftDeviceKey(args))
+            }
+            countedPresses = pressed.count
+        }
+        // この添字より前の宣言は、下の ref の照合の前に実行器へ登録済み(ループで二重に登録しない)
+        var registeredDeclarations = 0
+        /// 同じ宣言は記録を1つにする(1回ごとの宣言なので、呼び出しのたびに書かれる。
+        /// 下書きでは冒頭に1回あれば足りる)。**recordAction を通さない** —— 画面を変えない宣言を操作回数に
+        /// 数えると、古い ref の注記が「このセッション自身の操作が原因」と誤って言う
+        /// **宛先の台の印を付け、重複もその台の範囲で見る**(印が無いと scope(all:device:) がどの台の下書きにも残し、
+        /// 別の台の同じ宣言がこの台の宣言を落とす)
+        func recordDeclaration(at index: Int) {
+            let plan = plans[index], device = draftDeviceKey(args)
+            let isSystemAlert = plan.step.action == "iosAlertHandler"
+            var needed = 1
+            if isSystemAlert, let rule = try? Self.systemAlertRule(from: plan.step) {
+                alertSummaries[rule.described] = plan.summary
+                // ref の確かめの前にまとめて登録した宣言は、ここまでに書いた数で数える(登録は全部済んでいて、使い切った物は外れている)
+                needed = index < registeredDeclarations
+                    ? plans[...index].filter { $0.step.action == plan.step.action && $0.summary == plan.summary }.count
+                    : executor.systemAlertWatchlist.rules.filter { $0 == rule }.count
+            }
+            // `times:` を書いた irregularHandler はまとめない: 使い切ると外れるので、1行に減らすと下書きの閉じる回数が実際より足りなくなる
+            if (!isSystemAlert && plan.step.maxSwipes != nil) || interactions.scope(all: false, device: device).filter({
+                $0.step?.action == plan.step.action && $0.summary == plan.summary
+                    && !(isSystemAlert && $0.alertAnswersAreFull) }).count < needed {
+                interactions.record(InteractionLog.Entry(step: plan.step, unresolved: nil, summary: plan.summary,
+                                                         deviceKey: device))
+            }
+        }
         if let refIndex = plans.firstIndex(where: { $0.pendingRef != nil }), let pending = plans[refIndex].pendingRef {
-            let resolved = try await resolvePendingBatchRef(pending, driver: batchDriver, args: args)
+            for plan in plans[..<refIndex] { try Self.registerDeclaration(plan.step, on: executor) }
+            registeredDeclarations = refIndex
+            let resolved: (step: FlowStep, summary: String, note: String)
+            // 閉じたことを、このセッション自身の操作として数える(数えないと、閉じた後の木の変化を外の要因と言い、付け替えの断りも効かない)
+            func countingOwnAction(_ close: () async throws -> Void) async throws -> Bool {
+                let before = closedAlerts.withLock { $0.count }
+                func acted() -> Bool { closedAlerts.withLock { $0.count } > before }
+                defer { if acted() { sessionActionCounts[Self.sessionKey(args), default: 0] += 1 } }
+                try await close()
+                return acted()
+            }
+            // 番号そのものが無効なら閉じない(送る前に断れる)。SpringBoard に向けたセッションの ref はダイアログのボタンそのものを
+            // 名指しうるので、宣言が先に押さない(`verifiedRef` のアラートの門も同じ条件で飛ばす)
+            func mayClose() -> Bool {
+                resolveSessionRef(pending.ref, args: args) != nil
+                    && launchedBundleIDs[Self.sessionKey(args)] != Self.springboardBundleID
+            }
+            do {
+                // 先に閉じたアラートは**照合が終わってから数える**(アプリの木の外の操作。先に数えると、付け替えの断りが強まり対象を断る)
+                var alertActed = false
+                defer { if alertActed { sessionActionCounts[Self.sessionKey(args), default: 0] += 1 } }
+                // システムアラートは照合の門を通り、手の入口が閉じる。**キーボードが出ている(出てくる)ときだけ先に閉じる**(前面のままではキーボードを閉じられない)
+                if mayClose(), lastSnapshots[Self.sessionKey(args)].map(KeyboardWait.isShown) == true
+                    || pendingTypeKeyboardChecks[Self.sessionKey(args)] != nil {
+                    defer { alertActed = !closedAlerts.withLock { $0.isEmpty } }
+                    try await closeDeclaredSystemAlert(executor, driver: batchDriver, command: pending.command)
+                }
+                resolved = try await resolvePendingBatchRef(pending, driver: batchDriver, args: args) {
+                    guard mayClose() else { return false }
+                    return try await countingOwnAction {
+                        try await executor.closeDeclaredInterruptionsBeforeResolving { message in closedAlerts.withLock { $0.append(message) } }
+                    }
+                }
+            } catch {
+                // 手は送っていないが、ダイアログは閉じている(権限の状態が変わる)ので黙らない
+                let closed = takeClosedAlertsNote()
+                guard !closed.isEmpty else { throw error }
+                // 宣言の行も下書きに残す(送り直しでは宣言を書かないことがある)
+                for index in 0..<refIndex { recordDeclaration(at: index) }
+                noteAnsweredAlerts()
+                throw MCPAnnotatedError(underlying: error, suffix: "",
+                                        prefix: "Before the ref was accepted, a declaration acted\(closed); no step was run. ")
+            }
             plans[refIndex].step = resolved.step
             plans[refIndex].summary = resolved.summary
             plans[refIndex].pendingRef = nil
@@ -916,51 +1020,11 @@ extension MCPServer {
                 keyguardShowing: await keyguardFact(for: tree, driver: batchDriver, args: args)).isEmpty { return true }
             return !(await Self.backgroundedSessionNote(tree, driver: batchDriver)).isEmpty
         }
-        // 宣言で閉じたシステムアラート(権限の状態を変えるので、押したボタンと題名を必ず手の行で言う)
-        let closedAlerts = LockedValue<[String]>([])
-        executor.onSystemAlertDismissed = { message in closedAlerts.withLock { $0.append(message) } }
-        func takeClosedAlertsNote() -> String {
-            let messages = closedAlerts.withLock { taken in
-                defer { taken = [] }
-                return taken
-            }
-            return messages.map { " (\($0))" }.joined()
-        }
-        // 宣言が押した枚数を下書きの記録へ写す(下書きの登録の行は、押した枚数 + まだ使える宣言のぶん要る)
-        var alertSummaries: [String: String] = [:]   // 登録の表示形 → 宣言の手の要約
-        var countedPresses = 0
-        func noteAnsweredAlerts() {
-            let pressed = executor.systemAlertWatchlist.pressedRules
-            for summary in pressed.dropFirst(countedPresses).compactMap({ alertSummaries[$0] }) {
-                interactions.markAlertAnswered(summary: summary, device: draftDeviceKey(args))
-            }
-            countedPresses = pressed.count
-        }
         for (index, plan) in plans.enumerated() {
             if Self.isBatchDeclaration(plan.step) {
                 let isSystemAlert = plan.step.action == "iosAlertHandler"
-                var needed = 1
-                if isSystemAlert {
-                    let rule = try Self.systemAlertRule(from: plan.step)
-                    executor.systemAlertWatchlist.register(rule)
-                    alertSummaries[rule.described] = plan.summary
-                    needed = executor.systemAlertWatchlist.rules.filter { $0 == rule }.count
-                } else {
-                    executor.interruptHandlers.append(try Self.interruptHandler(from: plan.step))
-                }
-                // 同じ宣言は記録を1つにする(1回ごとの宣言なので、呼び出しのたびに書かれる。
-                // 下書きでは冒頭に1回あれば足りる)。**recordAction を通さない** —— 画面を変えない宣言を操作回数に
-                // 数えると、古い ref の注記が「このセッション自身の操作が原因」と誤って言う
-                // **宛先の台の印を付け、重複もその台の範囲で見る**(印が無いと scope(all:device:) がどの台の下書きにも残し、
-                // 別の台の同じ宣言がこの台の宣言を落とす)
-                let device = draftDeviceKey(args)
-                // `times:` を書いた irregularHandler はまとめない: 使い切ると外れるので、1行に減らすと下書きの閉じる回数が実際より足りなくなる
-                if (!isSystemAlert && plan.step.maxSwipes != nil) || interactions.scope(all: false, device: device).filter({
-                    $0.step?.action == plan.step.action && $0.summary == plan.summary
-                        && !(isSystemAlert && $0.alertAnswersAreFull) }).count < needed {
-                    interactions.record(InteractionLog.Entry(step: plan.step, unresolved: nil, summary: plan.summary,
-                                                             deviceKey: device))
-                }
+                if index >= registeredDeclarations { try Self.registerDeclaration(plan.step, on: executor) }
+                recordDeclaration(at: index)
                 lines.append("\(index + 1). \(plan.summary) — declared " + (isSystemAlert
                     ? "(a later step of this call presses that button if this system alert is in front; up to"
                         + " \(plan.step.maxSwipes ?? SystemAlertRule.defaultTimes) alert(s); not carried over to the next call)"
@@ -1428,6 +1492,23 @@ extension MCPServer {
               let acting = plans[first], acting.step.action != "rotateTo" else { return [] }
         return plans[..<first].compactMap { $0 }.filter { $0.step.action == "iosAlertHandler" }
             .compactMap { try? systemAlertRule(from: $0.step) }
+    }
+
+    /// 宣言の手を実行器へ登録する
+    static func registerDeclaration(_ step: FlowStep, on executor: StepExecutor) throws {
+        if step.action == "iosAlertHandler" {
+            executor.systemAlertWatchlist.register(try systemAlertRule(from: step))
+        } else {
+            executor.interruptHandlers.append(try interruptHandler(from: step))
+        }
+    }
+
+    /// 前面のシステムアラートが宣言に当たるときだけ、ステップの入口と同じ門で閉じる。閉じられなかった理由はここで言わない
+    /// (照合の門か手の入口が、今の画面を添えて言う)
+    private func closeDeclaredSystemAlert(_ executor: StepExecutor, driver: AppDriver, command: String) async throws {
+        guard !executor.systemAlertWatchlist.rules.isEmpty, case .value(let front) = await driver.systemAlert(), front.present,
+              executor.systemAlertWatchlist.rules.contains(where: { SystemAlertDismissal.ruleApplies($0, to: front) }) else { return }
+        _ = try await executor.registeredAlertRefusalBeforeDirectOperation(action: command)
     }
 
     /// 宣言の手(`iosAlertHandler`)から台帳の登録を作る(DSL の `FTRuntime.addSystemAlertRule` と同じ写像)
