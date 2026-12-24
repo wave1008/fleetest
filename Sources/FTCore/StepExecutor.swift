@@ -920,6 +920,9 @@ public final class StepExecutor {
     private var interruptStepLocators: [FlowLocator] = []
     /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptDismissalLimit.maxPerStep`)
     private(set) var interruptDismissals: [String: Int] = [:]
+    /// このスコープで閉じ、**検出の対象が木から消えたと確かめた**宣言の鍵(`InterruptHandler.key`)。押しても残った・
+    /// 閉じた後の画面にも検出の対象がある・届いたか分からない相手は入らない
+    public private(set) var goneInterruptionKeys: Set<String> = []
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
     var interruptDismissalTotal = 0
     /// 直前に閉じた割り込みの detect(閉じた直後にまた一致したかを見る)
@@ -1324,6 +1327,7 @@ public final class StepExecutor {
             let key = handler.key
             guard (interruptDismissals[key] ?? 0) < InterruptDismissalLimit.maxPerStep else { continue }
             guard handler.matchDetect(in: snapshot) != nil else { continue }
+            goneInterruptionKeys.remove(key)
             guard let target = handler.matchDismiss(in: snapshot) else {
                 interruptDismissUnresolved = key
                 continue
@@ -1373,7 +1377,9 @@ public final class StepExecutor {
             // その場で打ち切って注記に残す(dismiss セレクタが効いていない疑い)。
             // **1回目では切らない** —— 閉じるアニメーションの最中に撮った木で早合点しないため
             // 使い切って外れる宣言には次の機会が無いので、1回目でも残っていることを言う
-            if handler.matchDetect(in: snapshot) != nil, lastDismissedInterrupt == key || usedUp {
+            let stillShown = handler.matchDetect(in: snapshot) != nil
+            if !stillShown { goneInterruptionKeys.insert(key) }
+            if stillShown, lastDismissedInterrupt == key || usedUp {
                 interruptStuck = true
                 interruptDismissals[key] = InterruptDismissalLimit.maxPerStep
             }
@@ -1395,6 +1401,7 @@ public final class StepExecutor {
         interruptPressedStepTarget = nil
         interruptStepLocators = locators
         interruptDismissals = [:]
+        goneInterruptionKeys = []
         interruptDismissalTotal = 0
         lastDismissedInterrupt = nil
         interruptStuck = false

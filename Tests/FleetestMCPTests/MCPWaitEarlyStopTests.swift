@@ -234,6 +234,167 @@ final class MCPWaitEarlyStopTests: XCTestCase {
         }
     }
 
+    /// 閉じた後の手が対象を持たなければ、下書きでもそこで閉じる行を入れる(シナリオの宣言は、対象の無い手の前では閉じない)
+    func testTheDraftClosesTheDialogBeforeAStepWithoutATarget() async throws {
+        let line = "notExist(\"許可しない\")"
+        func draft(_ next: (String, [String: Any])) async throws -> String {
+            restart(); raisesDialogOnTap()
+            _ = try await batch(declared)
+            _ = try await server.call(tool: next.0, args: next.1)
+            return try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "ja"])
+                .compactMap { $0["text"] as? String }.joined()
+        }
+        let swiped = try await draft(("ft_swipe", ["finger": "up"]))
+        let closing = try XCTUnwrap(swiped.range(of: line), swiped)
+        let swipe = try XCTUnwrap(swiped.range(of: "swipe", range: closing.upperBound..<swiped.endIndex), swiped)
+        XCTAssertLessThan(try XCTUnwrap(swiped.range(of: "tap(\"経路\")"), swiped).upperBound, closing.lowerBound)
+        XCTAssertLessThan(closing.upperBound, swipe.lowerBound)
+        XCTAssertEqual(swiped.components(separatedBy: line).count, 2, swiped)
+
+        // 対象のある手の前では宣言が閉じるので、行を足さない
+        let tapped = try await draft(("ft_tap", ["selector": "現在地"]))
+        XCTAssertFalse(tapped.contains("notExist("), tapped)
+    }
+
+    private func draft(_ extra: [String: Any] = [:]) async throws -> String {
+        try await server.call(tool: "ft_draft_scenario", args: extra.merging(["commentLanguage": "ja"]) { a, _ in a })
+            .compactMap { $0["text"] as? String }.joined()
+    }
+
+    /// 下書きの行として残らない手(失敗・resume・drop で落とした手)を挟んでも、残る対象なしの手の前に入る
+    func testTheClosingLineSurvivesStepsThatLeaveNoLine() async throws {
+        let line = "notExist(\"許可しない\")"
+        func explore(_ between: () async throws -> Void) async throws {
+            restart(); raisesDialogOnTap()
+            _ = try await batch(declared)
+            try await between()
+            _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+        }
+        func check(_ text: String, file: StaticString = #filePath, at: UInt = #line) throws {
+            let closing = try XCTUnwrap(text.range(of: line), text, file: file, line: at)
+            XCTAssertNotNil(text.range(of: "swipe", range: closing.upperBound..<text.endIndex), text, file: file, line: at)
+            XCTAssertEqual(text.components(separatedBy: line).count, 2, text, file: file, line: at)
+        }
+        try await explore { _ = try? await batch("tap '無い'") }
+        try check(try await draft())
+        try await explore { _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app", "resume": true]) }
+        try check(try await draft())
+        // 1 = 宣言 / 2 = 経路 / 3 = 現在地 / 4 = swipe
+        try await explore { _ = try await server.call(tool: "ft_tap", args: ["selector": "現在地"]) }
+        let kept = try await draft()
+        XCTAssertFalse(kept.contains("notExist("), kept)
+        try check(try await draft(["drop": [3]]))
+        // 宣言の行を落としたら、閉じる相手の居ない行を残さない
+        let undeclared = try await draft(["drop": [1, 3]])
+        XCTAssertFalse(undeclared.contains("notExist("), undeclared)
+    }
+
+    /// 失敗した手の中で閉じた宣言も覚える(その手は下書きの行にならない)
+    func testADialogClosedByAFailedStepIsClosedInTheDraftToo() async throws {
+        raisesDialogOnTap()
+        _ = try await batch("tap '経路'")
+        _ = try? await batch("irregularHandler '許可しない' dismiss: '許可しない'; tap '無い'")
+        XCTAssertTrue(driver.calls.contains("tap(ref:2)"), "\(driver.calls)")
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+        let text = try await draft()
+        XCTAssertTrue(text.contains("notExist(\"許可しない\")"), text)
+        // 1 = 経路 / 2 = 宣言 / 3 = 失敗した手(閉じた記録が付いている)/ 4 = swipe
+        let dropped = try await draft(["drop": [3]])
+        XCTAssertFalse(dropped.contains("無い"), dropped)
+        XCTAssertTrue(dropped.contains("notExist(\"許可しない\")"), dropped)
+    }
+
+    /// 起動し直すとダイアログごと消える。画面に触らない待ちは閉じる行の前に残す
+    func testRelaunchingForgetsTheDialogAndAWaitGoesBeforeTheClosingLine() async throws {
+        raisesDialogOnTap()
+        _ = try await batch(declared)
+        // 偽のドライバは waitForSettle を実行できないので、記録だけ作る
+        server.recordAction(.init(step: FlowStep(action: "waitForSettle"), unresolved: nil, summary: "waitForSettle"), args: [:])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+        let waited = try await draft()
+        let settle = try XCTUnwrap(waited.range(of: "waitForSettle("), waited)
+        let closing = try XCTUnwrap(waited.range(of: "notExist(\"許可しない\")"), waited)
+        XCTAssertLessThan(settle.upperBound, closing.lowerBound, waited)
+
+        restart(); raisesDialogOnTap()
+        _ = try await batch(declared)
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+        let relaunched = try await draft(["all": true])
+        XCTAssertTrue(relaunched.contains("irregularHandler("), relaunched)
+        XCTAssertFalse(relaunched.contains("notExist("), relaunched)
+
+        restart(); raisesDialogOnTap()
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.example.app"])
+        _ = try await batch(declared)
+        server.recordAction(.init(step: FlowStep(action: "terminate"), unresolved: nil, summary: "terminate com.example.app"), args: [:])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+        let terminated = try await draft()
+        XCTAssertTrue(terminated.contains("terminateApp()"), terminated)
+        XCTAssertFalse(terminated.contains("notExist("), terminated)
+    }
+
+    /// 閉じるボタンだけが消え、検出の対象が元の画面にも残る宣言では入れない(`notExist` が赤になる)
+    func testNoClosingLineWhenTheDetectedTextStaysOnTheScreen() async throws {
+        driver.snapshotResponse = home
+        let fake = driver!, page = tree([el(1, "staticText", "お知らせ"), el(3, "button", "現在地", y: 200)])
+        let notice = tree([el(1, "staticText", "お知らせ"), el(2, "button", "閉じる", y: 300)])
+        driver.onTap = { fake.snapshotResponse = fake.calls.last == "tap(ref:2)" ? page : notice }
+        _ = try await batch("irregularHandler 'お知らせ' dismiss: '閉じる'; tap '経路'")
+        XCTAssertTrue(driver.calls.contains("tap(ref:2)"), "\(driver.calls)")
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+        let text = try await draft()
+        XCTAssertFalse(text.contains("notExist("), text)
+    }
+
+    /// 1手目の ref の照合の前に閉じた宣言も覚える: 照合が断られた回と、照合は通って手が失敗した回
+    func testADialogClosedBeforeTheRefIsResolvedIsClosedInTheDraftToo() async throws {
+        for refused in [true, false] {
+            restart()
+            driver.snapshotResponse = home
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            _ = try await batch("scrollDown")
+            let fake = driver!, home = home, gone = tree([el(5, "staticText", "別の画面")])
+            driver.snapshotResponse = dialog(app: "com.example.app")
+            driver.onTapThrowing = {
+                if fake.calls.last == "tap(ref:2)" { fake.snapshotResponse = refused ? gone : home } else { throw NSError(domain: "t", code: 1) }
+            }
+            do {
+                let text = try await batch("irregularHandler '許可しない' dismiss: '許可しない'; tap ref: 1")
+                XCTFail(text)
+            } catch {}
+            XCTAssertEqual(driver.calls.contains("tap(ref:1)"), !refused, "\(driver.calls)")
+            XCTAssertTrue(driver.calls.contains("tap(ref:2)"), "\(driver.calls)")
+            _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+            let text = try await draft()
+            XCTAssertTrue(text.contains("notExist(\"許可しない\")"), "\(refused): \(text)")
+        }
+    }
+
+    /// 閉じたと確かめられない相手(押しても残る・届いたか分からない)と、後に手が無い下書きには入れない
+    func testNoClosingLineWithoutAConfirmedCloseOrAFollowingStep() async throws {
+        raisesDialogOnTap()
+        _ = try await batch(declared)
+        let last = try await draft()
+        XCTAssertFalse(last.contains("notExist("), last)
+        XCTAssertTrue(last.contains("TODO: assert what this scenario is supposed to prove"), last)
+
+        for uncertain in [false, true] {
+            restart(); raisesDialogOnTap(closes: false)
+            let fake = driver!
+            if uncertain {
+                driver.onTapThrowing = {
+                    if fake.calls.last == "tap(ref:2)" { throw NSError(domain: "t", code: 1) }
+                }
+            }
+            _ = try await batch(declared)
+            XCTAssertTrue(driver.calls.contains("tap(ref:2)"))
+            _ = try await server.call(tool: "ft_swipe", args: ["finger": "up"])
+            let text = try await draft()
+            XCTAssertFalse(text.contains("notExist("), text)
+        }
+    }
+
     /// 宣言が無ければ閉じない・待つ相手がもう出ていれば画面を動かさない・押しても残る相手は押し続けない
     func testTheDialogIsLeftAloneOtherwise() async throws {
         raisesDialogOnTap()

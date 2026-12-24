@@ -8,6 +8,10 @@ public enum DraftNotes {
     public static let coordinates = "coordinates — replace with a selector before keeping this;"
         + " a layout change makes it hit something else"
 
+    /// 探索で最後の手の後に閉じたダイアログを、シナリオでも次の手の前に閉じさせる行の但し書き
+    public static let closesDeclaredDialog = "closes the dialog declared above if it is showing — the next step names no target,"
+        + " so the declaration may not close it in time"
+
     /// 押した点がセレクタの形で押す要素の中心と結果が違い得る(地図・キャンバス等。`PointTarget.Target.pressesThePoint`)
     /// ことの但し書き。座標は木の座標系(iOS pt / Android px)を 0.1 に丸めて書く
     public static func pressedPoint(x: Double, y: Double) -> String {

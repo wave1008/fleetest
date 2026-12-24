@@ -95,6 +95,7 @@ irregularHandler 'Stay safe on your route' dismiss: 'OK'; tap '#station_row'; ta
 - When the next step names a target, no `tap` is needed for the button the declaration closes. The declaration closes nothing before a step that names no target (coordinates, `swipe` without a target, `scrollDown`, `hideKeyboard` and so on); write `tap` instead of the declaration there. A dialog that comes up after the last step is closed too, and the reply is the screen after it closed (the same goes for one that comes up during a `waitFor`; nothing is closed if the `waitFor` target is already showing). On Android, `tap 'Skip'` after `irregularHandler 'Skip' dismiss: 'Skip'` is refused before anything is sent, because nothing would be left to press.
 - When the first step uses a ref and the dialog hides its target, the declared dialog is closed and the target is looked up once more.
 - `ft_draft_scenario` writes it once as an `irregularHandler(...)` line, even if several calls declared it.
+- When a dialog was closed after the last step, or by a step that then failed, and the next operation names no target, the draft gets a `notExist` line before that operation. The line closes the dialog if it is showing at that moment. If the dialog comes up late, add a `wait` before the line.
 - `times:` works as in a scenario (a value below 1 is refused). A declaration with `times:` is written to the draft once per call.
 
 ### Link

@@ -78,14 +78,16 @@ extension MCPServer {
         let scope = Self.failedStepsAsTodo(Self.springBoardTapsAsTodo(Self.terminatesOtherAppAsTodo(prunedScope, target: target.app)),
                                        origin: interactions.failureOrigin)
         let unresolved = scope.compactMap(\.unresolved)
-        let steps = scope.compactMap(\.step)
+        var steps: [FlowStep] = []
         // **解決できなかった手はその場に残す**。まとめて先頭へ出すと action の
         // 並びからその手が消え、生成コードが実際の手順と食い違う(33 手の下書きで実際に起きた:
         // チェックアウト→住所画面へ移る手が抜けたまま #btn_add_address を叩く形になった)
         var notesBeforeStep: [Int: [String]] = [:]
         // 一覧の番号(1 起点・刈り込み後)→ steps の位置。scenes: もこの対応で読む
         var stepIndexForListing: [Int] = []
-        var resolved = 0
+        var resolved: Int { steps.count }
+        // MCP が閉じたのに、シナリオではまだ閉じていない宣言。対象のある手は自分で閉じ、アプリを止める・起動し直すとダイアログごと消える
+        var stillOpen: [FlowStep] = []
         // 範囲で最初の launch(condition の launchApp() に写る)。先に宣言(irregularHandler / iosAlertHandler)があっても位置 0 とは限らない
         let firstLaunch = Self.conditionLaunchIndex(in: scope)
         for (position, entry) in scope.enumerated() {
@@ -94,7 +96,13 @@ extension MCPServer {
                 notesBeforeStep[resolved, default: []].append(
                     "TODO: no stable selector — \(described)"
                         + " (step \(position + 1) of the exploration)")
-            } else if entry.step != nil {
+            } else if let step = entry.step {
+                // 範囲の無い waitForSettle は宣言も閉じず画面にも触らない = 閉じる行はその後ろ(待つ間に出た分も閉じる)
+                let onlyWaits = step.action == "waitForSettle" && step.locator == nil
+                if !Self.isBatchDeclaration(step), !onlyWaits {
+                    if step.locator == nil, step.action != "terminate" { steps += Self.closingLines(for: stillOpen, declaredIn: steps) }
+                    stillOpen = []
+                }
                 // ツール自身が「効かなかったはず」と警告した手は、印なしで残さない(再生すると DSL の tap は有効になるまで待って押す)
                 if let warning = entry.noEffectWarning {
                     notesBeforeStep[resolved, default: []].append(
@@ -104,7 +112,7 @@ extension MCPServer {
                 if let note = entry.retargeted {
                     notesBeforeStep[resolved, default: []].append(Self.retargetedTodo(note))
                 }
-                resolved += 1
+                steps.append(step)
             } else if let todo = entry.todoNote {
                 notesBeforeStep[resolved, default: []].append(todo)
             } else if let note = Self.unrenderedStepNote(entry, position: position, isFirstLaunch: position == firstLaunch,
@@ -113,6 +121,8 @@ extension MCPServer {
                 // 先頭の launch だけは condition の launchApp() に写る
                 notesBeforeStep[resolved, default: []].append(note)
             }
+            if entry.isLaunch { stillOpen = [] }
+            stillOpen += entry.closedDeclarations.filter { closed in !stillOpen.contains { $0.isSameDetection(as: closed) } }
         }
         let requestedScenes = try Self.intArrayArgument(args, "scenes") ?? []
         var seenScenes = Set<Int>()
@@ -303,6 +313,12 @@ extension MCPServer {
         return "Steps in this draft — re-run with drop: [n, …] to remove the dead ends,"
             + " lastN: <k> to keep only the last k, or scenes: [n, …] to cut it into scenes"
             + " at those steps:\n" + rows.joined(separator: "\n") + "\n"
+    }
+
+    /// 宣言したダイアログを閉じさせる行。宣言の行が下書きに無いもの(`drop:` 等)は、閉じる相手が居ないので書かない
+    static func closingLines(for declarations: [FlowStep], declaredIn steps: [FlowStep]) -> [FlowStep] {
+        declarations.filter { closed in steps.contains { $0.action == "irregularHandler" && $0.isSameDetection(as: closed) } }
+            .map { FlowStep(assert: "notExists", locator: $0.locator, fallbacks: $0.fallbacks, note: DraftNotes.closesDeclaredDialog) }
     }
 
     static let draftGeneratedBy = "fleetest MCP exploration (ft_draft_scenario)"

@@ -47,6 +47,14 @@ struct InteractionLog {
         var todoNote: String?
         /// `iosAlertHandler` の宣言が押した枚数。シナリオの登録は `times` 枚で外れるので、達した行には次の分を数えない
         var alertAnswers = 0
+        /// シナリオのこの手では閉じない場面(最後の手の後・失敗した手)で MCP が閉じた `irregularHandler` の宣言。
+        /// 下書きは、後に残る最初の対象なしの手の前に閉じる行を入れる(シナリオの宣言は対象の無い手の前では閉じないことがある)
+        var closedDeclarations: [FlowStep] = []
+        mutating func addClosedDeclarations(_ declarations: [FlowStep]) {
+            for step in declarations where !closedDeclarations.contains(where: { $0.isSameDetection(as: step) }) {
+                closedDeclarations.append(step)
+            }
+        }
         var alertAnswersAreFull: Bool { alertAnswers >= (step?.maxSwipes ?? SystemAlertRule.defaultTimes) }
     }
 
@@ -96,6 +104,12 @@ struct InteractionLog {
         }
     }
 
+    /// 閉じた宣言を、その台の最後の記録に付ける(記録が無ければ何もしない)
+    mutating func noteClosedDeclarations(_ declarations: [FlowStep], device: String) {
+        guard let index = entries.lastIndex(where: { $0.deviceKey == device }) else { return }
+        entries[index].addClosedDeclarations(declarations)
+    }
+
     mutating func clear() {
         entries = []
         droppedFromFront = 0
@@ -137,9 +151,12 @@ struct InteractionLog {
         }
         let valid = Set(drop.filter { $0 >= 1 && $0 <= narrowed.count })
         let ignored = Array(Set(drop).subtracting(valid)).sorted()
-        let kept = narrowed.enumerated()
-            .filter { !valid.contains($0.offset + 1) }
-            .map(\.element)
+        var kept: [Entry] = []
+        for (offset, entry) in narrowed.enumerated() {
+            guard valid.contains(offset + 1) else { kept.append(entry); continue }
+            // 落とす手に付いた「閉じた」事実は前の手へ移す(ダイアログを出した手が残るなら、シナリオでも閉じる必要がある)
+            if let previous = kept.indices.last { kept[previous].addClosedDeclarations(entry.closedDeclarations) }
+        }
         return (kept, valid.count, ignored)
     }
 
@@ -159,5 +176,12 @@ struct InteractionLog {
         let fallback = ofDevice.last { $0.isLaunch } ?? ofDevice.last
         let chosen = fromScope ?? fallback
         return (chosen?.bundleID ?? "", chosen?.platform ?? scope.first { $0.platform != nil }?.platform)
+    }
+}
+
+extension FlowStep {
+    /// `dismiss:` と `times:` は見ない(下書きの閉じる行は検出の対象だけで書く)
+    func isSameDetection(as other: FlowStep) -> Bool {
+        locator == other.locator && (fallbacks ?? []) == (other.fallbacks ?? [])
     }
 }

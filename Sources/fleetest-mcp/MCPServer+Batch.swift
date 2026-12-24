@@ -877,6 +877,15 @@ extension MCPServer {
             }
             countedPresses = pressed.count
         }
+        /// シナリオのその手では閉じないところで閉じた宣言を、下書きの記録へ残す
+        func noteClosedDeclarations(_ keys: Set<String>) {
+            let closed = plans.map(\.step).filter {
+                $0.action == "irregularHandler" && (try? Self.interruptHandler(from: $0)).map { keys.contains($0.key) } == true
+            }
+            interactions.noteClosedDeclarations(closed, device: draftDeviceKey(args))
+        }
+        // ref の照合の前に閉じた宣言。1手目の実行が数え直すので、その手が失敗したときのために控える
+        var closedBeforeFirstStep: Set<String> = []
         // この添字より前の宣言は、下の ref の照合の前に実行器へ登録済み(ループで二重に登録しない)
         var registeredDeclarations = 0
         /// 同じ宣言は記録を1つにする(1回ごとの宣言なので、呼び出しのたびに書かれる。
@@ -945,9 +954,11 @@ extension MCPServer {
                 // 宣言の行も下書きに残す(送り直しでは宣言を書かないことがある)
                 for index in 0..<refIndex { recordDeclaration(at: index) }
                 noteAnsweredAlerts()
+                noteClosedDeclarations(executor.goneInterruptionKeys)
                 throw MCPAnnotatedError(underlying: error, suffix: "",
                                         prefix: "Before the ref was accepted, a declaration acted\(closed); no step was run. ")
             }
+            closedBeforeFirstStep = executor.goneInterruptionKeys
             plans[refIndex].step = resolved.step
             plans[refIndex].summary = resolved.summary
             plans[refIndex].pendingRef = nil
@@ -1107,6 +1118,9 @@ extension MCPServer {
                     entry.failure = Self.failureReason(outcome).split(whereSeparator: \.isNewline).first.map(String.init) ?? "failed"
                 }
                 recordAction(entry, args: args)
+                if !outcome.status.isSuccess {
+                    noteClosedDeclarations(executor.goneInterruptionKeys.union(index == firstActing ? closedBeforeFirstStep : []))
+                }
             }
             let refNote = index == firstActing ? (refResolutionNote ?? "") : ""
             guard outcome.status.isSuccess else {
@@ -1255,6 +1269,7 @@ extension MCPServer {
             }
             // 押さずに断られた回(出てくる途中で動いた等)も数えるが、上限までは次の読みで閉じ直す(届いていないと確定している)
             closingsAfterLastStep += 1
+            noteClosedDeclarations(executor.goneInterruptionKeys)
             if closingsAfterLastStep >= Self.closingsAfterLastStepLimit { closingAfterLastStepEnded = true }
             let closed = takeClosedAlertsNote()
             guard !closed.isEmpty else { return false }
