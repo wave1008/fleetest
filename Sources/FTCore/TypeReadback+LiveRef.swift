@@ -49,6 +49,12 @@ extension TypeReadback {
         return SliderTarget.currentValue(slider)
     }
 
+    /// value* の検証が読む値(`assertedValue`)の出どころ。包みの中の唯一の入力欄の値を読む回はその欄、ほかは要素自身。
+    /// 伏せ字の欄か(`isMaskedInput`)は包みでなくこちらで見る
+    static func assertedValueSource(of element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo {
+        element.value != nil ? element : enclosedInput(of: element, in: elements) ?? element
+    }
+
     /// 撮り直した木の同じ欄(`match`。包みなら中の欄)が焦点を持つと申告しているときだけ、その欄
     public static func focusedInput(matching field: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         guard let found = match(of: field, in: elements) else { return nil }

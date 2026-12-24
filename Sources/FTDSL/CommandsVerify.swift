@@ -145,7 +145,8 @@ private func findImageImpl(command: String, _ label: String, threshold: Double,
                         scrollFrame: contextScrollFrame(core, scrolling: scroll != nil),
                         imageThreshold: threshold, aspectRatioTolerance: aspectRatioTolerance)
     let result = core.perform(step: step, description: "\(command) \"\(label)\"", command: command,
-                              commandError: FindImage.validate(aspectRatioTolerance: aspectRatioTolerance),
+                              commandError: FindImage.validate(name: label, command: command)
+                                  ?? FindImage.validate(aspectRatioTolerance: aspectRatioTolerance),
                               file: file, line: line)
     let element = FTElement(imageMatch: result.imageMatches?.first, imageLabel: label)
     core.lastResolvedElement = element
@@ -184,7 +185,8 @@ public func findImages(_ label: String, threshold: Double? = FindImage.defaultTh
     let step = FlowStep(action: "findImages", expected: label, timeout: 0,
                         imageThreshold: threshold, aspectRatioTolerance: aspectRatioTolerance)
     let result = core.perform(step: step, description: "findImages \"\(label)\"", command: "findImages",
-                              commandError: FindImage.validate(aspectRatioTolerance: aspectRatioTolerance),
+                              commandError: FindImage.validate(name: label, command: "findImages")
+                                  ?? FindImage.validate(aspectRatioTolerance: aspectRatioTolerance),
                               file: file, line: line)
     return (result.imageMatches ?? []).map { FTElement(imageMatch: $0, imageLabel: label) }
 }
@@ -656,7 +658,8 @@ private func imageAssert(_ label: String, selector: FTSelector, waitSeconds: Dou
                         fallbacks: selector.stepFallbacks,
                         expected: label, timeout: waitSeconds ?? core.defaultTimeout)
     perform("imageIs", selector, step: step,
-            description: "imageIs \"\(selector.text)\" == \"\(label)\"", file: file, line: line)
+            description: "imageIs \"\(selector.text)\" == \"\(label)\"",
+            commandError: FindImage.validate(name: label, command: "imageIs"), file: file, line: line)
 }
 
 private func textAssert(_ assert: String, verb: String, selector: FTSelector, expected: String,

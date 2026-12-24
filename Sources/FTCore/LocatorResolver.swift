@@ -449,7 +449,8 @@ public enum LocatorResolver {
     }
 
     /// DateFormatter の解釈は桁の不足・前後の空白を通すので、同じ書式で書き戻して元と一致したときだけ成功。
-    /// 書式の引用符の外にタイムゾーンの記号があると書き戻しがこの Mac のタイムゾーンになるので、解釈できれば成功。
+    /// 書き戻しで元に戻らない書式は、解釈できれば成功: 引用符の外にタイムゾーンの記号がある(この Mac のタイムゾーンになる)・
+    /// `S` が4つ以上続く(DateFormatter はミリ秒までしか持たない)
     /// 曜日は日付と合わなくても解釈できる = 書き戻しの曜日名は7通りのどれでもよい
     /// 空白は種類を問わない(iOS の時刻は AM/PM の前が U+202F。書き戻しは U+0020)。個数と両端は見る
     public static func matchesDateFormat(_ actual: String, format: String) -> Bool {
@@ -457,14 +458,8 @@ public enum LocatorResolver {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = format
         guard let date = formatter.date(from: actual) else { return false }
-        var quoted = false
-        for character in format {
-            if character == "'" {
-                quoted.toggle()
-            } else if !quoted, "zZOvVXx".contains(character) {
-                return true
-            }
-        }
+        let symbols = unquotedSymbols(format)
+        if symbols.contains(where: { "zZOvVXx".contains($0) }) || symbols.contains("SSSS") { return true }
         func plainSpaces(_ text: String) -> String { String(text.map { $0.isWhitespace ? " " : $0 }) }
         let written = plainSpaces(actual)
         func writesBackTheSame() -> Bool { plainSpaces(formatter.string(from: date)) == written }
@@ -482,6 +477,22 @@ public enum LocatorResolver {
             formatter.veryShortStandaloneWeekdaySymbols = narrows
             return writesBackTheSame()
         }
+    }
+
+    /// 書式のうち引用符の外の文字(引用符の中は区切りの空白1つに置く = 前後の記号をつなげない)
+    private static func unquotedSymbols(_ format: String) -> String {
+        format.components(separatedBy: "'").enumerated().map { $0.offset.isMultiple(of: 2) ? $0.element : " " }.joined()
+    }
+
+    /// 日付書式の不一致で、日付としては読めた回に書き戻した表記を言う(`YYYY` は週の年 = 年末年始だけ別の年になる)
+    static func dateFormatMismatchHint(actual: String?, expected format: String, assert: String) -> String {
+        guard assert.hasSuffix("MatchesDateFormat"), let actual else { return "" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        guard let date = formatter.date(from: actual) else { return "" }
+        return " (it can be read as a date, but written in this format it is \"\(formatter.string(from: date))\""
+            + (unquotedSymbols(format).contains("Y") ? "; Y is the week-based year — use yyyy for the calendar year)" : ")")
     }
 
     /// 不一致で失敗するときに添える「**どちらの規則なら一致したか**」(ユーザー指示)。

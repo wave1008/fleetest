@@ -219,6 +219,11 @@ public enum FindImage {
         TextNormalization.isBlank(name.filter { $0 != "[" && $0 != "]" })
     }
 
+    /// 空の名前の断り(DSL が dry-run でも落とすため public)。nil = 問題なし
+    public static func validate(name: String, command: String) -> String? {
+        isBlankName(name) ? blankNameRefusal(command: command, name: name) : nil
+    }
+
     static func blankNameRefusal(command: String, name: String) -> String {
         "\(command): the image name \"\(name)\" is empty (blank, or only brackets) — it would match any image."
             + " Write the label of the sample images"

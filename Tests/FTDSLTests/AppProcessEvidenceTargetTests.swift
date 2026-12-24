@@ -122,6 +122,38 @@ final class AppProcessEvidenceTargetTests: XCTestCase {
         XCTAssertEqual(own.asked, [], "対象アプリを止めたのなら疑わない")
     }
 
+    /// afterEach の中の起動は、scene の中に書いても描画崩壊の区切りにしない(片付けの起動を飛ばさない)
+    func testLaunchInsideASceneInAfterEachIsNotARenderCheckpoint() {
+        func failures(_ wrap: @escaping (() -> Void) -> Void) -> [String] {
+            let core = FTDriveCore(driver: FakeDriver(), platform: "android", app: Self.app,
+                                   scenarioID: "T.S0020", scenarioTitle: "t",
+                                   delegate: nil, healingEnabled: false, tunables: RunTunables(),
+                                   fmTextVisibilityCheckEnabled: false, occlusionOCREnabled: false, dryRun: false,
+                                   fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                       .appendingPathComponent("ft-render-after-each-test.json"),
+                                   emit: { _ in })
+            core.executor.renderCollapseCheckEnabled = true
+            core.executor.renderCollapseInjected = true
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            wrap { scene(1, "s") { action { exist("#a", waitSeconds: 0); launchApp() } } }
+            return core.finalRecord.scenes.flatMap(\.steps).compactMap {
+                if case .failed(let reason) = $0.status { return reason } else { return nil }
+            }
+        }
+        XCTAssertEqual(failures { ftRunAfterEach($0) }, [])
+        XCTAssertEqual(failures { $0() }.count, 1, "陽性対照: 本文の起動は区切り")
+    }
+
+    /// 別のアプリの後に openURL で対象アプリへ入ったら、terminateApp() が止めるのは対象アプリ(Android のドライバの相手が替わる)
+    func testTerminateAfterReturningByURLStopsTheAppUnderTest() {
+        let result = run(gone: [Self.other]) {
+            launchApp(); launchApp(Self.other); openURL("example://x"); terminateApp(); exist("#gone", waitSeconds: 0)
+        }
+        // 1回だけ = openURL の後の確かめ。対象アプリを止めた後の失敗では訊かない(別のアプリの停止と数えると対象アプリをもう1回訊く)
+        XCTAssertEqual(result.asked.map(\.bundleID), [Self.app])
+    }
+
     func testSpringBoardIsNotAsked() {
         XCTAssertEqual(FTDriveCore.processEvidenceBundleIDs(
             lastLaunched: ForegroundState.springboard, appUnderTest: Self.app, life: .notLaunched,

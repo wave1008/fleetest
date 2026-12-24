@@ -208,7 +208,8 @@ struct ProjectCommand: AsyncParsableCommand {
             let usedIDs = Set(occurrences.map(\.id))
             let contractIDs = SelectorLint.idsInContract(contractText)
             let (unknown, unusedContractIDs) = SelectorLint.drift(
-                usedIDs: usedIDs, contractIDs: contractIDs)
+                usedIDs: usedIDs, contractIDs: contractIDs,
+                wholeTokens: SelectorLint.wholeTokensInContract(contractText))
 
             let scenariosBase = testProject.scenariosDir.standardizedFileURL.path + "/"
             func relativePath(_ url: URL) -> String {

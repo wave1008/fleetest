@@ -8,7 +8,9 @@ extension StepExecutor {
     /// `launchApp()` を書かず `openURL` で入ったシナリオの、前面を離れた後の帰属の基準(`leftForegroundHint` / `AppLeftRefusal` が
     /// `lastLaunchedAppBundleID` nil で黙る)。**launch 系が既に起こしたアプリは上書きしない**。`launchedBundleID`(scrollTo の始点の
     /// 基準)には入れない = 起こした事実ではない。
-    public func noteAppEnteredByURL(bundleID: String?) {
+    /// `withPackage`: package つきで配った(Android のドライバの terminate の相手もこのアプリに替わる)
+    public func noteAppEnteredByURL(bundleID: String?, withPackage: Bool) {
+        if withPackage, let bundleID { terminateTargetBundleID = bundleID }
         if lastLaunchedAppBundleID == nil, let bundleID { lastLaunchedAppBundleID = bundleID }
     }
 

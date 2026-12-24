@@ -118,6 +118,18 @@ final class UnemptiedFieldAppendTests: XCTestCase {
         }
     }
 
+    /// この経路も叩く直前の木を控える(無いと、欄が動いた回に続く欄を指定しない入力が隣の欄へ入る)
+    func testTheTreeBeforeTheTouchIsKeptForTheNextType() async {
+        let driver = Driver()
+        let executor = StepExecutor(driver: driver, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+        executor.presenceOCRMode = .off
+        let outcome = await executor.execute(
+            FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "ap", timeout: 1, replace: true))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(executor.lastFieldTouchTarget?.identifier, "f")
+        XCTAssertEqual(executor.tapTreeForRescue?.first?.value, Self.hint)
+    }
+
     func testBothTypeRoutesFailWhenTheTextWasAddedToContent() async {
         for locator in [FlowLocator(id: "f"), nil] {
             let driver = Driver()

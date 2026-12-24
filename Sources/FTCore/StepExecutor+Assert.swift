@@ -1029,8 +1029,9 @@ extension StepExecutor {
                       // 「見えない差で落ちたのか、本当に違う文字列なのか」で次の一手が変わる
                       + LocatorResolver.normalizationVerdict(actual: lastActual, expected: expected,
                                                   assert: assert)
+                      + LocatorResolver.dateFormatMismatchHint(actual: lastActual, expected: expected, assert: assert)
                       + Self.fieldValueHint(assert: assert, element: lastElement),
-                      Self.maskedValueHint(assert: assert, element: lastElement),
+                      Self.maskedValueHint(assert: assert, element: lastElement.map { TypeReadback.assertedValueSource(of: $0, in: lastElements) }),
                       coveringHintNoted(element: lastElement, elements: lastElements, screen: lastScreen),
                       Self.webViewPathHint(lastSnapshot, precedingTapWasWeb: lastTapTarget?.web == true),
                       tapDiagnosisHint(lastSnapshot?.elements)))
@@ -1354,7 +1355,8 @@ extension StepExecutor {
                 lastElement = element
                 lastElements = snapshot.elements
                 lastScreen = snapshot.screen
-                if let refusal = Self.maskedNegativeRefusal(assert: assert, expected: step.expected, actual: actual, element: element) {
+                if let refusal = Self.maskedNegativeRefusal(assert: assert, expected: step.expected, actual: actual,
+                                                            element: assert.hasPrefix("value") ? TypeReadback.assertedValueSource(of: element, in: snapshot.elements) : element) {
                     return .failed(refusal)
                 }
                 let satisfied = LocatorResolver.negativeAssertSatisfied(
@@ -1369,7 +1371,8 @@ extension StepExecutor {
                         continue
                     }
                     resolvedElementThisStep = element
-                    if TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element) {
+                    if TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element,
+                                                                   value: TypeReadback.assertedValue(of: element, in: snapshot.elements)) {
                         noteCodesThisStep.insert(.textAssertIgnoredValue)
                     }
                     return .passed(fallback: fallback)

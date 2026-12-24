@@ -44,6 +44,28 @@ final class ExistImageDSLTests: XCTestCase {
         return data as Data
     }
 
+    /// 空の画像名は dry-run でも落ちる(実行して初めて分かる形にしない)
+    func testBlankImageNameFailsInDryRun() {
+        let commands: [() -> Void] = [{ findImage(" ") }, { findImages("[]") }, { existImage("") },
+                                      { select("#circle").imageIs("") }]
+        for (index, command) in commands.enumerated() {
+            let core = FTDriveCore(driver: ScreenDriver(), platform: "ios", app: "com.example.app",
+                                   scenarioID: "T.S0010", scenarioTitle: "t",
+                                   delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: true,
+                                   fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                       .appendingPathComponent("ft-blank-image-test.json"),
+                                   emit: { _ in })
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            command()
+            let failures = core.finalRecord.scenes.flatMap(\.steps).compactMap { step -> String? in
+                if case .failed(let reason) = step.status { return reason } else { return nil }
+            }
+            XCTAssertEqual(failures.count, 1, "\(index)")
+            XCTAssertTrue(failures.first?.contains("image name") == true, "\(index) \(failures)")
+        }
+    }
+
     private final class ScreenDriver: AppDriver {
         private(set) var swipes: [FTSwipeDirection] = []
         private(set) var screenshots = 0

@@ -52,6 +52,36 @@ final class FalsePassRefusalTests: XCTestCase {
         }
     }
 
+    /// id を外側の入れ物が持つ形(Flutter): 値は中の欄から読むので、伏せ字かどうかも中の欄で見る
+    private func wrapped(_ assert: String, expected: String?, inner type: String, value: String) async -> StepOutcome {
+        let box = ElementInfo(ref: 1, type: "other", identifier: "field", label: nil, value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 40), depth: 1)
+        let input = ElementInfo(ref: 2, type: type, identifier: nil, label: nil, value: value, placeholder: nil,
+                                enabled: true, frame: FTRect(x: 5, y: 5, width: 90, height: 30), depth: 2)
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: [[box, input]])
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        return await executor.execute(FlowStep(assert: assert, locator: FlowLocator(id: "field"), expected: expected, timeout: 0))
+    }
+
+    func testNegativeOnAWrapperOfASecureFieldIsRefused() async {
+        for assert in ["valueNotEquals", "valueContainsNot"] {
+            let outcome = await wrapped(assert, expected: "pw1", inner: "secureTextField", value: "•••")
+            guard case .failed(let reason) = outcome.status else { XCTFail("\(assert): \(outcome.status)"); continue }
+            XCTAssertTrue(reason.contains("secure field"), reason)
+        }
+        let plain = await wrapped("valueNotEquals", expected: "pw1", inner: "textField", value: "abc")
+        guard case .passed = plain.status else { return XCTFail("\(plain.status)") }
+        let positive = await wrapped("valueEquals", expected: "pw1", inner: "secureTextField", value: "•••")
+        guard case .failed(let reason) = positive.status else { return XCTFail("\(positive.status)") }
+        XCTAssertTrue(reason.contains("secure field"), reason)
+    }
+
+    func testTextNegativeOnALabellessWrapperIsNoted() async {
+        let outcome = await wrapped("textNotEquals", expected: "abc", inner: "textField", value: "abc")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(outcome.notes.contains(.textAssertIgnoredValue))
+    }
+
     func testNoNoteWhenTheLabelOrTheValueDecides() async {
         for (assert, element) in [("textNotEquals", field(label: "Name")), ("textNotEquals", field(value: nil)),
                                   ("valueNotEquals", field())] {
@@ -80,6 +110,27 @@ final class FalsePassRefusalTests: XCTestCase {
         XCTAssertTrue(matches("2026-07-05T10:00:00Z", "yyyy-MM-dd'T'HH:mm:ssX"))
         // 引用符の中の Z はただの文字 = 書き戻して比べる
         XCTAssertFalse(matches("2026-7-5Z", "yyyy-MM-dd'Z'"))
+    }
+
+    /// DateFormatter はミリ秒までしか持たない = 4桁以上の小数は書き戻しで 0 になる
+    func testDateFormatWithMicrosecondsOnlyNeedsToParse() {
+        XCTAssertTrue(matches("2026-07-05T10:00:00.123456", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"))
+        XCTAssertTrue(matches("10:00:00.123", "HH:mm:ss.SSS"))
+        XCTAssertFalse(matches("9:00:00.123", "HH:mm:ss.SSS"), "3桁までは書き戻して比べる")
+        XCTAssertFalse(matches("2026-7-5 SSSS", "yyyy-MM-dd 'SSSS'"), "引用符の中は数えない")
+        XCTAssertFalse(matches("9:00:00.12x12", "HH:mm:ss.SS'x'SS"), "引用符を挟んだ S はつなげない")
+    }
+
+    func testDateFormatMismatchSaysTheWrittenBackText() async {
+        let week = await execute("textMatchesDateFormat", expected: "YYYY/MM/dd", element: field(label: "2026/12/30"))
+        guard case .failed(let reason) = week.status else { return XCTFail("\(week.status)") }
+        XCTAssertTrue(reason.contains("2027/12/30") && reason.contains("use yyyy"), reason)
+        let digits = await execute("textMatchesDateFormat", expected: "yyyy/MM/dd", element: field(label: "2026/7/5"))
+        guard case .failed(let plain) = digits.status else { return XCTFail("\(digits.status)") }
+        XCTAssertTrue(plain.contains("2026/07/05") && !plain.contains("use yyyy"), plain)
+        let other = await execute("textMatchesDateFormat", expected: "yyyy/MM/dd", element: field(label: "abc"))
+        guard case .failed(let unread) = other.status else { return XCTFail("\(other.status)") }
+        XCTAssertFalse(unread.contains("read as a date"), unread)
     }
 
     /// 曜日が日付と合わない文字列の扱いは変えない(解釈できれば成功)

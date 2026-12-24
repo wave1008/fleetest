@@ -149,6 +149,19 @@ final class MemoLifecycleWriteRejectionTests: XCTestCase {
         }
     }
 
+    func testDisplaySettingsAndNotApplicableHoldInsideASceneWrittenInALifecycle() {
+        for lifecycle in [ftRunBeforeAll, ftRunSetUpDevice, ftRunAfterAll, ftRunTearDownDevice] {
+            XCTAssertEqual(runFresh { lifecycle { scene(1, "s") { action { setAppearance(.dark) } } } }.failed, 1)
+        }
+        let declared = runFresh {
+            ftRunBeforeAll { scene(1, "s") { action {
+                FTRuntime.requireCore(command: "fold").skipScenarioNotApplicable(
+                    description: "fold", command: "fold", reason: "対象外", file: #filePath, line: #line)
+            } } }
+        }
+        XCTAssertEqual(declared.failed, 1, "beforeAll の中の対象外の宣言は失敗")
+    }
+
     /// 前後処理を出たら戻る(テスト本体の CAE では従来どおり書ける)
     func testThePhaseIsRestoredAfterTheLifecycle() {
         let run = runFresh {

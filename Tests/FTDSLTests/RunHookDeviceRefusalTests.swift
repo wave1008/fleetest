@@ -66,6 +66,17 @@ final class RunHookDeviceRefusalTests: XCTestCase {
         XCTAssertNil(FTDriveCore.runHookDeviceRefusal(command: "wait", description: "wait 1s", section: "beforeRun"))
     }
 
+    /// フックの中に scene / CAE を書いても断る(節の名前に置き換わって素通りしない)
+    func testDeviceCommandsFailInsideASceneWrittenInAHook() {
+        for hook in [ftRunBeforeRun, ftRunAfterRun] {
+            let core = makeCore(sink: Sink())
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            hook { scene(1, "s") { action { launchApp() } } }
+            XCTAssertEqual(failures(core).count, 1, "\(failures(core))")
+        }
+    }
+
     func testDeviceCommandsFailInsideBothHooksAndNameTheCommand() {
         let entrances: [(String, () -> Void)] = [
             ("tap", { tap("#a") }), ("launchApp", { launchApp() }), ("home", { home() }),

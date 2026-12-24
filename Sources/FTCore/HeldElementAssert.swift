@@ -42,7 +42,7 @@ public enum HeldElementAssert {
             guard let actual = actualText(assert, element) else { return nil }   // 理由は肯定形と同じ
             // 断り・注記は端末の経路が出す。ここで緑を返すと素通りする
             if TypeReadback.maskedNegativeIncomparable(assert: assert, expected: expected, actual: actual, element: element)
-                || TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element) { return nil }
+                || TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element, value: element.value) { return nil }
             return LocatorResolver.negativeAssertSatisfied(assert, actual: actual, expected: expected,
                                                            normalization: normalization)
         case "enabled":
@@ -74,8 +74,9 @@ extension TypeReadback {
     }
 
     /// 否定・空判定の text 系が、ラベルが無く値を持つ要素を読む形か(中身を見ずに成り立つ)。呼ぶのは否定・空判定の経路だけ
-    static func negativeTextAssertIgnoresValue(assert: String, element: ElementInfo) -> Bool {
+    /// value: 要素が持つ値(木があれば `assertedValue` = 包みの中の欄の値も)
+    static func negativeTextAssertIgnoresValue(assert: String, element: ElementInfo, value: String?) -> Bool {
         assert.hasPrefix("text") && assert != "textIsNotEmpty"
-            && element.label?.isEmpty ?? true && !(element.value?.isEmpty ?? true)
+            && element.label?.isEmpty ?? true && !(value?.isEmpty ?? true)
     }
 }

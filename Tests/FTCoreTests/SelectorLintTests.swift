@@ -54,6 +54,11 @@ final class SelectorLintTests: XCTestCase {
         XCTAssertEqual(SelectorLint.selectorsInSwiftSource(source).map(\.id), ["btn-save", "com.example:id/ok", "保存ボタン"])
     }
 
+    func testRelativeSelectorIsReadAsItsBaseID() {
+        let source = "tap(\"#txt_name:rightButton\"); exist(\"#row:below\"); tap(\"#cell:3\")"
+        XCTAssertEqual(SelectorLint.selectorsInSwiftSource(source).map(\.id), ["txt_name", "row", "cell:3"])
+    }
+
     // MARK: - idsInContract
 
     func testContractTokensWithSeparators() {
@@ -82,14 +87,24 @@ final class SelectorLintTests: XCTestCase {
 
     func testDriftReportsUnknownAndUnused() {
         let result = SelectorLint.drift(
-            usedIDs: Set(["a", "b"]), contractIDs: Set(["a", "c"]))
+            usedIDs: Set(["a", "b"]), contractIDs: Set(["a", "c"]), wholeTokens: [])
         XCTAssertEqual(result.unknown, Set(["b"]))
         XCTAssertEqual(result.unusedContractIDs, Set(["c"]))
     }
 
+    /// 契約に `#home/list` と書いた id を使っても「契約に無い」と言わない。並べ書きの2つ目以降は id と数えない
+    func testDriftKnowsAnIDWrittenWholeInBackticks() {
+        let markdown = "| `#home/list` | `#cell:3` | `#opt_a/b` |"
+        let whole = SelectorLint.wholeTokensInContract(markdown)
+        XCTAssertEqual(whole, ["home/list", "cell:3", "opt_a/b"])
+        let result = SelectorLint.drift(usedIDs: ["home/list", "cell:3", "opt_a", "b"],
+                                        contractIDs: SelectorLint.idsInContract(markdown), wholeTokens: whole)
+        XCTAssertEqual(result.unknown, ["b"])
+    }
+
     func testDriftNoMismatch() {
         let result = SelectorLint.drift(
-            usedIDs: Set(["a", "b"]), contractIDs: Set(["a", "b"]))
+            usedIDs: Set(["a", "b"]), contractIDs: Set(["a", "b"]), wholeTokens: [])
         XCTAssertTrue(result.unknown.isEmpty)
         XCTAssertTrue(result.unusedContractIDs.isEmpty)
     }

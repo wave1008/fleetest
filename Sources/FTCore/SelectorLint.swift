@@ -35,7 +35,8 @@ public enum SelectorLint {
             let nsRange = NSRange(line.startIndex..., in: line)
             for match in regex.matches(in: line, range: nsRange) {
                 guard let idRange = Range(match.range(at: 1), in: line) else { continue }
-                results.append((id: String(line[idRange]), line: index + 1))
+                // `#row:below` / `#txt:rightButton` は相対セレクタ = id は手前だけ(`com.example:id/ok` は方向名でないので全体が id)
+                results.append((id: FTSelector.splitRelativeChain(String(line[idRange])).base, line: index + 1))
             }
         }
         return results
@@ -56,12 +57,21 @@ public enum SelectorLint {
         return ids
     }
 
+    /// バッククォート全体が1つの id の形をしているもの(`home/list`・`cell:3`)。並べ書き(`#a/b/c`)と形では区別できないので、
+    /// 使う側の id と全体が一致したときに既知と扱うためだけに使う(契約の id の一覧には数えない)
+    public static func wholeTokensInContract(_ markdown: String) -> Set<String> {
+        guard let regex = try? NSRegularExpression(pattern: "`#(\(idPattern))`") else { return [] }
+        return Set(regex.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown)).compactMap {
+            Range($0.range(at: 1), in: markdown).map { String(markdown[$0]) }
+        })
+    }
+
     /// usedIDs(シナリオ側)と contractIDs(契約書側)の差分。
     /// unknown = 契約に無いのに使われている id(壊れる/壊れているおそれ)。
     /// unusedContractIDs = 契約にあるがどのシナリオからも参照されていない id(情報表示のみ)
-    public static func drift(usedIDs: Set<String>, contractIDs: Set<String>)
+    public static func drift(usedIDs: Set<String>, contractIDs: Set<String>, wholeTokens: Set<String>)
         -> (unknown: Set<String>, unusedContractIDs: Set<String>) {
-        (unknown: usedIDs.subtracting(contractIDs),
+        (unknown: usedIDs.subtracting(contractIDs).subtracting(wholeTokens),
          unusedContractIDs: contractIDs.subtracting(usedIDs))
     }
 }
