@@ -20,7 +20,7 @@ extension FTDriveCore {
         let key = filename ?? kind?.rawValue ?? what
         let first = runHookOverrideWarned.withLock { $0.insert(key).inserted }
         guard first else { return }
-        emit(.log(ScenarioDataset.hookOverrideWarning(phase: currentSection ?? "beforeRun", what: what)))
+        emit(.log(ScenarioDataset.hookOverrideWarning(phase: rulePhase ?? "beforeRun", what: what)))
     }
 
     func datasetValue(_ kind: ScenarioDataset.Kind, longKey: String, command: String,

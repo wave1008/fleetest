@@ -135,6 +135,38 @@ final class LocatorFingerprintRecordingTests: XCTestCase {
         XCTAssertEqual(entries.values.first?.label, "修復対象")
     }
 
+    /// 対象外を宣言して途中で終わった回は、宣言より後のステップの指紋を刈らない
+    func testNotApplicableRunDoesNotPruneFingerprints() {
+        let fingerprintURL = tempURL("not-applicable")
+        func core() -> FTDriveCore {
+            FTDriveCore(driver: PlainScreenDriver(), platform: "ios", app: "com.example.app",
+                        scenarioID: "Fingerprint.S0070", scenarioTitle: "t",
+                        delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: false,
+                        fingerprintCacheURL: fingerprintURL, emit: { _ in })
+        }
+        func body(skips: Bool, second: Bool = true) {
+            scenario { scene(1, "s") { action {
+                tap("#btn1")
+                if skips {
+                    FTRuntime.requireCore(command: "fold").skipScenarioNotApplicable(
+                        description: "fold", command: "fold", reason: "対象外", file: #filePath, line: #line)
+                }
+                if second { tap("修復対象") }
+            } } }
+        }
+        func runOnce(skips: Bool, second: Bool = true) -> Int {
+            let core = core()
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            body(skips: skips, second: second)
+            core.flushLocatorFingerprints()
+            return readEntries(fingerprintURL).count
+        }
+        XCTAssertEqual(runOnce(skips: false), 2)
+        XCTAssertEqual(runOnce(skips: true), 2, "対象外で終わった回が残りの指紋を消した")
+        XCTAssertEqual(runOnce(skips: false, second: false), 1, "陽性対照: 最後まで通った回は無くなったステップの指紋を刈る")
+    }
+
     /// **指紋は OS ごとに分かれる**(鍵に platform が入る)。Android で採った指紋は、同じシナリオ・
     /// 同じ行でも iOS では引かれない(型名が OS で違うので、混ぜると上書きし合って直らない)。
     /// 「鍵に OS を入れない」変異は iOS の run が Android の指紋で直ってしまって落ちる

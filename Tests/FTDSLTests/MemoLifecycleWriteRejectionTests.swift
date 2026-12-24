@@ -137,6 +137,29 @@ final class MemoLifecycleWriteRejectionTests: XCTestCase {
         }
     }
 
+    /// 前後処理の中で scene / CAE を書いても、拒否は前後処理の名前で効く(節の名前に置き換わって素通りしない)
+    func testRejectionsHoldInsideASceneWrittenInALifecycle() {
+        for lifecycle in [ftRunSetUpDevice, ftRunAfterAll, ftRunTearDownDevice] {
+            let run = runFresh { lifecycle { scene(1, "s") { action { writeRunMemo("k", "v") } } } }
+            XCTAssertEqual(run.failed, 1)
+            XCTAssertEqual(run.runMemoEvents, 0)
+        }
+        for lifecycle in [ftRunBeforeAll, ftRunSetUpDevice, ftRunAfterAll, ftRunTearDownDevice] {
+            XCTAssertEqual(runFresh { lifecycle { scene(1, "s") { action { writeMemo("a", "1") } } } }.failed, 1)
+        }
+    }
+
+    /// 前後処理を出たら戻る(テスト本体の CAE では従来どおり書ける)
+    func testThePhaseIsRestoredAfterTheLifecycle() {
+        let run = runFresh {
+            ftRunBeforeAll {}
+            ftRunSetUpDevice {}
+            scenario { scene(1, "s") { action { writeMemo("a", "1"); writeRunMemo("k", "v") } } }
+        }
+        XCTAssertEqual(run.failed, 0)
+        XCTAssertEqual(run.runMemoEvents, 1)
+    }
+
     func testTestMemoWorksInBeforeEachBodyAndAfterEach() {
         let sink = Sink()
         let core = makeCore(sink: sink)

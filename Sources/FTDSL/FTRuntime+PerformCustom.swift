@@ -32,7 +32,7 @@ extension FTDriveCore {
         debugCheckpoint(description: description, file: filePath, line: Int(line))
         // プロセスが入れ替わると壊れた絵が消えて確かめられなくなるので、その直前が区切り。afterEach の中は
         // ftRunAfterEach が入る前に確かめ済み(片付けの起動を崩壊の赤で飛ばさない)
-        if let command, Self.processReplacingCommands.contains(command), currentSection != "afterEach" {
+        if let command, Self.processReplacingCommands.contains(command), rulePhase != "afterEach" {
             renderCollapseCheckpoint("before \(command)")
         }
         if scenarioAborted {
@@ -120,10 +120,6 @@ extension FTDriveCore {
         if case .passed = status, let command {
             if stopsAppUnderTest(command: command, stoppedBundleID: stoppedBundleID) {
                 executor.appUnderTestLife.noteStopped(by: command)
-                // 引数なしの terminateApp が実際に止めるのは最後に起こしたアプリ。居ないのを「落ちたかも」と言わない
-                if command == "terminateApp", let last = executor.lastLaunchedAppBundleID, last != appBundleID {
-                    otherAppsStopped.insert(last)
-                }
             } else if Self.stoppingCommands.contains(command) {
                 // 別のアプリを止めた: 対象アプリの生死の記録は動かさない
                 if let stoppedBundleID { otherAppsStopped.insert(stoppedBundleID) }

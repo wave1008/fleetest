@@ -68,7 +68,7 @@ extension FTDriveCore {
 
 extension FTDriveCore {
     /// test 範囲のメモをテスト関数の外(beforeAll / setUpDevice / tearDownDevice / afterAll)で触るのを断る理由(DR-208)。
-    /// 読みも書きも断る。触ってよい場所なら nil。判定は実行中のフェーズ(`currentSection`)で行う = ヘルパー関数を経由しても止まる
+    /// 読みも書きも断る。触ってよい場所なら nil。判定は実行中のフェーズ(`rulePhase`)で行う = ヘルパー関数を経由しても止まる
     static func testMemoRejection(command: String, section: String?) -> String? {
         switch section {
         case "beforeAll", "setUpDevice", "tearDownDevice", "afterAll", "beforeRun", "afterRun":
@@ -108,13 +108,13 @@ extension FTDriveCore {
 
     /// test 範囲のメモの入口(読み・書きとも)がテスト関数の外なら失敗として記録して true を返す
     func rejectTestMemo(command: String, description: String, file: String, line: Int) -> Bool {
-        recordRejection(Self.testMemoRejection(command: command, section: currentSection),
+        recordRejection(Self.testMemoRejection(command: command, section: rulePhase),
                         command: command, description: description, file: file, line: line)
     }
 
     /// run メモの書き込みを断るべきなら失敗として記録して true を返す(writeRunMemo・runMemoTextAs ×2・clearRunMemo が呼ぶ)
     func rejectRunMemoWrite(command: String, description: String, file: String, line: Int) -> Bool {
-        recordRejection(Self.runMemoWriteRejection(command: command, section: currentSection),
+        recordRejection(Self.runMemoWriteRejection(command: command, section: rulePhase),
                         command: command, description: description, file: file, line: line)
     }
 

@@ -17,8 +17,8 @@ public func ftRunAfterRun(_ body: () -> Void) {
 }
 
 extension FTDriveCore {
-    /// beforeRun() / afterRun() を実行中か。判定は実行中のフェーズ(`currentSection`)で行う = ヘルパー関数を経由しても効く
-    var inRunHook: Bool { currentSection == "beforeRun" || currentSection == "afterRun" }
+    /// beforeRun() / afterRun() を実行中か。判定は実行中のフェーズ(`rulePhase`)で行う = ヘルパー関数を経由しても効く
+    var inRunHook: Bool { rulePhase == "beforeRun" || rulePhase == "afterRun" }
 
     /// デバイスを操作しないコマンド(perform / performCustom を通るもの)。run メモ・httpRequest・data() / account() は
     /// そもそも通らない
@@ -36,7 +36,7 @@ extension FTDriveCore {
     func refuseDeviceCommandInRunHook(command: String?, description: String,
                                       file: String, line: Int) -> StepResult.Status? {
         guard let reason = Self.runHookDeviceRefusal(command: command, description: description,
-                                                     section: currentSection) else { return nil }
+                                                     section: rulePhase) else { return nil }
         let status = StepResult.Status.failed(reason)
         recordStep(description: description, status: status, file: file, line: line, command: command)
         handleFailure(stepDescription: description, reason: reason)

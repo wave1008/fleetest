@@ -12,7 +12,7 @@ extension FTDriveCore {
         set { executor.variantName = newValue }
     }
 
-    /// フックの中で表示条件の変更を断る理由。断らないなら nil。判定は実行中のフェーズ(`currentSection`)で行う =
+    /// フックの中で表示条件の変更を断る理由。断らないなら nil。判定は実行中のフェーズ(`rulePhase`)で行う =
     /// 補助関数を経由しても止まる。終わりの処理が基準へ戻すので、フックで変えても1本目にしか効かない
     static func displaySettingRejection(command: String, section: String?) -> String? {
         switch section {
@@ -27,7 +27,7 @@ extension FTDriveCore {
 
     /// 断るべきなら失敗として記録して true を返す(dry-run でも断る = フック本体は dry-run でも実行される)
     func rejectDisplaySetting(command: String, description: String, file: String, line: Int) -> Bool {
-        recordRejection(Self.displaySettingRejection(command: command, section: currentSection),
+        recordRejection(Self.displaySettingRejection(command: command, section: rulePhase),
                         command: command, description: description, file: file, line: line)
     }
 

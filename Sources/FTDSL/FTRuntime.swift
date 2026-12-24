@@ -146,6 +146,10 @@ public final class FTDriveCore {
 
     // 実行状態(DSL スレッドからのみ触る。scenarioAborted は例外 = stateLock 経由)
     var currentSection: String?
+    /// 実行中の前後処理(beforeAll・setUpDevice・beforeRun 等)の名前。**中で scene / CAE を書いても変わらない**
+    /// (`currentSection` は中の節の名前に置き換わる)。フェーズで決まる拒否は `rulePhase` で見る
+    var lifecyclePhase: String?
+    var rulePhase: String? { lifecyclePhase ?? currentSection }
     /// 自由関数 `lastElement` が読む「直前に掴んだ要素」(Shirates の TestDriver.lastElement 相当)。
     /// 更新するのは**要素を1つに定めて解決したコマンドだけ**(判定は Commands.swift の
     /// `definesSingleElement`)。**掴めなかったときも空要素で上書きする** —— 前の要素を残すと
@@ -808,8 +812,10 @@ public final class FTDriveCore {
     func runLifecycle(_ name: String, allowAfterFailure: Bool, _ body: () -> Void) {
         guard !deviceFrozen, !stoppedByUser else { return }
         let previousSection = currentSection
+        let previousPhase = lifecyclePhase
         let savedScenarioAborted = scenarioAborted
         currentSection = name
+        lifecyclePhase = name
         if allowAfterFailure {
             scenarioAborted = false
         }
@@ -819,6 +825,7 @@ public final class FTDriveCore {
             scenarioAborted = savedScenarioAborted || scenarioAborted
         }
         currentSection = previousSection
+        lifecyclePhase = previousPhase
     }
 
     // MARK: - ステップ実行
@@ -1214,7 +1221,8 @@ public final class FTDriveCore {
     /// (`record.passed && !stoppedByUser`)と同じ式で決める ── デバッグ停止で中断した run を
     /// 「通った」として古い鍵を刈らないため
     public func flushLocatorFingerprints() {
-        let scenarioPassed = finalRecord.passed && !stoppedByUser
+        // 対象外を宣言して終わった回も `passed` は true。宣言より後のステップは走っていないので「通った」に数えない
+        let scenarioPassed = finalRecord.passed && !stoppedByUser && notApplicableReason == nil
         fingerprintCache.flush(scenarioID: scenarioID, platform: platform, scenarioPassed: scenarioPassed)
     }
 
@@ -1339,7 +1347,7 @@ public final class FTDriveCore {
     /// (片方だけが terminateApp しか数えず、clearAppData / removeApp の後の失敗に「クラッシュしたかも」が並んでいた)
     static let stoppingCommands: Set<String> = ["terminateApp", "removeApp", "clearAppData"]
     /// 止めたのが対象アプリか。`clearAppData(id)` / `removeApp(id)` は別のアプリを指せる —— 数えると対象アプリが居ない失敗に
-    /// 「this scenario stopped it」と事実と違う帰属を言った。`stoppedBundleID` nil = 引数なし = 対象アプリ
+    /// 「this scenario stopped it」と事実と違う帰属を言った。`stoppedBundleID` nil = このシナリオが何も起動していない引数なしの terminateApp = 対象アプリ
     func stopsAppUnderTest(command: String?, stoppedBundleID: String?) -> Bool {
         guard let command, Self.stoppingCommands.contains(command) else { return false }
         return stoppedBundleID.map { $0 == appBundleID } ?? true
@@ -1361,7 +1369,7 @@ public final class FTDriveCore {
     /// 最初の宣言だけが理由になる。**`beforeAll()` の中では対象外にせず失敗にする**(理由は `beforeAllNotApplicableMessage` の doc)
     func skipScenarioNotApplicable(description: String, command: String, reason: String,
                                    file: StaticString, line: UInt) {
-        if currentSection == "beforeAll" {
+        if rulePhase == "beforeAll" {
             recordStep(description: description, status: .failed(Self.beforeAllNotApplicableMessage(reason: reason)),
                        file: relativePath("\(file)"), line: Int(line), command: command)
             scenarioAborted = true

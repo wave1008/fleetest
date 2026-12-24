@@ -226,7 +226,9 @@ private final class ClearAppDataOutcome: @unchecked Sendable {
 public func terminateApp(file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "terminateApp")
     let driver = core.driver
-    core.performCustom(description: "terminate", command: "terminateApp", file: file, line: line) {
+    // ドライバが止めるのは最後に起動したアプリ(launchApp("別のアプリ") の後なら対象アプリは動いたまま)
+    core.performCustom(description: "terminate", command: "terminateApp",
+                       stoppedBundleID: core.executor.lastLaunchedAppBundleID, file: file, line: line) {
         try await driver.terminate()
     }
 }

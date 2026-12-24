@@ -111,6 +111,17 @@ final class AppProcessEvidenceTargetTests: XCTestCase {
         XCTAssertEqual(relaunched.asked.map(\.bundleID), [Self.other])
     }
 
+    /// 別のアプリを起こした後の terminateApp() が止めるのは別のアプリ。対象アプリを「このシナリオが止めた」と数えない
+    func testTerminateAfterLaunchingAnotherAppDoesNotMarkTheAppUnderTestStopped() {
+        let result = run(gone: [Self.app]) {
+            launchApp(); launchApp(Self.other); terminateApp(); exist("#gone", waitSeconds: 0)
+        }
+        XCTAssertEqual(result.asked.map(\.bundleID), [Self.app])
+        XCTAssertTrue(result.logs.contains("process not running (\(Self.app))"), result.logs)
+        let own = run(gone: [Self.app]) { launchApp(); terminateApp(); exist("#gone", waitSeconds: 0) }
+        XCTAssertEqual(own.asked, [], "対象アプリを止めたのなら疑わない")
+    }
+
     func testSpringBoardIsNotAsked() {
         XCTAssertEqual(FTDriveCore.processEvidenceBundleIDs(
             lastLaunched: ForegroundState.springboard, appUnderTest: Self.app, life: .notLaunched,
