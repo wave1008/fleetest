@@ -942,6 +942,7 @@ extension MCPServer {
         if let hint = LocatorResolver.imageLabelHint(for: locator, in: snapshot.elements) {
             parts.append(" \(hint.prefix(1).uppercased())\(hint.dropFirst()).")
         }
+        parts.append(placeholderNotationHint(locator, in: snapshot))
         if let hint = partialMatchFormHint(locator, in: snapshot.elements) {
             parts.append(hint)
         }
@@ -958,6 +959,12 @@ extension MCPServer {
         return parts.joined()
     }
 
+    /// `LocatorResolver.placeholderHint` の MCP の文。無ければ空
+    static func placeholderNotationHint(_ locator: FlowLocator, in snapshot: SnapshotResponse) -> String {
+        LocatorResolver.placeholderHint(for: locator, in: snapshot.elements)
+            .map { " \($0.prefix(1).uppercased())\($0.dropFirst())." } ?? ""
+    }
+
     /// 文字の**途中**に置いた `*` は文字どおりに比べる(ワイルドカードは先頭と末尾だけ)ことを言う一言。
     /// 実測(地図の時刻を待つ計測で3回): `waitFor "19:*–*"` が画面の `19:02 – 20:03` に当たらず、上限まで待ってから外れた。
     /// 先頭が `=`(文字どおりと明示した書き方)の節は言わない
@@ -965,12 +972,54 @@ extension MCPServer {
         let clauses = selectorText.components(separatedBy: "||").map { $0.trimmingCharacters(in: .whitespaces) }
         let parsed = FTSelector.parse(selectorText)
         let literalStars = zip(clauses, [parsed.primary] + parsed.fallbacks).contains { clause, locator in
-            !clause.hasPrefix("=") && (locator.label ?? "").contains("*")
+            // 正規表現(`textMatches=`)の `*` は文字ではない(案内した書き方をここで断ると同じ断りを繰り返す)
+            !clause.hasPrefix("=") && locator.labelMatch != .matches && (locator.label ?? "").contains("*")
         }
         guard literalStars else { return "" }
         return " Note: a * in the middle of the text is matched literally — only a leading or trailing * is a wildcard"
-            + " (*text, text*, *text*), so a pattern like \"a*b*\" never matches \"a…b\". Wait for one fragment instead"
-            + " (for example *a* or b*)."
+            + " (*text, text*, *text*), so a pattern like \"a*b*\" never matches \"a…b\". "
+            + innerWildcardRemedy(selectorText) + "."
+    }
+
+    /// 途中の `*` をそのまま貼れる書き方へ直した案内。正規表現の節(`textMatches=`)に写せなければ断片で待てと言う
+    static func innerWildcardRemedy(_ selectorText: String) -> String {
+        if let written = innerWildcardAsRegex(selectorText) { return "Write \"\(written)\" instead" }
+        return "Wait for one fragment instead (for example *a* or b*)"
+    }
+
+    /// 途中に `*` があるラベルの節を同じ意味の `textMatches=` へ写す(ほかの節はそのまま)。`textMatches=` は部分一致なので、
+    /// 端に `*` の無い側だけ `^` / `$` で留める。**読み直して同じ正規表現に戻るときだけ**返す(貼っても当たらない形を示さない)
+    static func innerWildcardAsRegex(_ selectorText: String) -> String? {
+        let clauses = selectorText.components(separatedBy: "||").map { $0.trimmingCharacters(in: .whitespaces) }
+        var written: [String] = []
+        for clause in clauses {
+            let parsedClause = FTSelector.parse(clause)
+            let locator = parsedClause.primary
+            // `(a|b)` は代替へ展開される = 1つの正規表現には写せない(写すと代替が消える)
+            guard parsedClause.fallbacks.isEmpty else { return nil }
+            guard !clause.hasPrefix("="), let label = locator.label, label.contains("*"), locator.labelMatch != .matches else {
+                written.append(clause)
+                continue
+            }
+            let mode = locator.labelMatch ?? .exact
+            var only = FlowLocator()
+            only.label = label
+            only.labelMatch = locator.labelMatch
+            guard locator == only else { return nil }
+            let body = label.components(separatedBy: "*").filter { !$0.isEmpty }
+                .map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: ".*")
+            guard !body.isEmpty else { return nil }
+            // 両端の空白はセレクタの読み取りが落とすので、先に落とした形で示す(`19:* – *` → `^19:.* –`)
+            let pattern = ((mode == .exact || mode == .startsWith ? "^" : "") + body
+                + (mode == .exact || mode == .endsWith ? "$" : "")).trimmingCharacters(in: .whitespaces)
+            let rewritten = "textMatches=\(pattern)"
+            let reread = FTSelector.parse(rewritten)
+            guard reread.fallbacks.isEmpty, reread.primary.label == pattern, reread.primary.labelMatch == .matches else { return nil }
+            written.append(rewritten)
+        }
+        let joined = written.joined(separator: "||")
+        guard FTSelector.parse(joined).fallbacks.count == clauses.count - 1 else { return nil }
+        return joined
     }
 
     /// **文字の途中に `*` がある waitFor は撃つ前に断る**(外れた後の `innerWildcardHint` では遅い)。
@@ -980,7 +1029,7 @@ extension MCPServer {
         guard !innerWildcardHint(waitFor).isEmpty else { return nil }
         return "waitFor \"\(waitFor)\" was refused before anything was sent: a * in the middle of the text is matched"
             + " literally — only a leading or trailing * is a wildcard (*text, text*, *text*) — so it would wait out"
-            + " waitSeconds without matching. Wait for one fragment instead (for example *a* or b*), or start the"
+            + " waitSeconds without matching. \(innerWildcardRemedy(waitFor)), or start the"
             + " selector with = to match a literal *."
     }
 

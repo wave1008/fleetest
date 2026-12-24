@@ -755,6 +755,10 @@ extension MCPServer {
             }
         }
 
+        if Self.platformName(args) == "android", let refusal = Self.tapOnHandledButtonRefusal(plans.map(\.step)) {
+            throw MCPError(refusal + (args["launch"] == nil ? "" : ", the app was not launched"))
+        }
+
         if Self.platformName(args) == "android",
            let index = plans.firstIndex(where: { $0.step.action == "iosAlertHandler" }) {
             throw MCPError("step \(index + 1): iosAlertHandler is for iOS (on Android a system dialog is in the element list — write"
@@ -1375,6 +1379,30 @@ extension MCPServer {
         return "\n\nAll \(stepCount) step(s) ran, but step(s) \(numbers) may have done nothing (see the warning on"
             + " each) — check the screen below before relying on this sequence."
             + " As scenario lines they would pass the same way unless an assertion follows.\n\n"
+    }
+
+    /// `irregularHandler 'X' dismiss: 'X'` の後の `tap 'X'` を撃つ前に断る。宣言は X が見えるたびに手の前で押すので、
+    /// tap が探す頃には無い(実測: 権限ダイアログの拒否ボタンで約4秒待って止まった)。
+    /// **検出と閉じるボタンが同じ宣言だけ**を見る: 題名で検出する宣言なら、同じ文字のアプリのボタンを押す手が正しくありうる。
+    /// `times:` を書いた宣言は使い切った後に tap が当たりうるので見ない。
+    /// **Android だけ**(呼び手が絞る): iOS のシステムアラートは宣言が閉じず、同じ `tap` が SpringBoard の木で押せる
+    static func tapOnHandledButtonRefusal(_ steps: [FlowStep]) -> String? {
+        for (index, step) in steps.enumerated() where step.action == "tap" {
+            guard let locator = step.locator else { continue }
+            let chain = [locator] + (step.fallbacks ?? [])
+            for (declared, handler) in steps[..<index].enumerated() where handler.action == "irregularHandler" && handler.maxSwipes == nil {
+                guard let parsed = try? interruptHandler(from: handler),
+                      parsed.detectChain == chain, parsed.dismissChain == chain else { continue }
+                // 宣言が確実に閉じるのは対象を指定した手の前だけ(座標・対象なしの swipe 等の前では閉じない)。次の手がそれでない・
+                // 後ろに手が無いのに tap を消すと、ダイアログは開いたまま残る
+                let nextStepCloses = steps[(index + 1)...].first { !isBatchDeclaration($0) }?.locator != nil
+                return "step \(index + 1): irregularHandler in step \(declared + 1) presses \(step.locatorSummary) whenever it shows"
+                    + " before a step acts, so nothing is normally left for this tap — "
+                    + (nextStepCloses ? "drop the tap and keep the handler (the dialog may not appear), or " : "")
+                    + "drop the handler and keep the tap\(nextStepCloses ? " (it is certain to appear)" : "") — nothing was sent"
+            }
+        }
+        return nil
     }
 
     /// 宣言の手(`irregularHandler`)から実行器の割り込みハンドラを作る。DSL の `FTRuntime.addInterruptHandler`

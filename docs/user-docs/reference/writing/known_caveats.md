@@ -370,6 +370,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [A label is not always text drawn on screen](../selector/selector_expression.md#notes) — it also matches a screen-reader description, and for buttons and icons a step can pass without checking that the text is drawn. Do not use the label of an icon or an image to check that something is shown.
 - [A partial-match selector can hit a search's "no results" message](../selector/selector_expression.md#notes) — the message echoes the query. Narrow it by the result row's type, such as `.clickable&&*…*` (the type differs by OS; check it in a snapshot).
 - [Write a type when you number a label](../selector/selector_expression.md#notes) — on iOS, Compose Multiplatform counts a button and its text separately, so `Item&&[3]` can press another button. Use `.button&&Item&&[3]` or a `#id`.
+- [A label selector does not match an input field's placeholder](../selector/selector_expression.md#notes) — it also disappears from the screen once the field holds a value. Write `placeholder=…` or a `#id`.
 - [`*` works only at the start and the end](../selector/selector_expression.md#notes) — a `*` in the middle is compared as the character itself; use `textMatches=` to skip a middle part.
 - [The ancestor of a scope (>>) must have its contents under it in the tree](../selector/selector_expression.md#notes) — on iOS, a Compose Multiplatform Row/Column with only a `testTag` matches nothing as an ancestor (only on iOS). Write a unique `#id`, a label, or a relative selector instead.
 

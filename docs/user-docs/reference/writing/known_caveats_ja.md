@@ -370,6 +370,7 @@
 - [ラベルは画面に表示された文字とは限らない](../selector/selector_expression_ja.md#注意点) — 読み上げ用の説明にも一致するので、ボタンやアイコンでは、文字が表示されているかを確認しないまま成功することがあります。アイコンや画像のラベルは「表示されていること」の確認に使いません。
 - [部分一致のセレクタは検索・絞り込みの「0件」の案内文にも当たる](../selector/selector_expression_ja.md#注意点) — 案内文がクエリを反響するためです。`.clickable&&*…*` のように結果の行の型で絞ります(型は OS で違うのでスナップショットで確認します)。
 - [ラベルに番号を付けるときは型も書く](../selector/selector_expression_ja.md#注意点) — iOS の Compose Multiplatform はボタンと中の文字を別々に数えるので、`項目&&[3]` が別のボタンを押すことがあります。`.button&&項目&&[3]` か `#id` で書きます。
+- [ラベル指定は入力欄のプレースホルダーに当たらない](../selector/selector_expression_ja.md#注意点) — 値が入った欄では画面からも消えます。`placeholder=…` か `#id` で書きます。
 - [`*` が効くのは先頭と末尾だけ](../selector/selector_expression_ja.md#注意点) — 途中の `*` は文字そのものとして比べます。途中を飛ばすなら `textMatches=` の正規表現で書きます。
 - [スコープ(>>)の祖先はツリーの上で中身を子に持っている必要がある](../selector/selector_expression_ja.md#注意点) — iOS の Compose Multiplatform で `testTag` だけの Row/Column を祖先にすると、iOS だけ何にも一致しません。一意な `#id`・ラベル・相対セレクタで書きます。
 

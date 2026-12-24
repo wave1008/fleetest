@@ -107,6 +107,11 @@ enum BatchLineParser {
         let name = String(chars[nameStart..<i])
         skipSpaces()
 
+        // 引数から書き始めた手(`ref: 196 tap`)。ref なら並べ直した形をそのまま示す
+        // 引数の名前のときだけ(命令名や `launch:` に `:` を付けた形は、下の引数の読み取りが命令ごとの案内付きで断る)
+        if peek() == ":", BatchStepResolver.isArgumentOnlyName(name) {
+            throw fail(Self.argumentFirstReason(label: name, rest: String(chars[(i + 1)...])))
+        }
         // 廃止した表記は黙って受けず、書き換え方を添えて拒む(表記の再分裂を防ぐ)
         if peek() == "(" {
             throw fail("parentheses are not part of the batch syntax — write arguments after the"
@@ -134,6 +139,24 @@ enum BatchLineParser {
             skipSpaces()
         }
         return BatchParsedLine(name: name, args: args)
+    }
+
+    /// `ref: 196 tap` を `tap ref: 196` と示す。並べ直すのは `ref: <番号> <セレクタを取る命令>` だけ
+    /// (ほかの引数は並べ直しても足りない引数・引用符で断られる)。並べ直せないときの例は `<n>` で書く
+    /// (具体的な番号・座標は並べ直した形に見え、貼ると別の要素を押す)
+    private static func argumentFirstReason(label: String, rest: String) -> String {
+        let order = "a step starts with the command name and its arguments follow: "
+        guard label == "ref" else {
+            if label == "x" || label == "y" { return order + "tap x: <n> y: <n>" }
+            if label == "selector" { return order + "tap '#id'" }
+            // maxSwipes は scroll: を伴う tap にしか効かない
+            let tapTakesIt = label != "maxSwipes" && MCPServer.batchStepBuilders["tap"]?.keys.contains(label) == true
+            return order + (tapTakesIt ? "tap '#id' \(label): …" : "<command> \(label): …")
+        }
+        let words = rest.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        let reordered = words.count == 2 && Int(words[0]) != nil
+            && MCPServer.batchStepBuilders[words[1]]?.keys.contains("selector") == true
+        return order + (reordered ? "\(words[1]) ref: \(words[0])" : "tap ref: <n>") + " (a ref works only in the first step)"
     }
 
     private static func parseArg(_ chars: [Character], _ i: inout Int, rawLine: String,
@@ -492,6 +515,12 @@ enum BatchStepResolver {
         // scroll 系の余白の比率(DSL も値域で縛らない。幅が潰れたら実行時の注記で言う)
         "startMarginRatio", "endMarginRatio",
     ]
+    /// 引数の名前であって命令の名前ではない語か
+    static func isArgumentOnlyName(_ name: String) -> Bool {
+        MCPServer.batchStepBuilders[name] == nil
+            && [stringKeys, intKeys, doubleKeys, boolKeys].contains { $0.contains(name) }
+    }
+
     static let boolKeys: Set<String> = ["replace", "settle", "throwsException", "containerInference", "fastSwipe", "fastReplace"]
 
     private static func assign(_ raw: inout [String: Any], dictKey: String, value: BatchLineValue,

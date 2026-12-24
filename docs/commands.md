@@ -928,6 +928,7 @@ type("#WebView 入力", "hello123")   // id が無い WebView の入力欄も pl
 - **identifier が当たったらそちらだけ**を使います(placeholder は受け皿)。混ざらないので
   `#x` の引き方(identifier か placeholder か)が経路で変わることはありません(`#x[2]` の序数が、iOS の in-app の木と XCUITest の木の並びの違いで別の要素を指すことはある = 下記)
 - placeholder だけを狙いたいときは従来どおり `placeholder=x` と書けます
+- **素のラベル(`x`)は placeholder を引きません**。外れたときに、同じ文字を placeholder に持つ欄がただ1つあれば失敗文が `placeholder=x` を案内します(DR-378)
 
 ## セレクタの綴り誤りの検知(dry-run)
 

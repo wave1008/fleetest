@@ -30,6 +30,11 @@ final class SelectorParseSourceScanTests: XCTestCase {
         // innerWildcardHint: 呼び手は notationHint(上と同じ = ゲート後)と、入口の waitFor の検査
         // (`parseSelectorArgument` を通した直後)だけ
         #"Sources/fleetest-mcp/MCPServer+Hints.swift#let parsed = FTSelector.parse(selectorText)"#,
+        // innerWildcardAsRegex: 呼び手は innerWildcardHint / innerWildcardWaitForRefusal(上と同じ = ゲート後)だけ。
+        // 節ごとの読み取りと、自分が組み立てた書き換え案の読み直し
+        #"Sources/fleetest-mcp/MCPServer+Hints.swift#let parsedClause = FTSelector.parse(clause)"#,
+        #"Sources/fleetest-mcp/MCPServer+Hints.swift#let reread = FTSelector.parse(rewritten)"#,
+        #"Sources/fleetest-mcp/MCPServer+Hints.swift#guard FTSelector.parse(joined).fallbacks.count == clauses.count - 1 else { return nil }"#,
         // recordInteraction: `selector` は SelectorNaming(graded) が木から合成した文字列で、
         // 呼び手供給ではない(構文は常に正当)
         #"Sources/fleetest-mcp/MCPServer+Draft.swift#if let selector { step.locator = FTSelector.parse(selector).primary }"#,

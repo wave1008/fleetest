@@ -52,7 +52,7 @@ extension MCPServer {
     /// waitFor の `*` は先頭・末尾だけが任意の文字列(途中の `*` は文字そのもの = 入口で断る。`MCPServer+Hints.swift` の断りと同じ規則)
     /// 素のラベルは全体一致(部分一致は `*` を付ける。サーバの instructions と同じ規則)
     static let selectorWholeLabelClause = ". A bare label must equal the whole label: write text* or *text* for part of it"
-    static let waitForWildcardClause = ". * matches only at the start or end (text*, *text, *text*); one in the middle is literal"
+    static let waitForWildcardClause = ". * matches only at the start or end (text*, *text, *text*); for a gap in the middle write a regex: textMatches=19:.*–"
     nonisolated(unsafe) static let snapshotAfterWaitSecondsProperty: [String: Any] = [
         "type": "number", "description": "Max wait for waitFor/waitForChange (default \(number(defaultWaitSeconds)))",
     ]

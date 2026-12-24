@@ -261,6 +261,27 @@ public enum LocatorResolver {
             + " — " + imageTypeAdvice(for: locator, label: label)
     }
 
+    /// ラベルで指して見つからず、**同じ文字をプレースホルダーに持つ入力欄なら居る**ときの書き方の案内。DSL と MCP が共有する。
+    /// 代わりにその欄を押す受け皿にはしない: 値が入った欄のプレースホルダーは画面に出ていないので、同じ名前のボタンが
+    /// 遅れて出る・出ない画面で別の要素(欄)を押して緑になる。
+    /// 示すのは**読み直して1件に決まる書き方だけ**
+    public static func placeholderHint(for locator: FlowLocator, in elements: [ElementInfo]) -> String? {
+        guard let label = locator.label, locator.placeholder == nil, locator.index == nil, locator.relative?.isEmpty ?? true,
+              candidates(locator, elements: elements)?.isEmpty != false else { return nil }
+        var asField = locator
+        asField.label = nil
+        asField.labelMatch = nil
+        asField.placeholder = label
+        asField.placeholderMatch = locator.labelMatch
+        guard let fields = candidates(asField, elements: elements), fields.count == 1, let field = fields.first else { return nil }
+        let written = FTSelector.serialize(primary: asField, fallbacks: [])
+        guard !written.isEmpty, candidates(FTSelector.parse(written).primary, elements: elements)?.map(\.ref) == [field.ref] else { return nil }
+        let holds = field.value.map { !$0.isEmpty } ?? false
+        return "an input field has this text as its placeholder"
+            + (holds ? " (it holds a value now, so the placeholder is not shown)" : "")
+            + ", and a label selector does not match placeholders — to use that field, write \"\(written)\""
+    }
+
     /// `.image&&…` の案内の後半(DSL の失敗文・dry-run の警告が共有)。書き方を示せないときは型を書けとだけ言う
     public static func imageTypeAdvice(for locator: FlowLocator, label: String) -> String {
         if let written = typedImageSelector(for: locator) { return "to tap or check the image, write \"\(written)\"" }
@@ -483,6 +504,7 @@ public enum LocatorResolver {
         if let hint = partialMatchHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = idWrittenAsLabelHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = imageLabelHint(for: locator, in: elements) { hints.append(hint) }
+        if let hint = placeholderHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = splitTextHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = clampedStackHint(for: locator, in: elements) { hints.append(hint) }
         // 候補の区切りが " / " なので、ヒント同士は別の記号で割る(読み手が機械でも人でも混ざらない)

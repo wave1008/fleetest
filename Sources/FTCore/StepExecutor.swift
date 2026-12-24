@@ -909,6 +909,11 @@ public final class StepExecutor {
     /// **1ステップにつき1回だけ**発火させるための状態でもある(閉じても消えない相手に対して
     /// アサーションのポーリングごとにタップし続けるのを防ぐ)
     private var interruptNote: String?
+    /// このステップの相手そのものを先に押した宣言の鍵(押した要素が、押す前の木でステップのロケータにも一致した)。
+    /// 見つからない失敗(`.notFound`)のときだけ注記に出す。後から別の宣言が閉じると `interruptNote` は変わるので別に控える
+    private var interruptPressedStepTarget: String?
+    /// このステップのロケータ(代替を含む)。上の判定の材料
+    private var interruptStepLocators: [FlowLocator] = []
     /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptDismissalLimit.maxPerStep`)
     private(set) var interruptDismissals: [String: Int] = [:]
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
@@ -1275,7 +1280,11 @@ public final class StepExecutor {
             parts.append("a declared interruption was on screen but automatic closing is"
                 + " suppressed here — close it in the scenario, or narrow the suppressed range")
         }
-        if failed, interruptDismissalTotal > 0 {
+        if failed, failureKindThisStep == .notFound, let interruptPressedStepTarget {
+            parts.append("the element this step looks for was already pressed by the declaration \(interruptPressedStepTarget)"
+                + " when it closed the interruption — if this step was meant to close it, drop the step; if it was meant for"
+                + " another element, change what the declaration detects or presses")
+        } else if failed, interruptDismissalTotal > 0 {
             parts.append("the interruption appeared during this step"
                 + " — an interaction sent just before it may have been swallowed by it"
                 + " (nothing was re-sent: repeating it could double-fire)")
@@ -1331,6 +1340,8 @@ public final class StepExecutor {
                 }
                 throw error
             }
+            // 押した要素が、同じ木でこのステップの相手でもあったか(見つからない失敗のときに言う)
+            if LocatorResolver.matchFirst(interruptStepLocators, in: snapshot)?.ref == target.ref { interruptPressedStepTarget = key }
             // 数えるのは**届いたと分かったときだけ**(届いたか分からない・断られた手は上の catch で抜ける)。整定が投げても数えは残す
             let usedUp = interruptHandlers[index].noteClosed()
             if usedUp { interruptHandlers.remove(at: index) }
@@ -1361,8 +1372,11 @@ public final class StepExecutor {
 
     /// 割り込みの数え直し(1ステップ = 1スコープ)。`execute` と、`perform` を通らない
     /// 条件判定の入口(`beginInterruptionScope`)が共有する
-    func resetInterruptScope() {
+    /// `locators` = このステップの相手(条件判定の入口は渡さない)
+    func resetInterruptScope(locators: [FlowLocator] = []) {
         interruptNote = nil
+        interruptPressedStepTarget = nil
+        interruptStepLocators = locators
         interruptDismissals = [:]
         interruptDismissalTotal = 0
         lastDismissedInterrupt = nil

@@ -1310,13 +1310,16 @@ extension MCPServer {
         var partialSeenAfter: Double?
         var partialHint = ""
         // 構文は呼び手が待つ前に門(parseSelectorArgument)で確かめ済み。ここで弾かれたら通貨の除外を掛けない側に倒す
-        let selectorLabel = (try? parseSelectorArgument(selector, argument: "waitFor"))?.primary.label ?? ""
+        let selectorLocator = (try? parseSelectorArgument(selector, argument: "waitFor"))?.primary ?? FlowLocator()
         func notePartial(_ snapshot: SnapshotResponse, elapsed: Double) {
             guard partialSeenAfter == nil else { return }
             let hint = notationHint(selector, in: snapshot)
             // **通貨の表記の違いだけなら満額待ちの理由にしない**: 「待てば本物が来る」合図ではない(`*円*` を待っても画面は
             // `¥715` のまま)。数えると止まった画面を上限まで待っていた(計測: 8s の上限で 8.7s)。注記は外れた応答に今までどおり出る
-            guard !hint.isEmpty, hint != currencyNotationHint(selectorLabel, in: snapshot) else { return }
+            // プレースホルダーの案内も同じ(部分一致が出たのではない)
+            let standing = [placeholderNotationHint(selectorLocator, in: snapshot),
+                            currencyNotationHint(selectorLocator.label ?? "", in: snapshot)].filter { !$0.isEmpty }
+            guard !standing.reduce(hint, { $0.replacingOccurrences(of: $1, with: "") }).isEmpty else { return }
             partialSeenAfter = elapsed
             partialHint = hint
         }

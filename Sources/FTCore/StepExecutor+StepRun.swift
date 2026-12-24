@@ -17,7 +17,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         var phase = PhaseAccumulator()
-        resetInterruptScope()
+        resetInterruptScope(locators: (original.locator.map { [$0] } ?? []) + (original.fallbacks ?? []))
         // 「hideKeyboard が何も送らなかった」はステップごと(**入口の1か所で戻す** = hideKeyboard の処理へ届く前に失敗した
         // ステップにも前の値が残らない。MCP の ft_batch / ft_hide_keyboard が読む)
         hideKeyboardLeftStranded = false

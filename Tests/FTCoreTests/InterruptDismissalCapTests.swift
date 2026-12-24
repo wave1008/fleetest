@@ -174,6 +174,32 @@ final class InterruptDismissalCapTests: XCTestCase {
         FlowStep(assert: "exists", locator: FlowLocator(id: "target"), timeout: timeout)
     }
 
+    /// 閉じるボタンそのものを次の手が押そうとしたら、宣言が先に押したと言う(DR-378。約4秒待って理由の読めない失敗になっていた)。
+    /// 別の相手が見つからなかった失敗では言わない
+    func testFailureSaysTheDeclarationAlreadyPressedThisStepsTarget() async {
+        func note(_ id: String) async -> String {
+            let driver = InterruptingDriver(appearances: 1)
+            let outcome = await executor(driver).execute(FlowStep(action: "tap", locator: FlowLocator(id: id)))
+            XCTAssertEqual(driver.taps, 1, "閉じるボタンを押すのは1回だけ")
+            guard case .failed = outcome.status else { XCTFail("\(outcome.status)"); return "" }
+            return outcome.driverFallback ?? ""
+        }
+        let own = await note("btn_promo_close"), other = await note("somewhere_else")
+        XCTAssertTrue(own.contains("already pressed by the declaration id=promo_modal"), own)
+        XCTAssertFalse(other.contains("already pressed by the declaration"), other)
+        XCTAssertTrue(other.contains("may have been swallowed"), other)
+    }
+
+    /// 押しても消えない相手の `notExist` は「まだ在る」失敗 = 「先に押したから見つからない」とは言わない(正しい検証を消せと勧めない)
+    func testStillExistingTargetIsNotReportedAsAlreadyPressed() async {
+        let driver = InterruptingDriver(appearances: 1, dismissible: false)
+        let outcome = await executor(driver).execute(
+            FlowStep(assert: "notExists", locator: FlowLocator(id: "btn_promo_close"), timeout: 0.5))
+        guard case .failed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertGreaterThan(driver.taps, 0)
+        XCTAssertFalse((outcome.driverFallback ?? "").contains("already pressed by the declaration"), outcome.driverFallback ?? "")
+    }
+
     /// **2度目の割り込みも閉じる**(ここが要望の本体)。注記には回数が出る
     func testDismissesTheInterruptionMoreThanOncePerStep() async throws {
         let driver = InterruptingDriver(appearances: 2)
