@@ -675,7 +675,8 @@ extension MCPServer {
             if targetRef == nil, tapped != nil || (wantsReplace && !clearOnly && typeDriver.clearsEmptyFieldWhileTyping),
                let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) {
               focusedForJoin = fresh.elements.first { $0.focused == true }.map { ($0, fresh) }
-              if let tapped, InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
+              if let tapped, InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements,
+                                                        before: treesBeforeLastTap[Self.sessionKey(args)]) {
                 let focused = fresh.elements.first { $0.focused == true }
                 let focusedName = focused.map(RefGuard.describe)
                 if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {

@@ -30,11 +30,20 @@ public enum InputFocusRescue {
     ///
     /// **ref では突き合わせない** —— `tapped` はタップ前の木、`elements` はタップ後に撮り直した木で、
     /// ref は木ごとに振り直される(別の要素が同じ番号を持ちうる)。同一の要素かは id + 型で見て、
-    /// id が無ければ位置(焦点のある要素の中心が叩いた要素の矩形に入るか)で見る
-    public static func focusIsElsewhere(from tapped: ElementInfo, in elements: [ElementInfo]) -> Bool {
+    /// id が無ければ位置(焦点のある要素の中心が、叩いた要素の今の矩形に入るか)で見る。`before` = 叩く直前の木(`currentFrame`)
+    public static func focusIsElsewhere(from tapped: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]?) -> Bool {
         guard let focused = elements.first(where: { $0.focused == true }) else { return true }
+        // id も一意な名前も無い要素は今の位置を確かに言えない(隙間なく並んだ行・欄)。叩く前にどこにも焦点が無く、今は入力欄に立っているなら、
+        // その焦点は叩いた操作が動かした先
+        if (tapped.identifier ?? "").isEmpty, SnapshotRenderer.textInputTypes.contains(focused.type),
+           let before, !before.contains(where: { $0.focused == true }),
+           frameByName(tapped, in: elements, before: before) == nil { return false }
         // 叩いた要素が撮り直した木に居ない = 画面が変わった。焦点が立っているならそこへ送る(別の欄を推測しない)
-        guard let tappedFrame = currentFrame(of: tapped, in: elements) else { return false }
+        // id の無い欄が動いて居場所を言えない回も焦点に従う(叩いた操作が動かした先)。焦点が叩く前と同じ id の別の欄に残っているときだけ「よそ」
+        guard let tappedFrame = currentFrame(of: tapped, in: elements, before: before) else {
+            guard (tapped.identifier ?? "").isEmpty, let id = focused.identifier, !id.isEmpty else { return false }
+            return before?.contains { $0.focused == true && $0.identifier == id && $0.type == focused.type } ?? false
+        }
         if let id = tapped.identifier, !id.isEmpty, focused.identifier == id, focused.type == tapped.type {
             return false
         }
@@ -45,13 +54,57 @@ public enum InputFocusRescue {
     /// 焦点のある欄の中心が枠の外に出て「焦点はよそ」と読み、**古い枠の中に来た隣の欄**を選んで打つ。
     /// id + 型がちょうど1個に決まるときだけ撮り直した木の枠を使い、複数なら叩いた時点の枠のまま。
     /// **id があるのに撮り直した木に1個も無いときは nil**(画面が遷移した: 遷移前の行の枠を残すと、新しい画面の
-    /// 無関係な欄がその枠に重なって救済の入れ先に選ばれ、緑で別の欄へ打つ = inapp F7)。id が無い要素は枠のまま
-    static func currentFrame(of tapped: ElementInfo, in elements: [ElementInfo]) -> FTRect? {
-        guard let id = tapped.identifier, !id.isEmpty else { return tapped.frame }
+    /// 無関係な欄がその枠に重なって救済の入れ先に選ばれ、緑で別の欄へ打つ = inapp F7)。
+    /// id が無い要素は `frameWithoutIdentifier`
+    static func currentFrame(of tapped: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]?) -> FTRect? {
+        guard let id = tapped.identifier, !id.isEmpty else {
+            return frameWithoutIdentifier(tapped, in: elements, before: before)
+        }
         let same = elements.filter { $0.identifier == id && $0.type == tapped.type }
         if same.isEmpty { return nil }
         return same.count == 1 ? same[0].frame : tapped.frame
     }
+
+    /// id の無い叩いた要素の、撮り直した木での枠(Web の欄は iOS では id が出ない)。nil = 今どこに居るか言えない
+    /// **「同じ枠の要素」を同じ要素と読まない** —— 隙間なく並んだ欄は、キーボードで動いた分だけ隣の欄が叩いた時点の枠へ入る
+    /// (実機の WebView で、叩いた欄の隣へ打って緑になった):
+    /// ①横の位置・型・名前(ラベル・プレースホルダー)が同じ要素が、叩く前にも今も1つだけ → その枠(`before` が読めていなければ今の木だけで見る)
+    /// ②入力欄で、同じ列の欄の並びが叩く前と変わった(動いた・消えた・現れた)→ nil。**並び順で推測しない**
+    ///   (上端で1つ消え下端で1つ現れると、数が同じまま隣の欄を指す)。叩いた位置に、叩く前は別の所に居た名前の欄が居る回も nil
+    /// ③それ以外(何も動いていない・容器)→ 叩いた時点の枠。名前だけが変わった欄(中身が入ると消えるプレースホルダー)もここ
+    private static func frameWithoutIdentifier(_ tapped: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]?) -> FTRect? {
+        if let named = frameByName(tapped, in: elements, before: before) { return named }
+        guard let before, SnapshotRenderer.textInputTypes.contains(tapped.type) else { return tapped.frame }
+        let was = column(of: tapped, in: before), now = column(of: tapped, in: elements)
+        guard was.count == now.count, zip(was, now).allSatisfy({ abs($0.frame.y - $1.frame.y) <= sameSpot }) else { return nil }
+        let replaced = zip(was, now).contains { old, new in
+            old.frame == tapped.frame && name(new) != nil && name(new) != name(old) && was.contains { name($0) == name(new) }
+        }
+        return replaced ? nil : tapped.frame
+    }
+
+    /// 上の①
+    private static func frameByName(_ tapped: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]?) -> FTRect? {
+        guard let wanted = name(tapped) else { return nil }
+        func same(_ tree: [ElementInfo]) -> [ElementInfo] { column(of: tapped, in: tree).filter { name($0) == wanted } }
+        let now = same(elements)
+        guard now.count == 1, before.map({ same($0).count == 1 }) ?? true else { return nil }
+        return now[0].frame
+    }
+
+    /// 叩いた要素と同じ列(横の位置・型が同じで id が無い)の要素を上から
+    private static func column(of tapped: ElementInfo, in tree: [ElementInfo]) -> [ElementInfo] {
+        tree.filter { ($0.identifier ?? "").isEmpty && $0.type == tapped.type && abs($0.frame.x - tapped.frame.x) <= sameSpot }
+            .sorted { $0.frame.y < $1.frame.y }
+    }
+
+    private static func name(_ element: ElementInfo) -> [String]? {
+        let name = [element.label ?? "", element.placeholder ?? ""]
+        return name == ["", ""] ? nil : name
+    }
+
+    /// 同じ位置と読む差(iOS = pt / Android = px)。木の枠の丸めの分だけ
+    private static let sameSpot = 1.0
 
     /// 直前に叩いた要素から「入れるべき欄」を決める。**一意に決まらなければ nil**。
     ///
@@ -66,7 +119,7 @@ public enum InputFocusRescue {
     /// 同居するので、枠の包含だけでは遷移先の無関係な欄を選んで緑で打つ(inapp F7)。無ければ(読めなかった)枠だけで見る
     public static func fieldToType(after tapped: ElementInfo, in elements: [ElementInfo],
                                    before: [ElementInfo]?) -> ElementInfo? {
-        guard let frame = currentFrame(of: tapped, in: elements) else { return nil }
+        guard let frame = currentFrame(of: tapped, in: elements, before: before) else { return nil }
         let candidates = elements.filter { element in
             SnapshotRenderer.textInputTypes.contains(element.type) && element.enabled
                 && contains(frame, centreOf: element.frame)

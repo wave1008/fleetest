@@ -282,20 +282,20 @@ final class TypeAfterTapFocusTests: XCTestCase {
     /// 申告が無ければ救済すべき(true)
     func testFocusElsewhereWhenNothingIsFocused() {
         let tapped = container(ref: 8, id: "txtMailAddress")
-        XCTAssertTrue(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, field(ref: 9)]))
+        XCTAssertTrue(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, field(ref: 9)], before: nil))
     }
 
     /// 叩いた要素そのものに焦点があるなら救済しない(フォーカスだけが立たなかった形ではない)
     func testFocusNotElsewhereWhenTheTappedElementItselfHasFocus() {
         let tapped = field(ref: 9, focused: true)
-        XCTAssertFalse(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped]))
+        XCTAssertFalse(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped], before: nil))
     }
 
     /// 叩いた容器の**内側**に焦点があるなら救済しない(従来どおりの速い経路)
     func testFocusNotElsewhereWhenFocusIsInsideTheTappedContainer() {
         let tapped = container(ref: 8, id: "txtMailAddress")
         let inside = field(ref: 9, focused: true)
-        XCTAssertFalse(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, inside]))
+        XCTAssertFalse(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, inside], before: nil))
     }
 
     /// 叩いた容器の**外**の別の欄に焦点が残っているなら救済すべき
@@ -303,7 +303,7 @@ final class TypeAfterTapFocusTests: XCTestCase {
     func testFocusIsElsewhereWhenFocusIsOutsideTheTappedContainer() {
         let tapped = container(ref: 8, id: "txtMailAddress")
         let outsideAndFocused = field(ref: 20, id: "single", focused: true, y: 100)
-        XCTAssertTrue(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, outsideAndFocused]))
+        XCTAssertTrue(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, outsideAndFocused], before: nil))
     }
 
     /// **ref は木ごとに振り直される**: タップ前の木で叩いた要素と同じ番号の、**別の**要素が撮り直した木で
@@ -311,14 +311,14 @@ final class TypeAfterTapFocusTests: XCTestCase {
     func testACoincidentalRefMatchInTheNewTreeIsNotTheTappedElement() {
         let tapped = container(ref: 8, id: "txtMailAddress")
         let otherFieldWithTheSameRef = field(ref: 8, id: "single", focused: true, y: 100)
-        XCTAssertTrue(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, otherFieldWithTheSameRef]))
+        XCTAssertTrue(InputFocusRescue.focusIsElsewhere(from: tapped, in: [tapped, otherFieldWithTheSameRef], before: nil))
     }
 
     /// 同じ要素かは id + 型で見る(ref が変わっていても、同じ id の欄に焦点があれば救済しない)
     func testTheSameElementIsRecognisedByIdEvenWithANewRef() {
         let tapped = field(ref: 9, id: "single")
         let sameFieldNewRef = field(ref: 31, id: "single", focused: true, y: 400)
-        XCTAssertFalse(InputFocusRescue.focusIsElsewhere(from: tapped, in: [sameFieldNewRef]))
+        XCTAssertFalse(InputFocusRescue.focusIsElsewhere(from: tapped, in: [sameFieldNewRef], before: nil))
     }
 
     /// StepExecutor 経由: 別の欄に焦点を残したまま容器を叩いても、

@@ -81,6 +81,27 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         XCTAssertTrue(body.contains("sent to the input field inside it"), body)
     }
 
+    /// id の無い欄を叩いてキーボードで画面が上がった後の ref なし type は、叩いた時点の枠へ来た隣の欄でなく、焦点の欄(叩いた欄)へ打つ
+    func testAMovedFieldWithoutAnIdIsTypedIntoNotItsNeighbour() async throws {
+        func form(y: Double, focused: Bool, refs: (Int, Int)) -> SnapshotResponse {
+            func web(_ ref: Int, _ label: String, _ y: Double, _ focused: Bool?) -> ElementInfo {
+                ElementInfo(ref: ref, type: "textField", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 24, y: y, width: 240, height: 30), depth: 1, focused: focused)
+            }
+            return snapshot([web(refs.0, "web1", y, focused ? true : nil), web(refs.1, "web2", y + 30, nil)])
+        }
+        driver.snapshotResponse = form(y: 44, focused: false, refs: (1, 2))
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+        driver.snapshotResponse = form(y: 28, focused: true, refs: (11, 12))
+
+        let body = text(try await server.call(tool: "ft_type", args: ["text": "xyz"]))
+
+        XCTAssertEqual(typeCalls(), ["type(ref:nil,text:xyz)"], "\(driver.calls)")
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("clearInput(ref:12") }, "\(driver.calls)")
+        XCTAssertFalse(body.contains("left input focus"), body)
+    }
+
     /// 既定の置き換えは、救済の行き先の欄(叩いた容器の中)を消す。消去を先に撃つと `ref: nil` が焦点の欄 = 前の欄を空にしていた
     func testReplaceClearsTheRescuedFieldNotTheFocusedOne() async throws {
         driver.snapshotResponse = screen(focusOn: 1)

@@ -1,0 +1,123 @@
+{
+  "id": "moved-field-without-id",
+  "finding": "id の無い入力欄を押した後、欄が上へ動くと、欄を指定しない type / clearInput がすぐ下の欄へ届いて緑(iPhone SE3 の WebView で観測)",
+  "platform": "ios",
+  "redConfirmed": true,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.ios"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ey.ios",
+        "steps": "tap '#nav_shifted_fields' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 10,
+  "forms": [
+    {
+      "name": "ft_tap → 欄を指定しない ft_type",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "placeholder=項目 甲"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "text": "abc"
+          }
+        ]
+      ],
+      "expect": [
+        "shifted=abc|-|-"
+      ],
+      "reject": [
+        "shifted=-|abc|-"
+      ]
+    },
+    {
+      "name": "ft_batch の tap → type",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'placeholder=項目 甲'; type 'abc'"
+          }
+        ]
+      ],
+      "expect": [
+        "shifted=abc|-|-"
+      ],
+      "reject": [
+        "shifted=-|abc|-"
+      ]
+    },
+    {
+      "name": "空の欄を押して、欄を指定しない ft_clear_input(すぐ下の欄の中身を消さない)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'placeholder=項目 乙'; type 'def'"
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.apple.Preferences"
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ey.ios",
+            "resume": true
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "placeholder=項目 甲"
+          }
+        ],
+        [
+          "ft_clear_input",
+          {}
+        ]
+      ],
+      "expect": [
+        "shifted=-|def|-"
+      ],
+      "reject": [
+        "shifted=-|-|-"
+      ]
+    },
+    {
+      "name": "同じ名前の欄が並ぶ形の tap → type",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_shifted_same_names'; tap 'placeholder=同じ名前&&[1]'; type 'abc'"
+          }
+        ]
+      ],
+      "expect": [
+        "shifted=abc|-|-"
+      ],
+      "reject": [
+        "shifted=-|abc|-"
+      ]
+    }
+  ]
+}

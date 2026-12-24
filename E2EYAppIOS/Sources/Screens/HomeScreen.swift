@@ -18,6 +18,7 @@ struct HomeScreen: View {
             row(.partial, "半分覆われた行", Tags.navPartial)
             row(.overflowSheet, "はみ出すシート", Tags.navOverflowSheet)
             row(.webViewInner, "内側だけ送れる WebView", Tags.navWebViewInner)
+            row(.shiftedFields, "動く入力欄", Tags.navShiftedFields)
         }
         .screenTitleTag("E2EY ホーム")
     }

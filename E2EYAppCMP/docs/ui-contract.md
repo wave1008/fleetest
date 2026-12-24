@@ -58,6 +58,7 @@
 | `#nav_overflow_sheet` | はみ出すシート(**E2EYAppIOS だけ**) | A14 |
 | `#nav_webview_inner` | 内側だけ送れる WebView(**E2EYAppIOS だけ**) | A15 |
 | `#nav_edge_shelf` | 下端の棚(**E2EYAppIOS には置かない**) | A16 |
+| `#nav_shifted_fields` | 動く入力欄(**E2EYAppIOS だけ**) | A17 |
 
 ## A1 入れ子スクロール(タイトル `入れ子スクロール`)
 
@@ -353,6 +354,18 @@ E2EYAppIOS には置かない(この経路のドラッグの形が変わるの�
 - 実装の例: 縦 Compose `LazyColumn`(または `Column` + `verticalScroll`)の中に `LazyRow` / Flutter `ListView` + 横の `ListView` /
   RN `ScrollView` + `FlatList horizontal` / Android `NestedScrollView` + `LinearLayout` + 横の `RecyclerView`。
   一覧の高さは Compose `onSizeChanged` / Flutter `LayoutBuilder` / RN `onLayout` / Android `doOnLayout` 等で測る
+
+## A17 動く入力欄(タイトル `動く入力欄`。**E2EYAppIOS だけ**)
+
+実例: 埋め込みの Web のフォーム(iOS では欄の id が出ない)で、欄が隙間なく縦に並び、キーボードが出るとページごと上へ動く画面。
+`tap(欄)` → ロケータ無しの `type` が、叩いた時点の枠へ動いてきた隣の欄へ打たないかを見る画面(iPhone SE3 の WebView で観測)。
+他の SUT には置かない(判定はホスト側で OS に依らない)。
+
+- 上端の固定領域: `#txt_shifted_result` = `shifted=-|-|-`(3つの欄の中身。空は `-`)
+- 入力欄が3つ、隙間なく縦に並ぶ(文字 28pt・枠の高さ 約34pt・**`#id` は付けない**): プレースホルダは上から `項目 甲` / `項目 乙` / `項目 丙`
+- `#btn_shifted_same_names` = `同じ名前にする`: 押すと3つのプレースホルダが全部 `同じ名前` になる(名前で欄を見分けられない形)
+- どれかの欄に焦点があるあいだ、3つの欄がまとめて 24pt 上にある(画面の高さ・キーボードの高さに依らない)
+- **罠**: 動いた後は、叩いた時点の枠に叩いた欄の中心が無く、すぐ下の欄の中心がある。隙間・id を足すと形が消える
 
 ## Flutter だけの測る口(端末の統合ログの `ft-touch-trace:`)
 

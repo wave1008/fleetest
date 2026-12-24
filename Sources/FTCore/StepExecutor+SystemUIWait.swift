@@ -404,7 +404,7 @@ extension StepExecutor {
         // 焦点が無い理由が**割り込みに持っていかれた**ことなら、閉じてから見る
         // (閉じずに入れ先を選ぶと、覆いの下の欄を名指しして ref で撃つことになる)
         try await dismissInterruption(in: &snapshot, phase: &phase)
-        guard InputFocusRescue.focusIsElsewhere(from: tapped, in: snapshot.elements) else { return nil }
+        guard InputFocusRescue.focusIsElsewhere(from: tapped, in: snapshot.elements, before: tapTreeForRescue) else { return nil }
         guard let field = InputFocusRescue.fieldToType(after: tapped, in: snapshot.elements, before: tapTreeForRescue) else { return nil }
         // 呼び出し元(type のキーボード押し上げ検知)へ「打つ前」の状態を渡す橋渡し
         // (retypeRescueKeyboardFrame の doc。戻り値の型は変えない)
