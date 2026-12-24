@@ -16,8 +16,6 @@ public final class BridgeClient: AppDriver, Sendable {
         var browserDOMCenters: [Int: (x: Double, y: Double)] = [:]
         /// このクライアントが最後に受けた /snapshot の ref → 期待(identifier・型)。ref を撃つ要求に添える
         var refExpectations: [Int: RefExpectation] = [:]
-        /// `/type` の `clearFirst` を断られた。まとめない type が通るまで `clearsEmptyFieldWhileTyping` を false にする
-        var clearFirstRefused = false
         /// 同じ /snapshot の ref → 値の文字数(/clear の待ちに足す)
         var refValueLengths: [Int: Int] = [:]
         /// 対象アプリの UI フレームワーク(ホストが `setAppUIFramework` で渡す)。ref なしの type / clear の
@@ -98,8 +96,7 @@ public final class BridgeClient: AppDriver, Sendable {
     /// そのまま転送しない**(InAppDriver.verifiesTypedText は固定 false で上書きする)
     public var verifiesTypedText: Bool { true }
     /// XCUITest ランナーの `/type` は `clearFirst` を読む。in-app の `/type` は読まないので InAppDriver は false で上書きする
-    /// 断られた直後の1回は引き受けない(`type` のやり直し)
-    public var clearsEmptyFieldWhileTyping: Bool { mutable.withLock { !$0.clearFirstRefused } }
+    public var clearsEmptyFieldWhileTyping: Bool { true }
     /// 同じ前提(接続先は XCUITest ランナー)。InAppDriver は false で上書きする
     public var tapsWithSystemTouch: Bool { true }
     /// XCUITest ランナーの木は慣性の途中を 100〜170ms おきにしか映さない(AppDriver の宣言)。

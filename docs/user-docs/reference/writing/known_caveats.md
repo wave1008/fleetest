@@ -27,6 +27,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Fields whose value does not mirror input](../commands/clear_input.md#notes) — a value that seems to remain may pass via OCR with note `clear-residual-not-drawn`; otherwise (or with OCR turned off) it fails. This check also runs on macOS 26.
 - [Whitespace cannot be verified](../commands/clear_input.md#notes) — whitespace-only content is invisible to accessibility, so lost spaces go undetected; assert values with `valueIs` where whitespace matters.
 - [`type` replaces by default](../commands/clear_input.md#notes) — it clears the field first (skipped when the screen read just before typing shows the field as empty, so an empty field costs nothing extra; `fastReplace: false` always clears); pass `replace: false` to append (needed when typing a multi-line field in several steps).
+- [An app may remove an empty row when it is cleared (iOS)](../commands/clear_input.md#notes) — clearing sends delete keys even when the field looks empty; pass `replace: false` to `type`, or tap the field first (the linked note lists when that is enough).
 - [Flutter iOS falls back to XCUITest for this command](../commands/clear_input.md#notes) — the in-app bridge cannot clear it, adding roughly one to two seconds; no change in how you write it.
 - [`settle: false` skips the settle wait](../commands/clear_input.md#notes) — the next step may see a moving screen, so use it only when the next step does not depend on final positions.
 

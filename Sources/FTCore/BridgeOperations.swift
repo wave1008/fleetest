@@ -113,8 +113,8 @@ public struct TypeRequest: Codable {
     /// Flutter の入力接続が切れる対策)。nil = ホストがアプリの UI フレームワークを知らない = 今まで通り押す /
     /// true = Flutter / false = Flutter でないと分かっている = 押さない。ref ありの要求には載せない
     public var focusTapWhenImeHidden: Bool?
-    /// **XCUITest ランナーだけが読む**(`AppDriver.clearsEmptyFieldWhileTyping`)。true = 欄を空にしてから打つ(replace)。焦点が
-    /// すでに欄にあり、画面の唯一の入力欄で、空と読めれば、見えない空白への delete と本文を1回の打鍵で送る。
+    /// **XCUITest ランナーだけが読む**(`AppDriver.clearsEmptyFieldWhileTyping`)。true = 欄の前の中身を残さない(replace)。焦点が
+    /// すでに欄にあり空と読めれば、消さずに打ち、読み返しに前の中身(空白など)が見えたときだけ消して1回打ち直す。
     /// それ以外は何も送らずに断る(`BridgeAPI.clearFirstRefusedReason`)
     public var clearFirst: Bool?
     /// **Android のブリッジだけが読む**(ref なしのとき)。焦点の欄が一度も見つからないまま待つ上限 ms。nil = ブリッジの期限まで。

@@ -47,7 +47,7 @@ public enum TypeReadback {
     public static func plan(expected: String, actual: String, protectedPrefixCount: Int = 0) -> Plan {
         if actual == expected { return .done }
         // **空白は a11y から読み返せない**(実測: 空白のみの値は「値なし」で返る/
-        // 可視文字と混在していても空白の有無自体は読み返しに現れない)。
+        // 可視文字と混在していても空白の有無が読み返しに現れない欄がある)。
         // 前後の空白を除いて一致するなら、残った差分は「読めない空白」でしかありえないので、
         // 追送も delete も打たず検証を諦める——誤って追送すると同じ空白が毎周積まれて欄を壊す
         // (実測: 4周で12個の空白が入った)
@@ -347,6 +347,10 @@ public enum TypeReadback {
     public static let targetMovedNote = "the field was no longer where it was before typing (it moved, or the app changed the screen),"
         + " and the typed text could not be confirmed; not re-sent\nto check, read the field with valueIs / valueContains"
 
+    /// 空と読めた欄を消さずに打ち、読み返せなかった回の注記(ランナーの応答)
+    public static let leftoverUncheckedNote = "the field read as empty, so it was not cleared before typing, and it could not be read"
+        + " afterwards — whether other content (such as spaces) was left in it was not checked"
+
     /// 焦点の欄 `focused` を、枠が動いて引けなくなった id の無い欄 `target` の移動先と見てよいか。id のある対象は id で引けるので対象外。
     /// 同じ型・大きさ・横位置の id の無い入力欄で、**打つ前の木にその形の欄が対象のほかに無い**こと(桁ごとに欄が分かれた確認コードは
     /// 打つと焦点が次の欄へ移る。取り違えると別の欄を読んで「入った」と言う)
@@ -371,17 +375,46 @@ public enum TypeReadback {
         return !elements.contains { $0.identifier == identifier }
     }
 
-    /// 入力欄が1つだけで、空と読めるか(伏せ字は値から空を読めないので false)。ホストと XCUITest ランナーが同じ条件で見る(DR-375)
-    public static func isSoleEmptyInput(in elements: [ElementInfo]) -> Bool {
-        let inputs = elements.filter(isTextInput)
-        guard inputs.count == 1, !isMaskedInput(inputs[0]) else { return false }
-        return normalizedValue(of: inputs[0]).isEmpty
+    /// 消さずに打つ本文の上限(UTF-16)。木の value の上限の半分 = 前の中身と合わせても切れず、打つ・消す・1回打ち直すがホストの待ちに収まる
+    public static let leftoverCheckTextLimit = xctestValueUTF16Limit / 2
+
+    /// 消さずに打ち、打った後の読み返しで前の中身の有無を確かめてよい本文か(DR-375)。末尾の改行1つは読み返しの後に別に送るので除いて見る。
+    /// 途中の改行(読み返さない)・空白だけ(値に出ない)・長い本文は確かめられない
+    public static func canCheckLeftoverAfterTyping(_ text: String) -> Bool {
+        let body = text.hasSuffix("\n") ? String(text.dropLast()) : text
+        return !body.contains(where: \.isNewline) && !body.allSatisfy(\.isWhitespace) && body.utf16.count <= leftoverCheckTextLimit
     }
 
-    /// 空と読めた欄を確かめずに空にする delete の数。空の読みは「空白だけ」と「placeholder と同じ文字列が入っている」を含む
-    /// (木は後者も値なしで返す)ので、placeholder の文字数も覆う。空の欄への delete は何も起きない
-    public static func deletesForEmptyReading(_ element: ElementInfo, invisibleContent: Int) -> Int {
-        max(invisibleContent, element.placeholder?.count ?? 0)
+    /// `target` が入力欄で、`elements` の中で1つに決まり、空と読めるか(伏せ字は値から空を読めないので false)。
+    /// 空の読みは「空白だけ」と「placeholder と同じ文字列が入っている」を含む = 打った後に `holdsLeftover` で確かめる
+    public static func readsEmpty(_ target: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        isTextInput(target) && !isMaskedInput(target) && value(of: target, in: elements) == ""
+    }
+
+    /// 値を末尾から全部消すのに要る delete の本数。**見た目の文字数で数えない** —— iOS はタイ語などの結合文字を1つずつ消す
+    /// (`กี่` は見た目1文字・3本。足りないと前の中身が残ったまま打ち直す)。絵文字は国旗・肌色・家族の合成でも1本で消える
+    /// (余りの delete は空の行を消しうる)。どちらも SwiftUI・CMP・Flutter・RN で実測
+    public static func deletesToEmpty(_ value: String) -> Int {
+        value.reduce(0) { count, character in
+            let isEmoji = character.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }
+            return count + (isEmoji ? 1 : character.unicodeScalars.count)
+        }
+    }
+
+    /// 空と読めた欄へ `typed` を打った後の値 `actual` に、打つ前からの中身が見えるか。空の読みに隠れるのは空白と placeholder と同じ文字列だけで、
+    /// 打つと一緒に読めるようになる(`   abc`。SwiftUI・CMP・Flutter・RN・UIKit の検索欄・WebView で実測)。それ以外の余り(`$100.00`)はアプリの整形なので false。
+    /// 打鍵が欠けた・大文字にされた回(`   ab`・`SEARCHABC`)でも見えるよう、本文を含まない値は端だけで見る
+    public static func holdsLeftover(typed: String, actual: String, placeholder: String?) -> Bool {
+        guard actual != typed, !typed.hasPrefix(actual) else { return false }
+        let hint = (placeholder ?? "").lowercased()
+        if let range = actual.range(of: typed) {
+            let rest = String(actual[..<range.lowerBound] + actual[range.upperBound...])
+            if rest.allSatisfy(\.isWhitespace) || rest.lowercased() == hint { return true }
+        }
+        // 本文自身の端の空白より多いか(` abc` → `    ABC`)
+        func edge(_ text: some Sequence<Character>) -> Int { text.prefix(while: \.isWhitespace).count }
+        if edge(actual) > edge(typed) || edge(actual.reversed()) > edge(typed.reversed()) { return true }
+        return !hint.isEmpty && actual.lowercased().hasPrefix(hint) && !typed.lowercased().hasPrefix(hint)
     }
 
     /// 値の正規化(nil・placeholder と同値は「未入力」= 空文字)

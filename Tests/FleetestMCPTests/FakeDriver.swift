@@ -331,13 +331,12 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     /// 打った直後の `lastActionNote`(Android の注入器が欄を読み返せたときの注記を模す)
     var scriptedTypeNote: String?
 
-    /// まとめた type(clearFirst)を1回だけ「何も送っていない」で断る(XCUITest のクライアントと同じく、断った後は引き受けない)
+    /// まとめた type(clearFirst)を1回だけ「何も送っていない」で断る
     var refusesClearFirst = false
 
     func type(ref: Int?, text: String) async throws {
         typedClearFirst.append(TypeClearFirstScope.isOn)
         if refusesClearFirst, TypeClearFirstScope.isOn {
-            clearsEmptyFieldWhileTyping = false
             throw ClearFirstRefused()
         }
         try record("type(ref:\(ref.map(String.init) ?? "nil"),text:\(text))", "type")

@@ -1067,11 +1067,6 @@ extension StepExecutor {
             replaceClearSkippedFocusedField = focusedBefore
             return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
         }
-        if let joinsClear, let focusedBefore,
-           tapTargetBeforeThisStep.map({ !InputFocusRescue.focusIsElsewhere(from: $0, in: beforeSnapshot.elements) }) ?? true,
-           joinsClear(focusedBefore, beforeSnapshot) {
-            return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
-        }
 
         // **`tap(容器の欄)` → ref 無しの clearInput**: ref 無しの type と同じ判定(`InputFocusRescue`)で、叩いた容器の中の唯一の入力欄を
         // 名指しして消す。素の clearInput(ref: nil) は焦点の欄 = 前の欄を空にして緑になった
@@ -1082,6 +1077,10 @@ extension StepExecutor {
                 if case .unemptied = outcome { onTarget?(field) }
                 return outcome
             }
+        }
+        // 救済の後に置く: ボタンを押して焦点が自動で入った欄(叩いた要素とは別の欄)も、救済の行き先が無ければ焦点の欄へ打つ
+        if let joinsClear, let focusedBefore, joinsClear(focusedBefore, beforeSnapshot) {
+            return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
         }
 
         let start = clock.now

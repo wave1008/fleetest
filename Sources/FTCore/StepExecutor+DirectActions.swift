@@ -1080,9 +1080,9 @@ extension StepExecutor {
             var clearTarget: ElementInfo?
             let clearOutcome: ClearOutcome
             var emptyRefusal: Error?
-            let joins: (ElementInfo, SnapshotResponse) -> Bool = { [driver, fastReplace, typeDriver] field, tree in
-                let answer = typeDriver == nil && ReplaceClearSkip.joinsClear(profile: fastReplace, step: step.fastReplace, text: text,
-                                                                             field: field, in: tree, named: false, driver: driver)
+            let joins: (ElementInfo, SnapshotResponse) -> Bool = { [driver, fastReplace, clearsBeforeTyping] field, tree in
+                let answer = !clearsBeforeTyping && ReplaceClearSkip.joinsClear(profile: fastReplace, step: step.fastReplace, text: text,
+                                                         field: field, in: tree, named: false, driver: driver)
                 joinsReplaceClear = answer
                 return answer
             }
@@ -1139,7 +1139,7 @@ extension StepExecutor {
             let keyboardBefore = retypeRescueKeyboardFrame
             let start = clock.now
             do {
-                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
+                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: driver) {
                     try await driver.type(ref: recovered.ref, text: text)
                 }
             } catch where typeDriver != nil && DriverError.isTextInputFallback(error) {
@@ -1246,11 +1246,12 @@ extension StepExecutor {
         // ブリッジが type の応答に載せた注記(末尾が欄に残らなかった等)は打った直後にこのステップで読む。読まないと、Android の
         // ドライバは読むまで持ち越すので次の操作(tap)の説明に付き、次が検証なら消える(40周目 phys F1・F2)
         let bridgeNote: String?
-        if text.contains("\n"), let td = typeDriver {
+        // 消去を任せた回の driver は XCUITest ランナー = typeDriver へ回さない(回すと前の中身を見ずに追記する)
+        if text.contains("\n"), !joinsReplaceClear, let td = typeDriver {
             try await td.type(ref: nil, text: text)
             bridgeNote = td.lastActionNote
         } else {
-            try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) { try await driver.type(ref: nil, text: text) }
+            try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: driver) { try await driver.type(ref: nil, text: text) }
             bridgeNote = driver.lastActionNote
         }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)

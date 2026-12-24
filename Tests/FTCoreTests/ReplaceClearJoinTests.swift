@@ -1,4 +1,4 @@
-// replace で、空と読めた欄の消去を打鍵と1回の要求にまとめること(DR-375)。MCP 側は MCPFtTypeJoinsClearTests
+// replace で、空と読めた欄を先に消さず、打つドライバに前の中身の確かめを任せること(DR-375)。MCP 側は MCPFtTypeJoinsClearTests
 
 import XCTest
 @testable import FTCore
@@ -6,7 +6,7 @@ import XCTest
 final class ReplaceClearJoinTests: XCTestCase {
 
     private func run(value: String?, located: Bool, joins: Bool = true, typeDriver: Bool = false,
-                     fastReplace: Bool? = nil, replace: Bool = true, focused: Bool? = true,
+                     fastReplace: Bool? = nil, replace: Bool = true, text: String = "new", focused: Bool? = true,
                      others: [ElementInfo] = [], keyboard: Bool = true, refuses: Bool = false,
                      timeout: Double? = nil) async -> (passed: Bool, log: [String], clearFirst: [Bool], notes: [StepNote]) {
         let log = CallLog()
@@ -17,8 +17,8 @@ final class ReplaceClearJoinTests: XCTestCase {
         driver.refusesClearFirst = refuses
         driver.keyboardFrame = keyboard ? FTRect(x: 0, y: 500, width: 400, height: 300) : nil
         let other = typeDriver ? FakeAppDriver(name: "td", log: log, snapshotElements: [[field]]) : nil
-        var step = located ? FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "new", replace: replace)
-            : FlowStep(action: "type", text: "new", replace: replace)
+        var step = located ? FlowStep(action: "type", locator: FlowLocator(id: "f"), text: text, replace: replace)
+            : FlowStep(action: "type", text: text, replace: replace)
         step.fastReplace = fastReplace
         step.timeout = timeout
         let executor = StepExecutor(driver: driver, typeDriver: other, isAndroid: false, tunables: RunTunables())
@@ -37,22 +37,39 @@ final class ReplaceClearJoinTests: XCTestCase {
         }
     }
 
-    /// 欄に焦点が無い(押してから打つ)・ほかに入力欄がある(別の欄を消して打ちうる)ときは、先に消す
-    func testUnfocusedFieldOrSeveralInputsClearSeparately() async {
-        let other = ElementInfo(ref: 2, type: "secureTextField", identifier: "g", label: nil, value: nil, placeholder: nil,
-                                enabled: true, frame: FTRect(x: 1, y: 60, width: 100, height: 20), depth: 0)
-        for result in [await run(value: nil, located: true, focused: nil), await run(value: nil, located: true, others: [other]),
-                       await run(value: nil, located: false, others: [other])] {
+    /// 画面にほかの入力欄があっても任せる(リマインダーの題名とメモ)。末尾の改行は読み返しの後に送るので任せてよく、
+    /// XCUITest が引き受けた手は、改行があっても typeDriver へ回さない(回すと前の中身を見ずに追記する)
+    func testOtherInputsATrailingNewlineAndATypeDriverDoNotForceAClear() async {
+        for located in [true, false] {
+            for result in [await run(value: nil, located: located, others: [other("g")]), await run(value: nil, located: located, typeDriver: true),
+                           await run(value: nil, located: located, text: "new\n"),
+                           await run(value: nil, located: located, typeDriver: true, text: "new\n")] {
+                XCTAssertTrue(result.passed, "\(result.log)")
+                XCTAssertFalse(result.log.contains { $0.contains("clearInput") || $0.hasPrefix("td.") }, "located=\(located) \(result.log)")
+                XCTAssertEqual(result.clearFirst, [true], "located=\(located)")
+            }
+        }
+    }
+
+    private func other(_ id: String) -> ElementInfo {
+        ElementInfo(ref: 2, type: "textField", identifier: id, label: nil, value: nil, placeholder: nil,
+                    enabled: true, frame: FTRect(x: 1, y: 60, width: 100, height: 20), depth: 0)
+    }
+
+    /// 欄に焦点が無い(叩いて画面が替わりうる)・読み返しで1つに決まらない・打った後に前の中身を確かめられない本文は、先に消す
+    func testUnfocusedOrUncheckableFormsClearSeparately() async {
+        for result in [await run(value: nil, located: true, focused: nil), await run(value: nil, located: false, others: [other("f")]),
+                       await run(value: nil, located: true, text: "a\nb"), await run(value: nil, located: true, text: "  "),
+                       await run(value: nil, located: true, text: String(repeating: "k", count: 257))] {
             XCTAssertTrue(result.log.contains { $0.contains("clearInput") }, "\(result.log)")
             XCTAssertFalse(result.clearFirst.contains(true), "\(result.log)")
         }
     }
 
-    /// 中身がある・引き受けないドライバ・別の打つドライバがある・無効にした手は、従来どおり先に消す
+    /// 中身がある・引き受けないドライバ・無効にした手は、従来どおり先に消す
     func testOtherFormsStillClearSeparately() async {
         for located in [true, false] {
             for result in [await run(value: "old", located: located), await run(value: nil, located: located, joins: false),
-                           await run(value: nil, located: located, typeDriver: true),
                            await run(value: nil, located: located, fastReplace: false)] {
                 XCTAssertTrue(result.log.contains { $0.contains("clearInput") }, "located=\(located) \(result.log)")
                 XCTAssertFalse(result.clearFirst.contains(true), "located=\(located)")
@@ -100,15 +117,115 @@ final class ReplaceClearJoinTests: XCTestCase {
         XCTAssertTrue(sent.contains { $0.contains("clearInput(ref:1") }, "\(sent)")
     }
 
-    /// 空の読みは placeholder と同じ文字列が入った欄も含む。その文字数を覆わないと前の中身が残る
-    func testDeletesCoverAPlaceholderLongerThanTheBurst() {
-        func field(_ placeholder: String?) -> ElementInfo {
-            ElementInfo(ref: 1, type: "textField", identifier: nil, label: nil, value: nil, placeholder: placeholder, enabled: true,
-                        frame: FTRect(x: 0, y: 0, width: 1, height: 1), depth: 0)
+    /// ボタンを押して焦点が自動で入った欄(叩いた要素の外の欄)でも、ロケータ無しの手は先に消さない(リマインダーの「新規」)
+    func testAFieldFocusedByAButtonIsNotClearedFirst() async {
+        let log = CallLog()
+        let field = ElementInfo(ref: 1, type: "textField", identifier: nil, label: "タイトル", value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 1, y: 60, width: 100, height: 20), depth: 0, focused: true)
+        let button = ElementInfo(ref: 2, type: "button", identifier: "new", label: nil, value: nil, placeholder: nil, enabled: true,
+                                 frame: FTRect(x: 1, y: 300, width: 100, height: 20), depth: 0)
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field, button]])
+        driver.clearsEmptyFieldWhileTyping = true
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "new")))
+        _ = await executor.execute(FlowStep(action: "type", text: "new", replace: true))
+        XCTAssertFalse(log.entries.contains { $0.contains("clearInput") }, "\(log.entries)")
+        XCTAssertEqual(driver.typedClearFirst, [true])
+    }
+
+    /// 打つ前からの中身が見えたか。空白だけの中身は打つと一緒に読める(4つのフレームワークで実測した形)
+    func testLeftoverIsSeenInTheValueReadBack() {
+        for (typed, actual) in [("abc", "   abc"), ("abc", "abc  "), ("abc", "\u{3000}abc"), ("abc", "検索abc"), ("abc", "   ab"), ("abc", "   "),
+                                (" abc", "   abc"), ("abc", "ab   "), ("abc", "検索ab"), ("abc", "検索ABC"), ("abc", "   ABC"),
+                                (" abc", "    ABC"), (" abc", "    ab"), ("abc ", "ABC   ")] {
+            XCTAssertTrue(TypeReadback.holdsLeftover(typed: typed, actual: actual, placeholder: "検索"), "\(typed) \(actual)")
         }
-        XCTAssertEqual(TypeReadback.deletesForEmptyReading(field("example@example.com"), invisibleContent: 8), 19)
-        XCTAssertEqual(TypeReadback.deletesForEmptyReading(field("検索"), invisibleContent: 8), 8)
-        XCTAssertEqual(TypeReadback.deletesForEmptyReading(field(nil), invisibleContent: 8), 8)
+        for (typed, actual) in [("abc", "abc"), ("abc", ""), ("abc", "ab"), ("1000", "1,000"), (" abc", " abc"), (" abc", " ab"), ("100", "$100.00"),
+                                ("abc", "ABC"), ("ab c", "ab "), ("abc", "abcabc"), ("検索x", "検索X")] {
+            XCTAssertFalse(TypeReadback.holdsLeftover(typed: typed, actual: actual, placeholder: "検索"), "\(typed) \(actual)")
+        }
+    }
+
+    /// 結合文字は delete 1本で1つずつ、絵文字は合成でも1本で消える(iOS で実測)
+    func testDeletesToEmptyMatchesWhatOneDeleteRemoves() {
+        XCTAssertEqual(TypeReadback.deletesToEmpty("abc"), 3)
+        XCTAssertEqual(TypeReadback.deletesToEmpty("  กี่"), 5)
+        for emoji in ["👨‍👩‍👧", "🇯🇵", "👍🏽", "❤️", "1️⃣", "🙂"] { XCTAssertEqual(TypeReadback.deletesToEmpty("a1" + emoji), 3, emoji) }
+    }
+
+    /// 任せた手が 409 で typeDriver へ移っても、前の中身の確かめを付ける(付けないと黙って追記になる)
+    func testTheFallbackAfterA409StillAsksToClear() async {
+        let log = CallLog()
+        let field = ElementInfo(ref: 1, type: "textField", identifier: "f", label: nil, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 1, y: 1, width: 100, height: 20), depth: 0, focused: true)
+        func fake(_ name: String) -> FakeAppDriver {
+            let driver = FakeAppDriver(name: name, log: log, snapshotElements: [[field]])
+            driver.clearsEmptyFieldWhileTyping = true
+            driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+            return driver
+        }
+        let primary = fake("primary"), other = fake("td")
+        primary.typeError = DriverError.badResponse(status: 409, body: "no focus")
+        let executor = StepExecutor(driver: primary, typeDriver: other, isAndroid: false, tunables: RunTunables())
+        _ = await executor.execute(FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "new", replace: true))
+        XCTAssertEqual(other.typedClearFirst, [true], "\(log.entries)")
+    }
+
+    /// 断られたやり直しが失敗しても、次の手はまた任せる
+    func testAFailedRetryDoesNotStopTheNextTypeFromJoining() async {
+        let log = CallLog()
+        let field = ElementInfo(ref: 1, type: "textField", identifier: "f", label: nil, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: 1, y: 1, width: 100, height: 20), depth: 0, focused: true)
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field]])
+        driver.clearsEmptyFieldWhileTyping = true
+        driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+        driver.refusesClearFirst = true
+        driver.clearInputError = DriverError.badResponse(status: 422, body: "the field went away while it was being cleared")
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        for located in [true, false] {
+            let step = located ? FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "new", replace: true)
+                : FlowStep(action: "type", text: "new", replace: true)
+            driver.refusesClearFirst = true
+            _ = await executor.execute(step)
+            driver.refusesClearFirst = false
+            let before = driver.typedClearFirst.count
+            _ = await executor.execute(step)
+            XCTAssertEqual(Array(driver.typedClearFirst.dropFirst(before)), [true], "located=\(located) \(log.entries)")
+        }
+    }
+
+    /// 判定の後に打つ先が `clearFirst` を読まないドライバへ替わったら、打たずに断る
+    func testTheScopeRefusesADriverThatDoesNotReadIt() async throws {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
+        do {
+            try await TypeClearFirstScope.typing(clearFirst: true, with: driver) { XCTFail("must not type") }
+            XCTFail("must refuse")
+        } catch is ClearFirstRefused {}
+        try await TypeClearFirstScope.typing(clearFirst: false, with: driver) {}
+    }
+
+    func testOnlyTextWhoseLeftoverCanBeReadBackIsTypedFirst() {
+        for text in ["abc", "abc\n", " abc", String(repeating: "k", count: 256)] {
+            XCTAssertTrue(TypeReadback.canCheckLeftoverAfterTyping(text), text)
+        }
+        XCTAssertFalse(TypeReadback.holdsLeftover(typed: "abc", actual: "xabc", placeholder: nil))
+        for text in ["", "\n", "  ", "  \n", "a\nb", "a\n\n", "a\r\n", String(repeating: "k", count: 257)] {
+            XCTAssertFalse(TypeReadback.canCheckLeftoverAfterTyping(text), text)
+        }
+    }
+
+    func testReadsEmptyNeedsOneMatchingInputField() {
+        func field(_ type: String = "textField", id: String? = nil, y: Double = 0, value: String? = nil) -> ElementInfo {
+            ElementInfo(ref: 1, type: type, identifier: id, label: nil, value: value, placeholder: "検索", enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 10, height: 10), depth: 0)
+        }
+        XCTAssertTrue(TypeReadback.readsEmpty(field(), in: [field(), field(y: 20, value: "x")]))
+        XCTAssertTrue(TypeReadback.readsEmpty(field(), in: [field(value: "検索")]), "placeholder と同じ値は未入力と読む")
+        XCTAssertFalse(TypeReadback.readsEmpty(field(), in: [field(value: "x")]))
+        XCTAssertFalse(TypeReadback.readsEmpty(field(), in: [field(y: 20)]), "居ない")
+        XCTAssertFalse(TypeReadback.readsEmpty(field(id: "f"), in: [field(id: "f"), field(id: "f", y: 20)]), "曖昧")
+        XCTAssertFalse(TypeReadback.readsEmpty(field("secureTextField"), in: [field("secureTextField")]))
+        XCTAssertFalse(TypeReadback.readsEmpty(field("other"), in: [field("other")]))
     }
 
     func testAppendNeverAsksToClear() async {

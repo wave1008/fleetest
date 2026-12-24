@@ -15,7 +15,7 @@ final class ClearFirstWireTests: XCTestCase {
         let client = BridgeClient(port: stub.port, timeoutSeconds: 5, token: "")
         var thrown: Error?
         do {
-            try await TypeClearFirstScope.typing(clearFirst: clearFirst) { try await client.type(ref: 1, text: "x") }
+            try await TypeClearFirstScope.typing(clearFirst: clearFirst, with: client) { try await client.type(ref: 1, text: "x") }
         } catch { thrown = error }
         let body = try XCTUnwrap(stub.body(for: "POST /type"))
         return (stub.paths, try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]), thrown)
@@ -29,20 +29,17 @@ final class ClearFirstWireTests: XCTestCase {
         XCTAssertNil(off.last["clearFirst"])
     }
 
-    /// 断りは `ClearFirstRefused` で返し、クライアントの中では消去も打鍵も撃たない。直後の1回は引き受けず、通れば戻る
-    func testARefusalComesBackAndTheNextTypeIsNotJoined() async throws {
+    /// 断りは `ClearFirstRefused` で返し、クライアントの中では消去も打鍵も撃たない。断った事実を次の手へ残さない(残すと、やり直しの失敗の後も消去を先に撃つ)
+    func testARefusalComesBackAndIsNotRemembered() async throws {
         let stub = try RecordingStubServer()
         defer { stub.stop() }
         stub.setResponse(status: 422, body: #"{"error":"refused","reason":"\#(BridgeAPI.clearFirstRefusedReason)"}"#, for: "POST /type")
         let client = BridgeClient(port: stub.port, timeoutSeconds: 5, token: "")
         do {
-            try await TypeClearFirstScope.typing(clearFirst: true) { try await client.type(ref: 1, text: "x") }
+            try await TypeClearFirstScope.typing(clearFirst: true, with: client) { try await client.type(ref: 1, text: "x") }
             XCTFail("the refusal must be thrown")
         } catch is ClearFirstRefused {}
         XCTAssertEqual(stub.paths, ["POST /type"])
-        XCTAssertFalse(client.clearsEmptyFieldWhileTyping)
-        stub.setResponse(status: 200, body: #"{"ok":true}"#, for: "POST /type")
-        try await client.type(ref: 1, text: "x")
         XCTAssertTrue(client.clearsEmptyFieldWhileTyping)
     }
 

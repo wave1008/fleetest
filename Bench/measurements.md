@@ -57,7 +57,8 @@ Simulator 4台で前後を交互に並べた。`--skill fleetest-operate`・`--m
 | `ios-alert-page-swap` | 8/8 | 5.0 | 939 | 28.4s | 6/8 枚(6枚とも次の手が外れた) |
 
 - アラートを閉じずに背面を操作しようとした回は 0。`ios-alert-photos` は案内を ref に変えた後は測っていない
-- リマインダーの 8 本すべてで、新規の題名欄への最初の入力が「the field went away from the tree while it was being cleared」で1回失敗した(前の版から同じ。原因は未調査)
+- リマインダーの 8 本すべてで、新規の題名欄への最初の入力が「the field went away from the tree while it was being cleared」で1回失敗した(前の版から同じ。原因: 空と読めた欄へも送っていた delete を受けて、アプリが空の行ごと消していた。12/24 に DR-375 を改めて直し、
+  Simulator 4台で題名の最初の入力 8/8・Enter で増えた行への続けての入力 12/12 が成功)
 - **上の3つの表の `ios-alert-page-swap` の wall は、課題の盤面が生んだ待ちを含む**(前後とも同じ条件なので前後の比較には使える。絶対値は使わない)。
   Safari は `ft_clear_app_data` の後も前回のページを復元するので、開く前後の木が同じになり、`ft_open_url` の変化待ちが上限の 5 秒まで空振りしていた
   (最終版は 8 本中 7 本。4台で各2回、開く前後の木が完全に同じだと確かめた)

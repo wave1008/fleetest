@@ -361,10 +361,10 @@ extension MCPServer {
             // 約2倍かかる(実測 6.1s 対 2.3s)。内訳は clear の1往復と、**打った結果の読み返し**
             // (in-app iOS は clear/type の成否を検証せず YES を返すので、読み返さないと
             // 「replaced」が嘘になる)。snapshotAfter を付ければその1枚と共有する
-            "replace": ["type": "boolean", "description": "Default true: clear before typing. false appends to the existing content. Costs a clear plus a "
+            "replace": ["type": "boolean", "description": "Default true: the text replaces the content. false appends to the existing content. Costs a clear plus a "
                 + "verifying read-back — with snapshotAfter (no pressEnter) that read is shared, so "
                 + "prefer it over a separate ft_snapshot"],
-            "fastReplace": ["type": "boolean", "description": "Default true: when the field reads as empty before typing (ref given), the clear is skipped "
+            "fastReplace": ["type": "boolean", "description": "Default true: when the field reads as empty before typing, it is not cleared first "
                 + "(the run profile's fastReplace can turn this off for the whole session). false always clears first"],
         ], extra: afterActionProperties()),
         // **引数名が「指の向き」と言い切っていること**: 隣の ft_scroll_to の `direction` はコンテンツの向きで

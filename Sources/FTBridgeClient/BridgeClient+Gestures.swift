@@ -107,14 +107,10 @@ extension BridgeClient {
             }
         }
         let clearFirst = TypeClearFirstScope.isOn
-        let res: OKResponse
-        do { res = try await send(clearFirst: clearFirst) } catch is ClearFirstRefused {
-            // 何も送られていない = 呼び手のやり直し(読み直し → 消去の段)へ返す。ここで消去から撃つと、消去で欄が動いた後の
-            // 引き直し・消した事実・消去の失敗の救済を呼び手が失う。次の1回はまとめない(同じ断りで回り続けない)
-            mutable.withLock { $0.clearFirstRefused = true }
-            throw ClearFirstRefused()
-        }
-        if !clearFirst { mutable.withLock { $0.clearFirstRefused = false } }
+        // 断り(`ClearFirstRefused`)は何も送られていない = 呼び手のやり直し(読み直し → 消去の段)へそのまま返す。ここで消去から撃つと、
+        // 消去で欄が動いた後の引き直し・消した事実・消去の失敗の救済を呼び手が失う。断った事実をここに残さない(やり直しが失敗すると
+        // 以後の type まで消去を先に撃つ)
+        let res = try await send(clearFirst: clearFirst)
         // ランナーの打ち直し(TypeReadback.Plan.retype)の申告。tap と同じく driverFallback へ運ぶ
         lastActionNote = res.note
     }

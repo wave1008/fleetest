@@ -39,16 +39,17 @@ public enum ReplaceClearSkip {
         return (element.value ?? "").isEmpty
     }
 
-    /// **消去を打鍵と1回の要求にまとめてよい欄か**(DR-375)。空の「申告」は要らない —— 消去を省かず、ドライバが打つ直前に見直して消す。
-    /// **焦点がすでに欄にあり、画面の唯一の入力欄のときだけ**: 焦点のタップが要らず、delete と本文が別の欄へ入りようが無い
-    /// (欄が複数だと、焦点の移り損ね・delete で前の桁へ戻る確認コードの欄で、別の欄を消して打つ)
+    /// **消去を先に送らず、打つドライバに任せてよい欄か**(DR-375)。空の「申告」は要らない —— ドライバが打つ直前に見直し、打った後の
+    /// 読み返しに前の中身が見えたときだけ消して打ち直す。空の欄へ delete を送らない(空の行を delete で消すアプリがある = リマインダー)。
+    /// **焦点がすでに欄にあるときだけ**: 欄を叩いて画面が替わった回に、替わった先の欄の前の中身を残したまま打ちうる
     /// `named` = 欄を ref で名指しする手。ランナーはキーボードが出ている木でしか「押さずに打てる欄」と認めないので、出ていなければまとめない
     /// (ハードウェアキーボードの構成で、毎回断られて1往復を捨てる)
     public static func joinsClear(profile: Bool, step: Bool?, text: String, field: ElementInfo?, in snapshot: SnapshotResponse?,
                                   named: Bool, driver: AppDriver) -> Bool {
-        guard let snapshot, !named || KeyboardWait.isShown(snapshot), driver.clearsEmptyFieldWhileTyping, allows(profile: profile, step: step, text: text), let field,
-              field.focused == true, TypeReadback.isTextInput(field) else { return false }
-        return TypeReadback.isSoleEmptyInput(in: snapshot.elements)
+        guard let snapshot, !named || KeyboardWait.isShown(snapshot), driver.clearsEmptyFieldWhileTyping,
+              effective(profile: profile, step: step), TypeReadback.canCheckLeftoverAfterTyping(text),
+              let field, field.focused == true else { return false }
+        return TypeReadback.readsEmpty(field, in: snapshot.elements)
     }
 
     /// 省いた回の打った後の読み返しが、打った文字列の**ほかに中身を持つ**(= 省いた判定が誤っていた)か。
@@ -127,19 +128,21 @@ public enum UnemptiedFieldAppend {
 }
 
 /// まとめた type(`TypeRequest.clearFirst`)の断り(`BridgeAPI.clearFirstRefusedReason`)。**何も送っていない**と確定している。
-/// 投げた後のドライバは `clearsEmptyFieldWhileTyping` が false なので、読み直しから1回やり直せば消去を先に撃つ。
+/// 呼び手は読み直しから1回だけ、任せずに(消去を先に撃って)やり直す。その印は呼び手が手の間だけ持つ(DSL = `clearsBeforeTyping` / MCP = `joinsClear: false`)。
 /// `DriverError.staleRef` にしない = 欄は動いておらず、「要素が動いた」という記録と待ちの予算を付けると事実と違う
 public struct ClearFirstRefused: Error, LocalizedError {
     public init() {}
-    public var errorDescription: String? { "the field could not be emptied in the same request as the typing; nothing was sent" }
+    public var errorDescription: String? { "the field could not be replaced in one request; nothing was sent" }
 }
 
-/// `type` へ「消してから打つ」を渡す口(`TypeRequest.clearFirst`)。`BridgeClient.type` が読む。撃つ側は `ReplaceClearSkip.joinsClear` が
-/// true の手だけを包む(読まないドライバに渡すと、消されずに追記になる)
+/// `type` へ「前の中身を残さない」を渡す口(`TypeRequest.clearFirst`)。`BridgeClient.type` が読む。撃つ側は `ReplaceClearSkip.joinsClear` が
+/// true の手だけを包む。判定の後の読み直しで打つ先が替わりうる(WebView の委譲が解けて in-app になる)ので、読まないドライバなら打たずに断る
+/// (渡すと、消されずに追記になる)
 public enum TypeClearFirstScope {
     @TaskLocal public static var isOn = false
 
-    public static func typing<T>(clearFirst: Bool, _ body: () async throws -> T) async rethrows -> T {
-        try await $isOn.withValue(clearFirst) { try await body() }
+    public static func typing<T>(clearFirst: Bool, with driver: AppDriver, _ body: () async throws -> T) async throws -> T {
+        if clearFirst, !driver.clearsEmptyFieldWhileTyping { throw ClearFirstRefused() }
+        return try await $isOn.withValue(clearFirst) { try await body() }
     }
 }

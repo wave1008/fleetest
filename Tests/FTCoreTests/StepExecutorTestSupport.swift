@@ -318,7 +318,7 @@ final class FakeAppDriver: AppDriver {
         afterCoordinateTap?()
     }
 
-    /// まとめた type(clearFirst)を1回だけ「何も送っていない」で断る(XCUITest のクライアントと同じく、断った後は引き受けない)
+    /// まとめた type(clearFirst)を1回だけ「何も送っていない」で断る
     var refusesClearFirst = false
     /// その断りの後の画面(nil = 変わらない)
     var elementsAfterRefusal: [ElementInfo]?
@@ -331,7 +331,6 @@ final class FakeAppDriver: AppDriver {
         log.entries.append("\(name).type(ref:\(ref.map(String.init) ?? "nil"))")
         typedClearFirst.append(TypeClearFirstScope.isOn)
         if refusesClearFirst, TypeClearFirstScope.isOn {
-            clearsEmptyFieldWhileTyping = false
             if let elementsAfterRefusal { snapshotElements = [elementsAfterRefusal] }
             throw ClearFirstRefused()
         }

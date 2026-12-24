@@ -660,17 +660,18 @@ extension MCPServer {
             SlowCallWatchdog.mark(Self.checkingFocusPhase)
             // 改行入りも救済する: DSL が改行入りを外すのは、主ドライバ(in-app)の ref を別の typeDriver(XCUITest)へ渡せないため。
             // MCP は木の読みも撃つ手も同じドライバの ref 空間なので外す理由が無い(DSL の typeDriver が無い構成と同じ扱い)
-            if targetRef == nil,
-               let tapped = lastTapTargets[Self.sessionKey(args)],
+            // 直前のタップが無い手(Enter で次の行へ焦点が移った後など)は、消去を任せられるときだけ読む
+            let tapped = lastTapTargets[Self.sessionKey(args)]
+            if targetRef == nil, tapped != nil || (wantsReplace && !clearOnly && typeDriver.clearsEmptyFieldWhileTyping),
                let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) {
-              if !InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
-                focusedForJoin = fresh.elements.first { $0.focused == true }.map { ($0, fresh) }
-              } else {
+              focusedForJoin = fresh.elements.first { $0.focused == true }.map { ($0, fresh) }
+              if let tapped, InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements) {
                 let focused = fresh.elements.first { $0.focused == true }
                 let focusedName = focused.map(RefGuard.describe)
                 if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {
                     rescuedNativeRef = field.ref
                     rescuedField = field
+                    focusedForJoin = nil  // 打つ先は焦点の欄ではない
                     note += " (tapping \(RefGuard.describe(tapped)) left input focus"
                         + (focusedName.map { " on \($0)" } ?? " nowhere")
                         + (clearOnly ? ", so the field inside it was cleared instead," : ", so the text was sent to the input field inside it,")
@@ -905,7 +906,7 @@ extension MCPServer {
             SlowCallWatchdog.mark(Self.sendingTextPhase)
             do {
                 do {
-                    try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
+                    try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: typeDriver) {
                         try await typeDriver.type(ref: resolvedTypeRef, text: content)
                     }
                 } catch DriverError.staleRef(let detail) where (relocatedTypeRef != nil && resolvedTypeRef == relocatedTypeRef)

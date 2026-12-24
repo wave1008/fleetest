@@ -463,6 +463,8 @@ public final class StepExecutor {
     /// **置き換え(replace)の消去を、欄が空なら省く高速化**のプロファイル値(`fastReplace`。既定 true。DR-361)。false なら常に消す(ステップ側の指定で上げられない)。
     /// 実効値は `ReplaceClearSkip.effective(profile:step:)` を type の実行で畳む
     let fastReplace: Bool
+    /// まとめた type を断られた後のやり直し中(`executeActionRetryingUndelivered` だけが立て、その手の終わりに戻す)= 消去を任せない
+    var clearsBeforeTyping = false
     /// このステップの実効値(`RestingDrag.fastSwipeEffective`)。execute の入口で畳む。`execute` を通らずに slowDrag を撃つ口(`revealClippedAppIcon`)は自分で畳む
     var fastSwipeThisStep: Bool
     /// ロケータ無しの type の replace が消去を省いた回の、焦点の欄(`ReplaceClearSkip`。DR-361)。安全網の読み返しの相手。ステップごとに executeDirectUnfocusedType が捨てる

@@ -67,14 +67,16 @@ extension BridgeRouter {
             try requireExpectedRef(ref, expect: req.expect)
             fresh = try requireRefStillOnScreen(app, ref: ref)
         }
-        // `clearFirst`(TypeRequest の doc): 欄を押さずに打て、他に入力欄が無いときだけ delete を本文と同じ打鍵に載せる。それ以外は撃たずに
-        // 断る(`/clear` の焦点の確かめ・反映の待ち・消去の後の撮り直しを、ここに2つ目として持たない。ホストが画面の読み直しからやり直す)
-        var leadingDeletes = 0
-        if req.clearFirst == true, let ref = req.ref {
-            guard !req.text.contains("\n"), let tree = fresh, TypeReadback.isSoleEmptyInput(in: tree.elements),
-                  let field = tree.elements.first(where: TypeReadback.isTextInput),
-                  alreadyFocusedInput(app, ref) != nil else { throw Self.clearFirstRefused }
-            leadingDeletes = TypeReadback.deletesForEmptyReading(field, invisibleContent: Self.invisibleContentDeleteBurst)
+        // `clearFirst`(TypeRequest の doc): 欄を押さずに打て、空と読めるときだけ引き受ける。それ以外は撃たずに断る
+        // (`/clear` の焦点の確かめ・反映の待ち・消去の後の撮り直しを、ここに2つ目として持たない。ホストが画面の読み直しからやり直す)。
+        // **delete は先に送らない**(空の行を delete で消すアプリがある。リマインダーの題名で 3/3)
+        if req.clearFirst == true {
+            guard TypeReadback.canCheckLeftoverAfterTyping(req.text) else { throw Self.clearFirstRefused }
+            if let ref = req.ref {
+                guard let tree = fresh, let field = refElements[ref], TypeReadback.normalizedValue(of: field).isEmpty,
+                      TypeReadback.readsEmpty(field, in: tree.elements),
+                      alreadyFocusedInput(app, ref) != nil else { throw Self.clearFirstRefused }
+            }
         }
         let focusBefore = focusBeforeTappingNonInput(app, ref: req.ref)
         var tapped: CGPoint?
@@ -105,7 +107,7 @@ extension BridgeRouter {
            let target = req.ref.flatMap({ refElements[$0] }),
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: Array(refElements.values),
-                                               leadingDeletes: leadingDeletes)
+                                               replacesContent: req.clearFirst == true, returnFollows: hasTrailingNewline)
             // 本文を入れ切ってから発火する(app 全体へ送るのは従来どおり。要素への typeText は
             // ランナーごと落ちうる)
             if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
@@ -136,13 +138,10 @@ extension BridgeRouter {
            let captured = try? captureOnce(app),
            let target = Self.matchFocusedElement(focusAfter, in: captured.elements),
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
-            if req.clearFirst == true, req.ref == nil {
-                guard TypeReadback.isSoleEmptyInput(in: captured.elements) else { throw Self.clearFirstRefused }
-                leadingDeletes = TypeReadback.deletesForEmptyReading(target, invisibleContent: Self.invisibleContentDeleteBurst)
-            }
+            if req.clearFirst == true, !TypeReadback.readsEmpty(target, in: captured.elements) { throw Self.clearFirstRefused }
             // 基準はタップの後の木(撃つ前の木だと、タップで変わった焦点の表示を「アプリの反応」と読む)
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements,
-                                               leadingDeletes: leadingDeletes)
+                                               replacesContent: req.clearFirst == true, returnFollows: hasTrailingNewline)
             if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
             return note
         }
@@ -167,7 +166,7 @@ extension BridgeRouter {
 
     /// `clearFirst` を引き受けられない断り。**何も送っていない**(ホストが読み直しからやり直す)
     private static let clearFirstRefused = BridgeError(
-        422, "the field cannot be emptied in the same request (nothing was sent)", reason: BridgeAPI.clearFirstRefusedReason)
+        422, "the field cannot be replaced in one request (nothing was sent)", reason: BridgeAPI.clearFirstRefusedReason)
 
     /// 伏せ字の欄への type の測定の注記。打鍵の前の文字数(欄の木の値)・打鍵の後の同じ欄の文字数・焦点の識別。
     /// 取れない値は「unread」と書く。判定には使わない
@@ -198,15 +197,17 @@ extension BridgeRouter {
     /// (secure 欄を読み返しに乗せると伏せ字を literal 文字として撃ち込む。TypeReadback.isMaskedInput の doc)。
     /// 戻り値は driverFallback へ運ぶ注記(打ち直しが起きたときだけ non-nil)。
     /// `elementsBeforeTyping` は全文が欠けたときの判定にだけ使う。
-    /// `leadingDeletes` = 空と読めた欄の、木に出ない空白を消す delete の数(`TypeRequest.clearFirst`)。
+    /// `replacesContent` = 空と読めた欄の置き換え(`TypeRequest.clearFirst`)。読み返しに前の中身が見えたら(`TypeReadback.holdsLeftover`)、
+    /// 読めた値を消す本数の delete と全文で1回だけ打ち直す。`returnFollows` = 呼び手がこの後に Return を送る
     /// 末尾の改行は呼び手が本体の読み返し成立後に別送する(呼び手側のコメント参照)
     private func performTypeReadback(_ app: XCUIApplication, target initialTarget: ElementInfo, main: String,
                                      elementsBeforeTyping initialElements: [ElementInfo],
-                                     leadingDeletes: Int = 0) throws -> String? {
+                                     replacesContent: Bool, returnFollows: Bool) throws -> String? {
         var target = initialTarget
         var elementsBeforeTyping = initialElements
         var relocatedByFocus = false
         var movedAndUnread = false
+        var unreadable = false
         var notResentAfterRefusedClear = false
         let refusedBeforeTyping = refusedClear.flatMap { refused -> String? in
             guard refused.bundleID == sessionBundleID else { return nil }
@@ -215,8 +216,7 @@ extension BridgeRouter {
         }
         refusedClear = nil
         let expected = TypeReadback.normalizedValue(of: target) + main
-        // delete は空の欄では何も起きない = 期待値は変わらない。最初の打鍵にだけ載せる(追送・打ち直しは読めた値から組む)
-        var pending = String(repeating: XCUIKeyboardKey.delete.rawValue, count: leadingDeletes) + main
+        var pending = main
         var previous: String?
         var stagnantRounds = 0
         var rounds = 0
@@ -227,11 +227,15 @@ extension BridgeRouter {
         var whitespaceAltered = false
         var targetLeftTree = false
         var valueCutAtLimit = false
+        var clearedLeftover = false
+        var beforeClearingLeftover: String?
+        var leftoverKeptAsFormatting = false
+        var leftoverNotCleared = false
         // 直前の追送を撃った時点の値。追送の後も同じ値なら、それ以上撃っても重複するだけ(ホストの verifyTypedText と同じ規律)
         var valueAtLastResend: String?
         // 打ち直しの delete は末尾から消す前提。複数行の欄はカーソルが先頭寄りに残ることがある(TypeReadback.plan の位置違い)ので、先に末尾へ送る
         var moveToEndBeforeTyping = false
-        let deadline = Date().addingTimeInterval(Self.typeBudgetSeconds)
+        var deadline = Date().addingTimeInterval(Self.typeBudgetSeconds)
         loop: while true {
             if !pending.isEmpty {  // 空 = 打ち直しの結果を読み直すだけの周回(TypeReadback.retypeEnd)
                 ResponseMeasurement.noteInjection()
@@ -268,6 +272,7 @@ extension BridgeRouter {
                     }
                 }
                 movedAndUnread = relocatedByFocus && !targetLeftTree
+                unreadable = true
                 break
             }
             // 目標は撃つ前の値 + 本文が既定で、ヒントが value に載る欄では本文だけへ採り直す
@@ -284,11 +289,45 @@ extension BridgeRouter {
                                                              protectedPrefixCount: priorCount)
             let plan = TypeReadback.plan(expected: readbackTarget, actual: actual,
                                          protectedPrefixCount: readbackTarget == expected ? priorCount : 0)
+            let leftover = replacesContent && plan != .done
+                && TypeReadback.holdsLeftover(typed: main, actual: actual, placeholder: target.placeholder)
+            if relocatedByFocus, leftover {
+                leftoverNotCleared = true
+                break loop
+            }
             if relocatedByFocus, plan != .done, plan != .whitespaceAltered {
                 movedAndUnread = true
                 break loop
             }
             switch plan {
+            // 前の中身を消す1回は `retypes` に数えない: 値は必ず変わるので、続く欠け・加工(`   ABC` → `ABC`)は通常の規則で読む
+            case _ where leftover && !clearedLeftover:
+                // 全文が入ると次の欄へ焦点を移すアプリでは、delete と打ち直しが次の欄へ入る(ライブクエリはこの回だけ)
+                guard let focus = Self.focusMark(app),
+                      let focused = Self.matchFocusedElement(focus, in: try captureOnce(app).elements),
+                      TypeReadback.sameField(target, focused) else {
+                    leftoverNotCleared = true
+                    break loop
+                }
+                pending = String(repeating: XCUIKeyboardKey.delete.rawValue, count: TypeReadback.deletesToEmpty(actual)) + main
+                moveToEndBeforeTyping = target.type == "textView" || !actual.hasSuffix(main)
+                beforeClearingLeftover = actual
+                clearedLeftover = true
+                // 長い本文では最初の打鍵だけで予算を使い切る。打ち直しの打鍵のぶんを足して測り直す
+                deadline = Date().addingTimeInterval(Self.typeBudgetSeconds
+                    + Double(TypeReadback.deletesToEmpty(actual) + main.count) * Self.leftoverSecondsPerCharacter)
+            case _ where leftover:
+                // 消しても同じ値へ戻る = アプリが空白などを足す欄
+                switch TypeReadback.retypeEnd(actual: actual, previous: previous, beforeRetype: beforeClearingLeftover) {
+                case .accept:
+                    leftoverKeptAsFormatting = true
+                    break loop
+                case .readAgain:
+                    pending = ""
+                case .fail:
+                    throw BridgeError(422, "the field still holds other content besides the typed text after it was cleared and the text"
+                        + " was typed again (\(actual.count) character(s) against the expected \(expected.count)); not typed again")
+                }
             case .unverifiable where TypeReadback.retypeBrokeField(retypes: retypes, expected: readbackTarget, actual: actual),
                  .retype where retypes >= TypeReadback.maxRetypes:
                 switch TypeReadback.retypeEnd(actual: actual, previous: previous, beforeRetype: beforeRetype) {
@@ -341,7 +380,7 @@ extension BridgeRouter {
                 pending = String(repeating: XCUIKeyboardKey.delete.rawValue, count: count)
             case .retype:
                 // 中央の欠落 = 消してから全文を打ち直す(.deleteExcess と同じ機構。TypeReadback.Plan.retype)
-                pending = String(repeating: XCUIKeyboardKey.delete.rawValue, count: actual.count) + readbackTarget
+                pending = String(repeating: XCUIKeyboardKey.delete.rawValue, count: TypeReadback.deletesToEmpty(actual)) + readbackTarget
                 moveToEndBeforeTyping = target.type == "textView"
                 retypes += 1
                 beforeRetype = actual
@@ -357,8 +396,20 @@ extension BridgeRouter {
             }
         }
         // 打ち直した事実は注記で返す(ホストは driverFallback へ載せる = 緑の run で何回起きたかを数える口)
-        if targetLeftTree { return TypeReadback.targetLeftTreeNote }
-        if movedAndUnread { return TypeReadback.targetMovedNote }
+        // 空と読めた欄の置き換えで読み返せなかった回は、前の中身が残っていないかも確かめていない
+        let leftoverUnchecked = replacesContent ? "; " + TypeReadback.leftoverUncheckedNote : ""
+        if targetLeftTree { return TypeReadback.targetLeftTreeNote + leftoverUnchecked }
+        if movedAndUnread { return TypeReadback.targetMovedNote + leftoverUnchecked }
+        if unreadable, replacesContent { return TypeReadback.leftoverUncheckedNote }
+        if leftoverNotCleared {
+            // 焦点が離れた・欄が動いた後の Return は、別の欄か前の中身の残った値を送信する
+            if returnFollows {
+                throw BridgeError(422, "the text was typed, but the field holds more than the typed text (spaces or its placeholder text) and it had"
+                    + " moved or lost keyboard focus, so it was not cleared and Return was not pressed — check the field's value before going on")
+            }
+            return "the field holds more than the typed text (spaces or its placeholder text), and it had moved or lost keyboard focus,"
+                + " so it was not cleared and typed again — check the field's value"
+        }
         if notResentAfterRefusedClear {
             return "the field still shows the value it had when it could not be emptied, so whether the text went in was not confirmed; not re-sent"
         }
@@ -376,6 +427,10 @@ extension BridgeRouter {
             return "the field holds different whitespace than the typed text"
                 + " (e.g. a space became a full-width space); accepted — check the value with textIs"
         }
+        if leftoverKeptAsFormatting {
+            return "the field held more than the typed text, and still did after it was cleared and the text was typed again;"
+                + " accepted as content the app adds (formatting)"
+        }
         if retypeAbandoned {
             return "retyped the whole text once, but the field still lost the same characters;"
                 + " accepted as input the app transforms"
@@ -383,7 +438,8 @@ extension BridgeRouter {
         if retypes > 0 {
             return "retyped the whole text \(retypes) time(s) after a keystroke was dropped mid-string"
         }
-        return nil
+        return clearedLeftover ? "the field read as empty before typing but held other content afterwards,"
+            + " so it was cleared and the text was typed again" : nil
     }
 
     /// 焦点(`requireKeyboardFocus` が撮ったライブの値)を直近の snapshot の要素と突き合わせる。
@@ -403,6 +459,8 @@ extension BridgeRouter {
     /// (どちらも「1周まるごと打鍵が落ちる」ことがあるので 1 では早すぎる)
     private static let typeBudgetSeconds: TimeInterval = 8
     private static let typeMaxStagnantRounds = 4
+    /// 前の中身を消して打ち直す1文字ぶんの秒数。実測 18〜28ms/字の約2倍(ホストの `typeSecondsPerCharacter` と同じ値)
+    private static let leftoverSecondsPerCharacter: TimeInterval = 0.05
     /// 追送に踏み切る前に「値が動かないこと」を確認する時間。**実測の反映遅れより十分長く取る**
     /// (6シミュレータ並列 + Android スイート並走で、打鍵が値に載るまでの実測は 0.7s 以下)。
     /// 短くすると、まだ届いていないだけの欄へ追送して二重入力になる
@@ -952,7 +1010,8 @@ extension BridgeRouter {
     private static func requirePresent(_ element: XCUIElement) throws {
         guard element.exists else {
             throw BridgeError(422, "the field went away while it was being cleared (the screen changed"
-                + " under it — for example a web view reloaded its content). Take a fresh snapshot and try again")
+                + " under it — for example a web view reloaded its content, or the app removed an empty row when it received"
+                + " the delete keys). Take a fresh snapshot and try again; for a field that is already empty, type with replace: false")
         }
     }
 

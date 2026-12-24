@@ -92,7 +92,7 @@ extension StepExecutor {
         // 上限: 2回目以降の断りは最初の断りから waitSeconds までしか撃ち直さない(各試行の有効待ちも waitSeconds で打ち切られる)
         var firstRefusalAt: ContinuousClock.Instant?
         var backoff = PollBackoff()
-        var clearFirstRefused = false
+        defer { clearsBeforeTyping = false }
         while true {
             let savedLast = lastInteraction
             let savedAwaiting = tapAwaitingNextTree
@@ -118,9 +118,9 @@ extension StepExecutor {
                     assertionReadAfterOwnMove = true
                 }
                 return outcome
-            } catch is ClearFirstRefused where !clearFirstRefused {
+            } catch is ClearFirstRefused where !clearsBeforeTyping {
                 // まとめた type の断り。待っても変わる物は無い = 予算(waitSeconds: 0 を含む)に関係なくすぐ1回やり直す
-                clearFirstRefused = true
+                clearsBeforeTyping = true
                 lastInteraction = savedLast
                 tapAwaitingNextTree = savedAwaiting
                 previousTapTree = savedPrevious

@@ -173,7 +173,7 @@ extension StepExecutor {
         var typesIntoFocusAfterClear = false
         var typesViaTypeDriverAfterClear = false
         // 打つドライバが消去も引き受ける回(`ReplaceClearSkip.joinsClear`)は、消去の往復と消えたかの読み直しを撃たない
-        let joinsReplaceClear = step.replace == true && !skipsReplaceClear && typeDriver == nil
+        let joinsReplaceClear = step.replace == true && !skipsReplaceClear && !clearsBeforeTyping
             && ReplaceClearSkip.joinsClear(profile: fastReplace, step: step.fastReplace, text: text, field: element,
                                            in: snapshot, named: true, driver: actingDriver)
         // **replace の消去は、容器を送る・キーボードの向こうへ届かせる段の後**(消去も欄へ焦点を当てるタップを伴う。先に撃つと
@@ -310,7 +310,8 @@ extension StepExecutor {
         }
         var typedVia: AppDriver = actingDriver
         let appendBefore: ElementInfo? = checksAppend ? element : nil
-        if let td = typeDriver, typesViaTypeDriverAfterClear || preferTypeDriver || text.contains("\n") {
+        // 任せる回の actingDriver は XCUITest ランナーへ打つ(引き受けるのはそれだけ)= 改行のために typeDriver へ回す理由が無い
+        if !joinsReplaceClear, let td = typeDriver, typesViaTypeDriverAfterClear || preferTypeDriver || text.contains("\n") {
             var routed: (typed: Bool, note: String?) = (false, nil)
             if typesViaTypeDriverAfterClear {
                 routed = try await typeIntoFocusedViaTypeDriver(td, field: element, step: step, phase: &phase)
@@ -350,7 +351,7 @@ extension StepExecutor {
             let firingElement = TapTargetGeometry.typeRefElement(element, in: snapshot.elements, isAndroid: isAndroid,
                                                                  bridgeRetapsFocused: actingDriver.retapsFocusedFieldWithoutPriorTap)
             try await RefExpectationScope.firing(firingElement) {
-                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
+                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: actingDriver) {
                     try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : firingElement.ref, text: step.text ?? "")
                 }
             }
@@ -411,7 +412,10 @@ extension StepExecutor {
                 return StepOutcome(status: .failed(Self.nonTextInputFallbackRefusal(
                     element, in: snapshot.elements, action: "type")))
             }
-            let routed = try await typeViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase)
+            // 消去を任せた回は同じ指定で打つ(付けないと前の中身を見ずに追記する。引き受けなければ断られ、消去からやり直す)
+            let routed = try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: td) {
+                try await typeViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase)
+            }
             guard routed.typed else {
                 return StepOutcome(status: failed(.driverError, Self.typeFocusMissMessage(step, tried: true, isAndroid: isAndroid)))
             }

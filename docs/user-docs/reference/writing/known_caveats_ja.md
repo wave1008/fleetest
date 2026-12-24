@@ -27,6 +27,7 @@
 - [値が入力を映さない欄は消した後も値が残って見える](../commands/clear_input_ja.md#注意点) — iOS の Material 3 の SearchBar 等では、OCR で欄に何も描かれていなければ注記付きで通り、ほかの文字が描かれている・伏せ字・キーボードが重なる・OCR がオフのときは失敗します。この確認は macOS 26 でも行います。
 - [空白は検証できない](../commands/clear_input_ja.md#注意点) — 空白が欠けても検出されないので、空白が意味を持つ値は `valueIs` で確認します。
 - [type は既定で置き換える](../commands/clear_input_ja.md#注意点) — 先に欄を空にします(入力の直前に読んだ画面で欄が空と分かれば省くので、空の欄への入力で余分にはかかりません。必ず消すなら `fastReplace: false`)。追記するときは `replace: false` を渡します(複数行の欄へ何手かに分けて入力するときに必要です)。
+- [空の行を消すと、行ごと無くなるアプリがある(iOS)](../commands/clear_input_ja.md#注意点) — 空に見える欄でも消す操作は削除キーを送ります。`type` に `replace: false` を付けるか、先に欄をタップします(タップで足りる条件はリンク先にあります)。
 - [Flutter の iOS ビルドは XCUITest ブリッジへ自動で切り替わる](../commands/clear_input_ja.md#注意点) — in-app ブリッジでは欄を消せないため、この1コマンドだけ1〜2秒余分にかかります。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/clear_input_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 

@@ -25,6 +25,7 @@ type("#note", "new content")
 
 ## Notes
 
+- **An app may remove an empty row when it is cleared.** In the iOS `xcuitest` mode and over MCP, clearing a field that already looks empty still sends delete keys (spaces cannot be told apart from an empty field), and an app such as Reminders deletes an empty row when it receives one. The step then fails with `the field went away`. The sure way around it is `type` with `replace: false`. `type` without it also sends no delete keys when the empty field already has focus (tap it first), the software keyboard is showing, and the text is at most 256 characters, not only spaces, and has no line break before its end.
 - **On Android, a field whose centre is under a popup window (such as autocomplete suggestions) is not touched.** The tap that focuses the field would
   select the suggestion and change another field, so the step fails before anything is cleared. Close the popup first.
 - **Pointing it at a button or another non-input element fails before anything is cleared.** `clearInput` taps its
