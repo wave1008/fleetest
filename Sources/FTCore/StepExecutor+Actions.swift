@@ -80,6 +80,9 @@ extension StepExecutor {
         if !grabsOnly, action != "hideKeyboard" { lastFieldTouchTarget = nil }
         typedFieldBeforeThisStep = lastTypedField
         if !grabsOnly, action != "hideKeyboard", action != "type" || step.locator != nil { lastTypedField = nil }
+        if !grabsOnly, !TypeClearFirstScope.keepsLeftover(action: action, hasLocator: step.locator != nil, replace: step.replace) {
+            typedOverLeftover.value = false
+        }
         // **hideKeyboard は「直前に叩いた欄」を変えない**(キーボードを閉じても次の ref 無し type の入れ先は同じ。捨てると救済・断りが
         // 効かず、前に焦点のあった別の欄へ打って緑になった)。焦点を動かす操作(tap・pressEnter・back 等)だけが捨てる
         if !grabsOnly, action != "hideKeyboard", (action != "type" && action != "clearInput") || step.locator != nil {
@@ -151,9 +154,17 @@ extension StepExecutor {
             return try await executeDirectScrollTo(step: step, phase: &phase)
         }
         if action == "type", step.locator == nil, step.fallbacks?.isEmpty ?? true {
+            // 印が残っているのは追記だけ(置き換える type は入口で捨てた)。改行は Enter として届く
+            if typedOverLeftover.value, step.text?.contains("\n") == true {
+                return StepOutcome(status: .failed("nothing was typed: the text contains a line break, which presses Enter, and "
+                    + TypeClearFirstScope.enterAfterLeftover + Self.retypeAfterLeftover))
+            }
             return try await executeDirectUnfocusedType(step: step, phase: &phase)
         }
         if action == "pressEnter" {
+            if typedOverLeftover.value {
+                return StepOutcome(status: .failed("Enter was not pressed: " + TypeClearFirstScope.enterAfterLeftover + Self.retypeAfterLeftover))
+            }
             return try await sendingToFocusedField(waitsForFocus: false, phase: &phase) {
                 try await executeDirectPressEnter(forHideKeyboard: false, phase: &$0)
             }

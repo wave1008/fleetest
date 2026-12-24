@@ -62,6 +62,8 @@ final class BridgeRouter {
     /// (間に POST /session の activate・attach や、打つ前に断った /type が挟まるので、POST の入口では捨てない)。使うのは同じアプリで、
     /// 欄の id が両方読めて違うのでないときだけ
     var refusedClear: (value: String, field: String?, bundleID: String?)?
+    /// 今の /type が前の中身を消せずに残したか(`OKResponse.leftoverNotCleared`)。handleType の入口で戻す
+    var typeLeftLeftover = false
     /// `/systemui/snapshot` が振る ref。**アプリの refFrames と別に持つ**のが要点 ——
     /// 同じ表に書くと、システム UI を1枚撮っただけで直前のアプリの ref が全部無効になる
     /// (xcuitest モードはブリッジが1本しかなく、主ドライバと共有している)

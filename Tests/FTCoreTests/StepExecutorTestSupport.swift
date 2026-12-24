@@ -323,6 +323,9 @@ final class FakeAppDriver: AppDriver {
     /// その断りの後の画面(nil = 変わらない)
     var elementsAfterRefusal: [ElementInfo]?
 
+    /// clearFirst の type が「前の中身を消せずに残した」と答える
+    var leavesLeftover = false
+
     func type(ref: Int?, text: String) async throws {
         if let typeError {
             log.entries.append("\(name).type(throws)")
@@ -334,6 +337,7 @@ final class FakeAppDriver: AppDriver {
             if let elementsAfterRefusal { snapshotElements = [elementsAfterRefusal] }
             throw ClearFirstRefused()
         }
+        if leavesLeftover, TypeClearFirstScope.isOn { TypeClearFirstScope.leftoverSeen?.value = true }
         onMutatingCall?()
     }
 

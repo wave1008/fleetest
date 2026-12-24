@@ -151,6 +151,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 | Flutter | ダイアログは Navigator のオーバーレイ = 普通の木なので、見出しにも `#id` が付く(SwiftUI は付かない) | 見出しは SUT ごとに id / ラベルを選ぶ |
 | UIKit / SwiftUI(iOS in-app)と XCUITest | 部品の中の飾りの画像(アクセシビリティ要素でない。`UISearchTextField` の虫眼鏡 `#magnifyingglass` 等)を in-app は出さず、XCUITest は `image` で出す(E2EX-iOS の検索バーで両モードの木を採って確認) | 作成(xcuitest の MCP)で見えた飾りの画像を検証に使わず、部品そのもの(`searchField` 等)を指す |
 | CMP(iOS)・Flutter(iOS)・RN(iOS / Android) | 入力欄の `text` が値ではなく**プレースホルダ**を返す(空欄で `"単一行"`。RN は入力後も)。他は空欄で空・入力後は nil。**`value` は全 SUT で値を返し、空欄は空**(2026-10-02 実測・5 SUT × 両 OS × 両モード) | 入力欄の値は `value*` で見る(空欄は `valueIsEmpty`)。入力欄に `text*` を当てない。witness は全 SUT の `24_空欄と否定形の検証.swift` |
+| CMP(iOS)と SwiftUI / UIKit・RN・Flutter・WebView(XCUITest) | 空白だけが入った欄の `value` が、CMP だけ空と同じ nil になる(ほかは空白のまま読める)。placeholder と同じ文字列は SwiftUI・RN で nil、Flutter で値として読める(iOS 27.3 の Simulator で実測) | `type` の後に見えた余りの空白を、CMP では前の中身、ほかでは本文の前後に増えただけならアプリが足したものと読む(`TypeReadback.whitespaceOnlyValueIsReadable`・DR-375) |
 
 ---
 

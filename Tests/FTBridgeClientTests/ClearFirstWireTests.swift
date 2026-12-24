@@ -50,6 +50,32 @@ final class ClearFirstWireTests: XCTestCase {
         XCTAssertNotNil(result.error)
     }
 
+    /// ランナーの「前の中身を消せずに残した」は、呼び手の箱へ届く(注記の文言では見分けない)。Enter が続く手(末尾の改行・returnFollows)は失敗にし、
+    /// 失敗でも箱へは届く(別の呼び出しの Enter も止める)
+    func testALeftoverInTheResponseReachesTheCaller() async throws {
+        for (body, text, returnFollows, leftover, fails) in [
+            (#"{"ok":true,"leftoverNotCleared":true}"#, "x", false, true, false), (#"{"ok":true,"leftoverNotCleared":true}"#, "x", true, true, true),
+            (#"{"ok":true,"leftoverNotCleared":true}"#, "x\n", false, true, true), (#"{"ok":true,"note":"x"}"#, "x\n", true, false, false),
+        ] {
+            let stub = try RecordingStubServer()
+            defer { stub.stop() }
+            stub.setResponse(status: 200, body: body, for: "POST /type")
+            let client = BridgeClient(port: stub.port, timeoutSeconds: 5, token: "")
+            let seen = LockedValue(false)
+            var thrown: Error?
+            do {
+                try await TypeClearFirstScope.$leftoverSeen.withValue(seen) {
+                    try await TypeClearFirstScope.typing(clearFirst: true, returnFollows: returnFollows, with: client) {
+                        try await client.type(ref: 1, text: text)
+                    }
+                }
+            } catch { thrown = error }
+            XCTAssertEqual(seen.value, leftover, body)
+            XCTAssertEqual(thrown?.localizedDescription.contains(TypeClearFirstScope.enterNotPressedAfterLeftover) ?? false, fails, "\(text) \(returnFollows)")
+            XCTAssertEqual(thrown != nil, fails)
+        }
+    }
+
     func testOnlyTheXCUITestClientTakesTheClear() {
         let client = BridgeClient(port: 1, timeoutSeconds: 1, token: "")
         XCTAssertTrue(client.clearsEmptyFieldWhileTyping)

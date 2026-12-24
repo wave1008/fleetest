@@ -1312,6 +1312,9 @@ extension StepExecutor {
             : "the in-app bridge refused to \(operation) the focused field (HTTP 409), and no XCUITest bridge is available to retry"
     }
 
+    static let retypeAfterLeftover = FailureTextLayout.remedyLine("Tap the field, type the text again, then press Enter."
+        + " If Enter is meant for the field that has focus now, tap that field first, then press Enter.")
+
     /// 409 の後の対処。**このシナリオが対象アプリを止めたままなら、欄をタップしろとは言わない**(アプリが居ないので従えない)
     static func pressEnterRefusalAdvice(isAndroid: Bool, stopped: Bool, stoppedCommand: String?,
                                         multiLineNotInTree: Bool) -> String {
@@ -1422,8 +1425,8 @@ extension StepExecutor {
         case .closed(let note, _, _): return StepOutcome(status: .passed, driverFallback: note)
         case .notClosed(let what): tried = what
         }
-        guard hideKeyboardFallsBackToEnter else {
-            // Enter を送らない呼び手(MCP)は、焦点の欄が無いかを木で見る(ランナーに聞く口は Enter を撃つものしか無い)
+        guard hideKeyboardFallsBackToEnter, !typedOverLeftover.value else {
+            // Enter を送らない呼び手(MCP)と、前の中身が残った type の後(`typedOverLeftover`)は、焦点の欄が無いかを木で見る(ランナーに聞く口は Enter を撃つものしか無い)
             // 閉じた木は1回では信じない(キーボードが出たままでも枠を申告しない瞬間がある = Enter の後と同じ)
             var now = try await freshSnapshot(.afterOwnMove)
             if !KeyboardWait.isShown(now) {
@@ -1434,7 +1437,9 @@ extension StepExecutor {
                 return StepOutcome(status: .passed, driverFallback: "the keyboard closed after a delay: \(tried)")
             }
             guard StrandedKeyboard.isStranded(now) else {
-                return StepOutcome(status: .failed("the keyboard is still shown: \(tried); Enter was not sent"))
+                return StepOutcome(status: .failed("the keyboard is still shown: \(tried); Enter was not sent"
+                    + (typedOverLeftover.value ? ": " + TypeClearFirstScope.enterAfterLeftover + FailureTextLayout.remedyLine(
+                        "Close it with the app's own control, or tap the field and type the text again.") : "")))
             }
             return try await closeStrandedKeyboard(tried: tried, noFocus: "no field in the tree reports keyboard focus",
                                                    before: now, step: step, phase: &phase)

@@ -22,6 +22,11 @@ extension BridgeRouter {
               !StaleRefGuard.contradicts(req.expect, stored: stored) else {
             return .json(RendererResponse(renderer: nil))
         }
+        return .json(RendererResponse(renderer: renderer(of: link)))
+    }
+
+    /// 節の描画の出どころ(`IOSRendererMarkers.renderer`。nil = 不明)。祖先の数だけ問い合わせるので、要る回だけ呼ぶ
+    func renderer(of link: NodeLink) -> String? {
         let names = [Self.elementTypeAttribute, Self.baseTypeAttribute, Self.viewControllerAttribute]
         var chain: [(className: String, viewControllerClassName: String?)] = []
         var elementBaseType: String?
@@ -43,7 +48,7 @@ extension BridgeRouter {
             if IOSRendererMarkers.marker(className: className, viewControllerClassName: controller) != nil { break }
             cursor = current.parent
         }
-        guard !chain.isEmpty else { return .json(RendererResponse(renderer: nil)) }
-        return .json(RendererResponse(renderer: IOSRendererMarkers.renderer(chain: chain, elementBaseType: elementBaseType)))
+        guard !chain.isEmpty else { return nil }
+        return IOSRendererMarkers.renderer(chain: chain, elementBaseType: elementBaseType)
     }
 }

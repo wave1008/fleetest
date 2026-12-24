@@ -584,7 +584,9 @@ public final class StepExecutor {
         // 常に withValue で入れる = 外側のステップの上書きを持ち越さない
         await StableBeforeTouchOverride.$seconds.withValue(tunables.stableBeforeTouchSeconds) {
             await SettleOverride.$skip.withValue(original.settle == false) {
-                await executeStepRereadingUnreadableWindow(original, fingerprint: rawFingerprint)
+                await TypeClearFirstScope.$leftoverSeen.withValue(typedOverLeftover) {
+                    await executeStepRereadingUnreadableWindow(original, fingerprint: rawFingerprint)
+                }
             }
         }
     }
@@ -992,6 +994,7 @@ public final class StepExecutor {
     public func forgetLastInteraction() {
         lastInteraction = nil
         tapAwaitingNextTree = nil
+        typedOverLeftover.value = false
     }
     /// 直前(画面を移すコマンドの後)に撃った tap 系の記録が残っているか。失敗したステップが何も撃っていなくても、その前の tap が前面の窓に
     /// 吸われた可能性は残る(`FTDriveCore.handleFailure`)。**`lastInteraction` だけでは足りない**: tap のステップは入口で前の tap を
@@ -1107,6 +1110,10 @@ public final class StepExecutor {
     /// 直前のステップが type(改行なし)で打った欄。**間に画面へ触る操作が1つも無い間だけ**生きる(ロケータなしの type は保つ・それ以外の
     /// 操作は捨てる。hideKeyboard は焦点を動かさないので保つ)。ロケータなしの type の事後の照合が「焦点を保ったままの追記」と言う根拠
     var lastTypedField: ElementInfo?
+    /// 直前の type が、前の中身を消せずに残した(`TypeClearFirstScope.leftoverSeen`)。立っている間は Enter を送らない
+    /// (pressEnter・hideKeyboard の最後の手段・追記の改行)。
+    /// 画面へ触る操作・欄を置き換える type・画面を移すコマンドが捨てる(追記・hideKeyboard・検証は、残った中身も焦点も変えない)
+    public let typedOverLeftover = LockedValue(false)
     /// このステップが始まる前の `lastTypedField`
     var typedFieldBeforeThisStep: ElementInfo?
     /// `lastTapTarget` を叩く直前の木(`InputFocusRescue.fieldToType` の `before`)。`lastTapTarget` と同じ寿命

@@ -324,6 +324,9 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
     var clearsEmptyFieldWhileTyping = false
     /// type ごとの「消してから打つ」の指定(`TypeClearFirstScope`)
     private(set) var typedClearFirst: [Bool] = []
+    private(set) var typedReturnFollows: [Bool] = []
+    /// clearFirst の type が「前の中身を消せずに残した」と答える
+    var leavesLeftover = false
 
     /// type が投げるエラー(呼び出しは calls に積んでから投げる)。DriverError の種類で案内が変わる経路のテスト用
     var typeError: Error?
@@ -336,10 +339,12 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
 
     func type(ref: Int?, text: String) async throws {
         typedClearFirst.append(TypeClearFirstScope.isOn)
+        typedReturnFollows.append(TypeClearFirstScope.returnFollows)
         if refusesClearFirst, TypeClearFirstScope.isOn {
             throw ClearFirstRefused()
         }
         try record("type(ref:\(ref.map(String.init) ?? "nil"),text:\(text))", "type")
+        if leavesLeftover, TypeClearFirstScope.isOn { TypeClearFirstScope.leftoverSeen?.value = true }
         if let typeError { throw typeError }
         if let scriptedTypeNote { lastActionNote = scriptedTypeNote }
     }

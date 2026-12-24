@@ -579,6 +579,16 @@ extension MCPServer {
                typeDriver, args: args, what: content == nil ? "pressing Enter" : "typing") {
             throw MCPError(refusal)
         }
+        // 前の中身が残った入力の後の Enter(判定と寿命は DSL の `pressEnter` と同じ)。欄を渡した Enter は、その欄を押してから送るので通す
+        if targetRef == nil, !wantsReplace, wantsEnter || content?.contains("\n") == true,
+           sessions[Self.sessionKey(args)]?.typedOverLeftover == true {
+            throw MCPError((content == nil ? "Enter was not pressed: " : "nothing was typed: ") + TypeClearFirstScope.enterAfterLeftover
+                + ". ft_snapshot to check the fields, then ft_type the text again with the field's ref; if Enter is meant for the field that"
+                + " has focus now, pass that field's ref with pressEnter: true and no text")
+        }
+        // 記録(`recordAction`)が捨てた後に立てる。打った後の照合で失敗にした回も残す
+        let leftLeftover = LockedValue(false)
+        defer { if leftLeftover.value { sessions[Self.sessionKey(args), default: DeviceSession()].typedOverLeftover = true } }
         var treeBeforeType: [ElementInfo] = []
         if let ref = targetRef {
             let verified = try await verifiedRef(ref, driver: typeDriver, args: args, operation: "type")
@@ -906,8 +916,10 @@ extension MCPServer {
             SlowCallWatchdog.mark(Self.sendingTextPhase)
             do {
                 do {
-                    try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: typeDriver) {
-                        try await typeDriver.type(ref: resolvedTypeRef, text: content)
+                    try await TypeClearFirstScope.$leftoverSeen.withValue(leftLeftover) {
+                        try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, returnFollows: wantsEnter, with: typeDriver) {
+                            try await typeDriver.type(ref: resolvedTypeRef, text: content)
+                        }
                     }
                 } catch DriverError.staleRef(let detail) where (relocatedTypeRef != nil && resolvedTypeRef == relocatedTypeRef)
                     || (rescuedNativeRef != nil && resolvedTypeRef != nil) {

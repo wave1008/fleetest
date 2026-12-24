@@ -111,6 +111,12 @@ extension BridgeClient {
         // 消去で欄が動いた後の引き直し・消した事実・消去の失敗の救済を呼び手が失う。断った事実をここに残さない(やり直しが失敗すると
         // 以後の type まで消去を先に撃つ)
         let res = try await send(clearFirst: clearFirst)
+        if res.leftoverNotCleared == true {
+            TypeClearFirstScope.leftoverSeen?.value = true
+            if TypeClearFirstScope.returnFollows || text.hasSuffix("\n") {
+                throw DriverError.badResponse(status: 422, body: TypeClearFirstScope.enterNotPressedAfterLeftover)
+            }
+        }
         // ランナーの打ち直し(TypeReadback.Plan.retype)の申告。tap と同じく driverFallback へ運ぶ
         lastActionNote = res.note
     }

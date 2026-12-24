@@ -140,9 +140,28 @@ public struct ClearFirstRefused: Error, LocalizedError {
 /// (渡すと、消されずに追記になる)
 public enum TypeClearFirstScope {
     @TaskLocal public static var isOn = false
+    /// この入力に続けて Enter を送る。ft_type の pressEnter と、次の手が pressEnter の ft_batch の type が立てる。前の中身が残って消せなかった回を、
+    /// 本文の末尾の改行と同じく、ドライバが注記でなく失敗にする(`enterNotPressedAfterLeftover`)
+    @TaskLocal public static var returnFollows = false
+    /// 前の中身が残ったまま消せなかった(`OKResponse.leftoverNotCleared`)と、打ったドライバが呼び手へ知らせる箱。`StepExecutor.execute` と ft_type が渡す
+    @TaskLocal public static var leftoverSeen: LockedValue<Bool>?
 
-    public static func typing<T>(clearFirst: Bool, with driver: AppDriver, _ body: () async throws -> T) async throws -> T {
+    /// 印が立った後の Enter を断る文(DSL と ft_type が同じ事実を言う。対処は呼び手が足す)
+    public static let enterAfterLeftover = "an earlier type entered its text, but its field holds more than that text (spaces or its placeholder"
+        + " text), and it had moved or lost keyboard focus, so it was not cleared; Enter could submit that value or act on another field"
+    public static let enterNotPressedAfterLeftover = "the text was typed, but the field holds more than the typed text (spaces or its"
+        + " placeholder text) and it had moved or lost keyboard focus, so it was not cleared and Enter was not pressed"
+        + " — check the field's value before going on"
+
+    /// 前の中身が残った印を、この操作の後も覚えておくか(`StepExecutor.typedOverLeftover` と MCP の `DeviceSession.typedOverLeftover` の寿命)。
+    /// 追記・hideKeyboard・pressEnter は、残った中身も焦点の欄も変えたと言えない。ほかの画面へ触る操作は忘れる
+    public static func keepsLeftover(action: String, hasLocator: Bool, replace: Bool?) -> Bool {
+        action == "hideKeyboard" || action == "pressEnter" || (action == "type" && !hasLocator && replace != true)
+    }
+
+    public static func typing<T>(clearFirst: Bool, returnFollows: Bool? = nil, with driver: AppDriver,
+                                 _ body: () async throws -> T) async throws -> T {
         if clearFirst, !driver.clearsEmptyFieldWhileTyping { throw ClearFirstRefused() }
-        return try await $isOn.withValue(clearFirst) { try await body() }
+        return try await $isOn.withValue(clearFirst) { try await $returnFollows.withValue(returnFollows ?? Self.returnFollows) { try await body() } }
     }
 }

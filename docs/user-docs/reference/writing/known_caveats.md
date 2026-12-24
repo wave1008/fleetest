@@ -191,6 +191,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 
 ### pressEnter, hideKeyboard
 - [`pressEnter` newline vs. commit depends on the field](../commands/press_enter_hide_keyboard.md#notes) — the field decides, not the command; see `type` for the same question about a trailing `\n`.
+- [`pressEnter()` right after a `type` that left other content in the field fails (iOS, xcuitest mode)](../commands/press_enter_hide_keyboard.md#notes) — Enter is not sent when the note of the `type` says so; tap the field and type again.
 - [`pressEnter()` after the keyboard is closed reaches the field on Android](../commands/press_enter_hide_keyboard.md#notes) — if the field keeps focus, its commit action fires. iOS fails, saying no field has keyboard focus.
 - [iOS `hideKeyboard()` differs by framework](../commands/press_enter_hide_keyboard.md#notes) — a background tap or the following Enter closes it, and that Enter fires the field's return-key action (search, submit); it fails if neither closes it; React Native and Flutter inapp-boost release the focused field first and send no Enter; in a multi-line field Enter inserts a new line (Flutter inapp-boost sends none to a field whose return key is ↵ and fails).
 - [A keyboard left up with no focused field is closed by leaving the app (iOS)](../commands/press_enter_hide_keyboard.md#notes) — when no field has focus and a background tap does not close it, `hideKeyboard()` goes to the home screen and brings the app back. The app is not relaunched, but it is in the background for a moment.

@@ -837,6 +837,7 @@ extension MCPServer {
                                     fastReplace: executionDefaults(args).fastReplace)
         executor.notesLandscapeWithoutRotate = false
         executor.declaredEdgeDeparture = sessions[Self.sessionKey(args)]?.declaredEdgeDeparture ?? DeclaredEdgeDeparture()
+        executor.typedOverLeftover.value = sessions[Self.sessionKey(args)]?.typedOverLeftover ?? false
         executor.unregisteredAlertGuidance = Self.batchAlertGuidance
         // 手の間でこの関数が木を撮り直さない(座標の手の前の読みは、解決を使わない手の前だけ)ので持ち越せる(StepExecutor.carriesSettledTreeBetweenSteps)
         executor.carriesSettledTreeBetweenSteps = true
@@ -1085,8 +1086,11 @@ extension MCPServer {
                 throw MCPError(lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")
                     + "\(index + 1). \(plan.summary) — REFUSED, nothing was sent: \(mistake)")
             }
-            executor.nextStepSetsPicker = plans[(index + 1)...].first { !Self.isBatchDeclaration($0.step) }?.step.action == "setPickerValue"
-            let outcome = await executor.execute(plan.step)
+            let nextStep = plans[(index + 1)...].first { !Self.isBatchDeclaration($0.step) }?.step
+            executor.nextStepSetsPicker = nextStep?.action == "setPickerValue"
+            // type の直後の pressEnter は ft_type の pressEnter と同じ扱い(前の中身が残り焦点が離れた回に、Enter を別の欄へ送らない)
+            let returnFollows = plan.step.action == "type" && nextStep?.action == "pressEnter"
+            let outcome = await TypeClearFirstScope.$returnFollows.withValue(returnFollows) { await executor.execute(plan.step) }
             Self.splitReverseSweepPhase("step \(index + 1)", outcome)
             noteAnsweredAlerts()
             let pressedSystemAlert = systemAlertPressed.withLock { pressed in
@@ -1123,6 +1127,8 @@ extension MCPServer {
                     noteClosedDeclarations(executor.goneInterruptionKeys.union(index == firstActing ? closedBeforeFirstStep : []))
                 }
             }
+            // 記録(`recordAction`)が捨てた後に書き戻す = この手が立てた印を残す
+            sessions[Self.sessionKey(args), default: DeviceSession()].typedOverLeftover = executor.typedOverLeftover.value
             let refNote = index == firstActing ? (refResolutionNote ?? "") : ""
             guard outcome.status.isSuccess else {
                 let reason = Self.failureReason(outcome)

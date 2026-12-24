@@ -138,11 +138,117 @@ final class ReplaceClearJoinTests: XCTestCase {
         for (typed, actual) in [("abc", "   abc"), ("abc", "abc  "), ("abc", "\u{3000}abc"), ("abc", "検索abc"), ("abc", "   ab"), ("abc", "   "),
                                 (" abc", "   abc"), ("abc", "ab   "), ("abc", "検索ab"), ("abc", "検索ABC"), ("abc", "   ABC"),
                                 (" abc", "    ABC"), (" abc", "    ab"), ("abc ", "ABC   ")] {
-            XCTAssertTrue(TypeReadback.holdsLeftover(typed: typed, actual: actual, placeholder: "検索"), "\(typed) \(actual)")
+            XCTAssertTrue(TypeReadback.holdsLeftover(typed: typed, actual: actual, placeholder: "検索", whitespaceWasReadable: false), "\(typed) \(actual)")
         }
         for (typed, actual) in [("abc", "abc"), ("abc", ""), ("abc", "ab"), ("1000", "1,000"), (" abc", " abc"), (" abc", " ab"), ("100", "$100.00"),
                                 ("abc", "ABC"), ("ab c", "ab "), ("abc", "abcabc"), ("検索x", "検索X")] {
-            XCTAssertFalse(TypeReadback.holdsLeftover(typed: typed, actual: actual, placeholder: "検索"), "\(typed) \(actual)")
+            XCTAssertFalse(TypeReadback.holdsLeftover(typed: typed, actual: actual, placeholder: "検索", whitespaceWasReadable: false), "\(typed) \(actual)")
+        }
+    }
+
+    /// 空白だけの値が打つ前に読める欄では、本文の前後に増えただけの空白はアプリが足したもの。欠け・大文字化が重なった値と placeholder と同じ文字列は、どの欄でも前の中身
+    func testWhitespaceIsNotLeftoverWhereItWasReadable() {
+        for actual in ["   abc", "abc ", "\u{3000}abc", " abc ", "abc\u{3000}"] {
+            XCTAssertFalse(TypeReadback.holdsLeftover(typed: "abc", actual: actual, placeholder: "検索", whitespaceWasReadable: true), actual)
+        }
+        for actual in ["検索abc", "abc検索", "検索ab", "検索ABC", "   ab", "ab  ", "   ABC", "ABC "] {
+            XCTAssertTrue(TypeReadback.holdsLeftover(typed: "abc", actual: actual, placeholder: "検索", whitespaceWasReadable: true), actual)
+        }
+    }
+
+    /// placeholder が空白だけの欄は、同じ空白が入っていても空と読めるので、空白も前の中身とみなす
+    func testWhitespaceIsLeftoverWhenThePlaceholderIsWhitespace() {
+        XCTAssertTrue(TypeReadback.holdsLeftover(typed: "abc", actual: " abc", placeholder: " ", whitespaceWasReadable: true))
+        for placeholder in [nil, "", "検索"] {
+            XCTAssertFalse(TypeReadback.holdsLeftover(typed: "abc", actual: " abc", placeholder: placeholder, whitespaceWasReadable: true))
+        }
+    }
+
+    /// 出どころの照会は、本物の UIKit の欄と分からないときだけ。CMP・自前描画・不明は読めない側
+    func testWhereWhitespaceOnlyValuesAreReadable() {
+        for axClass in ["UITextField", "UITextView", "UISearchTextField", "UISearchBarTextField"] {
+            XCTAssertTrue(TypeReadback.whitespaceOnlyValueIsReadable(axClass: axClass, renderer: { XCTFail("asked for \(axClass)"); return nil }()))
+        }
+        for (renderer, readable) in [("flutter", true), ("web", true), ("compose", false), ("uikitCustom", false), ("uikit", false), (nil, false)] {
+            for axClass in ["UIAccessibilityElement", "NSObject", nil] {
+                XCTAssertEqual(TypeReadback.whitespaceOnlyValueIsReadable(axClass: axClass, renderer: renderer), readable, "\(renderer ?? "nil")")
+            }
+        }
+    }
+
+    /// ランナーは単体で動かせないので配線をソースで見る: 前の中身を消せずに残した回は、2か所(ref あり・焦点の欄)とも末尾の改行を送らず、
+    /// 応答の印で知らせる。印は /type ごとに戻す
+    func testTheRunnerWithholdsTheReturnAndReportsTheLeftover() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "try performTypeReadback(").count - 1, 2)
+        XCTAssertEqual(source.components(separatedBy: "if hasTrailingNewline, !typeLeftLeftover {").count - 1, 2)
+        XCTAssertEqual(source.components(separatedBy: "if hasTrailingNewline").count - 1, 2)
+        XCTAssertTrue(source.contains("nodeLink: req.ref.flatMap { refNodeLinks[$0] })"))
+        XCTAssertTrue(source.contains("nodeLink: captured.nodeLinks[target.ref])"))
+        XCTAssertTrue(source.contains("if leftoverNotCleared {\n            typeLeftLeftover = true"))
+        XCTAssertTrue(source.contains("typeLeftLeftover = false\n        let note = try inputQuiescence"))
+        XCTAssertTrue(source.contains("leftoverNotCleared: typeLeftLeftover ? true : nil"))
+    }
+
+    /// 直前の type が前の中身を消せずに残したら、続く pressEnter は送らずに失敗にする(検証・追記を挟んでも同じ)。
+    /// 触る操作・置き換える type・画面を移すコマンドを挟んだら、これまでどおり送る
+    func testPressEnterIsNotSentRightAfterALeftover() async {
+        func enterPassed(leftover: Bool = true, located: Bool = true, between: FlowStep? = nil, forget: Bool = false) async -> (passed: Bool, sent: Bool) {
+            let log = CallLog()
+            let field = ElementInfo(ref: 1, type: "textField", identifier: "f", label: nil, value: nil, placeholder: nil, enabled: true,
+                                    frame: FTRect(x: 1, y: 1, width: 100, height: 20), depth: 0, focused: true)
+            let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field]])
+            driver.clearsEmptyFieldWhileTyping = true
+            driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+            driver.leavesLeftover = leftover
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            let typed = await executor.execute(located ? FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "new", replace: true)
+                : FlowStep(action: "type", text: "new", replace: true))
+            XCTAssertTrue(typed.status.isSuccess)
+            XCTAssertEqual(driver.typedClearFirst, [true])
+            driver.leavesLeftover = false
+            if let between { _ = await executor.execute(between) }
+            if forget { executor.forgetLastInteraction() }
+            let enter = await executor.execute(FlowStep(action: "pressEnter"))
+            return (enter.status.isSuccess, log.entries.contains("primary.pressEnter"))
+        }
+        for blocked in [await enterPassed(), await enterPassed(located: false),
+                        await enterPassed(between: FlowStep(assert: "exists", locator: FlowLocator(id: "f"))),
+                        await enterPassed(between: FlowStep(action: "type", text: "x", replace: false))] {
+            XCTAssertFalse(blocked.passed)
+            XCTAssertFalse(blocked.sent)
+        }
+        for sent in [await enterPassed(leftover: false), await enterPassed(forget: true),
+                     await enterPassed(between: FlowStep(action: "tap", locator: FlowLocator(id: "f"))),
+                     await enterPassed(between: FlowStep(action: "type", text: "x", replace: true))] {
+            XCTAssertTrue(sent.passed)
+            XCTAssertTrue(sent.sent)
+        }
+    }
+
+    /// hideKeyboard が最後の手段で送る Enter と、追記の改行も、前の中身が残った後は送らない。残っていなければ送る
+    func testOtherEntersAreNotSentAfterALeftoverEither() async {
+        for (step, sentCall) in [(FlowStep(action: "hideKeyboard"), "primary.pressEnter"),
+                                 (FlowStep(action: "type", text: "y\n", replace: false), "primary.type(ref:nil)")] {
+            for leftover in [true, false] {
+                let log = CallLog()
+                let field = ElementInfo(ref: 1, type: "textField", identifier: "f", label: nil, value: nil, placeholder: nil, enabled: true,
+                                        frame: FTRect(x: 1, y: 1, width: 100, height: 20), depth: 0, focused: true)
+                let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field]])
+                driver.clearsEmptyFieldWhileTyping = true
+                driver.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+                driver.afterPressEnter = { driver.keyboardFrame = nil }
+                driver.leavesLeftover = leftover
+                let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+                _ = await executor.execute(FlowStep(action: "type", locator: FlowLocator(id: "f"), text: "new", replace: true))
+                let before = log.entries.count
+                let outcome = await executor.execute(step)
+                let sent = log.entries.dropFirst(before).contains(sentCall)
+                XCTAssertEqual(sent, !leftover, "\(step.action ?? "") \(log.entries)")
+                XCTAssertEqual(outcome.status.isSuccess, !leftover, "\(outcome.status)")
+                if leftover { XCTAssertTrue(outcome.status.failureMessage?.contains(TypeClearFirstScope.enterAfterLeftover) == true) }
+            }
         }
     }
 
@@ -208,7 +314,7 @@ final class ReplaceClearJoinTests: XCTestCase {
         for text in ["abc", "abc\n", " abc", String(repeating: "k", count: 256)] {
             XCTAssertTrue(TypeReadback.canCheckLeftoverAfterTyping(text), text)
         }
-        XCTAssertFalse(TypeReadback.holdsLeftover(typed: "abc", actual: "xabc", placeholder: nil))
+        XCTAssertFalse(TypeReadback.holdsLeftover(typed: "abc", actual: "xabc", placeholder: nil, whitespaceWasReadable: false))
         for text in ["", "\n", "  ", "  \n", "a\nb", "a\n\n", "a\r\n", String(repeating: "k", count: 257)] {
             XCTAssertFalse(TypeReadback.canCheckLeftoverAfterTyping(text), text)
         }

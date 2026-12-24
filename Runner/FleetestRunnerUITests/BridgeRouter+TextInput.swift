@@ -52,9 +52,10 @@ extension BridgeRouter {
     func handleType(_ body: Data) throws -> BridgeHTTPServer.Response {
         _ = QuiescenceWait.takeCapNote()  // 前の操作の数え残しを捨てる(応答の注記はこの操作の分だけ)
         // **待ちの上限を縮めて打つ**(QuiescenceWait の冒頭)。上限まで待った回は注記に残す(読み手が遅さの理由を読める)
+        typeLeftLeftover = false
         let note = try inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }
         return .json(OKResponse(note: [note, QuiescenceWait.takeCapNote()].compactMap { $0 }.joined(separator: "; ")
-            .nilIfEmpty))
+            .nilIfEmpty, leftoverNotCleared: typeLeftLeftover ? true : nil))
     }
 
     /// `/type` の本体(戻り値は読み返しの注記)。待ちの上限は `handleType` が掛ける
@@ -107,10 +108,11 @@ extension BridgeRouter {
            let target = req.ref.flatMap({ refElements[$0] }),
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: Array(refElements.values),
-                                               replacesContent: req.clearFirst == true, returnFollows: hasTrailingNewline)
+                                               replacesContent: req.clearFirst == true, nodeLink: req.ref.flatMap { refNodeLinks[$0] })
             // 本文を入れ切ってから発火する(app 全体へ送るのは従来どおり。要素への typeText は
-            // ランナーごと落ちうる)
-            if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
+            // ランナーごと落ちうる)。前の中身を消せずに残した回は送らない(焦点が離れた・欄が動いた後の Return は、別の欄か残った値を送信する。
+            // ホストが `OKResponse.leftoverNotCleared` で失敗にする)
+            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); app.typeText("\n") }
             return note
         }
         // **この分岐だけ焦点の有無を確かめる**(ライブクエリ = 上のコメントで避けている
@@ -141,8 +143,8 @@ extension BridgeRouter {
             if req.clearFirst == true, !TypeReadback.readsEmpty(target, in: captured.elements) { throw Self.clearFirstRefused }
             // 基準はタップの後の木(撃つ前の木だと、タップで変わった焦点の表示を「アプリの反応」と読む)
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements,
-                                               replacesContent: req.clearFirst == true, returnFollows: hasTrailingNewline)
-            if hasTrailingNewline { ResponseMeasurement.noteInjection(); app.typeText("\n") }
+                                               replacesContent: req.clearFirst == true, nodeLink: captured.nodeLinks[target.ref])
+            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); app.typeText("\n") }
             return note
         }
         // 伏せ字の欄は読み返さずに撃つので、打鍵がどこへ行ったかを後から分けられない。打鍵の前後の欄の文字数と焦点の識別だけ注記に残す
@@ -198,11 +200,11 @@ extension BridgeRouter {
     /// 戻り値は driverFallback へ運ぶ注記(打ち直しが起きたときだけ non-nil)。
     /// `elementsBeforeTyping` は全文が欠けたときの判定にだけ使う。
     /// `replacesContent` = 空と読めた欄の置き換え(`TypeRequest.clearFirst`)。読み返しに前の中身が見えたら(`TypeReadback.holdsLeftover`)、
-    /// 読めた値を消す本数の delete と全文で1回だけ打ち直す。`returnFollows` = 呼び手がこの後に Return を送る
+    /// 読めた値を消す本数の delete と全文で1回だけ打ち直す。`nodeLink` = 対象の節(余りが見えた回だけ、描画の出どころを聞く)
     /// 末尾の改行は呼び手が本体の読み返し成立後に別送する(呼び手側のコメント参照)
     private func performTypeReadback(_ app: XCUIApplication, target initialTarget: ElementInfo, main: String,
                                      elementsBeforeTyping initialElements: [ElementInfo],
-                                     replacesContent: Bool, returnFollows: Bool) throws -> String? {
+                                     replacesContent: Bool, nodeLink: NodeLink?) throws -> String? {
         var target = initialTarget
         var elementsBeforeTyping = initialElements
         var relocatedByFocus = false
@@ -231,6 +233,7 @@ extension BridgeRouter {
         var beforeClearingLeftover: String?
         var leftoverKeptAsFormatting = false
         var leftoverNotCleared = false
+        var whitespaceReadable: Bool?
         // 直前の追送を撃った時点の値。追送の後も同じ値なら、それ以上撃っても重複するだけ(ホストの verifyTypedText と同じ規律)
         var valueAtLastResend: String?
         // 打ち直しの delete は末尾から消す前提。複数行の欄はカーソルが先頭寄りに残ることがある(TypeReadback.plan の位置違い)ので、先に末尾へ送る
@@ -289,8 +292,19 @@ extension BridgeRouter {
                                                              protectedPrefixCount: priorCount)
             let plan = TypeReadback.plan(expected: readbackTarget, actual: actual,
                                          protectedPrefixCount: readbackTarget == expected ? priorCount : 0)
-            let leftover = replacesContent && plan != .done
-                && TypeReadback.holdsLeftover(typed: main, actual: actual, placeholder: target.placeholder)
+            // 空白だけの値が打つ前に読める欄なら、本文の前後に増えただけの空白はアプリが足したもの(出どころの照会はこの回だけ)
+            func leavesLeftover(whitespaceWasReadable: Bool) -> Bool {
+                TypeReadback.holdsLeftover(typed: main, actual: actual, placeholder: target.placeholder,
+                                           whitespaceWasReadable: whitespaceWasReadable)
+            }
+            var leftover = replacesContent && plan != .done && leavesLeftover(whitespaceWasReadable: false)
+            if leftover, !leavesLeftover(whitespaceWasReadable: true) {
+                if whitespaceReadable == nil {
+                    whitespaceReadable = TypeReadback.whitespaceOnlyValueIsReadable(axClass: initialTarget.axClass,
+                                                                                    renderer: nodeLink.flatMap { renderer(of: $0) })
+                }
+                leftover = whitespaceReadable != true
+            }
             if relocatedByFocus, leftover {
                 leftoverNotCleared = true
                 break loop
@@ -402,11 +416,7 @@ extension BridgeRouter {
         if movedAndUnread { return TypeReadback.targetMovedNote + leftoverUnchecked }
         if unreadable, replacesContent { return TypeReadback.leftoverUncheckedNote }
         if leftoverNotCleared {
-            // 焦点が離れた・欄が動いた後の Return は、別の欄か前の中身の残った値を送信する
-            if returnFollows {
-                throw BridgeError(422, "the text was typed, but the field holds more than the typed text (spaces or its placeholder text) and it had"
-                    + " moved or lost keyboard focus, so it was not cleared and Return was not pressed — check the field's value before going on")
-            }
+            typeLeftLeftover = true
             return "the field holds more than the typed text (spaces or its placeholder text), and it had moved or lost keyboard focus,"
                 + " so it was not cleared and typed again — check the field's value"
         }
@@ -424,7 +434,8 @@ extension BridgeRouter {
                 + " Check the field's value if it matters"
         }
         if whitespaceAltered {
-            return "the field holds different whitespace than the typed text"
+            return (clearedLeftover ? "the field held other content, so it was cleared and the text was typed again; " : "")
+                + "the field holds different whitespace than the typed text"
                 + " (e.g. a space became a full-width space); accepted — check the value with textIs"
         }
         if leftoverKeptAsFormatting {

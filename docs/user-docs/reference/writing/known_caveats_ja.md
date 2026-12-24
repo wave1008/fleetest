@@ -191,6 +191,7 @@
 
 ### pressEnter, hideKeyboard
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
+- [欄にほかの中身が残った `type` の直後の `pressEnter()` は失敗する(iOS・xcuitest モード)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `type` の注記にそう出たときは Enter を送りません。欄をタップして入力し直します。
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
 - [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native と Flutter の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
 - [フォーカスの無いまま残ったキーボードは、ホームへ出て閉じる(iOS)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `hideKeyboard()` は、どの欄にもフォーカスが無く背景のタップでも閉じないとき、ホーム画面へ出てアプリを前面へ戻します。アプリは再起動しませんが、一瞬バックグラウンドになります。

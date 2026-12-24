@@ -404,9 +404,14 @@ public enum TypeReadback {
     /// 空と読めた欄へ `typed` を打った後の値 `actual` に、打つ前からの中身が見えるか。空の読みに隠れるのは空白と placeholder と同じ文字列だけで、
     /// 打つと一緒に読めるようになる(`   abc`。SwiftUI・CMP・Flutter・RN・UIKit の検索欄・WebView で実測)。それ以外の余り(`$100.00`)はアプリの整形なので false。
     /// 打鍵が欠けた・大文字にされた回(`   ab`・`SEARCHABC`)でも見えるよう、本文を含まない値は端だけで見る
-    public static func holdsLeftover(typed: String, actual: String, placeholder: String?) -> Bool {
+    /// `whitespaceWasReadable` = 空白だけの値が打つ前に読める欄(`whitespaceOnlyValueIsReadable`)。空と読めた時点で空白は無かったので、
+    /// 本文がそろっていて前後に空白が増えただけなら、アプリが足したもの。欠け・大文字化が重なった値は `plan` が説明できず注記なしで通すので、ここで拾う
+    public static func holdsLeftover(typed: String, actual: String, placeholder: String?, whitespaceWasReadable: Bool) -> Bool {
         guard actual != typed, !typed.hasPrefix(actual) else { return false }
         let hint = (placeholder ?? "").lowercased()
+        // placeholder が空白だけの欄では、同じ空白が中身でも空と読める = 足された空白と見分けられない
+        if whitespaceWasReadable, hint.isEmpty || !hint.allSatisfy(\.isWhitespace),
+           actual.trimmingCharacters(in: .whitespaces) == typed.trimmingCharacters(in: .whitespaces) { return false }
         if let range = actual.range(of: typed) {
             let rest = String(actual[..<range.lowerBound] + actual[range.upperBound...])
             if rest.allSatisfy(\.isWhitespace) || rest.lowercased() == hint { return true }
@@ -415,6 +420,13 @@ public enum TypeReadback {
         func edge(_ text: some Sequence<Character>) -> Int { text.prefix(while: \.isWhitespace).count }
         if edge(actual) > edge(typed) || edge(actual.reversed()) > edge(typed.reversed()) { return true }
         return !hint.isEmpty && actual.lowercased().hasPrefix(hint) && !typed.lowercased().hasPrefix(hint)
+    }
+
+    /// XCUITest で、空白だけの値がそのまま読める欄か(iOS 27.3 の Simulator で `"   "`・全角空白を入れて実測)。UIKit の本物の欄
+    /// (SwiftUI・RN も実体はこれ)・Flutter・WebView は読め、CMP は空と同じ nil になる。ほかの自前描画・不明は読めない側に倒す
+    public static func whitespaceOnlyValueIsReadable(axClass: String?, renderer: @autoclosure () -> String?) -> Bool {
+        if let axClass, ["UITextField", "UITextView", "UISearchTextField", "UISearchBarTextField"].contains(axClass) { return true }
+        return ["flutter", "web"].contains(renderer() ?? "")
     }
 
     /// 値の正規化(nil・placeholder と同値は「未入力」= 空文字)

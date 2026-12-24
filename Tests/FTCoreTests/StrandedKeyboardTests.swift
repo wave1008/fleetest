@@ -46,6 +46,19 @@ final class StrandedKeyboardTests: XCTestCase {
         XCTAssertFalse(executor.hideKeyboardLeftStranded)
     }
 
+    /// 前の中身が残った type の後は Enter を送らないが、焦点の無いキーボードを閉じる手はそのまま使う
+    func testStillClosesItAfterATypeThatLeftOtherContent() async throws {
+        let log = CallLog()
+        let driver = driver("primary", log)
+        driver.afterActivate = { driver.keyboardFrame = nil }
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.2))
+        executor.typedOverLeftover.value = true
+        let outcome = await hide(executor)
+        XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
+        XCTAssertFalse(log.entries.contains { $0.contains("pressEnter") }, "\(log.entries)")
+        XCTAssertTrue(log.entries.contains("primary.home"))
+    }
+
     /// 戻しても閉じなければ、試した事実を言って赤(黙って緑にしない・繰り返さない)
     func testSaysSoWhenGoingHomeAndBackDidNotCloseIt() async throws {
         let log = CallLog()

@@ -48,6 +48,9 @@ struct DeviceSession {
     /// tap / type 以外の操作(`recordInteraction`)で消える —— 間に別の操作を挟んだ type は
     /// 「叩いた欄へ入れる」意図ではない
     var lastTapTarget: ElementInfo?
+    /// 前の ft_type / ft_batch の type が、前の中身を消せずに残した(`StepExecutor.typedOverLeftover` を呼び出しをまたいで持ち越す)。立っている間は、
+    /// 対象なしの Enter を送らない。捨てるのは `recordAction`(規則は `TypeClearFirstScope.keepsLeftover`)
+    var typedOverLeftover = false
     /// `lastTapTarget` を叩く直前の木で焦点のあった要素(無ければ nil)。ref の tap のたびに上書きするので消さなくてよい
     /// (読むのは `lastTapTarget` がある回だけ)。焦点が叩く前からそこにあったかを見分ける材料
     var focusedBeforeLastTap: ElementInfo?

@@ -812,14 +812,19 @@ public struct OKResponse: Codable {
     /// XCUITest ランナーが押す前に、画面(木)が止まるのを待った時間(ミリ秒・XCTest の知らせを待った分も含む)。
     /// 知らせがすぐ来て木を読まなかった回・待たない回・他のブリッジは nil。測る口で、ホストの挙動は変えない
     public var stableWaitMs: Int?
+    /// XCUITest ランナーの `/type`(`TypeRequest.clearFirst`)が立てる: 前の中身が残ったが、欄が動いたか焦点が離れていて消せなかった
+    /// (`note` にも同じ事実が載る)。本文の末尾の改行も送っていない。ホストは改行のある手・Enter が続く手を失敗にし、以後の Enter を送らない
+    /// (`BridgeClient.type`・`TypeClearFirstScope.leftoverSeen`)
+    public var leftoverNotCleared: Bool?
     public init(ok: Bool = true, note: String? = nil, atEdge: Bool? = nil, hitAreaMiss: TapHitAreaMiss? = nil,
-                tapDelivery: TapDelivery? = nil, stableWaitMs: Int? = nil) {
+                tapDelivery: TapDelivery? = nil, stableWaitMs: Int? = nil, leftoverNotCleared: Bool? = nil) {
         self.ok = ok
         self.note = note
         self.atEdge = atEdge
         self.hitAreaMiss = hitAreaMiss
         self.tapDelivery = tapDelivery
         self.stableWaitMs = stableWaitMs
+        self.leftoverNotCleared = leftoverNotCleared
     }
 }
 
