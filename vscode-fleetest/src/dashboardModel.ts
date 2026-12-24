@@ -24,6 +24,10 @@ export interface RunMetaRecord {
   readonly total?: number | null;
   readonly passed?: number | null;
   readonly failed?: number | null;
+  /** SIGINT/SIGTERM で中断した run。それ以外は欄ごと省く。 */
+  readonly interrupted?: boolean | null;
+  /** ツールが異常として run を止めた理由(英語)。開始前に止まった run は total 0 とこの欄を持つ。 */
+  readonly abortReason?: string | null;
   /** 実行中に劣化・離脱したワーカー(「label: 理由」)。Swift 側 RunMetaRecord.degradedWorkers と対。
    * 空/未発生は省略(nil)。連鎖失敗の事後診断用(現状はダッシュボード未表示・run.json に永続化のみ)。 */
   readonly degradedWorkers?: readonly string[] | null;
@@ -199,6 +203,7 @@ export interface FixSuggestionRecord {
 export interface ScenarioRunRecord {
   readonly runID: string;
   readonly scenarioID: string;
+  readonly variant?: string | null;
   readonly title?: string | null;
   readonly platform: string;
   readonly worker?: string | null;
@@ -281,6 +286,7 @@ export interface InsightRecord {
   readonly count?: number | null;
   /** durationRegression のみ */
   readonly deltaPct?: number | null;
+  readonly variant?: string | null;
 }
 
 /** `--performance` run 1本(`fleetest api results` の performance.runs[])。 */
@@ -315,6 +321,7 @@ export interface PerfRunRow {
 /** 選んだ2件のシナリオ単位の所要突き合わせ(`fleetest api results-compare` の comparison[])。悪化が正、降順。 */
 export interface PerfScenarioDelta {
   readonly scenarioID: string;
+  readonly variant?: string | null;
   readonly platform: string;
   readonly latestMs: number;
   readonly previousMs: number;
@@ -544,6 +551,8 @@ function isRunMetaRecord(value: unknown): value is RunMetaRecord {
     isOptNumber(value.passed) &&
     isOptNumber(value.failed) &&
     isOptBoolean(value.performanceMode) &&
+    isOptBoolean(value.interrupted) &&
+    isOptString(value.abortReason) &&
     isOptStringArray(value.variants)
   );
 }
@@ -682,6 +691,7 @@ function isInsightRecord(value: unknown): value is InsightRecord {
     isOptString(value.platform) &&
     isOptString(value.worker) &&
     isOptString(value.host) &&
+    isOptString(value.variant) &&
     typeof value.message === "string" &&
     isOptNumber(value.count) &&
     isOptNumber(value.deltaPct)
@@ -752,6 +762,7 @@ function isScenarioRunRecord(value: unknown): value is ScenarioRunRecord {
   if (
     typeof value.runID !== "string" ||
     typeof value.scenarioID !== "string" ||
+    !isOptString(value.variant) ||
     !isOptString(value.title) ||
     typeof value.platform !== "string" ||
     !isOptString(value.worker) ||
@@ -805,6 +816,7 @@ function isPerfScenarioDelta(value: unknown): value is PerfScenarioDelta {
   if (!isRecord(value)) return false;
   return (
     typeof value.scenarioID === "string" &&
+    isOptString(value.variant) &&
     typeof value.platform === "string" &&
     typeof value.latestMs === "number" &&
     typeof value.previousMs === "number" &&

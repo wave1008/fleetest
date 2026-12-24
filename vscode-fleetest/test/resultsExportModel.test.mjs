@@ -98,7 +98,7 @@ test("extractResultsExportScenarioSource: timeline/failedSteps/errorLogs は寛�
 
 // ---- buildResultsExportModel: シナリオ結果の判定 ----
 
-test("結果判定: skipKind があれば passed の値に関わらずスキップ", () => {
+test("結果判定: 対象外(notApplicable)は passed の値に関わらずスキップ", () => {
   const source = extract({ scenarioID: "C.S1", passed: true, skipKind: "notApplicable", startedAt: "2026-09-20T00:00:00.000Z" });
   const row = modelFrom([source]).scenarios[0];
   assert.equal(row.result, "skipped");
@@ -122,6 +122,16 @@ test("結果判定: passed:true(他フラグ無し)なら成功", () => {
 test("結果判定: passed:false(他フラグ無し)なら失敗", () => {
   const source = extract({ scenarioID: "C.S1", passed: false, startedAt: "2026-09-20T00:00:00.000Z" });
   assert.equal(modelFrom([source]).scenarios[0].result, "failure");
+});
+
+test("結果判定: run の失敗数に数える skipKind はスキップにせず失敗(中断は中断)", () => {
+  const sources = ["noWorker", "earlierTestFailed", "earlierSetupFailed", "interrupted"].map((skipKind, i) =>
+    extract({ scenarioID: `C.S${i}`, passed: false, skipKind, startedAt: `2026-09-20T00:00:0${i}.000Z` }));
+  const model = modelFrom(sources);
+  assert.deepEqual(model.scenarios.map((s) => s.result), ["failure", "failure", "failure", "interrupted"]);
+  assert.equal(model.overview.scenarioSkipped, 0);
+  assert.equal(model.overview.scenarioFailed, 3);
+  assert.equal(model.classes[0].failedCount, 4);
 });
 
 // ---- buildResultsExportModel: 失敗シナリオ行の各欄 ----
@@ -195,7 +205,7 @@ test("クラス集計: 初出順・シナリオ数・成功数・失敗数(ス�
   const a = extract({ scenarioID: "B.S1", passed: true, startedAt: "2026-09-20T00:00:01.000Z", durationMs: 1000 });
   const b = extract({ scenarioID: "A.S1", passed: true, startedAt: "2026-09-20T00:00:00.000Z", durationMs: 2000 });
   const c = extract({ scenarioID: "A.S2", passed: false, startedAt: "2026-09-20T00:00:02.000Z", durationMs: 500 });
-  const d = extract({ scenarioID: "A.S3", passed: false, skipKind: "filtered", startedAt: "2026-09-20T00:00:03.000Z", durationMs: 100 });
+  const d = extract({ scenarioID: "A.S3", passed: false, skipKind: "notApplicable", startedAt: "2026-09-20T00:00:03.000Z", durationMs: 100 });
   const model = modelFrom([a, b, c, d]);
   assert.deepEqual(model.classes.map((cl) => cl.classID), ["A", "B"], "startedAt 昇順で見た初出順");
   const classA = model.classes.find((cl) => cl.classID === "A");

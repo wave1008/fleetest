@@ -1201,3 +1201,81 @@ test("デバイスの健全性: 機械の並びは設定タブのマシン一覧
     hosts: [{ machine: "M1Ultra", host: "u@u", dir: "" }, { machine: "M1Max", host: "u@m", dir: "" }] });
   assert.deepEqual(names(), ["ios:c", "ios:b", "ios:a"]);
 });
+
+// ---- 途中で止まった run の見出し --------------------------------------------------------
+
+function headlineBadge(t, runOverrides) {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  sendToWebview({ type: "dashboard", message: { type: "data", payload: basePayload({ runs: [{ ...RUN, ...runOverrides }] }) } });
+  const badge = window.document.querySelector("#headline-latest .headline-badge");
+  return { badge, text: window.document.getElementById("headline-latest").textContent };
+}
+
+test("headline: 開始前に止まった run(abortReason・total 0)は合格の印にせず理由を出す", (t) => {
+  const { badge, text } = headlineBadge(t, { total: 0, passed: 0, failed: 0, abortReason: "bridge did not start" });
+  assert.ok(badge.classList.contains("pending"));
+  assert.ok(!badge.classList.contains("ok"));
+  assert.match(badge.textContent, /中断/);
+  assert.match(text, /bridge did not start/);
+});
+
+test("headline: 中断された run は合格の印にしない。失敗があれば赤のまま", (t) => {
+  assert.ok(headlineBadge(t, { total: 2, passed: 2, failed: 0, interrupted: true }).badge.classList.contains("pending"));
+  const failed = headlineBadge(t, { interrupted: true }).badge;
+  assert.ok(failed.classList.contains("bad"));
+  assert.match(failed.textContent, /中断/);
+});
+
+test("headline: total 0 だけ(全部が対象外)は中断にしない", (t) => {
+  const { badge } = headlineBadge(t, { total: 0, passed: 0, failed: 0 });
+  assert.ok(badge.classList.contains("ok"));
+  assert.doesNotMatch(badge.textContent, /中断/);
+});
+
+// ---- バリアントの行の見分け ----------------------------------------------------------
+
+test("不安定・遅いシナリオの表と2件の比較はバリアント名を添える", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  const payload = basePayload({
+    flaky: ["light", "dark"].map((variant) => ({
+      scenarioID: "A.S", variant, platform: "ios", runs: 4, failureRate: 50, flakinessScore: 0.5, recentResults: [true, false],
+    })),
+    slow: [{ scenarioID: "A.S", variant: "dark", platform: "ios", runs: 4, avgDurationMs: 100, p90DurationMs: 100 }],
+  });
+  sendToWebview({ type: "dashboard", message: { type: "data", payload } });
+  const first = (id) => [...window.document.querySelectorAll(`#${id} tr`)].map((tr) => tr.querySelector("td").textContent);
+  assert.deepEqual(first("table-flaky-body"), ["A.S [light]", "A.S [dark]"]);
+  assert.deepEqual(first("table-slow-body"), ["A.S [dark]"]);
+});
+
+// ---- 実行履歴・run 詳細の印 -----------------------------------------------------------
+
+function record(skipKind, passed, second, variant) {
+  return {
+    schemaVersion: 1, runID: `run-${second}`, scenarioID: "A.S", platform: "ios", host: "H", skipKind, variant,
+    passed, startedAt: `2026-09-01T00:00:${second}Z`, durationMs: 100, scenes: [],
+    steps: { total: 0, passed: 0, failed: 0 },
+  };
+}
+
+test("実行履歴: 未実行・対象外は合格/失敗の印にしない。行のバリアントの記録だけを出す", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  const summary = [{ scenarioID: "A.S", variant: "dark", platform: "ios", runs: 5, successRate: 50 }];
+  sendToWebview({ type: "dashboard", message: { type: "data", payload: basePayload({ summary }) } });
+  window.document.querySelector("#table-summary-body td.scenario-id-clickable").click();
+  assert.match(window.document.getElementById("trend-title").textContent, /A\.S \[dark\] \[ios\]/);
+  const records = [
+    record("interrupted", false, "15", "dark"),
+    record("earlierTestFailed", false, "14", "dark"),
+    record("earlierSetupFailed", false, "13", "dark"),
+    record("notApplicable", true, "12", "dark"),
+    record("noWorker", false, "11", "dark"),
+    record(undefined, true, "10", "light"),
+  ];
+  sendToWebview({ type: "dashboard", message: { type: "trend", scenarioID: "A.S", records } });
+  const marks = [...window.document.querySelectorAll("#trend-body tbody tr")].map((tr) => tr.querySelectorAll("td")[2].textContent);
+  assert.deepEqual(marks, ["⏭ 未実行", "⏭ 未実行", "⏭ 未実行", "– 対象外", "❌"]);
+});

@@ -2,6 +2,8 @@
 // 前回比の判定だけを持つ純関数群。DOM に触れない(document 参照が無い)ので、
 // headlineDiff.js(DOM 描画側)から import されるほか、単体テストから直接 import できる。
 
+import { scenarioUnitKey } from '../../scenarioUnitKey';
+
 /** groups = groupRuns(payload.runs) の戻り値(新しい順・各要素は1実行の構成 run 配列)。
  * 同じ profile で、全構成 run の total/passed/failed が揃っている直前のグループを探す。
  * 見つからなければ null(= 比較相手が無い)。 */
@@ -28,11 +30,17 @@ export function selectComparisonGroups(groups) {
   return null;
 }
 
+// Swift の集計と同じ (scenarioID, variant, platform)
 function scenarioKey(scenario) {
-  return scenario.scenarioID + '\u0000' + scenario.platform;
+  return scenarioUnitKey(scenario.scenarioID, scenario.variant) + '\u0000' + scenario.platform;
 }
 
-// 構成 run 全部のシナリオを (scenarioID, platform) ごとに1件へ畳む。同じ鍵が複数ある
+function scenarioEntry(scenario) {
+  const entry = { scenarioID: scenario.scenarioID, platform: scenario.platform };
+  return scenario.variant ? { ...entry, variant: scenario.variant } : entry;
+}
+
+// 構成 run 全部のシナリオを (scenarioID, variant, platform) ごとに1件へ畳む。同じ鍵が複数ある
 // (broadcast・フリート)ときは1件でも失敗していれば失敗 —— 後勝ちにすると読んだ順で結果が変わる。
 // skipKind のある記録(始まっていない)は比較から外す。
 function flattenScenarios(payloads) {
@@ -53,7 +61,7 @@ function flattenScenarios(payloads) {
 }
 
 /** latestPayloads/previousPayloads = results-run 応答の配列(構成 run ごと)。
- * (scenarioID, platform) の組で突き合わせ、新規失敗(最新で失敗かつ前回で成功)と
+ * (scenarioID, variant, platform) の組で突き合わせ、新規失敗(最新で失敗かつ前回で成功)と
  * 回復(最新で成功かつ前回で失敗)を返す。比較相手のいないシナリオは無視する。 */
 export function computeHeadlineDiff(latestPayloads, previousPayloads) {
   const latestMap = flattenScenarios(latestPayloads);
@@ -65,7 +73,7 @@ export function computeHeadlineDiff(latestPayloads, previousPayloads) {
     if (!previous || latest.passed === previous.passed) {
       continue;
     }
-    const entry = { scenarioID: latest.scenarioID, platform: latest.platform };
+    const entry = scenarioEntry(latest);
     if (!latest.passed && previous.passed) {
       newFailures.push(entry);
     } else {
@@ -90,7 +98,7 @@ export function listHealedScenarios(payloads) {
         continue;
       }
       seen.add(key);
-      healed.push({ scenarioID: scenario.scenarioID, platform: scenario.platform });
+      healed.push(scenarioEntry(scenario));
     }
   }
   return healed;

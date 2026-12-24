@@ -42,7 +42,7 @@ function insightLine(insight) {
   if (insight.scenarioID) {
     message.classList.add('scenario-id-clickable');
     // 行は OS ごと = 推移もその OS の run に絞る(platform を持たない行は全 OS)
-    message.addEventListener('click', () => requestTrend(insight.scenarioID, insight.platform ?? null));
+    message.addEventListener('click', () => requestTrend(insight.scenarioID, insight.platform ?? null, insight.variant));
   }
   li.append(icon, message);
   // deviceBias は scenarioID と worker の両方を持つので、デバイスへのリンクは本文と別に添える

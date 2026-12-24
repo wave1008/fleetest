@@ -10,11 +10,11 @@ import { t } from '../i18n.js';
 import { clearChildren, revealSection, td, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { machineLabel } from './machineNames.js';
-import { requestTrend } from './trend.js';
+import { recordMark, requestTrend } from './trend.js';
+import { scenarioUnitLabel } from '../../scenarioUnitKey';
 import {
   formatDurationHuman,
   formatLocalDateTime,
-  passFailMark,
 } from './format.js';
 
 const section = document.getElementById('section-run-detail');
@@ -317,7 +317,7 @@ function scenarioDetailRow(scenario, colSpan) {
   trendBtn.type = 'button';
   trendBtn.textContent = t('wvDashboard.runDetail.buttonTrend');
   trendBtn.addEventListener('click', () => {
-    requestTrend(scenario.scenarioID);
+    requestTrend(scenario.scenarioID, null, scenario.variant);
   });
   actions.appendChild(trendBtn);
   wrap.appendChild(actions);
@@ -330,8 +330,8 @@ function scenarioDetailRow(scenario, colSpan) {
 function scenarioRow(scenario, colSpan) {
   const tr = document.createElement('tr');
   tr.append(
-    td(passFailMark(scenario.passed)),
-    td(scenario.scenarioID),
+    td(recordMark(scenario)),
+    td(scenarioUnitLabel(scenario.scenarioID, scenario.variant)),
     td(scenario.worker || '–'),
     tdNum(formatDurationHuman(scenario.durationMs)),
     td(scenario.skipKind || '–'),

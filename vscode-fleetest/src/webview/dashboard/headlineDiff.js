@@ -8,6 +8,7 @@ import { clearChildren } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { requestTrend } from './trend.js';
 import { listHealedScenarios } from './headlineDiffLogic.js';
+import { scenarioUnitLabel } from '../../scenarioUnitKey';
 
 export { computeHeadlineDiff, listHealedScenarios, selectComparisonGroups } from './headlineDiffLogic.js';
 
@@ -25,8 +26,8 @@ function listSection(heading, entries) {
     const li = document.createElement('li');
     const span = document.createElement('span');
     span.className = 'scenario-id-clickable';
-    span.textContent = entry.scenarioID + ' [' + entry.platform + ']';
-    span.addEventListener('click', () => requestTrend(entry.scenarioID, entry.platform));
+    span.textContent = scenarioUnitLabel(entry.scenarioID, entry.variant) + ' [' + entry.platform + ']';
+    span.addEventListener('click', () => requestTrend(entry.scenarioID, entry.platform, entry.variant));
     li.appendChild(span);
     ul.appendChild(li);
   }

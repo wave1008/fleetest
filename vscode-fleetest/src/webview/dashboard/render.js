@@ -13,6 +13,7 @@ import {
   recentResultsMarks,
 } from './format.js';
 import { t } from '../i18n.js';
+import { scenarioUnitLabel } from '../../scenarioUnitKey';
 import { clearChildren, td, tdMid, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { machineLabels } from './machineNames.js';
@@ -27,11 +28,17 @@ export function renderHeadline(latestGroup) {
     return;
   }
   const counts = groupCounts(latestGroup);
+  // 途中で止まった run は failed 0 でも合格にしない(開始前に止まると total 0 / failed 0 になる)。
+  // total 0 だけでは判定しない(全部が対象外の run は正しい結果。DR-213)
+  const stopReasons = [...new Set(latestGroup.map(stopReason).filter(Boolean))];
+  const stopped = stopReasons.length > 0;
   const badge = document.createElement('span');
-  badge.className = 'headline-badge ' + (counts && counts.failed === 0 ? 'ok' : counts ? 'bad' : 'pending');
-  badge.textContent = counts
+  const failed = counts !== null && counts.failed > 0;
+  badge.className = 'headline-badge ' + (failed ? 'bad' : !stopped && counts ? 'ok' : 'pending');
+  const countsLabel = counts
     ? (counts.passed + ' passed / ' + counts.failed + ' failed')
     : t('wvDashboard.render.headlineIncomplete');
+  badge.textContent = stopped ? t('wvDashboard.render.headlineStopped', { counts: countsLabel }) : countsLabel;
 
   const meta = document.createElement('div');
   meta.className = 'headline-meta';
@@ -40,6 +47,9 @@ export function renderHeadline(latestGroup) {
     'machine: ' + groupMachinesText(latestGroup),
     'profile: ' + (latestGroup[0].profile || t('wvDashboard.render.none')),
   ];
+  if (stopped) {
+    parts.push(t('wvDashboard.render.stopReason', { reason: stopReasons.join(' / ') }));
+  }
   for (const part of parts) {
     const span = document.createElement('span');
     span.textContent = part;
@@ -47,6 +57,11 @@ export function renderHeadline(latestGroup) {
   }
 
   el.append(badge, meta);
+}
+
+/** 途中で止まった理由。止まっていなければ null(abortReason = ツールが止めた / interrupted = 中断の信号)。 */
+function stopReason(run) {
+  return run.abortReason || (run.interrupted ? t('wvDashboard.render.stopInterrupted') : null);
 }
 
 function anomalyBreakdown(anomalies) {
@@ -230,11 +245,11 @@ export function renderRunsTable(groups, statsByRunID, selectCell) {
 }
 
 /** summaryTable.js/flaky テーブルで共用(クリックで requestTrend)。行は OS ごとなので、推移もその OS の run に絞る */
-export function scenarioIdCell(scenarioID, platform) {
+export function scenarioIdCell(scenarioID, platform, variant, label = scenarioID) {
   const cell = document.createElement('td');
-  cell.textContent = scenarioID;
+  cell.textContent = label;
   cell.className = 'scenario-id-clickable';
-  cell.addEventListener('click', () => requestTrend(scenarioID, platform));
+  cell.addEventListener('click', () => requestTrend(scenarioID, platform, variant));
   return cell;
 }
 
@@ -246,9 +261,9 @@ export function renderFlakyTable(flaky) {
   const rows = [];
   for (const row of flaky) {
     const tr = document.createElement('tr');
-    tr.dataset.sig = JSON.stringify([row.scenarioID, row.platform, row.recentResults]);
+    tr.dataset.sig = JSON.stringify([row.scenarioID, row.variant, row.platform, row.recentResults]);
     tr.append(
-      scenarioIdCell(row.scenarioID, row.platform),
+      scenarioIdCell(row.scenarioID, row.platform, row.variant, scenarioUnitLabel(row.scenarioID, row.variant)),
       td(row.platform),
       // recentResults は新しい順: 先頭が「直近」列、残りが「履歴(新→旧)」列
       tdMid(recentResultsMarks(row.recentResults.slice(0, 1))),
@@ -290,7 +305,7 @@ export function renderSlowTable(slow) {
   for (const row of slow) {
     const tr = document.createElement('tr');
     tr.append(
-      td(row.scenarioID),
+      td(scenarioUnitLabel(row.scenarioID, row.variant)),
       td(row.platform || '–'),
       tdNum(String(row.runs)),
       tdNum(formatDurationHuman(row.avgDurationMs)),

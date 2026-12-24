@@ -8,6 +8,7 @@
 
 import { vscode } from './vscodeApi.js';
 import { t } from '../i18n.js';
+import { scenarioUnitLabel } from '../../scenarioUnitKey';
 import { clearChildren, revealSection, td, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { machineLabel } from './machineNames.js';
@@ -28,13 +29,32 @@ closeBtn.addEventListener('click', () => {
 
 // 行が OS ごとに分かれた表(summary・flaky)から開いたときだけ、その OS の run に絞る(null = 全 OS)
 let trendPlatform = null;
+// 開いた行のバリアントの run に絞る('' = バリアント無しの記録。集計の鍵が scenarioID × variant なので混ぜない)
+let trendVariant = '';
 
 function titleFor(scenarioID) {
-  return t('wvDashboard.trend.title', { scenarioID: trendPlatform ? `${scenarioID} [${trendPlatform}]` : scenarioID });
+  const label = scenarioUnitLabel(scenarioID, trendVariant);
+  return t('wvDashboard.trend.title', { scenarioID: trendPlatform ? `${label} [${trendPlatform}]` : label });
 }
 
-export function requestTrend(scenarioID, platform = null) {
+/** 一覧の結果の印。走らせていない記録(未実行・対象外)は合格/失敗の印にしない。
+ * 未実行の区分は Swift の ResultsRendering.trend と同じ。 */
+export function recordMark(record) {
+  switch (record.skipKind) {
+    case 'interrupted':
+    case 'earlierTestFailed':
+    case 'earlierSetupFailed':
+      return '⏭ ' + t('wvDashboard.trend.markNotRun');
+    case 'notApplicable':
+      return '– ' + t('wvDashboard.trend.markNotApplicable');
+    default:
+      return passFailMark(record.passed);
+  }
+}
+
+export function requestTrend(scenarioID, platform = null, variant = null) {
   trendPlatform = platform;
+  trendVariant = variant ?? '';
   section.style.display = 'block';
   titleEl.textContent = titleFor(scenarioID);
   clearChildren(bodyEl);
@@ -64,7 +84,7 @@ function recordRow(record) {
   tr.append(
     td(formatLocalDateTime(record.startedAt)),
     runIdCell,
-    td(passFailMark(record.passed)),
+    td(recordMark(record)),
     tdNum(formatDurationHuman(record.durationMs)),
     td(record.worker || '–'),
     td(machineLabel(record.host)),
@@ -76,7 +96,8 @@ export function showTrendData(scenarioID, records) {
   if (titleEl.textContent !== titleFor(scenarioID)) {
     return; // 別シナリオのリクエスト後に古い応答が届いた場合は無視する
   }
-  records = trendPlatform ? records.filter((record) => record.platform === trendPlatform) : records;
+  records = records.filter((record) => (record.variant ?? '') === trendVariant
+    && (!trendPlatform || record.platform === trendPlatform));
   if (records.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'section-empty';

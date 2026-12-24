@@ -108,6 +108,24 @@ test("computeHeadlineDiff: (scenarioID, platform) の組で突き合わせる(�
   assert.deepEqual(diff, { newFailures: [], recovered: [] });
 });
 
+test("computeHeadlineDiff: バリアントは別の鍵(新規失敗と回復が打ち消し合わない)", () => {
+  const sc = (variant, passed) => scenario({ scenarioID: "A", variant, passed });
+  const latest = [runPayload([sc("light", false), sc("dark", true)])];
+  const previous = [runPayload([sc("light", true), sc("dark", false)])];
+  assert.deepEqual(computeHeadlineDiff(latest, previous), {
+    newFailures: [{ scenarioID: "A", platform: "ios", variant: "light" }],
+    recovered: [{ scenarioID: "A", platform: "ios", variant: "dark" }],
+  });
+});
+
+test("listHealedScenarios: バリアントごとに1件", () => {
+  const sc = (variant) => scenario({ scenarioID: "A", variant, steps: { healed: 1 } });
+  assert.deepEqual(listHealedScenarios([runPayload([sc("light"), sc("dark")])]), [
+    { scenarioID: "A", platform: "ios", variant: "light" },
+    { scenarioID: "A", platform: "ios", variant: "dark" },
+  ]);
+});
+
 test("computeHeadlineDiff: skipKind のある記録は比較から外す", () => {
   const latest = [runPayload([scenario({ scenarioID: "A", passed: false, skipKind: "interrupted" })])];
   const previous = [runPayload([scenario({ scenarioID: "A", passed: true })])];

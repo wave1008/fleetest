@@ -13,6 +13,9 @@ export const webviewDashboardStrings = {
   "wvDashboard.render.runCountsIncomplete": { ja: "(未完了)", en: "(Incomplete)" },
   "wvDashboard.render.headlineIncomplete": { ja: "未完了", en: "Incomplete" },
   "wvDashboard.render.none": { ja: "(なし)", en: "(None)" },
+  "wvDashboard.render.headlineStopped": { ja: "中断({counts})", en: "Stopped ({counts})" },
+  "wvDashboard.render.stopReason": { ja: "中断の理由: {reason}", en: "Stop reason: {reason}" },
+  "wvDashboard.render.stopInterrupted": { ja: "実行が中断された", en: "The run was interrupted" },
   "wvDashboard.render.anomalyHint": { ja: "配信/劣化を疑う: {breakdown}", en: "Suspect streaming/degradation first: {breakdown}" },
 
   // performance.js
@@ -162,6 +165,8 @@ export const webviewDashboardStrings = {
   "wvDashboard.summary.countText": { ja: "{total}件中{shown}件", en: "{shown} of {total}" },
 
   // trend.js
+  "wvDashboard.trend.markNotRun": { ja: "未実行", en: "Not run" },
+  "wvDashboard.trend.markNotApplicable": { ja: "対象外", en: "Not applicable" },
   "wvDashboard.trend.title": { ja: "実行履歴: {scenarioID}", en: "Run History: {scenarioID}" },
   "wvDashboard.trend.loading": { ja: "読み込み中...", en: "Loading..." },
   "wvDashboard.trend.empty": { ja: "実行履歴がありません。", en: "No run history." },

@@ -264,12 +264,12 @@ export interface ResultsExportModel {
   readonly scenarios: readonly ResultsExportScenarioRow[];
 }
 
-/** シナリオ全体の結果。skipKind → スキップ / timedOut → タイムアウト / interrupted → 中断 /
- *  passed → 成功 / それ以外 → 失敗。 */
+/** シナリオ全体の結果。**スキップは対象外(skipKind: notApplicable)だけ** —— noWorker / earlierTestFailed /
+ *  earlierSetupFailed / interrupted も skipKind を持つが、run の失敗数に数える記録(Swift の ScenarioSkipKind)。 */
 function resultForSource(source: ResultsExportScenarioSource): ResultsExportScenarioResult {
-  if (source.skipKind !== null) return "skipped";
+  if (source.skipKind === "notApplicable") return "skipped";
   if (source.timedOut) return "timeout";
-  if (source.interrupted) return "interrupted";
+  if (source.interrupted || source.skipKind === "interrupted") return "interrupted";
   if (source.passed) return "success";
   return "failure";
 }

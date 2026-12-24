@@ -7,6 +7,7 @@
 
 import { vscode } from './vscodeApi.js';
 import { t } from '../i18n.js';
+import { scenarioUnitLabel } from '../../scenarioUnitKey';
 import { td, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { deltaBadgeCell } from './render.js';
@@ -164,7 +165,7 @@ export function showRunsCompare(previousRunIDs, latestRunIDs, comparison, hostLo
   for (const row of comparison) {
     const tr = document.createElement('tr');
     tr.append(
-      td(row.scenarioID),
+      td(scenarioUnitLabel(row.scenarioID, row.variant)),
       td(row.platform),
       tdNum(formatDurationHuman(row.previousMs)),
       tdNum(formatDurationHuman(row.latestMs)),

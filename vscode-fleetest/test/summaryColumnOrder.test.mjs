@@ -32,7 +32,8 @@ function cellFields() {
   const js = readFileSync(path.join(ROOT, "src/webview/dashboard/summaryTable.js"), "utf8");
   const fn = js.slice(js.indexOf("function summaryRow"));
   const append = fn.slice(fn.indexOf("tr.append("), fn.indexOf("return tr"));
-  return EXPECTED.map(([, field]) => ({ field, at: append.indexOf(field) }))
+  // lastIndexOf: ID セルもクリック先の絞り込みに row.variant を渡すので、後ろの出現がセル本体
+  return EXPECTED.map(([, field]) => ({ field, at: append.lastIndexOf(field) }))
     .filter((e) => e.at >= 0)
     .sort((a, b) => a.at - b.at)
     .map((e) => e.field);
