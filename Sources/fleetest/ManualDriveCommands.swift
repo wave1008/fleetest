@@ -331,7 +331,12 @@ struct Terminate: AsyncParsableCommand {
     func validate() throws { try driverOptions.rejectDeviceTargetMismatch() }
 
     func run() async throws {
-        try await driverOptions.makeDriver().terminate()
+        let driver = try await driverOptions.makeDriver()
+        // Android のドライバは控えのアプリが無いと何も送らずに戻る(「止めた」と言わない)
+        if let android = driver as? AndroidDriver, android.recordedPackage == nil {
+            throw ValidationError("no app to terminate: no app launched by fleetest is on record for this device. Nothing was sent")
+        }
+        try await driver.terminate()
         ConsoleOut.out("✅ Terminated")
     }
 }

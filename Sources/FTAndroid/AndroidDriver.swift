@@ -1058,6 +1058,12 @@ public final class AndroidDriver: AppDriver {
         ConsoleOut.err(text)
     }
 
+    /// 引数なしの `terminate()` が止める相手(nil = 何も送らずに戻る)
+    public var recordedPackage: String? {
+        restoreStateIfNeeded()
+        return currentPackage
+    }
+
     public func terminate() async throws {
         restoreStateIfNeeded()
         if let package = currentPackage {
