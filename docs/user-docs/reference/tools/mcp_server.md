@@ -145,6 +145,10 @@ When you copy an operation you confirmed with `ft_*` into a scenario (DSL), adju
 `waitFor` also matches at once an element that already had the same text before the action (so it did not wait for the
 action's result). The response says so in a note; wait for the new value itself, or use `waitForChange: true`.
 
+`waitFor` ends before its limit, and the response says why, when the text is not expected to appear: for example, an empty input
+field shows that text as its placeholder (the response gives the `placeholder=…` form that selects the field), or an in-app
+alert or an Android permission dialog has come to the front.
+
 ## Role split
 
 The tools intentionally do not include an "explore" tool: exploration and judgment stay with the

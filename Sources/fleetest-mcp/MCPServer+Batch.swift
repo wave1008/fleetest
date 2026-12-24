@@ -843,6 +843,7 @@ extension MCPServer {
         executor.unregisteredAlertGuidance = Self.batchAlertGuidance
         // 手の間でこの関数が木を撮り直さない(座標の手の前の読みは、解決を使わない手の前だけ)ので持ち越せる(StepExecutor.carriesSettledTreeBetweenSteps)
         executor.carriesSettledTreeBetweenSteps = true
+        executor.placeholderWaitCutoff = (Self.waitForQuietCutoffSeconds, { Self.placeholderStands($0, in: $1) })
         wireAppGoneGuard(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
         wireDialogSearchGate(executor, driver: batchDriver, isAndroid: isAndroid, args: args)
 
@@ -854,7 +855,11 @@ extension MCPServer {
         let firstActing = plans.firstIndex { !Self.isBatchDeclaration($0.step) }
         // 宣言で閉じたダイアログ(システムアラートは権限の状態を変えるので、押したボタンと題名を必ず手の行で言う)
         let closedAlerts = LockedValue<[String]>([])
-        executor.onSystemAlertDismissed = { message in closedAlerts.withLock { $0.append(message) } }
+        let systemAlertPressed = LockedValue(false)
+        executor.onSystemAlertDismissed = { message in
+            systemAlertPressed.withLock { $0 = true }
+            closedAlerts.withLock { $0.append(message) }
+        }
         func takeClosedAlertsNote() -> String {
             let messages = closedAlerts.withLock { taken in
                 defer { taken = [] }
@@ -933,6 +938,7 @@ extension MCPServer {
                     }
                 }
             } catch {
+                if systemAlertPressed.withLock({ $0 }) { expectMoreSystemAlerts(args: args) }
                 // 手は送っていないが、ダイアログは閉じている(権限の状態が変わる)ので黙らない
                 let closed = takeClosedAlertsNote()
                 guard !closed.isEmpty else { throw error }
@@ -1031,7 +1037,8 @@ extension MCPServer {
                         + (executor.fallbackDriver == nil ? " (warning: system alerts cannot be read on this connection, so nothing"
                             + " will be pressed)" : "")
                     : "(a later step of this call closes it"
-                    + " if it is showing before that step acts; not carried over to the next call)"))
+                    + " if it is showing before that step acts, or after the last step before the screen is read;"
+                    + " not carried over to the next call)"))
                 continue
             }
             // 手ごとに段を区切る(mcp-rpc.log の phases)。区切らないと、1手目の照合や alertButton が最後に付けた段の名前が
@@ -1070,6 +1077,11 @@ extension MCPServer {
             let outcome = await executor.execute(plan.step)
             Self.splitReverseSweepPhase("step \(index + 1)", outcome)
             noteAnsweredAlerts()
+            let pressedSystemAlert = systemAlertPressed.withLock { pressed in
+                defer { pressed = false }
+                return pressed
+            }
+            if pressedSystemAlert || (!isAndroid && executor.actsOnFallbackTreeThisStep && outcome.status.isSuccess) { expectMoreSystemAlerts(args: args) }
             sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
             sessions[Self.sessionKey(args), default: DeviceSession()].keyboardKnownAbsent = executor.keyboardKnownAbsent
             let ms = Int((clock.now - start) / .milliseconds(1))
@@ -1227,19 +1239,51 @@ extension MCPServer {
             MCPAnnotatedError(underlying: error, suffix: "", fullMessage: Self.unreadableAfterBatchMessage(
                 stepLines: lines, stepCount: plans.count, error: error, unobservedTouches: unobservedTouches()))
         }
+        // 最後の手の後に出た宣言済みのダイアログも閉じる(手の前にしか見ないと、最後の手が出したものが残って往復が1つ増える)。
+        // true = 押した(呼び手が読み直す)。押しても残る・届いたか分からない・押せない相手は繰り返さない(DR-136)
+        var closingAfterLastStepEnded = false
+        func closeDeclaredAfterLastStep(shownIn tree: SnapshotResponse) async -> Bool {
+            guard !closingAfterLastStepEnded, executor.canCloseDeclaredInterruption(in: tree) else { return false }
+            SlowCallWatchdog.mark("closing a declared dialog after the last step")
+            do {
+                try await executor.closeDeclaredInterruptionsBeforeResolving { message in closedAlerts.withLock { $0.append(message) } }
+            } catch {
+                closingAfterLastStepEnded = true
+                if closedAlerts.withLock({ $0.isEmpty }) {
+                    lines.append("after the last step: could not close the declared dialog (\(error.localizedDescription))")
+                }
+            }
+            // 押さずに断られた回(出てくる途中で動いた等)も数えるが、上限までは次の読みで閉じ直す(届いていないと確定している)
+            closingsAfterLastStep += 1
+            if closingsAfterLastStep >= Self.closingsAfterLastStepLimit { closingAfterLastStepEnded = true }
+            let closed = takeClosedAlertsNote()
+            guard !closed.isEmpty else { return false }
+            sessionActionCounts[Self.sessionKey(args), default: 0] += 1
+            // ダイアログが出た = 最後の tap は画面を変えている。閉じた後の木は tap の前と同じことがあるので比べない
+            if let tapped = pendingTap { changeObservedSteps.insert(tapped.step) }
+            pendingTap = nil
+            lines.append("after the last step:\(closed)")
+            return true
+        }
+        var closingsAfterLastStep = 0
         // **waitFor は「変化なし」の撮り直しの代わり**(snapshotAfter と同じ = 待つ理由が同じなので両方は二重に待つだけ)
         if let waitFor = args["waitFor"] as? String {
             let seconds = try Self.doubleArgument(args, "waitSeconds") ?? Self.defaultWaitSeconds
             let first: SnapshotResponse
-            let waited: (found: Bool, snapshot: SnapshotResponse, partialSeenAfter: Double?, partialHint: String,
-                         refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?, framelessStopAfter: Double?)
+            let waited: WaitForOutcome
             do {
                 // 最後の手が type なら、キーボードが上がりきるのを払ってから読む(返す木にキーボードが無いと、
                 // 直後の座標の手・ref の手が「キーボードは無い」前提で撃たれる)
-                first = try await consumePendingTypeKeyboardCheck(
+                var read = try await consumePendingTypeKeyboardCheck(
                     try await freshSnapshot(batchDriver, args: args), driver: batchDriver, args: args)
+                // 待つ相手がもう出ているなら、ダイアログを閉じて画面を動かさない
+                if !Self.matches(waitFor, in: read), await closeDeclaredAfterLastStep(shownIn: read) {
+                    read = try await freshSnapshot(batchDriver, args: args)
+                }
+                first = read
                 waited = try await Self.waitFor(waitFor, driver: batchDriver, before: beforeBatch, first: first, seconds: seconds,
-                                                elementLimit: try pollElementLimit(args))
+                                                elementLimit: try pollElementLimit(args), beforeLastStep: treeBeforeLastTap,
+                                                closingDeclared: closeDeclaredAfterLastStep)
             } catch { throw unreadableAfterBatch(error) }
             let final = waited.refetched ? adoptSnapshot(waited.snapshot, args: args) : waited.snapshot
             recordSnapshot(final, batchDriver is AndroidDriver ? "android" : "ios", args)
@@ -1257,7 +1301,7 @@ extension MCPServer {
                     + Self.waitMatchedBeforeNote(waitFor, before: beforeBatch, now: final, canWaitForChange: false)
                 : Self.waitMissHeadline(waitFor, in: final, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                         alertStopAfter: waited.alertStopAfter,
-                                        framelessStopAfter: waited.framelessStopAfter, before: beforeBatch, explain: explainMiss)
+                                        framelessStopAfter: waited.framelessStopAfter, placeholderStopAfter: waited.placeholderStopAfter, before: beforeBatch, explain: explainMiss)
                     // alert は batchAlertAppearedNote が先に言う(重ねない)
                     + (Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap).isEmpty
                        ? Self.appearedPromptNote(before: beforeBatch, now: final) : "")
@@ -1306,6 +1350,10 @@ extension MCPServer {
                 SlowCallWatchdog.mark("re-reading: the tree was empty after the steps")
                 return try await self.rereadAfterGrace(batchDriver, args: args)
             }
+            if await closeDeclaredAfterLastStep(shownIn: final) {
+                unchangedNote = ""
+                final = try await freshSnapshot(batchDriver, args: args)
+            }
         } catch { throw unreadableAfterBatch(error) }
         SlowCallWatchdog.mark("composing the tree and notes")
         recordSnapshot(final, batchDriver is AndroidDriver ? "android" : "ios", args)
@@ -1322,6 +1370,10 @@ extension MCPServer {
             + Self.batchAlertAppearedNote(beforeBatch: beforeBatch, final: final, beforeLastStep: treeBeforeLastTap)
             + (leftFront ? "" : unchangedNote) + displayOffNote + inheritedNote + (await snapshotBody(final, driver: batchDriver, args: treeArgs, foldsSelectorTables: true)))
     }
+
+    /// 最後の手の後の読みで、宣言したダイアログを閉じに行く回数の上限(1回で続けて出る分まで閉じる)。閉じるたびに出直す画面で
+    /// 呼び出しが終わらなくなるのを防ぐ安全網。尽きたら閉じずにその画面を返す
+    static let closingsAfterLastStepLimit = 3
 
     /// ft_batch の全面黒の注記の出口(全手が成功した後の1箇所)。出す条件は tap の無変化(`tapsUnchanged`)か、
     /// 木がバッチ前と同じ(`looksUnchanged`)。**絵を撮るのは条件を満たすときだけ**(`displayOffNoteAfterUnchangedAction`)。
@@ -1457,8 +1509,8 @@ extension MCPServer {
             for (declared, handler) in steps[..<index].enumerated() where handler.action == "irregularHandler" && handler.maxSwipes == nil {
                 guard let parsed = try? interruptHandler(from: handler),
                       parsed.detectChain == chain, parsed.dismissChain == chain else { continue }
-                // 宣言が確実に閉じるのは対象を指定した手の前だけ(座標・対象なしの swipe 等の前では閉じない)。次の手がそれでない・
-                // 後ろに手が無いのに tap を消すと、ダイアログは開いたまま残る
+                // 宣言は対象を指定した手の前で閉じる(座標・対象なしの swipe 等の前では閉じない)。最後の手の後の読みでも閉じるが、
+                // `waitFor` の相手がもう出ていれば閉じないので、後ろに手が無い tap は消すよう勧めない
                 let nextStepCloses = steps[(index + 1)...].first { !isBatchDeclaration($0) }?.locator != nil
                 return "step \(index + 1): irregularHandler in step \(declared + 1) presses \(step.locatorSummary) whenever it shows"
                     + " before a step acts, so nothing is normally left for this tap — "

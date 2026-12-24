@@ -52,4 +52,15 @@ final class PlaceholderHintTests: XCTestCase {
         let step = FlowStep(action: "tap", locator: FTSelector.parse("検索").primary)
         XCTAssertTrue(LocatorResolver.candidateHint(for: step, in: tree)?.contains("placeholder=検索") == true)
     }
+
+    /// 失敗文の候補は `||` の代替の側のプレースホルダーも案内する
+    func testFailureHintLooksAtAlternativesToo() throws {
+        let parsed = FTSelector.parse("許可しない||*出発地を選択*")
+        var step = FlowStep(action: "tap", locator: parsed.primary)
+        step.fallbacks = parsed.fallbacks
+        let tree = SnapshotResponse(sessionBundleID: "a", screen: FTRect(x: 0, y: 0, width: 390, height: 844),
+                                    elements: [element(1, placeholder: "出発地を選択")], truncatedCount: 0)
+        let text = try XCTUnwrap(LocatorResolver.candidateHint(for: step, in: tree))
+        XCTAssertTrue(text.contains("placeholder"), text)
+    }
 }

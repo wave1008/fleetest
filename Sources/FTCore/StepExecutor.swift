@@ -825,7 +825,7 @@ public final class StepExecutor {
     var traceThisStep = StepTraceBuffer()
     /// このステップの対象を予備のドライバ(inapp-boost の XCUITest)の木で解決したか。主のドライバ(in-app)の ref 表に結びつく照会
     /// (`touchLands` の `axHit`)を、別の番号の木で引かないための印
-    var actsOnFallbackTreeThisStep = false
+    public internal(set) var actsOnFallbackTreeThisStep = false
     /// 塗り順の答え(DR-235)の控え。木の内容の署名(`ContentSignature.of`)ごとに1つ = 同じ木で2回聞かない(答えが nil でも控える)
     var paintRanksCache: (signature: String, answer: PaintRankAnswer?)?
     /// ブリッジの `/semanticsorder` の答えの控え(木の内容の署名ごとに1つ)。塗り順とダイアログの確かめが同じ木で2回聞かない
@@ -1043,6 +1043,12 @@ public final class StepExecutor {
     /// 実行器だけ(ref は最後に撮った木の中でだけ有効 = 間の読みが ref の表を作り直すと、持ち越した木の ref は別の物を指す)。
     /// 今は MCP の ft_batch だけ。DSL は `performCustom`・`ifCanSelect`・back/home 等がステップの外でドライバを直接呼ぶので使わない(DR-351)
     public var carriesSettledTreeBetweenSteps = false
+    /// `waitSeconds:` 付きの操作の相手が無く、同じ文字を出している空の入力欄がある画面が、この秒数変わらなければ待ちを終える。
+    /// nil = 上限まで待つ(DSL は nil のまま。待ちの長さで緑が赤に変わるのを避ける)。値と判定は MCP が渡す(DR-379)
+    /// `applies` = その欄で待ちを終えてよいか(候補のロケータの全部と、いまの木を渡す)
+    public var placeholderWaitCutoff: (seconds: Double, applies: ([FlowLocator], SnapshotResponse) -> Bool)?
+    /// このステップの待ちを `placeholderWaitCutoff` で終えたときの、終えるまでの秒数(失敗文に出す)
+    var placeholderWaitStoppedAfter: Double?
     /// 次に撃つ手も setPickerValue か(ft_batch が手ごとに置く。既定 false = DSL は使わない)。true の iOS の setPickerValue は落ち着き確認を
     /// 省く(次の手が自分で木を読んで解決する。最後の手の後は今どおり確かめる)。iOS は値を直接置く(1段ずつ送らない)ので隣の輪を
     /// 繰る心配が無く、Android は送った段の後に必ず読む(`PickerCarryRepair`)ので省かない

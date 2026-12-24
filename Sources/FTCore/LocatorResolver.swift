@@ -266,6 +266,20 @@ public enum LocatorResolver {
     /// 遅れて出る・出ない画面で別の要素(欄)を押して緑になる。
     /// 示すのは**読み直して1件に決まる書き方だけ**
     public static func placeholderHint(for locator: FlowLocator, in elements: [ElementInfo]) -> String? {
+        guard let (field, written) = placeholderField(for: locator, in: elements) else { return nil }
+        let holds = field.value.map { !$0.isEmpty } ?? false
+        return "an input field has this text as its placeholder"
+            + (holds ? " (it holds a value now, so the placeholder is not shown)" : "")
+            + ", and a label selector does not match placeholders — to use that field, write \"\(written)\""
+    }
+
+    /// 待っているラベルを、いま画面に**出ている**プレースホルダーに持つ欄(値の入った欄は出ていないので返さない)。待ちを早く終える判断に使う。
+    /// 見つかった扱いにはしない(DR-378)
+    public static func shownPlaceholderField(for locators: [FlowLocator], in elements: [ElementInfo]) -> ElementInfo? {
+        locators.lazy.compactMap { placeholderField(for: $0, in: elements)?.field }.first { $0.value?.isEmpty ?? true }
+    }
+
+    private static func placeholderField(for locator: FlowLocator, in elements: [ElementInfo]) -> (field: ElementInfo, written: String)? {
         guard let label = locator.label, locator.placeholder == nil, locator.index == nil, locator.relative?.isEmpty ?? true,
               candidates(locator, elements: elements)?.isEmpty != false else { return nil }
         var asField = locator
@@ -276,10 +290,7 @@ public enum LocatorResolver {
         guard let fields = candidates(asField, elements: elements), fields.count == 1, let field = fields.first else { return nil }
         let written = FTSelector.serialize(primary: asField, fallbacks: [])
         guard !written.isEmpty, candidates(FTSelector.parse(written).primary, elements: elements)?.map(\.ref) == [field.ref] else { return nil }
-        let holds = field.value.map { !$0.isEmpty } ?? false
-        return "an input field has this text as its placeholder"
-            + (holds ? " (it holds a value now, so the placeholder is not shown)" : "")
-            + ", and a label selector does not match placeholders — to use that field, write \"\(written)\""
+        return (field, written)
     }
 
     /// `.image&&…` の案内の後半(DSL の失敗文・dry-run の警告が共有)。書き方を示せないときは型を書けとだけ言う
@@ -504,7 +515,8 @@ public enum LocatorResolver {
         if let hint = partialMatchHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = idWrittenAsLabelHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = imageLabelHint(for: locator, in: elements) { hints.append(hint) }
-        if let hint = placeholderHint(for: locator, in: elements) { hints.append(hint) }
+        // `||` の代替も見る(`'許可しない||*出発地を選択*'` は代替の側だけが欄のプレースホルダー)
+        if let hint = step.locatorChain.lazy.compactMap({ placeholderHint(for: $0, in: elements) }).first { hints.append(hint) }
         if let hint = splitTextHint(for: locator, in: elements) { hints.append(hint) }
         if let hint = clampedStackHint(for: locator, in: elements) { hints.append(hint) }
         // 候補の区切りが " / " なので、ヒント同士は別の記号で割る(読み手が機械でも人でも混ざらない)
@@ -847,4 +859,9 @@ extension LocatorResolver {
         }
         return nil
     }
+}
+
+extension FlowStep {
+    /// 相手を指すロケータの全部(書いた順。先頭が本命、残りが `||` の代替)
+    var locatorChain: [FlowLocator] { [locator].compactMap { $0 } + (fallbacks ?? []) }
 }

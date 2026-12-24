@@ -186,6 +186,7 @@ extension StepExecutor {
         var searchSwiped = false
         // 探索の払い(DR-298)・下の再試行で眠ったか = ツールが時間を使った = 撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機
         var toolWaitedForTarget = false
+        placeholderWaitStoppedAfter = nil
         if step.direction != nil, step.locator != nil {
             let result = try await runScrollSearch(step: step, phase: &phase)
             scrollSearchNote = recordedScrollSearchNote(result, scrollFrameNote: pendingScrollFrameNote)
@@ -446,6 +447,8 @@ extension StepExecutor {
                     var attempt = 0
                     var lastAlertCheck: ContinuousClock.Instant?
                     var alertCheckable = true
+                    let waitStart = clock.now
+                    var lastTreeChange = waitStart
                     // **「対象だけ動かない」でも待ちは打ち切らない**(送りをやめるだけ)。明示した待ちは書き手が「この間に
                     // 落ち着く」と言っている = スピナー等で立った印で残りを捨てると、落ち着く前の残像を叩く
                     retryLoop: while resolved == nil || grabbedGhost(resolved), clock.now < retryDeadline {
@@ -467,6 +470,7 @@ extension StepExecutor {
                         start = clock.now
                         // 探索後の再試行もキャッシュを捨てる。古い木は撮り直しても同じものが
                         // 返るので、素取得だと**再試行の予算をまるごと空振りに使う**
+                        let elementsBefore = snapshot.elements, dismissalsBefore = interruptDismissalTotal
                         snapshot = try await freshSnapshot(.repoll(afterSearchSwiped: searchSwiped, composeSeen: composeSeenInWait))
                         composeSeenInWait = composeSeenInWait || ElementRenderer.containsCompose(snapshot.elements)
                         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
@@ -490,6 +494,19 @@ extension StepExecutor {
                             case false?: break
                             case nil: alertCheckable = false
                             }
+                        }
+                        // 割り込みを閉じた周も動いた扱い(閉じた後の木は出る前と同じになる)。指紋は値を含まないので別に比べる
+                        if placeholderWaitCutoff != nil,
+                           interruptDismissalTotal != dismissalsBefore
+                            || StaleFrameDetector.treeFingerprint(of: snapshot.elements) != StaleFrameDetector.treeFingerprint(of: elementsBefore)
+                            || snapshot.elements.map(\.value) != elementsBefore.map(\.value)
+                            || snapshot.elements.map(\.checked) != elementsBefore.map(\.checked) {
+                            lastTreeChange = clock.now
+                        }
+                        if let cutoff = placeholderWaitCutoff, resolved == nil, clock.now - lastTreeChange >= .seconds(cutoff.seconds),
+                           clock.now < retryDeadline, cutoff.applies(step.locatorChain, snapshot) {
+                            placeholderWaitStoppedAfter = Double(DurationConversion.milliseconds(clock.now - waitStart)) / 1000
+                            break retryLoop
                         }
                     }
                 }
@@ -907,6 +924,10 @@ extension StepExecutor {
                     .notFound,
                     FailureTextLayout.composed(
                         "cannot resolve the locator: \(step.locatorSummary)" + (hint.map { ". \($0)" } ?? ""),
+                        placeholderWaitStoppedAfter.map {
+                            String(format: " (the wait stopped after %.1f s instead of running to waitSeconds: the screen had stopped"
+                                + " changing and an empty input field was showing this text as its placeholder)", $0)
+                        } ?? "",
                         Self.truncationHint(hintSnapshot),
                         keyboardClause,
                         Self.webViewPathHint(hintSnapshot, precedingTapWasWeb: tapTargetBeforeThisStep?.web == true),

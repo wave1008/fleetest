@@ -88,7 +88,7 @@ final class MCPWaitForAlertStopTests: XCTestCase {
     }
 
     func testTheHeadlineSaysTheAlertStoppedTheWait() {
-        let after = MCPServer.waitMissHeadline("*円*", in: plain, seconds: 10, quietStopAfter: nil, alertStopAfter: 0.63, framelessStopAfter: nil, before: nil)
+        let after = MCPServer.waitMissHeadline("*円*", in: plain, seconds: 10, quietStopAfter: nil, alertStopAfter: 0.63, framelessStopAfter: nil, placeholderStopAfter: nil, before: nil)
         XCTAssertTrue(after.contains("an alert came up in front of the app, so the wait stopped after 0.6s"), after)
         XCTAssertTrue(after.contains("instead of running to the 10s cap"), after)
     }

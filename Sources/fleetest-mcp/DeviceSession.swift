@@ -104,6 +104,8 @@ struct DeviceSession {
     /// (そちらは意図してアラートを読みに行く経路なので、覆いではなく本来の画面)。
     /// snapshotBody が読んで消費(先に消してから probe)し、forgetDeviceState / ft_terminate で捨てる
     var systemAlertProbePending = false
+    /// iOS のシステムアラートを押した後、あと何回の応答で次のアラートを聞くか(`MCPServer.alertProbesAfterPress`)
+    var alertProbesLeft = 0
     /// 木が前と同じだった手の後に前面のシステムアラートを聞いた時点のセッションの操作数(`shouldProbeAfterUnchangedTree`)。同じ操作数では聞き直さない
     var alertProbedAtActionCount: Int?
     /// ft_launch / ft_terminate / ft_clear_app_data / ft_install の後でまだ木を読んでいない = `lastSnapshots` は前の起動の画面で、

@@ -202,7 +202,7 @@ extension MCPServer {
     /// (比べる木がある呼び手は続く `appearedPromptNote` が言い、無くても返す木はアラートだけに絞られ `snapshotBody` の注記が名指す)
     /// `final`: 返す木。一致する文字が位置を持たずに在れば「現れなかった」と言わず、そのとおり言う(`framelessMatch`)
     static func waitMissHeadline(_ waitFor: String, in final: SnapshotResponse, seconds: Double, quietStopAfter: Double?,
-                                 alertStopAfter: Double?, framelessStopAfter: Double?,
+                                 alertStopAfter: Double?, framelessStopAfter: Double?, placeholderStopAfter: Double?,
                                  before: SnapshotResponse?, explain: Bool = true) -> String {
         if framelessMiss(waitFor, in: final, found: false, alertStopAfter: alertStopAfter), let text = framelessMatch(waitFor, in: final) {
             return "waitFor \"\(waitFor)\" matches a text that is there but has no position: \(describeFrameless(text, in: final))."
@@ -212,12 +212,19 @@ extension MCPServer {
                     + (before?.framelessTexts?.contains { $0.label == text.label } == true
                         ? " (it was already there before the action, so it does not show the action's result — wait for the new value itself if it should change)" : "") }
                    ?? quietStopAfter.map { "stopped after \(secondsText($0)) because the screen had stopped changing" }
+                   ?? placeholderStopAfter.map { "stopped after \(secondsText(($0 * 10).rounded() / 10)) because the screen had stopped changing"
+                       + " with this text shown as an empty input field's placeholder" }
                    ?? "ran to the \(secondsText(seconds)) cap")
         }
         if let stopped = alertStopAfter {
             return "waitFor \"\(waitFor)\" did not appear — an alert came up in front of the app, so the wait stopped"
                 + " after \(secondsText((stopped * 10).rounded() / 10))"
                 + " instead of running to the \(secondsText(seconds)) cap (the screen behind it waits until it is closed)"
+        }
+        if let stopped = placeholderStopAfter {
+            return "waitFor \"\(waitFor)\" did not appear — an empty input field shows \(shownPlaceholder(waitFor, in: final)) as its placeholder, and the screen had"
+                + " stopped changing, so the wait stopped after \(secondsText((stopped * 10).rounded() / 10))"
+                + " instead of running to the \(secondsText(seconds)) cap"
         }
         guard let stopped = quietStopAfter else {
             return "waitFor \"\(waitFor)\" did not appear within \(secondsText(seconds))"
@@ -942,7 +949,7 @@ extension MCPServer {
         if let hint = LocatorResolver.imageLabelHint(for: locator, in: snapshot.elements) {
             parts.append(" \(hint.prefix(1).uppercased())\(hint.dropFirst()).")
         }
-        parts.append(placeholderNotationHint(locator, in: snapshot))
+        parts.append(placeholderNotationHint(selectorText, in: snapshot))
         if let hint = partialMatchFormHint(locator, in: snapshot.elements) {
             parts.append(hint)
         }
@@ -959,9 +966,18 @@ extension MCPServer {
         return parts.joined()
     }
 
+    /// 待っている式に一致した空の欄のプレースホルダー(`||` の式では、どの候補が一致したかを文字で示す)
+    private static func shownPlaceholder(_ selectorText: String, in snapshot: SnapshotResponse) -> String {
+        let parsed = FTSelector.parse(selectorText)
+        return LocatorResolver.shownPlaceholderField(for: [parsed.primary] + parsed.fallbacks, in: snapshot.elements)?
+            .placeholder.map { "\"\($0)\"" } ?? "this text"
+    }
+
     /// `LocatorResolver.placeholderHint` の MCP の文。無ければ空
-    static func placeholderNotationHint(_ locator: FlowLocator, in snapshot: SnapshotResponse) -> String {
-        LocatorResolver.placeholderHint(for: locator, in: snapshot.elements)
+    static func placeholderNotationHint(_ selectorText: String, in snapshot: SnapshotResponse) -> String {
+        let parsed = FTSelector.parse(selectorText)
+        return ([parsed.primary] + parsed.fallbacks).lazy
+            .compactMap { LocatorResolver.placeholderHint(for: $0, in: snapshot.elements) }.first
             .map { " \($0.prefix(1).uppercased())\($0.dropFirst())." } ?? ""
     }
 

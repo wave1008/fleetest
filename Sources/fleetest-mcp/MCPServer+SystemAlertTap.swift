@@ -119,6 +119,7 @@ extension MCPServer {
         }
         SlowCallWatchdog.mark(Self.tappingAlertButtonPhase)
         do { try await d.tap(ref: button.ref) } catch { await reattachOnFailure(); throw error }
+        expectMoreSystemAlerts(args: args)
         recordAction(InteractionLog.Entry(
             step: nil,
             unresolved: "pressed \"\(label)\" on the system alert \(title) — in a scenario, declare it with"

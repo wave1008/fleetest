@@ -834,6 +834,7 @@ extension MCPServer {
                                            terminated: terminateBundleID) {
             toolStoppedBundleIDs[terminateKey] = "ft_terminate"
             systemAlertProbePending.remove(terminateKey)
+            sessions[terminateKey]?.alertProbesLeft = 0
             // 止めたアプリは次に起こすと新しい pid でログに VM サービスの URI を出し直す(DR-235)
             semanticsOrderUnavailableApps[terminateKey] = nil
         } else if stopsSessionApp {
@@ -843,6 +844,7 @@ extension MCPServer {
             launchTimestamps[terminateKey] = nil
             toolStoppedBundleIDs[terminateKey] = nil
             systemAlertProbePending.remove(terminateKey)
+            sessions[terminateKey]?.alertProbesLeft = 0
         }
         // 前面が消えたので、覆い探針の記憶(F 節)は使い回さない
         lastScreenProbe[terminateKey] = nil

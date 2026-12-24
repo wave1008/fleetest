@@ -193,7 +193,8 @@ extension MCPServer {
         place (a re-run search, a pull-to-refresh) waitFor matches the OLD content immediately — pass \
         waitForChange: true with the action instead. waitForChange means "something changed", not "the final \
         content arrived": a loading or empty intermediate satisfies it early, so check for the expected content. Both waits run to waitSeconds (default \(number(defaultWaitSeconds))s) when they miss, \
-        except that a waitFor miss ends early once the tree has stayed still for \(number(waitForQuietCutoffSeconds))s — pass a \
+        except that a waitFor miss ends early once the tree has stayed still for \(number(waitForQuietCutoffSeconds))s, or sooner when \
+        something explains it (an alert or permission dialog in front, the text being an empty field's placeholder); the reply says which — pass a \
         smaller waitSeconds on a wait you expect to miss, a larger one for a slow load. Here waitSeconds bounds only these \
         two waits (given alone it is ignored); it is not the DSL action's waitSeconds:, which is the retry for finding \
         the target. \
@@ -412,7 +413,7 @@ extension MCPServer {
             + "direction: .down (argument names as ft_dsl_commands prints). A passing batch converts "
             + "1:1 into scenario lines. Lifecycle/data-wiping commands and assertions are rejected. "
             + "irregularHandler '<interruption>' dismiss: '<button>' declares a dialog that may pop up: a later "
-            + "step of this call closes it if it is showing before that step acts (not carried over to the next call). It watches "
+            + "step of this call closes it if it is showing before that step acts, and so does the read after the last step (not carried over to the next call). It watches "
             + "the app's own tree only: an iOS system alert (a location or notification permission) is not closed by it. For one that "
             + "may come up, start with iosAlertHandler alert: '*<part of its title>*' button: '<button>' (nothing happens if it never "
             + "appears; one declaration answers up to \(SystemAlertRule.defaultTimes) alerts; times: changes that); for one that is certain to, tap '<its button>' as a step also works. "

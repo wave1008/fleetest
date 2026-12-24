@@ -129,6 +129,8 @@ public enum ForegroundState {
         "com.android.packageinstaller", "com.google.android.packageinstaller",
         "com.android.systemui",
     ]
+    /// 権限を尋ねるパッケージ(同じパッケージが設定の権限の画面も出す = ダイアログかどうかは木で見る)
+    public static let permissionPackages = systemDialogPackages.filter { $0.hasSuffix(".permissioncontroller") }
 
     /// 事実から前面の状態を言う。順序(上が優先):
     /// 1. セッションが SpringBoard → home

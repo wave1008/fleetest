@@ -67,7 +67,7 @@ final class TypeNoteAndWaitMissWordingTests: XCTestCase {
     /// 待ちが外れた注記は、ft_snapshot に無い引数(waitForChange)を勧めず、操作のやり直しも誘わない。勧める引数は ft_snapshot の宣言に在る
     func testQuietStopHeadlineRecommendsOnlyWhatFtSnapshotAccepts() {
         let blank = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [], truncatedCount: 0)
-        let note = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, framelessStopAfter: nil, before: nil)
+        let note = MCPServer.waitMissHeadline("#x", in: blank, seconds: 12, quietStopAfter: 4.3, alertStopAfter: nil, framelessStopAfter: nil, placeholderStopAfter: nil, before: nil)
         XCTAssertTrue(note.contains("read it again with ft_snapshot waitFor:"), note)
         XCTAssertTrue(note.contains("before deciding to repeat the action"), note)
         XCTAssertFalse(note.contains("waitForChange"), note)

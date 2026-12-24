@@ -70,6 +70,10 @@ final class SystemAlertButtonTapTests: XCTestCase {
         XCTAssertTrue(text.contains("Pressed \"許可しない\""), text)
         XCTAssertTrue(text.contains("1. tap"), text)
         XCTAssertEqual(calls.filter { $0 == "launch(com.apple.Maps)" }.count, 1, "\(calls)")
+        // 続くアラートを後の応答でも聞く(DR-379)。アプリを止めたら聞かない
+        XCTAssertGreaterThan(server.sessions.values.map(\.alertProbesLeft).max() ?? 0, 0)
+        _ = try await server.call(tool: "ft_terminate", args: ["bundleId": "com.apple.Maps"])
+        XCTAssertEqual(server.sessions.values.map(\.alertProbesLeft).max() ?? 0, 0)
     }
 
     /// 出なければ、起動はしたことと、手順を送っていないことを言う

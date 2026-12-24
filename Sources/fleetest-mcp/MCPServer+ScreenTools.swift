@@ -51,7 +51,7 @@ extension MCPServer {
                 let explain = framelessMiss ? false : firstTime("waitMissExplained")
                 waitNote = Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                                  alertStopAfter: waited.alertStopAfter,
-                                                 framelessStopAfter: waited.framelessStopAfter, before: nil,
+                                                 framelessStopAfter: waited.framelessStopAfter, placeholderStopAfter: waited.placeholderStopAfter, before: nil,
                                                  explain: explain)
                     + Self.appearedPromptNote(before: previousRead, now: snapshot)
                     + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
@@ -68,7 +68,7 @@ extension MCPServer {
                           // **部分一致が出ていたときは出さない**: そちらのほうが具体的な
                           // ヒントなので、的の外れた推測を並べて紛らわせない
                           + Self.similarLabelsHint(waitFor, in: snapshot)))
-                       + Self.waitForScrollHint(in: snapshot, explain: explain)) + "\n"
+                       + (waited.placeholderStopAfter == nil ? Self.waitForScrollHint(in: snapshot, explain: explain) : "")) + "\n"
             }
         }
         // **プラットフォームはドライバの実体から採る**(profile 指定時は args["platform"] が

@@ -56,6 +56,8 @@ final class MCPBatchSystemAlertHandlerTests: XCTestCase {
         let line = try XCTUnwrap(text.split(separator: "\n").first { $0.hasPrefix("2. tap") }, text)
         XCTAssertTrue(line.contains("pressed \"許可しない\" on the system alert"), String(line))
         XCTAssertTrue(text.contains("All 2 step(s) passed"), text)
+        // 続くアラートを後の応答でも聞く(DR-379)
+        XCTAssertGreaterThan(server.sessions.values.map(\.alertProbesLeft).max() ?? 0, 0)
     }
 
     /// 出なければ何も押さず、そのまま通る(出るか分からないアラートに書けることが、この宣言の目的)

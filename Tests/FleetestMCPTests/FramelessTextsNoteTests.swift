@@ -91,7 +91,7 @@ final class FramelessTextsNoteTests: XCTestCase {
         XCTAssertNil(waited.quietStopAfter, "画面が止まるのを待った")
         XCTAssertNotNil(waited.framelessStopAfter)
         let headline = MCPServer.waitMissHeadline("*¥*", in: waited.snapshot, seconds: 8, quietStopAfter: waited.quietStopAfter,
-                                                  alertStopAfter: nil, framelessStopAfter: waited.framelessStopAfter, before: nil)
+                                                  alertStopAfter: nil, framelessStopAfter: waited.framelessStopAfter, placeholderStopAfter: nil, before: nil)
         XCTAssertTrue(headline.contains("has no position: \"¥715\" (inside [5] "), headline)
         XCTAssertTrue(headline.contains("because two reads in a row had it"), headline)
         XCTAssertFalse(headline.contains("did not appear"), headline)
@@ -123,7 +123,7 @@ final class FramelessTextsNoteTests: XCTestCase {
         let tree = snapshot([card(ref: 5, id: "route_a")], frameless: [FramelessText(label: "¥715", containerRef: 5)])
         for (before, says) in [(tree, true), (snapshot([], frameless: nil), false)] {
             let headline = MCPServer.waitMissHeadline("*¥*", in: tree, seconds: 8, quietStopAfter: nil, alertStopAfter: nil,
-                                                      framelessStopAfter: 0.6, before: before)
+                                                      framelessStopAfter: 0.6, placeholderStopAfter: nil, before: before)
             XCTAssertEqual(headline.contains("already there before the action"), says, headline)
         }
     }
@@ -181,14 +181,14 @@ final class FramelessTextsNoteTests: XCTestCase {
     /// 本当に無いときは今までどおり「現れなかった」
     func testAPlainMissStillSaysItDidNotAppear() {
         let headline = MCPServer.waitMissHeadline("*¥*", in: snapshot([], frameless: [FramelessText(label: "8分", containerRef: nil)]),
-                                                  seconds: 5, quietStopAfter: nil, alertStopAfter: nil, framelessStopAfter: nil, before: nil)
+                                                  seconds: 5, quietStopAfter: nil, alertStopAfter: nil, framelessStopAfter: nil, placeholderStopAfter: nil, before: nil)
         XCTAssertTrue(headline.contains("did not appear within"), headline)
     }
 
     /// アラートで止まった回は、位置の無い文字があってもアラートの方を言う(先に閉じないと何も進まない)
     func testAnAlertStopIsSaidEvenWithAFramelessMatch() {
         let headline = MCPServer.waitMissHeadline("*¥*", in: snapshot([], frameless: [FramelessText(label: "¥715", containerRef: nil)]),
-                                                  seconds: 5, quietStopAfter: nil, alertStopAfter: 0.6, framelessStopAfter: nil, before: nil)
+                                                  seconds: 5, quietStopAfter: nil, alertStopAfter: 0.6, framelessStopAfter: nil, placeholderStopAfter: nil, before: nil)
         XCTAssertTrue(headline.contains("an alert came up in front of the app"), headline)
         XCTAssertFalse(headline.contains("has no position"), headline)
     }

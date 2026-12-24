@@ -506,7 +506,10 @@ extension MCPServer {
             sessionActionCount: sessionActionCounts[alertKey] ?? 0,
             probedAtActionCount: alertProbedAtActionCounts[alertKey])
         if probesAfterUnchangedTree { alertProbedAtActionCounts[alertKey] = sessionActionCounts[alertKey] ?? 0 }
-        if systemAlertProbePending.contains(alertKey) || probesAfterUnchangedTree {
+        // SpringBoard に向けたセッションはアラートの木を読みに来ている(聞くと、その木を伏せてしまう)
+        let probesAfterPress = (sessions[alertKey]?.alertProbesLeft ?? 0) > 0 && launchedBundleIDs[alertKey] != Self.springboardBundleID
+        if probesAfterPress { sessions[alertKey]?.alertProbesLeft -= 1 }
+        if systemAlertProbePending.contains(alertKey) || probesAfterUnchangedTree || probesAfterPress {
             systemAlertProbePending.remove(alertKey)
             let alert = await Self.systemAlertNote(driver: driver)
             if !alert.isEmpty {
@@ -807,7 +810,7 @@ extension MCPServer {
                                                collapsingBulk: effectiveArgs["expandBulk"] as? Bool != true) + Self.waitMatchedBeforeNote(waitFor, before: beforeAction, now: snapshot, canWaitForChange: Self.toolDeclares("waitForChange", tool: Self.currentTool))
                     : Self.waitMissHeadline(waitFor, in: snapshot, seconds: seconds, quietStopAfter: waited.quietStopAfter,
                                             alertStopAfter: waited.alertStopAfter,
-                                            framelessStopAfter: waited.framelessStopAfter, before: beforeAction,
+                                            framelessStopAfter: waited.framelessStopAfter, placeholderStopAfter: waited.placeholderStopAfter, before: beforeAction,
                                             explain: explainMiss)
                         + Self.appearedPromptNote(before: beforeAction, now: snapshot)
                         + " — this is the screen as it is now\(Self.truncationHint(snapshot))"
@@ -817,7 +820,7 @@ extension MCPServer {
                                 + " appeared, so the wait ran to the deadline"
                         } ?? (Self.notationHint(waitFor, in: snapshot)
                               + Self.similarLabelsHint(waitFor, in: snapshot)))
-                           + Self.waitForScrollHint(in: snapshot, explain: explainMiss))
+                           + (waited.placeholderStopAfter == nil ? Self.waitForScrollHint(in: snapshot, explain: explainMiss) : ""))
                         // **操作の効果も疑う**(監査): waitFor はここでしか「操作前の木」
                         // を持たない(ft_snapshot 単独には操作前が無い)。判定は settle-lite/
                         // waitForChange と同じ looksUnchanged を再利用する(2つ目の同一性判定を書かない)
@@ -1126,6 +1129,15 @@ extension MCPServer {
         return "note: \(what) is in front of the app. The app's element list is left out while it is up —"
             + " nothing in the app can be reached until the alert is closed, and the alert is drawn by"
             + " SpringBoard so it never appears in the list. \(handleAlertFirst)."
+    }
+
+    /// システムアラートを1つ閉じた後、応答で前面のアラートを聞き続ける回数(閉じた応答を含む)。
+    /// **根拠**: 権限のアラートは続けて出る(地図の計測5回: 位置情報を閉じた後の連絡先が、4回で3回目の応答より後の操作を断った)。
+    /// 1回約 0.2 秒。**尽きたら**聞かなくなるだけで、前面のアラートは次の操作の門(`systemAlertGate`)が断って言う
+    static let alertProbesAfterPress = 3
+
+    func expectMoreSystemAlerts(args: [String: Any]) {
+        sessions[Self.sessionKey(args), default: DeviceSession()].alertProbesLeft = Self.alertProbesAfterPress
     }
 
     /// 操作の後なのに木が前の世代と同じ(= 最新世代の操作数が今のセッションの操作数より古い)とき、前面のシステムアラートを聞くか。

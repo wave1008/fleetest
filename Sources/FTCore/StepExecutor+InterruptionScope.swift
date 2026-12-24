@@ -30,6 +30,12 @@ extension StepExecutor {
         return InterruptDismissal(key: key, count: interruptDismissalTotal, snapshot: current)
     }
 
+    /// 宣言された割り込みがこの木に写っていて、閉じるボタンもあるか(照合だけ。木は読まない・押さない)。
+    /// 直前のステップで、押しても閉じなかった・届いたか分からない相手が居たら false(押し足さない。DR-136)
+    public func canCloseDeclaredInterruption(in snapshot: SnapshotResponse) -> Bool {
+        !handlersSuppressed && !interruptStuck && interruptDismissUncertain == nil && interruptHandlers.contains { $0.matchDetect(in: snapshot) != nil && $0.matchDismiss(in: snapshot) != nil }
+    }
+
     /// **ステップの外で対象を確かめる呼び手(ft_batch の ref)が、断られた後に**宣言された割り込みを閉じる(確かめ直すため)。覆われたままでは
     /// 対象が木に無く、別のアプリのダイアログ(Android の許可)なら前面のアプリも違って見える。`onPressed` は押すたびに押した時点で呼ぶ。
     /// 動いた相手・読めない窓は閉じずに返す(呼び手の確かめが今の画面で断る)。**届いたか分からない押しは投げる**(DR-136。

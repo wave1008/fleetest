@@ -1282,6 +1282,58 @@ extension MCPServer {
         return alert
     }
 
+    /// 待ちを止める Android の権限のダイアログ: 2回続けて同じものが前面にあり、待つ前の木と同じ画面ではない。
+    /// 答えるまで後ろのアプリは進まないので待ち続けない。**待つ前から同じダイアログなら止めない**(直前の手で閉じた直後の残り)。
+    /// 待つ前の木が無い(launch: の直後)ときは2回続けて見えた事実だけで止める。**比較に ref を使わない**(待つ前の木はセッションの番号・
+    /// 待ちの読みは素の番号)。同じパッケージの全画面(設定の権限の一覧)は
+    /// 浮いた窓ではないので数えない(`ScrollStartCover.floatingWindow` = 窓の申告で見る)。
+    /// インストーラは進行の画面が自分で進むので数えない。外れても `waitForQuietCutoffSeconds` で終わる。DR-379
+    static func waitBlockedBySystemDialog(before: SnapshotResponse?, beforeLastStep: [ElementInfo]? = nil,
+                                          previous: SnapshotResponse, now: SnapshotResponse) -> Bool {
+        guard let package = now.sessionBundleID, ForegroundState.permissionPackages.contains(package),
+              previous.sessionBundleID == package, ScrollStartCover.floatingWindow(in: now) != nil,
+              now.elements.contains(where: { BridgeSnapshotThinning.operableTypes.contains($0.type) }) else { return false }
+        let print = treeFingerprint(now)
+        return treeFingerprint(previous) == print
+            && before.map { $0.sessionBundleID != package || treeFingerprint($0) != print } ?? true
+            && beforeLastStep.map { StaleFrameDetector.treeFingerprint(of: $0) != print } ?? true
+    }
+
+    /// 空の入力欄が待っている文字を出しているとき、画面が変わらないまま待つ秒数。**根拠**: 当たった待ちで、当たる前に木が変わらなかった
+    /// 最長は 0.9 秒(`waitForQuietCutoffSeconds` の実測)。**尽きたら**、応答で止めた理由と `placeholder=…` の書き方を言う
+    static let placeholderCutoffSeconds: Double = 1.0
+
+    /// 待っている文字を空の入力欄がプレースホルダーとして出していて、待っても同じ文字のラベルは出ない見込みか(`waitFor` と ft_batch の
+    /// `waitSeconds:` 付きの手が共有)。**見つかった扱いにはしない**(DR-378)。`#id`・`.type` だけの候補も書いた式は、その要素を待ち続ける
+    /// (`framelessSettled` と同じ)。読み込み中の空の一覧がある画面でも待ち続ける
+    static func placeholderStands(_ locators: [FlowLocator], in snapshot: SnapshotResponse) -> Bool {
+        locators.allSatisfy { $0.label != nil } && LocatorResolver.shownPlaceholderField(for: locators, in: snapshot.elements) != nil
+            && emptyLoadingScroller(in: snapshot) == nil
+    }
+
+    /// `waitFor` を終えてよいか。待つ前の木に同じ欄があったときは終えない(操作の結果として出る同名のラベルを待っている)
+    static func placeholderEndsWait(_ selector: String, before: SnapshotResponse?, beforeLastStep: [ElementInfo]? = nil,
+                                    now: SnapshotResponse) -> Bool {
+        guard let parsed = try? parseSelectorArgument(selector, argument: "waitFor") else { return false }
+        let locators = [parsed.primary] + parsed.fallbacks
+        return placeholderStands(locators, in: now)
+            && [before?.elements, beforeLastStep].compactMap { $0 }
+                .allSatisfy { LocatorResolver.shownPlaceholderField(for: locators, in: $0) == nil }
+    }
+
+    /// `waitFor` の答え。`…StopAfter` = 上限より前に終えたときの経過秒(理由ごと。どれか1つだけ)
+    struct WaitForOutcome {
+        var found: Bool
+        var snapshot: SnapshotResponse
+        var partialSeenAfter: Double?
+        var partialHint = ""
+        var refetched: Bool
+        var quietStopAfter: Double?
+        var alertStopAfter: Double?
+        var framelessStopAfter: Double?
+        var placeholderStopAfter: Double?
+    }
+
     /// selector が出るまで snapshot を撃ち直す。**照合は DSL と同じ**(FTSelector →
     /// StepExecutor)なので、ここで書ける式はそのままシナリオへ持ち込める。
     ///
@@ -1302,11 +1354,12 @@ extension MCPServer {
     /// 素の 120 で撮り直すため、**返る木は切り詰められたまま**になり
     /// 「maxElements を上げろ」の旧注記が出続けていた(`raiseElementLimitOnNextSnapshot` は
     /// 1回ぶんの指定なので、freshSnapshot の読みで消費されている)
+    /// `closingDeclared`: 宣言したダイアログがこの木に写っていれば閉じ、閉じたら true(ft_batch)。閉じるのに使った時間は上限に数えない
     /// `before`: 待つ前に読み手が見た木(操作前・前回の読み)。`waitBlockingAlert` の比べる相手。`alertStopAfter` = アラートで止めた経過秒
+    /// `beforeLastStep`: ft_batch の最後の tap の直前の木(`before` はバッチ全体の前)。途中の手が出した欄・ダイアログを「待つ間に出た」と数えない
     static func waitFor(_ selector: String, driver: AppDriver, before: SnapshotResponse?, first: SnapshotResponse,
-                        seconds: Double, elementLimit: Int? = nil) async throws
-        -> (found: Bool, snapshot: SnapshotResponse, partialSeenAfter: Double?, partialHint: String,
-            refetched: Bool, quietStopAfter: Double?, alertStopAfter: Double?, framelessStopAfter: Double?) {
+                        seconds: Double, elementLimit: Int? = nil, beforeLastStep: [ElementInfo]? = nil,
+                        closingDeclared: ((SnapshotResponse) async -> Bool)? = nil) async throws -> WaitForOutcome {
         var partialSeenAfter: Double?
         var partialHint = ""
         // 構文は呼び手が待つ前に門(parseSelectorArgument)で確かめ済み。ここで弾かれたら通貨の除外を掛けない側に倒す
@@ -1317,21 +1370,25 @@ extension MCPServer {
             // **通貨の表記の違いだけなら満額待ちの理由にしない**: 「待てば本物が来る」合図ではない(`*円*` を待っても画面は
             // `¥715` のまま)。数えると止まった画面を上限まで待っていた(計測: 8s の上限で 8.7s)。注記は外れた応答に今までどおり出る
             // プレースホルダーの案内も同じ(部分一致が出たのではない)
-            let standing = [placeholderNotationHint(selectorLocator, in: snapshot),
+            let standing = [placeholderNotationHint(selector, in: snapshot),
                             currencyNotationHint(selectorLocator.label ?? "", in: snapshot)].filter { !$0.isEmpty }
             guard !standing.reduce(hint, { $0.replacingOccurrences(of: $1, with: "") }).isEmpty else { return }
             partialSeenAfter = elapsed
             partialHint = hint
         }
-        if matches(selector, in: first) { return (true, first, nil, "", false, nil, nil, nil) }
+        if matches(selector, in: first) { return WaitForOutcome(found: true, snapshot: first, refetched: false) }
         SlowCallWatchdog.mark("waiting for \(selector) (cap \(secondsText(seconds)))")
         notePartial(first, elapsed: 0)
-        let start = Date()
-        let deadline = start.addingTimeInterval(seconds)
+        // ダイアログを閉じるのに使った時間の分だけ後ろへずらす(ずらさないと「上限より前に止めた」と言いながら上限を超えた秒数を出す)
+        var start = Date()
+        var deadline: Date { start.addingTimeInterval(seconds) }
         var latest = first
         var refetched = false
         var lastChange = start
-        while Date() < deadline {
+        // 閉じた後は期限を過ぎていても1回は読む(読まないと、閉じたと言いながらダイアログの写った木を返す)
+        var closedSinceRead = false
+        while Date() < deadline || closedSinceRead {
+            closedSinceRead = false
             try await Task.sleep(for: .seconds(waitPollSeconds))
             // **キャッシュを捨てて撮る**: 同じ木を読み続けると、出ていても永遠に出ない
             if let elementLimit { driver.raiseElementLimitOnNextSnapshot(elementLimit) }
@@ -1339,25 +1396,39 @@ extension MCPServer {
             latest = driver.supportsCacheBypass
                 ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
             refetched = true
-            if matches(selector, in: latest) { return (true, latest, nil, "", true, nil, nil, nil) }
+            if matches(selector, in: latest) { return WaitForOutcome(found: true, snapshot: latest, refetched: true) }
+            let closingStart = Date()
+            if let closingDeclared, await closingDeclared(latest) {
+                closedSinceRead = true
+                lastChange = Date()
+                start += lastChange.timeIntervalSince(closingStart)
+                continue
+            }
+            if Date() < deadline, waitBlockedBySystemDialog(before: before, beforeLastStep: beforeLastStep, previous: previous, now: latest) {
+                return WaitForOutcome(found: false, snapshot: latest, refetched: true, alertStopAfter: Date().timeIntervalSince(start))
+            }
             if waitBlockingAlert(before: before, first: first, previous: previous, now: latest) != nil {
-                return (false, latest, nil, "", true, nil, Date().timeIntervalSince(start), nil)
+                return WaitForOutcome(found: false, snapshot: latest, refetched: true, alertStopAfter: Date().timeIntervalSince(start))
             }
             if framelessSettled(selector, previous: previous, now: latest) {
-                return (false, latest, nil, "", true, nil, nil, Date().timeIntervalSince(start))
+                return WaitForOutcome(found: false, snapshot: latest, refetched: true, framelessStopAfter: Date().timeIntervalSince(start))
             }
             notePartial(latest, elapsed: Date().timeIntervalSince(start))
             if !looksUnchanged(previous, latest) { lastChange = Date() }
+            if partialSeenAfter == nil, Date() < deadline, Date().timeIntervalSince(lastChange) >= placeholderCutoffSeconds,
+               placeholderEndsWait(selector, before: before, beforeLastStep: beforeLastStep, now: latest) {
+                return WaitForOutcome(found: false, snapshot: latest, refetched: true, placeholderStopAfter: Date().timeIntervalSince(start))
+            }
             // **上限の後の読みでは切り上げと言わない**(最後の読みが上限を跨ぐと「上限より前に止めた」と言いながら
             // 上限を超えた秒数を出していた = 計測で指摘: "stopped after 5.1s instead of running to the 5s cap")
             if Date() < deadline,
                quietCutoffApplies(cap: seconds, partialSeen: partialSeenAfter != nil, latest: latest),
                Date().timeIntervalSince(lastChange) >= waitForQuietCutoffSeconds {
-                return (false, latest, nil, "", true, Date().timeIntervalSince(start), nil, nil)
+                return WaitForOutcome(found: false, snapshot: latest, refetched: true, quietStopAfter: Date().timeIntervalSince(start))
             }
         }
         // ループが1周も回らなかった(seconds <= 0 等)ときは latest === first のまま = 未撃ち直し
-        return (false, latest, partialSeenAfter, partialHint, refetched, nil, nil, nil)
+        return WaitForOutcome(found: false, snapshot: latest, partialSeenAfter: partialSeenAfter, partialHint: partialHint, refetched: refetched)
     }
 
     /// セレクタ式(`#id` / ラベル / `.type` / `||` 等)がこの画面に1つでも当たるか。
