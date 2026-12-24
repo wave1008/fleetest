@@ -195,6 +195,7 @@ extension StepExecutor {
                                                                  runnerRefused: emptyRefusal != nil, text: text,
                                                                  clearFailure: message, phase: &phase) {
                     lastFieldTouchTarget = element
+                    tapTreeForRescue = snapshot.elements
                     lastTypedField = element
                     if !step.skipsSettle {
                         pendingTypeKeyboard = TypeKeyboardMark(keyboardBefore: snapshot.keyboardFrame, endedWithNewline: false,
@@ -281,6 +282,7 @@ extension StepExecutor {
         // 改行で焦点は次の欄へ移りうる(続く操作を「同じ欄」と読ませない)
         lastFieldTouchTarget = (step.text ?? "").contains("\n") ? nil : element
         lastTypedField = lastFieldTouchTarget
+        tapTreeForRescue = snapshot.elements
         // **入力欄でないものへ打とうとしていないか**(TypeReadback の doc に実測)。
         // 検証は両側とも空になる経路なので、せめて内側の欄を名指しして知らせる
         let nonInputNote = TapTargetGeometry.nonInputTypeTargetNote(element, in: snapshot.elements)

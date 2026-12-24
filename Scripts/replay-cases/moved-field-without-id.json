@@ -118,6 +118,23 @@
       "reject": [
         "shifted=-|abc|-"
       ]
+    },
+    {
+      "name": "同じ名前の欄へセレクタ付き type → 欄を指定しない type",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_shifted_same_names'; type 'placeholder=同じ名前&&[1]' 'abc'; type 'def' replace: false"
+          }
+        ]
+      ],
+      "expect": [
+        "shifted=abcdef|-|-"
+      ],
+      "reject": [
+        "shifted=abc|def|-"
+      ]
     }
   ]
 }

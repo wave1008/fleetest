@@ -1116,7 +1116,8 @@ public final class StepExecutor {
     public let typedOverLeftover = LockedValue(false)
     /// このステップが始まる前の `lastTypedField`
     var typedFieldBeforeThisStep: ElementInfo?
-    /// `lastTapTarget` を叩く直前の木(`InputFocusRescue.fieldToType` の `before`)。`lastTapTarget` と同じ寿命
+    /// 直前に叩いた欄(`tapTargetBeforeThisStep` = `lastTapTarget` か `lastFieldTouchTarget`)を叩く直前の木(`InputFocusRescue` の `before`)。
+    /// **どちらかを立てる所は必ず一緒に立てる** —— 無いと id も一意な名前も無い欄が動いた回に、叩いた時点の枠へ来た隣の欄へ打つ
     var tapTreeForRescue: [ElementInfo]?
 
     /// 直前の `type` の成否に関わらず、**次のロケータ操作(tap 等)の解決で1回だけ**

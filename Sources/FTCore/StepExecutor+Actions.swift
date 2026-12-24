@@ -1215,6 +1215,7 @@ extension StepExecutor {
                 }
             }
             lastFieldTouchTarget = element
+            tapTreeForRescue = snapshot.elements
             if let td = typeDriver, preferTypeDriver,
                try await clearViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase) {
                 return StepOutcome(status: .passed, healedStep: healedStep,

@@ -70,4 +70,48 @@ final class MovedFieldTypeStepTests: XCTestCase {
             XCTAssertEqual(driver.values, ["", "keep", "keep"], "\(names) \(driver.clearRefs)")
         }
     }
+
+    /// 直前がセレクタ付きの type(欄を叩いて焦点を立てる)でも、続く欄を指定しない操作は同じ欄へ届く
+    private func runAfterTypingWithSelector(_ driver: Driver, _ step: FlowStep) async -> StepOutcome {
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let first = await executor.execute(FlowStep(action: "type", locator: Self.firstField(driver), text: "abc", timeout: 1))
+        guard case .passed = first.status else { XCTFail("前提: 先頭の欄へ打てた \(first.status)"); return first }
+        XCTAssertEqual(driver.focus, 0)
+        return await executor.execute(step)
+    }
+
+    private static func firstField(_ driver: Driver) -> FlowLocator {
+        driver.names[0].map { FlowLocator(label: $0) } ?? FlowLocator(type: "textField")
+    }
+
+    func testTypeAfterTypingWithSelectorStaysInTheSameField() async {
+        for names in [["甲", "乙", "丙"], ["同じ", "同じ", "同じ"], [nil, nil, nil]] as [[String?]] {
+            let driver = Driver(names: names, values: ["", "", ""])
+            let outcome = await runAfterTypingWithSelector(driver, FlowStep(action: "type", text: "def"))
+            guard case .passed = outcome.status else { XCTFail("\(names) \(outcome.status)"); continue }
+            XCTAssertEqual(driver.values, ["abcdef", "", ""], "\(names) \(driver.typeRefs)")
+        }
+    }
+
+    func testClearInputAfterTypingWithSelectorDoesNotEmptyTheNextField() async {
+        for names in [["甲", "乙", "丙"], ["同じ", "同じ", "同じ"], [nil, nil, nil]] as [[String?]] {
+            let driver = Driver(names: names, values: ["", "keep", "keep"])
+            let outcome = await runAfterTypingWithSelector(driver, FlowStep(action: "clearInput"))
+            guard case .passed = outcome.status else { XCTFail("\(names) \(outcome.status)"); continue }
+            XCTAssertEqual(driver.values, ["", "keep", "keep"], "\(names) \(driver.clearRefs)")
+        }
+    }
+
+    /// セレクタ付きの clearInput の後の、欄を指定しない type
+    func testTypeAfterClearingWithSelectorStaysInTheSameField() async {
+        for names in [["甲", "乙", "丙"], ["同じ", "同じ", "同じ"], [nil, nil, nil]] as [[String?]] {
+            let driver = Driver(names: names, values: ["old", "", ""])
+            let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            let first = await executor.execute(FlowStep(action: "clearInput", locator: Self.firstField(driver), timeout: 1))
+            guard case .passed = first.status else { XCTFail("\(names) \(first.status)"); continue }
+            let outcome = await executor.execute(FlowStep(action: "type", text: "def"))
+            guard case .passed = outcome.status else { XCTFail("\(names) \(outcome.status)"); continue }
+            XCTAssertEqual(driver.values, ["def", "", ""], "\(names) \(driver.typeRefs)")
+        }
+    }
 }
