@@ -155,7 +155,7 @@ extension MCPServer {
         Prefer selectors over refs: ft_tap / ft_type / ft_long_press / ft_double_tap / ft_clear_input / ft_set_picker_value / ft_set_slider_value take \
         `selector` (same syntax and resolution as a scenario line, matched on a fresh tree) and it survives \
         redraws, alerts and scrolls that make refs stale; the passing step is a scenario line as written. \
-        Use ref (or x/y) only for parts with no label or id. If a selector matches several elements, the one a \
+        Use ref (or x/y) only for parts with no label or id, or when a reply says to. If a selector matches several elements, the one a \
         scenario line would pick is acted on and the reply says so; if it \
         matches none, nothing is sent and the call is refused, naming any alert in front of the app.
 

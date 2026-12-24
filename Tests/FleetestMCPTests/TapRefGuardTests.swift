@@ -238,7 +238,8 @@ final class TapRefGuardTests: XCTestCase {
                 .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
         }
         let snapshot = try source("MCPServer+Snapshot.swift")
-        XCTAssertEqual(snapshot.components(separatedBy: "markLastGenerationDelivered(args: args)").count - 1, 1,
+        // 2つ目は、システムアラートの背面の操作要素を返す口(DR-64。その ref も撃てる)
+        XCTAssertEqual(snapshot.components(separatedBy: "markLastGenerationDelivered(args: args)").count - 1, 2,
                        "snapshotBody が返した世代の印を付けていない")
         // 2つ目は、シートを広げた ft_scroll_to が一致を容器の外にしか見つけられなかった回に、広げた後の木を返す口
         XCTAssertEqual(try source("MCPServer+ScrollTools.swift").components(separatedBy: "markLastGenerationDelivered(args: args)").count - 1, 2,

@@ -458,6 +458,77 @@ final class MCPBatchSystemAlertHandlerTests: XCTestCase {
         XCTAssertTrue(text.contains("All 3 step(s) passed"), text)
     }
 
+    /// 先に閉じてよいかは ref を採った木の持ち主で決める。アプリの ref なら起動の記録が SpringBoard でも閉じ、
+    /// SpringBoard の ref(ダイアログのボタンそのもの)なら起動の記録がアプリでも先に押さない
+    func testWhetherADeclarationMayCloseFollowsTheOwnerOfTheRef() async throws {
+        let app = driver.snapshotResponse
+        func owned(_ owner: String, _ tree: SnapshotResponse) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: owner, screen: tree.screen, elements: tree.elements, truncatedCount: 0)
+        }
+        for (owner, launched, closes) in [("com.example.app", "com.apple.springboard", true), ("com.apple.springboard", "com.example.app", false)] {
+            startOver()
+            driver.snapshotResponse = owned(owner, app)
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            server.launchedBundleIDs[MCPServer.sessionKey([:])] = launched
+            driver.snapshotResponse = owned(owner, noticeOnly())
+            driver.onTap = { [self] in driver.snapshotResponse = owned(owner, app) }
+            let text = await failure("\(notice); tap ref: 1")
+            XCTAssertEqual(driver.calls.contains("tap(ref:8)"), closes, "\(owner): \(driver.calls)\n\(text)")
+        }
+    }
+
+    /// ref を採った木といま読んでいる木の片方だけが SpringBoard でも、宣言のボタンを押さない(手は必ず断られる)
+    func testADeclarationIsNotPressedWhenTheRefAndTheSessionReadDifferentOwners() async throws {
+        let app = driver.snapshotResponse
+        func owned(_ owner: String, _ tree: SnapshotResponse) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: owner, screen: tree.screen, elements: tree.elements, truncatedCount: 0)
+        }
+        for (taken, now) in [("com.example.app", "com.apple.springboard"), ("com.apple.springboard", "com.example.app")] {
+            startOver()
+            driver.snapshotResponse = owned(taken, app)
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            driver.snapshotResponse = owned(now, noticeOnly())
+            let text = await failure("\(notice); tap ref: 1")
+            XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(") }, "\(taken) -> \(now): \(driver.calls)\n\(text)")
+        }
+    }
+
+    /// 宣言したシステムアラートが前面で ref が消えていたら、断りに添える画面はアラートを名指しし、背面を今の画面として見せない
+    func testAGoneRefBehindADeclaredSystemAlertNamesTheAlert() async throws {
+        let app = driver.snapshotResponse
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = SnapshotResponse(sessionBundleID: app.sessionBundleID, screen: app.screen, elements: [
+            ElementInfo(ref: 1, type: "staticText", identifier: "next_page", label: "次の画面", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 40, y: 100, width: 300, height: 48), depth: 1)], truncatedCount: 0)
+        driver.scriptedSystemAlert = SystemAlertProbeResponse(present: true, title: "“マップ”に位置情報の使用を許可しますか?", buttons: ["許可しない"])
+        let text = await failure("\(declaration); tap ref: 1")
+        XCTAssertTrue(text.contains("no longer in the tree") && text.contains("note: a system alert"), text)
+        XCTAssertFalse(text.contains("id=next_page"), text)
+    }
+
+    /// ref の断りに添えた画面が絞られていれば、最初の1回はそう名乗る
+    func testTheRefusalSaysTheAttachedScreenIsFiltered() async throws {
+        let app = driver.snapshotResponse
+        _ = try await server.call(tool: "ft_snapshot", args: ["interactiveOnly": true])
+        driver.snapshotResponse = SnapshotResponse(sessionBundleID: app.sessionBundleID, screen: app.screen, elements: [
+            ElementInfo(ref: 1, type: "button", identifier: "other", label: "別のボタン", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 40, y: 400, width: 300, height: 48), depth: 1)], truncatedCount: 0)
+        let text = await failure("tap ref: 1")
+        XCTAssertTrue(text.contains("id=other") && text.contains("interactiveOnly: true inherited"), text)
+    }
+
+    /// 宣言で閉じてやり直すときに捨てる断りでは、今の画面を組み立てない(アラートを聞く残り回数を、読まれない応答で減らさない)
+    func testARefusalDiscardedByADeclarationDoesNotSpendAnAlertProbe() async throws {
+        let app = driver.snapshotResponse
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        driver.snapshotResponse = noticeOnly()
+        driver.onTap = { [self] in driver.snapshotResponse = app }
+        server.expectMoreSystemAlerts(args: [:])
+        let text = await failure("\(notice); tap ref: 1")
+        XCTAssertTrue(text.contains("All 2 step(s) passed"), text)
+        XCTAssertEqual(server.sessions.values.map(\.alertProbesLeft).max(), MCPServer.alertProbesAfterPress - 1, text)
+    }
+
     /// 送る前に断れる番号・落ちたアプリの代わりに前面へ出た別アプリでは、宣言のボタンも押さない
     func testNothingIsPressedForAnInvalidRefOrAnotherAppAfterACrash() async throws {
         _ = try await server.call(tool: "ft_snapshot", args: [:])

@@ -377,15 +377,29 @@ extension MCPServer {
     /// 試した事実と残る手を言って断る
     func refAfterClosingKeyboard(_ ref: Int, driver: AppDriver, args: [String: Any], operation: String,
                                  closedAlready: Bool, refusal: KeyboardRefusal,
-                                 declaredAlerts: [SystemAlertRule], staleAsGiven: Bool?) async throws -> (ref: Int, note: String)? {
+                                 declaredAlerts: [SystemAlertRule], staleAsGiven: Bool?,
+                                 defersScreen: Bool) async throws -> (ref: Int, note: String)? {
         guard !closedAlready else { return nil }
         let attempt = try await closeKeyboardWithoutEnter(driver, args: args)
         if case .failed(let reason, let stranded) = attempt, Self.platformName(args) != "android" {
             throw MCPError(refusal.afterFailedClose(reason: reason, stranded: stranded))
         }
         guard attempt == .closed else { return nil }
-        let reached = try await verifiedRef(ref, driver: driver, args: args, operation: operation, keyboardClosed: true,
-                                           declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven)
+        let reached: (ref: Int, note: String)
+        do {
+            reached = try await verifiedRef(ref, driver: driver, args: args, operation: operation, keyboardClosed: true,
+                                            declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven, defersScreen: true)
+        } catch {
+            // 断るときも、キーボードを閉じたことを黙らない(閉じたせいで候補の一覧ごと消えることがある)
+            let closed = "The target was under the soft keyboard, so the keyboard was closed first without sending Enter. Then: "
+            if var gone = error as? RefRefusalWithScreen {
+                gone.message = closed + gone.message
+                if defersScreen { throw gone }
+                throw await attachingScreen(gone, driver: driver, args: args)
+            }
+            if let refused = error as? MCPError { throw MCPError(closed + refused.message) }
+            throw error
+        }
         return (reached.ref, " (the target was under the soft keyboard, so the keyboard was closed first without sending Enter)" + reached.note)
     }
 
@@ -1277,7 +1291,7 @@ extension MCPServer {
         let naming = await refOccluderNaming(snapshot, driver: driver, args: args, askingFor: element).withOS(isAndroid: isAndroid)
         // 覆う面・木と画面の食い違い(ft_tap の verifiedRef と同じ探針・同じメモ。SpringBoard へ attach 中は言わない)
         var screenProbe = ""
-        if let snapshot, launchedBundleIDs[Self.sessionKey(args)] != "com.apple.springboard" {
+        if let snapshot, !pointsAtSpringBoard(snapshot, args: args) {
             screenProbe = await memoizedScreenProbe(element, fresh: snapshot, driver: driver, hitTests: HitTestMemo(driver: driver),
                                                     args: args, operation: operation)
         }

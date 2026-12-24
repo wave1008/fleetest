@@ -672,9 +672,9 @@ extension MCPServer {
         let resolvedRef: Int, refNote: String
         do {
             (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command,
-                                                           declaredAlerts: alerts)
-        } catch let refusal as MCPError {
-            guard try await closeDeclared() else { throw refusal }
+                                                           declaredAlerts: alerts, defersScreen: true)
+        } catch let refusal where refusal is MCPError || refusal is RefRefusalWithScreen {
+            guard try await closeDeclared() else { throw await attachingScreen(refusal, driver: driver, args: args) }
             (resolvedRef, refNote) = try await verifiedRef(pending.ref, driver: driver, args: args, operation: pending.command,
                                                            declaredAlerts: alerts, staleAsGiven: staleAsGiven)
         }
@@ -824,9 +824,6 @@ extension MCPServer {
         }
 
         let batchDriver = try await driver(args)
-        // **木を返す他のツールと同じく interactiveOnly/expandBulk を継承する**(ft_batch だけ全行の木を返していた =
-        // 計測で指摘。ft_batch はこの2つを引数に持たないので、継承だけ)
-        let (treeArgs, inheritedNote) = inheritingSnapshotFilters(args)
         // **手が動く前の起点**(settle-lite の beforeAction と同じ役目)。ループ中は recordSnapshot
         // を呼ばない(呼ぶのは失敗時の throw 直前と成功時の末尾だけ)ので、ここで捕まえておけば
         // 上書きより先に取れる
@@ -925,10 +922,10 @@ extension MCPServer {
                 return acted()
             }
             // 番号そのものが無効なら閉じない(送る前に断れる)。SpringBoard に向けたセッションの ref はダイアログのボタンそのものを
-            // 名指しうるので、宣言が先に押さない(`verifiedRef` のアラートの門も同じ条件で飛ばす)
+            // 名指しうるので、宣言が先に押さない。いま SpringBoard の木を読んでいるときも閉じない(アプリの ref は必ず断られるのに権限だけ答える)
             func mayClose() -> Bool {
-                resolveSessionRef(pending.ref, args: args) != nil
-                    && launchedBundleIDs[Self.sessionKey(args)] != Self.springboardBundleID
+                guard let taken = generationSnapshot(containing: pending.ref, args: args) else { return false }
+                return ![taken, lastSnapshots[Self.sessionKey(args)] ?? taken].contains { pointsAtSpringBoard($0, args: args) }
             }
             do {
                 // 先に閉じたアラートは**照合が終わってから数える**(アプリの木の外の操作。先に数えると、付け替えの断りが強まり対象を断る)
@@ -967,6 +964,10 @@ extension MCPServer {
             firstStepRetargeted = sessions[Self.sessionKey(args)]?.refRetarget?.note
             sessions[Self.sessionKey(args)]?.refRetarget = nil
         }
+        // **木を返す他のツールと同じく interactiveOnly/expandBulk を継承する**(ft_batch だけ全行の木を返していた =
+        // 計測で指摘。ft_batch はこの2つを引数に持たないので、継承だけ)。
+        // ref の断りも自分で継承して名乗るので、その後に置く(先に呼ぶと、断りの木が絞られたことを誰も言わない)
+        let (treeArgs, inheritedNote) = inheritingSnapshotFilters(args)
 
         // **直前の ft_type / ft_batch の type が立てた出現待ちの印を、この executor の最初の解決へ渡す**
         // (executor は呼び出しごとに作るので印を持たない。上がる途中の木で解決した欄を撃つと、上がってきたキーボードの上の別のボタンに当たる。

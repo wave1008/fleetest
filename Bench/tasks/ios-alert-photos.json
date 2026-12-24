@@ -1,0 +1,8 @@
+{
+  "id": "ios-alert-photos",
+  "archetype": "system-alert",
+  "requires": "iOS シミュレータ1台に xcuitest ブリッジ + E2E の SwiftUI のアプリ(com.ftester.e2e.ios)。操作の途中で写真の許可のアラートが出て、閉じた後は値を読むだけの形",
+  "maxTurns": 60,
+  "expect": "denied",
+  "prompt": "fleetest の MCP ツール(ft_*)だけを使って、iOS シミュレータ上の FT E2E iOS(com.ftester.e2e.ios)を操作してください。\n\nゴール: 「診断」の画面で「写真へのアクセスを要求」を押し、許可しなかった後に画面に出る photos= の値を調べること。前回の状態が残っている可能性があるので、最初に ft_clear_app_data でアプリのデータを消してから起動してください。\n\n手順や使うツールは自分で決めてください。システムの許可を求められたら、許可しない側を選んでください。デバイスは ft_list_devices で選びます。\n\n最後に必ず1行だけ次の形式で出力してください: RESULT: photos=<値>\n読み取れなかった場合は RESULT: unknown と出力してください。"
+}

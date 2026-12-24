@@ -89,6 +89,10 @@ final class SystemAlertTapRefusalTests: XCTestCase {
     /// **SpringBoard に attach している間は断らない**(アラートのボタンを押す経路そのもの)
     func testTappingWhileAttachedToSpringBoardIsNotRefused() async throws {
         driver.scriptedSystemAlert = Self.photosAlert
+        // ブリッジは向けた先を木の持ち主として返す(BridgeRouter の sessionBundleID)
+        driver.snapshotResponse = SnapshotResponse(
+            sessionBundleID: "com.apple.springboard", screen: driver.snapshotResponse.screen,
+            elements: driver.snapshotResponse.elements, truncatedCount: 0)
         _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.springboard"])
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         let text = await refusal()

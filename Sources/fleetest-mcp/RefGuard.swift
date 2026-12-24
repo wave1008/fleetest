@@ -169,10 +169,11 @@ enum RefGuard {
     /// **アプリ内のアラートが前面に出ているならそれを名指しする**(`inAppAlert` = 読み直した木の
     /// `AlertTreeScope.frontInAppAlert`。既定値を置かない = 呼び手に決めさせる)。アラートの間は木がその中身だけになるので
     /// 的は「消えた」ように見えるが、閉じれば戻る —— 「画面が変わった」と言うと読み手は撮り直しを1回払ってから気づく(計測)
+    /// `screenAttached` = 呼び手が今の画面を後ろに添える(アプリ内のアラート・キーボードの文は先にすることを言うので、添えない)
     static func goneMessage(ref: Int, target: ElementInfo, truncatedCount: Int = 0,
                             keyboardShown: Bool = false,
                             inAppAlert: (alert: ElementInfo, buttons: [String], buttonRefs: [Int])?,
-                            currentCounterpart: String = "") -> String {
+                            currentCounterpart: String = "", screenAttached: Bool = false) -> String {
         let truncated = truncatedCount > 0
             ? " (or it was pushed out of the tree: \(truncatedCount) element(s) were omitted"
                 + " by the snapshot limit)"
@@ -199,7 +200,9 @@ enum RefGuard {
                 + " then use the new ref." + currentCounterpart
         }
         return "[\(ref)] \(describe(target)) is no longer in the tree — the screen changed after"
-            + " that ft_snapshot\(truncated). Take a fresh ft_snapshot and use the new ref." + currentCounterpart
+            + " that ft_snapshot\(truncated). "
+            + (screenAttached ? "This action was not sent. The current screen is shown below — act on it from there."
+                : "Take a fresh ft_snapshot and use the new ref.") + currentCounterpart
     }
 
     /// 断った的と**同じ素性**の要素が今の木にちょうど1つあれば、その ref と(分かれば)セレクタを1節で言う。

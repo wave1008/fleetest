@@ -189,6 +189,69 @@ final class MCPRefGuardTests: XCTestCase {
         XCTAssertFalse(actions.contains { $0.hasPrefix("tap") }, "撃ってはいけない")
     }
 
+    private func goneText(_ tool: String, _ args: [String: Any], now: SnapshotResponse, remember: [String: Any] = [:]) async throws -> String {
+        driver.snapshotResponse = screen([element(ref: 1, id: "row_01", label: "行 01", x: 10, y: 100)])
+        let listed = Self.text(try await server.call(tool: "ft_snapshot", args: remember))
+        let line = try XCTUnwrap(listed.split(separator: "\n").first { $0.contains("id=row_01") }, listed)
+        let ref = try XCTUnwrap(Int(line.drop { $0 != "[" }.dropFirst().prefix { $0 != "]" }), listed)
+        driver.snapshotResponse = now
+        do { _ = try await server.call(tool: tool, args: args.merging(["ref": ref]) { $1 }); XCTFail("消えた要素を撃った"); return "" }
+        catch { return error.localizedDescription }
+    }
+
+    /// 画面を返すはずの呼び出し(snapshotAfter)だけ、消えた要素の断りに今の画面を添える。ref を食う経路で揃える
+    func testAGoneRefShowsTheCurrentScreenOnlyWhenAScreenWasAskedFor() async throws {
+        let now = screen([element(ref: 1, id: "row_99", label: "行 99", x: 10, y: 100)])
+        for tool in ["ft_tap", "ft_double_tap"] {
+            let shown = try await goneText(tool, ["snapshotAfter": true], now: now)
+            XCTAssertTrue(shown.contains("id=row_99") && shown.contains("This action was not sent"), "\(tool): \(shown)")
+            let plain = try await goneText(tool, [:], now: now)
+            XCTAssertFalse(plain.contains("id=row_99"), "\(tool): \(plain)")
+            XCTAssertTrue(plain.contains("Take a fresh ft_snapshot"), "\(tool): \(plain)")
+        }
+    }
+
+    /// scrollFrame の ref も同じ断りを共有する(容器が消えたら、別の容器の中でスワイプしない)
+    func testAGoneScrollFrameRefShowsTheCurrentScreen() async throws {
+        driver.snapshotResponse = screen([element(ref: 1, type: "Table", id: "list_old", label: nil, x: 0, y: 100, w: 390, h: 400, depth: 1)])
+        let listed = Self.text(try await server.call(tool: "ft_snapshot", args: [:]))
+        let line = try XCTUnwrap(listed.split(separator: "\n").first { $0.contains("id=list_old") }, listed)
+        let ref = try XCTUnwrap(Int(line.drop { $0 != "[" }.dropFirst().prefix { $0 != "]" }), listed)
+        driver.snapshotResponse = screen([element(ref: 1, id: "row_99", label: "行 99", x: 10, y: 100)])
+        for after in [true, false] {
+            var message = ""
+            do { _ = try await server.call(tool: "ft_swipe", args: ["finger": "up", "scrollFrame": ref, "snapshotAfter": after]) }
+            catch { message = error.localizedDescription }
+            XCTAssertTrue(message.contains("no longer in the tree"), message)
+            XCTAssertEqual(message.contains("id=row_99"), after, message)
+            XCTAssertEqual(message.contains("Take a fresh ft_snapshot"), !after, message)
+        }
+        XCTAssertFalse(actions.contains { $0.hasPrefix("swipe") || $0.hasPrefix("drag") }, "\(actions)")
+    }
+
+    /// キーボード・アプリ内のアラートの断りは先にすることを言うので、画面を添えない
+    func testAGoneRefBehindAKeyboardOrAnAlertDoesNotAttachTheScreen() async throws {
+        let bare = screen([element(ref: 1, id: "row_99", label: "行 99", x: 10, y: 100)])
+        let typing = SnapshotResponse(sessionBundleID: bare.sessionBundleID, screen: bare.screen, elements: bare.elements,
+                                      truncatedCount: 0, keyboardFrame: FTRect(x: 0, y: 538, width: 390, height: 306))
+        let keyboard = try await goneText("ft_tap", ["snapshotAfter": true], now: typing)
+        XCTAssertTrue(keyboard.contains("Dismiss the keyboard") && !keyboard.contains("id=row_99"), keyboard)
+        let alert = screen([element(ref: 1, type: "Alert", id: "notice", label: "お知らせ", x: 20, y: 300, w: 350, h: 140, depth: 1),
+                            element(ref: 2, id: "ok", label: "OK", x: 40, y: 380, depth: 2)])
+        let inApp = try await goneText("ft_tap", ["snapshotAfter": true], now: alert)
+        XCTAssertTrue(inApp.contains("is in front of the app") && !inApp.contains("id=ok"), inApp)
+    }
+
+    /// 添える画面も、覚えている interactiveOnly を引き継ぐ
+    func testTheAttachedScreenInheritsTheRememberedFilters() async throws {
+        let now = screen([element(ref: 1, id: "row_99", label: "行 99", x: 10, y: 100),
+                          element(ref: 2, type: "Other", label: nil, x: 0, y: 300, w: 390, h: 200, depth: 1)])
+        let all = try await goneText("ft_tap", ["snapshotAfter": true], now: now)
+        XCTAssertTrue(all.contains("(0,300 390x200)"), all)
+        let filtered = try await goneText("ft_tap", ["snapshotAfter": true], now: now, remember: ["interactiveOnly": true])
+        XCTAssertTrue(filtered.contains("id=row_99") && !filtered.contains("(0,300 390x200)"), filtered)
+    }
+
     /// **容器の外に居る要素も撃つ。ただし黙って撃たない**(2026-08-06 に拒否から後退)。
     /// 木の幾何だけでは「実際に描かれているか」を決められず、押せる要素を押せなくする害が
     /// 5形続いた。情報を渡して判断はエージェントに委ねる

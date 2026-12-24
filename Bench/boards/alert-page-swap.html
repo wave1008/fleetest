@@ -1,0 +1,7 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>店舗検索</title>
+<body style="font:20px sans-serif;padding:16px"><div id="a"><h2>お近くの店舗</h2>
+<p>位置情報を確認しています。</p><p><button style="font-size:20px" onclick="r('地域の選択は、位置情報の確認が終わってから使えます')">地域から探す</button></p><p><button style="font-size:20px" onclick="r('店舗一覧は準備中です')">店舗一覧</button></p><p id="m"></p></div>
+<script>function r(t){document.getElementById('m').textContent=t}
+function next(){document.getElementById('a').innerHTML='<h2>都道府県を選んでください</h2>'+['北海道','東京都','大阪府','福岡県'].map(p=>'<p><button style="font-size:20px" onclick="shop(\''+p+'\')">'+p+'</button></p>').join('')}
+function shop(p){document.getElementById('a').innerHTML='<h2>'+p+'の店舗</h2><p>'+({'福岡県':'天神店 電話 092-555-0147'}[p]||'店舗はありません')+'</p>'}
+navigator.geolocation.getCurrentPosition(next,next)</script></body></html>

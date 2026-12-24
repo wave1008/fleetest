@@ -347,6 +347,18 @@ final class MCPWaitEarlyStopTests: XCTestCase {
         XCTAssertFalse(text.contains("notExist("), text)
     }
 
+    /// 別のアプリのダイアログを宣言で閉じてやり直した回は、捨てた断りで「絞りを引き継いだ」の一言を使い切らない
+    func testADiscardedOtherAppRefusalKeepsTheFilterNoteForTheReply() async throws {
+        driver.snapshotResponse = home
+        _ = try await server.call(tool: "ft_snapshot", args: ["interactiveOnly": true])
+        let fake = driver!, home = home
+        driver.snapshotResponse = dialog(app: "com.google.android.permissioncontroller")
+        driver.onTap = { if fake.calls.last == "tap(ref:2)" { fake.snapshotResponse = home } }
+        let text = try await batch("irregularHandler '許可しない' dismiss: '許可しない'; tap ref: 1")
+        XCTAssertTrue(driver.calls.contains("tap(ref:2)") && driver.calls.contains("tap(ref:1)"), "\(driver.calls)")
+        XCTAssertTrue(text.contains("interactiveOnly: true inherited"), text)
+    }
+
     /// 1手目の ref の照合の前に閉じた宣言も覚える: 照合が断られた回と、照合は通って手が失敗した回
     func testADialogClosedBeforeTheRefIsResolvedIsClosedInTheDraftToo() async throws {
         for refused in [true, false] {
@@ -525,10 +537,11 @@ final class MCPWaitEarlyStopTests: XCTestCase {
 
         // SpringBoard の木を読みに行ったセッションでは聞かない(聞くとその木を伏せる)
         server.expectMoreSystemAlerts(args: [:])
-        server.launchedBundleIDs[MCPServer.sessionKey([:])] = "com.apple.springboard"
+        driver.snapshotResponse = SnapshotResponse(sessionBundleID: "com.apple.springboard", screen: home.screen,
+                                                   elements: home.elements, truncatedCount: 0)
         let board = try await probes { _ = try await server.call(tool: "ft_snapshot", args: [:]) }
         XCTAssertEqual(board, 0)
-        server.launchedBundleIDs[MCPServer.sessionKey([:])] = nil
+        driver.snapshotResponse = home
 
         server.expectMoreSystemAlerts(args: [:])
         driver.scriptedSystemAlert = SystemAlertProbeResponse(present: true, title: "連絡先へのアクセス", buttons: ["許可しない"])

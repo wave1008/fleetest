@@ -31,6 +31,23 @@ final class KeyboardCloseBeforeTapTests: XCTestCase {
         XCTAssertFalse(driver.calls.contains("pressEnter"), "Enter を送らない: \(driver.calls)")
     }
 
+    /// 閉じたら対象ごと消えた(候補の一覧)ときも、閉じたことを言って断り、今の画面を添える
+    func testSaysTheKeyboardWasClosedWhenTheTargetDisappearsWithIt() async throws {
+        let driver = FakeDriver()
+        driver.snapshotResponse = screen(keyboard: true)
+        var gone = screen(keyboard: false)
+        gone.elements[0].identifier = "btn_other"; gone.elements[0].label = "別のボタン"
+        driver.onHideKeyboard = { [driver, gone] in driver.snapshotResponse = gone }
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        _ = try await server.call(tool: "ft_snapshot", args: ["platform": "android"])
+        var message = ""
+        do { _ = try await server.call(tool: "ft_tap", args: ["ref": 1, "platform": "android", "snapshotAfter": true]) }
+        catch { message = error.localizedDescription }
+        XCTAssertTrue(message.contains("the keyboard was closed first") && message.contains("no longer in the tree"), message)
+        XCTAssertTrue(message.contains("id=btn_other"), message)
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("tap(ref:") }, "\(driver.calls)")
+    }
+
     func testStillRefusesWhenTheKeyboardStaysUp() async throws {
         let driver = FakeDriver()
         driver.snapshotResponse = screen(keyboard: true)

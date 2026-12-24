@@ -105,8 +105,9 @@ returns to the app (the alert note lists the button names). Passed together with
 `ft_type` / `ft_batch`, `alertButton` presses the alert first and then does the rest of the call. Together with `launch` on `ft_batch`, it waits for the alert to come up after the launch (if none does within 5 seconds, the call fails without sending any step). `irregularHandler` in `ft_batch` does not close system alerts, the same as in a scenario. For an alert that may or may not appear, start `steps` with `iosAlertHandler alert: '*location*' button: "Don't Allow||Don’t Allow"`: it is closed only if it appears, and the steps go on ([iosAlertHandler](../commands/ios_alert_handler.md#using-it-from-mcps-ft_batch)). If the button lies outside the
 alert's frame (an alert raised in landscape), nothing is tapped and the reply asks you to rotate to portrait first; if an alert with
 the same title is still up after the press, the reply says so instead of reporting success (the press is not repeated). When no system alert is up, it presses
-that button on an alert drawn by the app itself. While a system alert is up, the app's element
-list is left out of every tree response (nothing in it can be reached); an alert drawn by the app itself is
+that button on an alert drawn by the app itself. While a system alert is up, nothing in the
+app can be operated, so the reply lists only the controls you can use once the alert is closed, under a heading that says so. Pass
+`alertButton` together with the next operation to close the alert and use one of them in a single call. For that operation, give the `ref` from the list: a label can also match an element the list leaves out. An alert drawn by the app itself is
 returned on its own, without the screen behind it. After dismissing a system alert on SpringBoard,
 `ft_launch bundleId: <app> resume: true` returns to the app without terminating it.
 

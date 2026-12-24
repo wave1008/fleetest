@@ -72,13 +72,14 @@ extension MCPServer {
         let takenFrom = generationSnapshot(containing: ref, args: args)
         let fresh = try await freshSnapshot(driver, args: args)
         // **ref の出自がアプリを跨いでいないか**(verifiedRef と同じガード。理由はあちらの doc)
-        if resolved != nil, let message = await refFromAnotherAppRefusal(
-            ref: ref, takenFrom: takenFrom, fresh: fresh, driver: driver, args: args) { throw MCPError(message) }
+        if resolved != nil, let refusal = refFromAnotherAppRefusal(ref: ref, takenFrom: takenFrom, fresh: fresh, args: args) {
+            throw await attachingScreen(refusal, driver: driver, args: args)
+        }
         // **アラートの前面では断る**(`verifiedRef` と同じ門。ここを通る double_tap / drag / pinch だけが
         // 門の外に居て、XCTest が「許可しない」を押して done と返していた —— 実機 SE3 で実測)
         let key = Self.sessionKey(args)
         var gateNote = ""
-        if launchedBundleIDs[key] != "com.apple.springboard",
+        if !pointsAtSpringBoard(fresh, args: args),
            let described = resolved?.element ?? fresh.elements.first(where: { $0.ref == ref }) {
             switch await Self.systemAlertGate(described, driver: driver, bridge: bridges[key]) {
             case .refuse(let refusal): throw MCPError(refusal)
@@ -106,11 +107,7 @@ extension MCPServer {
             selector: Self.counterpartSelector(fresh))
         switch outcome {
         case .gone:
-            throw MCPError(RefGuard.goneMessage(ref: ref, target: target,
-                                                truncatedCount: fresh.truncatedCount,
-                                                keyboardShown: KeyboardWait.isShown(fresh),
-                                                inAppAlert: Self.frontInAppAlertWithButtons(fresh),
-                                                currentCounterpart: Self.counterpartClause(for: target, in: fresh)))
+            throw await attachingScreen(goneRefusal(ref: ref, target: target, fresh: fresh, args: args), driver: driver, args: args)
         case .ghost(let found):
             // ft_tap / ft_long_press(verifiedRef の .ghost)と同じ警告。撃つが、何に当たりうるかを言う
             return (found, gateNote + retarget

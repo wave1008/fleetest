@@ -727,6 +727,14 @@ struct MCPError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// ref の断り(要素が今の木に無い・別のアプリの木)で、今の画面をまだ添えていないもの(`MCPServer.attachingScreen` が添えて MCPError にする)。
+/// 文は「画面を下に示す」と言い切っているので、このまま応答へ出さない
+struct RefRefusalWithScreen: Error, LocalizedError {
+    var message: String
+    let fresh: SnapshotResponse
+    var errorDescription: String? { message }
+}
+
 /// **版ガード(`enforceVersion`)が撃つ前に断った失敗**。デバイスは駆動していないので、使用中の印(lease)を書かない
 /// (書くと、断った MCP が端末を握って `bridge down --port` を止める)。種類で見分ける(文言の一致では決めない)
 struct MCPVersionGuardRefusal: Error, LocalizedError {

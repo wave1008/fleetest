@@ -23,6 +23,7 @@ final class UnchangedTreeAlertProbeTests: XCTestCase {
                                    frame: FTRect(x: 16, y: 168, width: 370, height: 48), depth: 2)],
             truncatedCount: 0)
         driver.systemUICoveringResponse = SystemUICoveringResponse(covering: false)
+        driver.foregroundBundleID = "com.example.app"
     }
 
     private static let photosAlert = SystemAlertProbeResponse(
@@ -34,7 +35,7 @@ final class UnchangedTreeAlertProbeTests: XCTestCase {
         try await server.call(tool: "ft_snapshot", args: [:]).compactMap { $0["text"] as? String }.joined()
     }
 
-    /// 本命: タップの後に権限アラートが前面へ出ても木は同じ。次の ft_snapshot が前面のアラートを言い、背面の木を伏せる
+    /// 本命: タップの後に権限アラートが前面へ出ても木は同じ。次の ft_snapshot が前面のアラートを言い、背面の要素は閉じた後に使えるものとして見出しの下に置く
     func testASnapshotAfterATapThatChangedNothingNamesTheFrontAlert() async throws {
         _ = try await snapshotText()
         _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
@@ -43,7 +44,8 @@ final class UnchangedTreeAlertProbeTests: XCTestCase {
         let text = try await snapshotText()
 
         XCTAssertTrue(text.contains("is in front of the app"), text)
-        XCTAssertFalse(text.contains("btn_request_photos"), "背面の木を今の画面として返している: \(text)")
+        let heading = try XCTUnwrap(text.range(of: "Controls behind the alert (nothing here can be used until the alert is closed;"), text)
+        XCTAssertFalse(text[..<heading.lowerBound].contains("btn_request_photos"), "背面の木を今の画面として返している: \(text)")
     }
 
     /// 同じ操作の後に木が同じまま ft_snapshot を重ねても、往復は1回(アラートが無いとき)

@@ -83,8 +83,9 @@ extension MCPServer {
             // **ref を食う3つ目の経路**(掃討漏れ)。verifiedRef / verifiedElement /
             // ここ、で全部。容器の ref も id・ラベルで再照合されるので、放置すると
             // **別アプリの同名容器の中でジェスチャが走る**
-            if let message = await refFromAnotherAppRefusal(
-                ref: ref, takenFrom: takenFrom, fresh: fresh, driver: driver, args: args) { throw MCPError(message) }
+            if let refusal = refFromAnotherAppRefusal(ref: ref, takenFrom: takenFrom, fresh: fresh, args: args) {
+                throw await attachingScreen(refusal, driver: driver, args: args)
+            }
             let outcome = RefGuard.relocate(target, in: fresh.elements, screen: fresh.screen)
             let retarget = try Self.retargetNote(
                 outcome, ref: ref, target: target, fresh: fresh.elements, taken: takenFrom?.elements ?? [],
@@ -93,11 +94,7 @@ extension MCPServer {
                 selector: Self.counterpartSelector(fresh))
             switch outcome {
             case .gone:
-                throw MCPError(RefGuard.goneMessage(ref: ref, target: target,
-                                                    truncatedCount: fresh.truncatedCount,
-                                                keyboardShown: KeyboardWait.isShown(fresh),
-                                                inAppAlert: Self.frontInAppAlertWithButtons(fresh),
-                                                currentCounterpart: Self.counterpartClause(for: target, in: fresh)))
+                throw await attachingScreen(goneRefusal(ref: ref, target: target, fresh: fresh, args: args), driver: driver, args: args)
             case .ghost(let found), .found(let found, _):
                 // **rect にできない容器を黙って渡さない**: 幅か高さが0だと、これを起点にした
                 // ジェスチャは1px も動かせる場所を持たない

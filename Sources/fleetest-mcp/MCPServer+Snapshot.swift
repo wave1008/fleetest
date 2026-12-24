@@ -254,20 +254,42 @@ extension MCPServer {
     /// 初見の評価(Google マップ・2本とも)で、許可ダイアログの後に断られたエージェントは次に必ず ft_snapshot を撮っていた —— その1回を省く。
     /// 読み直しは足さない(木は手元にある)。シェード(systemui)は閉じ方を言う文言なので添えない(その木では欄が出てこない)
     func refFromAnotherAppRefusal(ref: Int, takenFrom: SnapshotResponse?, fresh: SnapshotResponse,
-                                  driver: AppDriver, args: [String: Any]) async -> String? {
+                                  args: [String: Any]) -> Error? {
         let attaches = fresh.sessionBundleID != SystemUITreeKind.systemUIPackage
         guard let message = Self.refFromAnotherAppMessage(
             ref: ref, takenFrom: takenFrom, fresh: fresh, screenAttached: attaches) else { return nil }
-        guard attaches else { return message }
-        return message + "\n" + (await attachedCurrentScreen(fresh, driver: driver, args: args))
+        return attaches ? RefRefusalWithScreen(message: message, fresh: fresh) : MCPError(message)
     }
 
     /// 断りに添える今の画面(ft_snapshot と同じ形・同じ台帳の扱い)。木は `freshSnapshot` が採用済みのもの = ref はそのまま撃てる。
     /// ref の断り(`refFromAnotherAppRefusal`)とセレクタの一致なし(`withSelectorTarget`)が共有する。
-    /// 渡した印は付けない(`snapshotBody` が木を出したときだけ自分で付ける。アラートが前面だと木を伏せて注記だけを返す = 文言は両方で通る形にしてある)
+    /// 渡した印は付けない(`snapshotBody` が木を出したときだけ自分で付ける。アラートが前面だと注記と背面の操作要素だけを返す = 文言は両方で通る形にしてある)
     func attachedCurrentScreen(_ snapshot: SnapshotResponse, driver: AppDriver, args: [String: Any]) async -> String {
         recordSnapshot(snapshot, driver is AndroidDriver ? "android" : "ios", args)  // 失敗文が列挙する木も台帳へ
-        return await snapshotBody(snapshot, driver: driver, args: args, foldsSelectorTables: false, probesCovering: true)
+        let (treeArgs, inheritedNote) = inheritingSnapshotFilters(args)
+        return inheritedNote + (await snapshotBody(snapshot, driver: driver, args: treeArgs, foldsSelectorTables: false, probesCovering: true))
+    }
+
+    /// ref の要素が今の木に無いときの断り(ref を食う3経路 = `verifiedRef`・`verifiedElement`・scrollFrame の ref が共有する)。
+    /// 画面を返すはずの呼び出しなら `RefRefusalWithScreen` = 今の画面を添える(添えないと次に必ず ft_snapshot を撮る。
+    /// アラートを閉じた後に画面が替わる課題で 8 本中 6 本)。アプリ内のアラート・キーボードの断りは先にすることを言うので添えない
+    func goneRefusal(ref: Int, target: ElementInfo, fresh: SnapshotResponse, args: [String: Any]) -> Error {
+        let inAppAlert = Self.frontInAppAlertWithButtons(fresh), keyboardShown = KeyboardWait.isShown(fresh)
+        let attaches = inAppAlert == nil && !keyboardShown
+            && (Self.currentTool == "ft_batch" || args["snapshotAfter"] as? Bool == true)
+        let message = RefGuard.goneMessage(ref: ref, target: target, truncatedCount: fresh.truncatedCount,
+                                           keyboardShown: keyboardShown, inAppAlert: inAppAlert,
+                                           currentCounterpart: Self.counterpartClause(for: target, in: fresh), screenAttached: attaches)
+        return attaches ? RefRefusalWithScreen(message: message, fresh: fresh) : MCPError(message)
+    }
+
+    /// 断りが確定したときに画面を添える(`RefRefusalWithScreen` 以外はそのまま)
+    func attachingScreen(_ error: Error, driver: AppDriver, args: [String: Any]) async -> Error {
+        guard let gone = error as? RefRefusalWithScreen else { return error }
+        // 「今の画面」と言い切るので、前面のアラートを必ず聞く(宣言した iosAlertHandler に当たるアラートは ref の門を黙って通り、
+        // ref が消えた = 木が替わった後なので、ほかの理由では聞かない)
+        systemAlertProbePending.insert(Self.sessionKey(args))
+        return MCPError(gone.message + "\n" + (await attachedCurrentScreen(gone.fresh, driver: driver, args: args)))
     }
 
     /// **ref を採ったときの木と、撃つ直前の木が違う**ことの警告(Simulator で再現)。
@@ -506,22 +528,29 @@ extension MCPServer {
             sessionActionCount: sessionActionCounts[alertKey] ?? 0,
             probedAtActionCount: alertProbedAtActionCounts[alertKey])
         if probesAfterUnchangedTree { alertProbedAtActionCounts[alertKey] = sessionActionCounts[alertKey] ?? 0 }
-        // SpringBoard に向けたセッションはアラートの木を読みに来ている(聞くと、その木を伏せてしまう)
-        let probesAfterPress = (sessions[alertKey]?.alertProbesLeft ?? 0) > 0 && launchedBundleIDs[alertKey] != Self.springboardBundleID
+        // SpringBoard に向けたセッションはアラートの木を読みに来ている = どの理由でも聞かない(聞くと、押せるアラートのボタンを
+        // 「閉じるまで使えない背面の要素」として返す)。予約は残す(アプリへ戻った最初の応答で聞く)
+        let readsSpringBoard = pointsAtSpringBoard(snapshot, args: args)
+        let probesAfterPress = (sessions[alertKey]?.alertProbesLeft ?? 0) > 0 && !readsSpringBoard
         if probesAfterPress { sessions[alertKey]?.alertProbesLeft -= 1 }
-        if systemAlertProbePending.contains(alertKey) || probesAfterUnchangedTree || probesAfterPress {
+        if !readsSpringBoard, systemAlertProbePending.contains(alertKey) || probesAfterUnchangedTree || probesAfterPress {
             systemAlertProbePending.remove(alertKey)
             let alert = await Self.systemAlertNote(driver: driver)
             if !alert.isEmpty {
                 alertNote = alert + "\n"
-                // **出ている間は次の応答でも確かめる**(閉じるまで木を伏せ続ける)。閉じたら照会も止む
+                // **出ている間は次の応答でも確かめる**(閉じるまで木を今の画面として出さない)。閉じたら照会も止む
                 systemAlertProbePending.insert(alertKey)
             }
         }
-        // **アラートが前面にある間はアプリの木を出さない**(ユーザー決定): 背面の木は押せない要素の一覧で、
-        // 読み手はそこから次の手を探してしまう。注記(木から決まるもの)も背面の木の話なので出さない
+        // **アラートが前面にある間は、アプリの木を今の画面として出さない**(DR-64)。載せるのは閉じた後に使える操作要素だけ。
+        // 木から決まる注記も背面の木の話なので出さない
         if !alertNote.isEmpty {
+            // アプリが前面にいないと言っている応答には載せない(閉じた後にアプリへ戻るとは限らない)
+            let behind = backgroundNote.isEmpty && switchedNote.isEmpty
+                ? Self.controlsBehindAlert(snapshot, flagging: cache.ghostFlags(snapshot), unit: Self.coordinateUnit(driver)) : ""
+            if !behind.isEmpty { markLastGenerationDelivered(args: args) }
             return switchedNote + alertNote + extraNote + backgroundNote
+                + (behind.isEmpty ? "note: the app's element list is left out while the alert is up.\n" : behind)
         }
         // **ghostNote と render で畳みの有無を揃える**: 片方だけ expandBulk を無視すると、
         // 注記は「畳んだ」と言うのに木は個別列挙、という食い違いになる
@@ -541,7 +570,7 @@ extension MCPServer {
                        + Self.shorteningAdvice(snapshot, cache: cache) + "\n",
                    short: "")
             : ""
-        // 木を読み手へ返す口はここ1箇所(ft_snapshot / snapshotAfter / ft_batch の末尾 / ft_rotate / ft_fold)。返した世代は窓から押し出さない
+        // 木を読み手へ返す口はここ(と、上のアラートの背面の操作要素)だけ(ft_snapshot / snapshotAfter / ft_batch の末尾 / ft_rotate / ft_fold)。返した世代は窓から押し出さない
         markLastGenerationDelivered(args: args)
         if let inAppAlert = AlertTreeScope.frontInAppAlert(in: snapshot) {
             return switchedNote + ceilingNote + extraNote + backgroundNote
@@ -1126,9 +1155,37 @@ extension MCPServer {
     /// 出ていないときは黙る
     static func systemAlertNote(driver: AppDriver) async -> String {
         guard let what = await frontSystemAlert(driver: driver) else { return "" }
-        return "note: \(what) is in front of the app. The app's element list is left out while it is up —"
-            + " nothing in the app can be reached until the alert is closed, and the alert is drawn by"
+        return "note: \(what) is in front of the app."
+            + " Nothing in the app can be reached until the alert is closed, and the alert is drawn by"
             + " SpringBoard so it never appears in the list. \(handleAlertFirst)."
+    }
+
+    /// 前面のシステムアラートを閉じた後に使える、背面の画面の**操作できる要素だけ**の一覧(無ければ空)。
+    /// 要素を見ていないと、エージェントは閉じる呼び出しと次の操作を分けて送る(DR-64)。
+    /// 背面にアプリ内のアラートがあれば、閉じた後に押せるのもその中だけ。
+    /// **勧めるのは ref**(ラベルや #id を勧めない): セレクタは省いた要素も含む全体の木で引かれるので、一覧で1つに見えるラベルが
+    /// 手前の文字や別のボタンに当たる。長いラベルは切って表示し、薄い案内文だけの欄はラベルで当たらない
+    /// (近くに名前のある要素が無い欄は `ft_batch` が ref を一意のセレクタにできず断り、`ft_tap ref:` を案内する)
+    static func controlsBehindAlert(_ snapshot: SnapshotResponse, flagging: [Int: String], unit: String) -> String {
+        var behind = AlertTreeScope.frontInAppAlert(in: snapshot).map { AlertTreeScope.alertOnly($0, in: snapshot) } ?? snapshot
+        behind.elements = behind.elements.filter { element in
+            BridgeSnapshotThinning.operableTypes.contains(element.type) && element.enabled
+                && TapTargetGeometry.isPointOnScreen(x: element.frame.centerX, y: element.frame.centerY, screen: snapshot.screen)
+                && [element.label, element.identifier, element.placeholder].contains { $0?.isEmpty == false }
+        }
+        guard !behind.elements.isEmpty else { return "" }
+        return "Controls behind the alert (nothing here can be used until the alert is closed; plain text, disabled and off-screen"
+            + " elements are left out). If one of them is your next step, close the alert and use it in ONE call, by its [ref]:"
+            + " ft_batch alertButton: \"<button>\" steps: \"tap ref: <n>\" (more steps can follow, by selector). A label here may also be on an"
+            + " element that is left out, so prefer the ref. If the app has moved to a screen without it, that step is refused.\n"
+            + SnapshotRenderer.render(behind, flagging: flagging, collapsingBulk: true, unit: unit)
+    }
+
+    /// セッションが SpringBoard(アラートやホーム画面の木)を読んでいるか。**手元の木の持ち主で決め、起動の記録は木が名乗らないときだけ**:
+    /// `alertButton` はアプリへ向け直しても起動の記録を変えず、前のプロセスが残したセッションには記録が無い
+    func pointsAtSpringBoard(_ snapshot: SnapshotResponse, args: [String: Any]) -> Bool {
+        let owner = snapshot.sessionBundleID.flatMap { $0.isEmpty ? nil : $0 }
+        return (owner ?? launchedBundleIDs[Self.sessionKey(args)]) == Self.springboardBundleID
     }
 
     /// システムアラートを1つ閉じた後、応答で前面のアラートを聞き続ける回数(閉じた応答を含む)。
@@ -1487,9 +1544,12 @@ extension MCPServer {
     /// `tap [10] done` を返し、ブリッジの #10 = `#btn_input_submit` を実際に押した
     /// (`submitted=-` → `submitted=physical`)。
     /// 返す ref は**セッション ref**(ブリッジへ渡す前に呼び手が `nativeRef` を通すこと)
+    /// `defersScreen` = 断りを捨ててやり直しうる呼び手(ft_batch の宣言)。画面を組み立てず `RefRefusalWithScreen` のまま投げる
+    /// (組み立てると一度だけの注記とアラートの照会の予約を、読まれない応答で使い切る)
     func verifiedRef(_ ref: Int, driver: AppDriver,
                              args: [String: Any], operation: String, keyboardClosed: Bool = false,
-                             declaredAlerts: [SystemAlertRule] = [], staleAsGiven: Bool? = nil) async throws -> (ref: Int, note: String) {
+                             declaredAlerts: [SystemAlertRule] = [], staleAsGiven: Bool? = nil,
+                             defersScreen: Bool = false) async throws -> (ref: Int, note: String) {
         sessions[Self.sessionKey(args), default: DeviceSession()].refRetarget = nil
         sessions[Self.sessionKey(args)]?.refHitTests = nil
         var sessionRef = resolveSessionRef(ref, args: args)
@@ -1538,11 +1598,13 @@ extension MCPServer {
             fresh = try await freshSnapshot(driver, args: args)
         }
         fresh = try await consumePendingTypeKeyboardCheck(fresh, driver: driver, args: args)
-        if let message = await refFromAnotherAppRefusal(
-            ref: ref, takenFrom: takenFrom, fresh: fresh, driver: driver, args: args) { throw MCPError(message) }
+        if let refusal = refFromAnotherAppRefusal(ref: ref, takenFrom: takenFrom, fresh: fresh, args: args) {
+            if defersScreen { throw refusal }
+            throw await attachingScreen(refusal, driver: driver, args: args)
+        }
         let key = Self.sessionKey(args)
         var probeNote = ""
-        if launchedBundleIDs[key] != "com.apple.springboard" {
+        if !pointsAtSpringBoard(fresh, args: args) {
             switch await Self.systemAlertGate(target, driver: driver, bridge: bridges[key], declared: declaredAlerts) {
             case .refuse(let refusal): throw MCPError(refusal)
             case .proceed(let note): probeNote = note
@@ -1579,16 +1641,14 @@ extension MCPServer {
                                              selector: Self.counterpartSelector(fresh))
         switch outcome {
         case .gone:
-            throw MCPError(RefGuard.goneMessage(ref: ref, target: target,
-                                                truncatedCount: fresh.truncatedCount,
-                                                keyboardShown: KeyboardWait.isShown(fresh),
-                                                inAppAlert: Self.frontInAppAlertWithButtons(fresh),
-                                                currentCounterpart: Self.counterpartClause(for: target, in: fresh)))
+            let refusal = goneRefusal(ref: ref, target: target, fresh: fresh, args: args)
+            if defersScreen { throw refusal }
+            throw await attachingScreen(refusal, driver: driver, args: args)
         case .ghost(let found):
             // **拒否せず警告して撃つ**(理由は RefGuard の宣言)。**キーボード被覆だけは断る**(`keyboardRefusal` の doc)
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
-                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal, declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven) { return reached }
+                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal, declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven, defersScreen: defersScreen) { return reached }
                 throw MCPError(refusal.message)
             }
             if let refusal = Self.aboveScreenRefusal(found, screen: fresh.screen, label: "[\(ref)]") {
@@ -1607,7 +1667,7 @@ extension MCPServer {
         case .found(let found, let moved):
             if let refusal = Self.keyboardRefusal(found, keyboardOcclusion: keyboardOcclusion,
                                                       tree: fresh.elements, isAndroid: Self.platformName(args) == "android") {
-                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal, declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven) { return reached }
+                if let reached = try await refAfterClosingKeyboard(ref, driver: driver, args: args, operation: operation, closedAlready: keyboardClosed, refusal: refusal, declaredAlerts: declaredAlerts, staleAsGiven: staleAsGiven, defersScreen: defersScreen) { return reached }
                 throw MCPError(refusal.message)
             }
             // **キーボードで枠が細い帯に潰れた・せり上がったバーに覆われた対象は撃たない**(DSL は閉じてから撃つ。判定は `PreFireGuard`)
@@ -1633,7 +1693,7 @@ extension MCPServer {
             // —— その面(許可アラート等)のボタンを撃っている最中に「SpringBoard へ attach して
             // 読め」と言うことになる(実機 iPhone 13 で実際に出た)
             SlowCallWatchdog.mark(Self.askingScreenMatchesPhase)
-            let screenProbe = launchedBundleIDs[Self.sessionKey(args)] == "com.apple.springboard" ? ""
+            let screenProbe = pointsAtSpringBoard(fresh, args: args) ? ""
                 : await memoizedScreenProbe(found, fresh: fresh, driver: driver, hitTests: hitTests, args: args, operation: operation)
             SlowCallWatchdog.mark(Self.checkingInFrontPhase)
             // **ghost でなくても別の物に当たり得る**2形(上に描かれた overlay / 同一矩形への

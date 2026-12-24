@@ -76,6 +76,59 @@ final class SystemAlertButtonTapTests: XCTestCase {
         XCTAssertEqual(server.sessions.values.map(\.alertProbesLeft).max() ?? 0, 0)
     }
 
+    /// アラートの背面の一覧に出した ref で、閉じてそのまま押せる。**一覧に載せない同じ文字の要素が手前にあっても取り違えない**
+    /// (ラベルで指すと、木の順で先の文字だけの要素に当たる)
+    func testARefFromTheListBehindTheAlertPressesThatControlInOneCall() async throws {
+        let app = SnapshotResponse(
+            sessionBundleID: "com.apple.Maps", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+            elements: [element(1, "staticText", "千代田区", depth: 2), element(5, "button", "千代田区", depth: 2)], truncatedCount: 0)
+        driver.foregroundBundleID = "com.apple.Maps"
+        driver.snapshotResponse = app
+        driver.scriptedSystemAlert = SystemAlertProbeResponse(present: true, title: "許可しますか?", buttons: ["許可しない"])
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        let listed = try await server.call(tool: "ft_snapshot", args: [:]).compactMap { $0["text"] as? String }.joined()
+        let line = try XCTUnwrap(listed.split(separator: "\n").first { $0.contains("button \"千代田区\"") }, listed)
+        let ref = try XCTUnwrap(Int(line.drop { $0 != "[" }.dropFirst().prefix { $0 != "]" }))
+        XCTAssertFalse(listed.contains("staticText"), listed)
+
+        arrangeLocationAlert()
+        driver.onSystemAlertProbe = { [self] in
+            if driver.scriptedSystemAlert?.present != true { driver.snapshotResponse = app }
+        }
+        let text = try await server.call(tool: "ft_batch", args: ["alertButton": "許可しない", "steps": "tap ref: \(ref)"])
+            .compactMap { $0["text"] as? String }.joined()
+        let taps = driver.calls.filter { $0.hasPrefix("tap(") }
+        XCTAssertTrue(text.contains("Pressed \"許可しない\"") && text.contains("1. tap"), text)
+        XCTAssertEqual(taps, ["tap(ref:4)", "tap(ref:5)"], "アラートのボタン → 一覧で選んだボタン の順に押していない: \(driver.calls)\n\(text)")
+    }
+
+    /// 閉じた後の画面に一覧の要素がもう無ければ、その手は断る(似た別の要素を押さない。一覧の見出しの「refused」)
+    func testARefFromTheListIsRefusedIfTheAppMovedOnAfterTheAlertClosed() async throws {
+        func app(_ label: String) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: "com.apple.Maps", screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                             elements: [element(5, "button", label, depth: 2)], truncatedCount: 0)
+        }
+        driver.foregroundBundleID = "com.apple.Maps"
+        driver.snapshotResponse = app("続ける")
+        driver.scriptedSystemAlert = SystemAlertProbeResponse(present: true, title: "許可しますか?", buttons: ["許可しない"])
+        _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+        let listed = try await server.call(tool: "ft_snapshot", args: [:]).compactMap { $0["text"] as? String }.joined()
+        let line = try XCTUnwrap(listed.split(separator: "\n").first { $0.contains("button \"続ける\"") }, listed)
+        let ref = try XCTUnwrap(Int(line.drop { $0 != "[" }.dropFirst().prefix { $0 != "]" }))
+
+        arrangeLocationAlert()
+        driver.onSystemAlertProbe = { [self] in
+            if driver.scriptedSystemAlert?.present != true { driver.snapshotResponse = app("手で入力する") }
+        }
+        var message = ""
+        do { _ = try await server.call(tool: "ft_batch", args: ["alertButton": "許可しない", "steps": "tap ref: \(ref)"]) }
+        catch { message = error.localizedDescription }
+        XCTAssertTrue(message.contains("no longer in the tree") && message.contains("This action was not sent"), message)
+        XCTAssertTrue(message.contains("button \"手で入力する\""), "今の画面が無い = もう1回 ft_snapshot を撮らせる: \(message)")
+        XCTAssertFalse(message.contains("Take a fresh ft_snapshot"), message)
+        XCTAssertEqual(driver.calls.filter { $0.hasPrefix("tap(") }, ["tap(ref:4)"], "アラートのボタンの後に何かを押した: \(driver.calls)")
+    }
+
     /// 出なければ、起動はしたことと、手順を送っていないことを言う
     func testBatchWithLaunchSaysSoWhenNoAlertComesUp() async throws {
         driver.scriptedSystemAlert = SystemAlertProbeResponse(present: false, title: nil, buttons: [])
