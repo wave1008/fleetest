@@ -244,6 +244,23 @@ final class AlignPrebuiltTests: XCTestCase {
                         "全部そろった後に記録を書く")
     }
 
+    /// 照合用のヘルパーは必ず <stage>/fleetest に在る。ランナーでビルドすると決めた回に、それを製品として取り込まない
+    func testFleetestIsBuiltOnTheRunnerWhenItWasNotShipped() throws {
+        let runner = try Runner()
+        let products = try runner.makeProductsDirectory()
+        try runner.stageProduct(RemoteAlignPlan.mcpProduct, "mcp")
+        try Data("old".utf8).write(to: products.appendingPathComponent("fleetest"))
+        let result = try runner.run(runner.plan(shipped: [RemoteAlignPlan.mcpProduct],
+                                               reasons: ["fleetest": "the local build is older than its sources"]))
+        XCTAssertEqual(result.status, 0, result.output)
+        XCTAssertTrue(result.output.contains(
+            "building fleetest here (no prebuilt one was sent: the local build is older than its sources)"), result.output)
+        XCTAssertFalse(result.output.contains("installed the prebuilt fleetest sent"), result.output)
+        XCTAssertTrue(result.output.contains("installed the prebuilt \(RemoteAlignPlan.mcpProduct) sent"), result.output)
+        XCTAssertTrue(result.built.contains("fleetest"), "\(result.built)")
+        XCTAssertEqual(try String(contentsOf: products.appendingPathComponent("fleetest"), encoding: .utf8), "old")
+    }
+
     /// 狙い: ランナー側の `api macho-check` の失敗を無視する変異(照合を外す)で落ちる。取り込まずビルドへ倒れ、理由を言う
     func testRunnerSideMachOCheckFailureFallsBackToBuild() throws {
         let runner = try Runner(machoStatus: 1)

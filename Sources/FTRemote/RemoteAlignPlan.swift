@@ -254,10 +254,14 @@ public enum RemoteAlignPlan {
     private static func installFunction(_ plan: AlignPrebuilt.Plan) -> String {
         let reasons = plan.reasons.sorted { $0.key < $1.key }
             .map { "\(RemoteShell.quote($0.key))) ft_why=\(RemoteShell.quote($0.value));;" }.joined(separator: " ")
+        // **置いてあるだけでは取り込まない**: 照合用のヘルパーは必ず <stage>/fleetest に在るので、送ると決めた製品かを名前で見る
+        // (見ないと、ランナーでビルドすると決めた回に手元のバイナリがランナーの製品になる)
+        let shipped = plan.shipped.isEmpty ? "''" : plan.shipped.map(RemoteShell.quote).joined(separator: "|")
         return "ft_stage=\(RemoteShell.quote(plan.stagingDirectory)); ft_local_xc=\(RemoteShell.quote(plan.localToolchain)); "
             + "ft_prod=$(cd .build/debug 2>/dev/null && pwd -P || true); "
             + "ft_install() { ft_ip=$1; ft_is=\"$ft_stage/$ft_ip\"; "
-            + "if [ ! -f \"$ft_is\" ]; then ft_why=; case \"$ft_ip\" in \(reasons) *) ;; esac; "
+            + "case \"$ft_ip\" in \(shipped)) ft_sent=1;; *) ft_sent=0;; esac; "
+            + "if [ \"$ft_sent\" = 0 ] || [ ! -f \"$ft_is\" ]; then ft_why=; case \"$ft_ip\" in \(reasons) *) ;; esac; "
             + "echo \"building $ft_ip here (no prebuilt one was sent${ft_why:+: $ft_why})\"; return 1; fi; "
             + "if [ \"$ft_xc\" != \"$ft_local_xc\" ]; then "
             + "echo \"building $ft_ip here: the runner's Xcode ($ft_xc) differs from this Mac's ($ft_local_xc)\"; return 1; fi; "
