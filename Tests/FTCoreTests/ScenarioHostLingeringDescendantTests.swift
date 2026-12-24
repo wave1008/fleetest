@@ -1,0 +1,149 @@
+// 子が終わった後も子孫が stdout / stderr を握り続けるとき、EOF を待たずに戻ること(`ChildOutputEnd`)。
+// 合否の代わりに所要で見るので、子孫の寿命(30 秒)は負荷の揺れより十分長くとる。
+
+import XCTest
+@testable import FTCore
+
+final class ScenarioHostLingeringDescendantTests: XCTestCase {
+
+    private var savedPackageRoot: String?
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        savedPackageRoot = ProcessInfo.processInfo.environment["FT_PACKAGE_ROOT"]
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ft-lingering-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "// swift-tools-version: 6.0".write(
+            to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+    }
+
+    override func tearDownWithError() throws {
+        if let savedPackageRoot { setenv("FT_PACKAGE_ROOT", savedPackageRoot, 1) } else { unsetenv("FT_PACKAGE_ROOT") }
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private final class EventSink: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _events: [ScenarioEvent] = []
+        func append(_ event: ScenarioEvent) { lock.lock(); _events.append(event); lock.unlock() }
+        var events: [ScenarioEvent] { lock.lock(); defer { lock.unlock() }; return _events }
+    }
+
+    private func makeRunner(_ name: String, script: String) throws -> TestProject {
+        let project = TestProject(name: name, rootURL: root.appendingPathComponent("TestProjects/\(name)"))
+        let path = root.appendingPathComponent(".build/debug").appendingPathComponent(project.productName)
+        try FileManager.default.createDirectory(
+            at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/sh\n\(script)\n".write(to: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.path)
+        setenv("FT_PACKAGE_ROOT", root.path, 1)
+        return project
+    }
+
+    private func run(_ project: TestProject) async -> (passed: Bool, events: [ScenarioEvent], elapsed: Duration) {
+        let sink = EventSink()
+        let start = ContinuousClock.now
+        let passed = await ScenarioHost.run(
+            project: project, scenarioID: "Login.S0010",
+            variant: nil,
+            connection: DriverConnection(platform: "ios"),
+            deviceSession: RunDeviceSession(),
+            classHasBeforeAll: false,
+            scenarioTimeoutOverride: nil,
+            settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false), scenarioTimeout: 60),
+            reportDir: root.appendingPathComponent("reports").path) { sink.append($0) }
+        return (passed, sink.events, ContinuousClock.now - start)
+    }
+
+    /// 直前の大量の行と改行で終わらない端数が全部届き、子孫の終了を待たない
+    func testDescendantHoldingTheOutputDoesNotBlockAndNoLineIsLost() async throws {
+        let project = try makeRunner("Lingering", script: """
+            sleep 30 &
+            seq 1 20000
+            echo '{"kind":"scenarioFinished","passed":true}'
+            echo 'stderr-last' >&2
+            printf 'partial-tail'
+            """)
+
+        let result = await run(project)
+
+        XCTAssertTrue(result.passed)
+        XCTAssertLessThan(result.elapsed, .seconds(20), "子孫(sleep 30)の EOF を待っている")
+        let logs = result.events.compactMap(\.message)
+        let numbers = logs.filter { Int($0) != nil }
+        XCTAssertEqual(numbers.count, 20000)
+        XCTAssertEqual(numbers.last, "20000")
+        XCTAssertTrue(logs.contains("partial-tail"))
+        XCTAssertTrue(logs.contains("⚠️ stderr-last"))
+    }
+
+    /// 子孫が書き続けていても、子が書いた分を読んで戻る
+    func testChattyDescendantDoesNotBlock() async throws {
+        let project = try makeRunner("Chatty", script: """
+            ( i=0; while [ $i -lt 300 ]; do echo tick; sleep 0.1; i=$((i+1)); done ) &
+            echo '{"kind":"scenarioFinished","passed":true}'
+            """)
+
+        let result = await run(project)
+
+        XCTAssertTrue(result.passed)
+        XCTAssertLessThan(result.elapsed, .seconds(20))
+    }
+
+    /// 打ち切りの読みは、受け口が読む前にパイプへ残っている分も落とさない
+    func testPendingBytesReadsOnlyWhatIsAlreadyInThePipe() throws {
+        let pipe = Pipe()
+        let written = Data("a\nb".utf8)
+        try pipe.fileHandleForWriting.write(contentsOf: written)
+        // 書込端は開いたまま(子孫が握っている形)
+        XCTAssertEqual(ChildOutputEnd.pendingBytes(pipe.fileHandleForReading.fileDescriptor), written)
+        XCTAssertEqual(ChildOutputEnd.pendingBytes(pipe.fileHandleForReading.fileDescriptor), Data())
+    }
+
+    /// `exit(0)` で結果を報告せずに終わった子は失敗(dry-run・片付けだけの子も同じ口を通る)
+    func testZeroExitWithoutScenarioFinishedFails() async throws {
+        let project = try makeRunner("SilentZero", script: "exit 0")
+
+        let result = await run(project)
+
+        XCTAssertFalse(result.passed)
+        XCTAssertTrue(result.events.contains {
+            ($0.message ?? "").contains("ended without reporting a result (exited with code 0)")
+        })
+        XCTAssertEqual(result.events.filter { $0.kind == "scenarioFinished" }.map(\.passed), [false])
+    }
+
+    private func runHook(_ project: TestProject) async -> (outcome: RunHookOutcome, elapsed: Duration) {
+        let start = ContinuousClock.now
+        let outcome = await ScenarioHost.runRunHook(
+            project: project, phase: .before, className: "Hooks", runMemo: [:],
+            settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
+            reportDir: root.appendingPathComponent("reports").path,
+            timeoutSeconds: 60, registerChildProcess: nil) { _ in }
+        return (outcome, ContinuousClock.now - start)
+    }
+
+    func testRunHookDoesNotWaitForADescendantHoldingTheOutput() async throws {
+        let project = try makeRunner("HookLingering", script: """
+            sleep 30 &
+            echo '{"kind":"scenarioFinished","passed":true,"reportPath":"/tmp/hook.md"}'
+            """)
+
+        let result = await runHook(project)
+
+        XCTAssertTrue(result.outcome.passed, result.outcome.failureReason ?? "")
+        XCTAssertEqual(result.outcome.reportPath, "/tmp/hook.md")
+        XCTAssertLessThan(result.elapsed, .seconds(20), "子孫(sleep 30)の EOF を待っている")
+    }
+
+    func testRunHookExitingZeroWithoutAReportFails() async throws {
+        let project = try makeRunner("HookSilent", script: "exit 0")
+
+        let result = await runHook(project)
+
+        XCTAssertFalse(result.outcome.passed)
+        XCTAssertEqual(result.outcome.failureReason,
+                       "beforeRun() ended without reporting a result (exited with code 0)")
+    }
+}

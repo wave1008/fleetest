@@ -67,13 +67,14 @@ final class ScenarioHostWatchdogExitedChildTests: XCTestCase {
         return (passed, RunResultsStore.records(runDir: recorder.runDir).first, sink.events)
     }
 
-    /// 子は即座に緑で終わる。孫(stdout を継いだ `sleep 3`)が EOF を 3 秒遅らせるので、
-    /// 1 秒の watchdog は「子が既に終わった後」に締め切りを迎える
+    /// 子は締め切りの前(0.5 秒)に緑で終わる。孫(stdout を継いだ `sleep 3`)が EOF を握るので、読み取りは
+    /// 終了の `Shell.outputDrainGraceSeconds` 後まで続き、1 秒の watchdog は「子が既に終わった後」に締め切りを迎える
     func testWatchdogDoesNotTimeOutAChildThatAlreadyExited() async throws {
         let project = TestProject(name: "ExitedChild",
                                   rootURL: root.appendingPathComponent("TestProjects/ExitedChild"))
         try writeRunner(project: project, script: """
             echo '{"kind":"scenarioFinished","passed":true}'
+            sleep 0.5
             sleep 3 &
             exit 0
             """)

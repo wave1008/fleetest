@@ -189,3 +189,5 @@ paths:
   (`api device-stream`・`fleetest-*stream` / `devicepoll`)も対象。**殺すのは PPID=1 かつ環境に
   `FT_PARENT_PID` を持つもの(= 拡張 / fleetest が起こしたもの)だけ** —— 手で `nohup` した同名の
   プロセスはコマンド文字列では区別できないので、所有の印で絞る(Codex 指摘 2026-09-05)
+- **子の出力を `ScenarioHost.lineStream` で読み、子の終わりで先へ進む経路は `ChildOutputEnd` を渡す**(利用者のコードが残した子孫が標準出力を
+  握ると EOF が来ない)。**結果の報告(`scenarioFinished`)の無い終わりは、終了コード 0 でも失敗**(`exit(0)` で成功にしない)

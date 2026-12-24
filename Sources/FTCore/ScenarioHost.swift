@@ -1073,6 +1073,9 @@ public enum ScenarioHost {
         }
 
         let processExited = ProcessExitWait.prepare(process)
+        let stdoutEnd = ChildOutputEnd()
+        let stderrEnd = ChildOutputEnd()
+        ChildOutputEnd.follow(process, [stdoutEnd, stderrEnd])
         do {
             try process.run()
         } catch {
@@ -1101,7 +1104,7 @@ public enum ScenarioHost {
 
         // scenarioTimeout はホスト側の壁時計 watchdog 専用で子には渡さない。debug 中は人間が
         // ブレークで止めるため無効化する。発火時は SIGTERM→2s 猶予→SIGKILL で子を落とし、
-        // stdout の EOF で下の for-await が自然終了する経路に合流させる(ループ本体は変えない)。
+        // stdout の EOF(子孫が握っていれば `ChildOutputEnd` の打ち切り)で下の for-await が終わる経路に合流させる。
         let watchdogSeconds: Int? = (debug == nil) ? timeoutResolution.seconds : nil
         let timeoutGuard = TimeoutGuard()
         // 子の deadlineExclusion(OCR コンパイル待ち等)を集計する。watchdog が無い(--debug)ときも
@@ -1183,7 +1186,8 @@ public enum ScenarioHost {
         let stderrTask = Task.detached { () -> [String] in
             var lines: [String] = []
             for await rawLine in lineStream(stderr.fileHandleForReading,
-                                            onChunk: { idleTracker?.activity(at: idleClock.now) }) {
+                                            onChunk: { idleTracker?.activity(at: idleClock.now) },
+                                            childEnd: stderrEnd) {
                 // 子の stderr も親の登録簿で伏せる(stdout と同じ理由。知らせは stdout にしか来ない)
                 let line = SecretRedactor.shared.redact(rawLine)
                 lines.append(line)
@@ -1205,7 +1209,8 @@ public enum ScenarioHost {
         // 出力の到着はパイプの受け口(onChunk)で数える —— 読み取りループで数えると、ループが installRequest を
         // 待っている間・親が止まっていた直後の未消化の行を「出力が無い」と見る
         for await rawLine in lineStream(stdout.fileHandleForReading,
-                                     onChunk: { idleTracker?.activity(at: idleClock.now) }) {
+                                     onChunk: { idleTracker?.activity(at: idleClock.now) },
+                                     childEnd: stdoutEnd) {
             // 子が伏せる値を知らせてきた行は、生の行の記録より前に横取りして登録簿へ入れ、どこにも書き出さない
             // (`SecretRedactor.hostAnnouncementKind`)。以降の行は全部この登録簿で伏せてから記録・取り込みする
             // (子の print() の行は子の登録簿を通らない)
@@ -1326,9 +1331,10 @@ public enum ScenarioHost {
             }
             return false
         }
-        // scenarioFinished を出さずに非ゼロで終わった子(SIGKILL・クラッシュ)は、事実だけの失敗の記録を合成する。
-        // failureKind は付けない(原因を言えない)。終了コード 0 で終わった形は従来どおり exit code の合否のまま
-        if passed == nil, process.terminationStatus != 0 {
+        // scenarioFinished を出さずに終わった子(SIGKILL・クラッシュ・利用者のコードの `exit(0)`)は、終了コードに依らず
+        // 事実だけの失敗の記録を合成する(この関数が起こす子はどの種類も scenarioFinished を出す)。
+        // failureKind は付けない(原因を言えない)
+        if passed == nil {
             let how = process.terminationReason == .uncaughtSignal
                 ? "was terminated by signal \(process.terminationStatus)"
                 : "exited with code \(process.terminationStatus)"
@@ -1351,7 +1357,7 @@ public enum ScenarioHost {
             eventLog?.appendHost(finished)
             emit(finished)
         }
-        let result = passed ?? (process.terminationStatus == 0)
+        let result = passed ?? false
         // dry-run は実機能を動かしていないため直近結果を上書きしない(実失敗を消さない)。
         // 対象外の宣言(notApplicable)も同じ —— 走っていないので直近の合否を上書きしない
         if !dryRun, !lifecycleOnly, !notApplicable {
@@ -1442,25 +1448,54 @@ public enum ScenarioHost {
     /// データ到着ごとに行を切り出して即時配信する(改行が来るまでの端数はバッファ)。
     /// EOF(空 Data)で残りを流して終了する
     /// `onChunk` = バイトが届くたび(行に揃う前・読み手が消化する前)に呼ぶ。出力の到着の記録用
+    /// `childEnd` を渡した読み手だけは、子の終了後に EOF を待ち切らない(`ChildOutputEnd`)
     static func lineStream(_ handle: FileHandle,
-                           onChunk: (@Sendable () -> Void)? = nil) -> AsyncStream<String> {
+                           onChunk: (@Sendable () -> Void)? = nil,
+                           childEnd: ChildOutputEnd? = nil) -> AsyncStream<String> {
         AsyncStream { continuation in
-            // readabilityHandler は FileHandle 内部のキューで直列に呼ばれる(Mutex は Swift 6 の
-            // 捕捉検査を通すためで、競合は起きない)
             let buffer = LineBuffer()
+            // 終わったか。**読み・yield はこのロックの下だけ** = EOF と打ち切りが競合しても、行の順と端数が崩れず、
+            // 打ち切りが読んだ後の受け口が空のパイプで `availableData` に止まらない
+            let finished = LockedValue(false)
+            // 呼び出しごとの解放の区切りは Foundation の内部キュー次第なので明示する
+            // (自動解放の NSData が長いシナリオの間ずっと溜まらないように)
             handle.readabilityHandler = { handle in autoreleasepool {
-                // 呼び出しごとの解放の区切りは Foundation の内部キュー次第なので明示する
-                // (自動解放の NSData が長いシナリオの間ずっと溜まらないように)
-                let chunk = handle.availableData
-                if chunk.isEmpty {  // EOF
-                    handle.readabilityHandler = nil
-                    if let rest = buffer.drain() { continuation.yield(rest) }
-                    continuation.finish()
-                    return
+                let ends = finished.withLock { done -> Bool in
+                    if done { return false }
+                    let chunk = handle.availableData
+                    if chunk.isEmpty {  // EOF
+                        done = true
+                        if let rest = buffer.drain() { continuation.yield(rest) }
+                        return true
+                    }
+                    onChunk?()
+                    for line in buffer.append(chunk) { continuation.yield(line) }
+                    return false
                 }
-                onChunk?()
-                for line in buffer.append(chunk) { continuation.yield(line) }
+                if ends {
+                    handle.readabilityHandler = nil
+                    continuation.finish()
+                }
             } }
+            childEnd?.onChildExit {
+                if finished.value { return }
+                DedicatedThread.start(name: "fleetest.child.output") {
+                    Thread.sleep(forTimeInterval: Shell.outputDrainGraceSeconds)
+                    let cuts = finished.withLock { done -> Bool in
+                        if done { return false }
+                        done = true
+                        for line in buffer.append(ChildOutputEnd.pendingBytes(handle.fileDescriptor)) {
+                            continuation.yield(line)
+                        }
+                        if let rest = buffer.drain() { continuation.yield(rest) }
+                        return true
+                    }
+                    if cuts {
+                        handle.readabilityHandler = nil
+                        continuation.finish()
+                    }
+                }
+            }
             continuation.onTermination = { _ in
                 handle.readabilityHandler = nil
             }

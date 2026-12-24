@@ -120,9 +120,12 @@ final class RunHookHostTests: XCTestCase {
         XCTAssertEqual(outcome.runMemoOps, [.write(key: "k", value: "v")])
     }
 
-    func testWithoutAFinishedEventTheExitStatusDecidesAndStderrExplains() {
+    /// 宣言のある段が結果を報告せず終了コード 0(利用者のコードの `exit(0)`)なら失敗。理由は終了コードの事実だけ
+    func testWithoutAFinishedEventTheHookFailsAndStderrExplains() {
         let fold = RunHookEventFold()
-        XCTAssertTrue(fold.outcome(exitStatus: 0, timedOutAfter: nil, phase: .before, stderrTail: nil).passed)
+        let zero = fold.outcome(exitStatus: 0, timedOutAfter: nil, phase: .before, stderrTail: "unrelated")
+        XCTAssertFalse(zero.passed)
+        XCTAssertEqual(zero.failureReason, "beforeRun() ended without reporting a result (exited with code 0)")
         let crashed = fold.outcome(exitStatus: 64, timedOutAfter: nil, phase: .after, stderrTail: "--run-hook: no @RunHooks class named X")
         XCTAssertFalse(crashed.passed)
         XCTAssertEqual(crashed.failureReason, "--run-hook: no @RunHooks class named X")

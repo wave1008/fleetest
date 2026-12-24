@@ -113,9 +113,13 @@ struct RunHookEventFold {
                 failureReason: "\(phase.hookName)() exceeded \(timeoutSeconds)s (scenarioTimeout) and was killed",
                 runMemoOps: ops, reportPath: reportPath)
         }
-        let passed = finishedPassed ?? (exitStatus == 0)
+        // 結果の報告が無くてよいのは「宣言が無い」子だけ(他は利用者のコードの `exit(0)` でも失敗)
+        let unreported = finishedPassed == nil && !notDeclared
+        let passed = finishedPassed ?? (notDeclared && exitStatus == 0)
         if passed { return RunHookOutcome(passed: true, runMemoOps: ops, reportPath: reportPath, declared: !notDeclared) }
-        let reason = firstFailure ?? stderrTail ?? "\(phase.hookName)() exited with status \(exitStatus)"
+        let reason = firstFailure ?? (unreported && exitStatus == 0
+            ? "\(phase.hookName)() ended without reporting a result (exited with code 0)"
+            : stderrTail ?? "\(phase.hookName)() exited with status \(exitStatus)")
         return RunHookOutcome(passed: false, failureReason: reason, runMemoOps: ops, reportPath: reportPath)
     }
 }
@@ -206,6 +210,9 @@ extension ScenarioHost {
         _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
 
         let processExited = ProcessExitWait.prepare(process)
+        let stdoutEnd = ChildOutputEnd()
+        let stderrEnd = ChildOutputEnd()
+        ChildOutputEnd.follow(process, [stdoutEnd, stderrEnd])
         do {
             try process.run()
         } catch {
@@ -242,14 +249,14 @@ extension ScenarioHost {
 
         let stderrTask = Task.detached { () -> [String] in
             var lines: [String] = []
-            for await rawLine in lineStream(stderr.fileHandleForReading) {
+            for await rawLine in lineStream(stderr.fileHandleForReading, childEnd: stderrEnd) {
                 lines.append(SecretRedactor.shared.redact(rawLine))
             }
             return lines
         }
 
         var fold = RunHookEventFold()
-        for await rawLine in lineStream(stdout.fileHandleForReading) {
+        for await rawLine in lineStream(stdout.fileHandleForReading, childEnd: stdoutEnd) {
             // 子が伏せる値を知らせてきた行は登録簿へ入れて捨てる(どこにも書き出さない)
             guard let line = SecretRedactor.hostStdoutLine(rawLine) else { continue }
             if let event = ScenarioEvent.decodeChildLine(line) {
