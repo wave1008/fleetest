@@ -1347,7 +1347,7 @@ public final class FTDriveCore {
     /// (片方だけが terminateApp しか数えず、clearAppData / removeApp の後の失敗に「クラッシュしたかも」が並んでいた)
     static let stoppingCommands: Set<String> = ["terminateApp", "removeApp", "clearAppData"]
     /// 止めたのが対象アプリか。`clearAppData(id)` / `removeApp(id)` は別のアプリを指せる —— 数えると対象アプリが居ない失敗に
-    /// 「this scenario stopped it」と事実と違う帰属を言った。`stoppedBundleID` nil = このシナリオが何も起動していない引数なしの terminateApp = 対象アプリ
+    /// 「this scenario stopped it」と事実と違う帰属を言った。`stoppedBundleID` nil = 相手を言わない呼び手 = 対象アプリ
     func stopsAppUnderTest(command: String?, stoppedBundleID: String?) -> Bool {
         guard let command, Self.stoppingCommands.contains(command) else { return false }
         return stoppedBundleID.map { $0 == appBundleID } ?? true

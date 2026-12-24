@@ -25,6 +25,7 @@ private final class RecordingDriver: AppDriver {
     func launch(bundleID: String) async throws { try record("launch") }
     func activate(bundleID: String) async throws { try record("activate") }
     func attach(bundleID: String) async throws { try record("attach") }
+    func terminate(bundleID: String) async throws { try record("terminate \(bundleID)") }
     func openAppSwitcher() async throws { try record("openAppSwitcher") }
     func home() async throws { try record("home") }
     func back() async throws { try record("back") }
@@ -92,6 +93,14 @@ final class ActionCountingDriverTests: XCTestCase {
         let base = RecordingDriver()
         let counter = ActionCounter()
         return (ActionCountingDriver(base: base, counter: counter, role: "main"), base, counter)
+    }
+
+    /// 名指しの terminate は名前ごと中へ渡す(既定実装に落ちると、Android のドライバは控えのアプリを止める)
+    func testTerminateByNameReachesTheBase() async throws {
+        let (driver, base, counter) = make()
+        try await (driver as AppDriver).terminate(bundleID: "a")
+        XCTAssertEqual(base.calls, ["terminate a"])
+        XCTAssertEqual(counter.take(), 1)
     }
 
     func testOperationsThatSendInputAreCounted() async throws {

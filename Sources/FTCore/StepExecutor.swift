@@ -99,8 +99,8 @@ public final class StepExecutor {
     /// 直近に launch 系で起こしたアプリ。**home / アプリ切替では消さない**(`launchedBundleID` と違う)——
     /// 背面に回ったアプリへの不達の帰属(`attributingBackgroundedApp`)は、まさに home の後に要る
     public internal(set) var lastLaunchedAppBundleID: String?
-    /// 引数なしの terminate が止めるアプリ。`lastLaunchedAppBundleID` と違い、Android の package つきの openURL でも替わる
-    /// (ドライバの `currentPackage` と同じ動き)。nil = 何も起こしていない = 対象アプリ
+    /// DSL の `terminateApp()` が止めるアプリ(Android はこの名前で止める)。`lastLaunchedAppBundleID` と違い、openURL で対象アプリへ
+    /// 入ると替わる。nil = 何も起こしていない = 対象アプリ
     public internal(set) var terminateTargetBundleID: String?
     /// `appSwitcher()` を撃ってから、スイッチャーが閉じたと確かめるまで true(DSL が `noteAppSwitcher(opened:)` で運ぶ)。
     /// 立っている間だけステップの前にスイッチャーの覆いを照会する(`appSwitcherRefusal`)

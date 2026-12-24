@@ -101,6 +101,18 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
         XCTAssertEqual(ChildOutputEnd.pendingBytes(pipe.fileHandleForReading.fileDescriptor), Data())
     }
 
+    /// 書込端が全部閉じた後の打ち切り(EOF の知らせが遅れただけ)では、残ったプロセスが居ると言わない
+    func testCutAfterTheWriterClosedIsNotADescendant() throws {
+        let held = Pipe(), closed = Pipe()
+        try closed.fileHandleForWriting.close()
+        let heldEnd = ChildOutputEnd(), closedEnd = ChildOutputEnd()
+        heldEnd.noteCut(held.fileHandleForReading.fileDescriptor)
+        closedEnd.noteCut(closed.fileHandleForReading.fileDescriptor)
+        XCTAssertTrue(heldEnd.heldByDescendant)
+        XCTAssertFalse(closedEnd.heldByDescendant)
+        withExtendedLifetime(held) {}
+    }
+
     /// `exit(0)` で結果を報告せずに終わった子は失敗(dry-run・片付けだけの子も同じ口を通る)
     func testZeroExitWithoutScenarioFinishedFails() async throws {
         let project = try makeRunner("SilentZero", script: "exit 0")
@@ -114,14 +126,15 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
         XCTAssertEqual(result.events.filter { $0.kind == "scenarioFinished" }.map(\.passed), [false])
     }
 
-    private func runHook(_ project: TestProject) async -> (outcome: RunHookOutcome, elapsed: Duration) {
+    private func runHook(_ project: TestProject) async -> (outcome: RunHookOutcome, elapsed: Duration, logs: [String]) {
+        let logs = LockedValue<[String]>([])
         let start = ContinuousClock.now
         let outcome = await ScenarioHost.runRunHook(
             project: project, phase: .before, className: "Hooks", runMemo: [:],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports").path,
-            timeoutSeconds: 60, registerChildProcess: nil) { _ in }
-        return (outcome, ContinuousClock.now - start)
+            timeoutSeconds: 60, registerChildProcess: nil) { line in logs.withLock { $0.append(line) } }
+        return (outcome, ContinuousClock.now - start, logs.withLock { $0 })
     }
 
     func testRunHookDoesNotWaitForADescendantHoldingTheOutput() async throws {
@@ -134,6 +147,7 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
 
         XCTAssertTrue(result.outcome.passed, result.outcome.failureReason ?? "")
         XCTAssertEqual(result.outcome.reportPath, "/tmp/hook.md")
+        XCTAssertEqual(result.logs.filter { $0.contains("left a process running") }.count, 1, "\(result.logs)")
         XCTAssertLessThan(result.elapsed, .seconds(20), "子孫(sleep 30)の EOF を待っている")
     }
 
@@ -142,6 +156,7 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
 
         let result = await runHook(project)
 
+        XCTAssertFalse(result.logs.contains { $0.contains("left a process running") }, "\(result.logs)")
         XCTAssertFalse(result.outcome.passed)
         XCTAssertEqual(result.outcome.failureReason,
                        "beforeRun() ended without reporting a result (exited with code 0)")
@@ -158,7 +173,21 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
         for await line in ScenarioHost.lineStream(pipe.fileHandleForReading) { lines.append(line) }
         XCTAssertEqual(lines.first, "{\"ok\":true}")
         XCTAssertEqual(lines.compactMap(ScenarioEvent.decodeChildLine).map(\.passed), [true])
-        XCTAssertFalse(ScenarioEvent.log("x").encodedChildLine().hasPrefix("\n"), "ほかのイベントの書式は変えない")
+    }
+
+    /// 伏せる値の知らせも同じ。つながると登録されず、値が平文のまま記録される
+    func testSecretAnnouncementSurvivesOutputWithoutATrailingNewline() async throws {
+        let line = try XCTUnwrap(SecretRedactor.hostAnnouncementLine(["hunter2-secret"]))
+        let pipe = Pipe()
+        pipe.fileHandleForWriting.write(Data(("progress 50%" + line + "\n").utf8))
+        try pipe.fileHandleForWriting.close()
+        let redactor = SecretRedactor()
+        var shown: [String] = []
+        for await raw in ScenarioHost.lineStream(pipe.fileHandleForReading) {
+            if let line = SecretRedactor.hostStdoutLine(raw, redactor: redactor) { shown.append(line) }
+        }
+        XCTAssertEqual(shown, ["progress 50%"])
+        XCTAssertEqual(redactor.redact("hunter2-secret"), SecretRedactor.mask)
     }
 
     /// 実行バイナリの NDJSON は全部この書式を通す

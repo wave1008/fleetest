@@ -78,6 +78,9 @@ public final class ActionCountingDriver: AppDriver {
 
     public func launch(bundleID: String) async throws { try await counted("launch") { try await base.launch(bundleID: bundleID) } }
     public func terminate() async throws { try await counted("terminate") { try await base.terminate() } }
+    public func terminate(bundleID: String) async throws {
+        try await counted("terminate") { try await base.terminate(bundleID: bundleID) }
+    }
     public func openAppSwitcher() async throws { try await counted("openAppSwitcher") { try await base.openAppSwitcher() } }
     public func home() async throws { try await counted("home") { try await base.home() } }
     public func back() async throws { try await counted("back") { try await base.back() } }

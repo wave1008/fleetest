@@ -123,7 +123,7 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
             core.executor.noteOpenedURLSentWithoutPackage(front != core.appBundleID)
             // 対象アプリに着いたと読めた回だけ帰属の基準にする(ブラウザ等に着いた回に控えると、続く送り・否定が「背面」で断られる)
             if front == core.appBundleID {
-                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID, withPackage: false)
+                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID)
                 core.noteAppUnderTestFoundRunning()
             }
         } else {
@@ -131,8 +131,11 @@ public func openURL(_ url: String, file: StaticString = #filePath, line: UInt = 
             // Android の package つきの配送は対象アプリへ届く。iOS は着いた先を読めない(in-app の木は常に対象アプリを名乗る)ので控えない
             // 届いた = terminateApp() で止めていてもこの配送が起こした(止めたままと数えると、後の不在が「has not been started since」になる)
             if core.platform == "android" {
-                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID, withPackage: true)
+                core.executor.noteAppEnteredByURL(bundleID: core.appBundleID)
                 core.noteAppUnderTestFoundRunning()
+            } else if let target = core.executor.terminateTargetBundleID, core.otherAppsStopped.contains(target) {
+                // 別のアプリを止めた後の iOS はセッションが空 = ドライバは次に対象アプリへ張る(`SessionRecoveryDriver.openURL`)
+                core.executor.noteTerminateTarget(bundleID: core.appBundleID)
             }
         }
         // 配送(simctl openurl)はアプリと話さずに成功する = 配送の途中・直後にアプリが落ちても緑のまま返り、次の操作で初めて赤になった。
@@ -226,10 +229,11 @@ private final class ClearAppDataOutcome: @unchecked Sendable {
 public func terminateApp(file: StaticString = #filePath, line: UInt = #line) {
     let core = FTRuntime.requireCore(command: "terminateApp")
     let driver = core.driver
-    // ドライバが止めるのは最後に起動したアプリか、その後に openURL で入った対象アプリ
+    // 最後に起動したアプリか、その後に openURL で入った対象アプリ。止める相手と記録する相手を同じ名前にする
+    let target = core.executor.terminateTargetBundleID ?? core.appBundleID
     core.performCustom(description: "terminate", command: "terminateApp",
-                       stoppedBundleID: core.executor.terminateTargetBundleID, file: file, line: line) {
-        try await driver.terminate()
+                       stoppedBundleID: target, file: file, line: line) {
+        try await driver.terminate(bundleID: target)
     }
 }
 

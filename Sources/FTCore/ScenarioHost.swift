@@ -1488,6 +1488,7 @@ public enum ScenarioHost {
                             continuation.yield(line)
                         }
                         if let rest = buffer.drain() { continuation.yield(rest) }
+                        childEnd?.noteCut(handle.fileDescriptor)
                         return true
                     }
                     if cuts {

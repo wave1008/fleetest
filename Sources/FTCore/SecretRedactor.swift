@@ -76,12 +76,12 @@ public final class SecretRedactor: Sendable {
         register(values)
     }
 
-    /// 知らせの1行(テスト・横取りの側と共有)
+    /// 知らせの1行(テスト・横取りの側と共有)。先頭の改行は `encodedChildLine` = 前の出力の続きになると平文のまま記録される
     public static func hostAnnouncementLine(_ values: [String]) -> String? {
         guard let data = try? JSONEncoder().encode(values), let detail = String(data: data, encoding: .utf8) else { return nil }
         var event = ScenarioEvent(kind: hostAnnouncementKind)
         event.detail = detail
-        return event.encodedLine()
+        return event.encodedChildLine()
     }
 
     /// 親が子の stdout の生の1行を受けたときの処理。知らせなら登録して nil(どこにも書き出さない)、

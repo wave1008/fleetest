@@ -332,6 +332,9 @@ public protocol AppDriver {
     func hold(x: Double, y: Double, duration: Double) async throws
     func screenshot() async throws -> Data
     func terminate() async throws
+    /// 名指しで止める。**名前で止められるのは Android だけ**で、既定実装は `terminate()`(iOS はセッションのアプリを止める)。
+    /// `terminate()` は Android ではドライバの控え(最後に起動したアプリ)が無いと何も送らずに成功するので、DSL はこちらを使う
+    func terminate(bundleID: String) async throws
     /// フォアグラウンドのアプリが bundleID(iOS)/ package(Android)と一致しているか(DSL の appIs)。
     /// **前面を読めないときは false でなく `ForegroundUnreadable` を投げる**(false は「別のものが前面」の断定)。
     /// **プロトコル要件として宣言すること**(install(packagePath:) と同じ理由)
@@ -814,6 +817,7 @@ public enum DriverError: Error, LocalizedError {
 
 /// activate 未対応ドライバ(InAppDriver/SystemUIDriver 等)は launch(再起動)にフォールバックする。
 public extension AppDriver {
+    func terminate(bundleID: String) async throws { try await terminate() }
     /// 既定は「答えられない」。**答えられるのは XCUITest ランナーを包むドライバだけ**で、
     /// in-app は自プロセスしか見えず、Android は木の根が active window なので判定自体が要らない
     func systemAlert() async -> Probe<SystemAlertProbeResponse> { .notAnswerable }

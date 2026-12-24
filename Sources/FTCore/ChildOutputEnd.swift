@@ -11,8 +11,20 @@ final class ChildOutputEnd: Sendable {
     private struct State {
         var exited = false
         var action: (@Sendable () -> Void)?
+        var heldByDescendant = false
     }
     private let state = Mutex(State())
+
+    /// 打ち切ったとき、書込端を持つプロセスがまだ居たか(読み手はもう居ない = その出力は届かない)
+    var heldByDescendant: Bool { state.withLock { $0.heldByDescendant } }
+
+    /// 打ち切りの読みの後に呼ぶ。書込端が全部閉じていれば(EOF の知らせが遅れただけ)印を立てない
+    func noteCut(_ fd: Int32) {
+        var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&entry, 1, 0)
+        guard ready >= 0, entry.revents & Int16(POLLHUP) == 0 else { return }
+        state.withLock { $0.heldByDescendant = true }
+    }
 
     /// `ProcessExitWait.prepare*` の後・`process.run()` の前に呼ぶ。終了通知の受け口は1つ・AsyncStream の消費者も
     /// 1つなので、先に置いた受け口を包んで相乗りする

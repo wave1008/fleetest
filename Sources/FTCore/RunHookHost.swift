@@ -271,6 +271,10 @@ extension ScenarioHost {
         killer?.cancel()
         let errLines = await stderrTask.value
         for line in errLines where !line.isEmpty { log(line.hasPrefix("⚠️") ? line : "⚠️ \(line)") }
+        if stdoutEnd.heldByDescendant || stderrEnd.heldByDescendant {
+            log("⚠️ \(phase.hookName)() left a process running that still holds its output. That output is no longer read,"
+                + " and writing to it can stop the process — send its output to a file or /dev/null")
+        }
 
         return fold.outcome(exitStatus: process.terminationStatus,
                             timedOutAfter: timedOut ? timeoutSeconds : nil, phase: phase,
