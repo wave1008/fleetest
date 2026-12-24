@@ -80,7 +80,7 @@ Scripts/mcp-bench.sh --task cmp-scroll-find --repeat 5 \
 | `maps-fare-depart` / `and-maps-fare-depart` | map | **出発時刻(19:45)を指定して運賃を読む**(iOS は `maps-fare` に時刻の指定を足した版で IC 715円・Android は Google マップで 720円。`and-maps-route` は所要時間を読む課題で別物)。時刻のピッカーの操作と、確定の後に経路が読み直されるまでの待ち(待つ対象の選び方)が手数に出る。データを `ft_clear_app_data` で消すところから始めさせるので、Android では初回の案内・ログインの勧誘も毎回手数に入る(前後の比べでは両側に同じく入る) |
 | `ios-alert-reminders` | system-alert | **起動直後にシステムアラートが出て、背面に次に押す物がある形**(リマインダー)。アラートを閉じる呼び出しと次の操作が1回にまとまるか(DR-64)を測る。初めて開いた台では案内とアラートが増えて手数が2倍以上になるので、先に1回開いておく。データを消す課題なので、消してよい台だけで回す |
 | `ios-alert-photos` | system-alert | **操作の途中でアラートが出て、閉じた後は値を読むだけの形**(E2E の SwiftUI のアプリ)。まとめる物が無い画面で余計な操作が増えないかを見る対照 |
-| `ios-alert-page-swap` | system-alert | **アラートを閉じると画面が差し替わり、背面にあったボタンが無くなる形**(`boards/alert-page-swap.html` を Safari で開く。`cd Bench/boards && python3 -m http.server 8765 --bind 127.0.0.1` で配信しておく)。背面の要素を載せることが裏目に出る側の対照。Safari のデータを消す |
+| `ios-alert-page-swap` | system-alert | **アラートを閉じると画面が差し替わり、背面にあったボタンが無くなる形**(`boards/alert-page-swap.html` を Safari で開く。`cd Bench/boards && python3 -m http.server 8765 --bind 127.0.0.1` で配信しておく)。背面の要素を載せることが裏目に出る側の対照。Safari のデータを消す。Safari は消した後も前回のページを復元するので、台本が毎回の前に `boards/start.html` を開く(`openPageBefore`) |
 | `ios-settings-about` | settings | 実アプリ・深い設定ツリー(2階層たどって値を読む) |
 | `ios-settings-about-en` | settings | `ios-settings-about` の依頼文を英語にした版(「General → About」)。英語の依頼でスキルが読み込まれ、起動から1回にまとめるか(DR-357)を測る。**英語の言語設定の Simulator で回す**(日本語 UI では手順の文字が一致しない) |
 | `ios-settings-location-scroll` | settings | **手順を名指しした依頼で、1手目の相手が最初の画面の下に隠れている**(「プライバシーとセキュリティ → 位置情報サービス」と進みマップの許可を読む)。見ていない相手をまとめて送ったときに外れないか(DR-357)を測る。日本語の Simulator で回す |

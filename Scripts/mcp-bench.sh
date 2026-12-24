@@ -247,6 +247,21 @@ reset_saved_state() {
   done
 }
 
+# 1 run ぶんの盤面を作り直す(Safari): 別のページを開いてから終了する。**Safari は ft_clear_app_data の後も前回のページを復元する**
+# ので、前の run の課題のページが残ると、開く前後の木が同じになり ft_open_url の変化待ちが上限(5秒)まで空振りする(2026-12-24)
+open_page_before() {
+  local url="$1" udid
+  curl -sf -o /dev/null "$url" || die "$url が開けない(タスクの requires の配信を先に起こす)"
+  for udid in $( [ -n "$DEVICE" ] && echo "$DEVICE" || xcrun simctl list devices booted -j \
+      | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;for(const k in d)for(const x of d[k])if(x.state==="Booted")console.log(x.udid)'); do
+    xcrun simctl terminate "$udid" com.apple.mobilesafari >/dev/null 2>&1 || true
+    xcrun simctl openurl "$udid" "$url" || die "$udid で $url を開けない"
+    # Safari が開いたページを保存するまで。0 秒では 8 回とも前のページが残り、1 秒・3 秒は各 8 回で 0 回(4台)
+    sleep 3
+    xcrun simctl terminate "$udid" com.apple.mobilesafari >/dev/null 2>&1 || true
+  done
+}
+
 EMPTY=0
 INDEX="$OUT/index.json"
 echo '{"baseVariant":"'"${VARIANT_NAMES[0]}"'","runs":[' > "$INDEX"
@@ -329,6 +344,8 @@ drop: や lastN: で刈り込んでから、もう一度呼んでください。
       [ "$kind" != authoring ] || [ "$DRY_RUN" = 1 ] || reset_authoring "$fixture" "$(task_field "$f" appId)"
       reset_bundle="$(task_field "$f" resetSavedState)"
       [ -z "$reset_bundle" ] || [ "$DRY_RUN" = 1 ] || reset_saved_state "$reset_bundle"
+      page_before="$(task_field "$f" openPageBefore)"
+      [ -z "$page_before" ] || [ "$DRY_RUN" = 1 ] || open_page_before "$page_before"
       # **計測するサーバのツールを最初から全部読ませる**(`ENABLE_TOOL_SEARCH=false` = Claude Code のツールの遅延読み込みを切る。
       # `--strict-mcp-config` なので読まれるのは mcp.json のサーバだけ)。遅延読み込みのままだと、エージェントの最初のキーワード検索
       # (max_results 25〜30)から約45本のうち ft_snapshot 等が漏れ、読み込み直しの往復(1回約4秒・最大3回)が回ごとにばらつく。DR-353
