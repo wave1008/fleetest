@@ -38,12 +38,15 @@ public enum ScenarioCodeGen {
     /// 番号付き一覧を読んだ作者が指定する(`drop` と同じ流儀)。
     /// scene 2 以降は `condition` を出さない(launchApp は最初の1回だけ)
     ///
+    /// `beforeLaunch` = condition の `launchApp()` より前に書く手(起動の前に消したデータ等)
+    ///
     /// `comments` = 各コマンド行の前に付ける1行コメントの言語(nil = 付けない。従来の出力と1バイトも変わらない)。
     /// notesBeforeStep の TODO 行・unsupported の行には付けない(二重にコメントしない)。文面は ScenarioCodeGenComments.swift
     public static func render(flow: Flow, className: String, generatedBy: String,
                               emptyExpectation: Bool = false,
                               notesBeforeStep: [Int: [String]] = [:],
                               sceneBreaks: [Int] = [],
+                              beforeLaunch: [FlowStep] = [],
                               comments: ScenarioCommentLanguage? = nil) -> String {
         var lines: [String] = []
         lines.append("// \(className).swift")
@@ -86,7 +89,8 @@ public enum ScenarioCodeGen {
             var blocks: [(name: String, body: [String])] = []
             // launchApp は最初の scene の condition だけ(2つ目以降で撃つと画面が巻き戻る)
             if number == 0 {
-                blocks.append(("condition", (comments.map { [indent + launchComment($0)] } ?? []) + [indent + "launchApp()"]))
+                let preparation = beforeLaunch.flatMap { render(step: $0, indent: indent, comments: comments) }
+                blocks.append(("condition", preparation + (comments.map { [indent + launchComment($0)] } ?? []) + [indent + "launchApp()"]))
             }
             var actionBody: [String] = []
             for index in actionRange {

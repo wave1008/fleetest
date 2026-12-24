@@ -61,7 +61,11 @@ extension MCPServer {
         }
         do {
             let outcome = try await FoldControl.apply(target, waitSeconds: wait,
-                                                      send: { try await foldDriver.setHingeAngle(degrees: $0) },
+                                                      send: { degrees in
+                                                          try await sendingStep("hinge \(degrees)", args: args, mayPrepareLaunch: true) {
+                                                              try await foldDriver.setHingeAngle(degrees: degrees)
+                                                          }
+                                                      },
                                                       observe: observe, sent: { _ in })
             // Android の折りたたみ機は閉じるとロック画面が出る(ドライバが外す。iOS は何もしない)
             await foldDriver.continueAfterFold()
@@ -101,6 +105,10 @@ extension MCPServer {
                 + " this are gone." + relayoutCaveat + "\n\n" + inheritedNote
                 + (await snapshotBody(settled.snapshot, driver: foldDriver, args: treeArgs, foldsSelectorTables: true)))
         } catch let failure as FoldControl.Failure {
+            // 送った後に確かめられなかった回だけ
+            if case .didNotSwitch(let expected, _, _) = failure {
+                noteMayHaveArrived(failure, "fold to \(expected.rawValue)", args: args, mayPrepareLaunch: true)
+            }
             throw MCPError(Self.foldFailureMessage(failure))
         }
     }

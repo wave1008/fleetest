@@ -752,7 +752,7 @@ public final class StepExecutor {
     public internal(set) var renderCollapseNotes: [StepNote] = []
     /// 赤にしない構成で見つけた崩壊の文(`renderCollapseVerdict` が nil を返す回のステップの説明に出す)
     public internal(set) var renderCollapseWarning: String?
-    /// iOS の hideKeyboard が、背景を叩いても閉じないとき Enter まで送るか。DSL は送る(ユーザー決定)。MCP は送らない ——
+    /// iOS の hideKeyboard が、背景を叩いても閉じないとき Enter まで送るか。DSL と `ft_batch` は送る(ユーザー決定)。`ft_hide_keyboard` は送らない ——
     /// エージェントは「閉じたい」だけで送信・検索を起こしうる(Return は欄の確定操作)。要るなら Enter を明示して送る
     public var hideKeyboardFallsBackToEnter = true
     /// iOS の hideKeyboard が、焦点の欄の無いまま残ったキーボードを、ホームへ出てアプリを前面へ戻して閉じるか(`closeStrandedKeyboard`)。

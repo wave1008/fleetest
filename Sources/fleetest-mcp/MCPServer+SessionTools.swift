@@ -476,7 +476,9 @@ extension MCPServer {
         }
         let treeBeforeDelivery = beforeActionTree(args)
         do {
-            try await openURLDriver.openURL(url, bundleID: openURLBundleID)
+            try await sendingStep("openURL \"\(url)\"", args: args, exitStatusIsARefusal: openURLDriver is AndroidDriver) {
+                try await openURLDriver.openURL(url, bundleID: openURLBundleID)
+            }
         } catch where explicitBundleID == nil && openURLBundleID != nil && openURLDriver is AndroidDriver {
             // Android は bundleId を省くと最後に起動したアプリへ宛先を固定する(am start -p)。そのアプリが URL を扱わないと
             // am の生の出力だけが返り、宛先の固定が原因だと読めない
@@ -489,8 +491,9 @@ extension MCPServer {
         systemAlertProbePending.insert(Self.sessionKey(args))
         var openStep = FlowStep(action: "openURL")
         openStep.text = url
-        recordAction(InteractionLog.Entry(step: openStep, unresolved: nil,
-                                          summary: "openURL \"\(url)\""), args: args)
+        var openEntry = InteractionLog.Entry(step: openStep, unresolved: nil, summary: "openURL \"\(url)\"")
+        if Self.platformName(args) == "android" { openEntry.openedWith = openURLBundleID }
+        recordAction(openEntry, args: args)
         // **「Delivered」は配送の事実だけ**: 初回の「開きますか?」確認は自動了承がベストエフォート
         // (BridgeClient.acknowledgeOpenURLConsent は (端末, bundleId) ごとに1回・bundleId が無いと
         // 試さない・in-app 接続では SpringBoard を見られない)で、戻り値を持たない。

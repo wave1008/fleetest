@@ -478,14 +478,16 @@ extension MCPServer {
                 }
             } ?? ""
             SlowCallWatchdog.mark(Self.sendingTapPhase)
-            if let visiblePoint {
-                try await d.tap(x: visiblePoint.x, y: visiblePoint.y)
-            } else if let coverPart {
-                try await d.tap(x: coverPart.x, y: coverPart.y)
-            } else if let bandPoint {
-                try await d.tap(x: bandPoint.x, y: bandPoint.y)
-            } else {
-                try await d.tap(ref: nativeRef(touchRef, args: args))
+            try await sendingStep("tap \(sentTargetName(ref: target.ref, args: args))", args: args) {
+                if let visiblePoint {
+                    try await d.tap(x: visiblePoint.x, y: visiblePoint.y)
+                } else if let coverPart {
+                    try await d.tap(x: coverPart.x, y: coverPart.y)
+                } else if let bandPoint {
+                    try await d.tap(x: bandPoint.x, y: bandPoint.y)
+                } else {
+                    try await d.tap(ref: nativeRef(touchRef, args: args))
+                }
             }
             // 次の ref なし ft_type の救済材料(verifiedRef が撮り直した木 = 叩く前の木から引く)
             let treeBeforeTap = lastSnapshots[Self.sessionKey(args)]?.elements
@@ -524,7 +526,7 @@ extension MCPServer {
             if args["snapshotAfter"] as? Bool == true {
                 alertWasInFront = await d.systemAlert().value?.present == true
             }
-            try await d.tap(x: x, y: y)
+            try await sendingStep("tap (\(x), \(y))", args: args) { try await d.tap(x: x, y: y) }
             let bridgeNote = Self.driverFallbackNote(d)  // 撃った直後に読む(後の照会が別の操作で消さないうちに)
             recordInteraction(action: "tap", resolvedRef: nil, args: args, coordinate: (x, y))
             lastTapTargets[Self.sessionKey(args)] = nil
@@ -708,6 +710,11 @@ extension MCPServer {
             let beforeClear = rescuedField ?? priorElement
                 ?? lastSnapshots[Self.sessionKey(args)]?.elements.first { $0.focused == true }
             SlowCallWatchdog.mark(Self.clearingFieldPhase)
+            // 対象なしの消去の断りは残さない(ft_clear_input と同じ)
+            func noteClearMayHaveArrived(_ error: Error) {
+                guard let targetRef else { return }
+                noteMayHaveArrived(error, "clear \(sentTargetName(ref: targetRef, args: args)) before typing", args: args)
+            }
             do {
                 try await typeDriver.clearInput(ref: rescuedNativeRef ?? targetRef.map { nativeRef($0, args: args) })
             } catch {
@@ -728,10 +735,15 @@ extension MCPServer {
                 case .refused(let enriched):
                     guard let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
                           let field = UnemptiedFieldAppend.target(before: beforeClear, in: fresh.elements,
-                                                                  typed: content ?? "") else { throw enriched }
+                                                                  typed: content ?? "") else {
+                        noteClearMayHaveArrived(error)
+                        throw enriched
+                    }
                     unemptied = (field, enriched)
                     if rescuedNativeRef == nil, priorElement != nil { relocatedNativeRef = field.ref }
-                case .notEmptyRefusal: throw error
+                case .notEmptyRefusal:
+                    noteClearMayHaveArrived(error)
+                    throw error
                 }
             }
             if unemptied == nil, let priorElement, !clearOnly || wantsEnter {
@@ -896,13 +908,15 @@ extension MCPServer {
                     try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear) {
                         try await typeDriver.type(ref: resolvedTypeRef, text: content)
                     }
-                } catch DriverError.staleRef where relocatedTypeRef != nil && resolvedTypeRef == relocatedTypeRef {
+                } catch DriverError.staleRef(let detail) where (relocatedTypeRef != nil && resolvedTypeRef == relocatedTypeRef)
+                    || (rescuedNativeRef != nil && resolvedTypeRef != nil) {
                     // 消去の後に引いた欄が撃つ瞬間にまた動いた(キーボードの出入りで y が往復するアラートの欄)。
                     // stale-ref は「撃つ前に断った = 届いていない」と確定している断りなので、読み直して一度だけ撃ち直してよい
-                    guard let priorElement,
+                    // 救済の欄(対象なし)も同じ: 欄をタップして上がったキーボードで動く
+                    guard let field = priorElement ?? rescuedField,
                           let reread = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
-                          let again = Self.relocateAfterClear(priorElement, in: reread.elements) else {
-                        throw DriverError.staleRef(detail: "the field moved again after it was cleared")
+                          let again = Self.relocateAfterClear(field, in: reread.elements) else {
+                        throw DriverError.staleRef(detail: wantsReplace ? "the field moved again after it was cleared" : detail)
                     }
                     try await typeDriver.type(ref: typeFieldRef(again, in: reread.elements), text: content)
                 }
@@ -919,6 +933,8 @@ extension MCPServer {
                 // 何も送られていないと確定している断り。読み直しから1回だけやり直す(元の ref のまま = 付け替えの注記と記録を作り直す)
                 return try await ftType(args, joinsClear: false)
             } catch {
+                noteMayHaveArrived(error, "type \"\(content)\"" + (targetRef.map { " into \(sentTargetName(ref: $0, args: args))" } ?? ""),
+                                   args: args, keepsTapMemory: targetRef == nil && !content.contains("\n"))
                 // **ref なしで撃った失敗だけ**、前面の SpringBoard アラートを名指しする
                 // 一発物の照会を添える(SystemUIGate の申告は木に載らないので、素の失敗は
                 // 「焦点が無い」としか言えず、原因がアラートだと気づけないまま撃ち直しがちになる)。
@@ -989,7 +1005,7 @@ extension MCPServer {
                 let after = await cachedVerification().flatMap { TypeReadback.match(of: unemptied.before, in: $0.elements) }
                 guard UnemptiedFieldAppend.holdsOnlyTyped(after, typed: content) else {
                     recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                      replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                                      replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                     throw MCPAnnotatedError(underlying: unemptied.failure,
                                             suffix: " — \(UnemptiedFieldAppend.typedButNotHeldFact)")
                 }
@@ -1000,7 +1016,7 @@ extension MCPServer {
                let failure = TypedInputCheck.failure(prior: typedPrior, text: content, isAndroid: isAndroidTarget,
                                                      after: fresh.elements) {
                 recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                 throw MCPError(failure + " (the text was already sent; ft_snapshot shows the field — do not type it again blindly)")
             }
             // **追記が置き換えになった回は赤**(判定は DSL と共有 = `AppendOverwrite`。読みは下の追記の読み返しと同じ1枚)
@@ -1009,7 +1025,7 @@ extension MCPServer {
                let field = TypeReadback.match(of: appendBefore, in: fresh.elements),
                AppendOverwrite.replaced(before: appendBefore, typed: content, after: field) {
                 recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                 throw MCPError("replace: false appends, but the field's earlier content"
                     + " \"\(SnapshotRenderer.truncate(TypeReadback.normalizedValue(of: appendBefore), 30))\" is gone: it now reads only the typed text"
                     + " (the app or the OS replaced it, e.g. the focusing tap selected a word). The text was already sent;"
@@ -1029,7 +1045,7 @@ extension MCPServer {
                             + " the field then held other content; clearing it and typing again did not complete — ft_snapshot to read the field"
                         func failSafetyNet(_ error: Error) -> Error {
                             recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                             return MCPAnnotatedError(underlying: error, suffix: safetyNetFailureSuffix)
                         }
                         let reread: SnapshotResponse
@@ -1041,7 +1057,7 @@ extension MCPServer {
                         } catch { throw failSafetyNet(error) }
                         guard let found = Self.relocateAfterClear(priorElement, in: reread.elements) else {
                             recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                             throw MCPError("replace read the field as empty and skipped clearing it, but it held other content after typing;"
                                 + " after emptying it the field could not be found on the screen (nothing was typed again) —"
                                 + " ft_snapshot, then ft_type the new text")
@@ -1050,7 +1066,7 @@ extension MCPServer {
                         // 消え残りなら打ち直さない(DSL の `performClearInput` と同じ。重ねて打つと連結になる)
                         if !TypeReadback.normalizedValue(of: refound).isEmpty {
                             recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
-                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
+                                              replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                             throw MCPError("replace read the field as empty and skipped clearing it, but it held other content after typing;"
                                 + " clearing it left \"\(TypeReadback.normalizedValue(of: refound))\" in the field, so nothing was typed again —"
                                 + " ft_snapshot shows the field (use fastReplace: false to always clear first)")
@@ -1110,14 +1126,21 @@ extension MCPServer {
                 touchedAfterVerificationRead = true
                 do { try await typeDriver.tap(ref: nativeTarget) }
                 catch {
-                    guard wantsReplace else { throw error }  // Enter だけの手は消していない
+                    let focusingTap = "tap \(sentTargetName(ref: ref, args: args)) to focus it for Enter"
+                    guard wantsReplace else {  // Enter だけの手は消していない
+                        noteMayHaveArrived(error, focusingTap, args: args)
+                        throw error
+                    }
                     // 消去は済んでいる = 下書きにも消した手を残す(Enter はまだ撃っていない)
                     recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: "",
                                       replace: true, fastReplace: args["fastReplace"] as? Bool)
+                    noteMayHaveArrived(error, focusingTap, args: args)
                     throw MCPAnnotatedError(underlying: error, suffix: " — replace: the field was cleared\(note), then the tap that"
                         + " focuses it for Enter failed, so Enter was not pressed. ft_snapshot, then ft_type with pressEnter: true"
                         + " and no text on the field")
                 }
+                // Enter だけの手も、欄を叩いた事実を下書きに残す(`pressEnter()` だけだと、シナリオは焦点のある別の欄で確定する)
+                if !wantsReplace { recordInteraction(action: "tap", resolvedRef: ref, args: args) }
                 note += await awaitFocus(ref: ref, driver: typeDriver, args: args)
             }
         }
@@ -1132,7 +1155,6 @@ extension MCPServer {
             recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
                               replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool)
         }
-        if wantsEnter { recordInteraction(action: "pressEnter", resolvedRef: nil, args: args) }
         guard wantsEnter else {
             let afterBody = await snapshotAfterBody(args, outsideTheAppTree: false,
                                                     firstRead: touchedAfterVerificationRead ? nil : verificationCache ?? nil)
@@ -1144,7 +1166,12 @@ extension MCPServer {
         let clearOnlyMove = clearOnly && wantsReplace
         do {
             try await typeDriver.pressEnter()
+            recordInteraction(action: "pressEnter", resolvedRef: nil, args: args)
         } catch {
+            // 印なしで残すと、案内どおり Enter を撃ち直した下書きが2回確定する
+            if !noteMayHaveArrived(error, "pressEnter", args: args) {
+                recordInteraction(action: "pressEnter", resolvedRef: nil, args: args, failure: error.localizedDescription)
+            }
             // 文字は既に届いている(撃ち直すと二重に入る)ので、入力済みを先に言って Enter の失敗だけを分ける
             if clearOnlyMove {
                 throw MCPError("Cleared the field" + note + typedSelector + " — Enter was not delivered: "
@@ -1275,7 +1302,9 @@ extension MCPServer {
                 clearNote += note // 成功の経路が下で記録する
                 clearedByScreenCheck = true
             } else {
-                if clearRef != nil { recordInteraction(action: "clearInput", resolvedRef: clearRef, args: args) }
+                if let clearRef, !noteMayHaveArrived(error, "clearInput \(sentTargetName(ref: clearRef, args: args))", args: args) {
+                    recordInteraction(action: "clearInput", resolvedRef: clearRef, args: args, failure: error.localizedDescription)
+                }
                 if case .refused(let enriched) = resolution { throw enriched }
                 throw error
             }

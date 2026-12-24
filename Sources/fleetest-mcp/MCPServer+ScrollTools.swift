@@ -400,6 +400,13 @@ extension MCPServer {
         var sheetNote = ""
         var rescueMs: Int?
         var matchOutsideContainer = false
+        // シートを実際に広げたドラッグ。DSL の scrollTo に同じ救済は無いので、下書きに自分の行が要る
+        var expansionDrag: FlowStep?
+        func recordExpansionDrag() {
+            guard let expansionDrag else { return }
+            recordAction(InteractionLog.Entry(step: expansionDrag, unresolved: nil,
+                                              summary: "drag the sheet up (by scrollTo \"\(selectorText)\")"), args: args)
+        }
         var preferredInsideRef: Int?
         // **同じ画面で2度は撃たない**(監査): 救済は実測 21.2 秒かかるのに、
         // 1回目が「3回目も同じ」と結論した画面で ft_scroll_to を撃ち直すと全額を再び払っていた。
@@ -422,13 +429,19 @@ extension MCPServer {
             let beforeHeight = Self.scrollFrameHeight(scrollFrameArg, step: step,
                                                       in: beforeExpansion)
             let toY = after.screen.height * Self.expandedSheetTopRatio
-            try await scrollDriver.drag(fromX: grabber.frame.centerX, fromY: grabber.frame.centerY,
-                                        toX: grabber.frame.centerX, toY: toY,
-                                        pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.5)
+            try await sendingStep("drag the sheet up (by scrollTo \"\(selectorText)\")", args: args) {
+                try await scrollDriver.drag(fromX: grabber.frame.centerX, fromY: grabber.frame.centerY,
+                                            toX: grabber.frame.centerX, toY: toY,
+                                            pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: 0.5)
+            }
+            expansionDrag = FlowStep(action: "swipePointToPoint", duration: 0.5,
+                                     x: grabber.frame.centerX, y: grabber.frame.centerY, toX: grabber.frame.centerX, toY: toY)
+            expansionDrag?.note = DraftNotes.joined(DraftNotes.expandsSheet, DraftNotes.coordinates)
             // **rect は展開後の木で作り直す**: シートが伸びると scrollFrameRect の元になった
             // 容器の frame も変わるので、展開前の rect のまま撃つと広がった分を探索できない。
             // 同じ要素を撮り直した木から再照合し、取れなければ従来の rect のまま
-            let expanded = try await freshSnapshot(scrollDriver, args: args)
+            let expanded: SnapshotResponse
+            do { expanded = try await freshSnapshot(scrollDriver, args: args) } catch { recordExpansionDrag(); throw error }
             after = expanded
             if let original = scrollFrameArg.original,
                case .found(let found, _) = RefGuard.relocate(
@@ -444,6 +457,7 @@ extension MCPServer {
             // 伸びなかったら再試行しない(判定は sheetExpansionGrew の宣言参照)
             if !Self.sheetExpansionGrew(beforeHeight: beforeHeight,
                                         expandedHeight: expandedHeight) {
+                expansionDrag = nil
                 let beforeHeight = beforeHeight ?? 0
                 let expandedHeight = expandedHeight ?? 0
                 rescueMs = Int((timingClock.now - rescueStart) / .milliseconds(1))
@@ -510,7 +524,7 @@ extension MCPServer {
                 SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("sheet rescue: searching again", outcome))
                 Self.splitReverseSweepPhase("sheet rescue:", outcome)
                 sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = retryExecutor.declaredEdgeDeparture
-                after = try await freshSnapshot(scrollDriver, args: args)
+                do { after = try await freshSnapshot(scrollDriver, args: args) } catch { recordExpansionDrag(); throw error }
                 rescueMs = Int((timingClock.now - rescueStart) / .milliseconds(1))
                 // **再試行後にシートが元より縮んでいたら名指しする**(実測: Apple
                 // マップの乗換案内は、リスト端で続けたスワイプが外側シートの折りたたみに化ける。
@@ -560,6 +574,7 @@ extension MCPServer {
                 if !shrunkNote.isEmpty { rememberFutileSheetRescue(after, args: args) }
             }
         }
+        recordExpansionDrag()
         // **成功は .passed/.passedViaFallback/.healed の3形**(StepResult.Status.isSuccess の定義)。
         // fallback 一致も探索としては成功であり、失敗文を投げると内部 enum(FlowLocator ダンプ)が
         // そのまま利用者に見える(実害)
@@ -777,6 +792,10 @@ extension MCPServer {
         // ここだけは解決後の要素ではなく渡された式が正しい下書きになる
         var scrollStep = FlowStep(action: "scrollTo", locator: selector.primary)
         scrollStep.direction = direction.swipe.rawValue
+        // 渡された上限・待ち・`||` の後ろも残す(落とすと、通った探索が既定の回数で届かない行になる)
+        scrollStep.fallbacks = step.fallbacks
+        scrollStep.maxSwipes = step.maxSwipes
+        scrollStep.timeout = step.timeout
         // **セレクタで指せた容器は値ごと残す**(捨てると、通った探索が容器違いで通らない行になる)。
         // 矩形でしか指せなかった(ref で渡して一意なセレクタが無い)ときだけ注記に落とす
         if let locator = step.scrollFrame {

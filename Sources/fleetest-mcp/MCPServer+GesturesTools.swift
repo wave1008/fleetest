@@ -50,7 +50,7 @@ extension MCPServer {
                 let modalBaseline = Self.modalWatchBaseline(cached, sessionActionCount: sessionActionCounts[key] ?? 0,
                                                             treeActionCount: refGenerations[key]?.last?.actionCount)
                 let frontWarning = await coordinateFrontAppWarning(swipeDriver, args: args)
-                try await swipeDriver.swipe(direction)
+                try await sendingStep("swipe \(direction.rawValue)", args: args) { try await swipeDriver.swipe(direction) }
                 recordInteraction(action: "swipe", resolvedRef: nil, args: args,
                                   direction: direction.rawValue)
                 // 自前描画(Compose・Flutter)の iOS は、swipe が慣性の途中で返り、続く tap は慣性を止めるだけで押下にならない
@@ -81,6 +81,7 @@ extension MCPServer {
             let outcome = await executor.execute(step)
             Self.splitSwipePhase(outcome)
             guard outcome.status.isSuccess else {
+                noteMayHaveArrived(outcome.thrownDriverError, "swipe \(direction.rawValue)", args: args)
                 throw Self.executorFailure(outcome)
             }
             recordInteraction(action: "swipe", resolvedRef: nil, args: args,
@@ -121,6 +122,7 @@ extension MCPServer {
         guard outcome.status.isSuccess else {
             // **容器なし/経路なしの文言は StepExecutor(FTCore)側の1本だけ**
             // (scrollFrameFailFastMessage)。MCP 側で二重に持たない
+            noteMayHaveArrived(outcome.thrownDriverError, "swipe \(direction.rawValue) inside the scrollFrame", args: args)
             throw Self.executorFailure(outcome, prefix: scrollFrameLabelNote)
         }
         let containerName = scrollFrameArg.original.map(RefGuard.describe)
@@ -207,7 +209,7 @@ extension MCPServer {
             throw MCPError("orientation must be \"portrait\" or \"landscape\"")
         }
         let rotateDriver = try await driver(args)
-        let settled = try await rotateDriver.rotate(to: orientation)
+        let settled = try await sendingStep("rotateTo .\(orientation.rawValue)", args: args, mayPrepareLaunch: true) { try await rotateDriver.rotate(to: orientation) }
         var rotateStep = FlowStep(action: "rotateTo")
         rotateStep.direction = settled.rawValue
         recordAction(InteractionLog.Entry(step: rotateStep, unresolved: nil,
@@ -419,6 +421,7 @@ extension MCPServer {
         guard outcome.status.isSuccess else {
             // 届いたか分からない失敗では別の手を勧めない(閉じたかも分からない・Enter は送信や検索を走らせる)
             // 焦点の申告が無ければ Enter の行き先も無いことがある
+            noteMayHaveArrived(outcome.thrownDriverError, "hideKeyboard", args: args, keepsTapMemory: true)
             throw Self.executorFailure(outcome, prefix: "hideKeyboard failed: ", suffix: isAndroid || executor.hideKeyboardLeftStranded
                 || Self.returnKeyAdviceIsPointless(outcome.thrownDriverError) ? ""
                 : " — ft_type pressEnter: true may close it, but Return also fires the field's action"
@@ -489,9 +492,9 @@ extension MCPServer {
             navigation.captureKeyboardStateOnNextSnapshot()
         }
         switch target {
-        case "back": try await navigation.back()
-        case "home": try await navigation.home()
-        case "appSwitcher": try await navigation.openAppSwitcher()
+        case "back": try await sendingStep(target, args: args) { try await navigation.back() }
+        case "home": try await sendingStep(target, args: args) { try await navigation.home() }
+        case "appSwitcher": try await sendingStep(target, args: args) { try await navigation.openAppSwitcher() }
         default: throw MCPError("target must be one of back/home/appSwitcher")
         }
         recordInteraction(action: target, resolvedRef: nil, args: args)
@@ -634,7 +637,9 @@ extension MCPServer {
         } else {
             throw MCPError("selector, ref or x/y is required")
         }
-        try await doubleTapDriver.doubleTap(x: doubleTapPoint.x, y: doubleTapPoint.y)
+        try await sendingStep("double tap \(doubleTapResolvedRef.map { sentTargetName(ref: $0, args: args) } ?? doubleTapWhat)", args: args) {
+            try await doubleTapDriver.doubleTap(x: doubleTapPoint.x, y: doubleTapPoint.y)
+        }
         // ブリッジの注記(XCUITest の押す前の待ちが上限で切れた等)は撃った直後に読む。DSL は driverFallback へ運ぶ
         let doubleTapBridgeNote = Self.driverFallbackNote(doubleTapDriver)
         recordInteraction(action: "doubleTap", resolvedRef: doubleTapResolvedRef, args: args,
@@ -664,9 +669,11 @@ extension MCPServer {
         let outcome: PickerValueOutcome
         do {
             // ブリッジへはその木の番号で渡す(セッションの ref のままだと、2回目以降の撮影で別の要素を指す = 実測で Button を指した)
-            outcome = try await pickerDriver.setPickerValue(ref: nativeRef(element.ref, args: args), frame: element.frame,
-                                                            identifier: element.identifier,
-                                                            currentValue: element.value, value: wanted)
+            outcome = try await sendingStep("set picker value \"\(wanted)\" on \(sentTargetName(ref: element.ref, args: args))", args: args) {
+                try await pickerDriver.setPickerValue(ref: nativeRef(element.ref, args: args), frame: element.frame,
+                                                      identifier: element.identifier,
+                                                      currentValue: element.value, value: wanted)
+            }
         } catch DriverError.badResponse(let status, let body) where status == 422 {
             throw MCPError("set picker value \"\(wanted)\" on [\(ref)] failed: \(body)")
         }
@@ -674,44 +681,50 @@ extension MCPServer {
         // DSL と同じ `PickerCarryRepair`)。送っていない回(0 段)は読まない。iOS は値を直接置くので見ない(読み足さない)
         let beforeAction = lastSnapshots[Self.sessionKey(args)]
         var carryNote = ""
-        if pickerDriver is AndroidDriver || args["platform"] as? String == "android", outcome.steps > 0,
-           let before = beforeAction?.elements {
-            let after = try await freshSnapshot(pickerDriver, args: args).elements
-            if !PickerValueMatch.siblingWheelChanges(before: before, after: after, target: element.frame).isEmpty {
-                let report = try await PickerCarryRepair.run(
-                    before: before, after: after, target: element.frame,
-                    read: { try await freshSnapshot(pickerDriver, args: args).elements },
-                    set: { wheel, value in
-                        _ = try await pickerDriver.setPickerValue(ref: nativeRef(wheel.ref, args: args), frame: wheel.frame,
-                                                                  identifier: wheel.identifier, currentValue: wheel.value,
-                                                                  value: value)
-                    })
-                if !report.restored.isEmpty {
-                    carryNote += " Turning it moved another picker wheel, set back: "
-                        + report.restored.map { "\"\($0.after)\" → \"\($0.before)\"" }.joined(separator: ", ") + "."
-                }
-                if !report.remaining.isEmpty {
-                    carryNote += " Another picker wheel changed while turning this one: "
-                        + report.remaining.map { "\"\($0.before)\" → \"\($0.after)\"" }.joined(separator: ", ") + "."
-                }
-                if !report.unrestored.isEmpty {
-                    throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: turning it moved another picker wheel, and setting it"
-                        + " back did not hold: "
-                        + report.unrestored.map { "\"\($0.before)\" is now \"\($0.after)\"" }.joined(separator: ", ") + "."
-                        + carryNote)
-                }
-                if !report.restored.isEmpty {
-                    guard let now = report.targetValue else {
-                        throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: the wheel reached it, but after setting back the"
-                            + " other wheel it moved, this wheel could not be read again, so whether it still reads \"\(wanted)\""
-                            + " is not known." + carryNote)
+        do {
+            if pickerDriver is AndroidDriver || args["platform"] as? String == "android", outcome.steps > 0,
+               let before = beforeAction?.elements {
+                let after = try await freshSnapshot(pickerDriver, args: args).elements
+                if !PickerValueMatch.siblingWheelChanges(before: before, after: after, target: element.frame).isEmpty {
+                    let report = try await PickerCarryRepair.run(
+                        before: before, after: after, target: element.frame,
+                        read: { try await freshSnapshot(pickerDriver, args: args).elements },
+                        set: { wheel, value in
+                            _ = try await pickerDriver.setPickerValue(ref: nativeRef(wheel.ref, args: args), frame: wheel.frame,
+                                                                      identifier: wheel.identifier, currentValue: wheel.value,
+                                                                      value: value)
+                        })
+                    if !report.restored.isEmpty {
+                        carryNote += " Turning it moved another picker wheel, set back: "
+                            + report.restored.map { "\"\($0.after)\" → \"\($0.before)\"" }.joined(separator: ", ") + "."
                     }
-                    if !PickerValueMatch.matches(current: now, wanted: wanted) {
-                        throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: the wheel reached it, but setting back the other"
-                            + " wheel it moved changed it to \"\(now)\"." + carryNote)
+                    if !report.remaining.isEmpty {
+                        carryNote += " Another picker wheel changed while turning this one: "
+                            + report.remaining.map { "\"\($0.before)\" → \"\($0.after)\"" }.joined(separator: ", ") + "."
+                    }
+                    if !report.unrestored.isEmpty {
+                        throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: turning it moved another picker wheel, and setting it"
+                            + " back did not hold: "
+                            + report.unrestored.map { "\"\($0.before)\" is now \"\($0.after)\"" }.joined(separator: ", ") + "."
+                            + carryNote)
+                    }
+                    if !report.restored.isEmpty {
+                        guard let now = report.targetValue else {
+                            throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: the wheel reached it, but after setting back the"
+                                + " other wheel it moved, this wheel could not be read again, so whether it still reads \"\(wanted)\""
+                                + " is not known." + carryNote)
+                        }
+                        if !PickerValueMatch.matches(current: now, wanted: wanted) {
+                            throw MCPError("set picker value \"\(wanted)\" on [\(ref)]: the wheel reached it, but setting back the other"
+                                + " wheel it moved changed it to \"\(now)\"." + carryNote)
+                        }
                     }
                 }
             }
+        } catch {
+            // 輪は既に回っている(値は届いた)。戻しの段の失敗でその手を下書きから落とさない
+            recordInteraction(action: "setPickerValue", resolvedRef: element.ref, args: args, text: wanted, failure: ErrorText.user(error))
+            throw error
         }
         // iOS で隣の行を押して合わせた回は、押した間に他の輪が変わった事実をドライバが持ち帰る(戻さない = iOS は押す経路の連動を戻す手段を持たない)
         if !outcome.tappedWheelChanges.isEmpty {
@@ -775,18 +788,22 @@ extension MCPServer {
         let outcome: SliderValueOutcome
         var tappedAlong: (identifier: String?, area: FTRect)?
         do {
-            outcome = try await sliderDriver.setSliderValue(ref: nativeRef(target.ref, args: args), frame: target.frame,
-                                                            area: element.frame,
-                                                            identifier: target.identifier,
-                                                            currentValue: SliderTarget.currentValue(target), value: wanted)
+            outcome = try await sendingStep("set slider value \(wantedText) on \(sentTargetName(ref: element.ref, args: args))", args: args) {
+                try await sliderDriver.setSliderValue(ref: nativeRef(target.ref, args: args), frame: target.frame,
+                                                      area: element.frame,
+                                                      identifier: target.identifier,
+                                                      currentValue: SliderTarget.currentValue(target), value: wanted)
+            }
         } catch DriverError.badResponse(let status, let body) where status == 422 {
             throw MCPError("set slider value \(wantedText) on [\(ref)] failed: \(body)")
         } catch where DriverError.isBridgeIncapable(error) {
             // DSL と同じ: どのブリッジも動かせなければ帯の上のタップで合わせる(SliderTapPosition)
             do {
-                outcome = try await SliderTapPosition.set(driver: sliderDriver, frame: target.frame, area: element.frame,
-                                                          identifier: target.identifier ?? element.identifier,
-                                                          current: SliderTarget.currentValue(target), wanted: wanted)
+                outcome = try await sendingStep("set slider value \(wantedText) on \(sentTargetName(ref: element.ref, args: args))", args: args) {
+                    try await SliderTapPosition.set(driver: sliderDriver, frame: target.frame, area: element.frame,
+                                                    identifier: target.identifier ?? element.identifier,
+                                                    current: SliderTarget.currentValue(target), wanted: wanted)
+                }
                 tappedAlong = (target.identifier ?? element.identifier, element.frame)
             } catch let failure as SliderValueLoop.Failure {
                 throw MCPError("set slider value \(wantedText) on [\(ref)] failed: \(failure.description)"
@@ -800,10 +817,16 @@ extension MCPServer {
         }
         // 帯のタップの直後の値は一瞬のこともある(タップの間に中身がスクロールすると後で戻る)。DSL と同じ判定で、落ち着いた後の木でも保たれているか確かめる
         if let tappedAlong {
-            let settled = try await rereadAfterGrace(sliderDriver, args: args)
+            let settled: SnapshotResponse
+            do { settled = try await rereadAfterGrace(sliderDriver, args: args) } catch {
+                // 値は動かした後 = 確かめの読みの失敗でその手を下書きから落とさない
+                recordInteraction(action: "setSliderValue", resolvedRef: element.ref, args: args, text: wantedText, failure: ErrorText.user(error))
+                throw error
+            }
             if let failure = SliderTapPosition.heldFailure(reported: outcome, tappedFrame: target.frame, area: tappedAlong.area,
                                                            identifier: tappedAlong.identifier, wanted: wanted,
                                                            settled: settled.elements) {
+                recordInteraction(action: "setSliderValue", resolvedRef: element.ref, args: args, text: wantedText, failure: failure)
                 throw MCPError("set slider value \(wantedText) on [\(ref)] failed: \(failure)")
             }
         }
@@ -911,8 +934,10 @@ extension MCPServer {
                     + " (a touch there is taken as back / home / app switch): sent from (\(sendFromX), \(sendFromY))."
             }
         }
-        try await dragDriver.drag(fromX: sendFromX, fromY: sendFromY, toX: toX, toY: toY,
-                                  pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
+        try await sendingStep("drag (\(fromX), \(fromY)) → (\(toX), \(toY))", args: args) {
+            try await dragDriver.drag(fromX: sendFromX, fromY: sendFromY, toX: toX, toY: toY,
+                                      pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
+        }
         // 下書きには DSL の `swipePointToPoint` として残す(座標タップと同じ扱い = 実行できる行 +
         // セレクタへ置き換えるべきことを行末コメントに)。fromRef で始めても終点は座標なので同じ形
         lastTapTargets[Self.sessionKey(args)] = nil
@@ -1023,8 +1048,10 @@ extension MCPServer {
         let pinchDuration = try Self.doubleArgument(args, "durationSeconds")
             ?? FlowStep.defaultPinchDurationSeconds
         do {
-            try await pinchDriver.pinch(frame: frame, identifier: identifier, scale: scale,
-                                        durationSeconds: pinchDuration)
+            try await sendingStep("pinch x\(scale)", args: args) {
+                try await pinchDriver.pinch(frame: frame, identifier: identifier, scale: scale,
+                                            durationSeconds: pinchDuration)
+            }
         } catch let narrow as PinchGesture.FrameTooNarrow where pinchCoordinate != nil {
             // x/y の領域は radius と画面の縁までの距離の小さいほう(`pinchArea`)。どちらが理由かはここでは言えない
             throw MCPError((narrow.errorDescription ?? "")
@@ -1104,7 +1131,9 @@ extension MCPServer {
             .map { Self.keyboardCoordinateWarning(x: $0.x, y: $0.y, tree: gestureKeyboardTree) }.first { !$0.isEmpty } ?? ""
         let gestureFrontWarning = gestureKeyboardWarning
             + (await coordinateFrontAppWarning(gestureDriver, args: args))
-        try await gestureDriver.gesture(validatedGesture)
+        try await sendingStep("gesture (\(validatedGesture.fingers.count) finger(s))", args: args) {
+            try await gestureDriver.gesture(validatedGesture)
+        }
         // 画面の端から始めた指は OS のジェスチャ(戻る・ホーム・シェード)として取られ、アプリを離れることがある
         // (DSL の swipePointToPoint は始点を帯の外へ寄せる)。撃った後に前面が替わっていたら事実として言う
         let gestureLeftAppNote = await leftAppAfterGestureNote(
@@ -1167,13 +1196,15 @@ extension MCPServer {
                 case .part(let x, let y, let note): coverPart = (x, y, note)
                 }
             }
-            if let coverPart {
-                try await pressDriver.press(x: coverPart.x, y: coverPart.y, duration: pressDuration)
-            } else if let bandPoint {
-                try await pressDriver.press(x: bandPoint.x, y: bandPoint.y, duration: pressDuration)
-            } else {
-                try await pressDriver.press(ref: nativeRef(touchRef, args: args),
-                                            duration: pressDuration)
+            try await sendingStep("long press \(sentTargetName(ref: pressTarget.ref, args: args))", args: args) {
+                if let coverPart {
+                    try await pressDriver.press(x: coverPart.x, y: coverPart.y, duration: pressDuration)
+                } else if let bandPoint {
+                    try await pressDriver.press(x: bandPoint.x, y: bandPoint.y, duration: pressDuration)
+                } else {
+                    try await pressDriver.press(ref: nativeRef(touchRef, args: args),
+                                                duration: pressDuration)
+                }
             }
             // ブリッジの注記は撃った直後に読む(下の前面の確かめより前)
             let pressBridgeNote = Self.driverFallbackNote(pressDriver)
@@ -1200,7 +1231,7 @@ extension MCPServer {
                 bridge: bridges[Self.sessionKey(args)]) { throw offscreen }
             let keyboardWarning = await keyboardCoordinateWarning(pressDriver, x: x, y: y, args: args)
             let frontWarning = await coordinateFrontAppWarning(pressDriver, args: args)
-            try await pressDriver.press(x: x, y: y, duration: pressDuration)
+            try await sendingStep("long press (\(x), \(y))", args: args) { try await pressDriver.press(x: x, y: y, duration: pressDuration) }
             let pressBridgeNote = Self.driverFallbackNote(pressDriver)  // 撃った直後に読む
             recordInteraction(action: "press", resolvedRef: nil, args: args, coordinate: (x, y),
                               duration: pressDuration,

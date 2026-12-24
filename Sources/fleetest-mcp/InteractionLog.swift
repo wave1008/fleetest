@@ -45,6 +45,16 @@ struct InteractionLog {
         var retargeted: String?
         /// step なしの手を、この文のまま TODO として行の位置に残す(下書きの生成時に作る)
         var todoNote: String?
+        /// ft_open_url が URL を渡した相手(Android だけ。iOS は OS が受け手を選ぶ)。DSL の openURL は対象アプリ宛てしか書けない
+        var openedWith: String?
+        /// 起動の直前に端末・アプリの状態を整えた手か。下書きの範囲は launch から始めるので、これが無いと消したデータ・向きが黙って落ちる
+        var preparesLaunch: Bool {
+            uncertainPreparation || failure == nil && ["clearAppData", "rotateTo", "fold", "unfold", "hinge", "terminate"].contains(step?.action ?? "")
+        }
+        /// 向き・開閉を変える手が届いたか分からないまま失敗した(`todoNote` 付き)。準備の並びを切らない = その前の clearAppData を落とさない
+        var uncertainPreparation = false
+        /// 下書きの範囲の起点の launch の準備だった手(`scope` が付ける)。`drop:` で launch だけを落としても launchApp() の前に残すための印
+        var preparedTheLaunch = false
         /// `iosAlertHandler` の宣言が押した枚数。シナリオの登録は `times` 枚で外れるので、達した行には次の分を数えない
         var alertAnswers = 0
         /// シナリオのこの手では閉じない場面(最後の手の後・失敗した手)で MCP が閉じた `irregularHandler` の宣言。
@@ -120,8 +130,17 @@ struct InteractionLog {
     /// 絞ってから「直近の launch 以降」を取る(他の台の launch が範囲の起点にならない)
     func scope(all: Bool, device: String?) -> [Entry] {
         let ofDevice = entries.filter { $0.deviceKey == nil || $0.deviceKey == device }
-        guard !all, let index = ofDevice.lastIndex(where: \.isLaunch) else { return ofDevice }
-        return Array(ofDevice[index...])
+        guard let index = all ? ofDevice.firstIndex(where: \.isLaunch) : ofDevice.lastIndex(where: \.isLaunch) else { return ofDevice }
+        // launch の直前に続く準備の手も含める(間に別の手があれば、そこから前は前の探索の続き)
+        var start = index
+        while start > ofDevice.startIndex, ofDevice[start - 1].preparesLaunch { start -= 1 }
+        // 全体を採る回は、準備の前に別の手があれば launch は途中の起動し直し = 前へ持ち上げない
+        guard !all || start == ofDevice.startIndex else { return ofDevice }
+        return ofDevice[start...].enumerated().map { offset, entry in
+            var entry = entry
+            entry.preparedTheLaunch = offset < index - start
+            return entry
+        }
     }
 
     /// 記録に現れる台の鍵(`ft_draft_scenario` の `device:` で選べるもの)

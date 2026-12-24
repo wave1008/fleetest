@@ -90,13 +90,27 @@ extension MCPServer {
         var stillOpen: [FlowStep] = []
         // 範囲で最初の launch(condition の launchApp() に写る)。先に宣言(irregularHandler / iosAlertHandler)があっても位置 0 とは限らない
         let firstLaunch = Self.conditionLaunchIndex(in: scope)
+        // 起動の前の clearAppData は condition の launchApp() の前に書く(後ろに書くと起動したアプリを止めて消す行になる)
+        var beforeLaunch: [FlowStep] = []
         for (position, entry) in scope.enumerated() {
             stepIndexForListing.append(resolved)
-            if let described = entry.unresolved {
+            // launch を `drop:` で落としても、準備だった手は launchApp() の前のまま
+            let isBeforeLaunch = entry.preparedTheLaunch || firstLaunch.map { position < $0 } ?? false
+            if isBeforeLaunch, entry.summary.hasPrefix(Self.terminateSummaryPrefix) {
+                continue  // launchApp() は止めてから起こす。別のアプリを止めた手も、起動の前なら手順に影響しない
+            } else if let described = entry.unresolved {
                 notesBeforeStep[resolved, default: []].append(
                     "TODO: no stable selector — \(described)"
                         + " (step \(position + 1) of the exploration)")
-            } else if let step = entry.step {
+            } else if let step = entry.step, isBeforeLaunch, step.action == "clearAppData" {
+                if step.text == target.app {
+                    beforeLaunch.append(step)
+                } else {
+                    notesBeforeStep[resolved, default: []].append(
+                        "TODO: the exploration cleared the data of another app (\(step.text ?? "?")) before the launch — add"
+                            + " clearAppData(\"\(step.text ?? "?")\") before launchApp() only if this scenario needs it")
+                }
+            } else if var step = entry.step {
                 // 範囲の無い waitForSettle は宣言も閉じず画面にも触らない = 閉じる行はその後ろ(待つ間に出た分も閉じる)
                 let onlyWaits = step.action == "waitForSettle" && step.locator == nil
                 if !Self.isBatchDeclaration(step), !onlyWaits {
@@ -111,6 +125,14 @@ extension MCPServer {
                 }
                 if let note = entry.retargeted {
                     notesBeforeStep[resolved, default: []].append(Self.retargetedTodo(note))
+                }
+                if let bundleID = entry.openedWith, bundleID != target.app {
+                    notesBeforeStep[resolved, default: []].append(
+                        "TODO: the exploration delivered this URL to \(bundleID); openURL has no recipient argument and delivers it to the"
+                            + " app under test (\(target.app.isEmpty ? "unknown" : target.app)) — check which app opens it")
+                }
+                if step.action == "irregularHandler", step.maxSwipes == nil {
+                    step.note = DraftNotes.joined(step.note, DraftNotes.declarationOutlivesTheBatch)
                 }
                 steps.append(step)
             } else if let todo = entry.todoNote {
@@ -149,6 +171,7 @@ extension MCPServer {
                                           emptyExpectation: true,
                                           notesBeforeStep: notesBeforeStep,
                                           sceneBreaks: sceneBreaks,
+                                          beforeLaunch: beforeLaunch,
                                           comments: commentLanguage)
         var header = headerPrefix + "Draft for \(target.app.isEmpty ? "(unknown app)" : target.app)"
             + " from \(scope.count) recorded interaction(s)"
@@ -213,11 +236,13 @@ extension MCPServer {
         }
     }
 
+    static let terminateSummaryPrefix = "terminate "
+
     /// `terminate <bundleID>` の記録で、止めた先が下書きの対象アプリでない手を TODO に落とす。DSL の `terminateApp()` は
     /// 対象を取らず「いまのアプリ」を止めるので、そのまま書くと別のアプリを止めた手が対象アプリを止める行になる
     /// (Android の ft_terminate は指定と別のアプリを止めることがあった・何も止めなかった手も記録される)
     static func terminatesOtherAppAsTodo(_ scope: [InteractionLog.Entry], target: String) -> [InteractionLog.Entry] {
-        let prefix = "terminate "
+        let prefix = terminateSummaryPrefix
         return scope.map { entry in
             guard entry.step?.action == "terminate", entry.summary.hasPrefix(prefix) else { return entry }
             let named = String(entry.summary.dropFirst(prefix.count))
@@ -247,12 +272,14 @@ extension MCPServer {
         }
     }
 
-    /// 範囲で condition の `launchApp()` に写る launch の位置。**最初の launch でも、それより前に実際の手(宣言以外)が
+    /// 範囲で condition の `launchApp()` に写る launch の位置。**最初の launch でも、それより前に実際の手(宣言と起動の準備 `preparesLaunch` 以外)が
     /// あれば nil** —— 先頭へ持ち上げると launch が行にも TODO にもならず、「離脱 → 起動し直し → タップ」が
     /// 「起動 → … → 離脱 → タップ」に入れ替わる(`all: true` で踏む)。nil のときその launch は TODO(restartApp)で残る
     static func conditionLaunchIndex(in scope: [InteractionLog.Entry]) -> Int? {
         guard let index = scope.firstIndex(where: \.isLaunch) else { return nil }
-        let actedBefore = scope[..<index].contains { $0.unresolved != nil || ($0.step.map { !isBatchDeclaration($0) } ?? false) }
+        let actedBefore = scope[..<index].contains {
+            $0.unresolved != nil || (!$0.preparesLaunch && ($0.step.map { !isBatchDeclaration($0) } ?? false))
+        }
         return actedBefore ? nil : index
     }
 
@@ -270,7 +297,7 @@ extension MCPServer {
                 + " once, in condition — if the restart is needed, add restartApp(\"\(app)\") here"
                 + " (it also terminates first)"
         }
-        if entry.summary.hasPrefix("terminate ") {
+        if entry.summary.hasPrefix(Self.terminateSummaryPrefix) {
             return "TODO: the exploration stopped another app here (\(what)); terminateApp() stops the app under test"
                 + " (\(target.isEmpty ? "unknown" : target)), not that one — drop this step or use terminateApp() only for the scenario's app"
         }
@@ -379,7 +406,11 @@ extension MCPServer {
         return pending.note
     }
 
-    func recordAction(_ entry: InteractionLog.Entry, args: [String: Any]) {
+    /// `keepsTapMemory` = 手前のアラートを払うだけの手(叩いた欄へ入れる意図は続いている)
+    func recordAction(_ entry: InteractionLog.Entry, args: [String: Any], keepsTapMemory: Bool = false) {
+        // tap → type の間に別の操作が入ったら「叩いた欄へ入れる」意図ではない(DSL と同じ規律)。ft_tap は記録の後に自分の相手を入れ直す。
+        // **記録の唯一の通し口で捨てる** = ft_batch・ft_scroll_to のように記録を直に書く経路も漏らさない
+        if !keepsTapMemory, Self.endsTapThenType(entry) { lastTapTargets[Self.sessionKey(args)] = nil }
         sessionActionCounts[Self.sessionKey(args), default: 0] += 1
         lastActionCallIDs[Self.sessionKey(args)] = Self.currentCallID
         var tagged = entry
@@ -387,16 +418,79 @@ extension MCPServer {
         interactions.record(tagged)
     }
 
+    /// この手の後の対象なしの ft_type が、数手前の ft_tap の続きではなくなるか。
+    /// **対象を渡した type も捨てる**: 欄を名指しした後の対象なし type は、その欄の続きであって数手前のタップの続きではない
+    /// (残すと、画面遷移のタップ → ref つき type → ref なし type が、遷移先の別の欄へ打った。Emulator の E2EX で 2/2)。
+    /// 対象なしの type / clearInput / hideKeyboard と、画面に触らない手(宣言・select・waitForSettle は範囲の有無によらず)では残す = DSL の
+    /// `StepExecutor` と同じ規則(キーボードを閉じても次の入れ先は同じ。捨てると、前に焦点のあった別の欄へ打つ)
+    static func endsTapThenType(_ entry: InteractionLog.Entry) -> Bool {
+        guard let step = entry.step else { return true }
+        if isBatchDeclaration(step) { return false }
+        let action = step.action ?? ""
+        if ["select", "waitForSettle"].contains(action) { return false }
+        // 改行(IME アクション)で焦点は次の欄へ移りうる。残すと、次の対象なし type が移る前の欄を消して打つ
+        if action == "type", step.text?.contains("\n") == true { return true }
+        return !(["type", "clearInput", "hideKeyboard"].contains(action) && step.locator == nil)
+    }
+
+    /// 端末へ送る1手。**届いたか分からない失敗は下書きに TODO で残す** —— 届いていた回は画面が進んでいるので、
+    /// 黙って落とすと手順が1つ抜けた下書きになる。届いていないと確定した断りは残さない(`mayHaveArrived`)
+    func sendingStep<T>(_ summary: @autoclosure () -> String, args: [String: Any], keepsTapMemory: Bool = false,
+                        exitStatusIsARefusal: Bool = false, mayPrepareLaunch: Bool = false,
+                        _ send: () async throws -> T) async throws -> T {
+        do { return try await send() } catch {
+            noteMayHaveArrived(error, summary(), args: args, keepsTapMemory: keepsTapMemory, exitStatusIsARefusal: exitStatusIsARefusal,
+                               mayPrepareLaunch: mayPrepareLaunch)
+            throw error
+        }
+    }
+
+    /// 送信の失敗が「届いたかもしれない」なら TODO を記録して true。`keepsTapMemory` は `recordAction` と同じ。
+    /// `mayPrepareLaunch` = 端末の向き・開閉を変える手(起動の前なら準備の並びを切らない)
+    @discardableResult
+    func noteMayHaveArrived(_ error: Error?, _ summary: @autoclosure () -> String, args: [String: Any],
+                            keepsTapMemory: Bool = false, exitStatusIsARefusal: Bool = false,
+                            mayPrepareLaunch: Bool = false) -> Bool {
+        guard let error, Self.mayHaveArrived(error, isAndroid: Self.platformName(args) == "android",
+                                             exitStatusIsARefusal: exitStatusIsARefusal) else { return false }
+        let what = summary()
+        var entry = InteractionLog.Entry(step: nil, unresolved: nil, summary: "\(what) (may not have arrived)")
+        entry.todoNote = "TODO: sending this step failed during the exploration and it may or may not have reached the app"
+            + " (\(what.split(whereSeparator: \.isNewline).joined(separator: " "))) — check whether the screen moved, then write the line if it is needed"
+        entry.uncertainPreparation = mayPrepareLaunch
+        if !keepsTapMemory { pendingTypeKeyboardChecks[Self.sessionKey(args)] = nil }
+        recordAction(entry, args: args, keepsTapMemory: keepsTapMemory)
+        return true
+    }
+
+    /// 送信の失敗が届いたかもしれないものか(下書きに残すかだけに使う。押し直しの判断には使わない)。
+    /// 送る前に断ったと言えるのは、手元の検査と 400・ブリッジに口が無い 404 / 501・iOS のランナーの 409 / 503(送る前の門だけが返す)。
+    /// Android の 409 は消去を試した後にも返る(`InputInjector.clearTextAt`)ので含めない。
+    /// `exitStatusIsARefusal` = adb の終了コードがそのまま status に入る経路で、失敗がアプリへ渡していないことを意味する(`am start`)
+    static func mayHaveArrived(_ error: Error, isAndroid: Bool, exitStatusIsARefusal: Bool = false) -> Bool {
+        if error is PinchGesture.FrameTooNarrow || error is StoppedAppRefusal || DriverError.isBridgeIncapable(error) { return false }
+        if case DriverError.badResponse(let status, _)? = error as? DriverError {
+            if status == 400 || (!isAndroid && (status == 409 || status == 503)) { return false }
+            if exitStatusIsARefusal, status < 100 { return false }
+        }
+        return DriverError.tapMayHaveLanded(error)
+    }
+
+    /// `sendingStep` の一覧と TODO に出す相手の名前(手元の木だけから引く = 読みを足さない)
+    func sentTargetName(ref: Int, args: [String: Any]) -> String {
+        lastSnapshots[Self.sessionKey(args)]?.elements.first { $0.ref == ref }.map(RefGuard.describe) ?? "ref \(ref)"
+    }
+
+    /// 文字は送ったが、送った後の照合で失敗にした ft_type の印(下書きでは TODO。詳しい理由は ft_type の応答が言う)
+    static let typedButNotVerified = "the text was sent, but the check of the field afterwards failed"
+
     func recordInteraction(action: String, resolvedRef: Int?, args: [String: Any],
                            text: String? = nil, direction: String? = nil,
                            coordinate: (x: Double, y: Double)? = nil,
                            duration: Double? = nil, maxGestureSeconds: Double? = nil,
                            scale: Double? = nil, degrees: Double? = nil,
-                           replace: Bool? = nil, fastReplace: Bool? = nil, noEffectWarning: String? = nil, linkText: String? = nil) {
-        // tap → type の間に別の操作が入ったら「叩いた欄へ入れる」意図ではない(DSL と同じ規律)。
-        // **ref を渡した type も捨てる**: 欄を名指しした後の ref なし type は、その欄の続きであって数手前のタップの続きではない
-        // (残すと、画面遷移のタップ → ref つき type → ref なし type が、遷移先の別の欄へ打った。Emulator の E2EX で 2/2)
-        if action != "tap", action != "type" || resolvedRef != nil { lastTapTargets[Self.sessionKey(args)] = nil }
+                           replace: Bool? = nil, fastReplace: Bool? = nil, noEffectWarning: String? = nil, linkText: String? = nil,
+                           failure: String? = nil) {
         // type の後のキーボードの出現待ち(pendingTypeKeyboardCheck)は、間に別の操作を挟んだら捨てる —— 打つ前の木が古くなり、
         // Android では「出ていない → 出るはず」と読んで、閉じた後の ref 操作でも上限(1.5 秒)まで待つ
         if action != "type" { pendingTypeKeyboardChecks[Self.sessionKey(args)] = nil }
@@ -474,7 +568,12 @@ extension MCPServer {
             return
         }
         var step = FlowStep(action: action)
-        if let selector { step.locator = FTSelector.parse(selector).primary }
+        if let selector {
+            let parsed = FTSelector.parse(selector)
+            step.locator = parsed.primary
+            // `||` の後ろで当たった手を、先頭だけの行にしない
+            step.fallbacks = parsed.fallbacks.isEmpty ? nil : parsed.fallbacks
+        }
         step.targetName = targetName
         step.text = text
         step.direction = direction
@@ -503,6 +602,7 @@ extension MCPServer {
         var entry = InteractionLog.Entry(step: step, unresolved: nil,
                                          summary: detail.isEmpty ? action : "\(action) \(detail)")
         entry.noEffectWarning = noEffectWarning
+        entry.failure = failure?.split(whereSeparator: \.isNewline).first.map(String.init)
         entry.retargeted = takeRefRetarget(ref: resolvedRef, args: args)
         recordAction(entry, args: args)
     }

@@ -35,9 +35,9 @@ final class SelectorParseSourceScanTests: XCTestCase {
         #"Sources/fleetest-mcp/MCPServer+Hints.swift#let parsedClause = FTSelector.parse(clause)"#,
         #"Sources/fleetest-mcp/MCPServer+Hints.swift#let reread = FTSelector.parse(rewritten)"#,
         #"Sources/fleetest-mcp/MCPServer+Hints.swift#guard FTSelector.parse(joined).fallbacks.count == clauses.count - 1 else { return nil }"#,
-        // recordInteraction: `selector` は SelectorNaming(graded) が木から合成した文字列で、
-        // 呼び手供給ではない(構文は常に正当)
-        #"Sources/fleetest-mcp/MCPServer+Draft.swift#if let selector { step.locator = FTSelector.parse(selector).primary }"#,
+        // recordInteraction: `selector` は SelectorNaming(graded) が木から合成した文字列か、送る前の解決
+        // (SelectorTarget)で parseSelectorArgument を通った args["selector"](記録は送った後)
+        #"Sources/fleetest-mcp/MCPServer+Draft.swift#let parsed = FTSelector.parse(selector)"#,
         // recordInteraction の座標の手: `graded.selector` は PointTarget(SelectorNaming)が木から合成した文字列で、
         // 呼び手供給ではない(構文は常に正当)
         #"Sources/fleetest-mcp/MCPServer+Draft.swift#locator: FTSelector.parse(graded.selector).primary)"#,

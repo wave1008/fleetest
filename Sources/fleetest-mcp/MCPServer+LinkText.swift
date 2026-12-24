@@ -78,7 +78,7 @@ extension MCPServer {
             bridge: bridges[Self.sessionKey(args)]) { throw offscreen }
         let keyboardWarning = await keyboardCoordinateWarning(d, x: point.x, y: point.y, args: args)
         let linkFrontWarning = await coordinateFrontAppWarning(d, args: args)
-        try await d.tap(x: point.x, y: point.y)
+        try await sendingStep("tap link text \"\(linkText)\"", args: args) { try await d.tap(x: point.x, y: point.y) }
         let bridgeNote = Self.driverFallbackNote(d)  // 撃った直後に読む
         recordInteraction(action: "tap", resolvedRef: target.ref, args: args, linkText: linkText)
         lastTapTargets[Self.sessionKey(args)] = nil

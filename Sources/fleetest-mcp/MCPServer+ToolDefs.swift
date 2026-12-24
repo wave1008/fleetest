@@ -492,7 +492,7 @@ extension MCPServer {
                        + ".fleetest/live-oplog/ — needs no device; with several logged devices the most recently "
                        + "operated one is used unless device: names it. Clearing the log in the monitor deletes it"],
             "all": ["type": "boolean", "description": "Use every recorded interaction, not only "
-                + "those since the last ft_launch (live: since the last restartApp)"],
+                + "those since the last ft_launch and the data clear, rotation or fold right before it (live: since the last restartApp)"],
             "commentLanguage": ["type": "string", "enum": ["ja", "en"],
                                 "description": "Language of the per-line comments. Pass the language the user writes in "
                                 + "(or the language of the comments in the user's existing scenarios)"],

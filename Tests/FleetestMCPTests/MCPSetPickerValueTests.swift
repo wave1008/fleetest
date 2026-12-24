@@ -82,6 +82,16 @@ final class MCPSetPickerValueTests: XCTestCase {
         XCTAssertFalse(text.contains("may not have changed the screen"), text)
     }
 
+    /// 輪は回った後なので、確かめの読みの失敗でも下書きから黙って落とさない
+    func testAReadFailureAfterTheWheelTurnedStaysInTheDraft() async throws {
+        let (server, fake) = make()
+        fake.snapshotsFailAfterCallPrefix = "setPickerValue("
+        _ = try? await server.call(tool: "ft_set_picker_value", args: ["selector": "#hour", "value": "19", "platform": "android"])
+        let draft = texts(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]))
+        XCTAssertTrue(draft.contains("this step FAILED during the exploration (setPickerValue"), draft)
+        XCTAssertFalse(draft.contains("\n                    setPickerValue("), draft)
+    }
+
     /// Android で ref で撃ち、繰り上がりの確かめで木を撮り直しても、応答のセレクタは撃った要素の世代の木で名付ける
     /// (最新の木で引いていた版は ref が見つからず、セレクタが黙って出なかった = Emulator で実測)
     func testSelectorIsNamedFromTheTreeTheRefCameFromAfterTheCarryReread() async throws {

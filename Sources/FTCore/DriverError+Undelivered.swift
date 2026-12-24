@@ -32,7 +32,7 @@ extension DriverError {
 
     /// 普通のタップの失敗が、**届いたかもしれない**失敗か。`systemAlertPressMayHaveLanded` と違い、HTTP の番号だけでは「届いていない」と
     /// 言わない(4xx の意味はブリッジごとに違う)
-    static func tapMayHaveLanded(_ error: Error) -> Bool {
+    public static func tapMayHaveLanded(_ error: Error) -> Bool {
         if case DriverError.badResponse? = error as? DriverError { return true }
         return systemAlertPressMayHaveLanded(error)
     }

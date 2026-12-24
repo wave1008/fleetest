@@ -59,6 +59,16 @@ final class MCPFoldTests: XCTestCase {
         XCTAssertTrue(driver.calls.contains("setHingeAngle(180.0)"), "\(driver.calls)")
     }
 
+    /// 送った後に切り替わりを確かめられなかった回は TODO・送る前に断った回は残さない
+    func testAnUnconfirmedFoldLeavesATodo() async throws {
+        driver.scriptedFoldObservations = [.notFoldable]
+        _ = await failure(["platform": "android", "state": "unfold"])
+        driver.scriptedFoldObservations = [.state(.folded)]
+        _ = await failure(["platform": "android", "state": "unfold", "waitSeconds": 0.1])
+        let draft = try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"]).compactMap { $0["text"] as? String }.joined()
+        XCTAssertEqual(draft.components(separatedBy: "may or may not have reached the app (fold to").count - 1, 1, draft)
+    }
+
     func testDefinitionIsDeclaredWithTheDrivesDeviceEffect() {
         XCTAssertEqual(MCPServer.toolEffects["ft_fold"], .drivesDevice)
         let definition = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_fold" }

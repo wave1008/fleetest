@@ -12,6 +12,13 @@ public enum DraftNotes {
     public static let closesDeclaredDialog = "closes the dialog declared above if it is showing — the next step names no target,"
         + " so the declaration may not close it in time"
 
+    /// `ft_batch` の宣言は1回の呼び出しの中だけ、シナリオの宣言は最後まで効く
+    public static let declarationOutlivesTheBatch = "in the scenario this stays in effect to the end, not only for the steps of that"
+        + " ft_batch: if a later step opens the same dialog on purpose, wrap it in suppressHandler"
+
+    /// ft_scroll_to が対象を出すために広げたシートのドラッグの但し書き
+    public static let expandsSheet = "expands the partly open sheet, as ft_scroll_to did before it reached the target"
+
     /// 押した点がセレクタの形で押す要素の中心と結果が違い得る(地図・キャンバス等。`PointTarget.Target.pressesThePoint`)
     /// ことの但し書き。座標は木の座標系(iOS pt / Android px)を 0.1 に丸めて書く
     public static func pressedPoint(x: Double, y: Double) -> String {

@@ -118,13 +118,15 @@ extension MCPServer {
                 + " no such button inside an alert (it may have just closed) — nothing was tapped")
         }
         SlowCallWatchdog.mark(Self.tappingAlertButtonPhase)
-        do { try await d.tap(ref: button.ref) } catch { await reattachOnFailure(); throw error }
+        do {
+            try await sendingStep("tap system alert button \"\(label)\"", args: args, keepsTapMemory: true) { try await d.tap(ref: button.ref) }
+        } catch { await reattachOnFailure(); throw error }
         expectMoreSystemAlerts(args: args)
         recordAction(InteractionLog.Entry(
             step: nil,
             unresolved: "pressed \"\(label)\" on the system alert \(title) — in a scenario, declare it with"
                 + " iosAlertHandler instead",
-            summary: "tap system alert button \"\(label)\""), args: args)
+            summary: "tap system alert button \"\(label)\""), args: args, keepsTapMemory: true)
         var back = " The session is still pointed at SpringBoard (the app to return to is not known) —"
             + " ft_launch your app with resume: true to go back to it with its state kept."
         if let app = returnTo {
@@ -207,11 +209,11 @@ extension MCPServer {
                 .first(where: { Self.alertButtonMatches($0.label, label) }) else { return nil }
         let title = RefGuard.describe(alert)
         SlowCallWatchdog.mark(Self.tappingAlertButtonPhase)
-        try await d.tap(ref: button.ref)
+        try await sendingStep("tap in-app alert button \"\(label)\"", args: args, keepsTapMemory: true) { try await d.tap(ref: button.ref) }
         recordAction(InteractionLog.Entry(
             step: nil,
             unresolved: "pressed \"\(label)\" on the app's \(title) — in a scenario, tap that button where the alert appears",
-            summary: "tap in-app alert button \"\(label)\""), args: args)
+            summary: "tap in-app alert button \"\(label)\""), args: args, keepsTapMemory: true)
         let pressed = "Pressed \"\(label)\" on the app's \(title)."
         SlowCallWatchdog.mark(Self.readingInAppAlertAfterPhase)
         let after = try await d.snapshot(bypassingCache: d.supportsCacheBypass)

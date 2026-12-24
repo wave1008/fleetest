@@ -111,4 +111,32 @@ final class MCPSetSliderValueTests: XCTestCase {
         XCTAssertTrue(text.contains("now reads \"75\""), text)
         XCTAssertFalse(text.contains("unchanged"), text)
     }
+
+    /// 帯のタップで動かした後に、値が戻った・確かめを読めなかった回も、下書きから黙って落とさない
+    func testAFailureAfterTheTrackTapStaysInTheDraft() async throws {
+        func run(_ prepare: (FakeDriver) -> Void) async throws -> (failed: Bool, reads: Int, draft: String) {
+            let (server, fake) = make([el(1, "slider", id: "volume", value: "50", x: 16, width: 370)])
+            fake.scriptedSliderFailure = "no slider-type element"
+            fake.scriptedSliderFailureStatus = 501
+            fake.onTap = { fake.snapshotResponse.elements = [self.el(1, "slider", id: "volume", value: "75", x: 16, width: 370)] }
+            prepare(fake)
+            var failed = false
+            do { _ = try await server.call(tool: "ft_set_slider_value", args: ["selector": "#volume", "value": 75.0]) } catch { failed = true }
+            let reads = fake.calls.filter { $0.hasPrefix("snapshot") }.count
+            return (failed, reads, texts(try await server.call(tool: "ft_draft_scenario", args: ["commentLanguage": "en"])))
+        }
+        let passed = try await run { _ in }
+        XCTAssertFalse(passed.failed)
+        let unread = try await run { $0.snapshotFailsFromReadNumber = passed.reads }
+        let slidBack = try await run { fake in
+            fake.onSnapshot = {
+                guard fake.calls.filter({ $0.hasPrefix("snapshot") }).count >= passed.reads else { return }
+                fake.snapshotResponse.elements = [self.el(1, "slider", id: "volume", value: "50", x: 16, width: 370)]
+            }
+        }
+        for result in [unread, slidBack] {
+            XCTAssertTrue(result.failed)
+            XCTAssertTrue(result.draft.contains("this step FAILED during the exploration (setSliderValue"), result.draft)
+        }
+    }
 }
