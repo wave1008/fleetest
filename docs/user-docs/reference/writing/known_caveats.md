@@ -306,6 +306,8 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [Comparison is "same if it looks the same"](../commands/text_assertion.md#notes) — invisible characters are ignored, half-width and full-width spaces differ, NBSP equals a space; `strict: true` disables the normalization.
 - [The element is assumed to exist](../commands/text_assertion.md#notes) — these commands wait up to `waitSeconds` for the value to change, so they can wait for a value update.
 - [Negative and empty forms ignore visibility](../commands/text_assertion.md#notes) — `textIsNot`, `textIsEmpty` and similar cannot confirm "not visible" from a screen match.
+- [textIsNot / textIsEmpty on a label-less element pass without comparing](../commands/text_assertion.md#notes) — the step is noted `text-assert-ignored-value`; use the `value*` assertions.
+- [Date format assertions require the exact spelling](../commands/text_assertion.md#notes) — `2026/7/5` fails against `yyyy/MM/dd`.
 - [No `scroll:` on text assertions](../commands/text_assertion.md#notes) — they verify a static screen, so scroll the target into view first with `select(selector, scroll: .down)`.
 - [Chained checks use the grabbed value first](../commands/text_assertion.md#notes) — if it already satisfies the assertion the step records `(from the grabbed value)` with no device round trip; otherwise it polls up to `waitSeconds`.
 

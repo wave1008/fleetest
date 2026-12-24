@@ -40,6 +40,9 @@ public enum HeldElementAssert {
              "valueNotEquals", "valueIsEmpty", "valueIsNotEmpty",
              "valueStartsWithNot", "valueContainsNot", "valueEndsWithNot", "valueMatchesNot":
             guard let actual = actualText(assert, element) else { return nil }   // 理由は肯定形と同じ
+            // 断り・注記は端末の経路が出す。ここで緑を返すと素通りする
+            if TypeReadback.maskedNegativeIncomparable(assert: assert, expected: expected, actual: actual, element: element)
+                || TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element) { return nil }
             return LocatorResolver.negativeAssertSatisfied(assert, actual: actual, expected: expected,
                                                            normalization: normalization)
         case "enabled":
@@ -54,5 +57,25 @@ public enum HeldElementAssert {
     /// text 系は label・value 系は value(実機経路の executeAssertTextComparison と同じ振り分け)
     private static func actualText(_ assert: String, _ element: ElementInfo) -> String? {
         assert.hasPrefix("value") ? element.value : element.label
+    }
+}
+
+// `TypeReadback.swift` はブリッジにもコンパイルされるので、ホストだけの判定はここに置く
+extension TypeReadback {
+    /// secure の欄への否定の value* / text* が比べられないか(DR-302)。伏せ字と比べると否定は常に成り立つ。
+    /// 当たるのは読んだ値(actual)が伏せ字の文字だけで、期待が空でも伏せ字だけでもないとき(空 = 空でないことの確かめ・伏せ字 = 長さの確かめ)
+    static func maskedNegativeIncomparable(assert: String, expected: String?, actual: String?,
+                                           element: ElementInfo) -> Bool {
+        guard isMaskedInput(element), assert.hasSuffix("Not") || assert.hasSuffix("NotEquals"),
+              assert.hasPrefix("value") || assert.hasPrefix("text"),
+              let actual, TypedInputVerdict.looksMasked(actual),
+              let expected, !expected.isEmpty, !TypedInputVerdict.looksMasked(expected) else { return false }
+        return true
+    }
+
+    /// 否定・空判定の text 系が、ラベルが無く値を持つ要素を読む形か(中身を見ずに成り立つ)。呼ぶのは否定・空判定の経路だけ
+    static func negativeTextAssertIgnoresValue(assert: String, element: ElementInfo) -> Bool {
+        assert.hasPrefix("text") && assert != "textIsNotEmpty"
+            && element.label?.isEmpty ?? true && !(element.value?.isEmpty ?? true)
     }
 }

@@ -27,8 +27,8 @@ extension FindImage {
                                        environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard environment["FT_FIND_IMAGE_PREWARM"] != "off", let projectRoot else { return }
         let directory = VisionClassifier.directory(projectRoot: projectRoot, name: DefaultClassifier.name)
-        // label "" = 全ラベルの見本(自 OS の印を先に)。最初の1枚で機械の状態を見る(異常は見本を選ばない)
-        guard let template = templateFiles(label: "", classifierDirectory: directory, isAndroid: isAndroid).first
+        // 全ラベルの見本(自 OS の印を先に)の最初の1枚で機械の状態を見る(異常は見本を選ばない)
+        guard let template = allTemplateFiles(classifierDirectory: directory, isAndroid: isAndroid).first
         else { return }
         prewarmLock.withLock {
             prewarmRequests += 1

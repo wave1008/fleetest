@@ -17,7 +17,7 @@
 | `thisStartsWith(expected)` | `thisStartsWithNot(expected)` | 前方一致 |
 | `thisEndsWith(expected)` | `thisEndsWithNot(expected)` | 後方一致 |
 | `thisMatches(pattern)` | `thisMatchesNot(pattern)` | 正規表現 |
-| `thisMatchesDateFormat(format)` | — | `DateFormatter` の書式 |
+| `thisMatchesDateFormat(format)` | — | `DateFormatter` の書式(書式どおりの表記だけが成功) |
 | `thisIsGreaterThan(other)` / `thisIsGreaterThanOrEqual(other)` | — | 数値の大なり(以上)(数値に解釈できなければ失敗) |
 | `thisIsLessThan(other)` / `thisIsLessThanOrEqual(other)` | — | 数値の小なり(以下)(数値に解釈できなければ失敗) |
 

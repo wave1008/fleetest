@@ -1053,16 +1053,10 @@ extension StepExecutor {
     }
 
     /// secure の欄(`TypeReadback.isMaskedInput`)への否定の value* / text* の検証(`valueIsNot`・`valueContainsNot`・`textIsNot` 等。空判定は除く)を
-    /// 比べられないとして断る文(DR-302)。伏せ字と比べると否定は常に成り立ち、入れた値を読まずに緑になる。
-    /// 断るのは**読んだ値(actual)が伏せ字の文字だけ**で、期待が空でも伏せ字だけでもないとき。nil = 通常の判定:
-    /// 期待が伏せ字だけ(`TypedInputVerdict.looksMasked`。長さの確かめ)/ 期待が空(`valueNotEquals("")` = 空でないことの確かめは伏せ字でも比べられる)/
-    /// 読んだ値が伏せ字の形でない(iOS の text 系が label を読んで "Password" 等の読める文字を比べる形)。該当しなければ nil
+    /// 比べられないとして断る文(DR-302)。該当の判定は `TypeReadback.maskedNegativeIncomparable`。該当しなければ nil
     static func maskedNegativeRefusal(assert: String, expected: String?, actual: String?, element: ElementInfo?) -> String? {
-        guard let element, TypeReadback.isMaskedInput(element),
-              assert.hasSuffix("Not") || assert.hasSuffix("NotEquals"),
-              assert.hasPrefix("value") || assert.hasPrefix("text"),
-              let actual, TypedInputVerdict.looksMasked(actual),
-              let expected, !expected.isEmpty, !TypedInputVerdict.looksMasked(expected) else { return nil }
+        guard let element, TypeReadback.maskedNegativeIncomparable(
+            assert: assert, expected: expected, actual: actual, element: element) else { return nil }
         let subject = assert.hasPrefix("value") ? "value" : "text"
         return "\(subject) cannot be compared (\(assert)): this is a secure field, its value can only be read masked, so it cannot be compared with the typed text"
             + FailureTextLayout.remedyLine("Check the length with the masked value (for example valueIs(\"••••\")),"
@@ -1373,6 +1367,10 @@ extension StepExecutor {
                        freshRetry.confirmPass(ifSupported: driver.supportsCacheBypass) {
                         passConfirmed = true
                         continue
+                    }
+                    resolvedElementThisStep = element
+                    if TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element) {
+                        noteCodesThisStep.insert(.textAssertIgnoredValue)
                     }
                     return .passed(fallback: fallback)
                 }
@@ -1707,6 +1705,10 @@ extension StepExecutor {
     private func executeAssertImageIs(step: FlowStep,
                                       phase: inout PhaseAccumulator) async throws -> StepResult.Status {
         let expected = step.expected ?? ""
+        if FindImage.isBlankName(expected) {
+            markFailure(.argumentRejected)
+            return .failed(FindImage.blankNameRefusal(command: "imageIs", name: expected))
+        }
         let classifier = await loadedVisionClassifier(DefaultClassifier.name)
         guard let classifier else {
             let folder = "vision/classifiers/\(DefaultClassifier.name)"

@@ -186,11 +186,8 @@ public extension Optional where Wrapped == Any {
     /// 日付書式(`yyyy/MM/dd` 等)に一致するか。書式は DateFormatter の記法
     func thisMatchesDateFormat(_ format: String,
                                file: StaticString = #filePath, line: UInt = #line) {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = format
         record("thisMatchesDateFormat", "\"\(stringValue ?? "nil")\" ~ \"\(format)\"",
-               formatter.date(from: stringValue ?? "") != nil, file: file, line: line)
+               LocatorResolver.matchesDateFormat(stringValue ?? "", format: format), file: file, line: line)
     }
 
     /// 数値比較(Shirates の thisIsGreaterThan 等)。数値に解釈できなければ失敗

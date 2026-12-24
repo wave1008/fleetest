@@ -48,10 +48,14 @@ extension StepExecutor {
     /// **画素は PNG が申告した向きへ回してから返す**(XCUITest の横向きの絵は画素が縦のまま向きだけを持ち、木の横長の画面と
     /// 縦横が合わないので可視性検証が毎回判定せずに通った。申告の無い in-app の絵はそのまま)
     func judgmentCapture(wholeScreen: Bool) async throws -> (data: Data, wholeScreen: Bool) {
-        if wholeScreen, let fb = fallbackDriver, let raw = try? await fb.screenshot() {
-            let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
-            lastJudgmentCapture = (shot, true)
-            return (shot, true)
+        if wholeScreen, let fb = fallbackDriver {
+            if let raw = try? await fb.screenshot() {
+                let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
+                lastJudgmentCapture = (shot, true)
+                return (shot, true)
+            }
+            // 合否は変えない。in-app の絵にはキーボード・システムアラートが写らない事実だけ残す
+            noteCodesThisStep.insert(.judgmentCaptureFellBack)
         }
         let raw = try await driver.screenshot()
         let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw

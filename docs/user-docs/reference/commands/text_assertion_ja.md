@@ -64,6 +64,10 @@ exist("#total")
 - 要素はある前提で、`waitSeconds` までかけて値の変化を待ちます。値が更新されるのを待つ用途にも使えます。
 - 否定系と空判定(`textIsNot`・`textIsEmpty` など)は可視性を見ません
   — 「見えていないこと」は画面照合できないためです。
+- **ラベルの無い要素(値だけを持つ入力欄など)に `textIsNot`・`textIsEmpty` などを当てると、中身を比べないまま成功します。**
+  ステップに注記 `text-assert-ignored-value` が付くので、`valueIsNot`・`valueIsEmpty` などで確認してください。
+- `textMatchesDateFormat` / `valueMatchesDateFormat` は、書式どおりの表記だけが成功します(`yyyy/MM/dd` に `2026/7/5` や前後の空白は失敗)。
+  書式にタイムゾーンの記号がある場合は日付として解釈できれば成功し、曜日が日付と合うかは確認しません。
 - **これらに `scroll:` はありません。** 静止した画面を検証するためのコマンドなので、
   対象を先に `select(selector, scroll: .down)` などでビューに入れてから検証してください。
 - `exist(…)` / `select(…)` / `lastElement` にチェーンした検証は、まず取得した時点の値で判定します。

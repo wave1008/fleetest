@@ -214,9 +214,29 @@ public enum FindImage {
 
     // MARK: - テンプレート
 
-    /// `label` で終わるラベルのフォルダの画像。自 OS の印(ファイル名かフォルダに `@i` / `@a`)を
+    /// 画像の名前が空か。空・空白・`[` `]` だけは全部(または括弧つき全部)のラベルに当たり、別の画像で成功する
+    static func isBlankName(_ name: String) -> Bool {
+        TextNormalization.isBlank(name.filter { $0 != "[" && $0 != "]" })
+    }
+
+    static func blankNameRefusal(command: String, name: String) -> String {
+        "\(command): the image name \"\(name)\" is empty (blank, or only brackets) — it would match any image."
+            + " Write the label of the sample images"
+    }
+
+    /// `label` で終わるラベルのフォルダの画像(空の名前は1枚も返さない)。自 OS の印(ファイル名かフォルダに `@i` / `@a`)を
     /// 持つものを先に、同じ組の中はパス順
     public static func templateFiles(label: String, classifierDirectory: URL, isAndroid: Bool) -> [URL] {
+        guard !isBlankName(label) else { return [] }
+        return files(labelSuffix: label, classifierDirectory: classifierDirectory, isAndroid: isAndroid)
+    }
+
+    /// 全ラベルの画像(暖機・補助プロセスを起こすかの判断用。照合には使わない)。並びは `templateFiles` と同じ
+    static func allTemplateFiles(classifierDirectory: URL, isAndroid: Bool) -> [URL] {
+        files(labelSuffix: "", classifierDirectory: classifierDirectory, isAndroid: isAndroid)
+    }
+
+    private static func files(labelSuffix: String, classifierDirectory: URL, isAndroid: Bool) -> [URL] {
         let fm = FileManager.default
         guard let walker = fm.enumerator(at: classifierDirectory, includingPropertiesForKeys: nil,
                                          options: [.skipsHiddenFiles]) else { return [] }
@@ -229,7 +249,7 @@ public enum FindImage {
             let parent = file.deletingLastPathComponent().standardizedFileURL.pathComponents
             guard parent.count > rootComponents.count else { continue }
             let key = parent.dropFirst(rootComponents.count).joined(separator: "_")
-            if key.hasSuffix(label) { files.append((file, key)) }
+            if key.hasSuffix(labelSuffix) { files.append((file, key)) }
         }
         let annotation = isAndroid ? "@a" : "@i"
         func forThisPlatform(_ entry: (url: URL, labelKey: String)) -> Bool {

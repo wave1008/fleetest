@@ -58,6 +58,8 @@ final class StepNoteTests: XCTestCase {
         XCTAssertEqual(StepNote.blankScreenshotRetaken.rawValue, "blank-screenshot-retaken")
         XCTAssertEqual(StepNote.settledBeforeGesture.rawValue, "settled-before-gesture")
         XCTAssertEqual(StepNote.staleRefRetried.rawValue, "stale-ref-retried")
+        XCTAssertEqual(StepNote.textAssertIgnoredValue.rawValue, "text-assert-ignored-value")
+        XCTAssertEqual(StepNote.judgmentCaptureFellBack.rawValue, "judgment-capture-fell-back")
         XCTAssertEqual(StepNote.clippedOutRetried.rawValue, "clipped-out-retried")
         XCTAssertEqual(StepNote.staleRefAtTap.rawValue, "stale-ref-at-tap")
         XCTAssertEqual(StepNote.inAppTapOutsideHitArea.rawValue, "inapp-tap-outside-hit-area")

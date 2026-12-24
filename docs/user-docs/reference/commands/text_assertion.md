@@ -67,6 +67,10 @@ exist("#total")
   change, so they can be used to wait for a value update.
 - Negative forms and the empty checks (`textIsNot`, `textIsEmpty`, etc.) do not consider
   visibility — "not visible" cannot be confirmed from a screen match.
+- **On an element with no label (such as an input field that has only a value), `textIsNot`, `textIsEmpty`, etc. pass without comparing
+  its content.** The step gets the note `text-assert-ignored-value`; check it with `valueIsNot`, `valueIsEmpty`, etc.
+- `textMatchesDateFormat` / `valueMatchesDateFormat` pass only when the text is written exactly in the format (with `yyyy/MM/dd`,
+  `2026/7/5` or surrounding spaces fail). A format with a time zone symbol only needs to parse, and the weekday is not checked against the date.
 - **There is no `scroll:` on any of these.** They verify a static screen; scroll the target into
   view first with `select(selector, scroll: .down)` or similar.
 - When chained onto `exist(…)` / `select(…)` / `lastElement`, the check first evaluates against

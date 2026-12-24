@@ -18,7 +18,7 @@ any other command, and aborts the scenario the same way.
 | `thisStartsWith(expected)` | `thisStartsWithNot(expected)` | prefix match |
 | `thisEndsWith(expected)` | `thisEndsWithNot(expected)` | suffix match |
 | `thisMatches(pattern)` | `thisMatchesNot(pattern)` | regular expression |
-| `thisMatchesDateFormat(format)` | — | `DateFormatter` format |
+| `thisMatchesDateFormat(format)` | — | `DateFormatter` format (the text must be written exactly in the format) |
 | `thisIsGreaterThan(other)` / `thisIsGreaterThanOrEqual(other)` | — | numeric greater-than(-or-equal) (fails if the value can't be interpreted as a number) |
 | `thisIsLessThan(other)` / `thisIsLessThanOrEqual(other)` | — | numeric less-than(-or-equal) (fails if the value can't be interpreted as a number) |
 

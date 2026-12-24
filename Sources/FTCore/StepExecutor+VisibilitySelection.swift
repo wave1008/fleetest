@@ -38,7 +38,7 @@ enum VisibilityVerdict: Equatable {
 extension VisibilityVerdict {
     /// 一致ごとではなくステップの事実の注記(FM・OCR の無回答・待ち)。`observeHidden` が採らなかった一致の注記を戻すときも残す
     static let stepWideNotes: Set<StepNote> = [.visibilityGuardSkipped, .ocrBudgetExhausted, .ocrShortcutNotReady,
-                                               .ocrCompileWaited, .ocrCompileCapped]
+                                               .ocrCompileWaited, .ocrCompileCapped, .judgmentCaptureFellBack]
 }
 
 /// 直近の `occlusionFlip` の出口の事実。occlusionFlip の入口で毎回戻す(`visibilityVerdict` だけが読む)

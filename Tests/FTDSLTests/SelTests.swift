@@ -416,4 +416,15 @@ final class SelScrollVariantDispatchTests: XCTestCase {
                       "序数の誤りとして落とすこと(要素未検出に化けていない): \(reasons[0])")
         XCTAssertTrue(driver.tapped.isEmpty, "デバイスに触る前に落とすこと")
     }
+
+    /// 除外の照合は属性だけ = 序数・相対・スコープを持つ除外は黙って無視せず断る
+    func testNotRejectsPositionalExclusions() {
+        let base = Sel.type(.button)
+        for bad in [base.not(.text("a").nth(1)), base.not(.text("a").right(.button)),
+                    base.not(Sel.id("list").find(.text("a"))), base.not(.text("a").or(.text("b").nth(2)))] {
+            XCTAssertTrue(bad.ftSelector.preflightError?.contains("attributes only") == true,
+                          bad.ftSelector.preflightError ?? "nil")
+        }
+        XCTAssertNil(base.not(.text("a").or(.id("b"))).ftSelector.preflightError)
+    }
 }

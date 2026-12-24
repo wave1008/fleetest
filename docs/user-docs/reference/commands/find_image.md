@@ -57,7 +57,7 @@ existImage("[Share Icon]", scroll: .down).tap()
   to look at the current screen only (`existImage("[Icon]", scroll: .noScroll)`).
 - To search while scrolling, pass `scroll:` (`findImage("[Icon]", scroll: .down)`), the same way as `exist` and `select`.
   No command has function-name aliases such as `findImageWithScrollDown` or `tapWithScrollDown` (writing one gives a compile error that shows the right form).
-- When there is no sample image at all, the step fails as a configuration error.
+- When there is no sample image at all, the step fails as a configuration error. An image name that is empty, blank or only brackets (`[` `]`) fails too.
 - Occasionally the Mac's image processing (Vision) temporarily returns odd feature prints, so distances cannot be
   trusted (it shows up when the Mac is busy). When this is detected, the tool waits and searches again (no device operation
   is repeated; the step records the note `vision-anomaly-retried`). The step fails only when the state does not clear; the
@@ -69,7 +69,7 @@ existImage("[Share Icon]", scroll: .down).tap()
 - In iOS's default mode (inapp-boost), the picture is captured the same way as for the text visibility check (the whole
   screen only while the keyboard or a system alert is shown; see "Limitations" in
   [Text visibility check](../testclass/text_visibility_check.md)). A covered element is then compared as the picture of
-  whatever covers it.
+  whatever covers it. If capturing the whole screen fails, the in-app picture is used and the step gets the note `judgment-capture-fell-back`.
 - When the found element has a writable selector (an id or a unique label), you can chain assertions such as `textIs`.
 - Moving the screen after finding makes `tap()` hit the old coordinates. Tap right after finding.
 - The candidates are the frames of accessibility

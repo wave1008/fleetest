@@ -31,7 +31,7 @@ public enum VisionHelperHost {
     /// 返したトークンを run の終わりに必ず `release` する(参照を数えるので、起こさなかった場合も同じ形で呼んでよい)
     public static func acquire(project: TestProject) -> Lease {
         let directory = VisionClassifier.directory(projectRoot: project.rootURL, name: DefaultClassifier.name)
-        let hasTemplates = !FindImage.templateFiles(label: "", classifierDirectory: directory, isAndroid: false).isEmpty
+        let hasTemplates = !FindImage.allTemplateFiles(classifierDirectory: directory, isAndroid: false).isEmpty
         let executable = ExecutablePath.current
         let wanted = shouldStart(hasTemplates: hasTemplates, executableName: executable?.lastPathComponent)
         state.withLock { state in

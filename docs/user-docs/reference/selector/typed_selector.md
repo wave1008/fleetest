@@ -30,7 +30,8 @@ execution, reporting, and self-healing behave identically either way.
 - Exclude with `.not(_)` — the typed form of the string notation's `attr!=value` / `!value`.
   Pair it with a positive condition, exactly as the string form requires: a clause of only a
   negation matches containers and layout nodes too. If the argument itself contains `.or(_)`,
-  **every** alternative is excluded.
+  **every** alternative is excluded. Exclusions match attributes only (id, text, value, type, …), so using `nth`,
+  `right` / `left` / `above` / `below` or `find` inside the argument fails before the step runs.
 - Relative: `.right(_)`, `.left(_)`, `.above(_)`, `.below(_)` — take an optional `matching:`
   filter and `nth:` (nearest-first ordinal), mirroring the string form's relative selector.
 - Type names: `.button`, `.staticText`, `.textField`, `.secureTextField`, `.switch`, plus

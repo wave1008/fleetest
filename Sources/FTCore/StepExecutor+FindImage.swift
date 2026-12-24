@@ -17,6 +17,10 @@ extension StepExecutor {
                           phase: inout PhaseAccumulator) async throws -> StepOutcome {
         let single = action != "findImages"
         let label = step.expected ?? ""
+        if FindImage.isBlankName(label) {
+            markFailure(.argumentRejected)
+            return StepOutcome(status: .failed(FindImage.blankNameRefusal(command: action, name: label)))
+        }
         let tolerance = step.aspectRatioTolerance ?? FindImage.defaultAspectRatioTolerance
         if let error = FindImage.validate(aspectRatioTolerance: tolerance) {
             return StepOutcome(status: .failed(error))

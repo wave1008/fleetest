@@ -306,6 +306,8 @@
 - [比較は見た目が完全に一致していれば同じ](../commands/text_assertion_ja.md#注意点) — ゼロ幅などは無視し、半角と全角スペース・連続空白は別物です。NBSP は半角と同じで、`strict: true` で正規化なしにできます。
 - [要素はある前提で waitSeconds まで値の変化を待つ](../commands/text_assertion_ja.md#注意点) — 値が更新されるのを待つ用途にも使えます。
 - [否定系と空判定は可視性を見ない](../commands/text_assertion_ja.md#注意点) — `textIsNot`・`textIsEmpty` などは「見えていないこと」を画面照合できません。
+- [ラベルの無い要素への textIsNot / textIsEmpty は中身を比べずに成功する](../commands/text_assertion_ja.md#注意点) — 注記 `text-assert-ignored-value` が付きます。`value*` の検証を使います。
+- [日付書式の検証は書式どおりの表記だけが成功する](../commands/text_assertion_ja.md#注意点) — `yyyy/MM/dd` に `2026/7/5` は失敗します。
 - [これらに scroll: は無い](../commands/text_assertion_ja.md#注意点) — 対象を先に `select(selector, scroll: .down)` などでビューに入れてから検証します。
 - [チェーンした検証は取得した時点の値でまず判定する](../commands/text_assertion_ja.md#注意点) — 満たしていればデバイスを見に行かず、説明に `(from the grabbed value)` が付きます。
 

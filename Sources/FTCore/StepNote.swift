@@ -710,6 +710,13 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     case dryRunNotCompared = "dry-run-not-compared"
 
 
+    /// 否定・空判定の text 系(textIsNot・textIsEmpty 等)が、ラベルが無く値を持つ要素で通った = 中身は比べていない。
+    /// 合否は変えない(**新しい検知なので警告から**)。値は文言に入れない(secure の欄も通る)
+    case textAssertIgnoredValue = "text-assert-ignored-value"
+
+    /// 画像判定の絵を XCUITest で撮れず、in-app の絵で判定した(キーボード・システムアラートは写らない)。合否は変えない
+    case judgmentCaptureFellBack = "judgment-capture-fell-back"
+
     /// `.openURLSessionNotRestored` を示す `AppDriver.lastActionNote` の先頭。BridgeClient が組み、DSL の openURL が判別する(1箇所で共有)
     public static let openURLSessionNotRestoredPrefix = "the session could not be pointed back at "
 
@@ -1098,6 +1105,12 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " this Flutter field may report the typed text in the tree even when it discarded the input"
         case .scrollRedirectedToContainer:
             return "the default swipe was not moving the list, so the search swiped inside the only scroll area on screen that moves along the search's axis instead"
+        case .textAssertIgnoredValue:
+            return "the element has no label, so the text assertion did not look at what it holds (it has a value)"
+                + " — use the value assertions (valueIsNot, valueIsEmpty, etc.) to check it"
+        case .judgmentCaptureFellBack:
+            return "the XCUITest screenshot for this visual check failed, so it was judged on the in-app screenshot,"
+                + " which does not show the keyboard or system alerts"
         case .actedOutsideContainer:
             return "the element was still reported outside its scroll container when this acted on it,"
                 + " so the interaction may have landed elsewhere"

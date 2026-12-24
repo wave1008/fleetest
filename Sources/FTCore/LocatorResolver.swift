@@ -429,10 +429,7 @@ public enum LocatorResolver {
         guard let actual = comparableText(actual, assert: assert) else { return nil }
         // 日付書式だけは書式文字列であって「テキスト」ではないので正規化しない
         if assert == "textMatchesDateFormat" || assert == "valueMatchesDateFormat" {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = expected
-            return formatter.date(from: actual) != nil ? actual : nil
+            return matchesDateFormat(actual, format: expected) ? actual : nil
         }
         let a = normalization.apply(actual)
         // 正規表現のパターンは書き換えない(照合は `TextNormalization.regexMatch` = 素の値と正規化した値の両方に当てる)
@@ -448,6 +445,42 @@ public enum LocatorResolver {
             return TextNormalization.regexMatch(actual, pattern: expected, under: normalization)
         default:
             return a == e ? expected : nil
+        }
+    }
+
+    /// DateFormatter の解釈は桁の不足・前後の空白を通すので、同じ書式で書き戻して元と一致したときだけ成功。
+    /// 書式の引用符の外にタイムゾーンの記号があると書き戻しがこの Mac のタイムゾーンになるので、解釈できれば成功。
+    /// 曜日は日付と合わなくても解釈できる = 書き戻しの曜日名は7通りのどれでもよい
+    /// 空白は種類を問わない(iOS の時刻は AM/PM の前が U+202F。書き戻しは U+0020)。個数と両端は見る
+    public static func matchesDateFormat(_ actual: String, format: String) -> Bool {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        guard let date = formatter.date(from: actual) else { return false }
+        var quoted = false
+        for character in format {
+            if character == "'" {
+                quoted.toggle()
+            } else if !quoted, "zZOvVXx".contains(character) {
+                return true
+            }
+        }
+        func plainSpaces(_ text: String) -> String { String(text.map { $0.isWhitespace ? " " : $0 }) }
+        let written = plainSpaces(actual)
+        func writesBackTheSame() -> Bool { plainSpaces(formatter.string(from: date)) == written }
+        if writesBackTheSame() { return true }
+        let full: [String] = formatter.weekdaySymbols, short: [String] = formatter.shortWeekdaySymbols
+        let narrow: [String] = formatter.veryShortWeekdaySymbols
+        return full.indices.contains { day in
+            let fulls = [String](repeating: full[day], count: 7), shorts = [String](repeating: short[day], count: 7)
+            let narrows = [String](repeating: narrow[day], count: 7)
+            formatter.weekdaySymbols = fulls
+            formatter.standaloneWeekdaySymbols = fulls
+            formatter.shortWeekdaySymbols = shorts
+            formatter.shortStandaloneWeekdaySymbols = shorts
+            formatter.veryShortWeekdaySymbols = narrows
+            formatter.veryShortStandaloneWeekdaySymbols = narrows
+            return writesBackTheSame()
         }
     }
 

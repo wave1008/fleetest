@@ -170,12 +170,19 @@ public struct Sel: Sendable, Equatable {
     /// **肯定条件と併用する**(否定だけでは容器やレイアウトノードまで掴むため、文字列版では
     /// 検証エラーになる形。型付き版も同じ意味で使う)。
     /// 引数が `or` を含むなら**全節を除外する**(`not` の各要素は「どれかに当たれば除く」)
+    /// **除外の照合は属性だけ**: 序数・相対・スコープを持つ除外は効かないので実行前に断る
     public func not(_ other: Sel) -> Sel {
         let exclusions = [other.primary] + other.fallbacks
         var result = updatingTarget { $0.not = ($0.not ?? []) + exclusions }
         // 除外側の誤りを捨てない(捨てると除外条件が黙って消え、除くはずの要素を掴む)
         if result.invalidReason == nil { result.invalidReason = other.invalidReason }
-        return result
+        let ignored = exclusions.contains {
+            $0.index != nil || !($0.relative?.isEmpty ?? true) || !($0.scope?.isEmpty ?? true)
+        }
+        return ignored ? result.invalidated(
+            "Sel.not(...) excludes by attributes only — nth, right/left/above/below and find cannot be used inside it."
+                + " Exclude by id, text, value or type, or pick the element positively (nth, right, find) outside not(...)")
+            : result
     }
 
     /// 候補内の順番(**1 オリジン**。記法の `[n]` と同じ)。相対ステップの後なら近い順の ordinal。
