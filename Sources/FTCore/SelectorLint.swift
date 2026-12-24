@@ -7,6 +7,13 @@ import Foundation
 
 public enum SelectorLint {
 
+    /// id として読む文字の並び。区切り(`-` `.` `:` `/`)は語の間だけ(文末の「#id.」の点を含めない)
+    private static let idPattern = "[\\p{L}\\p{N}_]+(?:[-.:/][\\p{L}\\p{N}_]+)*"
+    /// 契約側。`/` と `:` は「#a/b/c」「#a:above」のような並べ書きに使うので、Android の `:id/` の形だけ id に含める
+    private static let contractIDPattern = "[\\p{L}\\p{N}_]+(?:(?:[-.]|:id/)[\\p{L}\\p{N}_]+)*"
+    /// 契約の地の文は id の直後に日本語が続くので ASCII だけで切る(日本語の id はバッククォートの中だけ読む)
+    private static let asciiIDPattern = "[A-Za-z0-9_]+(?:(?:[-.]|:id/)[A-Za-z0-9_]+)*"
+
     /// Swift ソースから "#id" 形式のセレクタリテラルを (id, 行番号[1始まり]) で抽出する。
     /// 各行はまず先頭の "//" 以降を単純な文字列検索で除去してからマッチさせる(ブロックコメント
     /// /* */ は対象外・文字列リテラル中の "//" も切り落とされ得るが DSL の実際の書き方では実害なし)。
@@ -14,7 +21,7 @@ public enum SelectorLint {
     /// 全体が #id と一致しないため拾えない)。DSL は tap("#id") のように単独クォート文字列で
     /// 渡すのが通常のため、これらは意図的に非対応。
     public static func selectorsInSwiftSource(_ source: String) -> [(id: String, line: Int)] {
-        guard let regex = try? NSRegularExpression(pattern: "\"#([A-Za-z0-9_]+)\"") else {
+        guard let regex = try? NSRegularExpression(pattern: "\"#(\(idPattern))\"") else {
             return []
         }
         var results: [(id: String, line: Int)] = []
@@ -37,14 +44,14 @@ public enum SelectorLint {
     /// 契約 Markdown 全文から "#id" トークンを抽出する(バッククォート内外・"内外は問わない)。
     /// 見出し "# 見出し" は # 直後が空白のため通常マッチしない
     public static func idsInContract(_ markdown: String) -> Set<String> {
-        guard let regex = try? NSRegularExpression(pattern: "#[A-Za-z0-9_]+") else {
+        guard let regex = try? NSRegularExpression(pattern: "`#\(contractIDPattern)`|#\(asciiIDPattern)") else {
             return []
         }
         let nsRange = NSRange(markdown.startIndex..., in: markdown)
         var ids: Set<String> = []
         for match in regex.matches(in: markdown, range: nsRange) {
             guard let range = Range(match.range, in: markdown) else { continue }
-            ids.insert(String(markdown[range].dropFirst()))
+            ids.insert(markdown[range].trimmingCharacters(in: CharacterSet(charactersIn: "`#")))
         }
         return ids
     }

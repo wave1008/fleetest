@@ -49,7 +49,19 @@ final class SelectorLintTests: XCTestCase {
         XCTAssertTrue(SelectorLint.selectorsInSwiftSource("let x = 1\ntap(\"no hash here\")").isEmpty)
     }
 
+    func testExtractsIDsWithSeparatorsAndJapanese() {
+        let source = "tap(\"#btn-save\"); tap(\"#com.example:id/ok\"); tap(\"#保存ボタン\")"
+        XCTAssertEqual(SelectorLint.selectorsInSwiftSource(source).map(\.id), ["btn-save", "com.example:id/ok", "保存ボタン"])
+    }
+
     // MARK: - idsInContract
+
+    func testContractTokensWithSeparators() {
+        let markdown = "| `#btn-save` | `#保存ボタン` |\n本文の #btn-cancelを押す。最後は #txt_end."
+        XCTAssertEqual(SelectorLint.idsInContract(markdown), ["btn-save", "保存ボタン", "btn-cancel", "txt_end"])
+        XCTAssertEqual(SelectorLint.idsInContract("`#opt_a/b/c` `#btn_x:above` `#com.example:id/ok`"),
+                       ["opt_a", "btn_x", "com.example:id/ok"], "並べ書きは先頭の id だけ")
+    }
 
     func testExtractsPlainToken() {
         let markdown = "本文中に #txt_screen_title が出てくる"
