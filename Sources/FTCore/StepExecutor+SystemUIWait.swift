@@ -13,8 +13,9 @@ extension StepExecutor {
     /// 端末で割れて使えなかった —— SystemUIGate の doc)。
     ///
     /// 順序は3つ。**今の挙動を包含する**ように並べてある:
-    ///   ① 対象が fallback(SpringBoard)の木で解決できる → 何もしない
-    ///      = シナリオ自身がそのアラートを操作している。下のドライバ切替がそのまま拾う
+    ///   ① 対象が fallback(SpringBoard)の木でだけ解決できる → 何もしない
+    ///      = シナリオ自身がそのアラートを操作している。下のドライバ切替がそのまま拾う。
+    ///      裏のアプリの木でも解決できるときは `frontAlertTarget(of:…)` が分ける(アプリの木で先に解けて裏を押すため)
     ///   ② 登録済みの `iosAlertHandler` で閉じられる → 閉じて木を取り直す
     ///   ③ どちらでもない → **撃たずに待つ**。消えたら進み、待ち切れなければ失敗
     ///
@@ -67,7 +68,16 @@ extension StepExecutor {
             let fsnap = try await fb.snapshot()
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             // ① シナリオ自身がアラートを操作している
-            if LocatorResolver.resolveDetailed(step: step, in: fsnap) != nil { return nil }
+            frontAlertTarget = await self.frontAlertTarget(of: step, alertTree: fsnap, probe: probe, phase: &phase)
+            switch frontAlertTarget {
+            case .alertOnly: return nil
+            // 登録が閉じるアラートは登録どおりに閉じ(②)、直前に押したアラートは閉じ終わるのを待って(③)からアプリの側を撃つ
+            case .buttonOverTwin(_, let title):
+                let ruleCloses = !handlersSuppressed && uncertainAlertPress == nil && systemAlertWatchlist.buttonToTap(in: fsnap.elements) != nil
+                if !ruleCloses, title == nil || pressedAlertStillClosing?.title != title { return nil }
+                frontAlertTarget = .none
+            case .none: break
+            }
             // ② 宣言があれば閉じる。**閉じたら戻らずに確かめ直す** —— 権限アラートは
             //    重なることがあり(位置情報の直後に通知など)、1枚閉じただけで進むと
             //    2枚目に覆われたまま撃つことになる
@@ -261,7 +271,7 @@ extension StepExecutor {
     /// **ツールが時間を使って待った後(有効待ち・ロケータの再試行)、撃つ前にシステムアラートをもう一度確かめる**(入口の門は待つ前の1回
     /// だけ = 待ちの間に出た権限アラートの裏へ撃って ✅ になった)。登録があれば門が閉じる(閉じたら木を撮り直して
     /// 引き直す = executor.md の ref の規律)・閉じられなければ門が撃たずに落とす。**登録が無くても1回だけ聞き、前面なら撃たずに落とす**
-    /// (DR-298。普通のステップには足さない = ツールが待った後だけ。閉じない・ステップがアラートの中の要素を名指すなら通す)。
+    /// (DR-298。普通のステップには足さない = ツールが待った後だけ。閉じない。呼ぶのはアプリの木の要素を撃つ直前だけなので、アラートの中に同じ条件の要素が在っても通さない)。
     /// 撃つ前なので届いたか分からない操作の撃ち直しではない。nil = 撃ってよい
     func recheckSystemUIAfterToolWait(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
                                       phase: inout PhaseAccumulator) async throws -> StepOutcome? {
@@ -271,9 +281,14 @@ extension StepExecutor {
         }
         let closedEarlier = noteCodesThisStep.contains(.waitedForSystemUI)
         noteCodesThisStep.remove(.waitedForSystemUI)
+        frontAlertTarget = .none
         if let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
             if closedEarlier { noteCodesThisStep.insert(.waitedForSystemUI) }
             return StepOutcome(status: blocked)
+        }
+        // 待った相手はアプリの要素。アラートの中にも同じ条件の要素が在れば、進むとその裏へ撃つ(門が撮った木で ref も古い)
+        if frontAlertTarget != .none {
+            return StepOutcome(status: failed(.systemUICovered, Self.alertAfterToolWaitFact(step.locatorSummary)))
         }
         guard noteCodesThisStep.contains(.waitedForSystemUI) else {
             if closedEarlier { noteCodesThisStep.insert(.waitedForSystemUI) }
@@ -294,12 +309,6 @@ extension StepExecutor {
     /// 失敗時の `annotatedWithSystemAlert` が同じ照会の形で添える(ここで足すと二重に出る)
     func refuseUnregisteredAlertAfterToolWait(step: FlowStep, phase: inout PhaseAccumulator) async -> StepOutcome? {
         guard await unregisteredSystemAlert(phase: &phase) != nil else { return nil }
-        // ステップ自身がアラートの中の要素を名指している = シナリオが押して閉じる(adviseUnregisteredSystemAlert と同じ判定)
-        if let fb = fallbackDriver, step.locator != nil, let alertTree = try? await fb.snapshot(),
-           LocatorResolver.resolveDetailed(step: step, in: alertTree) != nil {
-            noteCodesThisStep.remove(.systemAlertPresent)
-            return nil
-        }
         return StepOutcome(status: failed(.systemUICovered, Self.alertAfterToolWaitFact(step.locatorSummary)))
     }
 

@@ -97,6 +97,7 @@ extension StepExecutor {
         // アラートを操作している)の判定は step.locator が要るので、locator を取らない
         // アクションでは②③(閉じる/待って落ちる)だけが働く = 正しい
         // `rotateTo` は門から外す(向きはアラートの上でも回せ、縦へ回すのが押せるようにする唯一の手)
+        frontAlertTarget = .none
         if action != "rotateTo", let blocked = try await waitOutSystemUI(step: step, phase: &phase) {
             return StepOutcome(status: blocked)
         }
@@ -108,6 +109,9 @@ extension StepExecutor {
            TouchAction.interactsByTouch(action) || action == "type" || action == "swipe" {
             systemAlertProbePending = false
             await adviseUnregisteredSystemAlert(step: step, phase: &phase)
+        }
+        if case .buttonOverTwin(let button, let title) = frontAlertTarget, let fb = fallbackDriver {
+            return try await tapAlertButtonOverTwin(button, title: title, via: fb, phase: &phase)
         }
         // ロケータ不要のアクション
         if StepActionTraits.isFindImageAction(action) {

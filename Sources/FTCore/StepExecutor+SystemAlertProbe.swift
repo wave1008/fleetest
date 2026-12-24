@@ -125,9 +125,10 @@ extension StepExecutor {
     /// (判定は waitOutSystemUI の① = SpringBoard の木でロケータが解決できるか)
     func adviseUnregisteredSystemAlert(step: FlowStep, phase: inout PhaseAccumulator) async {
         guard let probe = await unregisteredSystemAlert(phase: &phase) else { return }
-        if let fb = fallbackDriver, step.locator != nil,
-           let alertTree = try? await fb.snapshot(),
-           LocatorResolver.resolveDetailed(step: step, in: alertTree) != nil {
+        if let fb = fallbackDriver, step.locator != nil, let alertTree = try? await fb.snapshot() {
+            frontAlertTarget = await self.frontAlertTarget(of: step, alertTree: alertTree, probe: probe, phase: &phase)
+        }
+        if frontAlertTarget != .none {
             noteCodesThisStep.remove(.systemAlertPresent)
         } else {
             systemAlertAdvisoryThisStep = SystemUIGate.unregisteredAdvice(

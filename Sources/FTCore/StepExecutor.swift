@@ -1082,6 +1082,8 @@ public final class StepExecutor {
     var settledTreeCarryThisStep: SettledTreeCarry?
     /// このステップで `waitOutSystemUI` がシステムの UI に覆われていると見た(`settledTreeCarry` の②)
     var systemUICoveredThisStep = false
+    /// 前面のシステムアラートと対象の関係(`waitOutSystemUI` の①と `adviseUnregisteredSystemAlert` が書く)。撃ち直しの回ごとに聞き直す(入口で下ろす)
+    var frontAlertTarget: FrontAlertTarget = .none
     /// 画面を動かす操作(`StepAction.mayChangeScreen`)が成功した後、**次のアサーションの最初の1読み**を迂回にする印
     /// (`assertionSnapshot` が消費する)。`nextResolveBypassesCache` と別なのは、あちらはアサーションが消費しない(座標を使わない)ため、
     /// 流用すると操作の後の全アサーションが毎回迂回してしまうから

@@ -31,6 +31,9 @@ iosAlertHandler(alert: "*Notifications*", button: "Allow", times: 1)   // remove
 - **An empty alternative, or one with nothing but `*` and invisible characters (for example `"\u{200B}*"`), fails at the declaration** — it would match any alert.
 - **Answering the contacts permission alert with "Continue" makes iOS show a contacts sharing sheet next.** The sheet is not an alert, so `iosAlertHandler` cannot close it, and it covers the app so that touches do not reach it (a not-found failure names the sheet). Register the contacts alert with the deny button.
 - **Without a registration, a tap that had to wait for its target is not sent if an alert came up meanwhile.** When the tool waited for the target to become enabled or to appear, it checks once for a system alert right before tapping; if one is in front, the step fails (`system-ui-covered`) instead of reaching the app behind it, and the message names the alert so you can register it. Steps that did not wait are not checked.
+- **When a selector matches both an alert's button and an element in the app behind it, `tap` presses the alert's button while a
+  registration remains.** If a registration closes that alert, it is closed first and the app's element is tapped. Without a registration, only the first operation after a launch is checked; in any other step the app's element is chosen first and is
+  tapped even though the alert covers it. To press an alert's button yourself, name it with text that is not on the app's screen.
 - **The permission alerts you saw while writing are not necessarily the ones the real run shows.** Each device remembers the answers, so an alert
   you answered on the device you wrote on does not appear again, while the run's device may show another permission first (location, contacts,
   notifications and so on). Register each permission the app may ask for.

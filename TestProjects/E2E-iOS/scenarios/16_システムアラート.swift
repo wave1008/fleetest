@@ -113,4 +113,40 @@ class システムアラートの操作 {
             }
         }
     }
+
+    /// 登録が残っている間、アラートのボタンと裏のアプリの要素が同じセレクタに当たるとき、押すのはアラートの側であること。
+    /// 裏の `#btn_allow`(ラベル「許可」)が押されると result=allow になる(アプリの木で先に解けるため裏を押して成功していた)
+    @Test("アラートと裏のアプリの両方に当たるセレクタはアラートの側を押す")
+    func S0040() {
+        scenario {
+            scene(1, "同名の要素がある画面にいる間にアラートを出す") {
+                condition {
+                    iosAlertHandler(alert: "*この題名のアラートは出ない*", button: "閉じる")
+                    clearAppData()
+                    launchApp()
+                    tap("#nav_diagnostics", scroll: .down)
+                    // 3 秒後に写真の権限を要求する。その間に「許可」のある画面へ移る
+                    tap("#btn_photos_then_unlock", scroll: .down)
+                    tap("#btn_back")
+                    tap("#nav_selector", scroll: .down)
+                }.expectation {
+                    exist("許可しない", waitSeconds: 15)
+                }
+            }
+            scene(2, "押したのはアラートのボタンで、裏の要素は押されていない") {
+                action {
+                    tap(".button&&*許可*")
+                }.expectation {
+                    select("result=*").textIs("result=-")
+                }
+            }
+            scene(3, "アラートが閉じた後の同じセレクタは、アプリの側を押す") {
+                action {
+                    tap(".button&&*許可*")
+                }.expectation {
+                    select("result=*").textIs("result=allow")
+                }
+            }
+        }
+    }
 }

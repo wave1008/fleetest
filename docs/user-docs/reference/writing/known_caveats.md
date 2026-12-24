@@ -119,6 +119,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [The permission alerts while writing and in the run can differ](../commands/ios_alert_handler.md#notes) — each device remembers the answers, so register every permission the app may ask for.
 - [Continuing the contacts permission alert shows a sharing sheet that covers the app](../commands/ios_alert_handler.md#notes) — it is not an alert, so `iosAlertHandler` cannot close it. Answer the contacts permission with the deny button.
 - [Without a registration, a tap that waited for its target fails if an alert came up meanwhile](../commands/ios_alert_handler.md#notes) — it is not sent to the app behind the alert. Register the alert the message names.
+- [When a selector matches both an alert's button and an element behind it, the one behind is tapped if nothing is registered](../commands/ios_alert_handler.md#notes) — name the alert's button with text that is not on the app's screen.
 
 ### irregularHandler
 - [Fires during operation and assertion waits](../commands/irregular_handler.md#notes) — assertions poll the current tree, so a modal opening during `exist` / `textIs` is closed too.
