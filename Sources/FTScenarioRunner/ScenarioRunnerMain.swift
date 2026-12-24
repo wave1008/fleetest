@@ -603,7 +603,7 @@ struct RunScenario: AsyncParsableCommand {
         let delegate: ReplayDelegate? = noFM ? nil : LazyFMDelegate()
 
         let emit: (ScenarioEvent) -> Void = json
-            ? { ConsoleOut.out($0.encodedLine()) }
+            ? { ConsoleOut.out($0.encodedChildLine()) }
             : { event in
                 for line in ScenarioLogFormatter.lines(for: event, showsComments: true) { ConsoleOut.out(line) }
             }

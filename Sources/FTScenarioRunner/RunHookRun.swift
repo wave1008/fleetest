@@ -26,13 +26,13 @@ extension RunScenario {
         // 片方だけ書いたクラスは正当(DR-209)。親は段ごとに子を起こすので、宣言の無い段は何もせず成功で返し、
         // 「宣言が無い」を事実として1件知らせる(親は走ったと言わない = `RunHookOutcome.declared`)
         guard let body = phase == .before ? found.beforeRun : found.afterRun else {
-            if json { ConsoleOut.out(ScenarioEvent(kind: RunHookOutcome.notDeclaredEventKind).encodedLine()) }
+            if json { ConsoleOut.out(ScenarioEvent(kind: RunHookOutcome.notDeclaredEventKind).encodedChildLine()) }
             return
         }
         let scenarioID = "\(found.className).\(hookName)"
 
         let emit: (ScenarioEvent) -> Void = json
-            ? { ConsoleOut.out($0.encodedLine()) }
+            ? { ConsoleOut.out($0.encodedChildLine()) }
             : { event in
                 for line in ScenarioLogFormatter.lines(for: event, showsComments: true) { ConsoleOut.out(line) }
             }

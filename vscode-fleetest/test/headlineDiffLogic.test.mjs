@@ -50,6 +50,13 @@ test("selectComparisonGroups: 構成 run の集計が1本でも未完了なら�
   assert.equal(result, null);
 });
 
+test("selectComparisonGroups: 途中で止まった run は比較相手にしない", () => {
+  for (const stopped of [{ abortReason: "beforeRun failed", total: 0, passed: 0, failed: 0 }, { interrupted: true }]) {
+    const groups = [[run({ runID: "R3" })], [run({ runID: "R2", ...stopped })], [run({ runID: "R1" })]];
+    assert.equal(selectComparisonGroups(groups).previous[0].runID, "R1");
+  }
+});
+
 test("selectComparisonGroups: 比較相手が無ければ null(グループ1個・全部 profile 不一致・全部未完了)", () => {
   assert.equal(selectComparisonGroups([]), null);
   assert.equal(selectComparisonGroups([[run()]]), null);

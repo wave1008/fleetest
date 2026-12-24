@@ -5,7 +5,8 @@
 import { scenarioUnitKey } from '../../scenarioUnitKey';
 
 /** groups = groupRuns(payload.runs) の戻り値(新しい順・各要素は1実行の構成 run 配列)。
- * 同じ profile で、全構成 run の total/passed/failed が揃っている直前のグループを探す。
+ * 同じ profile で、全構成 run の total/passed/failed が揃い、途中で止まっていない直前のグループを探す
+ * (開始前に止まった run は 0/0/0 で揃う = 突き合わせる記録が無く、新規の失敗が黙って消える)。
  * 見つからなければ null(= 比較相手が無い)。 */
 export function selectComparisonGroups(groups) {
   if (!groups || groups.length === 0) {
@@ -20,7 +21,8 @@ export function selectComparisonGroups(groups) {
       continue;
     }
     const complete = candidate.every(
-      (r) => typeof r.total === 'number' && typeof r.passed === 'number' && typeof r.failed === 'number',
+      (r) => typeof r.total === 'number' && typeof r.passed === 'number' && typeof r.failed === 'number'
+        && !r.interrupted && !r.abortReason,
     );
     if (!complete) {
       continue;

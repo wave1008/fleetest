@@ -114,7 +114,7 @@ exit $rc
 | `bridge status` | ブリッジの状態を表示する | `--platform`・`--port`・`--serial` | [トラブルシューティング](../../in_action/troubleshooting_ja.md) |
 | `install <パッケージ>` | パッケージからアプリを入れる(iOS: `.app` / Android: `.apk` か `.apks`) | `--platform`・`--port`・`--serial` | 下の「デバイスを手で操作する」 |
 | `launch <bundle-id>` | テスト対象のアプリを起動する | 同上 | 同上 |
-| `terminate` | テスト対象のアプリを終了する | 同上 | 同上 |
+| `terminate` | テスト対象のアプリを終了する(Android は fleetest が最後に起動したアプリ。起動した記録が無ければ失敗) | 同上 | 同上 |
 | `monitor pause` | この Mac のデバイスモニター(観測と配信)を止める | `--for <分>` | [レスポンス計測](../running/response_measurement_ja.md) |
 | `monitor resume` | 止めたモニターを再開する(冪等) | — | 同上 |
 | `monitor status` | モニターを止めているかどうかを表示する | — | 同上 |

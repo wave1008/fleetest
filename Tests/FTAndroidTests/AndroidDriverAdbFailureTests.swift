@@ -39,6 +39,18 @@ final class AndroidDriverAdbFailureTests: XCTestCase {
         }
     }
 
+    /// `fleetest terminate` は、止める相手の記録が無ければ「止めた」と言わずに失敗する(何も送らない `terminate()` との対)
+    func testRecordedPackageIsNilUntilAnAppIsLaunched() async throws {
+        let driver = AndroidDriver(serial: "no-record-\(UUID().uuidString)", adbPath: try fakeADB("exit 0"))
+        XCTAssertNil(driver.recordedPackage)
+        try await driver.terminate()
+        driver.currentPackage = "com.example.app"
+        XCTAssertEqual(driver.recordedPackage, "com.example.app")
+        let command = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/fleetest/ManualDriveCommands.swift")
+        XCTAssertTrue(try String(contentsOf: command, encoding: .utf8).contains("android.recordedPackage == nil"))
+    }
+
     func testHideKeyboardIsANoOpWhenTheKeyboardIsReadAsHidden() async throws {
         let driver = AndroidDriver(serial: serial, adbPath: try fakeADB("echo 'mInputMethodWindow=null'; exit 0"))
         try await driver.hideKeyboard()

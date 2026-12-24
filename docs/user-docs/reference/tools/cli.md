@@ -115,7 +115,7 @@ exit $rc
 | `bridge status` | Show the bridge status | `--platform`, `--port`, `--serial` | [Troubleshooting](../../in_action/troubleshooting.md) |
 | `install <package-path>` | Install an app from a package file (iOS: `.app` bundle / Android: `.apk` or `.apks`) | `--platform`, `--port`, `--serial` | "Operating a device by hand" below |
 | `launch <bundle-id>` | Launch the app under test | Same as above | Same as above |
-| `terminate` | Terminate the app under test | Same as above | Same as above |
+| `terminate` | Terminate the app under test (on Android, the app fleetest launched last; fails when there is no record of one) | Same as above | Same as above |
 | `monitor pause` | Stop this Mac's Device Monitor (observation and streaming) | `--for <minutes>` | [Response measurement](../running/response_measurement.md) |
 | `monitor resume` | Release the hold (idempotent) | — | Same as above |
 | `monitor status` | Show whether a hold is active | — | Same as above |

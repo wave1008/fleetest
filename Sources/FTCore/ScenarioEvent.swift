@@ -209,6 +209,13 @@ public struct ScenarioEvent: Codable, Sendable {
         foldsIntoPreviousLine || StepLogLayout.hiddenOutsideSections(section: section, status: status, note: note)
     }
 
+    /// 子の stdout へ書く形。結果の報告の前にだけ改行を1つ足す(親は空行を捨てる): 利用者のコードや引き継いだ子プロセスが
+    /// 改行なしで同じ stdout へ書いた直後だと、報告の行がその後ろにつながって読めず「報告なし」= 失敗になる
+    public func encodedChildLine() -> String {
+        let reportsResult = kind == "scenarioFinished" || kind == RunHookOutcome.notDeclaredEventKind
+        return (reportsResult ? "\n" : "") + encodedLine()
+    }
+
     /// NDJSON 1 行にエンコードする(改行を含まない)
     public func encodedLine() -> String {
         let encoder = JSONEncoder()

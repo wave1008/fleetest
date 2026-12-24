@@ -67,22 +67,22 @@ final class ScenarioHostWatchdogExitedChildTests: XCTestCase {
         return (passed, RunResultsStore.records(runDir: recorder.runDir).first, sink.events)
     }
 
-    /// 子は締め切りの前(0.5 秒)に緑で終わる。孫(stdout を継いだ `sleep 3`)が EOF を握るので、読み取りは
-    /// 終了の `Shell.outputDrainGraceSeconds` 後まで続き、1 秒の watchdog は「子が既に終わった後」に締め切りを迎える
+    /// 子は締め切りの前(1.3 秒)に緑で終わる。孫(stdout を継いだ `sleep 3`)が EOF を握るので、読み取りは
+    /// 終了の `Shell.outputDrainGraceSeconds` 後まで続き、2 秒の watchdog は「子が既に終わった後」に締め切りを迎える
     func testWatchdogDoesNotTimeOutAChildThatAlreadyExited() async throws {
         let project = TestProject(name: "ExitedChild",
                                   rootURL: root.appendingPathComponent("TestProjects/ExitedChild"))
         try writeRunner(project: project, script: """
             echo '{"kind":"scenarioFinished","passed":true}'
-            sleep 0.5
+            sleep 1.3
             sleep 3 &
             exit 0
             """)
         setenv("FT_PACKAGE_ROOT", root.path, 1)
 
-        let result = await runOnce(project: project, scenarioTimeout: 1)
+        let result = await runOnce(project: project, scenarioTimeout: 2)
 
-        XCTAssertTrue(result.passed, "子は 1 秒以内に緑で終わっているのに timeout として赤にした")
+        XCTAssertTrue(result.passed, "子は締め切りの前に緑で終わっているのに timeout として赤にした")
         XCTAssertNotEqual(result.record?.timedOut, true)
         XCTAssertFalse(result.events.contains { ($0.message ?? "").contains("was killed") },
                        "終わっている子に「killed」を言っている")

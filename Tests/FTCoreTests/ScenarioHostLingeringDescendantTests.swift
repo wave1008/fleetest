@@ -146,4 +146,29 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
         XCTAssertEqual(result.outcome.failureReason,
                        "beforeRun() ended without reporting a result (exited with code 0)")
     }
+
+    /// 改行なしの出力の直後でも、結果の報告は独立した行で届く(子が書く形 `encodedChildLine` と親の読みを合わせて見る)
+    func testResultReportSurvivesOutputWithoutATrailingNewline() async throws {
+        var finished = ScenarioEvent(kind: "scenarioFinished")
+        finished.passed = true
+        let pipe = Pipe()
+        pipe.fileHandleForWriting.write(Data(("{\"ok\":true}" + finished.encodedChildLine() + "\n").utf8))
+        try pipe.fileHandleForWriting.close()
+        var lines: [String] = []
+        for await line in ScenarioHost.lineStream(pipe.fileHandleForReading) { lines.append(line) }
+        XCTAssertEqual(lines.first, "{\"ok\":true}")
+        XCTAssertEqual(lines.compactMap(ScenarioEvent.decodeChildLine).map(\.passed), [true])
+        XCTAssertFalse(ScenarioEvent.log("x").encodedChildLine().hasPrefix("\n"), "ほかのイベントの書式は変えない")
+    }
+
+    /// 実行バイナリの NDJSON は全部この書式を通す
+    func testRunnerWritesEventsThroughTheChildLine() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTScenarioRunner")
+        for name in ["RunHookRun.swift", "ScenarioRunnerMain.swift"] {
+            let text = try String(contentsOf: sources.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertTrue(text.contains("encodedChildLine()"), name)
+            XCTAssertFalse(text.contains(".encodedLine()"), name)
+        }
+    }
 }
