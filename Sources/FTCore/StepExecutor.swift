@@ -925,6 +925,8 @@ public final class StepExecutor {
     public private(set) var goneInterruptionKeys: Set<String> = []
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
     var interruptDismissalTotal = 0
+    /// 送らずに断られた入力を、割り込みを閉じて送り直したか(`sendingToFocusedField`)。失敗の注記が「送り直していない」と言わないため
+    var resentRefusedInputThisStep = false
     /// 直前に閉じた割り込みの detect(閉じた直後にまた一致したかを見る)
     var lastDismissedInterrupt: String?
     /// 閉じたのに消えない相手を諦めたか(注記に残す)
@@ -1297,6 +1299,9 @@ public final class StepExecutor {
             parts.append("the element this step looks for was already pressed by the declaration \(interruptPressedStepTarget)"
                 + " when it closed the interruption — if this step was meant to close it, drop the step; if it was meant for"
                 + " another element, change what the declaration detects or presses")
+        } else if failed, resentRefusedInputThisStep {
+            parts.append("the interruption appeared before the input reached the field, so the input was sent again after closing it"
+                + " (only input that had entered nothing is sent again)")
         } else if failed, interruptDismissalTotal > 0 {
             parts.append("the interruption appeared during this step"
                 + " — an interaction sent just before it may have been swallowed by it"
@@ -1362,17 +1367,18 @@ public final class StepExecutor {
             let usedUp = interruptHandlers[index].noteClosed()
             if usedUp { interruptHandlers.remove(at: index) }
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            // 閉じた事実は整定より前に残す(直後の読みが投げると、閉じたのに「閉じるものが無かった」と読まれる)
+            interruptNote = key
+            // 文言は動的なのでコードだけ立てる(StepNote.interruptionDismissed の doc)
+            noteCodesThisStep.insert(.interruptionDismissed)
+            interruptDismissals[key, default: 0] += 1
+            interruptDismissalTotal += 1
             // **整定してから取り直す**(受け手報告)。閉じた直後の1枚は
             // **消えるアニメーションの最中**のことがあり、そのとき背面はまだ覆われている扱い =
             // 「同じステップの中で割り込みを閉じたのに、直後の解決が失敗する」が起きる。
             // 追加コストは**閉じたときだけ**(宣言が無ければゼロ)
             let settled = try await settledSignature(phase: &phase)
             snapshot = settled.snapshot
-            interruptNote = key
-            // 文言は動的なのでコードだけ立てる(StepNote.interruptionDismissed の doc)
-            noteCodesThisStep.insert(.interruptionDismissed)
-            interruptDismissals[key, default: 0] += 1
-            interruptDismissalTotal += 1
             // **閉じた直後にまだ居る = 閉じられていない**。同じ相手に上限まで付き合わず、
             // その場で打ち切って注記に残す(dismiss セレクタが効いていない疑い)。
             // **1回目では切らない** —— 閉じるアニメーションの最中に撮った木で早合点しないため

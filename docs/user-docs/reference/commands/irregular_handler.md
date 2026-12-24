@@ -33,6 +33,7 @@ func beforeEach() {
 - **It also closes before a `type` / `clearInput` without a selector and before `pressEnter`.** If a field is already taking input, the
   text or Enter is sent as it is and nothing is closed. Because an interruption can appear
   slightly after the tap that caused it, the tool waits up to 1.5 seconds while no input field is on screen yet.
+  On Android, when an interruption appears just as one of these three is sent and nothing has reached the field yet, the tool closes it and sends the input again.
 - **It does not close before coordinate operations or gestures without a target** (`swipe`, `scroll`, `flick` and so on). If an
   interruption may be showing, put an assertion such as `exist`, or an operation with a selector, before them.
 - **Conditions close interruptions before answering.** `ifCanSelect` and
@@ -63,9 +64,10 @@ func beforeEach() {
 
 If a declared interruption appears **between** sending an interaction and it taking effect, the
 tool cannot tell whether the interaction already landed. It never resends it — resending could
-double-fire something that already went through (a submit, a purchase). (The one exception is an
-interaction known not to have been delivered — a tap blocked by an iOS system alert; see
-[iOS system alerts](ios_alert_handler.md).) If the step that closed
+double-fire something that already went through (a submit, a purchase). (The exceptions are
+interactions known not to have been delivered: a tap blocked by an iOS system alert — see
+[iOS system alerts](ios_alert_handler.md) — and, on Android, a `type` / `clearInput` without a selector or a
+`pressEnter` of which nothing reached the field.) If the step that closed
 the interruption then fails, a note like this is recorded:
 
 ```

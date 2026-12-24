@@ -1047,7 +1047,14 @@ extension StepExecutor {
         var clearedContent = false
         let outcome: StepOutcome
         do {
-            outcome = try await unfocusedTypeBody(step: step, clearedContent: &clearedContent, phase: &phase)
+            // 送り直した回の欄は空なので、前の回が中身を消した事実は別に持つ
+            var clearedEarlier = false
+            defer { clearedContent = clearedContent || clearedEarlier }
+            outcome = try await sendingToFocusedField(phase: &phase) {
+                clearedEarlier = clearedEarlier || clearedContent
+                clearedContent = false
+                return try await unfocusedTypeBody(step: step, clearedContent: &clearedContent, phase: &$0)
+            }
         } catch {
             // 言い換えが先(本文を差し替えるので、後だと消した事実が落ちる)
             let refusal = Self.unfocusedTypeRefusalInDSLTerms(error)

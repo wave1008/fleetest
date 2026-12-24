@@ -78,7 +78,9 @@ extension StepExecutor {
     ///   だめなら入力へ進む。stale-ref を投げるとステップごとやり直され、入口が捨てた「直前に触った欄」(lastFieldTouchTarget)が
     ///   戻らずに別の欄へ作用しうる
     /// - 宣言が無ければ木も読まない = コストゼロ
-    func dismissInterruptionBeforeFocusedInput(phase: inout PhaseAccumulator) async throws {
+    /// `afterRefusal` = 送った入力が断られた後。割り込みが出るのを待たず(読めた木に無ければすぐ返る)、焦点を申告する欄だけを
+    /// 「届く」と読む(キーボードと欄が見えていても断られたので、その2つでは判断しない)
+    func dismissInterruptionBeforeFocusedInput(phase: inout PhaseAccumulator, afterRefusal: Bool = false) async throws {
         guard !interruptHandlers.isEmpty else { return }
         let clock = ContinuousClock()
         var deadline = clock.now + .seconds(FocusWait.waitSeconds)
@@ -93,10 +95,10 @@ extension StepExecutor {
                 }
                 let fields = snapshot.elements.filter(TypeReadback.isTextInput)
                 let keyboardShown = KeyboardWait.isShown(snapshot)
-                if fields.contains(where: { $0.focused == true }) || (keyboardShown && !fields.isEmpty) { return }
+                if fields.contains(where: { $0.focused == true }) || (!afterRefusal && keyboardShown && !fields.isEmpty) { return }
                 try await dismissInterruption(in: &snapshot, phase: &phase)
                 if interruptDismissalTotal == closedBefore,
-                   handlersSuppressed || interruptStuck || keyboardShown || !fields.isEmpty { return }
+                   afterRefusal || handlersSuppressed || interruptStuck || keyboardShown || !fields.isEmpty { return }
             } catch where DriverError.isNoReadableWindow(error) || DriverError.isRetryableStaleRef(error) {}
             if interruptDismissalTotal > closedBefore {
                 // 続けて出る2枚目(Android の許可)と、ほかの宣言も閉じる。回数は宣言ごとの上限(InterruptDismissalLimit)が抑える
@@ -108,6 +110,45 @@ extension StepExecutor {
             let waitStart = clock.now
             try await Task.sleep(for: .seconds(FocusWait.pollSeconds))
             phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
+        }
+    }
+
+    /// 欄を指定しない入力を、宣言された割り込みを見張りながら送る。上の見張りが「欄に焦点がある」と読んでから欄へ届くまでの間
+    /// (Android の実測で約0.6秒)に割り込みが出ると、ブリッジは欄を失って断る。**欄へ何も送らずに断ったとブリッジが確定した
+    /// ときだけ**(`FocusedInputProbe`)、割り込みを閉じて送り直す(DR-380。DR-136 の「届いていないと確定した」の側)。
+    /// - 1回目は焦点の待ちを `FocusWait` で切り上げる(出ている割り込みの前で上限まで待たない)。閉じるものが無ければ、ブリッジの
+    ///   上限まで待つ送りを1回 = 宣言の無いときと同じ結果。`waitsForFocus` = false(待たずに断る pressEnter)は最初からこちら
+    /// - 送り直しは1つ閉じるたびに1回 = 回数は宣言ごとの上限(`InterruptDismissalLimit`)が抑える
+    /// - この理由を返すのは Android のブリッジだけ
+    func sendingToFocusedField(waitsForFocus: Bool = true, phase: inout PhaseAccumulator,
+                               _ send: (inout PhaseAccumulator) async throws -> StepOutcome) async throws -> StepOutcome {
+        try await dismissInterruptionBeforeFocusedInput(phase: &phase)
+        var cutsWaitShort = waitsForFocus
+        while true {
+            guard isAndroid, !interruptHandlers.isEmpty, !handlersSuppressed else { return try await send(&phase) }
+            let probe = FocusedInputProbe(focusWaitMs: cutsWaitShort ? Int(FocusWait.waitSeconds * 1000) : nil)
+            let codesBefore = noteCodesThisStep
+            let result: Result<StepOutcome, Error>
+            do {
+                result = .success(try await FocusedInputProbe.$current.withValue(probe) { try await send(&phase) })
+            } catch { result = .failure(error) }
+            guard probe.nothingWasSent else { return try result.get() }
+            // 断られても通ることがある(消去の拒否の後に、欄が空だと読めた回)
+            if case .success(let outcome) = result {
+                guard case .failed = outcome.status else { return outcome }
+            }
+            let codesOfRefused = noteCodesThisStep.subtracting(codesBefore)
+            let closedBefore = interruptDismissalTotal
+            try await dismissInterruptionBeforeFocusedInput(phase: &phase, afterRefusal: true)
+            if interruptDismissalTotal > closedBefore {
+                cutsWaitShort = waitsForFocus
+                resentRefusedInputThisStep = true
+            } else {
+                guard cutsWaitShort else { return try result.get() }
+                cutsWaitShort = false
+            }
+            // 送らなかった回が立てた注記(前面が別のアプリだった・消去を確かめられなかった)を、送り直した回へ持ち越さない
+            noteCodesThisStep.subtract(codesOfRefused)
         }
     }
 

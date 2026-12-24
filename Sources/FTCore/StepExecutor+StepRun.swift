@@ -27,6 +27,7 @@ extension StepExecutor {
         scrollSearchNote = nil
         clipRecoveryFactFromPreviousStep = clipRecoveryFactThisStep; clipRecoveryFactThisStep = nil; rollContainerNudge(for: step)
         swipeBridgeNoteThisStep = nil
+        resentRefusedInputThisStep = false
         suppressedInterruptionSeenThisStep = false
         observedCheckedThisStep = nil
         guardEnteredThisStep = false

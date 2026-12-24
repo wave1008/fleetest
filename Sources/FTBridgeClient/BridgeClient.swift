@@ -809,6 +809,7 @@ public final class BridgeClient: AppDriver, Sendable {
                 if err.reason == BridgeAPI.realTouchElsewhereReason { throw DriverError.realTouchElsewhere(detail: err.error) }
                 if err.reason == BridgeAPI.invalidArgumentReason { throw DriverError.argumentRejected(detail: err.error) }
                 if err.reason == BridgeAPI.returnKeyInsertsLineReason { throw DriverError.returnKeyInsertsLine(detail: err.error) }
+                if err.reason == BridgeAPI.inputNotSentReason { FocusedInputProbe.current?.answeredNotSent() }
                 message = err.error
             } else {
                 message = String(data: data, encoding: .utf8) ?? "<binary>"

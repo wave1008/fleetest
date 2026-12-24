@@ -392,6 +392,7 @@ iOS Simulator ではアプリのプロセスの描画が壊れ、アプリを起
 - **`irregularHandler("#promo_modal", dismiss: "#btn_promo_close")`** を宣言すると、以降どのステップでも
   出た時点で閉じてから本来の操作を続ける(`StepExecutor.dismissInterruption`)。
   欄を指定しない type / clearInput / pressEnter は木を読まずに送るので、前処理 `dismissInterruptionBeforeFocusedInput` が閉じる。
+  前処理が焦点の欄を見てから欄へ届くまでの間(Android で約0.6秒)に出た分は、ブリッジが `input-not-sent` で断った回だけ `sendingToFocusedField` が閉じて送り直す(Android だけ)。
   座標の操作と対象を指定しないジェスチャの前では閉じない。
   各所に `ifCanSelect` を撒く必要がなくなる
 - **宣言の寿命はシナリオ1本**(ハンドラは `FTDriveCore` が持つ = 1プロセス1シナリオ)。

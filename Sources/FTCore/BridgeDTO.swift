@@ -57,6 +57,10 @@ public enum BridgeAPI {
     /// 同期相手: Runner/.../BridgeRouter+TextInput.swift・BridgeRouter.swift(`refuseStaleRef`)・
     /// `DriverError.staleRef`(BridgeClient.check が写す)
     public static let staleRefReason = "stale-ref"
+    /// `ErrorResponse.reason` の値: 焦点の欄への入力(ref なしの /type・/clear、/pressEnter)を、**文字も Enter も送らずに**断った
+    /// (Android だけ。IME を出すための、焦点の欄へのタップは済んでいることがある。ref つきの /type が焦点の欄へ回った断りにも付くが、ホストは数えない)。DriverError の case にはせず `FocusedInputProbe` が受ける(番号と本文で分岐する既存の判定を変えない)。
+    /// 同期相手: BridgeRouter.java(`INPUT_NOT_SENT_REASON`)
+    public static let inputNotSentReason = "input-not-sent"
 
     /// `ErrorResponse.reason` の値: 押す点が対象を切り取る祖先の描画域の外で、**何も撃たずに**断った(in-app の ref タップ・422)。
     /// 木が古い場合(開く途中のメニュー等)と、容器が恒久的に潰れて押せる部分が無い場合の両方で出る = ブリッジは区別できない。

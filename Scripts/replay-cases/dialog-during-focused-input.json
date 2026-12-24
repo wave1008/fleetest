@@ -1,0 +1,78 @@
+{
+  "id": "dialog-during-focused-input",
+  "finding": "Android の欄を指定しない入力(type / clearInput / pressEnter)で、割り込みの見張りが焦点の欄を見た後・欄へ届く前にダイアログが出ると、宣言があっても no-input-focus で落ちる",
+  "platform": "android",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "input",
+          "keyevent",
+          "KEYCODE_HOME"
+        ],
+        "seconds": 0.5
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_input'"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "type",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#field_single'; type 'abc'"
+          }
+        ],
+        [
+          "$adbLater",
+          {
+            "after": 0.6,
+            "args": [
+              "shell",
+              "am",
+              "start",
+              "-a",
+              "android.bluetooth.adapter.action.REQUEST_DISCOVERABLE"
+            ]
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "irregularHandler '許可しない||Deny' dismiss: '許可しない||Deny'; type 'xyz'"
+          }
+        ]
+      ],
+      "settleSeconds": 1,
+      "expect": [
+        "single=xyz"
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "赤は sendingToFocusedField の送り直しを外した版(見張りの後は1回送るだけ)で確かめた(同じ台で 2/4 赤・直した版は 0/8)。隙間は約0.6秒なので毎周は当たらない。clearInput / pressEnter は 0.6 秒の注入では隙間に当たらないので置かない(InterruptBeforeFocusedInputTests が固定)"
+}

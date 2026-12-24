@@ -1145,7 +1145,16 @@ final class InputInjector {
      * (そちらのコメント参照。読みから作り直すとマスク文字列の書き込み・二重追記になる)。
      */
     static String setTextAppending(UiAutomation ua, String text) {
-        long deadline = SystemClock.uptimeMillis() + SET_TEXT_APPENDING_DEADLINE_MS;
+        return setTextAppending(ua, text, SET_TEXT_APPENDING_DEADLINE_MS);
+    }
+
+    /** focusWaitMs = 焦点の欄が一度も見つからないまま待つ上限(TypeRequest.focusWaitMs)。欄を見つけた後の期限は変えない */
+    static String setTextAppending(UiAutomation ua, String text, long focusWaitMs) {
+        long start = SystemClock.uptimeMillis();
+        long deadline = start + SET_TEXT_APPENDING_DEADLINE_MS;
+        long focusDeadline = Math.min(deadline, start + focusWaitMs);
+        boolean fieldSeen = false;
+        boolean attempted = false;  // performAction を一度でも呼んだか(戻り値は見ない)。INPUT_NOT_SENT_REASON の根拠
         String lastState = "no-input-focus: nothing has input focus (tap the field by ref first)";
         String combined = null;
         String before = null;
@@ -1164,6 +1173,7 @@ final class InputInjector {
                 // 読む前に取り直す(理由は setTextAppendingAt の同じ位置のコメント)
                 boolean fresh = focus != null && focus.refresh();
                 if (focus != null) {
+                    fieldSeen = true;
                     lastRefreshOK = fresh;
                     if (!fresh) lastState = STALE_READ;
                 }
@@ -1188,6 +1198,7 @@ final class InputInjector {
                     Bundle args = new Bundle();
                     args.putCharSequence(
                             AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, combined);
+                    attempted = true;
                     if (focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
                         accepted++;
                         if (pinned == null) pinned = focus;
@@ -1202,11 +1213,11 @@ final class InputInjector {
                 lastState = "the field changed while it was being read (the screen was still updating)";
                 android.util.Log.w(BridgeInstrumentation.TAG, "stale node while injecting text: " + e);
             }
-            if (SystemClock.uptimeMillis() >= deadline) {
+            if (SystemClock.uptimeMillis() >= (fieldSeen ? deadline : focusDeadline)) {
                 if (pinned == null) logFocusSearchFacts(ua);
-                throw new BridgeRouter.BridgeException(500, lastState + " (2000ms waited; "
+                throw new BridgeRouter.BridgeException(500, lastState + " (" + ((fieldSeen ? deadline : focusDeadline) - start) + "ms waited; "
                         + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")"
-                        + deliveryUnknownNote(accepted));
+                        + deliveryUnknownNote(accepted), attempted ? null : BridgeRouter.INPUT_NOT_SENT_REASON);
             }
             SystemClock.sleep(RETRY_POLL_MS);
         }
@@ -1292,8 +1303,12 @@ final class InputInjector {
      * 対象なし/期限切れは 409(setTextAppending の 500 とは意図的に異なる。
      * **Android には typeDriver が無いのでそのまま失敗になる** —— clearTextAt の doc 参照)。
      */
-    static void clearFocused(UiAutomation ua, long timeoutMs) {
-        long deadline = SystemClock.uptimeMillis() + timeoutMs;
+    static void clearFocused(UiAutomation ua, long timeoutMs, long focusWaitMs) {
+        long start = SystemClock.uptimeMillis();
+        long deadline = start + timeoutMs;
+        long focusDeadline = Math.min(deadline, start + focusWaitMs);  // 以下3つは setTextAppending と同じ
+        boolean fieldSeen = false;
+        boolean attempted = false;
         String lastState = "no-input-focus: nothing has input focus (tap the field by ref first)";
         boolean lastRefreshOK = false;  // 以下4つは期限切れの文言に載せる事実(failureFacts)
         String lastRead = null;
@@ -1305,6 +1320,7 @@ final class InputInjector {
                 AccessibilityNodeInfo focus = root == null ? null : focusedEditable(root);
                 boolean fresh = focus != null && focus.refresh();   // 読む前に取り直す(clearTextAt と同じ理由)
                 if (focus != null) {
+                    fieldSeen = true;
                     lastRefreshOK = fresh;
                     if (!fresh) lastState = STALE_READ;
                 }
@@ -1318,6 +1334,7 @@ final class InputInjector {
                     Bundle args = new Bundle();
                     args.putCharSequence(
                             AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
+                    attempted = true;
                     if (focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
                         accepted++;
                         lastState = "ACTION_SET_TEXT was accepted but the value is still there";
@@ -1329,9 +1346,10 @@ final class InputInjector {
                 lastState = "the field changed while it was being read (the screen was still updating)";
                 android.util.Log.w(BridgeInstrumentation.TAG, "stale node while injecting text: " + e);
             }
-            if (SystemClock.uptimeMillis() >= deadline) {
-                throw new BridgeRouter.BridgeException(409, lastState + " (" + timeoutMs + "ms waited; "
-                        + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")");
+            if (SystemClock.uptimeMillis() >= (fieldSeen ? deadline : focusDeadline)) {
+                throw new BridgeRouter.BridgeException(409, lastState + " (" + ((fieldSeen ? deadline : focusDeadline) - start) + "ms waited; "
+                        + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")",
+                        attempted ? null : BridgeRouter.INPUT_NOT_SENT_REASON);
             }
             SystemClock.sleep(RETRY_POLL_MS);
         }
@@ -1367,7 +1385,7 @@ final class InputInjector {
                         "multi-line-not-in-tree: the focused field makes a new line on Enter but is not in the accessibility tree, so a key event Enter is not known to reach it");
             }
             throw new BridgeRouter.BridgeException(409,
-                    "no-input-focus: nothing has input focus (tap the field by ref first)");
+                    "no-input-focus: nothing has input focus (tap the field by ref first)", BridgeRouter.INPUT_NOT_SENT_REASON);
         }
         // 入力接続が閉じている欄へは撃たない。Flutter は IME アクションで接続を閉じても a11y の焦点を残し、ACTION_IME_ENTER を
         // 接続の有無を見ずに true で受けて捨てる(2回目の pressEnter が ok のまま届かない = OI-163 ⑬)。読めない(null)ときは撃つ。

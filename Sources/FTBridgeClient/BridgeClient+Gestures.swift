@@ -98,10 +98,13 @@ extension BridgeClient {
         }
         if let ref { try refuseIfStepExpectationContradicts(ref) }
         func send(clearFirst: Bool) async throws -> OKResponse {
-            try await post("/type", body: TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
-                                                      focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
-                                                      clearFirst: clearFirst ? true : nil),
-                           timeout: timeout(forTypedText: text))
+            let request = TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
+                                      focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
+                                      clearFirst: clearFirst ? true : nil,
+                                      focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil)
+            return try await FocusedInputProbe.track(.text, ref: ref) {
+                try await post("/type", body: request, timeout: timeout(forTypedText: text))
+            }
         }
         let clearFirst = TypeClearFirstScope.isOn
         let res: OKResponse
@@ -119,7 +122,9 @@ extension BridgeClient {
     public func pressEnter() async throws {
         beginAction()
         // XCUITest ランナーは静止の待ちが上限で切れたことを note で返す(in-app は返さない)
-        let res: OKResponse = try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+        let res: OKResponse = try await FocusedInputProbe.track(.enter, ref: nil) {
+            try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+        }
         lastActionNote = res.note
     }
 
@@ -131,10 +136,14 @@ extension BridgeClient {
             ref = nil
         }
         if let ref { try refuseIfStepExpectationContradicts(ref) }
-        let _: OKResponse = try await post("/clear", body: ClearRequest(ref: ref, expect: ref.flatMap { refExpectations[$0] },
-                                                                  focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref)),
-                                           timeout: Self.clearTimeout(base: interactionTimeout,
+        let request = ClearRequest(ref: ref, expect: ref.flatMap { refExpectations[$0] },
+                                   focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
+                                   focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil)
+        let _: OKResponse = try await FocusedInputProbe.track(.clear, ref: ref) {
+            try await post("/clear", body: request,
+                           timeout: Self.clearTimeout(base: interactionTimeout,
                                                       valueLength: ref.flatMap { r in mutable.withLock { $0.refValueLengths[r] } }))
+        }
     }
 
     public func hideKeyboard() async throws {

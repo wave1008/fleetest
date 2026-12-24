@@ -101,6 +101,9 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
      * 片方だけ変えない)
      */
     static final String STALE_REF_REASON = "stale-ref";
+    /** 焦点の欄への入力(ref なしの type / clear・pressEnter)を、文字も Enter も送らずに断った(BridgeAPI.inputNotSentReason と同期)。
+     *  **performAction を呼んだら、戻り値が false でも付けない**(先行する tapFocusedEditableIfImeHidden のタップは数えない) */
+    static final String INPUT_NOT_SENT_REASON = "input-not-sent";
 
     /**
      * handleSnapshot が「a11y 根が無い」で断るときの本文接頭辞(422)。
@@ -470,6 +473,12 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
                 && !body.optBoolean("focusTapWhenImeHidden", true));
     }
 
+    /** 焦点の欄が見つからないまま待つ上限(TypeRequest.focusWaitMs)。無ければ経路ごとの期限まで */
+    private static long focusWaitMs(JSONObject body) {
+        long ms = body.optLong("focusWaitMs", TEXT_INPUT_CONFIRM_BUDGET_MS);
+        return ms > 0 ? Math.min(ms, TEXT_INPUT_CONFIRM_BUDGET_MS) : TEXT_INPUT_CONFIRM_BUDGET_MS;
+    }
+
     private BridgeHttpServer.Response handleType(JSONObject body) {
         if (!body.has("text")) {
             throw new BridgeException(400, "text is required");
@@ -493,7 +502,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             }
         } else {
             if (shouldTapFocusedWhenImeHidden(body)) InputInjector.tapFocusedEditableIfImeHidden(ua());
-            String note = InputInjector.setTextAppending(ua(), text);
+            String note = InputInjector.setTextAppending(ua(), text, focusWaitMs(body));
             note = withSingleLineNote(note, text);
             if (note != null) {   // 書いた文字列の末尾が欄に残らなかった(InputInjector.truncationNote)
                 settle();
@@ -537,7 +546,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             InputInjector.clearTextAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, TEXT_INPUT_CONFIRM_BUDGET_MS);
         } else {
             if (shouldTapFocusedWhenImeHidden(body)) InputInjector.tapFocusedEditableIfImeHidden(ua());
-            InputInjector.clearFocused(ua(), TEXT_INPUT_CONFIRM_BUDGET_MS);
+            InputInjector.clearFocused(ua(), TEXT_INPUT_CONFIRM_BUDGET_MS, focusWaitMs(body));
         }
         settle();
         return ok();

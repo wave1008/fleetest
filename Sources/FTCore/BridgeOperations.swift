@@ -117,13 +117,17 @@ public struct TypeRequest: Codable {
     /// すでに欄にあり、画面の唯一の入力欄で、空と読めれば、見えない空白への delete と本文を1回の打鍵で送る。
     /// それ以外は何も送らずに断る(`BridgeAPI.clearFirstRefusedReason`)
     public var clearFirst: Bool?
+    /// **Android のブリッジだけが読む**(ref なしのとき)。焦点の欄が一度も見つからないまま待つ上限 ms。nil = ブリッジの期限まで。
+    /// 無視されても待ちが延びるだけ(`FocusedInputProbe`)
+    public var focusWaitMs: Int?
     public init(ref: Int? = nil, text: String, expect: RefExpectation? = nil, focusTapWhenImeHidden: Bool? = nil,
-                clearFirst: Bool? = nil) {
+                clearFirst: Bool? = nil, focusWaitMs: Int? = nil) {
         self.ref = ref
         self.text = text
         self.expect = expect
         self.focusTapWhenImeHidden = focusTapWhenImeHidden
         self.clearFirst = clearFirst
+        self.focusWaitMs = focusWaitMs
     }
 }
 
@@ -138,10 +142,13 @@ public struct ClearRequest: Codable {
     public var expect: RefExpectation?
     /// `TypeRequest.focusTapWhenImeHidden` と同じ
     public var focusTapWhenImeHidden: Bool?
-    public init(ref: Int? = nil, expect: RefExpectation? = nil, focusTapWhenImeHidden: Bool? = nil) {
+    /// `TypeRequest.focusWaitMs` と同じ
+    public var focusWaitMs: Int?
+    public init(ref: Int? = nil, expect: RefExpectation? = nil, focusTapWhenImeHidden: Bool? = nil, focusWaitMs: Int? = nil) {
         self.ref = ref
         self.expect = expect
         self.focusTapWhenImeHidden = focusTapWhenImeHidden
+        self.focusWaitMs = focusWaitMs
     }
 }
 
