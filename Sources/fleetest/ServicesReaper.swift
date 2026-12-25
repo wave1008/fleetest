@@ -105,14 +105,9 @@ enum ServicesTeardown {
         Double((lease.stopGraceSeconds.values.max() ?? defaultStopGraceSeconds) + stopOverheadSeconds)
     }
 
-    static func isGone(_ output: String) -> Bool {
-        let text = output.lowercased()
-        return text.contains("no such") || text.contains("not found") || text.contains("does not exist")
-    }
-
-    /// 削除の失敗の文言が「無い」を表さないことがある(Apple の `network delete` / `volume delete` は
-    /// "failed to delete one or more …")。失敗したら一覧で実在を確かめ、載っていなければ消えたとみなす。
-    /// 一覧が取れない(nil)なら「ある」(消したと言わない)。Docker の一覧の ID は短縮形なので控えの ID(hex)は前方一致で見る。
+    /// **削除の失敗の文言では「無い」と言わない**(デーモンに繋がらない失敗も "no such file or directory" を含み、
+    /// 資源を残したまま控えを消す)。失敗したら一覧で実在を確かめ、読めた一覧に載っていないときだけ消えたとみなす。
+    /// 一覧が取れない・読めない(nil)なら「ある」(消したと言わない)。Docker の一覧の ID は短縮形なので控えの ID(hex)は前方一致で見る。
     static func absenceConfirmed(name: String, reference: String, listing: [(id: String, name: String)]?) -> Bool {
         guard let listing else { return false }
         let hexReference = reference.count >= 12 && reference.allSatisfy(\.isHexDigit)
@@ -120,6 +115,13 @@ enum ServicesTeardown {
             entry.name == name || entry.name == reference
                 || (hexReference && !entry.id.isEmpty && reference.hasPrefix(entry.id))
         }
+    }
+
+    /// 名指しの削除1件が済んだか(失敗したら一覧を取り直して実在を確かめる)。
+    static func removedOrAbsent(_ removal: RuntimeCLIResult, name: String, reference: String,
+                                cli: RuntimeCLI, listArgv: [String]) -> Bool {
+        removal.succeeded
+            || absenceConfirmed(name: name, reference: reference, listing: ListingOnce(cli: cli, argv: listArgv).get())
     }
 
     /// 失敗したときだけ一覧を1回取る。
@@ -160,7 +162,7 @@ enum ServicesTeardown {
             _ = cli.run(commands.containerStop(target.reference, timeoutSeconds: target.grace),
                         timeout: Double(target.grace + stopOverheadSeconds))
             let removal = cli.run(commands.containerRemove(target.reference))
-            let gone = removal.succeeded || isGone(removal.output)
+            let gone = removal.succeeded
             let message = gone ? "" : "container \(target.reference): \(removal.tail(lines: 2))"
             outcomes.withLock { $0[target.key] = (gone, message) }
         }
@@ -185,7 +187,7 @@ enum ServicesTeardown {
         for (name, id) in lease.networks.sorted(by: { $0.key < $1.key }) {
             let reference = id.isEmpty ? name : id
             let removal = cli.run(commands.networkRemove(reference))
-            if removal.succeeded || isGone(removal.output)
+            if removal.succeeded
                 || absenceConfirmed(name: name, reference: reference, listing: networksListed.get()) {
                 remaining.networks.removeValue(forKey: name)
             } else {

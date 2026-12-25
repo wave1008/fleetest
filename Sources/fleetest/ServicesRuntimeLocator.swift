@@ -202,7 +202,8 @@ struct RuntimeCmds: Sendable {
 /// 一覧の出力から (id, name) を取り出す。Docker は TSV。Apple は JSON で、`ls` / `network list` / `volume list` とも
 /// `[{configuration: {…}, id}]`(コンテナは `configuration.id`、ネットワークとボリュームは `id` が名前。1.1.0 の実データ)。
 enum RuntimeListing {
-    static func parse(_ output: String, isDocker: Bool) -> [(id: String, name: String)] {
+    /// nil = 読めない(Apple の JSON でない・名前の取れない項目がある)。空の一覧と混ぜると「資源は無い」になり控えを消す
+    static func parse(_ output: String, isDocker: Bool) -> [(id: String, name: String)]? {
         if isDocker {
             return output.split(separator: "\n").compactMap { line in
                 let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
@@ -211,9 +212,9 @@ enum RuntimeListing {
             }
         }
         guard let data = output.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) else { return [] }
+              let json = try? JSONSerialization.jsonObject(with: data) else { return nil }
         let items = (json as? [Any]) ?? [json]
-        return items.compactMap { item in
+        let parsed: [(id: String, name: String)] = items.compactMap { item in
             guard let object = item as? [String: Any] else { return nil }
             let configuration = object["configuration"] as? [String: Any]
             let name = (configuration?["id"] as? String) ?? (object["id"] as? String)
@@ -221,6 +222,7 @@ enum RuntimeListing {
             guard let name, !name.isEmpty else { return nil }
             return (name, name)
         }
+        return parsed.count == items.count ? parsed : nil
     }
 
     /// 接頭辞の資源か。内部ネットワークは接頭辞そのもの・ほかは "<接頭辞>-" で始まる。

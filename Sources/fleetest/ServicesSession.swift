@@ -567,7 +567,7 @@ final class ServicesSession {
         // 控えが無いのに接頭辞の資源が残っている(控えを失った・手で作った)
         let listing = cli.run(cli.commands.listContainers)
         if listing.succeeded {
-            let names = RuntimeListing.parse(listing.output, isDocker: cli.isDocker)
+            let names = (RuntimeListing.parse(listing.output, isDocker: cli.isDocker) ?? [])
                 .map(\.name).filter { RuntimeListing.belongs($0, prefix: plan.prefix) }
             if let first = names.first {
                 throw ServicesError(phase: .start, detail: "container \(first) already exists without a services lease;"
@@ -776,9 +776,13 @@ final class ServicesSession {
         lease.udpCheck = id.isEmpty ? check.echoName : id
         try persist()
         defer {
-            _ = cli.run(cli.commands.containerRemove(lease.udpCheck ?? check.echoName))
-            lease.udpCheck = nil
-            try? persist()
+            let reference = lease.udpCheck ?? check.echoName
+            // 消せなかったら控えに残す(teardown と孤児の回収がもう一度消す)
+            if ServicesTeardown.removedOrAbsent(cli.run(cli.commands.containerRemove(reference)), name: check.echoName,
+                                                reference: reference, cli: cli, listArgv: cli.commands.listContainers) {
+                lease.udpCheck = nil
+                try? persist()
+            }
         }
         switch ServicesUDPProbe.probeUDP(hostPort: check.udpHostPort) {
         case .reached(let attempt):

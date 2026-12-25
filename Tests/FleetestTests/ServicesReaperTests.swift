@@ -232,10 +232,7 @@ final class ServicesReaperTests: XCTestCase {
         XCTAssertFalse(ServicesTeardown.absenceConfirmed(name: "n", reference: "n", listing: nil))
     }
 
-    func testGoneJudgementAndRemainingResources() {
-        XCTAssertTrue(ServicesTeardown.isGone("Error: No such container: abc"))
-        XCTAssertTrue(ServicesTeardown.isGone("network x not found"))
-        XCTAssertFalse(ServicesTeardown.isGone("network has active endpoints"))
+    func testRemainingResources() {
         var l = lease(pid: deadPid)
         XCTAssertTrue(l.hasResources)
         l.containers = [:]
@@ -243,6 +240,47 @@ final class ServicesReaperTests: XCTestCase {
         XCTAssertFalse(l.hasResources)
         l.relay = "r"
         XCTAssertTrue(l.hasResources)
+    }
+
+    /// 削除も一覧もデーモンに繋がらない(文言は "no such file or directory" を含む)なら、控えの資源は全部残る
+    func testUnreachableDaemonKeepsEveryResource() throws {
+        let cli = try fakeDocker("""
+            echo 'Cannot connect to the Docker daemon: dial unix /sock: connect: no such file or directory' >&2
+            exit 1
+            """)
+        let before = lease(pid: deadPid)
+        let remaining = ServicesTeardown.remove(lease: before, cli: cli, log: { _ in })
+        XCTAssertEqual(remaining.containers, before.containers)
+        XCTAssertEqual(remaining.networks, before.networks)
+        XCTAssertFalse(ServicesTeardown.removedOrAbsent(
+            cli.run(cli.commands.volumeRemove("v")), name: "v", reference: "v", cli: cli, listArgv: cli.commands.listVolumes))
+    }
+
+    /// 削除は失敗したが一覧は読めて載っていない = 消えている
+    func testFailedRemovalOfAnAbsentResourceCountsAsRemoved() throws {
+        let cli = try fakeDocker("""
+            case "$*" in
+              ps*|"network ls"*|"volume ls"*) exit 0 ;;
+              *) echo failed >&2; exit 1 ;;
+            esac
+            """)
+        let remaining = ServicesTeardown.remove(lease: lease(pid: deadPid), cli: cli, log: { _ in })
+        XCTAssertFalse(remaining.hasResources)
+        XCTAssertTrue(ServicesTeardown.removedOrAbsent(
+            cli.run(cli.commands.volumeRemove("v")), name: "v", reference: "v", cli: cli, listArgv: cli.commands.listVolumes))
+    }
+
+    func testUnreadableAppleListingIsNotAnEmptyListing() {
+        XCTAssertNil(RuntimeListing.parse("Error: the service is not running", isDocker: false))
+        XCTAssertNil(RuntimeListing.parse(#"[{"unexpected":1}]"#, isDocker: false))
+        XCTAssertEqual(RuntimeListing.parse("[]", isDocker: false)?.count, 0)
+    }
+
+    private func fakeDocker(_ body: String) throws -> RuntimeCLI {
+        let url = root.appendingPathComponent("docker-\(UUID().uuidString)")
+        try "#!/bin/sh\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return RuntimeCLI(runtime: LocatedRuntime(kind: .docker, executable: url.path, endpoint: "/sock"))
     }
 
     func testTeardownBudgetUsesTheLongestDeclaredGrace() {

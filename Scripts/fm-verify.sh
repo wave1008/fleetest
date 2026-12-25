@@ -45,16 +45,21 @@ RUNS_DIR="$ROOT/TestProjects/$PROJECT/results/runs"
 # FM を要するシナリオ(_disabled にある = 既定スイートには載らない)
 FM_FILES=(92_screenLooksLike.swift)
 
+STAGED=()  # 自分が出したものだけを戻す(2本目の起動が、走っている1本目のシナリオを戻さない)
 restore() {  # 途中で落ちても必ず元へ戻す(_disabled から出したまま = 既定スイートを汚す)
-  for f in "${FM_FILES[@]}"; do
+  for f in ${STAGED[@]+"${STAGED[@]}"}; do
     [ -f "$SCEN_DIR/$f" ] && mv "$SCEN_DIR/$f" "$DISABLED/$f"
   done
   return 0
 }
+# 中断は後片付けだけして終える(run の `|| true` が飲んで判定へ進まない)
+on_signal() { trap - EXIT; restore; exit "$1"; }
 trap restore EXIT
+trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP
 
 for f in "${FM_FILES[@]}"; do
   [ -f "$DISABLED/$f" ] || { echo "❌ $DISABLED/$f がありません" >&2; exit 1; }
+  STAGED+=("$f")
   mv "$DISABLED/$f" "$SCEN_DIR/$f"
 done
 
@@ -78,7 +83,7 @@ RUN=$(run_capturing "$FLEETEST" run --project "$PROJECT" --profile "$PROFILE" ${
   --scenario ジェスチャが正しく検出されること)
 
 restore
-trap - EXIT
+trap - EXIT INT TERM HUP
 
 python3 - "$RUN" <<'PY'
 import glob, json, os, sys

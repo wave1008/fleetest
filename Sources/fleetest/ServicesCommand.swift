@@ -100,7 +100,11 @@ struct ServicesCommand: AsyncParsableCommand {
                 listing.failures.append("listing \(label) failed (exit \(result.status)): \(result.tail(lines: 2))")
                 return []
             }
-            return RuntimeListing.parse(result.output, isDocker: cli.isDocker)
+            guard let parsed = RuntimeListing.parse(result.output, isDocker: cli.isDocker) else {
+                listing.failures.append("the \(label) listing cannot be read: \(result.tail(lines: 2))")
+                return []
+            }
+            return parsed
                 .filter { RuntimeListing.belongs($0.name, prefix: prefix) }
         }
         listing.containers = collect("containers", commands.listContainers)
@@ -132,7 +136,7 @@ struct ServicesCommand: AsyncParsableCommand {
         // 一覧が読めなければ従来どおり入れない
         let listing = cli.run(cli.commands.listContainers)
         let listed: Set<String>? = listing.succeeded
-            ? Set(RuntimeListing.parse(listing.output, isDocker: cli.isDocker).map(\.name)) : nil
+            ? RuntimeListing.parse(listing.output, isDocker: cli.isDocker).map { Set($0.map(\.name)) } : nil
         return lease.containers.keys.sorted().filter { name in
             let inspect = cli.run(cli.commands.containerInspect(name))
             if !inspect.succeeded { return isMissing(name, listed: listed) }
@@ -687,13 +691,15 @@ struct ServicesCommand: AsyncParsableCommand {
             var failed = listing.failures
             for item in listing.containers {
                 let result = cli.run(commands.containerRemove(item.id))
-                report("container \(item.name)", result, &failed)
+                report("container \(item.name)", result, item, cli: cli, listArgv: commands.listContainers, &failed)
             }
             for item in listing.networks {
-                report("network \(item.name)", cli.run(commands.networkRemove(item.id)), &failed)
+                report("network \(item.name)", cli.run(commands.networkRemove(item.id)), item,
+                       cli: cli, listArgv: commands.listNetworks, &failed)
             }
             for item in listing.volumes {
-                report("volume \(item.name)", cli.run(commands.volumeRemove(item.name)), &failed)
+                report("volume \(item.name)", cli.run(commands.volumeRemove(item.name)), item,
+                       cli: cli, listArgv: commands.listVolumes, &failed)
             }
             // 控えの adb reverse も外す(資源ではないので失敗は警告だけ)
             ServicesAdbReverse.removeAll(entries.compactMap(\.lease).flatMap(\.adbReverse)) { ConsoleOut.out($0) }
@@ -717,8 +723,9 @@ struct ServicesCommand: AsyncParsableCommand {
                 + (stoppedOwners ? " (counted after the stopped owner had removed its own resources)" : "")
         }
 
-        private func report(_ what: String, _ result: RuntimeCLIResult, _ failed: inout [String]) {
-            if result.succeeded || ServicesTeardown.isGone(result.output) {
+        private func report(_ what: String, _ result: RuntimeCLIResult, _ item: (id: String, name: String),
+                            cli: RuntimeCLI, listArgv: [String], _ failed: inout [String]) {
+            if ServicesTeardown.removedOrAbsent(result, name: item.name, reference: item.id, cli: cli, listArgv: listArgv) {
                 ConsoleOut.out("  removed \(what)")
             } else {
                 failed.append("could not remove \(what) (exit \(result.status)): \(result.tail(lines: 2))")

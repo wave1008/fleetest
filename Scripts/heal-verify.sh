@@ -9,7 +9,7 @@
 #   ② schema=v2 → 94 を2周(どちらも指紋で直って緑。2周目は「直った行の鍵が次の run まで
 #      刈られない」の確認 —— 2周だけだと踏まない不具合が実際にあった)
 #   ③ --set heal=false で 94(指紋を使わずに赤)
-#   最後に schema=v1 へ戻す(途中で落ちても trap で戻す)
+#   最後に schema=v1 へ戻す(途中で落ちても trap で戻す。中断は後片付けだけして 130(INT)/ 143(TERM)/ 129(HUP)で終える)
 #   ②の各周は run の終わりに修正提案を 94 のソースへ書き戻す(HealSourceWriteBack)。書き戻されたことを
 #   確かめてから、**周ごとに元の 94 へ戻す**(戻さないと次の周がプライマリで解決し、③が緑になる)
 #
@@ -69,28 +69,47 @@ run_step() {  # デバイスを固定して1回回す(合否は問わない。�
   "$FLEETEST" run --project "$PROJECT" --profile "$PROFILE" --device "$DEVICE" --runner local "$@"
 }
 
+# 強制終了された回の控えを、今回の退避で上書きしない
+[ ! -e "$LEDGER.healverify.bak" ] || {
+  echo "❌ 前回の退避が残っています: $LEDGER.healverify.bak(中身を確かめ、$LEDGER へ戻すか消してから実行してください)" >&2; exit 1; }
+
+# 自分が出した・退避したものだけを戻す(退避の前や2本目の起動で終わると、控えや1本目のシナリオを壊す)
+STAGED=()
+LEDGER_SAVED=0
+INTERRUPTED=0
+
 restore() {  # 途中で落ちても必ず戻す(schema → 書き戻されたソース → シナリオの配置 → 指紋の控え の順)
+  # 戻している最中の中断で restore に入り直すと、戻した控えを消す。子(schema を戻す run)は中断で止まる
+  trap 'INTERRUPTED=130' INT; trap 'INTERRUPTED=143' TERM; trap 'INTERRUPTED=129' HUP
   if [ "$SCHEMA_TOUCHED" = 1 ]; then
     run_step --skip-build --scenario "$SWITCH.S0010" >/dev/null 2>&1 \
       || echo "⚠️ schema を v1 へ戻せなかった(台: $DEVICE)" >&2
   fi
   [ -s "$WITNESS_ORIG" ] && [ -f "$WITNESS_FILE" ] && cp "$WITNESS_ORIG" "$WITNESS_FILE"
   rm -f "$WITNESS_ORIG"
-  for f in "${FILES[@]}"; do
+  for f in ${STAGED[@]+"${STAGED[@]}"}; do
     [ -f "$SCEN_DIR/$f" ] && mv "$SCEN_DIR/$f" "$DISABLED/$f"
   done
-  rm -f "$LEDGER"
-  [ -f "$LEDGER.healverify.bak" ] && mv "$LEDGER.healverify.bak" "$LEDGER"
+  if [ "$LEDGER_SAVED" = 1 ]; then
+    rm -f "$LEDGER"
+    [ -f "$LEDGER.healverify.bak" ] && mv "$LEDGER.healverify.bak" "$LEDGER"
+  fi
   return 0
 }
+on_signal() { trap - EXIT; restore; exit "$1"; }
 trap restore EXIT
+# 出す・退避する間は中断を受けない(mv と「戻す対象」の控えが食い違う)
+trap '' INT TERM HUP
 
 for f in "${FILES[@]}"; do
   [ -f "$DISABLED/$f" ] || { echo "❌ $DISABLED/$f がありません" >&2; exit 1; }
+  STAGED+=("$f")
   mv "$DISABLED/$f" "$SCEN_DIR/$f"
 done
 cp "$WITNESS_FILE" "$WITNESS_ORIG"
 [ -f "$LEDGER" ] && mv "$LEDGER" "$LEDGER.healverify.bak"
+LEDGER_SAVED=1
+trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP
 
 list_runs() { find "$RUNS_DIR" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | sort; }
 STEPS=""
@@ -127,7 +146,8 @@ step restore --skip-build --scenario "$SWITCH.S0010"
 SCHEMA_TOUCHED=0
 
 restore
-trap - EXIT
+trap - EXIT INT TERM HUP
+[ "$INTERRUPTED" = 0 ] || exit "$INTERRUPTED"
 
 STEPS="$STEPS" WRITEBACK="$WRITEBACK" python3 - <<'PY'
 import glob, json, os, sys
