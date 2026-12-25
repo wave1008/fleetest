@@ -63,3 +63,9 @@ test("畳んでいる間は serve を起動しない(掃討の途中で印を書
   assert.ok(!resume.includes("refreshDevices"),
     "serve は次のグリッド操作が立て直す(選択しただけで観測を撃たない規律。gridLivePanel.js 冒頭)");
 });
+
+test("「すべて終了して閉じる」の後に開き直したパネルで serve を起こせる", () => {
+  const controller = read("src/monitorLiveController.ts");
+  assert.match(body(controller, "stopProcesses(): void {"), /this\.serveSuspendedForSweep = false;/,
+    "コントローラは次のパネルでも使うので、閉じるときに抑止を解く");
+});

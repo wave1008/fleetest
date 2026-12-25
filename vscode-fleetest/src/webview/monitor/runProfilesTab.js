@@ -8,7 +8,7 @@
 
 import { vscode } from './vscodeApi.js';
 import { t } from '../i18n.js';
-import { clearDeviceRows, currentDeviceEntries, renderDeviceRows, setDevicePlatformScope } from './runProfileDevicesTab.js';
+import { clearDeviceRows, currentDeviceEntries, renderDeviceRows, setDevicePlatformScope, setDeviceRowsProject } from './runProfileDevicesTab.js';
 
 // 選択は「編集対象」であり、「デバイスモニター」タブの実行プロファイル選択(fleetest.profile)とは独立。
 // 自動保存(確定ボタンは無い): チェック/選択は change で即、テキストは change(= blur か Enter で
@@ -237,6 +237,7 @@ export function applyRunProfileData(message) {
   // 自動保存のたびに保存結果の反響として届く。画面と同じ値なら作り直さない(作り直すとデバイスの
   // チェックボックスが作り直され、今触っている欄からフォーカスが外れる)
   runProfileProject = message.project;
+  setDeviceRowsProject(message.project);
   if (runProfileOriginalFields !== null && runProfileValuesEqual(message.fields)) {
     runProfileOriginalFields = message.fields;
     return;

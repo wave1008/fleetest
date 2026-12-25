@@ -209,6 +209,8 @@ export class MonitorLiveController implements vscode.Disposable {
    * (stopProcesses)なら起動しない —— 起動すると閉じたパネルの裏で serve がデバイスの lease を
    * 掴んだまま居続ける(monitorProcessManager.ts の monitorStopEpoch と同じ)。 */
   private serveStopEpoch = 0;
+  /** 最後に起動を求めた時点の serveStopEpoch。取り直しの途中でパネルを開き直した再バインドもここを進める */
+  private serveWantedEpoch = 0;
   /** 予期しない終了後の自動再起動タイマー(5秒後)。dispose/停止時に必ずクリアする。 */
   private serveRestartTimer: ReturnType<typeof setTimeout> | undefined;
   /** 直近の起動時刻(ms)。close イベントでの経過時間から「起動後10秒未満での異常終了」を判定する。 */
@@ -278,6 +280,8 @@ export class MonitorLiveController implements vscode.Disposable {
   stopProcesses(): void {
     this.killActiveChild();
     this.stopServeProcess();
+    // 「すべて終了して閉じる」は畳んだままパネルを閉じる。このコントローラは次のパネルでも使う = ここで解かないと二度と起こせない
+    this.serveSuspendedForSweep = false;
   }
 
   dispose(): void {
@@ -589,7 +593,8 @@ export class MonitorLiveController implements vscode.Disposable {
       || action.type === "dragPoints" || action.type === "pressPoint") && !this.lastScreen) {
       // 上限は観測1回の応答待ち(sendServeCommand のタイムアウト)と同じ
       await this.waitForIdle(SERVE_REQUEST_TIMEOUT_MS);
-      if (!this.lastScreen) {
+      // 切り替えで宛先が取れなかった直後に、同じ取り直しをもう一度待たせない
+      if (!this.lastScreen && !(switching && this.serveTargetError !== undefined)) {
         await this.refreshSnapshot();
       }
     } else {
@@ -682,6 +687,8 @@ export class MonitorLiveController implements vscode.Disposable {
     this.serveGaveUp = false;
     this.serveTimeoutKillStreak = 0;
     this.serveDevice = device;
+    this.serveTargetError = undefined;
+    this.serveWantedEpoch = this.serveStopEpoch;
     if (this.serveRestartPending) {
       return;
     }
@@ -692,7 +699,6 @@ export class MonitorLiveController implements vscode.Disposable {
     // (旧デバイス宛)に届くことは無い。
     this.serveProcess = undefined;
     this.killServeProcess(proc);
-    const epoch = this.serveStopEpoch;
     let proceeded = false;
     // startLatest は proc が無いとき setTimeout より前に同期で走る。const で後ろに宣言すると TDZ で投げる
     let timer: NodeJS.Timeout | undefined;
@@ -702,7 +708,7 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       proceeded = true;
       clearTimeout(timer);
-      this.startServeAfterRefresh(epoch);
+      this.startServeAfterRefresh();
     };
     if (!proc) {
       startLatest();
@@ -716,14 +722,14 @@ export class MonitorLiveController implements vscode.Disposable {
 
   /** 宛先を取り直してから serve を起こす(起動の口は再バインドと自動再起動の2つともここを通る)。
    * 終わるまで serveRestartPending = 送る側は awaitServeRebind で待つ。 */
-  private startServeAfterRefresh(epoch: number): void {
+  private startServeAfterRefresh(): void {
     this.serveRestartPending = true;
     void this.refreshServeTarget()
       .catch((error: unknown) => this.failServeTarget(t("live.deviceListFailedError", { error: errorMessage(error) })))
       .then((usable) => {
         this.serveRestartPending = false;
         const target = this.serveDevice;
-        if (usable && target && epoch === this.serveStopEpoch) {
+        if (usable && target && this.serveWantedEpoch === this.serveStopEpoch) {
           this.startServeProcess(target);
         }
         // 起動できた場合もできなかった場合も待ち手を解放する(起動しなかった回を待たせ続けない)。
@@ -863,7 +869,8 @@ export class MonitorLiveController implements vscode.Disposable {
     this.serveRestartTimer = setTimeout(() => {
       this.serveRestartTimer = undefined;
       if (this.deps.isPanelActive() && this.serveDevice && !this.serveRestartPending) {
-        this.startServeAfterRefresh(this.serveStopEpoch);
+        this.serveWantedEpoch = this.serveStopEpoch;
+        this.startServeAfterRefresh();
       }
     }, 5000);
   }
@@ -1050,11 +1057,6 @@ export class MonitorLiveController implements vscode.Disposable {
 
   private async sendServeCommandNow(command: LiveServeCommand): Promise<ServeRequestOutcome> {
     await this.awaitServeRebind();
-    if (!this.serveProcess && this.serveTargetError !== undefined && !this.serveRestartPending) {
-      // 宛先が取れずに起こさなかった後の操作 = 案内どおりデバイスを起動した後かもしれないので、もう一度取り直す
-      this.startServeAfterRefresh(this.serveStopEpoch);
-      await this.awaitServeRebind();
-    }
     const proc = this.serveProcess;
     if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
       const message = this.serveTargetError ?? serveUnavailableMessage();
@@ -1244,7 +1246,7 @@ export class MonitorLiveController implements vscode.Disposable {
         break;
       case "tapPoint": {
         if (!this.lastScreen) {
-          this.postActionError(t("live.refreshFirst"));
+          this.postActionError(this.serveTargetError ?? t("live.refreshFirst"));
           break;
         }
         const point = pointFromClick(
@@ -1261,7 +1263,7 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       case "dragPoints": {
         if (!this.lastScreen) {
-          this.postActionError(t("live.refreshFirst"));
+          this.postActionError(this.serveTargetError ?? t("live.refreshFirst"));
           break;
         }
         const display = { width: message.displayWidth, height: message.displayHeight };
@@ -1287,7 +1289,7 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       case "tracePoints": {
         if (!this.lastScreen) {
-          this.postActionError(t("live.refreshFirst"));
+          this.postActionError(this.serveTargetError ?? t("live.refreshFirst"));
           break;
         }
         const screen = this.lastScreen;
@@ -1320,7 +1322,7 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       case "pressPoint": {
         if (!this.lastScreen) {
-          this.postActionError(t("live.refreshFirst"));
+          this.postActionError(this.serveTargetError ?? t("live.refreshFirst"));
           break;
         }
         const point = pointFromClick(
@@ -1339,7 +1341,7 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       case "doubleTapPoint": {
         if (!this.lastScreen) {
-          this.postActionError(t("live.refreshFirst"));
+          this.postActionError(this.serveTargetError ?? t("live.refreshFirst"));
           break;
         }
         const point = pointFromClick(

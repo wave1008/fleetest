@@ -1476,12 +1476,17 @@ function reloadDevicePickIfOpen() {
   requestInstalledDevices();
 }
 
+// 開いた時点の追加先。開いたままプロジェクトが切り替わると今の選択は別のプロジェクトのもの
+let devicePickTarget = null;
+
 function openDevicePickModal() {
   if (!selectedRunProfile) {
     return;
   }
   devicePickOpen = true;
   devicePickAdding = false;
+  devicePickTarget = { project: runProfileProject, profile: selectedRunProfile };
+  clearDevicePickRows();
   pendingAutoChecks = []; // 前回開いた際の残留分があれば捨てて、新規セッションはクリーンに始める
   devicePickOk.textContent = 'OK';
   devicePickCancel.disabled = false;
@@ -1693,7 +1698,7 @@ devicePickOk.addEventListener('click', () => {
   devicePickError.classList.remove('info');
   devicePickError.textContent = '';
   vscode.postMessage({
-    type: 'runProfileDevicesSync', project: runProfileProject, profile: selectedRunProfile, add: add,
+    type: 'runProfileDevicesSync', ...devicePickTarget, add: add,
     source: devicePickRowsSource,
   });
 });

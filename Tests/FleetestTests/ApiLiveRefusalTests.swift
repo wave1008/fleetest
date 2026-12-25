@@ -13,6 +13,35 @@ final class ApiLiveRefusalTests: XCTestCase {
         XCTAssertNil(ApiLiveServe.androidSwappedMessage(serial: "s", startAVD: "Pixel_A", currentAVD: nil))
     }
 
+    /// 入れ替わりを断ったら、撃たずに応答を返して終わる(残ると、同じデバイスを開き直しても毎回断る)
+    func testSwappedEmulatorEndsTheServeAfterAnswering() throws {
+        let text = try liveSource()
+        let start = try XCTUnwrap(text.range(of: "let refusal = Self.androidSwappedMessage("))
+        let end = try XCTUnwrap(text.range(of: "\n            }\n", range: start.upperBound..<text.endIndex))
+        let branch = text[start.upperBound..<end.lowerBound]
+        let answer = try XCTUnwrap(branch.range(of: "emitRefusal("))
+        let done = try XCTUnwrap(branch.range(of: "noteCommandEnd()"))
+        let leave = try XCTUnwrap(branch.range(of: "break"))
+        XCTAssertLessThan(answer.lowerBound, leave.lowerBound)
+        XCTAssertLessThan(done.lowerBound, leave.lowerBound)
+    }
+
+    /// 断りは操作の結果と観測の2行で答える(観測が無いと拡張が時間切れまで待つ)
+    func testRefusalAnswersBothEvents() throws {
+        let text = try liveSource()
+        let start = try XCTUnwrap(text.range(of: "private func emitRefusal("))
+        let end = try XCTUnwrap(text.range(of: "\n    }\n", range: start.upperBound..<text.endIndex))
+        let body = text[start.upperBound..<end.lowerBound]
+        XCTAssertTrue(body.contains("emitLine(ApiLiveActionResultEvent("))
+        XCTAssertTrue(body.contains("emitLine(ApiLiveSnapshotEvent("))
+    }
+
+    private func liveSource() throws -> String {
+        try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/fleetest/ApiLiveCommand.swift"), encoding: .utf8)
+    }
+
     /// 乗り換えられなかった回は、前のドライバで追従も観測もせずに次の命令へ進む
     func testRefusalWithoutRerouteDoesNotTouchThePreviousDriver() throws {
         let url = URL(fileURLWithPath: #filePath)

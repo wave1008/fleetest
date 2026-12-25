@@ -73,7 +73,7 @@ const PROFILE_INFO = {
 
 function runProfileData(devices) {
   return {
-    type: "runProfileData", profile: "all", ok: true, error: null,
+    type: "runProfileData", project: "P", profile: "all", ok: true, error: null,
     fields: {
       app: "", devices,
       heal: true, fmTextVisibilityCheck: true, screenLooksLike: true, ocrTextVisibilityCheck: true, preferCheckStateClassifier: true,
@@ -123,6 +123,7 @@ test("右クリック→除去は、その行のマシンを載せて送る", (t
   rows[1].dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, clientX: 10, clientY: 10 }));
   document.getElementById("run-profile-device-menu-item").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   const remoteRemove = posted.filter((m) => m.type === "runProfileDeviceRemove").pop();
+  assert.equal(remoteRemove.project, "P", "無いとホストが依頼を捨てる");
   assert.equal(remoteRemove.devices.length, 1);
   assert.equal(remoteRemove.devices[0].name, "シミュ1");
   assert.equal(remoteRemove.devices[0].machine, "M1Max");

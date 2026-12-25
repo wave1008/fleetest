@@ -61,7 +61,7 @@ test("待つのは再バインド中だけ・上限を置く", () => {
 
 test("再バインドは起動の成否に関わらず待ち手を解放する", () => {
   const source = controllerSource();
-  const fn = body(source, "private startServeAfterRefresh(epoch: number): void {");
+  const fn = body(source, "private startServeAfterRefresh(): void {");
   assert.match(
     fn,
     /startServeProcess\(target\);\s*\}\s*this\.wakeServeReadyWaiters\(\);/,
@@ -86,14 +86,22 @@ test("再バインドの timer は同期で走る startLatest より前に宣言
 test("serve の起動は再バインドも自動再起動も、宛先を取り直してから", () => {
   const source = controllerSource();
   assert.equal((source.match(/this\.startServeProcess\(/g) ?? []).length, 1, "起動の口は startServeAfterRefresh だけ");
-  const start = body(source, "private startServeAfterRefresh(epoch: number): void {");
+  const start = body(source, "private startServeAfterRefresh(): void {");
   assert.match(start, /refreshServeTarget\(\)[\s\S]*this\.startServeProcess\(target\)/);
   assert.match(start, /if \(usable && /, "取り直せなかった回は起こさない");
-  assert.match(body(source, "private rebindServeProcess("), /this\.startServeAfterRefresh\(epoch\)/);
+  assert.match(body(source, "private rebindServeProcess("), /this\.startServeAfterRefresh\(\)/);
   assert.match(body(source, "private scheduleServeRestart(): void {"), /this\.startServeAfterRefresh\(/);
-  assert.match(body(source, "private async sendServeCommandNow("),
-    /this\.serveTargetError !== undefined && [\s\S]*this\.startServeAfterRefresh\([\s\S]*await this\.awaitServeRebind\(\)/,
-    "宛先が取れなかった後の操作は、取り直してから断る");
+  assert.ok(!body(source, "private async sendServeCommandNow(").includes("startServeAfterRefresh("),
+    "取り直しは呼び手の ensureServeProcess が済ませている(ここでも撃つと1操作で2回待つ)");
   const refresh = body(source, "private async refreshServeTarget(): Promise<boolean> {");
   assert.match(refresh, /await this\.queryLocalDevices\(\)[\s\S]*serveTargetFromList\(listed, id\)/);
+});
+
+test("取り直しの途中でパネルを開き直した再バインドも、起動する側に数える", () => {
+  const source = controllerSource();
+  assert.match(body(source, "private rebindServeProcess("),
+    /this\.serveWantedEpoch = this\.serveStopEpoch;\s*if \(this\.serveRestartPending\) \{\s*return;/,
+    "起動中で戻る前に進める(後ろだと、開き直した最初の操作が「起動していません」で失敗する)");
+  assert.match(body(source, "private startServeAfterRefresh(): void {"),
+    /usable && target && this\.serveWantedEpoch === this\.serveStopEpoch/, "閉じたパネルの裏では起こさない");
 });

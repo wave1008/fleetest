@@ -1865,7 +1865,7 @@ export class MonitorPanelController implements vscode.Disposable {
     this.processManager.stopMonitorProcess();
     this.processManager.stopHostMetricsProcess();
     // 1.5) 自分のライブ操作の serve も畳む(その印で `bridge down --all` が丸ごと断られ、ブリッジが残る。MN-48)。
-    //      この後タブを閉じるので resumeServeAfterSweep は要らない(serve は dispose で止まる)
+    //      この後タブを閉じるので resumeServeAfterSweep は要らない(抑止は stopProcesses が解く)
     await this.live.suspendServeForSweep();
     // 2) iOS ブリッジをシミュレータ本体を残してクリーン停止(xcuitest+inapp。pid/inapp ファイル基準で
     //    SIGTERM→simctl terminate。simctl shutdown はしない=「デバイスモニター」タブの領域)。
@@ -1898,6 +1898,7 @@ export class MonitorPanelController implements vscode.Disposable {
     const targets = planResidentKill(remaining, {
       ownPid: process.pid,
       isWorkspaceOwned: (command) => this.isWorkspaceOwned(command),
+      binaryDirs: binaryDirs(this.getConfig().binaryPath),
       bridgeDownRefused,
       androidDownRefused,
     });

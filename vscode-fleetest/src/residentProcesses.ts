@@ -125,9 +125,9 @@ const KNOWN_EXECUTABLE_RE =
   /\/(?:fleetest(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?|xcodebuild|FleetestRunnerUITests-Runner|qemu-system-[A-Za-z0-9_-]+)(?=\s|$)/g;
 
 /** 絶対パスの実行ファイルの先頭部分(空白入りのフォルダ名を含みうる)として読めるか。後ろに別の引数(絶対パス・
- *  オプション)が挟まるもの、先頭が bin 配下のコマンド(`/usr/bin/git …`)は、その引数なので実行ファイルと読まない */
+ *  オプション)が挟まるもの、先頭がシステムの bin のコマンド(`/usr/bin/git …`)は、その引数なので実行ファイルと読まない */
 function isExecutablePrefix(prefix: string): boolean {
-  return prefix.startsWith("/") && !/ [/-]\S/.test(prefix) && !/\/s?bin\//.test(prefix.split(" ")[0] ?? "");
+  return prefix.startsWith("/") && !/ [/-]\S/.test(prefix) && !/^\/(?:usr\/(?:local\/)?|opt\/homebrew\/)?s?bin\//.test(prefix);
 }
 
 /** ps のコマンド列を実行ファイル(argv[0] に当たる部分)と引数に分ける。**種別と signal は実行ファイルだけで決める** ——
@@ -160,11 +160,14 @@ export function splitCommand(
 
 /** SIGKILL でなく SIGTERM だけを送る相手か(run 型・シナリオ実行バイナリ・`api services-owner`・`api fm-serve`)。
  *  後の3つは分類が汎用の "fleetest" 型なので実行ファイル名と引数で見る */
-export function hasOwnTeardown(p: Pick<ResidentProcess, "type" | "command">): boolean {
+export function hasOwnTeardown(
+  p: Pick<ResidentProcess, "type" | "command">,
+  binaryDirs: readonly string[] = [],
+): boolean {
   if (TEARDOWN_RESIDENT_TYPES.has(p.type)) {
     return true;
   }
-  const { name, args } = splitCommand(p.command);
+  const { name, args } = splitCommand(p.command, binaryDirs);
   return (
     name === "fleetest-scenarios" ||
     name.startsWith("fleetest-scenarios-") ||
@@ -476,6 +479,8 @@ export function commandContainsPath(command: string, dir: string): boolean {
 export interface ResidentKillPlanOptions {
   readonly ownPid: number;
   readonly isWorkspaceOwned: (command: string) => boolean;
+  /** 種別を決めたときと同じもの。欠けると空白入りのフォルダの実行バイナリを読み違えて SIGKILL になる */
+  readonly binaryDirs: readonly string[];
   /** `bridge down --all` が非 0 終了(断られた)か。true なら iOS 系ブリッジ型を対象から外す。 */
   readonly bridgeDownRefused: boolean;
   /** `bridge down --platform android` が非 0 終了か。true なら android-bridge を対象から外す。 */
@@ -510,7 +515,7 @@ export function planResidentKill(
         continue;
       }
     }
-    out.push({ pid: p.pid, signal: hasOwnTeardown(p) ? "SIGTERM" : "SIGKILL" });
+    out.push({ pid: p.pid, signal: hasOwnTeardown(p, opts.binaryDirs) ? "SIGTERM" : "SIGKILL" });
   }
   return out;
 }

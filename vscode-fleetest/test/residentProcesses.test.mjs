@@ -10,6 +10,7 @@ import {
   parseAndroidBridges,
   parseResidentProcesses,
   planResidentKill,
+  splitCommand,
   BRIDGE_RESIDENT_TYPES,
   TEARDOWN_RESIDENT_TYPES,
 } from "../src/residentProcesses";
@@ -397,4 +398,20 @@ test("classifyResident: 空白を含むパスの実行ファイルは分類す�
   for (const [cmd, type] of cases) {
     assert.equal(classifyResident(cmd)?.type, type, cmd);
   }
+});
+
+test("planResidentKill: 空白入りのフォルダに置いたシナリオ実行バイナリも SIGTERM のみ", () => {
+  const dir = "/Users/w/fleetest my dir/.build/debug";
+  const items = parseResidentProcesses(`10 1 S ${dir}/fleetest-scenarios-X run`, { binaryDir: dir });
+  assert.equal(items.length, 1);
+  const plan = planResidentKill(items, {
+    ownPid: 1, isWorkspaceOwned: () => true, binaryDirs: [dir], bridgeDownRefused: false, androidDownRefused: false,
+  });
+  assert.deepEqual(plan, [{ pid: 10, signal: "SIGTERM" }]);
+});
+
+test("splitCommand: 利用者の bin の下の空白入りフォルダは実行ファイル・システムの bin のコマンドの引数は違う", () => {
+  assert.equal(splitCommand("/Users/w/bin/My Folder/.build/debug/fleetest api run").name, "fleetest");
+  assert.equal(splitCommand("/usr/bin/tail logs/fleetest").name, "tail");
+  assert.equal(splitCommand("/opt/homebrew/bin/rg x/fleetest").name, "rg");
 });

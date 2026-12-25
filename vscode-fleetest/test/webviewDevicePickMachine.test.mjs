@@ -258,3 +258,53 @@ test("別のホストの一覧へ、前のホストで付けたチェックを�
 
   assert.equal(box().checked, false);
 });
+
+function checkFirstIosRow(window, document) {
+  const box = document.querySelector("#device-pick-ios-body .device-pick-row input[type=checkbox]");
+  box.checked = true;
+  box.dispatchEvent(new window.Event("change", { bubbles: true }));
+}
+
+const runProfileData = (project, profile) => ({
+  type: "runProfileData", project, profile, ok: true, fields: { app: "", devices: [] },
+});
+
+test("開いたままプロジェクトが切り替わっても、OK は開いたときのプロジェクトとプロファイルへ送る", (t) => {
+  const posted = [];
+  const { window, document } = createWebview((message) => posted.push(message));
+  t.after(() => window.close());
+
+  post(window, {
+    type: "profileInfo", projects: ["P", "Q"], profiles: ["all"], current: "all", filter: "all", apps: [],
+    project: "P", projectDir: "TestProjects/P", devices: [],
+  });
+  post(window, runProfileData("P", "all"));
+  document.getElementById("btn-run-profile-device-add-existing").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  post(window, INSTALLED_ONE_IOS);
+  checkFirstIosRow(window, document);
+  post(window, {
+    type: "profileInfo", projects: ["P", "Q"], profiles: ["other"], current: "other", filter: "other", apps: [],
+    project: "Q", projectDir: "TestProjects/Q", devices: [],
+  });
+  post(window, runProfileData("Q", "other"));
+  document.getElementById("device-pick-ok").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+  const sync = posted.find((m) => m.type === "runProfileDevicesSync");
+  assert.equal(sync.project, "P");
+  assert.equal(sync.profile, "all");
+});
+
+test("開き直したら、キャンセルした回のチェックと行を残さない", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+
+  openDevicePickModal(window, document);
+  post(window, INSTALLED_ONE_IOS);
+  checkFirstIosRow(window, document);
+  document.getElementById("device-pick-cancel").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  openDevicePickModal(window, document);
+  assert.equal(document.querySelectorAll("#device-pick-ios-body .device-pick-row").length, 0);
+  post(window, INSTALLED_ONE_IOS);
+  assert.equal(document.querySelector("#device-pick-ios-body .device-pick-row input[type=checkbox]").checked, false);
+  assert.equal(document.getElementById("device-pick-ok").disabled, true);
+});
