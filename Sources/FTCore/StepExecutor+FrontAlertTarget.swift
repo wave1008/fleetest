@@ -14,6 +14,9 @@ extension StepExecutor {
         let start = ContinuousClock.now
         let appTree = try? await driver.snapshot()
         phase.snapshotMs += DurationConversion.milliseconds(ContinuousClock.now - start)
+        // 主ドライバが SpringBoard を見ているセッション(MCP の ft_launch springboard)では、当たるのは裏のアプリでなくアラートのボタン自身。
+        // 裏の要素と数えると、名指したボタンより先に登録のボタンを押す(権限の答えが逆になる)
+        if appTree?.sessionBundleID == ForegroundState.springboard { return .alertOnly }
         guard let appTree, let inApp = LocatorResolver.resolveDetailed(step: step, in: appTree) else { return .alertOnly }
         func clause(_ used: FlowLocator?) -> Int { used.flatMap { step.fallbacks?.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 }
         guard step.action == "tap", (step.duration ?? 0) == 0, step.linkText == nil,

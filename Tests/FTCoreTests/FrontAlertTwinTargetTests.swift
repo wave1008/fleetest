@@ -98,6 +98,21 @@ final class FrontAlertTwinTargetTests: XCTestCase {
         XCTAssertTrue(taps(log).last?.hasPrefix("primary.tap") == true, "\(log.entries)")
     }
 
+    /// 主ドライバが SpringBoard を見ているときは、当たるのは裏のアプリでなくアラートのボタン自身。登録のボタンで先に答えない
+    func testANamedAlertButtonWinsOverTheRegistrationWhenTheSessionIsOnSpringBoard() async {
+        let log = CallLog()
+        let tree = alertTree() + [button(ref: 10, "許可しない")]
+        let app = FakeAppDriver(name: "primary", log: log, snapshotElements: [tree])
+        app.sessionBundleIDs = ["com.apple.springboard"]
+        let board = FakeAppDriver(name: "fallback", log: log, snapshotElements: [tree])
+        board.systemAlertFrames = [front, clear]
+        let executor = StepExecutor(driver: app, fallbackDriver: board, isAndroid: false, tunables: RunTunables())
+        executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*写真*", button: "許可しない"))
+        assertPassed(await executor.execute(tap))
+        XCTAssertEqual(taps(log).count, 1, "\(log.entries)")
+        XCTAssertFalse(taps(log).contains { $0.contains("10") }, "名指していない登録のボタンを押した: \(log.entries)")
+    }
+
     /// 題名の文字・予備の節だけがアラートに当たる手と、押すだけでない手は、アプリの要素を指している = 覆われているので撃たない
     func testAMatchThatIsNotTheAlertsOwnButtonDoesNotPressAnything() async {
         let allow = [button(ref: 1, "許可"), button(ref: 2, "写真の一覧")]

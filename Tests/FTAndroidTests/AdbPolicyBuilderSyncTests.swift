@@ -119,8 +119,8 @@ final class SimctlDevicectlPolicySourceSyncTests: XCTestCase {
         "delete": ["DeviceDeletion.swift"],
         "erase": ["DeviceWiper.swift", "SimulatorEraseForRecovery.swift"],
         "io": ["HostRecordingProbe.swift", "IOSSimulatorVideoRecorder.swift", "SimulatorActiveDisplay.swift"],
-        "shutdown": ["DevicesCommand.swift", "DisplayFreezeWatch.swift", "ProfileWorkerFactory.swift",
-                     "SimulatorBoot.swift", "SimulatorServiceSettings.swift", "SimulatorShutdownRetry.swift"],
+        "shutdown": ["DevicesCommand.swift", "SimulatorBoot.swift", "SimulatorServiceSettings.swift",
+                     "SimulatorShutdownRetry.swift"],
         "ui": ["SimulatorAppearanceArbiter.swift"],
     ]
 
