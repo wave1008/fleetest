@@ -605,6 +605,7 @@ extension StepExecutor {
                     let widened = pagesPerSwipe || oneEdgeCentreInside
                     slowDragRefusedBesidePressables = false  // この寄せで slowDrag を呼んだ回の結果だけを読む(前の周・前のステップの true を持ち越さない)
                     if liftedModalFramesThisStep == nil, path == nil || pagesPerSwipe || oneEdgeCentreInside,
+                       !namedFrameIsBehindKeyboard(viewport, keyboard: effectiveKeyboard, in: snapshot),
                        let raw = ScrollRecoveryGeometry.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back),
                        case let jump = widened ? (raw < 0 ? -1 : 1) * max(abs(raw), Self.clipRecoveryMinimumJump) : raw,
                        abs(jump) >= 40,
@@ -645,6 +646,11 @@ extension StepExecutor {
                         clipRecoverySent += 1
                         clipRecoveryTargetBeforeSend = element; clipRecoveryScreenBeforeSend = snapshot.screen
                         previousSnapshot = keyboardClosedBeforeSwipe ?? snapshot
+                        if let closed = keyboardClosedBeforeSwipe {
+                            if swipes == 1 { startSnapshot = closed }
+                            step = NamedScrollFrame.reframed(step, before: snapshot, after: closed)
+                            searchStep = NamedScrollFrame.reframed(searchStep, before: snapshot, after: closed)
+                        }
                         justSentClipRecovery = true
                         continue
                     }
@@ -669,7 +675,9 @@ extension StepExecutor {
                     // 寄せる前にも関所を通す(木に居て見切れた対象は触れられない側の関所を通らず、モーダルの上で寄せを撃っていた。`modalGateOnce`)
                     if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
                                                              vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
-                    leadingEdgeNudged = true
+                    // 送らない回は使い切りにしない(キーボードを閉じた後の周で寄せる)
+                    let behindKeyboard = namedFrameIsBehindKeyboard(viewport, keyboard: effectiveKeyboard, in: snapshot)
+                    leadingEdgeNudged = !behindKeyboard
                     let extent = alongVertical ? viewport.height : viewport.width
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
                     // 関所を外した回はドラッグの代わりに聞いた容器の中の払いを同じ向きへ1本(軌跡が無ければ止める)
@@ -682,7 +690,8 @@ extension StepExecutor {
                         if viaX { viaXCUITest = true }
                         if !searchSendLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                         nudged = true
-                    } else if let nudgeArea = await nudgeDragArea(for: element, in: snapshot, viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard)),
+                    } else if !behindKeyboard,
+                              let nudgeArea = await nudgeDragArea(for: element, in: snapshot, viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard)),
                               await slowDrag(jump: jump, container: nudgeArea,
                                              screen: snapshot.screen, vertical: alongVertical,
                                              avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !(swipes > 0 && movedByThisRead(snapshot)), phase: &phase) {
@@ -811,6 +820,9 @@ extension StepExecutor {
                                     + " so the search \(closedNote) and started over"
                             }
                             if let base = searchStepBeforeAreaFrames { searchStep = base; searchStepBeforeAreaFrames = nil }
+                            step = NamedScrollFrame.reframed(step, before: snapshot, after: after)
+                            searchStep = NamedScrollFrame.reframed(searchStep, before: snapshot, after: after)
+                            if namedScrollFrameThisStep != nil { startSnapshot = after }
                             previousSnapshot = after; unmovedRounds = 0; attempt = 0; budgetCredit = 0; keyboardClosedAndRecounted = true
                             continue
                         }
@@ -1116,6 +1128,9 @@ extension StepExecutor {
                                     }
                                 }
                                 // 本数も数え直す(途中で閉じた経路 `.startedOver` と同じ)。数え直さないと閉じる前の払いが予算を食い、閉じた後は1本で尽きる
+                                step = NamedScrollFrame.reframed(step, before: confirmed.snapshot, after: after)
+                                searchStep = NamedScrollFrame.reframed(searchStep, before: confirmed.snapshot, after: after)
+                                if namedScrollFrameThisStep != nil { startSnapshot = after }
                                 previousSnapshot = after; unmovedRounds = 0; attempt = 0; budgetCredit = 0; keyboardClosedAndRecounted = true
                                 continue
                             }
@@ -1306,6 +1321,7 @@ extension StepExecutor {
                     searchStep = NamedScrollFrame.reframed(searchStep, before: snapshot, after: after)
                     // 払っていない = 払いの周回を使わない・前の読みを残さない(申告の上端の待ちと同じ。閉じた動きを払いの移動と数えない)
                     previousSnapshot = nil; unmovedRounds = 0; declaredTopRetries += 1; attempt -= 1
+                    if swipes == 0 { startSnapshot = after }
                     continue
                 }
                 keyboardClosedBeforeSwipe = nil
@@ -1319,7 +1335,11 @@ extension StepExecutor {
                 scrollTraceLastSend = "swipe"
                 previousSnapshot = keyboardClosedBeforeSwipe ?? snapshot
                 sentPlainSwipe = true
-                if swipes == 1, let closed = keyboardClosedBeforeSwipe { startSnapshot = closed }
+                if let closed = keyboardClosedBeforeSwipe {
+                    if swipes == 1 { startSnapshot = closed }
+                    step = NamedScrollFrame.reframed(step, before: snapshot, after: closed)
+                    searchStep = NamedScrollFrame.reframed(searchStep, before: snapshot, after: closed)
+                }
                 attempt = ScrollSearchBudget.attemptAfterSending(attempt: attempt, previousSwipeMoved: previousSwipeMoved)
                 swipeAwaitingWeight = true
             }

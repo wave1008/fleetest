@@ -198,6 +198,7 @@ extension StepExecutor {
         var step = await scrollFrameFromXCUITestTree(step, inApp: settledBefore.snapshot,
                                                     vertical: direction == .up || direction == .down, phase: &phase)
         var latest: SnapshotResponse? = settledBefore.snapshot
+        var beforeSends = settledBefore.snapshot  // 「何も動かなかった」の比較の元。1本目の前にキーボードを閉じた回は閉じた後の木(組み直しを送りの動きと数えない)
         logSearchRead("read s0", settledBefore.snapshot, container: SearchContentRegion.region(step, in: settledBefore.snapshot))
         // 名指しの容器が申告で別の軸にしか動かないなら1本も撃たずに断る(撃つと項目を押す)
         if let refusal = Self.declaredOtherAxisRefusal(step: step, in: settledBefore.snapshot, vertical: direction == .up || direction == .down) {
@@ -217,6 +218,10 @@ extension StepExecutor {
             if try await swipeWithFallback(direction, intent: .search, path: path,
                                            guardingKeyboardIn: latest, step: step,
                                            phase: &phase) { viaXCUITest = true }
+            if let latest, let closed = keyboardClosedBeforeSwipe {
+                step = NamedScrollFrame.reframed(step, before: latest, after: closed)
+                if sentSwipes == 0 { beforeSends = closed }
+            }
             sentSwipes += 1
             // 続けて投げるとフリングの停止だけに消費されて空振りする(Android 実測)。
             // 「repeat 回ぶん送る」を守るため、次のスワイプ前に静止を待つ。
@@ -261,12 +266,12 @@ extension StepExecutor {
         // 消えただけで「動いた」になり、半開きのシートの中で何も動かなかったことを黙っていた(Apple マップの場所カード)
         let wroteFrame = step.scrollFrame != nil || step.scrollFrameRect != nil
         if !skippingSettle(step), let latest,
-           wroteFrame ? SearchContentRegion.sameContent(step, settledBefore.snapshot, latest)
-                      : ContentSignature.same(settledBefore.snapshot.elements, latest.elements) {
+           wroteFrame ? SearchContentRegion.sameContent(step, beforeSends, latest)
+                      : ContentSignature.same(beforeSends.elements, latest.elements) {
             // 書いた枠が一覧でない要素(行・入力欄)で、枠の外の画面は変わった = 払いは効いている(返信の行は元へ戻り、結果は枠の外の表示に出る)。
             // 「動かなかった・端かも」と言わない
             let frameIsNotScroller = wroteFrame && ExplicitScrollFrame.writtenFrameIsNotScroller(step, in: latest)
-            if frameIsNotScroller, !ContentSignature.same(settledBefore.snapshot.elements, latest.elements) {
+            if frameIsNotScroller, !ContentSignature.same(beforeSends.elements, latest.elements) {
                 return StepOutcome(status: .passed, driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
             }
             noteCodesThisStep.insert(.scrollMovedNothing)
@@ -546,11 +551,14 @@ extension StepExecutor {
             // 居る側へ送って「動かない = 端」と ✅ にした(60周目 amax F2)。指の払いは見た目どおりに効く(scrollUp は 4/4 で動いた)
             if isAndroid, let element = scrollingElement,
                DeclaredScrollEdge.rowsRunAgainstAxis(of: element, in: settled.snapshot, vertical: vertical),
-               let stroke = path ?? ScrollGeometry.flickPath(
-                    container: element.frame, viewport: settled.snapshot.screen, kind: FlickKind.edge(for: direction),
-                    startMarginRatio: FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: vertical)) {
-                let avoided = avoidingPickerWheelStart(try await clearingBottomGestureBand(stroke, frame: element.frame, screen: settled.snapshot.screen),
-                                                       vertical: vertical, aim: element.frame, in: settled.snapshot.elements, screen: settled.snapshot.screen)
+               let stroke = try await reversedListStroke(path, element: element, direction: direction, in: settled.snapshot, step: step, phase: &phase) {
+                if let closed = keyboardClosedBeforeSwipe {
+                    if redirectedTo == nil { step = NamedScrollFrame.reframed(step, before: settled.snapshot, after: closed) }
+                    previous = Self.edgeSignature(closed, contentRegion: edgeContentRegion(step: step, in: closed))
+                }
+                let tree = keyboardClosedBeforeSwipe ?? settled.snapshot, frame = keyboardClosedBeforeSwipe.flatMap { _ in stroke.region } ?? element.frame
+                let avoided = avoidingPickerWheelStart(try await clearingBottomGestureBand(stroke, frame: frame, screen: tree.screen),
+                                                       vertical: vertical, aim: frame, in: tree.elements, screen: tree.screen)
                 let viaTypeDriver = try await dragWithFallback(path: avoided.path, durationSeconds: FlowStep.defaultFlickDurationSeconds,
                                                                phase: &phase)
                 notePickerStart(avoided.note)
@@ -580,6 +588,11 @@ extension StepExecutor {
                 break
             }
             if swipedViaXCUITest { viaXCUITest = true }
+            // 閉じた後の木から比べる(組み直しの動きを送りに数えると「何も動かなかった」の注記が消える)
+            if let closed = keyboardClosedBeforeSwipe {
+                if redirectedTo == nil { step = NamedScrollFrame.reframed(step, before: settled.snapshot, after: closed) }
+                previous = Self.edgeSignature(closed, contentRegion: edgeContentRegion(step: step, in: closed))
+            }
             sentSwipes += 1
             // 端を申告しない構成のときだけ、次の周回で中身の動いた量を基準と比べる
             // (ドライバの申告・容器の scrollActions がある構成は今までどおり)。**iOS だけ** —— `EdgeProbe.distance` は pt で
@@ -593,7 +606,7 @@ extension StepExecutor {
             let fingerSwipe = !primaryCaptureOmitsSystemUI || swipedViaXCUITest
             if !isAndroid, direction == .down, fingerSwipe, driver.reachedEdgeOnLastSwipe == nil,
                scrollingElement?.scrollActions == nil {
-                lastFullSwipe = (settled.snapshot,
+                lastFullSwipe = (keyboardClosedBeforeSwipe ?? settled.snapshot,
                                  path.map { vertical ? abs($0.toY - $0.fromY) : abs($0.toX - $0.fromX) })
             }
             // **ドライバが「もう端」と言えるなら、署名の2回不変を待たない**。
@@ -702,7 +715,7 @@ extension StepExecutor {
             // (Android の CMP / Flutter / RN で間欠。遷移のタップから約 0.5 秒後に撃って `top=row_01` のまま)
             let settled = try await settledSignature(phase: &phase)
             if settled.changed { noteCodesThisStep.insert(.settledBeforeGesture) }
-            let snapshot = settled.snapshot
+            var snapshot = settled.snapshot
             flickBefore = snapshot
             step = await scrollFrameFromXCUITestTree(step, inApp: snapshot, vertical: kind.isVertical, phase: &phase)
             let container: FTRect?
@@ -742,17 +755,18 @@ extension StepExecutor {
             if let refusal = Self.declaredOtherAxisRefusal(step: step, in: snapshot, vertical: kind.isVertical) {
                 return StepOutcome(status: .failed("flick not sent: " + refusal))
             }
-            if let container {
-                path = ScrollGeometry.flickPath(
-                    container: container, viewport: snapshot.screen, kind: kind,
-                    startMarginRatio: step.startMarginRatio
-                        ?? FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: kind.isVertical))
-                // **名指しの容器に動かせる幅が無い**(margin で潰れた・画面の外等)なら全画面へ落とさず止める(scroll と同じ。DR-386)
+            if var container {
+                path = namedOrFullFlickPath(kind, container: container, step: step, in: snapshot)
+                // **名指しの容器に動かせる幅が無い**(margin で潰れた・画面の外等)なら全画面へ落とさず止める(scroll と同じ。DR-386)。
+                // キーボードが隠しているだけなら閉じて作り直す
                 if path == nil, let named = namedScrollFrameThisStep {
-                    let noRoom = ScrollFrameNoRoom(name: named.name, frame: container,
-                                                   reachable: ScrollFrameNoRoom.reachable(container, in: snapshot.screen),
-                                                   marginsGiven: step.startMarginRatio != nil)
-                    return StepOutcome(status: .failed(noRoom.message(what: "flick")))
+                    do {
+                        (path, container, snapshot) = try await flickPathAfterClosingKeyboard(kind, named: named, container: container, step: step,
+                                                                                              in: snapshot, phase: &phase)
+                        flickBefore = snapshot
+                    } catch let noRoom as ScrollFrameNoRoom {
+                        return StepOutcome(status: .failed(noRoom.message(what: "flick")))
+                    }
                 }
                 if let built = path {
                     let avoided = avoidingPickerWheelStart(try await clearingBottomGestureBand(built, frame: container, screen: snapshot.screen),

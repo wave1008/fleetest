@@ -48,7 +48,10 @@ extension StepExecutor {
             var unchanged = 0
             var swipes = 0
             var viaXCUITest = false
-            for attempt in 0...maxSwipes {
+            var step = step
+            var attempt = -1, keyboardClosed = false
+            while attempt < maxSwipes {
+                attempt += 1
                 // 送った直後は整定を待ってから撮る(スクロール探索と同じ。動いている画面を切り出さない)
                 var snapshot = try await settledSignature(phase: &phase).snapshot
                 try await dismissInterruption(in: &snapshot, phase: &phase)
@@ -67,10 +70,23 @@ extension StepExecutor {
                         step, action: "search", swipes: swipes, owner: snapshot.sessionBundleID,
                         typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot)))
                 }
-                if try await swipeWithFallback(direction, intent: .search,
-                                               path: scrollPath(step: step, intent: .search, in: snapshot),
+                let path = scrollPath(step: step, intent: .search, in: snapshot)
+                // 名指しの枠をキーボードが隠していて払えない回は、閉じて照合し直してから払う(閉じて見えた画像を通り過ぎない。`runScrollSearch` と同じ)
+                if path == nil, let noRoom = scrollFrameNoRoomThisStep, !keyboardClosed, KeyboardWait.isShown(snapshot) {
+                    keyboardClosed = true
+                    let after = try await closeKeyboardHidingNamedFrame(noRoom, in: snapshot, step: step, phase: &phase)
+                    step = NamedScrollFrame.reframed(step, before: snapshot, after: after)
+                    previous = nil; unchanged = 0; attempt -= 1
+                    continue
+                }
+                keyboardClosedBeforeSwipe = nil
+                if try await swipeWithFallback(direction, intent: .search, path: path,
                                                guardingKeyboardIn: snapshot, step: step,
                                                phase: &phase) { viaXCUITest = true }
+                if let closed = keyboardClosedBeforeSwipe {
+                    step = NamedScrollFrame.reframed(step, before: snapshot, after: closed)
+                    previous = Self.edgeSignature(closed, contentRegion: edgeContentRegion(step: step, in: closed))
+                }
                 swipes += 1
             }
             scrollSwipesThisStep = swipes

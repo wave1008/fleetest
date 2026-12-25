@@ -56,6 +56,8 @@ final class FakeAppDriver: AppDriver {
     private(set) var rotateCallCount = 0
     /// 画面(snapshot.screen)の向き。rotate が反映したときだけ変わる
     var screenOrientation: FTOrientation = .portrait
+    /// 指定すると画面の寸法をこれに固定する(画像の照合など、絵と寸法を合わせる回用)
+    var screenOverride: FTRect?
     /// SnapshotResponse.keyboardFrame(全 snapshot() 呼び出しに一律で乗せる。
     /// キーボード遮蔽の配線テスト専用。既定 nil = 従来どおりキーボード非表示扱い)。
     /// **keyboardFrames(呼び出し回数ぶんの列)が設定されていればそちらを優先する**
@@ -187,9 +189,9 @@ final class FakeAppDriver: AppDriver {
         }
         let owner: String? = sessionBundleIDs.flatMap { $0.isEmpty ? nil : $0[min(snapshotCallCount - 1, $0.count - 1)] } ?? nil
         var response = SnapshotResponse(sessionBundleID: owner,
-                                screen: screenOrientation == .portrait
+                                screen: screenOverride ?? (screenOrientation == .portrait
                                     ? FTRect(x: 0, y: 0, width: 400, height: 800)
-                                    : FTRect(x: 0, y: 0, width: 800, height: 400),
+                                    : FTRect(x: 0, y: 0, width: 800, height: 400)),
                                 elements: elements, truncatedCount: 0, keyboardShown: keyboardShown,
                                 keyboardFrame: effectiveKeyboardFrame,
                                 overlayWindowFrames: overlayWindowFrames)

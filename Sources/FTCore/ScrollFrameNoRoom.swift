@@ -17,15 +17,35 @@ struct NamedScrollFrame: Equatable {
     /// 同じ要素を1つに決められなければそのまま(セレクタの枠は毎回解き直すので触らない)
     static func reframed(_ step: FlowStep, before: SnapshotResponse, after: SnapshotResponse) -> FlowStep {
         guard let rect = step.scrollFrameRect else { return step }
-        let same = before.elements.filter { ContainerGeometry.sameFrame($0.frame, rect) }
-        guard let old = same.first(where: { $0.scrollable == true }) ?? same.first else { return step }
-        let matches = after.elements.filter {
-            $0.type == old.type && $0.identifier == old.identifier && ($0.scrollable == true) == (old.scrollable == true)
-        }
-        guard matches.count == 1 else { return step }
+        guard let old = framed(rect, in: before) else { return step }
+        // 閉じる前にも1つだけだったこと(2つあったうちの片方が消えた木で、残った別の一覧へ替えない)。
+        // 広がって全行が収まった一覧は scrollable の申告を失うので、申告まで同じ一致が無い回は型と id だけで見る
+        var matches = alike(old, in: after, sameScrollable: true), was = alike(old, in: before, sameScrollable: true)
+        if matches.isEmpty { (matches, was) = (alike(old, in: after, sameScrollable: false), alike(old, in: before, sameScrollable: false)) }
+        guard matches.count == 1, was.count == 1 else { return step }
         var reframed = step
         reframed.scrollFrameRect = matches[0].frame
         return reframed
+    }
+
+    /// 名指しの枠の要素が、閉じた後の木から消えたか(消えた枠の座標を払うと裏の別の画面が動く)。閉じる前の木で要素を特定できない矩形は false
+    static func vanished(_ step: FlowStep, before: SnapshotResponse, after: SnapshotResponse) -> Bool {
+        if let rect = step.scrollFrameRect {
+            return framed(rect, in: before).map { alike($0, in: after, sameScrollable: false).isEmpty } ?? false
+        }
+        return step.scrollFrame.map { ScrollFrameResolution.resolve($0, in: after) == nil } ?? false
+    }
+
+    private static func framed(_ rect: FTRect, in tree: SnapshotResponse) -> ElementInfo? {
+        let same = tree.elements.filter { ContainerGeometry.sameFrame($0.frame, rect) }
+        return same.first { $0.scrollable == true } ?? same.first
+    }
+
+    private static func alike(_ old: ElementInfo, in tree: SnapshotResponse, sameScrollable: Bool) -> [ElementInfo] {
+        tree.elements.filter {
+            $0.type == old.type && $0.identifier == old.identifier
+                && (!sameScrollable || ($0.scrollable == true) == (old.scrollable == true))
+        }
     }
 }
 
@@ -81,6 +101,71 @@ extension StepExecutor {
         return (path, after)
     }
 
+    /// 行が逆順の容器の端送り(Android)の軌跡。名指しの枠に余地が無い回を、容器の生の枠のフリックで埋めない(キーボード・手前の層の上を払う)
+    func reversedListStroke(_ path: FTSwipePath?, element: ElementInfo, direction: FTSwipeDirection, in snapshot: SnapshotResponse,
+                            step: FlowStep, phase: inout PhaseAccumulator) async throws -> FTSwipePath? {
+        if let path { return path }
+        if let noRoom = scrollFrameNoRoomThisStep {
+            scrollFrameNoRoomThisStep = nil
+            return try await framedPathOrStop(noRoom, direction: direction, intent: .edge, in: snapshot, step: step, phase: &phase).path
+        }
+        return ScrollGeometry.flickPath(
+            container: element.frame, viewport: snapshot.screen, kind: FlickKind.edge(for: direction),
+            startMarginRatio: FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: direction == .up || direction == .down))
+    }
+
+    /// フリックの軌跡。枠を書かないフリック(画面基準の Shirates の式)は変えない。名指しの枠では nil = 払わない:
+    /// - 始点がキーボードの面に乗る回だけ、キーボードの外に出ている部分で作り直す(面から始めると何も動かないまま ✅ になる)。
+    ///   始点が外にあれば終点は切らない(指は下ろした面のもの。切ると中心がキーボードのすぐ上にある枠で数 px のドラッグ = 行のタップになる)
+    /// - Android のタッチの遊びを越えない軌跡は動かない。作り直しは越えた後に動く距離(`keyboardBandMinSlops`)も要る(足りなければ閉じる側へ)
+    func namedOrFullFlickPath(_ kind: FlickKind, container: FTRect, step: FlowStep, in snapshot: SnapshotResponse) -> FTSwipePath? {
+        func make(_ viewport: FTRect) -> FTSwipePath? {
+            ScrollGeometry.flickPath(
+                container: container, viewport: viewport, kind: kind,
+                startMarginRatio: step.startMarginRatio ?? FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: kind.isVertical))
+        }
+        let path = make(snapshot.screen)
+        guard namedScrollFrameThisStep != nil, let path else { return path }
+        let slop = isAndroid ? ScrollGeometry.androidTouchSlopDp * driver.pointScale : 0
+        guard let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame,
+              keyboard.containsClosed(x: path.fromX, y: path.fromY) else { return path.distance > slop ? path : nil }
+        guard let made = namedFrameViewport(in: snapshot).flatMap(make), !keyboard.containsClosed(x: made.fromX, y: made.fromY),
+              made.distance >= Self.keyboardBandMinSlops * slop else { return nil }
+        return made
+    }
+
+    /// 名指しの枠に指を置ける範囲(画面からキーボードを除いた帯)。キーボードがあって帯が残らなければ nil
+    func namedFrameViewport(in snapshot: SnapshotResponse) -> FTRect? {
+        guard let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame
+        else { return snapshot.screen }
+        return keyboardFreeSwipeBand(keyboard, in: snapshot)
+    }
+
+    /// 名指しの枠が丸ごとキーボードの裏にある回(1 = 枠の端数の丸めの許し)。寄せのドラッグを送らず(キーボードの面をなぞる)、閉じる側の払いへ回す
+    func namedFrameIsBehindKeyboard(_ area: FTRect, keyboard: FTRect?, in snapshot: SnapshotResponse) -> Bool {
+        guard namedScrollFrameThisStep != nil, let keyboard, KeyboardWait.isShown(snapshot),
+              let hidden = ScrollGeometry.intersection(area, keyboard) else { return false }
+        return hidden.height >= area.height - 1 && hidden.width >= area.width - 1
+    }
+
+    /// 名指しの枠で軌跡を作れなかったフリック: キーボードを閉じて枠を引き直し、それでも作れなければ投げる(`framedPathOrStop` のフリック版)
+    func flickPathAfterClosingKeyboard(_ kind: FlickKind, named: NamedScrollFrame, container: FTRect, step: FlowStep, in snapshot: SnapshotResponse,
+                                       phase: inout PhaseAccumulator) async throws -> (FTSwipePath, FTRect, SnapshotResponse) {
+        func noRoom(_ frame: FTRect, in tree: SnapshotResponse) -> ScrollFrameNoRoom {
+            ScrollFrameNoRoom(name: named.name, frame: frame, reachable: namedFrameViewport(in: tree).flatMap { ScrollFrameNoRoom.reachable(frame, in: $0) },
+                              marginsGiven: step.startMarginRatio != nil)
+        }
+        let after = try await closeKeyboardHidingNamedFrame(noRoom(container, in: snapshot), in: snapshot, step: step, phase: &phase)
+        let frame = NamedScrollFrame.reframed(step, before: snapshot, after: after).scrollFrameRect
+            ?? step.scrollFrame.flatMap { ScrollFrameResolution.resolve($0, in: after, vertical: kind.isVertical)?.frame } ?? container
+        guard let path = namedOrFullFlickPath(kind, container: frame, step: step, in: after) else {
+            var still = noRoom(frame, in: after)
+            still.keyboardFact = "closing the soft keyboard did not make room"
+            throw still
+        }
+        return (path, frame, after)
+    }
+
     /// 枠を隠しているキーボードを副作用の無い手段で閉じ、静止した木を返す。閉じる物が無い・閉じない・閉じたら画面が変わった回は投げる。
     /// 探索は閉じた後の木で対象を探し直してから払う(閉じて見えた対象を、確かめずに払って通り過ぎない)
     func closeKeyboardHidingNamedFrame(_ noRoom: ScrollFrameNoRoom, in snapshot: SnapshotResponse, step: FlowStep,
@@ -103,6 +188,10 @@ extension StepExecutor {
                     + " (\(gone.prefix(3).joined(separator: ", "))) are gone, so the screen may have changed"
                 throw stopped
             }
+        }
+        if NamedScrollFrame.vanished(step, before: snapshot, after: after) {
+            stopped.keyboardFact = "after the step \(closedNote), the scrollFrame is no longer on the screen"
+            throw stopped
         }
         if pendingScrollFrameNote == nil {
             pendingScrollFrameNote = "the soft keyboard left no room to swipe inside the scrollFrame, so the step \(closedNote) before swiping"

@@ -442,16 +442,23 @@ public enum ScrollGeometry {
         var fromX = clampX(raw.fromX), fromY = clampY(raw.fromY)
         let outsideY = raw.fromY < area.y || raw.fromY > area.y + area.height
         let outsideX = raw.fromX < area.x || raw.fromX > area.x + area.width
+        // 中心からの払いは、中心が見える部分の縁の近く(`minUsableDistance` 未満)にあるだけでも見える部分の中心へ移す
+        // (縁の1点は一覧に当たらず、縁へ向かう払いは余地が十分あるのに距離不足で作れない)。枠の中心が見える部分の中心と同じなら何も変わらない
+        func nearEdge(_ v: Double, _ low: Double, _ length: Double) -> Bool { v - low < minUsableDistance || low + length - v < minUsableDistance }
         switch kind {
         case .topToBottom where outsideY: fromY = area.y + area.height * ratio
         case .bottomToTop where outsideY: fromY = area.y + area.height * (1 - ratio)
         case .leftToRight where outsideX: fromX = area.x + area.width * ratio
         case .rightToLeft where outsideX: fromX = area.x + area.width * (1 - ratio)
-        case .centerToTop where outsideY, .centerToBottom where outsideY: fromY = area.centerY
-        case .centerToLeft where outsideX, .centerToRight where outsideX: fromX = area.centerX
+        case .centerToTop where nearEdge(raw.fromY, area.y, area.height), .centerToBottom where nearEdge(raw.fromY, area.y, area.height): fromY = area.centerY
+        case .centerToLeft where nearEdge(raw.fromX, area.x, area.width), .centerToRight where nearEdge(raw.fromX, area.x, area.width): fromX = area.centerX
         default: break
         }
-        let path = FTSwipePath(fromX: fromX, fromY: fromY, toX: clampX(raw.toX), toY: clampY(raw.toY))
+        // 払う軸と直交する側も、縁の近くなら見える部分の中心を通す(縁の1点は一覧に当たらない)
+        var toX = clampX(raw.toX), toY = clampY(raw.toY)
+        if kind.isVertical, nearEdge(raw.fromX, area.x, area.width) { fromX = area.centerX; toX = fromX }
+        if !kind.isVertical, nearEdge(raw.fromY, area.y, area.height) { fromY = area.centerY; toY = fromY }
+        let path = FTSwipePath(fromX: fromX, fromY: fromY, toX: toX, toY: toY)
         return path.distance >= minUsableDistance ? path : nil
     }
 }

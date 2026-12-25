@@ -261,6 +261,15 @@ extension StepExecutor {
             path = ScrollGeometry.compensatingTouchSlop(
                 base, slop: ScrollGeometry.androidTouchSlopDp * driver.pointScale, viewport: reach)
         }
+        // 名指しの枠の軌跡がキーボードに乗る回(横向きで帯が中心線をまたぎ、窓が画面全体のまま)は、**枠の**見えている部分で作り直す
+        // (払いの出口 `keyboardSafePath` に任せると別の容器の軌跡に替わる)。作れなければ下で余地無し = 閉じる側へ
+        var reachable: FTRect? = reach, usesBandMargins = false
+        if namedScrollFrameThisStep != nil, let keyboard, viewport == screen,
+           path.map({ keyboard.containsClosed(x: $0.fromX, y: $0.fromY) || keyboard.containsClosed(x: $0.toX, y: $0.toY) })
+               ?? (ScrollGeometry.intersection(container, keyboard) != nil) {
+            reachable = namedFrameViewport(in: snapshot); usesBandMargins = path != nil
+            if path != nil { path = keyboardFreeSwipeBand(keyboard, in: snapshot).flatMap { keyboardBandPath(in: container, band: $0, direction: direction) } }
+        }
         // **容器は解決したのに動かせる幅が無い**(margin で潰れた・画面と交差しない等)。書き手の名指しなら事実を控え、
         // `swipeWithFallback` が画面全体を払わずに止める(DR-386)。ツールが内部で借りた枠(モーダル・見切れ・キーボードの帯等)は
         // ブリッジ既定の払いへ落ち、黙らずに理由を残す(1ステップにつき1回 = pendingScrollFrameNote の空きで判定)
@@ -274,8 +283,8 @@ extension StepExecutor {
                     return scrollPath(step: step, intent: intent, in: snapshot)
                 }
                 scrollFrameNoRoomThisStep = ScrollFrameNoRoom(name: named.name, frame: container,
-                                                              reachable: ScrollFrameNoRoom.reachable(container, in: reach),
-                                                              marginsGiven: step.startMarginRatio != nil || step.endMarginRatio != nil)
+                                                              reachable: reachable.flatMap { ScrollFrameNoRoom.reachable(container, in: $0) },
+                                                              marginsGiven: !usesBandMargins && (step.startMarginRatio != nil || step.endMarginRatio != nil))
             } else if step.scrollFrame != nil || step.scrollFrameRect != nil, pendingScrollFrameNote == nil {
                 pendingScrollFrameNote = "the scroll frame in use resolved but leaves nothing to move, so the whole screen was swiped"
             }
@@ -332,45 +341,22 @@ extension StepExecutor {
         // r4 ilocal F1)。端がバーの中の軌跡も作り直し、帯をバーの下から始める。Compose / Flutter の木にこの型は無く変わらない。
         // Android の木は px で別の根拠なので外す。キーボードの無い払いには広げない(反例を見ていない)。バーは画面と交わる全部を見る(シートの
         // 裏のバーとシートのバーが並ぶ形)。端がバーの中の軌跡を作り直すのは枠の無い払いだけ(書き手が名指した容器の払いは付け替えない)
-        let bars = isAndroid ? [] : snapshot.elements.filter {
-            $0.type == "navigationBar" && $0.frame.width > 0 && $0.frame.height > 0 && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
-        }
+        let bars = navigationBars(in: snapshot)
         let startsOrEndsOnBar = step.scrollFrame == nil && step.scrollFrameRect == nil && path.map { path in
             bars.contains { $0.frame.containsClosed(x: path.fromX, y: path.fromY) || $0.frame.containsClosed(x: path.toX, y: path.toY) }
         } == true
         if let path,
            !keyboard.containsClosed(x: path.fromX, y: path.fromY),
            !keyboard.containsClosed(x: path.toX, y: path.toY), !startsOrEndsOnBar { return path }
-        // **`ScrollGeometry.viewport` は使わない**: 帯が中心線をまたぐ(横向きでキーボードが画面の半分超を占める)と画面全体を返す =
-        // 全画面の払いに戻ってキーボードの上を通る。端に付いた帯だけを見て、残りの帯(キーボードの上/下)を直接採る
         let screen = snapshot.screen
-        var band = KeyboardGeometry.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
-        // 浮いたキーボード(タブレットの Gboard)は払いが重ならない空きが必ず残るので、閉じずに広い側で払う。iOS は浮いた形を観測していないので従来どおり
-        if band == nil, isAndroid {
-            band = KeyboardGeometry.floatingKeyboardFreeBand(screen: screen, keyboard: keyboard,
-                                                             topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
-        }
-        // 帯と交わり下端が帯の中にあるバーのうち、いちばん下の下端から帯を始める(バーが帯の上端より下から始まる縦向きのノッチ機も)
-        if let current = band,
-           let top = bars.map({ $0.frame.y + $0.frame.height })
-               .filter({ $0 > current.y && $0 < current.y + current.height }).max() {
-            band = FTRect(x: current.x, y: top, width: current.width, height: current.y + current.height - top)
-        }
+        let band = keyboardFreeSwipeBand(keyboard, in: snapshot)
         let scrollDirection = FTScrollDirection.allCases.first { $0.swipe == direction } ?? .down
         let vertical = scrollDirection == .up || scrollDirection == .down
-        // タッチの遊びは Android の値(dp)。iOS には持ち込まない(遊びの補正をせず、軌跡の下限は pt の `minUsableDistance`)
-        let slop = isAndroid ? ScrollGeometry.androidTouchSlopDp * driver.pointScale : 0
-        let minimumDistance = isAndroid ? Self.keyboardBandMinSlops * slop : ScrollGeometry.minUsableDistance
         let container = band.flatMap { band in
             KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: vertical)
                 .flatMap { ScrollGeometry.intersection($0.frame, band) } ?? band
         }
-        if let band, band.height > 0, let container,
-           var made = ScrollGeometry.path(container: container, viewport: band, direction: scrollDirection,
-                                          startMarginRatio: Self.keyboardBandSwipeMarginRatio,
-                                          endMarginRatio: Self.keyboardBandSwipeMarginRatio),
-           made.distance >= minimumDistance {
-            made = ScrollGeometry.compensatingTouchSlop(made, slop: slop, viewport: band)
+        if let band, let container, var made = keyboardBandPath(in: container, band: band, direction: scrollDirection) {
             made.region = path?.region
             // 呼び手の下端のジェスチャ帯の寄せは作り直す前の軌跡に掛かっている(キーボードの下の空きは画面の下端まで続く)
             made = try await clearingBottomGestureBand(made, frame: band, screen: screen)
@@ -391,6 +377,45 @@ extension StepExecutor {
             scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: could not close it, swiped anyway")
         }
         return path
+    }
+
+    /// 画面と交わるナビゲーションバー(iOS だけ。帯をその下から始める理由は `keyboardSafePath` の中)
+    private func navigationBars(in snapshot: SnapshotResponse) -> [ElementInfo] {
+        isAndroid ? [] : snapshot.elements.filter {
+            $0.type == "navigationBar" && $0.frame.width > 0 && $0.frame.height > 0 && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
+        }
+    }
+
+    /// キーボードを除いた、払いの指を置ける帯。残りが無ければ nil
+    func keyboardFreeSwipeBand(_ keyboard: FTRect, in snapshot: SnapshotResponse) -> FTRect? {
+        // **`ScrollGeometry.viewport` は使わない**: 帯が中心線をまたぐ(横向きでキーボードが画面の半分超を占める)と画面全体を返す =
+        // 全画面の払いに戻ってキーボードの上を通る。端に付いた帯だけを見て、残りの帯(キーボードの上/下)を直接採る
+        let screen = snapshot.screen
+        var band = KeyboardGeometry.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        // 浮いたキーボード(タブレットの Gboard)は払いが重ならない空きが必ず残るので、閉じずに広い側で払う。iOS は浮いた形を観測していないので従来どおり
+        if band == nil, isAndroid {
+            band = KeyboardGeometry.floatingKeyboardFreeBand(screen: screen, keyboard: keyboard,
+                                                             topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        }
+        // 帯と交わり下端が帯の中にあるバーのうち、いちばん下の下端から帯を始める(バーが帯の上端より下から始まる縦向きのノッチ機も)
+        if let current = band,
+           let top = navigationBars(in: snapshot).map({ $0.frame.y + $0.frame.height })
+               .filter({ $0 > current.y && $0 < current.y + current.height }).max() {
+            band = FTRect(x: current.x, y: top, width: current.width, height: current.y + current.height - top)
+        }
+        return band.flatMap { $0.height > 0 ? $0 : nil }
+    }
+
+    /// 帯の中の軌跡。Android は遊びを越えた後に動く距離も要る。短すぎれば nil(呼び手はキーボードを閉じる)
+    func keyboardBandPath(in container: FTRect, band: FTRect, direction: FTScrollDirection) -> FTSwipePath? {
+        // タッチの遊びは Android の値(dp)。iOS には持ち込まない(遊びの補正をせず、軌跡の下限は pt の `minUsableDistance`)
+        let slop = isAndroid ? ScrollGeometry.androidTouchSlopDp * driver.pointScale : 0
+        let minimumDistance = isAndroid ? Self.keyboardBandMinSlops * slop : ScrollGeometry.minUsableDistance
+        guard let made = ScrollGeometry.path(container: container, viewport: band, direction: direction,
+                                             startMarginRatio: Self.keyboardBandSwipeMarginRatio,
+                                             endMarginRatio: Self.keyboardBandSwipeMarginRatio),
+              made.distance >= minimumDistance else { return nil }
+        return ScrollGeometry.compensatingTouchSlop(made, slop: slop, viewport: band)
     }
 
     /// このステップのスクロール対象領域。**nil = 全画面固定へ落ちる**。
