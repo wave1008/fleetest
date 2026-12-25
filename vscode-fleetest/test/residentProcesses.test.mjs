@@ -415,6 +415,6 @@ test("splitCommand: bin 配下のコマンドの引数を実行ファイルと�
   assert.equal(splitCommand(`${dir}/fleetest api run`, [dir]).name, "fleetest");
   assert.equal(splitCommand("/ws/.venv/bin/rg foo Sources/fleetest").name, "rg");
   assert.equal(splitCommand("/Users/w/.nvm/versions/node/v22/bin/node Scripts/fleetest-probe.mjs /ws").name, "node");
-  assert.equal(splitCommand("/usr/bin/tail logs/fleetest").name, "tail");
-  assert.equal(splitCommand("/opt/homebrew/bin/rg x/fleetest").name, "rg");
+  assert.equal(splitCommand("/usr/bin/tail logs/a/fleetest").name, "tail");
+  assert.equal(splitCommand("/opt/homebrew/bin/rg x/a/fleetest").name, "rg");
 });

@@ -364,8 +364,7 @@ final class ScenarioSandboxTests: XCTestCase {
         let probe = ["/usr/bin/curl", "-s", "-m", "3", "--unix-socket", broker.socketPath, "http://broker/"]
         let cannotConnect: Int32 = 7
         XCTAssertNotEqual(try Shell.run(probe).status, cannotConnect, "枠の外では繋がること")
-        // unix ソケットへ繋ぐにはそのパスへの書き込みも要る。ソケットは一時領域に置くので、
-        // 一時領域を書ける状態にしたうえで「名指しの有無」だけを変える
+        // 一時領域(ソケットの置き場)の書き込みは両方で許し、「名指しの有無」だけを変える
         var undeclared = scope()
         undeclared.userTempRoots = [NSTemporaryDirectory()]
         XCTAssertEqual(try runSandboxed(probe, scope: undeclared), cannotConnect)

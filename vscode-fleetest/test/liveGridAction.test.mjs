@@ -81,7 +81,8 @@ test("handleGridAction: 別のデバイスへは openDevice で選び直して�
 test("handleGridAction: 座標の操作は画面サイズ(lastScreen)が揃うまで観測を待つ", () => {
   const body = handleGridActionBody();
   assert.match(body, /action\.type === "tapPoint" \|\| action\.type === "doubleTapPoint" \|\| action\.type === "tracePoints"\s*\|\| action\.type === "dragPoints" \|\| action\.type === "pressPoint"\) && !this\.lastScreen/);
-  assert.match(body, /await this\.waitForIdle\(SERVE_REQUEST_TIMEOUT_MS\);\s*if \(!this\.lastScreen\) \{\s*await this\.refreshSnapshot\(\);/);
+  assert.match(body, /await this\.waitForIdle\(SERVE_REQUEST_TIMEOUT_MS\);[^;]*if \(!this\.lastScreen && !\(switching && this\.serveTargetError !== undefined\)\) \{\s*await this\.refreshSnapshot\(\);/,
+    "画面サイズが無ければ取り直す。切り替えで宛先が取れなかった直後だけは、同じ取り直しを二度待たせない");
 });
 
 test("handleGridAction: 切り替えの中で観測が済んでいれば「更新」を二重に撃たない(切り替えなかったときは撃つ)", () => {

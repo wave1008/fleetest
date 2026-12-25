@@ -1538,7 +1538,6 @@ export class MonitorPanelController implements vscode.Disposable {
   private sendInitialState(): void {
     this.hydrateLaneUi();
     this.profiles.postProfileInfo();
-    this.profiles.postProfileInfo();
     // webview再読込がジョブ実行中に起きた場合にボタン無効状態・タイルのバッジを復元するため。
     this.deviceOps.resendQueueStatus();
     // webview 再読込でホストグラフの行(手元 + リモート機)が消えるので配り直す
