@@ -43,6 +43,7 @@ paths:
   - "Tests/FleetestTests/ArgumentBoundsLiveCommandTests.swift"
   - "Tests/FleetestTests/LiveControlExitParityTests.swift"
   - "docs/mcp-audit-rounds.md"
+  - "Sources/FTCore/BlankFrameDetector.swift"
 ---
 
 # MCP サーバ(ft_*)と Bench の規律
@@ -163,7 +164,8 @@ paths:
   ブリッジだけ** = ランナーが死なない経路(MCP は常に XCUITest なので、`ft_launch` の門で素通しになるのは Android だけ)。`com.apple.springboard` は launch しないので門の外)。
   **判定は `InstalledAppCheck.launchGuard` の1箇所で、MCP の `ft_launch` と CLI の `fleetest launch` が共有する**
   (門が無いと端末に無い bundleID で**そのコマンドが 30 秒刺さり、健全なブリッジまで起動し直しになる** → MN-42.7)。
-  **ライブ操作(`api live serve`)は launch / activate を持たない**(拡張が撃つ命令だけ = DS-13.3 (b))。
+  **ライブ操作(`api live serve`)はアプリを指定した launch / activate を持たない**(起こし直すのは前面のアプリの `restartApp` だけ。
+  拡張が撃つ命令だけ = DS-13.3 (b))。
   **ライブ操作の NDJSON は型違いを黙殺しない** —— `cmd` が読めた行は
   `{"kind":"actionResult","ok":false,"error":"<欄> must be …"}` を返す(文言は MCP の
   `intArgument`/`doubleArgument` と同じ)。黙殺すると拡張は応答を待って固まり、serve の再起動に至る。

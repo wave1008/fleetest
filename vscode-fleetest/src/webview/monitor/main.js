@@ -422,7 +422,7 @@ document.addEventListener('contextmenu', (event) => {
 });
 // 初回 monitorDevices が届くまで(monitor プロセス起動+初回スキャンで数秒かかる)、待機メッセージを
 // 表示する。.empty は CSS 既定 display:none で、これが無いと最初のイベントまでタイル領域が無言の空白に
-// なる(restartMonitor ハンドラと同じ既知・安全な出し方。applyDevices が実デバイス到着後に none へ戻す)。
+// なる(restartMonitor ハンドラと同じ既知・安全な出し方。applyDevices がデバイス一覧の到着後に none へ戻す)。
 setDevicesWaiting(true);
 
 updateLaneVisibility();

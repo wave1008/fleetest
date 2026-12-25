@@ -1204,8 +1204,8 @@ export class MonitorPanelController implements vscode.Disposable {
         this.deviceOps.cancelDeviceUp(message.name, message.machine);
         break;
       case "deviceOp":
-        // 「マシン有効」off の機械のデバイスは起動しない(webview のメニューも無効化している。これは古い
-        // メニュー状態から届いた要求の門)。登録簿を読めていなければ通す(不明を無効と読まない)
+        // 「マシン有効」off の機械のデバイスは起動しない(webview はそのタイルを出さない = DR-228。これは切り替え前の
+        // 表示から届いた要求の門)。登録簿を読めていなければ通す(不明を無効と読まない)
         if (message.op === "up" && this.remoteHostsLoaded
             && disabledMachineSet(this.lastKnownRemoteHosts, this.lastKnownLocalMachine)
               .has(message.machine ?? "local")) {

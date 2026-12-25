@@ -148,7 +148,7 @@
   contentDescription `情報`)
 - 長押しで `#txt_tooltip` = `これはツールチップです` が出る(Popup = 別ウィンドウ)
 - `#txt_tooltip_state`: `tooltip=shown|hidden`(`tooltipState.isVisible`)
-- `#txt_tooltip_trace` = `trace=s<ms> w<ms> r<ms> u<ms> h<ms>`(初期 `trace=-`)。**E2EXAppFlutter だけ**(OI-230 の測る口。他の SUT には無い)。
+- `#txt_tooltip_trace` = `trace=s<ms> w<ms> r<ms> u<ms> h<ms>`(初期 `trace=-`)。**E2EXAppFlutter だけ**(測る口。他の SUT には無い)。
   `s` = 画面を開いてからアンカーを押し始めた時刻(ms)・以降は押し始めからの ms: `w` = `onTriggered`(ツールチップが出た通知)・
   `r` = `#txt_tooltip_state` を `shown` へ書き換えた時刻・`u` = 指を離した(取り消し含む)時刻・`h` = `hidden` へ倒した時刻
   (離してから 2 秒の近似)。起きていない段は `-`。**文字を変えるのはツールチップが出た押しだけ**(出た時点で押し始めと出た時刻を載せ、その押しの離しと hidden を書き足す。出なかった押しでは変えない = 「画面が変わらなかった」を見る判定を殺さない)。シナリオは検証しない(赤の回の要素一覧に残すだけ)。

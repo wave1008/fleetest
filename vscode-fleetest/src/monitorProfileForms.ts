@@ -461,10 +461,8 @@ export function updateRunProfileInObject(
     result.recordBitrateKbps = Number(bitrateTrimmed);
   }
 
-  // remoteControl は3欄とも空ならセクションごと削除する(既存プロファイルに空セクションを
-  // 増やさない)。既存セクションの他キー(将来の追加分)は保ったまま、空欄のキーだけ落とす。
   // remoteControl.workspace は空文字ならセクションごと削除する(既存プロファイルに空セクションを
-  // 増やさない)。既存セクションの他キー(将来の追加分)は保ったまま workspace だけ差し替える。
+  // 増やさない)。値があれば既存セクションの他キーは保ったまま workspace だけ差し替える。
   const workspaceTrimmed = fields.workspace.trim();
   if (workspaceTrimmed.length === 0) {
     delete result.remoteControl;

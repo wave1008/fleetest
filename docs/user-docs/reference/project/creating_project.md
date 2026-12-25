@@ -40,7 +40,8 @@ There are two ways this project's Package.swift can reference fleetest:
 project). With `--no-project` it creates no project: only the `Package.swift` and an empty `TestProjects/`
 (the installation uses this; the `project1` project is created later by `/fleetest-profiles` or the VSCode extension;
 `--no-project` cannot be combined with `--name`). `--fleetest-path` points at a local clone (`.package(path:)`); `--fleetest-url` depends
-on a git URL instead (`--fleetest-branch` selects the branch to track; it defaults to `main`).
+on a git URL instead (`--fleetest-branch` selects the branch to track; it defaults to `main`, the development line —
+for normal use, depend on the clone the setup makes with `--fleetest-path`).
 
 ## Managing projects
 

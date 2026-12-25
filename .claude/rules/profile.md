@@ -26,7 +26,7 @@ paths:
   `ProfileResolver.resolve` が読み込み直後の文書へ当てる1箇所だけ**(消費側へ個別配線しない。
   `ResolvedProfile` の全欄が自動で追随する)②**`--set` が受けるキーの集合 ==
   `RunProfileDocument` の全欄**(配列・オブジェクトの `devices` / `remoteControl` / `variants` を除く)を `Mirror` で
-  等号固定(`RunProfileSetOverrideTests`)—— 新しい欄を足して `--set` から漏れると落ちる。
+  等号固定(`RunProfileSetOverrideKeysTests`)—— 新しい欄を足して `--set` から漏れると落ちる。
   **同じ意味の専用フラグ(`--report-dir` / `--default-timeout` / `--scenario-timeout`)と
   併用したらエラー**(片方を黙って勝たせない)。**`--app-id` / `--runner` は衝突させない** ——
   CLI のそれらは「既定アプリの bundle ID」「リモートディスパッチ先」で、プロファイルのキー

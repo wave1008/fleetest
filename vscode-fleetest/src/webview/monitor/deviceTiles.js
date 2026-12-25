@@ -485,7 +485,7 @@ function renderFrameContent(entry) {
     }
     entry.imgEl.alt = entry.device.name;
     // usingH264 中は img を DOM に残したまま非表示にする(mjpeg フォールバック復帰時に renderFrame
-    // だけで即再表示できるようにするため。canvas は h264 停止後も再利用せず null 化する)。
+    // だけで即再表示できるようにするため。canvas は h264 停止後も残し、次の h264 で再利用する)。
     entry.imgEl.classList.toggle('h264-hidden', entry.usingH264 && !entry.stillOverH264);
     entry.frameWrapEl.appendChild(entry.imgEl);
     if (entry.canvasEl) {
@@ -1323,9 +1323,8 @@ export function selectOnlyDevice(deviceId) {
 
 // run ボード(runBoard.js)の行クリック用: run ボードのレーンの鍵(udid|serial。monitorRuns の
 // MonitorRunLane.key)からラインビューのタイル id(device.id = "platform:name"。udid/serial とは
-// 別の識別子)を引く。machine 込みで突き合わせる —— 同じ serial が別の機械に居ることは無いはず
-// だが、手元(machine undefined)とリモートを取り違えないため明示的に見る。無ければ undefined
-// (消えたタイル・観測窓の外)。
+// 別の識別子)を引く。machine 込みで突き合わせる(Emulator の serial は機械をまたいで重なる。
+// 手元は machine undefined)。無ければ undefined(消えたタイル・観測窓の外)。
 export function deviceIdForLane(machine, laneKey) {
   for (const [id, entry] of tiles) {
     if (entry.device.machine !== machine) {

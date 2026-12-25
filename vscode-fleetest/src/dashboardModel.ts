@@ -29,20 +29,20 @@ export interface RunMetaRecord {
   /** ツールが異常として run を止めた理由(英語)。開始前に止まった run は total 0 とこの欄を持つ。 */
   readonly abortReason?: string | null;
   /** 実行中に劣化・離脱したワーカー(「label: 理由」)。Swift 側 RunMetaRecord.degradedWorkers と対。
-   * 空/未発生は省略(nil)。連鎖失敗の事後診断用(現状はダッシュボード未表示・run.json に永続化のみ)。 */
+   * 空/未発生は省略(nil)。連鎖失敗の事後診断用(run 詳細は workerAnomalies が無い run でだけ出す)。 */
   readonly degradedWorkers?: readonly string[] | null;
   /** 凍結等による結果取り消し+振り直しの監査記録。Swift 側 RunMetaRecord.freezeRetries と対
    * (成功した振り直しはシナリオ記録に痕跡を残さないため、ここが唯一の証跡)。 */
   readonly freezeRetries?: readonly string[] | null;
   /** run 前の blank 判定で sleep/wake 修復により除外を免れたワーカー label。
-   * Swift 側 RunMetaRecord.blankRepairs と対(現状はダッシュボード未表示・run.json 永続化のみ)。 */
+   * Swift 側 RunMetaRecord.blankRepairs と対。 */
   readonly blankRepairs?: readonly string[] | null;
   /** run 前の blank 判定で修復不発により除外したワーカー label(guest reboot 発行済み)。
    * Swift 側 RunMetaRecord.blankExclusions と対。 */
   readonly blankExclusions?: readonly string[] | null;
   /** degradedWorkers / freezeRetries と**同じ事象**の構造化版(Swift 側 RunMetaRecord.workerAnomalies)。
    * worker は "<platform>:<デバイス論理名>" で ScenarioRunRecord.worker と join できる。
-   * 現状はダッシュボード未表示・run.json 永続化のみ(スキーマは docs/results-json.md)。 */
+   * スキーマは docs/results-json.md。 */
   readonly workerAnomalies?: readonly {
     readonly kind: string;
     readonly worker?: string | null;

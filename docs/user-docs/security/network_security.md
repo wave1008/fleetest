@@ -72,7 +72,7 @@ How the files and destinations that test code (scenarios) can reach are restrict
 
 | What is fetched | Destination | When |
 |---|---|---|
-| Bootstrap scripts | `raw.githubusercontent.com` | Setup and update |
+| Homebrew installer (only if Homebrew is not installed yet) | `raw.githubusercontent.com` | Setup |
 | fleetest itself | `github.com` | clone, pull, update check |
 | **20+ Swift dependencies** | `github.com` (`apple/*`, `grpc/*`, `swiftlang/*`, `swift-server/*`, `jpsim/Yams`) | `swift build` |
 | 8 VSCode extension dependencies | `registry.npmjs.org` | Building the extension |

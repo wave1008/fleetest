@@ -65,7 +65,7 @@
 
 | 何を取りに行くか | 行き先 | いつ |
 |---|---|---|
-| 導入スクリプト | `raw.githubusercontent.com` | 導入・更新 |
+| Homebrew のインストーラ(Homebrew がまだ無い場合だけ) | `raw.githubusercontent.com` | 導入 |
 | fleetest 本体 | `github.com` | clone・pull・更新の有無の確認 |
 | **Swift の依存 20 本超** | `github.com`(`apple/*`・`grpc/*`・`swiftlang/*`・`swift-server/*`・`jpsim/Yams`) | `swift build` |
 | VSCode 拡張の依存 8 個 | `registry.npmjs.org` | 拡張のビルド |

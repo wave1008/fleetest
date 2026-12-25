@@ -560,7 +560,7 @@ DeviceBooter.defaultLocale(実行プロファイルの locale が届くのは wi
   **実行/デバッグ実行は `fleetest.profile` 未指定なら実行せず、「デバイスモニター」タブでの指定を促す通知
   (ボタン「デバイスモニター」タブを開く = `fleetest.showDeviceMonitor`)を出す**(未指定だとブリッジ自動供給の無い
   直接ポート接続に落ち、全シナリオが接続拒否で即失敗するため。DR-60。
-  dry-run は実デバイスを要さないため除外)
+  dry-run はデバイスを要さないため除外)
   内部的には CLI と同じ `fleetest api ...` サブコマンドを呼ぶため、解決ロジック(ProfileResolver 等)
   は CLI と共通(詳細は [vscode-fleetest/README.md](../../vscode-fleetest/README.md))
 - MCP: `ft_list_scenarios` / `ft_run_scenario` に `project` / `profile` 引数、`ft_list_projects` 追加。
@@ -616,9 +616,9 @@ docs/user-docs/reference/tools/mcp_server_ja.md §サンドボックスと承認
 | 型 | 役割 |
 |---|---|
 | `ScenarioSandbox` | マシン側の設定(`MachineSettings`)→ 計画(`Plan`)→ 範囲(`Scope`)→ プロファイル本文。包むかどうかを決めるのは `plan` の1箇所 |
-| `ScenarioHost.sandboxedLaunch` | 包む入口。実行(dry-run を含む)・一覧取得(`list`)・OCR のコンパイル(`compile-ocr`)の3経路がここを通る(`ScenarioSandboxWiringTests`) |
+| `ScenarioHost.sandboxedLaunch` | 包む入口。実行(dry-run を含む)・一覧取得(`list`)・OCR のコンパイル(`compile-ocr`)・`@RunHooks`(`RunHookHost`)の4経路がここを通る(`ScenarioSandboxWiringTests` / `RunHookHostTests`) |
 | `SandboxBroker` / `BrokerPolicy`(`SimctlPolicy` / `DevicectlPolicy` / `AdbPolicy`)/ `SandboxGateway` | Simulator・iOS 実機・Android の操作の代行(親 / 方針 / 子) |
-| `SandboxProxy` / `SandboxDomainPolicy` / `ProxyDestinationPolicy` | 許可ドメインへのプロキシ(名前の照合 → 親で解決 → loopback・自機・内部サブネットを断って数値アドレスへ接続) |
+| `SandboxProxy` / `SandboxDomainPolicy` / `ProxyDestinationPolicy` | 許可ドメインへのプロキシ(名前の照合 → 親で解決 → loopback・自機を断って数値アドレスへ接続。コンテナ向けのプロキシは内部サブネットも断る) |
 
 **全拒否が土台**(`(deny default)`)。全許可を土台にして書き込みと通信だけ絞る形は壁にならない ——
 実測(PoC)で、その枠の中から `simctl spawn <udid> defaults write <枠の外>` が成功し、`open -a` でアプリが
@@ -626,7 +626,7 @@ docs/user-docs/reference/tools/mcp_server_ja.md §サンドボックスと承認
 `proxyMachServices` / `writablePaths` に名指しで並べる。
 
 - **呼び手は何も運ばない**。包む判断は入口の中で完結する(マシン側の設定を読む)ので、MCP・CLI・拡張・
-  リモートのランナーはどれも `ScenarioHost` の3関数を呼ぶだけで包まれる。**シナリオ実行バイナリを起こす経路を
+  リモートのランナーはどれも `ScenarioHost` / `RunHookHost` を呼ぶだけで包まれる。**シナリオ実行バイナリを起こす経路を
   足したら入口を通す**(バイナリは起こし方に関わらず利用者のコードを実行しうる。`_Main.swift` もシナリオの置き場にある)
 - **環境変数から枠を緩めさせない**: ホームは `getpwuid`(`HOME` を見ない。偽のホームに `~/.ssh` の拒否を組ませない)・
   設定は `XDG_CONFIG_HOME` を見ずに実ホームの固定パスから読む・子の `TMPDIR` は親の値を継がせず明示する・
@@ -635,7 +635,7 @@ docs/user-docs/reference/tools/mcp_server_ja.md §サンドボックスと承認
   「子が書かない」表のどちらかへ載せるまで `EnvironmentKeyLiteralTests` が落とす)・`FT_TOOL_ROOT` は
   ツール本体の目印(`Runner/FleetestRunner.xcodeproj/project.xcproj`)があるときだけ採る
 - **子の環境は許可リストで作る**(`SandboxedLaunch.childEnvironment(base:)` = `ScenarioSandbox.inheritedEnvironment`
-  で親の環境を絞ってから入口の分を足す。3経路とも。一覧取得は `/usr/bin/env -i`)。親の環境を継がせると
+  で親の環境を絞ってから入口の分を足す。4経路とも。一覧取得は `/usr/bin/env -i`)。親の環境を継がせると
   `.mcp.json` の `env` やシェルのトークンをシナリオが読める。**子が読む環境変数を足したら許可リストにも足す**
   (`FT_*`・`LC_*` は前方一致で通る。`ScenarioSandboxWiringTests` が配線を固定)
 - **`/dev` は名指しの literal と `/dev/fd` だけ書ける**(丸ごと開けると他の端末 `/dev/ttys*` へ書ける)。
@@ -831,10 +831,11 @@ observing なし)は受け付けない(画面が変わる最中)。まだ撃っ�
   **本人確認が取れた相手にだけ**版差の再起動を掛ける
 
 **(b) 撃つ命令は拡張が撃つものだけ**: serve が受ける操作は拡張(グリッドビュー)が送るもの —— 座標の tap / doubleTap /
-press / drag・軌跡(gesture)・全画面の pinch・フォーカス中の欄への type・home / appSwitcher・fold —— だけで、**ref では撃たない**
-(ref で撃つのは MCP。ref の守り(人が見た要素との照合・キーボードの下の断り)を2つ目の入口で持たない)。アプリの起動・終了・
-インストール・データ消去は持たない(未インストールのまま launch を撃つとランナーが刺さる門 `InstalledAppCheck.launchGuard` は
-MCP の `ft_launch` と CLI の `fleetest launch` が持つ)。命令を足すなら、その命令の守り(門・watchdog の猶予・操作記録の DSL の行)も
+press / drag・軌跡(gesture)・全画面の pinch・フォーカス中の欄への type・scroll・home / appSwitcher・fold・前面のアプリの再起動
+(`restartApp`)—— だけで、**ref では撃たない**
+(ref で撃つのは MCP。ref の守り(人が見た要素との照合・キーボードの下の断り)を2つ目の入口で持たない)。アプリを指定した起動・終了・
+インストール・データ消去は持たない。`restartApp` は前面で動いていると確かめた相手だけを起こし直す(入っているので
+インストールの門 `InstalledAppCheck.launchGuard` は通さない。門は MCP の `ft_launch` と CLI の `fleetest launch` が持つ)。命令を足すなら、その命令の守り(門・watchdog の猶予・操作記録の DSL の行)も
 同時に足す。
 
 **(c) NDJSON の型違いは黙殺しない**: プロトコルは「壊れた行(JSON でない・`cmd` が無い)は stderr に
