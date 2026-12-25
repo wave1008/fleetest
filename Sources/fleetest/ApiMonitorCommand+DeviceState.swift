@@ -660,7 +660,7 @@ extension ApiMonitorCommand {
                                       iosPort: nil, androidSerial: nil, iosUdid: sim.udid,
                                       wired: sim.wired)
         }
-        // /status には UDID が無いため、ブリッジの帰属はデバイス名でしか判定できない。
+        // ブリッジの帰属はここではデバイス名で判定する(/status の udid は見ない)。
         // inapp-boost モードは同一シミュレータに inapp+xcuitest の2ブリッジが並ぶため、複数一致でも
         // 同名の起動中シミュレータが1台なら全ブリッジがそのシミュレータ帰属と確定できる。
         // その場合は全画面スクショが取れる xcuitest を優先する(in-app はアプリ外を撮れず、

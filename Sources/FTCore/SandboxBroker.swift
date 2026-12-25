@@ -13,7 +13,7 @@ import Foundation
 // MARK: - 方針(純粋)
 
 /// 親が子の代わりに実行してよい `simctl` の形。**列挙に無い形は断る**(新しい呼び出しを足したら
-/// ここにも足す。足し忘れはサンドボックス有効時だけ赤になる = `Scripts/e2e.sh --sandbox`)
+/// ここにも足す。足し忘れはサンドボックス有効時のデバイス実行だけが赤になる)
 public enum SimctlPolicy {
     public struct Context: Sendable, Equatable {
         /// このレーンのデバイス。udid が nil ならデバイスを名指す操作は断る。deviceName で名指されたら udid へ置き換えて実行する

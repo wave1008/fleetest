@@ -83,6 +83,11 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 率が上がっていたら上限か画面の作りを疑う
     case webViewNotRendered = "webview-not-rendered"
 
+    /// **WebView の中身を読めなかった木で判定した**。読めなかった理由はブリッジの申告
+    /// (snapshot の note)にあり、`webview-not-rendered` が「委譲したが空だった」なのに対し
+    /// こちらは「DOM を読む前に諦めた」。どちらも**不在の証拠にならない木**である点は同じ
+    case webViewUnread = "webview-unread"
+
     /// 否定判定に使った木が**画面を代表していない疑い**があった(`FTCore.TreeCoverage`。
     /// webView の内側に大きな空白帯が残る / アドレス欄はあるのにページ本体が1要素も無い /
     /// 木がモーダルの部分木だけになった形(`collapsedTree` のうち、モーダルの形か、木がセーフエリアの上端に届いていない・測れていないもの)。
@@ -90,10 +95,6 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 事実、こちらは**幾何からの疑い**なので判定は変えず注記だけにする ——
     /// 断定すると空のページに対する正当な `notExist` が書けなくなる。
     /// **率が上がったらブラウザの a11y 公開待ちを疑う**(木の構築中に撮ると chrome しか返らない)
-    /// **WebView の中身を読めなかった木で判定した**。読めなかった理由はブリッジの申告
-    /// (snapshot の note)にあり、`webview-not-rendered` が「委譲したが空だった」なのに対し
-    /// こちらは「DOM を読む前に諦めた」。どちらも**不在の証拠にならない木**である点は同じ
-    case webViewUnread = "webview-unread"
     case treeUnderreported = "tree-underreported"
 
     /// 掴んだ要素が**同じ領域の2つ目のコピー**の中に居た(`FTCore.DuplicateRegion`。

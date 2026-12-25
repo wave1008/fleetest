@@ -59,8 +59,8 @@ public final class StepExecutor {
     /// nil = 分からない。**未登録アラートの題名にこの名前が無いとき**、そのアラートが
     /// 「前のシナリオ/run の残り」かもしれないという判断材料になる(SystemUIGate.mayBeLeftover)
     public var expectedAppDisplayName: String?
-    /// **登録の無い**システムアラートを1回だけ確かめる契機(launch 系の直後)。FTRuntime が
-    /// launchApp / restartApp 等の後に立て、次の触る操作が消費する。登録がある間は
+    /// **登録の無い**システムアラートを1回だけ確かめる契機。FTRuntime が launch 系の直後と CAE の各フェーズの
+    /// 先頭で立て(`armUnregisteredSystemAlertProbe`)、次の触る操作が消費する。登録がある間は
     /// SystemUIGate(毎ステップ)が担うのでこちらは見ない
     public var systemAlertProbePending = false
     /// このステップで「登録の無いアラートが前面にあった」事実(StepOutcome の注記に合流)

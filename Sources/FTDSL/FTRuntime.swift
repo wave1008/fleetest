@@ -1273,7 +1273,7 @@ public final class FTDriveCore {
     private var _notApplicableReason: String?
     /// このシナリオが `terminateApp()` で止めたアプリが、まだ止まったままか(stateLock で守る)。
     /// 意図して止めたあとの「読めない」は「無い」であり、クラッシュではない(`canSelect` の不成立・失敗の文言が見る)。
-    /// 失敗でないステップが入ると解ける(別の操作がアプリを起こしうる)。**失敗したステップでは解かない** ——
+    /// アプリを起こしうるコマンド(`wakesStoppedApp`)が失敗でなく通ると解ける。**失敗したステップでは解かない** ——
     /// 失敗の直後に呼ばれる `handleFailure` が「止めたのはこのシナリオ」と言えるように
     var _appStoppedByScenario = false
     /// `_appStoppedByScenario` を立てたコマンド名(失敗の文が「何で止めたか」を言う)

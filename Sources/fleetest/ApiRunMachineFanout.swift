@@ -214,11 +214,9 @@ enum ApiRunMachineFanout {
         let groupMachines = active.map { $0.group.machine }
 
         // 拡張のキャンセル(SIGTERM/SIGINT)・stdin EOF のどちらでも全子へ SIGTERM を送る。
-        // 子(単発の `fleetest api run --runner <label>`)は自分ではシグナルを捕まえないので既定の
-        // 即時終了になり、リモート子はその内部の ssh(-tt 付き)が親の死で SIGHUP を孫プロセスへ
-        // 伝える(RemoteRunDispatcher.sshRunBase の宣言と同じ機構)。単発 `api run --runner` は
-        // 自分自身が拡張の直接の子なので OS がこの経路で保護するが、ここは**この fanout が
-        // 増やした孫プロセス**を対象にする(既存の保護の外側)
+        // 子(`fleetest api run --runner <label>`)は自分の `InterruptRelay` で受けて内部の ssh(-tt 付き)を
+        // 止め、後始末をして抜ける。-tt の ssh が落ちると SIGHUP がリモート側へ伝わる
+        // (RemoteRunDispatcher.sshRunBase の宣言)。拡張が直接持つ子はこの親だけなので、増やした子へはここで伝える
         let registry = ChildProcessRegistry()
 
         // 子ごとの stdin 書き込み口(キーは groups の添字 = 配り手のエントリ番号。run メモの通り道 = どの形の子にも開ける。DR-208)と、

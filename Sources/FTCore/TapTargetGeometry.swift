@@ -478,7 +478,7 @@ public enum TapTargetGeometry {
     /// 枠が画面の原点(±0.5)から始まり、幅が画面の半分未満・高さが 1/4 未満の要素か。実測(iPhone SE3・XCUITest・メモの編集中):
     /// チェックリストのチェックボックスが `(0,0 25x25)` で返り、ref の tap がステータスバーの「◀前のアプリ」を押してアプリが背面へ回った。
     /// 固定コーパス(実アプリ 53 画面)にこの形の要素は 0 件 = 描かれた位置としての原点ではない。全画面の容器・本文(幅か高さが大きい)は外れる。
-    /// **警告だけ**(新しい検知)
+    /// 要素へ撃つ操作は断る(DR-203。`StepExecutor.originPinnedRefusal`・MCP の `aboveScreenRefusal`)
     public static func isPinnedToScreenOrigin(_ element: ElementInfo, screen: FTRect) -> Bool {
         let f = element.frame
         return screen.width > 0 && screen.height > 0
@@ -513,7 +513,7 @@ public enum TapTargetGeometry {
     /// の中の staticText "保存" (181,755 28x3) — 行自体は普通の高さでも中の文字だけが
     /// 縁で潰れる形。⒜ が使えない)。
     ///
-    /// **警告専用**(新しい検知は拒否でなく警告から): 撃つのは止めない
+    /// 撃つのは止めない。警告のほか、下端の見切れを戻す送りの判定にも使う(`bottomEdgeClip`)
     static func clippedAtContainerEdge(_ element: ElementInfo,
                                        in elements: [ElementInfo]) -> ElementInfo? {
         guard platformShouldResolve(element) else { return nil }
