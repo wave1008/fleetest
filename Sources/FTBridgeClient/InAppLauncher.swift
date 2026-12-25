@@ -413,9 +413,16 @@ public struct InAppLauncher: Sendable {
         // Shell.run は /usr/bin/env 経由なので、先頭に NAME=VALUE を置けば launch されるアプリへ
         // SIMCTL_CHILD_* が伝わる
         let simctlEnv = environment.map { "SIMCTL_CHILD_\($0.key)=\($0.value)" }
-        let result = try Shell.run(simctlEnv + [
-            "xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleID,
-        ])
+        let result: Shell.Result
+        do {
+            result = try Shell.run(simctlEnv + [
+                "xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleID,
+            ], timeout: SimctlTimeout.command)
+        } catch ShellError.timedOut {
+            throw Self.launchFailure(
+                tail: "simctl launch did not finish within \(Int(SimctlTimeout.command))s;"
+                    + " not retried, since the launch may have reached the app", bundleID: bundleID, udid: udid)
+        }
         guard result.status == 0 else {
             let prefix = relaunched ? "simctl launch after devicectl's CoreDeviceError 10004 failed: " : ""
             throw Self.launchFailure(tail: prefix + result.tail, bundleID: bundleID, udid: udid)

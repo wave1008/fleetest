@@ -112,6 +112,18 @@ final class ScenarioDebugControlTests: XCTestCase {
         XCTAssertEqual(run.result, .abort)
     }
 
+    /// 続行が決まってから起きるまでの間に届いた停止を落とさない(落とすとシナリオが最後まで走る)
+    func testStopRightAfterContinueStillAborts() {
+        for first in ["continue", "step"] {
+            let control = ScenarioDebugControl(pauseOnStart: true)
+            let result = control.checkpoint(file: "a.swift", line: 1) {
+                control.apply(line: "{\"cmd\":\"\(first)\"}")
+                control.apply(line: #"{"cmd":"stop"}"#)
+            }
+            XCTAssertEqual(result, .abort, first)
+        }
+    }
+
     func testStopWhileRunningAbortsNextCheckpoint() {
         let control = ScenarioDebugControl()
         control.apply(line: #"{"cmd":"stop"}"#)

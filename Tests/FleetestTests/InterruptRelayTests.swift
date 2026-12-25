@@ -187,6 +187,36 @@ final class InterruptRelayTests: XCTestCase {
         // 二度目の SIGINT は送らない —— 「呼ばれ続けない」ことは registeredCount==0 で確認済み)
     }
 
+    /// `nohup` で起こされた run は SIGHUP を無視した状態で始まる。横取りすると端末を閉じただけで run が止まる
+    func testAnAlreadyIgnoredHangupIsNeitherRelayedNorRestoredToDefault() throws {
+        signal(SIGHUP, SIG_IGN)
+        defer { signal(SIGHUP, SIG_DFL) }
+        let hits = LockedValue(0)
+        let relay = InterruptRelay.observing { hits.withLock { $0 += 1 } }
+        kill(getpid(), SIGHUP)
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(hits.value, 0, "無視で始まった SIGHUP は中断ではない")
+        relay.stop()
+        kill(getpid(), SIGHUP)  // 既定へ戻していれば、ここでテストのプロセスごと終わる
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+
+    /// 対照: 無視で始まっていなければ従来どおり中断として届き、止めた後は既定へ戻る
+    func testAHangupIsRelayedWhenItWasNotIgnored() throws {
+        signal(SIGHUP, SIG_DFL)
+        let hits = LockedValue(0)
+        let relay = InterruptRelay.observing { hits.withLock { $0 += 1 } }
+        kill(getpid(), SIGHUP)
+        let deadline = Date().addingTimeInterval(5)
+        while hits.value == 0, Date() < deadline { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertEqual(hits.value, 1)
+        relay.stop()
+        var current = sigaction()
+        XCTAssertEqual(sigaction(SIGHUP, nil, &current), 0)
+        XCTAssertEqual(unsafeBitCast(current.__sigaction_u.__sa_handler, to: Int.self), 0, "既定(SIG_DFL)へ戻す")
+        InterruptRelay.resetReceivedInterruptForTesting()
+    }
+
     /// process 版と observer 版が同時に登録されても、シグナルソースは1組のまま
     /// (1プロセスに1組。CLAUDE.md の規律)
     func testProcessAndObserverTargetsShareOneSignalSourceSet() throws {

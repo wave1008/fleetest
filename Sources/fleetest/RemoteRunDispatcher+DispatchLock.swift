@@ -381,10 +381,23 @@ extension RemoteRunDispatcher {
     /// run が詰まる。ロック保持中に撃つので、**生きている run の hooks を触ることはない**
     /// (加えて `hooks reap` 自身が pid の生死で判定する)。
     /// 失敗も出力も run の成否には効かせない —— 片付けの失敗でディスパッチを止めない
+    /// 代行を待つ上限(秒)。終了スクリプトの所要は利用者しだいで上限を導けない。ロックを握ったまま待つので、他人の残骸の片付けに
+    /// 自分の run と後ろの待機列を無期限に付き合わせないための値(5分)。尽きたら知らせて先へ進む
+    static let reapOrphanedHooksTimeoutSeconds: Double = 300
+
     func reapOrphanedHooksAcrossIssuers(layout: RemoteLayout) {
         let command = RemoteHooksReap.commandAcrossIssuers(layout: layout, quiet: true)
         // 非ゼロ(ssh 断など)の出力を「代行した」と言わない。掃除は次のディスパッチでも走るので黙って抜ける
-        guard let output = try? Shell.run(sshBase + [host.sshTarget, command]).outputIfSucceeded else { return }
+        let result: Shell.Result
+        do {
+            result = try Shell.run(sshBase + [host.sshTarget, command], timeout: Self.reapOrphanedHooksTimeoutSeconds)
+        } catch {
+            // 時限切れを無言にしない(向こうの終了スクリプトは走り続けていることがある)
+            log("⚠️ gave up waiting for the teardown scripts left behind on \(host.sshTarget)"
+                + " (\(error.localizedDescription)); continuing with this run")
+            return
+        }
+        guard let output = result.outputIfSucceeded else { return }
         let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             log("==> reaped teardown scripts left behind on \(host.sshTarget)\n\(trimmed)")

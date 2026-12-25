@@ -279,7 +279,11 @@ public actor DisplayFreezeWatch {
             return .fired(.displayServerRestart)
         }
         log("🔁 \(worker.label): rebooting the simulator (shutdown → boot)")
-        _ = try? Shell.run(["xcrun", "simctl", "shutdown", udid])
+        // 止まっていない台を「戻った」と言わない(起動済みの台への ensureBooted はすぐ返る)
+        if await SimulatorShutdownRetry.shutdown(udid: udid).observation == .stillBooted {
+            log("⚠️ \(worker.label): could not shut the simulator down, so it was not rebooted")
+            return .nothing
+        }
         do {
             try SimulatorBoot.ensureBooted(udid: udid, log: log)
         } catch {

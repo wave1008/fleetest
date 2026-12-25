@@ -103,7 +103,8 @@ public final class FastLaunchDriver: AppDriver {
             return
         }
         let result = try Shell.run(
-            ["xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleID])
+            ["xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleID],
+            timeout: SimctlTimeout.command)
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl launch failed (the fast-input fast launch): \(result.tail)")

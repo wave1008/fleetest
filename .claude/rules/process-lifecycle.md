@@ -111,6 +111,10 @@ paths:
   (親の一時停止・Mac のスリープからの再開で、終わっていた緑の子を timeout の赤に書き換えていた。
   `ScenarioHostWatchdogExitedChildTests`)→ MN-32。
   idle の出力の到着はパイプの受け口(`lineStream(onChunk:)`)で数え、打つ直前にパイプの未読も見る(docs/design/ の @Test 節の下)
+- **simctl / devicectl を起こす `Shell.run` には必ず `timeout:` を付ける**(`SimctlTimeout`。CoreSimulator が詰まると返らず、MCP は全部の
+  呼び出しが止まる。`SimctlTimeoutTests` が Sources を走査して落とす)
+- **SIGHUP だけは、無視で始まっていたら横取りしない**(`InterruptRelay`。`nohup` で起こした run が端末を閉じると止まった。SIGINT は対象外 =
+  シェルが `&` の子に無視を渡すので、見ると `kill -INT` の中断が効かなくなる)
 - **`Shell.run` は子孫ごと止め、出力の EOF を待ち切らない**(Codex 指摘 2026-09-05): timeout の
   SIGTERM/SIGKILL は `killpg`(Foundation.Process の子はグループリーダー)で孫まで届かせる ——
   `kill(pid,…)` だけだと `trap '' TERM` を継いだ孫がパイプを握り続けて 30 秒返らなかった。

@@ -53,7 +53,8 @@ extension BridgeClient {
     /// iOS では出ない」という OS 差が黙って生まれる(Android の `pm clear` は権限もリセットする)
     public func resetPrivacyOnSimulator(bundleID: String, target: String) throws {
         let result = try Shell.run(
-            ["xcrun", "simctl", "privacy", target, "reset", "all", bundleID])
+            ["xcrun", "simctl", "privacy", target, "reset", "all", bundleID],
+            timeout: SimctlTimeout.command)
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl privacy reset failed (app data was cleared but permissions remain,"
@@ -337,7 +338,7 @@ extension BridgeClient {
             return nil
         }
         let target = try await simctlTarget("install")
-        let result = try Shell.run(["xcrun", "simctl", "install", target, packagePath])
+        let result = try Shell.run(["xcrun", "simctl", "install", target, packagePath], timeout: SimctlTimeout.copy)
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl install failed: \(result.tail)")
@@ -359,7 +360,7 @@ extension BridgeClient {
             return
         }
         let target = try await simctlTarget("uninstall")
-        let result = try Shell.run(["xcrun", "simctl", "uninstall", target, bundleID])
+        let result = try Shell.run(["xcrun", "simctl", "uninstall", target, bundleID], timeout: SimctlTimeout.command)
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl uninstall failed: \(result.tail)")
@@ -385,7 +386,8 @@ extension BridgeClient {
         lastActionNote = nil   // 同意ステップが戻せなかったときだけ立てる(前の操作の note を残さない)
         if case .physical(let udid) = try await installTarget() {
             let result = try await BlockingWork.offPool(name: "fleetest.openurl") { try Shell.run(
-                ["xcrun", "devicectl", "device", "process", "openURL", "--device", udid, Self.encodingNonASCII(url)]) }
+                ["xcrun", "devicectl", "device", "process", "openURL", "--device", udid, Self.encodingNonASCII(url)],
+                timeout: SimctlTimeout.command) }
             guard result.status == 0 else {
                 throw DriverError.badResponse(status: Int(result.status),
                     body: "devicectl device process openURL failed: \(result.tail)")
@@ -394,7 +396,7 @@ extension BridgeClient {
         }
         let target = try await simctlTarget("openURL")
         let result = try await BlockingWork.offPool(name: "fleetest.openurl") {
-            try Shell.run(["xcrun", "simctl", "openurl", target, url])
+            try Shell.run(["xcrun", "simctl", "openurl", target, url], timeout: SimctlTimeout.command)
         }
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
@@ -421,7 +423,7 @@ extension BridgeClient {
                     + " run this on a Simulator or put the photo on the device by hand")
         }
         let target = try await simctlTarget("addMedia")
-        let result = try Shell.run(["xcrun", "simctl", "addmedia", target, path])
+        let result = try Shell.run(["xcrun", "simctl", "addmedia", target, path], timeout: SimctlTimeout.copy)
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status), body: "simctl addmedia failed: \(result.tail)")
         }
@@ -516,7 +518,7 @@ extension BridgeClient {
     static func appListing(bundleID: String, target: String) -> AppListing? {
         let key = "\(target)#\(bundleID)"
         if let cached = appListingCache.withLock({ $0[key] }) { return cached }
-        guard let result = try? Shell.run(["xcrun", "simctl", "listapps", target]), result.status == 0,
+        guard let result = try? Shell.run(["xcrun", "simctl", "listapps", target], timeout: SimctlTimeout.command), result.status == 0,
               let data = result.output.data(using: .utf8),
               let raw = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
               let apps = raw as? [String: [String: Any]],

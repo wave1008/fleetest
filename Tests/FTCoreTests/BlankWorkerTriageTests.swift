@@ -653,7 +653,7 @@ final class BlankWorkerRecoveryWiringTests: XCTestCase {
             .map({ String(text[$0.lowerBound...]) }) else {
             return XCTFail("recoverFrozenIOSWorkers が無い")
         }
-        for fragment in ["\"simctl\", \"shutdown\"", "SimulatorBoot.ensureBooted(", "buildIOSWorkers("] {
+        for fragment in ["SimulatorShutdownRetry.shutdown(", "SimulatorBoot.ensureBooted(", "buildIOSWorkers("] {
             XCTAssertTrue(body.contains(fragment), "回復から \(fragment) が消えている")
         }
     }

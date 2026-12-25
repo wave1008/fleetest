@@ -46,6 +46,8 @@ final class InterruptRelay {
         var targets: [ObjectIdentifier: Target] = [:]
         var sources: [DispatchSourceSignal] = []
         var received = false
+        /// 横取りしているシグナル(`uninstallSources` が既定へ戻す相手)
+        var captured: [Int32] = []
     }
     private static let state = Mutex(State())
 
@@ -135,6 +137,10 @@ final class InterruptRelay {
     // state の withLock の中から呼ぶ
     private static func installSources(_ state: inout State) {
         for sig in signals {
+            // `nohup` で起こされた run は SIGHUP を無視した状態で始まる。横取りすると、端末を閉じただけで run が止まる。
+            // SIGINT は見ない: シェルは `&` で起こした子に SIGINT の無視も渡すが、`kill -INT` での中断は効かせる
+            if sig == SIGHUP, isIgnored(sig) { continue }
+            state.captured.append(sig)
             // **DispatchSourceSignal は既定動作を止めない**ので、先に無視へ倒す
             // (これを忘れると、ハンドラが動く前にプロセスごと終わる)
             signal(sig, SIG_IGN)
@@ -149,7 +155,15 @@ final class InterruptRelay {
     private static func uninstallSources(_ state: inout State) {
         for source in state.sources { source.cancel() }
         state.sources.removeAll()
-        for sig in signals { signal(sig, SIG_DFL) }
+        for sig in state.captured { signal(sig, SIG_DFL) }
+        state.captured.removeAll()
+    }
+
+    private static func isIgnored(_ sig: Int32) -> Bool {
+        var current = sigaction()
+        guard sigaction(sig, nil, &current) == 0 else { return false }
+        // SIG_IGN は番地 1 の印で、Swift の関数ポインタとして比べられない
+        return unsafeBitCast(current.__sigaction_u.__sa_handler, to: Int.self) == 1
     }
 
     private static func deliver(to process: Process, escalateAfter: TimeInterval?) {

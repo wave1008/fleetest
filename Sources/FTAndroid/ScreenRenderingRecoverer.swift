@@ -45,7 +45,7 @@ public enum ScreenRenderingRecoverer {
     }
 
     private static func simctlList(udid: String) -> String? {
-        (try? Shell.run(["xcrun", "simctl", "list", "devices"]))?.outputIfSucceeded
+        (try? Shell.run(["xcrun", "simctl", "list", "devices"], timeout: SimulatorCatalog.simctlTimeoutSeconds))?.outputIfSucceeded
     }
 
     /// 起動していないと読めたときだけ true。読めない(nil)は消えたと言わない

@@ -90,7 +90,7 @@ public enum SimulatorAppCatalog {
 
     /// udid のシミュレータへ `simctl listapps` を撃って解析する
     public static func apps(udid: String) throws -> [App] {
-        let result = try Shell.run(["xcrun", "simctl", "listapps", udid])
+        let result = try Shell.run(["xcrun", "simctl", "listapps", udid], timeout: SimctlTimeout.command)
         guard result.status == 0 else {
             throw SimulatorAppCatalogError.listAppsFailed(result.tail)
         }

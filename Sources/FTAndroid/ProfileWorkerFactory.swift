@@ -1731,7 +1731,11 @@ public enum ProfileWorkerFactory {
                             return
                         }
                         log("→ \(label): rebooting the simulator (shutdown → boot)")
-                        _ = try? Shell.run(["xcrun", "simctl", "shutdown", udid])
+                        // 止まっていない台を「戻った」と言わない(起動済みの台への ensureBooted はすぐ返る)
+                        if await SimulatorShutdownRetry.shutdown(udid: udid).observation == .stillBooted {
+                            log("⚠️ \(label): could not shut the simulator down, so it was not rebooted")
+                            return
+                        }
                         // boot 完了まで待つ(待たずに注入すると launch が失敗する)。同時起動の枠もここで掛かる
                         try? SimulatorBoot.ensureBooted(udid: udid, log: log)
                         log("✅ \(label): simulator is back")

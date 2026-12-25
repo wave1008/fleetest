@@ -286,7 +286,8 @@ public struct BridgeLauncher: Sendable {
         }
         let appPath = derivedDataPath
             .appendingPathComponent("Build/Products/Debug-iphonesimulator/SampleApp.app")
-        let install = try Shell.run(["xcrun", "simctl", "install", "booted", appPath.path], cwd: repoRoot)
+        let install = try Shell.run(["xcrun", "simctl", "install", "booted", appPath.path], cwd: repoRoot,
+                                    timeout: SimctlTimeout.copy)
         guard install.status == 0 else {
             throw LauncherError.commandFailed("simctl install", install.tail)
         }

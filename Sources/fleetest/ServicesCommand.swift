@@ -184,6 +184,18 @@ struct ServicesCommand: AsyncParsableCommand {
         return true
     }
 
+    /// `up` を中断したときの所有者の終了待ち。true = 終わった。上限が尽きるか、もう一度中断されたら false
+    /// (所有者は片付けを続けている。所有者は別プロセスなので、待つのをやめても片付けは止まらない)
+    static func waitForOwnerExit(isRunning: () -> Bool, budgetSeconds: Double, stopWaiting: () -> Bool,
+                                 pollSeconds: Double = ServicesSession.pollIntervalSeconds) -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + budgetSeconds
+        while isRunning() {
+            if stopWaiting() || ProcessInfo.processInfo.systemUptime >= deadline { return false }
+            Thread.sleep(forTimeInterval: pollSeconds)
+        }
+        return true
+    }
+
     struct Up: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "up",
@@ -231,12 +243,22 @@ struct ServicesCommand: AsyncParsableCommand {
                 physical: physical, serials: serial, attemptLog: attemptLog)
             ConsoleOut.out("→ services: starting (owner pid \(owner.processIdentifier), log \(attemptLog.path))")
 
-            let interrupted = LockedValue(false)
-            let relay = InterruptRelay.observing { interrupted.value = true }
+            let interrupts = LockedValue(0)
+            let relay = InterruptRelay.observing { interrupts.withLock { $0 += 1 } }
             defer { relay.stop() }
             while true {
-                if interrupted.value {
+                if interrupts.value > 0 {
                     _ = kill(owner.processIdentifier, SIGTERM)
+                    let lease = ServicesLeaseStore.entries(stateDir: target.stateDir, prefix: target.prefix)
+                        .compactMap(\.lease).first { $0.pid == owner.processIdentifier }
+                    let budget = lease.map(ServicesTeardown.teardownBudgetSeconds(lease:)) ?? ServicesTeardown.defaultTeardownBudgetSeconds
+                    ConsoleOut.err("⏹ stopping the services owner (up to \(Int(budget))s; interrupt again to stop waiting)")
+                    guard ServicesCommand.waitForOwnerExit(isRunning: { owner.isRunning }, budgetSeconds: budget,
+                                                           stopWaiting: { interrupts.value > 1 }) else {
+                        ConsoleOut.err("⚠️ services up interrupted, but the owner (pid \(owner.processIdentifier)) is still stopping;"
+                            + " log \(attemptLog.path). Check with `fleetest services status`, and run `fleetest services down` if it stays")
+                        throw ExitCode(130)
+                    }
                     ownerExited()
                     ConsoleOut.err("⏹ services up interrupted; the owner was stopped (exit \(owner.terminationStatus))")
                     throw ExitCode(130)

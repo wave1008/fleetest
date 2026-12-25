@@ -105,6 +105,9 @@ enum ServicesTeardown {
         Double((lease.stopGraceSeconds.values.max() ?? defaultStopGraceSeconds) + stopOverheadSeconds)
     }
 
+    /// 控えがまだ無い(起動の途中の)持ち主を待つ上限(秒)= 宣言の猶予が無いときと同じ
+    static let defaultTeardownBudgetSeconds = Double(defaultStopGraceSeconds + stopOverheadSeconds)
+
     /// **削除の失敗の文言では「無い」と言わない**(デーモンに繋がらない失敗も "no such file or directory" を含み、
     /// 資源を残したまま控えを消す)。失敗したら一覧で実在を確かめ、読めた一覧に載っていないときだけ消えたとみなす。
     /// 一覧が取れない・読めない(nil)なら「ある」(消したと言わない)。Docker の一覧の ID は短縮形なので控えの ID(hex)は前方一致で見る。

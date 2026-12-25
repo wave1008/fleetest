@@ -1092,11 +1092,23 @@ public enum ScenarioHost {
             deviceSession.shared.locks.unregister(token: handoff.lockOwnerToken)
         }
         // 子が死んでいる場合の broken pipe は無視(handleInstallRequest と同じ理由)
-        var stdinClosed = false
-        try? stdinPipe?.fileHandleForWriting.write(contentsOf: Data((handoff.encodedLine() + "\n").utf8))
-        if !keepsStdinOpen {
-            try? stdinPipe?.fileHandleForWriting.close()
-            stdinClosed = true
+        // **呼んだスレッドで書かない**: 子が stdin を読まないまま止まると、パイプ(64KB)を超える run メモの書き込みが戻らず、
+        // 下の打ち切りの監視が始まらない(`RunHookHost` と同じ)。子が死ねば EPIPE で戻る(F_SETNOSIGPIPE 済み)。
+        // installResult は子が1行目を読んだ後の依頼への返事なので、この書き込みより前には来ない
+        let handoffData = Data((handoff.encodedLine() + "\n").utf8)
+        let handoffWritten = DispatchGroup()
+        if let writer = stdinPipe?.fileHandleForWriting {
+            if debug != nil {
+                // デバッグの制御の行より必ず先に書く(打ち切りの監視は元から無い)
+                try? writer.write(contentsOf: handoffData)
+            } else {
+                handoffWritten.enter()
+                DedicatedThread.start(name: "fleetest.scenario.handoff") {
+                    try? writer.write(contentsOf: handoffData)
+                    if !keepsStdinOpen { try? writer.close() }
+                    handoffWritten.leave()
+                }
+            }
         }
         if let debug, let stdinPipe {
             debug.onControl(ScenarioRunControl(handle: stdinPipe.fileHandleForWriting))
@@ -1275,7 +1287,9 @@ public enum ScenarioHost {
         deviceSession.shared.locks.noteScenarioEnded(token: handoff.lockOwnerToken)
         // イベントログのハンドルはここで閉じない(EventLogAppender がプロセス寿命で1本持つ。
         // シナリオ毎に閉じると次のシナリオの追記先が失われる)。write(2) は無バッファなので flush 不要
-        if !stdinClosed { try? stdinPipe?.fileHandleForWriting.close() }
+        if keepsStdinOpen, let writer = stdinPipe?.fileHandleForWriting {
+            Self.closeStdin(writer, after: handoffWritten)
+        }
 
         // watchdog と正常終了のどちらが先に claim したかで timeout を確定する。cancel は
         // 終了待ちの後で行う: SIGTERM を子が無視する場合、killer の 2s 猶予後の SIGKILL が
@@ -1382,6 +1396,18 @@ public enum ScenarioHost {
     }
 
     /// installRequest イベント(installApp() の子→親 RPC)を処理し、stdin へ installResult を書く。
+    /// 受け渡しの書き込みが残っている(読み口を継いだ子孫が居る)間に閉じると、再利用された番号へ書きうる。書き終えてから閉じる
+    private static func closeStdin(_ writer: FileHandle, after written: DispatchGroup) {
+        if written.wait(timeout: .now()) == .success {
+            try? writer.close()
+            return
+        }
+        DedicatedThread.start(name: "fleetest.scenario.stdin-close") {
+            written.wait()
+            try? writer.close()
+        }
+    }
+
     /// installHandler が nil のときは黙って無視する(installHandler != nil のときだけ子は
     /// --host-install で起動し installRequest を送るため、通常は起きない)
     private static func handleInstallRequest(

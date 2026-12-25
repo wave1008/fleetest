@@ -25,7 +25,7 @@ public final class AcceptLoop: Sendable {
         wakeWrite = wake[1]
         let wakeRead = wake[0]
         let closed = self.closed
-        let thread = Thread { Self.run(listener: listener, wake: wakeRead, closed: closed, onAccept: onAccept) }
+        let thread = Thread { Self.run(name: name, listener: listener, wake: wakeRead, closed: closed, onAccept: onAccept) }
         thread.name = name
         thread.start()
     }
@@ -51,7 +51,22 @@ public final class AcceptLoop: Sendable {
         }
     }
 
-    private static func run(listener: Int32, wake: Int32, closed: DispatchSemaphore,
+    /// fd 等が足りないときに次の accept まで空ける間(ミリ秒)。待ち受けは読める状態のままなので、空けないと空回りする。
+    /// 接続側の待ちは秒単位なので 0.1 秒は効かない
+    static let retryMilliseconds: Int32 = 100
+
+    enum AcceptFailure: Equatable { case ignore, retryLater, giveUp }
+
+    /// 資源の不足(fd の上限・メモリ)は他が手放せば戻る = 受付をやめない。受け付ける前に相手が切った接続は無かったことにする
+    static func classify(acceptErrno code: Int32) -> AcceptFailure {
+        switch code {
+        case EINTR, ECONNABORTED, EAGAIN: return .ignore
+        case EMFILE, ENFILE, ENOBUFS, ENOMEM: return .retryLater
+        default: return .giveUp
+        }
+    }
+
+    private static func run(name: String, listener: Int32, wake: Int32, closed: DispatchSemaphore,
                             onAccept: @Sendable (Int32) -> Bool) {
         defer {
             close(listener)
@@ -60,24 +75,45 @@ public final class AcceptLoop: Sendable {
         }
         var polls = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0),
                      pollfd(fd: wake, events: Int16(POLLIN), revents: 0)]
+        var saidRetrying = false
         while true {
             polls[0].revents = 0
             polls[1].revents = 0
             guard poll(&polls, 2, -1) >= 0 else {
-                if errno == EINTR { continue }
+                let code = errno
+                if code == EINTR { continue }
+                sayStopped(name: name, code: code)
                 return
             }
             if polls[1].revents != 0 { return }
             guard polls[0].revents != 0 else { continue }
             let client = accept(listener, nil, nil)
             guard client >= 0 else {
-                // 受け付ける前に相手が切った接続(ECONNABORTED)で受付をやめない = 黙って止まる
-                if errno == EINTR || errno == ECONNABORTED || errno == EAGAIN { continue }
-                return
+                let code = errno
+                switch classify(acceptErrno: code) {
+                case .ignore: continue
+                case .retryLater:
+                    if !saidRetrying {
+                        saidRetrying = true
+                        ConsoleOut.err("⚠️ \(name): cannot accept a connection now (\(String(cString: strerror(code)))); retrying")
+                    }
+                    var stopWait = pollfd(fd: wake, events: Int16(POLLIN), revents: 0)
+                    if poll(&stopWait, 1, retryMilliseconds) > 0 { return }
+                    continue
+                case .giveUp:
+                    sayStopped(name: name, code: code)
+                    return
+                }
             }
+            saidRetrying = false
             // 受けた接続は待ち受けの O_NONBLOCK を継ぐ(macOS)。受け手は止まって待つ読み書きなので外す
             _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
             guard onAccept(client) else { return }
         }
+    }
+
+    /// 黙って止まると、つなぐ側は理由の分からないまま待ちの上限まで待つ
+    private static func sayStopped(name: String, code: Int32) {
+        ConsoleOut.err("⚠️ \(name): stopped accepting connections (\(String(cString: strerror(code))))")
     }
 }

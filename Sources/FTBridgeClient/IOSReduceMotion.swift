@@ -17,7 +17,8 @@ public enum IOSReduceMotion {
 
     /// 失敗は非致命(警告を渡して続行)。設定は以後起動されるアプリに効く
     public static func apply(udid: String, animationsEnabled: Bool, warn: (String) -> Void) {
-        let result = try? Shell.run(writeArguments(udid: udid, animationsEnabled: animationsEnabled))
+        let result = try? Shell.run(writeArguments(udid: udid, animationsEnabled: animationsEnabled),
+                                    timeout: IOSSoftwareKeyboard.writeTimeoutSeconds)
         guard result?.status != 0 else { return }
         warn(animationsEnabled
              ? "⚠️ Failed to turn Reduce Motion off (\(udid)). Animations may stay suppressed"

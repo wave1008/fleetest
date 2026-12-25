@@ -46,7 +46,8 @@ final class ScenarioHostWatchdogExitedChildTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.path)
     }
 
-    private func runOnce(project: TestProject, scenarioTimeout: Int) async
+    private func runOnce(project: TestProject, scenarioTimeout: Int,
+                         deviceSession: RunDeviceSession = RunDeviceSession()) async
         -> (passed: Bool, record: ScenarioRunRecord?, events: [ScenarioEvent]) {
         let recorder = RunRecorder.begin(project: project, profile: nil, trigger: "test",
                                          captureHostMetrics: false)
@@ -55,7 +56,7 @@ final class ScenarioHostWatchdogExitedChildTests: XCTestCase {
             project: project, scenarioID: "Login.S0010",
             variant: nil,
             connection: DriverConnection(platform: "ios"),
-            deviceSession: RunDeviceSession(),
+            deviceSession: deviceSession,
             classHasBeforeAll: false,
             scenarioTimeoutOverride: nil,
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false),
@@ -88,6 +89,45 @@ final class ScenarioHostWatchdogExitedChildTests: XCTestCase {
                        "終わっている子に「killed」を言っている")
         let finished = result.events.filter { $0.kind == "scenarioFinished" }
         XCTAssertEqual(finished.map(\.passed), [true], "子の scenarioFinished がそのまま 1 回だけ流れるはず")
+    }
+
+    /// 子が stdin を読まないまま止まり、受け渡しの行がパイプ(64KB)に収まらなくても、打ち切りは効く
+    /// (受け渡しを監視より前に同じスレッドで書くと、ここで戻らない)
+    func testAChildThatNeverReadsALargeHandoffIsStillKilledAtTheDeadline() async throws {
+        let project = TestProject(name: "DeafChild",
+                                  rootURL: root.appendingPathComponent("TestProjects/DeafChild"))
+        try writeRunner(project: project, script: "exec sleep 20")
+        setenv("FT_PACKAGE_ROOT", root.path, 1)
+        let memo = RunMemoStore()
+        memo.write(key: "big", value: String(repeating: "x", count: 300_000))
+        let started = Date()
+
+        let result = await runOnce(project: project, scenarioTimeout: 1, deviceSession: RunDeviceSession(shared: RunSharedSession(runMemo: memo)))
+
+        XCTAssertFalse(result.passed)
+        XCTAssertEqual(result.record?.timedOut, true)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15, "子が自分で終わるまで待っている")
+    }
+
+    /// 対照: 大きい受け渡しも、読む子には1行まるごと届いて EOF になる
+    func testALargeHandoffReachesTheChildAsOneCompleteLine() async throws {
+        let project = TestProject(name: "ReadingChild",
+                                  rootURL: root.appendingPathComponent("TestProjects/ReadingChild"))
+        try writeRunner(project: project, script: """
+            set -- $(wc -lc)
+            if [ "$1" -eq 1 ] && [ "$2" -gt 300000 ]; then
+              echo '{"kind":"scenarioFinished","passed":true}'
+            else
+              echo '{"kind":"scenarioFinished","passed":false}'
+            fi
+            """)
+        setenv("FT_PACKAGE_ROOT", root.path, 1)
+        let memo = RunMemoStore()
+        memo.write(key: "big", value: String(repeating: "x", count: 300_000))
+
+        let result = await runOnce(project: project, scenarioTimeout: 20, deviceSession: RunDeviceSession(shared: RunSharedSession(runMemo: memo)))
+
+        XCTAssertTrue(result.passed, "1行まるごと届いていない・EOF にならない")
     }
 
     /// 対照: 子自身が生きたまま締め切りを越えたら、従来どおり打ち切る

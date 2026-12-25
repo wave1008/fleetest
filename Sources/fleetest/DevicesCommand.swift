@@ -168,7 +168,7 @@ struct DevicesCommand: AsyncParsableCommand {
             // 生き残ったセッションによる shutdown 中の再ブート)
             var observation = SimulatorShutdownObservation.stillBooted
             for attempt in 1...3 {
-                _ = try? Shell.run(["xcrun", "simctl", "shutdown", "all"])
+                _ = try? Shell.run(["xcrun", "simctl", "shutdown", "all"], timeout: SimctlTimeout.shutdownAll)
                 observation = SimulatorCatalog.shutdownObservation(udid: nil)
                 if observation == .stopped { break }
                 if attempt < 3 {
@@ -184,7 +184,7 @@ struct DevicesCommand: AsyncParsableCommand {
                 if case .success(let serials) = read, !serials.isEmpty {
                     for serial in serials {
                         if await !EmulatorControl.shutdown(serial: serial) {
-                            _ = try? Shell.run([adb, "-s", serial, "emu", "kill"])
+                            _ = try? Shell.run([adb, "-s", serial, "emu", "kill"], timeout: AndroidHealthProbe.adbTimeoutSeconds)
                         }
                         ConsoleOut.out("→ Emulator shutdown requested (\(serial))")
                     }

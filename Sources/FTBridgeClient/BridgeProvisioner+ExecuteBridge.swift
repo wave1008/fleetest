@@ -632,7 +632,7 @@ extension BridgeProvisioner {
             // 実機は devicectl(simctl は物理端末を知らず "Invalid device" で落ちる)。実機のインストールは遅い(timeout 600)
             let install = sim.physical
                 ? try Shell.run(["xcrun", "devicectl", "device", "install", "app", "--device", sim.udid, preinstallAppPath], timeout: 600)
-                : try Shell.run(["xcrun", "simctl", "install", sim.udid, preinstallAppPath])
+                : try Shell.run(["xcrun", "simctl", "install", sim.udid, preinstallAppPath], timeout: SimctlTimeout.copy)
             guard install.status == 0 else {
                 throw BridgeProvisionerError.preinstallFailed(device: deviceName, detail: install.tail)
             }

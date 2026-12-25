@@ -63,6 +63,52 @@ final class AcceptLoopTests: XCTestCase {
         loop.stop()  // 2回目も返る
     }
 
+    func testAcceptErrorsAreClassified() {
+        for code in [EINTR, ECONNABORTED, EAGAIN] { XCTAssertEqual(AcceptLoop.classify(acceptErrno: code), .ignore) }
+        for code in [EMFILE, ENFILE, ENOBUFS, ENOMEM] { XCTAssertEqual(AcceptLoop.classify(acceptErrno: code), .retryLater) }
+        XCTAssertEqual(AcceptLoop.classify(acceptErrno: EBADF), .giveUp)
+        XCTAssertEqual(AcceptLoop.retryMilliseconds, 100)
+    }
+
+    /// fd が足りない間に来た接続で受付をやめない。足りるようになった後の接続は受ける(足りない間の1本は macOS が捨てる)
+    func testRunningOutOfDescriptorsDoesNotStopAccepting() throws {
+        let listener = try Self.listen(port: 0)
+        let port = Self.port(of: listener)
+        let accepted = expectation(description: "fd が戻った後に受ける")
+        let loop = try AcceptLoop(listener: listener, name: "test-emfile") { client in
+            close(client)
+            accepted.fulfill()
+            return true
+        }
+        defer { loop.stop() }
+        accepted.assertForOverFulfill = false
+        let client = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(client) }
+        let second = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(second) }
+        var original = rlimit()
+        XCTAssertEqual(getrlimit(RLIMIT_NOFILE, &original), 0)
+        // 新しい fd だけを断る(開いている fd はそのまま使える)。3 = poll の 2 本ぶんは通す
+        var low = rlimit(rlim_cur: 3, rlim_max: original.rlim_max)
+        XCTAssertEqual(setrlimit(RLIMIT_NOFILE, &low), 0)
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        func connect(_ fd: Int32) -> Int32 {
+            withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+        }
+        let first = connect(client)
+        usleep(300_000)
+        XCTAssertEqual(setrlimit(RLIMIT_NOFILE, &original), 0)
+        XCTAssertEqual(first, 0)
+        XCTAssertEqual(connect(second), 0, "待ち受けが閉じている")
+        wait(for: [accepted], timeout: 10)
+    }
+
     /// stop() を呼ばずに手放しても待ち受けは閉じる(閉じなければ同じ番号へ立て直せないまま残る)
     func testDroppingWithoutStopClosesTheListener() throws {
         let first = try Self.listen(port: 0)

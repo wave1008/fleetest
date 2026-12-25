@@ -6,6 +6,7 @@
 import ArgumentParser
 import Foundation
 import FTAndroid
+import FTBridgeClient
 import FTCore
 
 struct ApiDeviceCatalogCommand: AsyncParsableCommand {
@@ -28,7 +29,7 @@ struct ApiDeviceCatalogCommand: AsyncParsableCommand {
     private static func iosCatalog() -> ApiIOSCatalog {
         let deviceTypesResult: Shell.Result
         do {
-            deviceTypesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "devicetypes"])
+            deviceTypesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "devicetypes"], timeout: SimctlTimeout.command)
         } catch {
             return ApiIOSCatalog(available: false, error: error.localizedDescription,
                                  deviceTypes: [], runtimes: [], downloadableRuntimes: [], recommended: nil)
@@ -39,7 +40,7 @@ struct ApiDeviceCatalogCommand: AsyncParsableCommand {
         }
         let runtimesResult: Shell.Result
         do {
-            runtimesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "runtimes"])
+            runtimesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "runtimes"], timeout: SimctlTimeout.command)
         } catch {
             return ApiIOSCatalog(available: false, error: error.localizedDescription,
                                  deviceTypes: [], runtimes: [], downloadableRuntimes: [], recommended: nil)

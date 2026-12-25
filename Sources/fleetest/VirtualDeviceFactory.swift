@@ -37,7 +37,7 @@ enum VirtualDeviceFactory {
             }
         }
         log("Resolving the simulator model/runtime...")
-        let deviceTypesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "devicetypes"])
+        let deviceTypesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "devicetypes"], timeout: SimctlTimeout.command)
         guard deviceTypesResult.status == 0,
               let deviceTypesData = deviceTypesResult.output.data(using: .utf8),
               let deviceTypesJSON = (try? JSONSerialization.jsonObject(with: deviceTypesData))
@@ -52,7 +52,7 @@ enum VirtualDeviceFactory {
         }
 
         let listRuntimes = { () throws -> [[String: Any]] in
-            let runtimesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "runtimes"])
+            let runtimesResult = try Shell.run(["xcrun", "simctl", "list", "-j", "runtimes"], timeout: SimctlTimeout.command)
             guard runtimesResult.status == 0,
                   let runtimesData = runtimesResult.output.data(using: .utf8),
                   let runtimesJSON = (try? JSONSerialization.jsonObject(with: runtimesData))
@@ -82,7 +82,8 @@ enum VirtualDeviceFactory {
         }
 
         log("Creating the simulator: \(name) (\(deviceTypeName) / iOS \(runtimeVersion))...")
-        let createResult = try Shell.run(["xcrun", "simctl", "create", name, deviceTypeID, runtimeID])
+        let createResult = try Shell.run(["xcrun", "simctl", "create", name, deviceTypeID, runtimeID],
+                                         timeout: SimctlTimeout.command)
         guard createResult.status == 0 else {
             throw Failure("simctl create failed: \(createResult.tail)")
         }

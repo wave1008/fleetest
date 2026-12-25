@@ -269,9 +269,9 @@ struct Doctor: AsyncParsableCommand {
                 + "install it first (xcodebuild -downloadPlatform iOS)")
         }
 
-        let sims = try Shell.run(["xcrun", "simctl", "list", "devices", "booted"])
+        let sims = Result { try Shell.run(["xcrun", "simctl", "list", "devices", "booted"], timeout: SimctlTimeout.command) }
         // simctl の失敗を「起動中の Simulator は無い」と言わない
-        if let listed = sims.outputIfSucceeded {
+        if let listed = (try? sims.get())?.outputIfSucceeded {
             let booted = listed.split(separator: "\n")
                 .filter { $0.contains("(Booted)") }
                 .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -281,7 +281,11 @@ struct Doctor: AsyncParsableCommand {
                 ConsoleOut.out("✅ Booted simulators: \(booted.joined(separator: ", "))")
             }
         } else {
-            ConsoleOut.out("❌ simctl list failed (exit \(sims.status)): \(sims.tail)")
+            // 時限切れ(CoreSimulator が詰まった形)でも診断を最後まで出す
+            switch sims {
+            case .success(let result): ConsoleOut.out("❌ simctl list failed (exit \(result.status)): \(result.tail)")
+            case .failure(let error): ConsoleOut.out("❌ simctl list failed: \(error.localizedDescription)")
+            }
             problems += 1
         }
 
@@ -291,7 +295,7 @@ struct Doctor: AsyncParsableCommand {
                 let read = try? Shell.run([
                     "xcrun", "simctl", "spawn", device.udid,
                     "defaults", "read", "com.apple.Accessibility", "ReduceMotionEnabled",
-                ])
+                ], timeout: SimctlTimeout.command)
                 let enabled = read?.status == 0
                     && read?.output.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
                 if !enabled {

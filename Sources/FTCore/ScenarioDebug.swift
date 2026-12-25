@@ -36,7 +36,7 @@ public final class ScenarioDebugControl: @unchecked Sendable {
     private var breakpoints: [(file: String, line: Int)]
     /// 次のステップの手前で必ず止まる(--pause-on-start / step / pause で立つ)
     private var pauseAtNextStep: Bool
-    /// 停止中でないときに stop を受けた(次の checkpoint で即中断)
+    /// stop を受けた(止まっていれば起きたところで、走っていれば次の checkpoint で中断)
     private var stopRequested = false
     /// detach の後は二度と止まらない(制御の口が閉じた = 再開させる者が居ない)。先に届いた step の再停止の予約も無効にする
     private var detached = false
@@ -82,8 +82,9 @@ public final class ScenarioDebugControl: @unchecked Sendable {
         pendingAction = nil
         paused = false
         if action == .stepOver { pauseAtNextStep = true }
+        let stops = action == .stop || stopRequested
         condition.unlock()
-        return action == .stop ? .abort : .proceed
+        return stops ? .abort : .proceed
     }
 
     /// ホストからの制御コマンド 1 行を適用する(stdin 読み取りスレッドから呼ぶ)
@@ -102,7 +103,9 @@ public final class ScenarioDebugControl: @unchecked Sendable {
         case "pause":
             pauseAtNextStep = true
         case "stop":
-            if paused { resumeLocked(.stop) } else { stopRequested = true }
+            // 停止中でも印を立てる: 直前の continue / step で再開が決まり、まだ起きていないだけのことがある(そこで落とすと停止が消える)
+            stopRequested = true
+            resumeLocked(.stop)
         case "detach":
             detached = true
             breakpoints = []
