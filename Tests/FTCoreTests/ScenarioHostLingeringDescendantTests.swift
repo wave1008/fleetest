@@ -101,6 +101,31 @@ final class ScenarioHostLingeringDescendantTests: XCTestCase {
         XCTAssertEqual(ChildOutputEnd.pendingBytes(pipe.fileHandleForReading.fileDescriptor), Data())
     }
 
+    /// 子が終わった後の猶予の間に受け口が1つ目の分を処理していて、続きがパイプに残ったまま打ち切りが先に入っても、続きを落とさない。
+    /// 打ち切りと受け口のどちらが先かは実行ごとに替わるので、何本か並べる(どちらでも行は揃う)
+    func testTheCutReadsWhatTheHandlerHasNotReadYet() async {
+        await withTaskGroup(of: [String].self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    let pipe = Pipe(), end = ChildOutputEnd(), wroteRest = LockedValue(false)
+                    let lines = ScenarioHost.lineStream(pipe.fileHandleForReading, onChunk: {
+                        let first = wroteRest.withLock { done -> Bool in defer { done = true }; return !done }
+                        guard first else { return }
+                        try? pipe.fileHandleForWriting.write(contentsOf: Data("second\n".utf8))
+                        Thread.sleep(forTimeInterval: Shell.outputDrainGraceSeconds + 0.3)
+                    }, childEnd: end)
+                    end.childExited()   // ここから猶予を数える。受け口は猶予が尽きるまで1つ目を処理している
+                    try? pipe.fileHandleForWriting.write(contentsOf: Data("first\n".utf8))
+                    var received: [String] = []
+                    for await line in lines { received.append(line) }
+                    withExtendedLifetime(pipe) {}
+                    return received
+                }
+            }
+            for await received in group { XCTAssertEqual(received, ["first", "second"]) }
+        }
+    }
+
     /// 書込端が全部閉じた後の打ち切り(EOF の知らせが遅れただけ)では、残ったプロセスが居ると言わない
     func testCutAfterTheWriterClosedIsNotADescendant() throws {
         let held = Pipe(), closed = Pipe()

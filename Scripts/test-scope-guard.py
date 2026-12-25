@@ -143,15 +143,23 @@ def option_values(tokens, name):
     return out
 
 
+def branch_start(root=ROOT):
+    """main から枝分かれした点(枝でまとまりごとにコミットした分も、まだ変異を回していない新しいテストに数える)。
+    main の上・main が無いクローンでは HEAD = 未コミットの差分だけ"""
+    base = subprocess.run(["git", "-C", root, "merge-base", "main", "HEAD"], capture_output=True, text=True)
+    return base.stdout.strip() if base.returncode == 0 and base.stdout.strip() else "HEAD"
+
+
 def new_tests_in(files, root=ROOT):
-    """未コミットの差分(追跡済み + 未追跡)で、その files に新しく足したテスト関数の数。root = 変異を撃つ作業ツリー"""
+    """枝分かれの後の差分(コミット済み + 未コミット + 未追跡)で、その files に新しく足したテスト関数の数。root = 変異を撃つ作業ツリー"""
+    base = branch_start(root)
     count = 0
     for f in files:
         full = os.path.join(root, f)
         tracked = subprocess.run(["git", "-C", root, "ls-files", "--error-unmatch", f],
                                  capture_output=True).returncode == 0
         if tracked:
-            diff = subprocess.run(["git", "-C", root, "diff", "HEAD", "-U0", "--", f],
+            diff = subprocess.run(["git", "-C", root, "diff", base, "-U0", "--", f],
                                   capture_output=True, text=True).stdout
         else:
             try:
