@@ -32,8 +32,7 @@ final class RemoteUnlockLocalRouteTests: XCTestCase {
                       "手元のロックの判定が共有の1箇所を通っていない")
     }
 
-    /// 手元の経路は **ssh を張らない**(`local` を宛先にして自分へ ssh しに行かない)。
-    /// 生存の確認も base を絞らない pgrep の1つを通す
+    /// 手元の経路は **ssh を張らない**(`local` を宛先にして自分へ ssh しに行かない)
     func testTheLocalRouteNeverGoesThroughSsh() throws {
         let unlock = try unlockSource()
         guard let start = unlock.range(of: "static func unlockThisMachine(force: Bool)") else {
@@ -41,8 +40,6 @@ final class RemoteUnlockLocalRouteTests: XCTestCase {
         }
         let localRoute = String(unlock[start.lowerBound...])
         XCTAssertFalse(localRoute.contains("remoteSSHBase"), "手元のロックを ssh 越しに触っている")
-        XCTAssertTrue(localRoute.contains("RemoteDispatchLock.liveDispatchedRunsAnyBaseCommand()"),
-                      "生存の確認が base 依存になっている(発行側の --remote-dir は控えに残らない)")
         XCTAssertTrue(localRoute.contains("\"/bin/sh\", \"-c\""),
                       "共有のコマンドをシェルへ渡していない")
     }

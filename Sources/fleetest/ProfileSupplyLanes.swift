@@ -27,34 +27,34 @@ enum ProfileSupplyLanes {
     ) async throws -> [RunWorker] {
         let stateDir = (try? RepoRoot.find())?.appendingPathComponent(".fleetest")
         var wipedAndroid: [String] = []
-        if resolved.wipeDataOnBloat {
-            wipedAndroid = await AndroidDataWiper.wipeBloatedAVDs(
-                devices: resolved.androidDevices, thresholdGB: resolved.wipeDataThresholdGB,
-                locale: resolved.locale, status: wipeStatus, log: log)
-        }
-        if resolved.recoverCpuFallbackToGpu {
-            _ = await AndroidGpuRecovery.recoverCpuFallbackDevices(
-                devices: resolved.androidDevices, locale: resolved.locale, log: log)
-        }
-        // 死んだレーンの復活。復活できなかった場合の扱いは performanceMode の有無で分岐する(呼び手の LaneGate)
-        if let running = try? AndroidDeviceCatalog.runningAVDs() {
-            let laneTargets = AndroidLaneRecovery.plan(
-                devices: resolved.androidDevices, runningAVDIDs: Set(running.values))
-            if !laneTargets.isEmpty {
-                let outcome = await AndroidLaneRecovery.bootMissingDevices(
-                    devices: laneTargets.map(\.device), locale: resolved.locale,
-                    supplyStage: supplyStage, log: log)
-                // 起こせた分は、ブリッジが定着するまで待ってから先へ進む(awaitDurableAndroidBridges の宣言)
-                await ProfileWorkerFactory.awaitDurableAndroidBridges(
-                    devices: laneTargets.map(\.device).filter { outcome.booted.contains($0.name) }, log: log)
-            }
-        }
-        await ProfileWorkerFactory.preparePhysicalAndroidDevices(resolved: resolved, log: log)
-        // 供給(Wipe Data・古いブリッジ停止等の破壊的操作を含みうる)より前に lease を前倒しして持つ
+        // Wipe Data・GPU 復帰・レーンの起動も lease を持ってから(消去・再起動の最中に他の操作へ台を渡さない)
         var workers = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
             resolved: resolved, platforms: ["android"], leaseStateDir: stateDir, supplyLease: supplyLease
         ) {
-            try ProfileWorkerFactory.buildAndroidWorkers(resolved: resolved, deviceTraits: deviceTraits, log: log)
+            if resolved.wipeDataOnBloat {
+                wipedAndroid = await AndroidDataWiper.wipeBloatedAVDs(
+                    devices: resolved.androidDevices, thresholdGB: resolved.wipeDataThresholdGB,
+                    locale: resolved.locale, leaseStateDir: stateDir, status: wipeStatus, log: log)
+            }
+            if resolved.recoverCpuFallbackToGpu {
+                _ = await AndroidGpuRecovery.recoverCpuFallbackDevices(
+                    devices: resolved.androidDevices, locale: resolved.locale, log: log)
+            }
+            // 死んだレーンの復活。復活できなかった場合の扱いは performanceMode の有無で分岐する(呼び手の LaneGate)
+            if let running = try? AndroidDeviceCatalog.runningAVDs() {
+                let laneTargets = AndroidLaneRecovery.plan(
+                    devices: resolved.androidDevices, runningAVDIDs: Set(running.values))
+                if !laneTargets.isEmpty {
+                    let outcome = await AndroidLaneRecovery.bootMissingDevices(
+                        devices: laneTargets.map(\.device), locale: resolved.locale,
+                        supplyStage: supplyStage, log: log)
+                    // 起こせた分は、ブリッジが定着するまで待ってから先へ進む(awaitDurableAndroidBridges の宣言)
+                    await ProfileWorkerFactory.awaitDurableAndroidBridges(
+                        devices: laneTargets.map(\.device).filter { outcome.booted.contains($0.name) }, log: log)
+                }
+            }
+            await ProfileWorkerFactory.preparePhysicalAndroidDevices(resolved: resolved, log: log)
+            return try ProfileWorkerFactory.buildAndroidWorkers(resolved: resolved, deviceTraits: deviceTraits, log: log)
         }
         let serials = workers.compactMap { $0.connection.serial }
         if resolved.updateWebView { updateWebViews(serials: serials, log: log) }

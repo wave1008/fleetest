@@ -162,7 +162,8 @@ fleetest run --runner M1Max --profile <実行プロファイル> --scenario <シ
   表示されます。
 - **死んだロックを外す**: ディスパッチが異常終了してロックだけが残ったときは、
   `fleetest remote unlock --runner <マシン名>|local [--force]` で回収します。外せるのは自分のロックだけで、
-  `--force` を付けると持ち主を問わず外します(その run がまだ動いていれば壊れます)。
+  `--force` を付けると持ち主を問わず外します(その run がまだ動いていれば壊れます)。`--runner local` では、
+  別の Mac が置いたロックは自分の名義のものでも `--force` が必要です(相手がまだ使っているかを、この Mac からは確認できません)。
 
 `~/.config/fleetest/config.json` の `issuerId` に自分の名前を設定しておくと、これらの表示に
 その名前が出ます。複数人で使うときのセットアップは、[Mac を追加する](adding_mac_ja.md)の

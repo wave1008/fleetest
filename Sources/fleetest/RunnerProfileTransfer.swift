@@ -36,15 +36,10 @@ enum RunnerProfileTransfer {
         var uploads: [(local: URL, remote: String)] = []
         if let runs {
             let targetDir = staging.appendingPathComponent("runs")
-            try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
             // 手元の「実機をテストで使用する」OFF を enabled: false に焼いて運ぶ(向こうの子は向こうのマシン設定で解決する。PhysicalDeviceUse)
-            let physicalOff = PhysicalDeviceUse.isOff()
-            for profile in runs {
-                let localized = RunnerProfileView.localizeRunProfile(
-                    PhysicalDeviceUse.applying(toJSON: profile.object, off: physicalOff),
-                    alias: alias, projectIsMachineAnnotated: annotated)
-                guard let rendered = try? OrderedProfileJSON.data(localized) else { continue }
-                try? rendered.write(to: targetDir.appendingPathComponent(profile.name))
+            if let failure = stage(runs: runs, into: targetDir, alias: alias, annotated: annotated,
+                                   physicalOff: PhysicalDeviceUse.isOff()) {
+                return failure
             }
             uploads.append((targetDir, "\(layout.projectDir(project))/profiles/runs/"))
         }
@@ -69,6 +64,28 @@ enum RunnerProfileTransfer {
             waitForExit()
             guard process.terminationStatus == 0 else {
                 return "rsync (localized profiles) exited with \(process.terminationStatus)"
+            }
+        }
+        return nil
+    }
+
+    /// 畳んだプロファイルを `targetDir` へ書く。戻り値 = 失敗理由。**1件でも書けなければ失敗** —— 直前の
+    /// プロジェクト転送が生のプロファイルを置いているので、欠けたまま送るとそれが残る
+    static func stage(runs: [(name: String, object: [String: Any])], into targetDir: URL, alias: String,
+                      annotated: Bool, physicalOff: Bool) -> String? {
+        do {
+            try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        } catch {
+            return "cannot stage the localized profiles: \(error.localizedDescription)"
+        }
+        for profile in runs {
+            let localized = RunnerProfileView.localizeRunProfile(
+                PhysicalDeviceUse.applying(toJSON: profile.object, off: physicalOff),
+                alias: alias, projectIsMachineAnnotated: annotated)
+            do {
+                try OrderedProfileJSON.data(localized).write(to: targetDir.appendingPathComponent(profile.name))
+            } catch {
+                return "cannot stage the localized profile \(profile.name): \(error.localizedDescription)"
             }
         }
         return nil

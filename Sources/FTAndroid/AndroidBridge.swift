@@ -812,7 +812,7 @@ extension AndroidDriver {
             _ = try? adb(["uninstall", Self.bridgePackage])
             result = try adb(["install", apk.path])
         }
-        guard result.output.contains("Success") else {
+        guard Self.adbSucceeded(result) else {
             // チェックとインストールの間に別ホストが新版を入れたレース。読み直せなければ通常のメッセージ
             if result.output.contains("INSTALL_FAILED_VERSION_DOWNGRADE"),
                let refusal = Self.downgradeRefusal(installed: installedBridgeVersionCode(),

@@ -14,13 +14,19 @@ extension AndroidDriver {
         try await withBridge { try await $0.status() }
     }
 
+    /// `adb install` / `uninstall` / `pm clear` の成否。**終了コードと "Success" の両方** —— 失敗の出力もパスや
+    /// パッケージ名に "Success" を含みうる
+    static func adbSucceeded(_ result: Shell.Result) -> Bool {
+        result.status == 0 && result.output.contains("Success")
+    }
+
     /// アプリを残してデータだけ消す(`pm clear`)。**refs も落とす**: 消したあとの画面は
     /// 別物なので、古い ref でのタップを「先に snapshot」エラーへ倒す(launch と同じ規律)
     public func clearAppData(bundleID: String) async throws {
         try AndroidPackageName.require(bundleID)
         try requireDeviceAnswers()
         let result = try adb(["shell", "pm", "clear", bundleID])
-        guard result.status == 0, result.output.contains("Success") else {
+        guard Self.adbSucceeded(result) else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "failed to clear app data (is \(bundleID) installed?): \(result.tail)")
         }
@@ -75,12 +81,12 @@ extension AndroidDriver {
         // Play Protect の門は adb(_:) が引数で掛ける(AdbInstallVerifier)
         var result = try adb(["install", "-r", packagePath])
         var note: String?
-        if !result.output.contains("Success"), AndroidSignatureMismatch.isMismatch(installOutput: result.output) {
+        if !Self.adbSucceeded(result), AndroidSignatureMismatch.isMismatch(installOutput: result.output) {
             let reinstalled = try reinstallAfterSignatureMismatch(
                 packagePath: packagePath, apkPackageName: AndroidPackageInspector.packageName(apkPath: packagePath))
             (result, note) = (reinstalled.result, reinstalled.note)
         }
-        guard result.output.contains("Success") else {
+        guard Self.adbSucceeded(result) else {
             // 入れ直しの途中で落ちたら、アンインストール済み(データは消えた)ことも失敗文に残す
             throw DriverError.badResponse(status: Int(result.status),
                 body: "failed to install the app: \(result.tail)" + (note.map { " (\($0))" } ?? ""))
@@ -113,7 +119,7 @@ extension AndroidDriver {
         }
         // 消せたと確かめてから「消した」と言う(失敗した uninstall の後に入れ直しても同じ失敗になるだけ)
         let removed = try adb(["uninstall", package])
-        guard removed.output.contains("Success") else {
+        guard Self.adbSucceeded(removed) else {
             throw DriverError.badResponse(status: Int(removed.status),
                 body: AndroidSignatureMismatch.uninstallFailedMessage(serial: who, package: package, tail: removed.tail))
         }
@@ -143,7 +149,7 @@ extension AndroidDriver {
         try AndroidPackageName.require(bundleID)
         try requireDeviceAnswers()
         let result = try adb(["uninstall", bundleID])
-        guard result.output.contains("Success") else {
+        guard Self.adbSucceeded(result) else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "failed to uninstall the app: \(result.tail)")
         }

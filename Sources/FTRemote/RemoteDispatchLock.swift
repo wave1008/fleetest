@@ -383,36 +383,18 @@ public enum RemoteDispatchUnlock {
     /// 走らないと、手元の ssh が孤児として残り、リモートの run は最後まで流れる(実測)。そこでロックを
     /// 外すと同じデバイスへ2本目が乗る。`livePIDs == nil`(確かめられなかった)も外さない(不明を空きに倒さない)。
     ///
-    /// **`scope` は文言だけを分ける**(`RemoteDispatchLock.heldMessage` と同じ規律)。`.thisMachine`
-    /// は「この Mac へ他人が撃ったディスパッチの run を手元の pgrep で見た」側で、逃げ道も違う ——
-    /// 他人のロックは次の自分の run では回収されない(`decideLocalSweep` が issuer 違いを断る)ので、
-    /// 「次のディスパッチが自動で外す」とは言えない
-    public static func guardingLiveRemoteRun(_ decision: Decision, livePIDs: [Int32]?,
-                                             scope: DispatchLockScope = .remoteHost) -> Decision {
+    public static func guardingLiveRemoteRun(_ decision: Decision, livePIDs: [Int32]?) -> Decision {
         guard case .release = decision else { return decision }
         guard let livePIDs else {
-            switch scope {
-            case .remoteHost:
-                return .refuse(reason: "could not check whether the run that dispatch started is still"
-                    + " running on the runner")
-            case .thisMachine:
-                return .refuse(reason: "could not check whether a run dispatched to this Mac is still"
-                    + " running here")
-            }
+            return .refuse(reason: "could not check whether the run that dispatch started is still"
+                + " running on the runner")
         }
         guard livePIDs.isEmpty else {
             let pids = livePIDs.map(String.init).joined(separator: ", ")
-            switch scope {
-            case .remoteHost:
-                return .refuse(reason: "the run that dispatch started is still running on the runner"
-                    + " (pid \(pids)) — its local side died but"
-                    + " that run did not. Wait for it to finish; the next dispatch then releases the lock"
-                    + " automatically")
-            case .thisMachine:
-                return .refuse(reason: "a run dispatched to this Mac is still running here"
-                    + " (pid \(pids)) — the Mac that started it may be gone, but that run is not."
-                    + " Wait for it to finish; it releases the lock itself when it does")
-            }
+            return .refuse(reason: "the run that dispatch started is still running on the runner"
+                + " (pid \(pids)) — its local side died but"
+                + " that run did not. Wait for it to finish; the next dispatch then releases the lock"
+                + " automatically")
         }
         return decision
     }
@@ -439,25 +421,14 @@ public enum RemoteDispatchUnlock {
     }
 
     /// `fleetest remote unlock --runner local`: **この Mac の** dispatch.lock を今すぐ外してよいか。
-    /// 自動回収(`decideLocalSweep`)は次の run が走るまで動かないので、他人のディスパッチを
-    /// 待たせている残骸をその場で片付けるための手動の口。**新しい規則は作らず、控えの
-    /// `issuerHost` で既存の2つに振り分けるだけ**:
+    /// 自動回収(`decideLocalSweep`)は次の run が走るまで動かないので、残骸をその場で片付けるための手動の口。
     ///
-    /// - **この機械から取ったロック**(issuerHost 一致 = 手元の run か、この Mac から撃った
-    ///   ディスパッチ)→ `decideLocalSweep`。pid が同じ機械のものなので生死で**確定できる**
-    ///   (pgrep より強い判定なので裏取りを重ねない。`livePIDs` は呼ばない)
-    /// - **別の Mac から撃たれたディスパッチのロック**(issuerHost 不一致)→ 控えの pid は
-    ///   向こうの Mac の pid なので見ない。その run は**この機械の上で走っている**ので、
-    ///   手元の pgrep(`livePIDs`)だけで決める = `guardingLiveRemoteRun`
-    ///
-    /// **他人(issuer 違い)のロックも外せる**のが `decide`(= `remote unlock --runner <machine>`)
-    /// との差分。向こうの機械では pgrep は pid 判定の**裏取り**でしかないが、こちらでは
-    /// 「守っている run がこの機械に居るか」の**確定的な証拠**になる —— 居ないなら、そのロックは
-    /// 誰のものでも死んでいる。確かめられなかった(pgrep が撃てなかった)ときは
-    /// `guardingLiveRemoteRun` が外さない側へ倒す
+    /// - この機械から取ったロック(issuerHost 一致)→ `decideLocalSweep`(pid の生死で確定できる)
+    /// - 別の Mac が置いたロック → 外さない(`--force` = `decideForced` だけが外す)。ランナー上の pgrep に
+    ///   run が居ないことは死んだ証拠にならない —— 転送・align のビルド中、`remote lock` の保持中、
+    ///   run の開始前、build 前の先取りは、どれも生きたロックなのに run プロセスが無い
     public static func decideThisMachine(probe: RemoteDispatchLock.Probe, myIssuer: String,
                                          myHost: String, pidAlive: (Int32) -> Bool,
-                                         livePIDs: () -> [Int32]?,
                                          startTime: (Int32) -> Date?
     ) -> Decision {
         switch probe {
@@ -473,10 +444,10 @@ public enum RemoteDispatchUnlock {
                 return decideLocalSweep(probe: probe, myIssuer: myIssuer, myHost: myHost,
                                         pidAlive: pidAlive, startTime: startTime)
             }
-            let release = Decision.release(
-                reason: "it was dispatched to this Mac by \(holderPhrase(info)) and no run it started"
-                    + " is left here")
-            return guardingLiveRemoteRun(release, livePIDs: livePIDs(), scope: .thisMachine)
+            return .refuse(reason: "the lock was placed from another Mac by \(holderPhrase(info)),"
+                + " and whether they are still using it cannot be checked from here\n"
+                + "Ask them first; `fleetest remote unlock --runner local --force` takes it anyway"
+                + " and may break their run")
         }
     }
 

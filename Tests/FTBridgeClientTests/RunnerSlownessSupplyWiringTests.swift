@@ -190,9 +190,9 @@ final class RunnerSlownessProvisioningWiringTests: XCTestCase {
     /// reuseWithoutRestarting はシミュレータへ何もしない経路であることをケース名で確かめる
     func testOnlyRestartSimulatorCaseTouchesTheSimulator() throws {
         let text = compact(try source())
-        XCTAssertTrue(text.contains(compact("case .restartSimulator, .wipeSimulator:")))
+        XCTAssertTrue(text.contains(compact("case .restartSimulator:")))
         XCTAssertTrue(text.contains(compact(
-            "return try await escalateStuckRunner(action: action, block: block, name: name, sim: sim,")))
+            "return try await escalateStuckRunner(block: block, name: name, sim: sim,")))
         XCTAssertTrue(text.contains(compact("case .reuseWithoutRestarting:")))
     }
 
@@ -217,6 +217,19 @@ final class RunnerSlownessProvisioningWiringTests: XCTestCase {
         let text = compact(try source())
         XCTAssertEqual(text.components(separatedBy: compact(
             "RunnerSlownessStore.clear(stateDir: fleetestStateDir, key: sim.udid)")).count - 1, 4)
+    }
+
+    /// **初期化は測り直しの後だけ**: erase の呼び口は1つで、手前に再起動後の測りと「直った」の return がある
+    func testEraseIsReachedOnlyAfterAFreshMeasurement() throws {
+        let text = compact(try source())
+        XCTAssertEqual(text.components(separatedBy: "erase:true").count - 1, 1)
+        let start = try XCTUnwrap(text.range(of: "funcescalateStuckRunner("))
+        let rest = text[start.upperBound...]
+        let erase = try XCTUnwrap(rest.range(of: "erase:true"))
+        let before = String(rest[..<erase.lowerBound])
+        XCTAssertTrue(before.contains("erase:false,"), "再起動せずに初期化している")
+        XCTAssertTrue(before.contains(compact("if result.helped {")), "測りが直ったと出ても初期化へ進む")
+        XCTAssertFalse(before.contains(compact("if action ==")), "測り直しを省く分岐がある")
     }
 
     /// **効いたかを直後に測る**(CLAUDE.md の規律): シミュレータ再起動の結果で印を消す/更新する分岐が

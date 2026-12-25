@@ -215,10 +215,10 @@ public enum RunnerAccessibilityHealth {
     public enum SupplySlownessAction: Equatable, Sendable {
         /// 印なし。1 問プローブしてから必要なら起動し直す
         case proceedNormally
-        /// 印 = runnerRestartDidNotHelp かつリース無し。シミュレータを再起動し、直らなければ(`canWipe` なら)同じ供給の中で初期化する
+        /// 印 = runnerRestartDidNotHelp かつリース無し、または印 = simulatorRestartDidNotHelp で初期化してよい状態。
+        /// シミュレータを再起動して測り、直らなければ(`canWipe` なら)同じ供給の中で初期化する。
+        /// **印の段階から再起動を省いて初期化しない** —— 印に期限は無く、初期化は測り直した後だけ
         case restartSimulator
-        /// 印 = simulatorRestartDidNotHelp で、初期化してよい状態。再起動を省いて初期化する(再起動は試し済み)
-        case wipeSimulator
         /// 印 = wipeDidNotHelp、リースがあるデバイス、または初期化できない状態の simulatorRestartDidNotHelp。何も撃たずそのまま使う
         case reuseWithoutRestarting
     }
@@ -232,7 +232,7 @@ public enum RunnerAccessibilityHealth {
         case nil: return .proceedNormally
         case .wipeDidNotHelp: return .reuseWithoutRestarting
         case .simulatorRestartDidNotHelp:
-            return !hasForeignLease && canWipe ? .wipeSimulator : .reuseWithoutRestarting
+            return !hasForeignLease && canWipe ? .restartSimulator : .reuseWithoutRestarting
         case .runnerRestartDidNotHelp: return hasForeignLease ? .reuseWithoutRestarting : .restartSimulator
         }
     }
@@ -319,7 +319,7 @@ public enum RunnerAccessibilityHealth {
     /// シミュレータごと再起動する前の 1 行。印は `RunnerSlownessStore` でプロセスを跨いで残り、run を見分けない
     /// (同じ run の中の起こし直しの失敗も同じ印になる)ので、「どの run か」は言わず、印が示す事実だけを言う
     public static func restartingSimulatorMessage(name: String, port: UInt16) -> String {
-        "⚠️ \(name): the xcuitest bridge on port \(port) was still slow after a runner restart"
+        "⚠️ \(name): the xcuitest bridge on port \(port) was still slow after a recovery"
             + " that was recorded earlier — rebooting the simulator before reusing it"
     }
 
@@ -344,12 +344,9 @@ public enum RunnerAccessibilityHealth {
     }
 
     /// 初期化する前の 1 行。`afterReboot` = 同じ供給の中で再起動した直後(false = 前の run の再起動で直らなかった印から来た)
-    public static func erasingSimulatorMessage(name: String, port: UInt16, after: ProbeOutcome?,
-                                               afterReboot: Bool) -> String {
-        let cause = afterReboot
-            ? "the xcuitest bridge on port \(port) \(stillPhrase(after)) after rebooting the simulator"
-            : "rebooting the simulator did not make the xcuitest bridge on port \(port) healthy in an earlier run"
-        return "⚠️ \(name): \(cause) — erasing the simulator (its apps and data are deleted;"
+    public static func erasingSimulatorMessage(name: String, port: UInt16, after: ProbeOutcome?) -> String {
+        "⚠️ \(name): the xcuitest bridge on port \(port) \(stillPhrase(after)) after rebooting the simulator"
+            + " — erasing the simulator (its apps and data are deleted;"
             + " the app under test is reinstalled by this run)"
     }
 

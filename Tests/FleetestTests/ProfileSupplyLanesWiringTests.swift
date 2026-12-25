@@ -35,6 +35,17 @@ final class ProfileSupplyLanesWiringTests: XCTestCase {
         }
     }
 
+    /// データの消去と Emulator の入れ替えは、lease を持ってから(共有ヘルパの build の中)
+    func testDestructivePreparationRunsUnderTheLease() throws {
+        let lanes = try code("Sources/fleetest/ProfileSupplyLanes.swift")
+        let lease = try XCTUnwrap(lanes.range(of: "ProfileRunner.buildWorkersWithFrontLoadedLease("))
+        for step in ["AndroidDataWiper.wipeBloatedAVDs(", "AndroidGpuRecovery.recoverCpuFallbackDevices(",
+                     "AndroidLaneRecovery.bootMissingDevices(", "preparePhysicalAndroidDevices("] {
+            let call = try XCTUnwrap(lanes.range(of: step), step)
+            XCTAssertLessThan(lease.lowerBound, call.lowerBound, "lease を持つ前に撃っている: \(step)")
+        }
+    }
+
     /// 呼び手は手順を直に呼ばない。**例外は api run の `--port` 直指定の経路(runDirect)の
     /// prepareDevicesOnStart 1本だけ**(プロファイルが無いのでレーンを通らない)
     func testCallersDoNotCallTheStepsDirectly() throws {

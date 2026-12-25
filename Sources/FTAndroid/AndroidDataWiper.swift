@@ -58,7 +58,7 @@ public enum AndroidDataWiper {
     /// ApiRunCommand が NDJSON の wipeStatus イベントに変換する(同期相手:
     /// vscode-fleetest/src/model.ts の WipeStatusEvent)
     public static func wipeBloatedAVDs(
-        devices: [ResolvedDevice], thresholdGB: Double, locale: String,
+        devices: [ResolvedDevice], thresholdGB: Double, locale: String, leaseStateDir: URL?,
         status: (@Sendable (String, String) -> Void)? = nil,
         log: @escaping @Sendable (String) -> Void
     ) async -> [String] {
@@ -99,6 +99,13 @@ public enum AndroidDataWiper {
         for (index, candidate) in candidates.enumerated() {
             let name = candidate.device.name
             let progress = "\(index + 1)/\(candidates.count)"
+            // 消す直前に見る(前の台の Wipe に数分かかる間に、他のセッションが使い始める)
+            if let refusal = inUseRefusal(
+                deviceName: name, verdict: currentRunningVerdict(avdID: candidate.avdID),
+                leaseStateDir: leaseStateDir) {
+                log("⚠️ \(name): not wiped — \(refusal)")
+                continue
+            }
             do {
                 try await performWipe(
                     name: name, avdID: candidate.avdID, targets: candidate.targets,
@@ -111,6 +118,15 @@ public enum AndroidDataWiper {
             }
         }
         return wiped
+    }
+
+    /// 他の run / MCP が使っている台は消さない。止まっている台は使いようが無く、止める宛先の無い台(unknown)は
+    /// `stopIfRunning` が消さずに投げる
+    static func inUseRefusal(deviceName: String, verdict: RunningVerdict, leaseStateDir: URL?) -> String? {
+        guard case .running(let serial) = verdict else { return nil }
+        return DeviceBooter.deviceInUseRefusal(
+            deviceName: deviceName, keys: [serial], force: false, offersForce: false,
+            leaseStateDir: leaseStateDir)
     }
 
     /// 1台ぶんの Wipe Data(しきい値を見ない。手元/リモートの手動実行 =

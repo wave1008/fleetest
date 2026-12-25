@@ -25,8 +25,8 @@ extension BridgeProvisioner {
             let block = wipeBlock(sim: sim, hasForeignLease: lease, preinstallAppPath: preinstallAppPath)
             let action = RunnerAccessibilityHealth.supplySlownessAction(
                 persisted: persisted, isSimulator: !sim.physical, hasForeignLease: lease, canWipe: block == nil)
-            if action == .restartSimulator || action == .wipeSimulator {
-                return try await escalateStuckRunner(action: action, block: block, name: name, sim: sim,
+            if action == .restartSimulator {
+                return try await escalateStuckRunner(block: block, name: name, sim: sim,
                                                      port: launchPort, claimed: claimed, log: log)
             }
         }
@@ -57,10 +57,10 @@ extension BridgeProvisioner {
                 let action = RunnerAccessibilityHealth.supplySlownessAction(
                     persisted: persisted, isSimulator: !sim.physical, hasForeignLease: lease, canWipe: block == nil)
                 switch action {
-                case .restartSimulator, .wipeSimulator:
+                case .restartSimulator:
                     // **効いたかを直後に測る**(escalateStuckRunner が測っている): 健全なら印を消し、直らなければ印を進める
                     // (再起動止まり = simulatorRestartDidNotHelp / 初期化後 = wipeDidNotHelp。以後このプロセス内の測り直しも止める)
-                    return try await escalateStuckRunner(action: action, block: block, name: name, sim: sim,
+                    return try await escalateStuckRunner(block: block, name: name, sim: sim,
                                                          port: port, claimed: claimed, log: log)
                 case .reuseWithoutRestarting:
                     // 以後の測り直しも止める(recheckRunner の門 = RunnerRestartFutility.shared.contains と揃える)

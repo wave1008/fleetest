@@ -1,8 +1,7 @@
 // `fleetest remote unlock --runner local`(= この Mac の dispatch.lock を今すぐ外す)の判定。
 // **誰のロックかで証拠が変わる**: この機械から取ったものは pid で確定し(RemoteDispatchUnlock.
-// decideLocalSweep)、別の Mac から撃たれたディスパッチのものは手元の pgrep だけで決める
-// (guardingLiveRemoteRun)。文言は完全一致で固定する —— 外した / 生きている / 確かめられない
-// のどれなのかは、そのまま利用者が次に打つ手を決める。
+// decideLocalSweep)、別の Mac が置いたものは確かめようが無いので --force でだけ外す。文言は完全一致で固定する ——
+// 外した / 生きている / 確かめられないのどれなのかは、そのまま利用者が次に打つ手を決める。
 
 import Foundation
 import XCTest
@@ -20,23 +19,21 @@ final class DispatchUnlockThisMachineTests: XCTestCase {
     /// `startTime` は必ず固定値を渡す(production の `ProcessLiveness.startTime` はこの Mac の
     /// プロセス表を引くので、pid 4242 が実在すると合否が変わる)。既定は acquiredAt より前 = 同じプロセス
     private func decide(_ probe: RemoteDispatchLock.Probe, alive: @escaping (Int32) -> Bool = { _ in false },
-                        startTime: @escaping (Int32) -> Date? = { _ in Date(timeIntervalSince1970: 1_577_836_800) },
-                        livePIDs: @escaping () -> [Int32]?) -> RemoteDispatchUnlock.Decision {
+                        startTime: @escaping (Int32) -> Date? = { _ in Date(timeIntervalSince1970: 1_577_836_800) }) -> RemoteDispatchUnlock.Decision {
         RemoteDispatchUnlock.decideThisMachine(probe: probe, myIssuer: "wave1008", myHost: "my-mac",
-                                               pidAlive: alive, livePIDs: livePIDs, startTime: startTime)
+                                               pidAlive: alive, startTime: startTime)
     }
 
     // MARK: - この機械から取ったロック(pid だけで決まる)
 
     func testMyDeadRunsLockIsReleased() {
-        guard case .release(let reason) = decide(.held(mine), livePIDs: { XCTFail("pgrep は要らない"); return [] })
+        guard case .release(let reason) = decide(.held(mine))
         else { return XCTFail("死んだ自分の run のロックは外す") }
         XCTAssertEqual(reason, "your dispatch (pid 4242) is no longer running on this machine")
     }
 
     func testMyLiveRunsLockIsKept() {
-        guard case .refuse(let reason) = decide(.held(mine), alive: { $0 == 4242 },
-                                                livePIDs: { XCTFail("pgrep は要らない"); return [] })
+        guard case .refuse(let reason) = decide(.held(mine), alive: { $0 == 4242 })
         else { return XCTFail("走っている自分の run のロックを外してはいけない") }
         XCTAssertEqual(reason, "your dispatch (pid 4242) is still running on this machine"
             + " — stop it and it releases the lock itself")
@@ -46,51 +43,46 @@ final class DispatchUnlockThisMachineTests: XCTestCase {
     /// (`decideLocalSweep` の規則そのまま。奪うのは `--force-lock` の役目)
     func testALockTakenOnThisMachineByAnotherIssuerIsKept() {
         let theirs = RemoteDispatchLockInfo(issuerHost: "my-mac", pid: 9, acquiredAt: "x", issuer: "alice")
-        guard case .refuse(let reason) = decide(.held(theirs), livePIDs: { [] })
+        guard case .refuse(let reason) = decide(.held(theirs))
         else { return XCTFail("同じ機械の他人名義のロックは外さない") }
         XCTAssertTrue(reason.contains("alice"), reason)
     }
 
-    // MARK: - 別の Mac から撃たれたディスパッチのロック(手元の pgrep だけで決まる)
+    // MARK: - 別の Mac が置いたロック(--force が要る)
 
-    func testALockDispatchedHereIsReleasedWhenNoSuchRunIsLeft() {
-        guard case .release(let reason) = decide(.held(dispatchedHere), alive: { _ in true },
-                                                 livePIDs: { [] })
-        else { return XCTFail("守っている run がこの機械に居ないなら外す") }
-        XCTAssertEqual(reason, "it was dispatched to this Mac by alice (from alice-mbp, pid 77)"
-            + " and no run it started is left here")
+    /// run プロセスが居なくても生きたロック(align のビルド中・remote lock の保持中・run の開始前)がある
+    func testALockPlacedFromAnotherMacIsKeptWithoutForce() {
+        guard case .refuse(let reason) = decide(.held(dispatchedHere))
+        else { return XCTFail("別の Mac が置いたロックは --force 無しで外さない") }
+        XCTAssertEqual(reason, "the lock was placed from another Mac by alice (from alice-mbp, pid 77),"
+            + " and whether they are still using it cannot be checked from here\n"
+            + "Ask them first; `fleetest remote unlock --runner local --force` takes it anyway"
+            + " and may break their run")
     }
 
-    func testALockDispatchedHereIsKeptWhileItsRunIsStillHere() {
-        guard case .refuse(let reason) = decide(.held(dispatchedHere), livePIDs: { [311, 512] })
-        else { return XCTFail("この機械で走っている run のロックを外してはいけない") }
-        XCTAssertEqual(reason, "a run dispatched to this Mac is still running here (pid 311, 512)"
-            + " — the Mac that started it may be gone, but that run is not."
-            + " Wait for it to finish; it releases the lock itself when it does")
-    }
-
-    /// **確かめられないなら外さない**(pgrep が撃てなかった = 不明を空きに倒さない)
-    func testALockDispatchedHereIsKeptWhenTheCheckCouldNotRun() {
-        guard case .refuse(let reason) = decide(.held(dispatchedHere), livePIDs: { nil })
-        else { return XCTFail("確かめられなかったら外さない") }
-        XCTAssertEqual(reason, "could not check whether a run dispatched to this Mac is still running here")
+    /// 同じ発行者名でも、別の Mac が置いたものは同じ扱い
+    func testMyIssuersLockPlacedFromAnotherMacIsKeptWithoutForce() {
+        let other = RemoteDispatchLockInfo(issuerHost: "my-other-mac", pid: 9, acquiredAt: "x",
+                                           issuer: "wave1008")
+        guard case .refuse = decide(.held(other))
+        else { return XCTFail("別の Mac が置いたロックは --force 無しで外さない") }
     }
 
     /// 控えの pid は**向こうの Mac のもの**なので見ない(見ると手元の無関係な pid に当たる)
     func testThePidInALockDispatchedHereIsNeverConsulted() {
         var pidChecked = false
-        _ = decide(.held(dispatchedHere), alive: { _ in pidChecked = true; return true }, livePIDs: { [] })
+        _ = decide(.held(dispatchedHere), alive: { _ in pidChecked = true; return true })
         XCTAssertFalse(pidChecked, "別の Mac の pid の生死を手元で判定している")
     }
 
     // MARK: - ロックが無い / 読めない
 
     func testAbsentLockIsNothingToDo() {
-        XCTAssertEqual(decide(.absent, livePIDs: { XCTFail("pgrep は要らない"); return [] }), .nothingToDo)
+        XCTAssertEqual(decide(.absent), .nothingToDo)
     }
 
     func testAnUnreadableLockIsKept() {
-        guard case .refuse(let reason) = decide(.held(nil), livePIDs: { [] })
+        guard case .refuse(let reason) = decide(.held(nil))
         else { return XCTFail("読めないロックも尊重する") }
         XCTAssertEqual(reason, "the lock's info.json could not be read, so its owner is unknown"
             + " — if you are sure no run is going on this Mac, pass --force-lock on your next run")

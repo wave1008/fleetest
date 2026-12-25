@@ -102,6 +102,9 @@ enum ProfileRunner {
             .map { (device: $0.device.name, key: $0.key) }
         try rejectIfDeviceLeased(devices: plannedKeys, leaseStateDir: leaseStateDir)
         supplyLease?.hold(keys: plannedKeys.map(\.key))
+        // 供給が投げた回は予定分を放す(iOS のレーンは失敗を空で返して run が続くので、持ったままだと使わない台が塞がる)
+        var supplied = false
+        defer { if !supplied { supplyLease?.releaseKeys(plannedKeys.map(\.key)) } }
         let workers = try await build()
         // 供給前に解決できなかったデバイス(起動直後に serial が決まる AVD 等)も同じ規律で確保する
         try rejectIfDeviceLeased(workers: workers, leaseStateDir: leaseStateDir)
@@ -110,6 +113,7 @@ enum ProfileRunner {
         // 予定したが実際には用意できなかったデバイス(供給失敗でレーンから外れた)の lease は取り消す
         let builtKeySet = Set(builtKeys)
         supplyLease?.releaseKeys(plannedKeys.map(\.key).filter { !builtKeySet.contains($0) })
+        supplied = true
         return workers
     }
 

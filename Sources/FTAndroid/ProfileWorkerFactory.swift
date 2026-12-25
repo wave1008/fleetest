@@ -948,6 +948,11 @@ public enum ProfileWorkerFactory {
     /// 停止要求(`adb emu kill`)の後、serial が adb の一覧から消えるのを待つ上限(秒)。尽きたら起こさず nil を返す
     static let emulatorStopWaitSeconds: Double = 30
 
+    /// 停止を待つ間の「まだ居る」。**adb の一覧を読めない回(nil)は居る**(消えたと読むと同じ AVD へ2つ目を起こす)
+    static func emulatorStillListed(serial: String, listed: [String]?) -> Bool {
+        listed?.contains(serial) ?? true
+    }
+
     /// Emulator の停止と起動(`adb emu kill` → serial が消えるのを待つ → 起動 → ブート完了)。新しい serial を返す
     /// (nil = 起動できなかった)。`locale` は nil なら当て直さない(停止と起動はユーザーデータを保つ)。
     /// DisplayFreezeWatch(凍結の最後の段)とネットワークの無い Emulator の回復が共有する
@@ -958,12 +963,13 @@ public enum ProfileWorkerFactory {
             // serial が消えるのを待ってから起こす(残ったまま起こすとポートの採番で別の serial になり、レーンの張り直しが迷う)。
             // **消えなければ起こさない**(止まっていない同じ AVD へ2つ目を起こすと、イメージを2つで握る)
             let deadline = Date().addingTimeInterval(emulatorStopWaitSeconds)
-            while Date() < deadline, ((try? AndroidDeviceCatalog.allEmulatorSerials()) ?? []).contains(serial) {
+            while Date() < deadline,
+                  emulatorStillListed(serial: serial, listed: try? AndroidDeviceCatalog.allEmulatorSerials()) {
                 try? await Task.sleep(for: .seconds(1))
             }
-            if ((try? AndroidDeviceCatalog.allEmulatorSerials()) ?? []).contains(serial) {
-                log("❌ \(label): the emulator is still listed by adb \(Int(emulatorStopWaitSeconds))s after the stop request"
-                    + " — not starting a second one")
+            if emulatorStillListed(serial: serial, listed: try? AndroidDeviceCatalog.allEmulatorSerials()) {
+                log("❌ \(label): adb did not confirm the emulator stopped within \(Int(emulatorStopWaitSeconds))s"
+                    + " of the stop request — not starting a second one")
                 return nil
             }
         }
@@ -1632,6 +1638,11 @@ public enum ProfileWorkerFactory {
         }
         guard let serial = worker.connection.serial,
               let avd = recovery.avdBySerial()[serial] else { return nil }
+        if let refusal = recovery.inUseRefusal(worker.label, serial) {
+            log("⚠️ \(worker.label): the install failed because the device is out of storage, but it was"
+                + " not wiped — \(refusal)")
+            return nil
+        }
         log("⚠️ \(worker.label): the install failed because the device is out of storage"
             + " — wiping \(avd) and installing once more")
         do {

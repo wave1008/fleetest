@@ -233,9 +233,9 @@ final class RunnerAccessibilityHealthTests: XCTestCase {
         }
     }
 
-    /// 再起動でも直らなかった印(古い版が書いた印もここへ来る)は、初期化してよい状態なら初期化へ進む
-    func testSimulatorRestartFailedMarkGoesToTheWipe() {
-        XCTAssertEqual(action(.simulatorRestartDidNotHelp, lease: false, canWipe: true), .wipeSimulator)
+    /// 再起動でも直らなかった印は、初期化してよい状態でも先に再起動して測り直す(印だけで消さない)
+    func testSimulatorRestartFailedMarkRestartsAndMeasuresBeforeAnyWipe() {
+        XCTAssertEqual(action(.simulatorRestartDidNotHelp, lease: false, canWipe: true), .restartSimulator)
     }
 
     /// 初期化してよい状態でなければ(実機・アプリを入れ直さない供給)触らずそのまま使う
@@ -284,7 +284,7 @@ final class RunnerAccessibilityHealthTests: XCTestCase {
 
     func testErasingMessageStatesTheMeasurementAndWhatIsDeleted() {
         let text = RunnerAccessibilityHealth.erasingSimulatorMessage(
-            name: "d", port: 8123, after: .noAnswer(waited: 20), afterReboot: true)
+            name: "d", port: 8123, after: .noAnswer(waited: 20))
         XCTAssertEqual(text, "⚠️ d: the xcuitest bridge on port 8123 still did not answer a one-element accessibility"
             + " query within 20s after rebooting the simulator — erasing the simulator (its apps and data are"
             + " deleted; the app under test is reinstalled by this run)")

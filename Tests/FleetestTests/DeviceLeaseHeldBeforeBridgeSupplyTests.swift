@@ -74,10 +74,20 @@ final class DeviceLeaseHeldBeforeBridgeSupplyTests: XCTestCase {
         let body = try Self.helperBody()
         guard let buildIdx = body.firstIndex(where: { $0.contains("let workers = try await build()") }),
               let releaseIdx = body.firstIndex(where: {
-                  $0.contains("supplyLease?.releaseKeys(plannedKeys.map(\\.key)")
+                  $0.contains("supplyLease?.releaseKeys(plannedKeys.map(\\.key).filter { !builtKeySet.contains($0) })")
               }) else {
             return XCTFail("the helper must release planned keys that never became a worker")
         }
         XCTAssertLessThan(buildIdx, releaseIdx)
+    }
+
+    /// 供給が投げた回も予定分を放す(登録は供給より前でないと働かない)
+    func testPlannedKeysAreReleasedWhenSupplyThrows() throws {
+        let body = try Self.helperBody()
+        let release = try XCTUnwrap(body.firstIndex(where: {
+            $0 == "defer { if !supplied { supplyLease?.releaseKeys(plannedKeys.map(\\.key)) } }"
+        }), "供給が投げると lease を持ち続ける")
+        let build = try XCTUnwrap(body.firstIndex(where: { $0.contains("let workers = try await build()") }))
+        XCTAssertLessThan(release, build)
     }
 }

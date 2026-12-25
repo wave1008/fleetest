@@ -168,7 +168,9 @@ using it and since when. Your own Mac works the same way for the runs you start 
   confirmation shows whose run is in progress.
 - **Release a dead lock**: if a dispatch died and left its lock behind, reclaim it with
   `fleetest remote unlock --runner <machine>|local [--force]`. Without `--force` it releases only your own
-  lock; `--force` releases it whoever holds it (this breaks that run if it is still going).
+  lock; `--force` releases it whoever holds it (this breaks that run if it is still going). With
+  `--runner local`, a lock placed from another Mac needs `--force` even if it is under your name (this Mac
+  cannot check whether that Mac is still using it).
 
 If you set your name in `issuerId` in `~/.config/fleetest/config.json`, that name appears in these
 messages. For setting up a runner shared by several people, see "When several people share one

@@ -274,7 +274,8 @@ struct RemoteCommand: AsyncParsableCommand {
             commandName: "unlock",
             abstract: "Release a dispatch lock that a dead dispatch left behind on a remote runner,"
                 + " or (--runner local) the one left on this Mac"
-                + " (never releases a lock whose run is still alive unless --force; RR-5)")
+                + " (never releases a lock whose run is still alive, or on this Mac a lock placed from"
+                + " another Mac, unless --force; RR-5)")
 
         @Option(name: .customLong("runner"), parsing: .upToNextOption,
                 help: "Remote runner: a registered machine (fleetest remote machines), a raw user@host/host, or `local` for this Mac. Repeatable, required")
@@ -289,12 +290,12 @@ struct RemoteCommand: AsyncParsableCommand {
         var force = false
 
         /// **指定したのに黙って効かない形を作らない** —— `--runner local` に base は無い
-        /// (ロックは `~/.fleetest` 固定・生存の確認は base を絞らない pgrep)
+        /// (ロックは `~/.fleetest` 固定)
         func validate() throws {
             guard remoteDir != nil,
                   hosts.contains(where: { MachineDispatch.isExplicitLocal($0) }) else { return }
             throw ValidationError("--remote-dir does not apply to --runner local: this Mac's dispatch lock"
-                + " lives in ~/.fleetest/dispatch.lock and the live-run check scans every base."
+                + " lives in ~/.fleetest/dispatch.lock."
                 + " Run `fleetest remote unlock --runner local` on its own")
         }
 
@@ -339,7 +340,7 @@ struct RemoteCommand: AsyncParsableCommand {
                 : RemoteDispatchUnlock.decideThisMachine(
                     probe: probe, myIssuer: LocalConfig.resolveIssuerId(),
                     myHost: ProcessInfo.processInfo.hostName, pidAlive: ProcessLiveness.isAlive,
-                    livePIDs: { liveDispatchedRunPIDsOnThisMachine() }, startTime: ProcessLiveness.startTime)
+                    startTime: ProcessLiveness.startTime)
             switch decision {
             case .nothingToDo:
                 ConsoleOut.out("→ no dispatch lock on this Mac; nothing to do")
@@ -358,18 +359,6 @@ struct RemoteCommand: AsyncParsableCommand {
                 }
                 ConsoleOut.out("→ released the dispatch lock on this Mac (\(reason))")
             }
-        }
-
-        /// **この Mac に他人が置いたロックが守っている run が、まだこの機械に居るか**。
-        /// 控えの pid は発行側の Mac のものなので使えないが、run 自体はここで走っている。
-        /// **base は絞らない**(`liveDispatchedRunsAnyBaseCommand` の宣言に理由)。
-        /// 撃てなかったら nil = `guardingLiveRemoteRun` が外さない側へ倒す
-        private static func liveDispatchedRunPIDsOnThisMachine() -> [Int32]? {
-            guard let probe = try? Shell.run(
-                ["/bin/sh", "-c", RemoteDispatchLock.liveDispatchedRunsAnyBaseCommand()],
-                timeout: LocalDispatchLock.commandTimeoutSeconds),
-                  probe.status == 0 else { return nil }
-            return RemoteDispatchLock.parseLivePIDs(probe.output)
         }
 
         private static func localShell(_ command: String) throws -> Shell.Result {

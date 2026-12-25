@@ -2,6 +2,8 @@
 // 実機の kill/再起動を含む経路は AndroidDataWiper.wipeBloatedAVDs 側にあり、ここでは対象外。
 
 import XCTest
+import FTBridgeClient
+import FTCore
 @testable import FTAndroid
 
 final class AndroidDataWiperTests: XCTestCase {
@@ -261,5 +263,42 @@ final class AndroidDataWiperTests: XCTestCase {
             .write(to: home.appendingPathComponent("Ghost.ini"), atomically: true, encoding: .utf8)
         XCTAssertEqual(AndroidDeviceCatalog.avdContentDirectory(id: "Ghost", home: home).path,
                        home.appendingPathComponent("Ghost.avd").path)
+    }
+
+    // MARK: - 使用中の台は消さない
+
+    func testWipeIsRefusedWhileAnotherRunOrMCPSessionUsesTheDevice() throws {
+        let stateDir = avdDir.appendingPathComponent("state")
+        try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+        func refusal(_ verdict: AndroidDataWiper.RunningVerdict) -> String? {
+            AndroidDataWiper.inUseRefusal(deviceName: "Pixel-01", verdict: verdict, leaseStateDir: stateDir)
+        }
+        let running = AndroidDataWiper.RunningVerdict.running(serial: "emulator-5554")
+        XCTAssertNil(refusal(running))
+
+        RunLease.write(stateDir: stateDir, key: "emulator-5554", pid: getpid())
+        XCTAssertNil(refusal(running), "この run 自身の lease で断っている")
+
+        RunLease.write(stateDir: stateDir, key: "emulator-5554", pid: getppid())
+        XCTAssertEqual(refusal(running)?.contains("in use by a running fleetest run"), true)
+        XCTAssertNil(refusal(.notRunning))
+
+        RunLease.remove(stateDir: stateDir, key: "emulator-5554")
+        MCPDeviceLease.write(stateDir: stateDir, key: "emulator-5554", pid: 1)
+        XCTAssertEqual(refusal(running)?.contains("MCP session"), true)
+    }
+
+    /// 消す直前に門を通していること(実 AVD が要るので配線はソースで固定する)
+    func testTheBloatWipeChecksOwnershipBeforeWiping() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidDataWiper.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "public static func wipeBloatedAVDs("))
+        let end = try XCTUnwrap(source.range(of: "return wiped", range: start.upperBound..<source.endIndex))
+        let body = source[start.lowerBound..<end.lowerBound]
+        let gate = try XCTUnwrap(body.range(of: "= inUseRefusal("), "Wipe の前に持ち主を見ていない")
+        let wipe = try XCTUnwrap(body.range(of: "try await performWipe("))
+        XCTAssertLessThan(gate.lowerBound, wipe.lowerBound)
     }
 }

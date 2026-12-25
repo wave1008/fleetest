@@ -59,6 +59,7 @@ private final class RecordingRecovery: @unchecked Sendable {
     private(set) var order: [String] = []
     var mapBefore: [String: String]
     var mapAfter: [String: String]
+    var refusal: String?
     init(mapBefore: [String: String], mapAfter: [String: String]? = nil) {
         self.mapBefore = mapBefore
         self.mapAfter = mapAfter ?? mapBefore
@@ -77,7 +78,8 @@ private final class RecordingRecovery: @unchecked Sendable {
             awaitPackageManager: { [self] serial in
                 self.lock.withLock { self.order.append("await:\(serial)") }
                 return 0
-            })
+            },
+            inUseRefusal: { [self] _, _ in self.refusal })
     }
 }
 
@@ -144,6 +146,23 @@ final class InstallStorageRecoveryTests: XCTestCase {
         XCTAssertEqual(recording.order, ["wipe", "await:emulator-5566"],
                        "入れ直す前にパッケージマネージャの応答を待つ")
         XCTAssertTrue(logs.contains { $0.contains("install complete (after Wipe Data)") }, "\(logs)")
+    }
+
+    /// 他の run / MCP が使っている台は、容量不足でも Wipe しない(理由を言って離脱する)
+    func testADeviceInUseByAnotherSessionIsNotWiped() async throws {
+        let driver = FlakyInstallDriver(failures: 1, failureText: storageFailure)
+        let recording = RecordingRecovery(mapBefore: ["emulator-5566": "Pixel_9_Android_15_-07"])
+        recording.refusal = "driven by an MCP session"
+        let healthy = worker(FlakyInstallDriver(failures: 0, failureText: ""), serial: "emulator-5554")
+        var logs: [String] = []
+
+        let kept = try await ProfileWorkerFactory.installIfNeeded(
+            apps: apps(), workers: [worker(driver), healthy], wipeOnInsufficientStorage: true, locale: "ja_JP",
+            supplyStage: nil, storageRecovery: recording.recovery) { logs.append($0) }
+
+        XCTAssertEqual(kept.map(\.connection.serial), ["emulator-5554"])
+        XCTAssertTrue(recording.wipes.isEmpty, "使用中の台を消している")
+        XCTAssertTrue(logs.contains { $0.contains("not wiped") && $0.contains("driven by an MCP session") }, "\(logs)")
     }
 
     /// 実行プロファイルの wipeDataOnBloat が OFF なら、容量不足でも Wipe しない(従来どおり離脱し、理由を言う)

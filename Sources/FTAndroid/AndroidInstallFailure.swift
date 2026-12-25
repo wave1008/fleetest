@@ -35,14 +35,18 @@ public struct AndroidStorageRecovery: Sendable {
     public var wipe: @Sendable (_ deviceName: String, _ avd: String, _ locale: String,
                                 _ log: @escaping @Sendable (String) -> Void) async throws -> Void
     public var awaitPackageManager: @Sendable (_ serial: String) async throws -> TimeInterval
+    /// 他の run / MCP が使っている台なら理由(消さない)
+    public var inUseRefusal: @Sendable (_ deviceName: String, _ serial: String) -> String?
 
     public init(avdBySerial: @escaping @Sendable () -> [String: String],
                 wipe: @escaping @Sendable (String, String, String,
                                            @escaping @Sendable (String) -> Void) async throws -> Void,
-                awaitPackageManager: @escaping @Sendable (String) async throws -> TimeInterval) {
+                awaitPackageManager: @escaping @Sendable (String) async throws -> TimeInterval,
+                inUseRefusal: @escaping @Sendable (String, String) -> String?) {
         self.avdBySerial = avdBySerial
         self.wipe = wipe
         self.awaitPackageManager = awaitPackageManager
+        self.inUseRefusal = inUseRefusal
     }
 
     public static let production = AndroidStorageRecovery(
@@ -50,5 +54,9 @@ public struct AndroidStorageRecovery: Sendable {
         wipe: { name, avd, locale, log in
             try await AndroidDataWiper.wipeOne(deviceName: name, avd: avd, locale: locale, log: log)
         },
-        awaitPackageManager: { try await DeviceBooter.waitForPackageManager(serial: $0) })
+        awaitPackageManager: { try await DeviceBooter.waitForPackageManager(serial: $0) },
+        inUseRefusal: { name, serial in
+            DeviceBooter.deviceInUseRefusal(
+                deviceName: name, keys: [serial], force: false, offersForce: false, leaseStateDir: nil)
+        })
 }

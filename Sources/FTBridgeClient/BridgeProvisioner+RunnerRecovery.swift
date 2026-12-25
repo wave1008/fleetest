@@ -63,30 +63,25 @@ extension BridgeProvisioner {
     }
 
     /// 印があるデバイスの次の一手(供給の入口が `.reuse` / `.launch` のどちらでも呼ぶ)。
-    /// `.restartSimulator` = シミュレータを再起動して測り、直らなければ(`block == nil` なら)**同じ供給の中で**初期化して測る。
-    /// `.wipeSimulator` = 再起動は前の run で試し済みなので初期化から。効いたら印を消し、最後まで直らなければ印を進める
+    /// シミュレータを再起動して測り、直らなければ(`block == nil` なら)**同じ供給の中で**初期化して測る。
+    /// **初期化はこの再起動の後の測りが直っていないと出たときだけ**(印は古いことがある = 印だけで消さない)。
+    /// 効いたら印を消し、最後まで直らなければ印を進める
     /// (再起動止まり = simulatorRestartDidNotHelp / 初期化後 = wipeDidNotHelp)。**リースのあるデバイスは呼び手の
     /// `supplySlownessAction` が弾く**。最後に答えなかったデバイスは `failIfNotAnswering` で離脱させる
     func escalateStuckRunner(
-        action: RunnerAccessibilityHealth.SupplySlownessAction,
         block: RunnerAccessibilityHealth.WipeBlock?, name: String, sim: SimDeviceInfo, port: UInt16,
         claimed: @escaping @Sendable () async -> Void, log: @escaping @Sendable (String) -> Void
     ) async throws -> UInt16 {
-        var rebooted: (port: UInt16, helped: Bool, after: RunnerAccessibilityHealth.ProbeOutcome)?
-        if action == .restartSimulator {
-            log(RunnerAccessibilityHealth.restartingSimulatorMessage(name: name, port: port))
-            let result = try await restartSimulatorAndRunner(name: name, sim: sim, port: port, erase: false,
-                                                             claimed: claimed, log: log)
-            if result.helped {
-                RunnerSlownessStore.clear(stateDir: fleetestStateDir, key: sim.udid)
-                RunnerRestartFutility.shared.clear(udid: sim.udid)
-                return result.port
-            }
-            rebooted = result
+        log(RunnerAccessibilityHealth.restartingSimulatorMessage(name: name, port: port))
+        let result = try await restartSimulatorAndRunner(name: name, sim: sim, port: port, erase: false,
+                                                         claimed: claimed, log: log)
+        if result.helped {
+            RunnerSlownessStore.clear(stateDir: fleetestStateDir, key: sim.udid)
+            RunnerRestartFutility.shared.clear(udid: sim.udid)
+            return result.port
         }
         guard block == nil else {
-            // 再起動で直らず、初期化できない状態(action == .restartSimulator のときだけ来る)
-            let result = rebooted!
+            // 再起動で直らず、初期化できない状態
             recordRecoveryFailure(udid: sim.udid, after: result.after, state: .simulatorRestartDidNotHelp)
             log(RunnerAccessibilityHealth.simulatorRestartDidNotHelpMessage(
                 name: name, port: result.port, after: result.after))
@@ -95,7 +90,7 @@ extension BridgeProvisioner {
             return result.port
         }
         log(RunnerAccessibilityHealth.erasingSimulatorMessage(
-            name: name, port: rebooted?.port ?? port, after: rebooted?.after, afterReboot: rebooted != nil))
+            name: name, port: result.port, after: result.after))
         let wiped = try await restartSimulatorAndRunner(name: name, sim: sim, port: port, erase: true,
                                                         claimed: claimed, log: log)
         if wiped.helped {

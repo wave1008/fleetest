@@ -164,7 +164,7 @@ bridge port; default 8123) and `--serial` (the Android device; optional when onl
 | `remote align` | Send the local working tree, including uncommitted changes, to a runner and build it there (the align step of `remote setup` alone). With `--tool-rev`, send that commit instead | `--remote-dir`, `--tool-rev` | Same as above |
 | `remote exec <runner> -- <args>` | Run `fleetest <args>` on a runner machine and relay its output and exit code | `--remote-dir` (before the `--`) | Same as above |
 | `remote clean` | Stop orphaned bridges and Simulators and delete results, reports and dispatch leftovers older than `--keep-days` on runner machines | `--runner`, `--keep-days`, `--dry-run` (only list what would be deleted), `--ignore-lock` (kills a running run) | Same as above |
-| `remote unlock` | Release a dispatch lock that a dead dispatch left behind (never releases a lock whose run is still alive unless `--force`) | `--runner`, `--force` | Same as above |
+| `remote unlock` | Release a dispatch lock that a dead dispatch left behind (never releases a lock whose run is still alive unless `--force`; with `--runner local`, a lock placed from another Mac also needs `--force`) | `--runner`, `--force` | Same as above |
 | `remote lock` | Take a machine's dispatch lock for a process on this Mac without waiting (for scripts that build or test outside a run), or release it with `--release` | `<runner>` or `local`, `--holder-pid`, `--release` | Same as above |
 | `remote teardown` | Delete the remote base directory of a runner (destructive) | `--remote-dir` | Same as above |
 

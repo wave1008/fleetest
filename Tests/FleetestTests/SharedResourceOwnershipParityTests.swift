@@ -158,8 +158,9 @@ final class SharedResourceOwnershipParityTests: XCTestCase {
         // DisplayFreezeWatch.repairEmulator(上の①= この run 自身のレーン)と
         // ProfileWorkerFactory.restartEmulatorsWithoutNetwork(撃つ前に deviceInUseRefusal を通す)
         "ProfileWorkerFactory.stopAndStartEmulator",
-        // ②呼び出し元 DeviceWiper.wipeOne(android) が deviceInUseRefusal を通した後にだけ呼ぶ
-        // 実体部分(関数分割の内側。単体では判定語彙が現れない)
+        // ②Wipe Data の停止の実体(関数分割の内側)。呼び口は3つで、どれも deviceInUseRefusal を通した後にだけ来る ——
+        // DeviceWiper.wipeOne / AndroidDataWiper.wipeBloatedAVDs(inUseRefusal)/
+        // ProfileWorkerFactory.recoverStorageAndReinstall(recovery.inUseRefusal)
         "AndroidDataWiper.stopIfRunning",
         // ①cleanupRetiredWorker クロージャがこの run 自身の離脱済みワーカーを後始末するだけ
         // (他プロセスの持ち物ではない)。ProfileRunOrchestrator.make は多数のクロージャを

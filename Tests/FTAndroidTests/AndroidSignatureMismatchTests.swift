@@ -88,6 +88,18 @@ final class AndroidSignatureMismatchTests: XCTestCase {
         return (AndroidDriver(serial: serial, adbPath: url.path), calls)
     }
 
+    /// 終了コードが非ゼロなら、出力に "Success" が混じっていても失敗
+    func testAFailedInstallWhoseOutputContainsSuccessIsStillAFailure() async throws {
+        let (driver, _) = try makeDriver(serial: "emulator-5598", flagsLine: "flags=[ HAS_CODE ]",
+                                         installFailure: "INSTALL_FAILED_INVALID_APK: /data/Success.apk")
+        do {
+            _ = try await driver.install(packagePath: "/x/app.apk")
+            XCTFail("失敗した install が成功になる")
+        } catch {
+            XCTAssertTrue("\(error)".contains("failed to install the app"), "\(error)")
+        }
+    }
+
     func testEmulatorReinstalls() throws {
         let (driver, calls) = try makeDriver(serial: "emulator-5598", flagsLine: "flags=[ HAS_CODE ]")
         let (result, note) = try driver.reinstallAfterSignatureMismatch(
