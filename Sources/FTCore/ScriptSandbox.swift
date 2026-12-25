@@ -6,7 +6,7 @@ import Foundation
 
 public enum ScriptSandbox {
     /// スクリプト専用の一時領域(`T/fleetest-sandbox/hooks-<pid>/`)。子の `TMPDIR` で、親の gateway のソケットもここに置く
-    /// (枠の中から unix ソケットへ繋ぐにはそのパスへの書き込みも要る = SB-2.7)。取れなければ nil
+    /// (枠の中から unix ソケットへ繋ぐには名指しの許可が要る = SB-2.7)。取れなければ nil
     public static func temporaryDirectory(pid: Int32 = ProcessInfo.processInfo.processIdentifier) -> String? {
         ScenarioSandbox.childTemporaryDirectory(runnerName: temporaryDirectoryName(pid: pid))
     }

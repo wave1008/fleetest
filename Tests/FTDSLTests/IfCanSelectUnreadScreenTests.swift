@@ -128,6 +128,24 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         XCTAssertTrue(step?.note?.contains("stopped by terminateApp") == true, "注記に残す(説明に重ねない = DR-283): \(step?.note ?? "")")
     }
 
+    /// `repeatWhileCanSelect` も同じ注記を持つ(止めていない不成立には付けない)
+    func testRepeatWhileCanSelectAfterTerminateAppCarriesTheStoppedNote() {
+        func note(stopping: Bool) -> (status: String?, note: String) {
+            let steps = run(stopping ? FlakyDriver(failures: -1) : FlakyDriver(failures: 0, elements: [Self.otherElement])) {
+                if stopping { terminateApp() }
+                repeatWhileCanSelect("#email", waitSeconds: 0) {}
+            }
+            let step = steps.first { ($0.description ?? "").hasPrefix("repeatWhileCanSelect") }
+            return (step?.status, step?.note ?? "")
+        }
+        let stopped = note(stopping: true)
+        XCTAssertEqual(stopped.status, "passed")
+        XCTAssertTrue(stopped.note.contains("stopped by terminateApp"), stopped.note)
+        let plain = note(stopping: false)
+        XCTAssertEqual(plain.status, "passed")
+        XCTAssertFalse(plain.note.contains("stopped by"), plain.note)
+    }
+
     /// 止めたから不成立の回は、レポートの修正の提案(「一度も当たらなかった」)の集計に数えない。ただの不成立は数える
     func testNotMetBecauseTheAppWasStoppedIsNotCountedForTheNeverMatchedSuggestion() {
         var core: FTDriveCore?

@@ -29,7 +29,7 @@
 | 属性 | 副属性 | 意味 | 件数 | 項目 |
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
-| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 5 | OI-959・OI-960・OI-961・OI-962・OI-963 |
+| 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 6 | OI-959・OI-960・OI-961・OI-962・OI-963・OI-964 |
 |  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 6 | OI-378・OI-628・OI-682・OI-692・OI-907・OI-955 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 2 | OI-678・OI-905 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 0 |  |
@@ -121,6 +121,26 @@
 3. `Scripts/regress.py` は SIGHUP を受けない(端末を閉じるとモニターの一時停止が残りうる)。`regress_device_restart.py` の待ちとスクリプトの ssh にはキープアライブが無い
 4. ディスパッチの開始時に他人の終了スクリプトの代行を待つ間(最長5分)は、中断が効くのが待ちの後になる
 5. Android の `AndroidDriver.rawAdb`(adb の操作全般)と `.apks` の導入(bundletool)に時限が無い。adb サーバーが詰まるとシナリオの上限まで返らない(iOS の `SimctlTimeout` に当たるもの)
+
+### OI-964 文言・コメント・並べ方の小さなずれ(まとめ)
+- 状態: 推測
+- 確認: fdec06c9b(2026-12-25)
+- 属性: 要測定・コードを読む
+- 運用: 合否に響かない — 注記・失敗の文・コメントと、狭い条件の待ちだけ
+- 優先度: 低 — どれも合否を変える形を見つけていない
+- 費用: 軽 — 番号ごとに1箇所(1・2 はブリッジの入力なので、次に版を上げるときにまとめて直す)
+
+出典: 全体コードレビュー(2026-12-25)と文書の直し(コードを読んで見つけた。デバイスでは再現していない)
+1. ブリッジのコメント3件: `InputInjector.press` は上限の超過を丸めて成功を返す(iOS は断る)と書いていない / `CoordinatePinch.swift` の「`/status` の `coordinatePinch` で見える」は起動時のログの誤り / `HingeRequest` の「実機は 501」は 422 の誤り
+2. Android の `SnapshotBuilder.priorityTier` は、`clickable` でない slider を操作できる段に入れない(iOS の `BridgeSnapshotThinning.operableTypes` は入れる)。上限で切り詰める画面で差が出うる
+3. XCUITest ブリッジのピンチの注記(識別子が見つからず全体をピンチした・座標ピンチが使えず別の経路で送った)を、`BridgeClient.pinch` が捨てている
+4. `RunLockHost.flushPendingNotesLocked` は接続と送信の間も `forwardLock` を持つので、`forward` を呼んだ側が待ちうる
+5. `stoppedNote` の文は `removeApp` で止めた回も `terminateApp` と言う
+6. `idIs`・`valueIs` 系の単一引数にセレクタらしい文字列を渡した断りの文が「text を確かめる」と言う
+7. `ScrollStartCover.androidDefaultSwipeStart` の端送り(`.edge`)の始点は画面の中央だが、実際の軌跡は画面の端寄りから始まる
+8. `PortHolder.tunnelHasLiveRunner` のコメントの「1台に同居できるトンネルは1本」は、inapp-boost の実機(2本)と合わない
+9. 拡張の `applyRunProfileData` はフォームの値が同じなら作り直さないので、アプリの選択肢・デバイスカタログだけの変化が開いたままの画面に出ない
+10. `Scripts/preflight.sh` のログインの判定は `/dev/console` だけを見る。画面共有だけでログインした機械を未ログインと読みうる(ディスパッチ側は `launchctl print gui/<uid>` を先に聞く)
 
 
 ### 次の一手: デバイスで採る

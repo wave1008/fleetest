@@ -1254,6 +1254,8 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
     var dismissedInterruption: FTDriveCore.CanSelectOutcome = .init(found: false, dismissed: nil)
     // 周回を終わらせた「見つからない」の読みがモーダルの陰だったか(ifCanSelect と同じ `absence-behind-modal`。最後の読みだけ = 周ごとには増やさない)
     var behindModal: StepNote?
+    // 周回を終わらせた読みが「止めたアプリだから無い」だったか(ifCanSelect と同じ注記)
+    var stopped: String?
     while iterations < maxLoopCount {
         let outcome = core.canSelect(selector, waitSeconds: waitSeconds)
         if recordUnread(core, outcome, command: "repeatWhileCanSelect", selector: selector, file: file, line: line) {
@@ -1262,6 +1264,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
         // 閉じた事実は**最後に閉じた周回のもの**を残す(周回ごとに記録を増やさない)
         if outcome.dismissed != nil { dismissedInterruption = outcome }
         behindModal = outcome.behindModal
+        stopped = stoppedNote(outcome)
         guard outcome.found else { break }
         iterations += 1
         core.runGroup("\(label) #\(iterations)", file: "\(file)", line: Int(line), closesInside: false, body)
@@ -1282,7 +1285,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
                     notes: (dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed]) + (behindModal.map { [$0] } ?? []),
                     command: "repeatWhileCanSelect",
                     shownNote: canSelectNote([interruptNote(dismissedInterruption), reachedMax ? "stopped at the limit; more may remain" : nil,
-                                              behindModal?.text]))
+                                              behindModal?.text, stopped]))
 }
 
 // MARK: - 共通ステップ・ライフサイクル

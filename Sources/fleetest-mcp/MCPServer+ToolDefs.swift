@@ -202,7 +202,7 @@ extension MCPServer {
         the last call that passed them unless passed explicitly; the first response that inherits a value says so.
 
         Common arguments accepted by every ft_* device tool: platform (default ios) / project / \
-        profile (profiles/runs/<name>; same device as ft_run_scenario — iOS is driven through XCUITest, except the profile's own app after ft_launch, which runs in the profile's iOS mode) / \
+        profile (profiles/runs/<name>; same device as ft_run_scenario — iOS is always driven through XCUITest here; only scenario runs follow the profile's iOS mode) / \
         udid (iOS simulator or physical device, as printed by ft_list_devices — resolved to the bridge running on \
         it; a device with no bridge cannot be driven and says so; if port is also given the two \
         must agree) / serial (Android device) / port (iOS bridge port — normally leave it out and \

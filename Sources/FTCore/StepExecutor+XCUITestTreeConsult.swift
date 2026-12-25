@@ -133,7 +133,7 @@ extension StepExecutor {
     enum ScopedAbsenceVerdict: Equatable {
         /// 照会の条件に当たらない(スコープの容器が子を持つ・スコープ無し・Android・xcuitest モード)
         case notApplicable
-        /// 条件には当たったが答えられなかった(前面に無い・木を読めない)= 従来どおり「無い」を結論する(注記 `xcuitest-tree-unread` が残る)
+        /// 条件には当たったが答えられなかった(前面に無い・木を読めない)= 従来どおり「無い」を結論する(注記 `xcuitest-tree-unread` が残るのは前面を確かめられない・木を読めない回だけ)
         case unanswered
         case absent
         case stillThere

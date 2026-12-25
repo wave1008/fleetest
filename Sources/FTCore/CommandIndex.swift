@@ -244,7 +244,7 @@ public enum DSLCommandIndex {
                   + " Returns the element it grabbed."),
         .init("pinchOut", "operation",
               "pinchOut(selector?, scale:, durationSeconds:, maxGestureSeconds:, settle:, waitSeconds:)",
-              "Pinches open (zoom in). scale must be > 1. No selector = the whole screen. "
+              "Pinches open (zoom in). scale must be > 1. No selector = the middle of the screen on iOS, the whole screen on Android. "
                   + "durationSeconds is capped at 10s by default — pass maxGestureSeconds: "
                   + "(up to 60) to allow longer. The selector form returns the element it grabbed."),
         .init("pinchIn", "operation",
