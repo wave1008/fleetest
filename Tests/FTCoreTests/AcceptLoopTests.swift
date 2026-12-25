@@ -88,9 +88,12 @@ final class AcceptLoopTests: XCTestCase {
         defer { close(second) }
         var original = rlimit()
         XCTAssertEqual(getrlimit(RLIMIT_NOFILE, &original), 0)
-        // 新しい fd だけを断る(開いている fd はそのまま使える)。3 = poll の 2 本ぶんは通す
-        var low = rlimit(rlim_cur: 3, rlim_max: original.rlim_max)
+        // 上限まで使い切る。**上限を今の番号より下げて代えない**: 上限以上の番号の fd は poll が POLLNVAL を返し、実際の fd 不足では
+        // 起きない形で受付が終わる(256 = 開いている fd の番号より上・使い切るのが一瞬で済む数)
+        var low = rlimit(rlim_cur: 256, rlim_max: original.rlim_max)
         XCTAssertEqual(setrlimit(RLIMIT_NOFILE, &low), 0)
+        var fillers: [Int32] = []
+        while case let fd = dup(client), fd >= 0 { fillers.append(fd) }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -102,10 +105,12 @@ final class AcceptLoopTests: XCTestCase {
             }
         }
         let first = connect(client)
+        let firstError = errno
         usleep(300_000)
+        for fd in fillers { close(fd) }
         XCTAssertEqual(setrlimit(RLIMIT_NOFILE, &original), 0)
-        XCTAssertEqual(first, 0)
-        XCTAssertEqual(connect(second), 0, "待ち受けが閉じている")
+        XCTAssertEqual(first, 0, "errno \(firstError) fd \(client)")
+        XCTAssertEqual(connect(second), 0, "待ち受けが閉じている(errno \(errno) fd \(second))")
         wait(for: [accepted], timeout: 10)
     }
 

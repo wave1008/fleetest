@@ -15,12 +15,16 @@ final class ServicesUpInterruptTests: XCTestCase {
         let started = Date()
         XCTAssertFalse(ServicesCommand.waitForOwnerExit(
             isRunning: { true }, budgetSeconds: 0.2, stopWaiting: { false }, pollSeconds: 0.01))
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.2)
+        let waited = Date().timeIntervalSince(started)
+        XCTAssertGreaterThanOrEqual(waited, 0.2)
+        XCTAssertLessThan(waited, 2, "上限の後も待っている")
     }
 
     func testASecondInterruptStopsWaitingAtOnce() {
+        let started = Date()
         XCTAssertFalse(ServicesCommand.waitForOwnerExit(
-            isRunning: { true }, budgetSeconds: 60, stopWaiting: { true }, pollSeconds: 0.01))
+            isRunning: { true }, budgetSeconds: 5, stopWaiting: { true }, pollSeconds: 0.01))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2, "2回目の中断を見ていない")
     }
 
     func testTheDefaultBudgetIsPinned() {

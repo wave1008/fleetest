@@ -200,15 +200,34 @@ final class ScreenRenderingPreRunTests: XCTestCase {
         XCTAssertEqual(stillBlank.excludedWorkers.map(\.label), ["U2"])
         XCTAssertTrue(stillBlank.anomalies.contains { $0.reason.contains("could not be restarted") }, "\(stillBlank.anomalies)")
 
-        // 張り直しの一覧から落ちた台は、消えた事実を記録に残す
+        // 他に使える台が無ければ使うが、描けていない事実は記録に残す
+        DeviceScreenStateStore.publish(stateDir: dir, key: "U2", state: .blank)
+        let alone = await ScreenRenderingRecoverer.prepareBeforeRun(
+            [all[1]], stateDir: dir, locale: "en", repoRoot: dir,
+            recoverIOS: { _, _, _ in [all[1]] }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
+            drawing: { _ in false }, deviceGone: { _ in false }, log: { _ in })
+        XCTAssertEqual(alone.workers.map(\.label), ["U2"])
+        XCTAssertEqual(alone.anomalies.map(\.cause), ["rendering"])
+
+        DeviceScreenStateStore.publish(stateDir: dir, key: "U2", state: .blank)
+        let vanished = await ScreenRenderingRecoverer.prepareBeforeRun(
+            Array(all.prefix(2)), stateDir: dir, locale: "en", repoRoot: dir,
+            recoverIOS: { _, _, _ in [all[0]] }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
+            drawing: { _ in false }, deviceGone: { _ in true }, log: { _ in })
+        XCTAssertEqual(vanished.anomalies.map(\.cause), ["deviceGone"])
+        XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "U2"))
+
+        // 張り直しの一覧から落ちた台は記録に残す。居るのに「消えた」と言わない・使わない台を「回復した」と数えない
         DeviceScreenStateStore.publish(stateDir: dir, key: "U2", state: .blank)
         let dropped = await ScreenRenderingRecoverer.prepareBeforeRun(
             Array(all.prefix(2)), stateDir: dir, locale: "en", repoRoot: dir,
-            recoverIOS: { _, _, _ in [all[0]] }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
-            drawing: { _ in false }, deviceGone: { _ in false }, log: { _ in })
+            recoverIOS: { _, _, restored in restored("U2", .deviceRestart); return [all[0]] },
+            isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
+            drawing: { _ in true }, deviceGone: { _ in false }, log: { _ in })
         XCTAssertEqual(dropped.workers.map(\.label), ["U1"])
-        XCTAssertEqual(dropped.anomalies.map(\.cause), ["deviceGone"])
-        XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "U2"))
+        XCTAssertEqual(dropped.anomalies.map(\.kind), ["degraded"])
+        XCTAssertEqual(dropped.anomalies.map(\.cause), [nil])
+        XCTAssertTrue(dropped.repairedWorkers.isEmpty)
     }
 
     func testRestartSlotsCapConcurrency() async {

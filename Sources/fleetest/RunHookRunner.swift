@@ -124,6 +124,8 @@ enum RunHookRunner {
         if let stateDir {
             // 代行中の終了スクリプトは終わりを待つ(ポートと `data/` を掴んだままの片付けと、こちらの開始スクリプトを重ねない)
             reapOrphans(stateDir: stateDir, whenInProgress: .wait(isStopped: { interrupt?.isStopped == true }), log: log)
+            // 待つ間に中断されたら開始スクリプトを起こさない(代行中の片付けと、こちらの終了スクリプトが重なる)
+            if interrupt?.isStopped == true { throw RunInterruptedBeforeStartError(phase: "before the run setup script") }
         }
         // `data/` は親が先に作る(枠の中からは根を作れない)
         try ServicesFacts.ensureDataDirectory(ServicesFacts.workspace(for: resolved))
@@ -197,7 +199,10 @@ enum RunHookRunner {
             let waited = ProcessInfo.processInfo.systemUptime - started
             if RunHookStall.shouldWarn(silentSeconds: waited, warningsSoFar: warnings) {
                 warnings += 1
-                log("⚠️ Still waiting for \(what) after \(Int(waited))s (no timeout); check the script, or interrupt this run")
+                // 止める相手 = いま動いているスクリプト(控えの child)。見出しの pid は死んだ run のもの
+                let child = (try? String(contentsOf: lease, encoding: .utf8)).flatMap(RunHookLease.decode)?.child
+                log("⚠️ Still waiting for \(what) after \(Int(waited))s (no timeout); check the script"
+                    + (child.map { ", or kill pid \($0.pid) to stop it" } ?? "") + ", or interrupt this run")
             }
         }
         return nil
