@@ -64,8 +64,10 @@ public final class RunLockServer: @unchecked Sendable {
     /// 閉じた後も持ち分が残っている接続(`scenarioEnded` と、不明を外すときの掃除が引く)
     fileprivate struct ClosedHolder {
         let token: String
-        /// リモートの待ち受けで受けた接続のときだけ(持ち主不明の範囲)
-        let scope: String?
+        /// リモートの待ち受けで受けた接続のときだけ(持ち主不明の範囲と、その機械)
+        let remote: (machine: String, scope: String)?
+        /// 待ちの報告に出す持ち主の名前(接続はもう `conns` に無い)
+        let name: String
     }
 
     fileprivate final class Conn: @unchecked Sendable {
@@ -145,6 +147,24 @@ public final class RunLockServer: @unchecked Sendable {
         /// 親が見届けた(reap した)シナリオの起動の印。**持ち分を外すのはその接続が閉じたとき**(接続の EOF は、その接続の
         /// それまでの全メッセージ(`release` を含む)の後に処理される。別の接続の `scenarioEnded` が先に着いても、放した分に印を付けない)
         var endedTokens: Set<String> = []
+
+        /// ssh がもう無い範囲(`sshEnded` を受けた・待ち受けを閉じた)= 切れた先から知らせは来ない。外さない
+        /// (`lingeringScopes` / `closedScopes` は途中で外れるので代わりにならない。1回のディスパッチに1つ)
+        var goneScopes: Set<String> = []
+        func sshIsGone(_ scope: String) -> Bool { goneScopes.contains(scope) }
+
+        /// 閉じた接続の残りの持ち分(シナリオの終わりの知らせを待っていた分)を持ち主不明にする。何度呼んでも同じ
+        mutating func markClosedHoldersUnknown(scope: String) -> RunLockTable.Effects {
+            var effects = RunLockTable.Effects.none
+            for (id, closed) in closedHolders.sorted(by: { $0.key < $1.key }) {
+                guard let remote = closed.remote, remote.scope == scope else { continue }
+                let more = table.markUnknown(connection: id, scope: scope, machine: remote.machine)
+                effects.grants += more.grants
+                effects.failures += more.failures
+                effects.lossMarked.merge(more.lossMarked) { $1 }
+            }
+            return effects
+        }
     }
 
     private let lock = NSLock()
@@ -250,13 +270,16 @@ public final class RunLockServer: @unchecked Sendable {
             allPaths.removeAll { $0 == path }
             return remoteLoops.removeValue(forKey: path)
         }
-        lock.withLock { _ = state.lingeringScopes.remove(path) }
+        // 中継役が `sshEnded` を送れずに終わっていても(落ちた等)、ここで持ち主不明にする(終わりの知らせはもう来ない)
+        perform { state, _ in
+            state.closedScopes.insert(path)
+            state.goneScopes.insert(path)
+            state.lingeringScopes.remove(path)
+            return state.markClosedHoldersUnknown(scope: path)
+        }
         loop?.stop()
         Self.removeSocketFile(path)
-        lock.withLock {
-            state.closedScopes.insert(path)
-            state.pruneWaitUnion(path)
-        }
+        lock.withLock { state.pruneWaitUnion(path) }
     }
 
     deinit {
@@ -364,7 +387,13 @@ public final class RunLockServer: @unchecked Sendable {
             case .failure(let error):
                 conn.send(.failed(id: id, reason: error.message))
             case .success(let keys):
+                var refusal: String?
                 perform { state, _ in
+                    // ssh の終わりより後に処理された要求には渡さない(中継役はもう確かめ直しを終えていて、渡した分を誰も外さない)
+                    if case .remote(let machine, let scope) = conn.origin, state.sshIsGone(scope) {
+                        refusal = "the ssh connection to machine \(machine) has ended"
+                        return .none
+                    }
                     let effects = state.table.acquire(connection: conn.id, requestID: id, keys: keys)
                     // 表が**この要求を新しく**行列に入れたときだけ待ちに数える(重複で断られた要求は、元の待ちが数えられているので重ねない)
                     if state.waiting[owner] == nil, !effects.failures.contains(where: { $0.owner == owner }),
@@ -376,6 +405,7 @@ public final class RunLockServer: @unchecked Sendable {
                     }
                     return effects
                 }
+                if let refusal { conn.send(.failed(id: id, reason: refusal)) }
             }
         case .cancel(let id):
             let owner = RunLockTable.Owner(connection: conn.id, requestID: id)
@@ -420,8 +450,9 @@ public final class RunLockServer: @unchecked Sendable {
             var others = false
             perform { state, lines in
                 state.lingeringScopes.insert(listener)
-                var effects = RunLockTable.Effects.none
-                var machine = listener
+                state.goneScopes.insert(listener)
+                var effects = state.markClosedHoldersUnknown(scope: listener)
+                var machine = state.closedHolders.values.compactMap(\.remote).first { $0.scope == listener }?.machine ?? listener
                 for open in state.conns.values {
                     guard case .remote(let name, let scope) = open.origin, scope == listener else { continue }
                     machine = name
@@ -443,7 +474,7 @@ public final class RunLockServer: @unchecked Sendable {
             guard conn.origin == .local else { return }
             perform { state, lines in
                 let released = state.table.releaseUnknown(scope: listener)
-                for (id, closed) in state.closedHolders where closed.scope == listener { state.closedHolders.removeValue(forKey: id) }
+                for (id, closed) in state.closedHolders where closed.remote?.scope == listener { state.closedHolders.removeValue(forKey: id) }
                 if released.keys > 0 {
                     lines.append("run lock: the remote run has ended; released \(released.keys) key(s) of its lost owners"
                         + " (the next holder is told their writes may be missing)")
@@ -523,7 +554,10 @@ public final class RunLockServer: @unchecked Sendable {
     /// 表から外し・持ち主を決める:
     /// - 持ち分が無ければ何もしない
     /// - その印のシナリオを親が見届けていれば(`scenarioEnded` が先に着いていた)、閉じたまま持っていたので外して印を付ける
-    /// - リモートの待ち受けで受けた接続は**持ち主不明**(ssh の切断でも閉じ、切れた先でまだ臨界区間を走っていることがある)
+    /// - リモートの待ち受けで受けた接続は、ssh が生きている間は**持ったまま** `scenarioEnded` を待つ(シナリオのプロセスだけが死ぬと、
+    ///   接続の終わりが先に着き、そのマシンの親の知らせが後から着く。ここで不明にすると、並んでいた全員の失敗に連鎖する)。
+    ///   ssh が切れたのなら中継役の `sshEnded`(か待ち受けを閉じること)が不明にする。ssh が既に無い・印が無い(知らせと
+    ///   突き合わせられない)接続は、ここで**持ち主不明**(切れた先でまだ臨界区間を走っていることがある)
     /// - 手元の待ち受けで受けた接続は、相手のプロセスの終わりを待って外す
     private func connectionDidClose(_ conn: Conn) {
         var localHeld: [RunLockTable.Owner] = []
@@ -548,12 +582,17 @@ public final class RunLockServer: @unchecked Sendable {
             }
             switch conn.origin {
             case .remote(let machine, let scope):
-                state.closedHolders[conn.id] = ClosedHolder(token: conn.token, scope: scope)
+                state.closedHolders[conn.id] = ClosedHolder(token: conn.token, remote: (machine, scope), name: describe(conn))
+                if !conn.token.isEmpty, !state.sshIsGone(scope) {
+                    lines.append("run lock: \(describe(conn)) closed its connection while holding locks;"
+                        + " they stay held until \(machine) reports that the scenario has ended")
+                    return effects
+                }
                 lines.append("run lock: \(describe(conn)) lost its connection while holding locks, so the keys it held are unknown-owner"
                     + " until the run on \(machine) is confirmed to have ended")
                 merge(state.table.markUnknown(connection: conn.id, scope: scope, machine: machine))
             case .local:
-                state.closedHolders[conn.id] = ClosedHolder(token: conn.token, scope: nil)
+                state.closedHolders[conn.id] = ClosedHolder(token: conn.token, remote: nil, name: describe(conn))
                 localHeld = closed.held
             }
             return effects
@@ -652,7 +691,9 @@ public final class RunLockServer: @unchecked Sendable {
 
     /// 呼び手が `lock` を持っている前提
     private func holdersText(of key: String, in state: State) -> String {
-        let names = state.table.holders(of: key).compactMap { state.conns[$0.connection].map(describe) }
+        let names = state.table.holders(of: key).compactMap {
+            state.conns[$0.connection].map(describe) ?? state.closedHolders[$0.connection]?.name
+        }
         let unique = names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return unique.isEmpty ? "waiters queued ahead" : unique.joined(separator: ", ")
     }

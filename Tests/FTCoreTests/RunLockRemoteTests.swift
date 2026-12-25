@@ -239,12 +239,83 @@ final class RunLockRemoteTests: XCTestCase {
         XCTAssertEqual(try take(try XCTUnwrap(holder), "k").outcome, .granted)
         holder = nil
         let local = try connect(server.socketPath, "Local.scn", token: "T3")
+        let control = try RunLockControl.connect(path: server.socketPath)
+        XCTAssertEqual(try XCTUnwrap(control.sshEnded(listener: remotePath)).count, 1)
         guard case .failed = try take(local, "k").outcome else { return XCTFail("不明の間は失敗") }
         XCTAssertEqual(server.closedHolderCountForTesting, 1)
         server.scenarioEnded(token: "T1")
         XCTAssertEqual(try take(local, "k").outcome, .granted)
         XCTAssertEqual(local.takeLostKeys(), ["k"])
         XCTAssertEqual(server.closedHolderCountForTesting, 0, "外したら掃除する")
+    }
+
+    /// 陽性対照(DR-210): リモートのシナリオのプロセスだけが死ぬと、接続の終わりが先に着き、そのマシンの親の `scenarioEnded` が
+    /// 後から着く。その間に並んでいた待ち・新しい要求を失敗させない(1本の打ち切りが同じキーの全員の赤に連鎖する)
+    func testARemoteScenarioThatDiesAloneDoesNotFailTheWaitersBeforeItsEndIsReported() throws {
+        let lines = Lines()
+        let server = try makeServer(lines: lines)
+        let remotePath = try server.openRemoteListener(machine: "M1")
+        var holder: RunLockClient? = try connect(remotePath, "Remote.scn", token: "T1")
+        XCTAssertEqual(try take(try XCTUnwrap(holder), "k").outcome, .granted)
+        let waiter = try connect(server.socketPath, "Waiter.scn", token: "T2")
+        let id = try waiter.request(keys: ["k"]).get()
+        holder = nil
+        XCTAssertEqual(waiter.wait(id: id, timeout: .milliseconds(500)), .timedOut, "ssh は生きている: 失敗にせず待つ・まだ渡さない")
+        XCTAssertEqual(server.closedHolderCountForTesting, 1)
+        XCTAssertFalse(lines.all.contains { $0.contains("unknown-owner") }, "\(lines.all)")
+        server.scenarioEnded(token: "T1")
+        XCTAssertEqual(waiter.wait(id: id, timeout: .seconds(5)), .granted)
+        XCTAssertEqual(waiter.takeLostKeys(), ["k"], "臨界区間の途中で終わった印は付く")
+    }
+
+    /// ssh が切れたときは、先に閉じていた接続の持ち分も `sshEnded` で持ち主不明になる
+    func testSshEndedMakesTheHoldersThatClosedBeforeItUnknown() throws {
+        let server = try makeServer()
+        let remotePath = try server.openRemoteListener(machine: "M1")
+        var holder: RunLockClient? = try connect(remotePath, "Remote.scn", token: "T1")
+        XCTAssertEqual(try take(try XCTUnwrap(holder), "k").outcome, .granted)
+        let waiter = try connect(server.socketPath, "Waiter.scn", token: "T2")
+        let id = try waiter.request(keys: ["k"]).get()
+        holder = nil
+        let deadline = Date().addingTimeInterval(5)
+        while server.closedHolderCountForTesting == 0, Date() < deadline { usleep(10_000) }
+        let control = try RunLockControl.connect(path: server.socketPath)
+        XCTAssertEqual(try XCTUnwrap(control.sshEnded(listener: remotePath)).count, 1)
+        XCTAssertEqual(waiter.wait(id: id, timeout: .seconds(5)), .failed(RunLockTable.unknownOwnerReason(key: "k", machine: "M1")))
+        XCTAssertTrue(control.remoteRunEnded(listener: remotePath))
+        let next = try connect(server.socketPath, "Next.scn")
+        XCTAssertEqual(try take(next, "k").outcome, .granted)
+    }
+
+    /// 中継役が `sshEnded` を送れずに終わっても(落ちた等)、待ち受けを閉じた時点で持ち主不明にする = 終わりの知らせを待ち続けない
+    func testClosingTheListenerMakesItsRemainingClosedHoldersUnknown() throws {
+        let server = try makeServer()
+        let remotePath = try server.openRemoteListener(machine: "M1")
+        var before: RunLockClient? = try connect(remotePath, "Before.scn", token: "T1")
+        var after: RunLockClient? = try connect(remotePath, "After.scn", token: "T2")
+        XCTAssertEqual(try take(try XCTUnwrap(before), "b").outcome, .granted)
+        XCTAssertEqual(try take(try XCTUnwrap(after), "a").outcome, .granted)
+        before = nil
+        let deadline = Date().addingTimeInterval(5)
+        while server.closedHolderCountForTesting == 0, Date() < deadline { usleep(10_000) }
+        server.closeRemoteListener(path: remotePath)
+        after = nil  // 待ち受けを閉じた後に閉じる接続も同じ
+        let local = try connect(server.socketPath, "Local.scn")
+        XCTAssertEqual(try take(local, "b").outcome, .failed(RunLockTable.unknownOwnerReason(key: "b", machine: "M1")))
+        XCTAssertEqual(try take(local, "a").outcome, .failed(RunLockTable.unknownOwnerReason(key: "a", machine: "M1")))
+    }
+
+    /// ssh の終わりより後に処理された要求には渡さない(渡すと、誰も外さない持ち分が残る)
+    func testAnAcquireProcessedAfterSshEndedIsRefused() throws {
+        let server = try makeServer()
+        let remotePath = try server.openRemoteListener(machine: "M1")
+        let late = try connect(remotePath, "Late.scn", token: "T1")
+        let control = try RunLockControl.connect(path: server.socketPath)
+        XCTAssertEqual(try XCTUnwrap(control.sshEnded(listener: remotePath)).count, 0)
+        guard case .failed(let reason) = try take(late, "k").outcome else { return XCTFail("渡してはいけない") }
+        XCTAssertTrue(reason.contains("M1"), reason)
+        let local = try connect(server.socketPath, "Local.scn")
+        XCTAssertEqual(try take(local, "k").outcome, .granted)
     }
 
     func testTwoDispatchesToTheSameMachineKeepTheirUnknownKeysApart() throws {
@@ -306,7 +377,8 @@ final class RunLockRemoteTests: XCTestCase {
         let blocked = try take(other, "j").id
         _ = blocked
         holder = nil
-        usleep(300_000)  // 不明になるのを待つ
+        let control = try RunLockControl.connect(path: server.socketPath)
+        XCTAssertEqual(try XCTUnwrap(control.sshEnded(listener: remotePath)).count, 1 + 1, "k と j")
         let local = try connect(server.socketPath, "Local.scn", token: "T3")
         guard case .failed = try take(local, "k").outcome else { return XCTFail("不明の間は失敗") }
         server.scenarioEnded(token: "T1")
