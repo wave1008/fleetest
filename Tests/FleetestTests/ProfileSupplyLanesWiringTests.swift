@@ -44,6 +44,12 @@ final class ProfileSupplyLanesWiringTests: XCTestCase {
             let call = try XCTUnwrap(lanes.range(of: step), step)
             XCTAssertLessThan(lease.lowerBound, call.lowerBound, "lease を持つ前に撃っている: \(step)")
         }
+        // 起こした台・serial の変わった台は、定着待ち(上限 300 秒)より前に lease を持ち足す
+        let boot = try XCTUnwrap(lanes.range(of: "AndroidLaneRecovery.bootMissingDevices("))
+        let durable = try XCTUnwrap(lanes.range(of: "ProfileWorkerFactory.awaitDurableAndroidBridges("))
+        XCTAssertTrue(lanes[boot.upperBound..<durable.lowerBound].contains("try holdNewlyRunning()"))
+        let recovery = try XCTUnwrap(lanes.range(of: "AndroidGpuRecovery.recoverCpuFallbackDevices("))
+        XCTAssertTrue(lanes[recovery.upperBound..<boot.lowerBound].contains("try holdNewlyRunning()"))
     }
 
     /// 呼び手は手順を直に呼ばない。**例外は api run の `--port` 直指定の経路(runDirect)の

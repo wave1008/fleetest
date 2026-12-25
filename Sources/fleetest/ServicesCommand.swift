@@ -88,6 +88,8 @@ struct ServicesCommand: AsyncParsableCommand {
         var networks: [(id: String, name: String)] = []
         var volumes: [(id: String, name: String)] = []
         var failures: [String] = []
+        /// 3種の一覧が全部読めなかった(= そのランタイムに繋がらない)
+        var unreachable: Bool { failures.count == 3 }
     }
 
     /// ランタイム上の接頭辞の資源。ラベルを持たない中継・エコーも拾うため、名前で絞る。
@@ -571,7 +573,7 @@ struct ServicesCommand: AsyncParsableCommand {
                 } else {
                     try ServicesLock.withLock(prefix: target.prefix, stateDir: target.stateDir) {
                         try refuseIfHeld(target: target)
-                        try removeEverything(target: target)
+                        try removeEverything(target: target, force: false)
                     }
                 }
             } catch let error as ServicesError where error.phase == .lock {
@@ -619,7 +621,7 @@ struct ServicesCommand: AsyncParsableCommand {
                     let decision = Self.forceDecision(entries: entries, isAlive: ServicesProcessIdentity.isAlive)
                     switch decision {
                     case .removeNow:
-                        try removeEverything(target: target, stoppedOwners: stoppedOwners)
+                        try removeEverything(target: target, force: true, stoppedOwners: stoppedOwners)
                     case .stop(let owners) where !lastRound:
                         stoppedOwners = true
                         for lease in owners {
@@ -676,17 +678,39 @@ struct ServicesCommand: AsyncParsableCommand {
             }
         }
 
-        /// 接頭辞の資源と控えを全部消す(排他の中で呼ぶ)
-        private func removeEverything(target: Target, stoppedOwners: Bool = false) throws {
+        /// 控えの接続先に繋がらないとき、代わりに掃除する今の設定のランタイム。**今のランタイムが別の接続先で答えるときだけ**
+        /// (答えない = 止まっているだけかもしれない。控えを捨てると、起動し直した後に資源が残る)
+        static func movedRuntime(recorded: LocatedRuntime, current: LocatedRuntime?) -> LocatedRuntime? {
+            guard let current, current.kind != recorded.kind || current.endpoint != recorded.endpoint else { return nil }
+            return current
+        }
+
+        /// 接頭辞の資源と控えを全部消す(排他の中で呼ぶ)。控えの接続先に繋がらない回は、force で接続先が変わったと分かるときだけ
+        /// 今のランタイムを掃除して控えを消す(ここで抜けられないと、控えが残って run を始められないまま出口が無い)
+        private func removeEverything(target: Target, force: Bool, stoppedOwners: Bool = false) throws {
             let entries = ServicesLeaseStore.entries(stateDir: target.stateDir, prefix: target.prefix)
-            let cli: RuntimeCLI
+            var cli: RuntimeCLI
             do {
                 cli = try ServicesCommand.runtime(for: entries)
             } catch let error as ServicesError {
                 ConsoleOut.err("✗ \(error.shortDescription)")  // run の外 = 「シナリオは走らなかった」を付けない
                 throw ExitCode.failure
             }
-            let listing = ServicesCommand.list(cli: cli, prefix: target.prefix)
+            var listing = ServicesCommand.list(cli: cli, prefix: target.prefix)
+            if listing.unreachable, entries.contains(where: { $0.lease != nil }) {
+                let recorded = cli.runtime
+                if !force {
+                    ConsoleOut.out("⚠️ the runtime these services were created on (\(recorded.endpoint)) does not answer."
+                        + " Start it and rerun; if you moved to another one, rerun with --force")
+                } else if let moved = Self.movedRuntime(recorded: recorded, current: try? ServicesRuntimeLocator.locate(
+                    settings: try ServicesSettings.load(), allowStart: false, log: { ConsoleOut.out($0) })) {
+                    ConsoleOut.out("⚠️ the runtime these services were created on (\(recorded.endpoint)) does not answer, and the"
+                        + " current one is \(moved.endpoint): anything left on the old one was not checked or removed;"
+                        + " its records are cleared")
+                    cli = RuntimeCLI(runtime: moved)
+                    listing = ServicesCommand.list(cli: cli, prefix: target.prefix)
+                }
+            }
             let commands = cli.commands
             var failed = listing.failures
             for item in listing.containers {

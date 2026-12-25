@@ -165,6 +165,16 @@ final class InstallStorageRecoveryTests: XCTestCase {
         XCTAssertTrue(logs.contains { $0.contains("not wiped") && $0.contains("driven by an MCP session") }, "\(logs)")
     }
 
+    /// 本番の口が持ち主を見ていること(上のテストは差し替えの口しか通らない)
+    func testTheProductionRecoveryConsultsTheDeviceOwner() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/FTAndroid/AndroidInstallFailure.swift"), encoding: .utf8)
+        let production = try XCTUnwrap(source.range(of: "static let production = AndroidStorageRecovery("))
+        XCTAssertTrue(source[production.upperBound...].contains("DeviceBooter.deviceInUseRefusal("))
+    }
+
     /// 実行プロファイルの wipeDataOnBloat が OFF なら、容量不足でも Wipe しない(従来どおり離脱し、理由を言う)
     func testWipeIsNotFiredWhenTheProfileForbidsAutoWipe() async throws {
         let driver = FlakyInstallDriver(failures: 1, failureText: storageFailure)

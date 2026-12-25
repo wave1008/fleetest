@@ -151,7 +151,7 @@ bridge port; default 8123) and `--serial` (the Android device; optional when onl
 | `services status` | Show the leases, the lock and the runtime resources of this workspace's services | `--profile` | Same as above |
 | `services pull` | Pull the images `compose.yaml` declares ahead of a run (and build the relay image on first use) | `--refresh` | Same as above |
 | `services load` | Load images from a tar archive into this Mac's container runtime, for machines without network access to the registry | — | Same as above |
-| `services reset` | Remove this workspace's service containers, networks and volumes, and its leases and lock | `--force` (stop a resident `services up` first, then remove) | Same as above |
+| `services reset` | Remove this workspace's service containers, networks and volumes, and its leases and lock | `--force` (stop a resident `services up` first, then remove; if the container runtime has moved to another endpoint, also clear the records left from the old one) | Same as above |
 | `hooks reap` | Run the teardown scripts left behind by runs that died before they could clean up | `--quiet` | Same as above |
 
 ## Fleet

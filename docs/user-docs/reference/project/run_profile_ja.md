@@ -28,7 +28,7 @@
 | `screenLooksLike` | bool | `true` | `screenLooksLike`(FM 視覚検証。experimental — [environments_ja.md](../../overview/environments_ja.md))を有効にする。`false` のときは該当ステップが失敗ではなく skip になる |
 | `ocrTextVisibilityCheck` | bool | `true` | 端末の OCR(Vision)でテキストの可視性検証をする。`fmTextVisibilityCheck` と独立で、どちらかが `true` なら視覚検証は走る(両方 `false` なら走らない)。FM が判定を返せないときは、この読みだけで判定する。詳細は[テキストの可視性検証](../testclass/text_visibility_check_ja.md) |
 | `preferCheckStateClassifier` | bool | `true` | `checkIsON` / `checkIsOFF` の判定で CheckStateClassifier(プロジェクトの `vision/classifiers/CheckStateClassifier/[ON]`・`[OFF]` に置いた学習用画像から学習する画像分類器)をアクセシビリティより優先する。`false` なら、アクセシビリティが状態を報告しない要素にだけ使う。学習用画像が無ければ効かない |
-| `reportDir` | string | `"reports"` | Markdown レポートの出力先(プロジェクトルート相対)。プロジェクトのフォルダの下だけを指定できます。外を指すパス(`..`・絶対パス・`~`・シンボリックリンク)は実行前に拒否します。外へ出力するときは `--report-dir` で指定します |
+| `reportDir` | string | `"reports"` | Markdown レポートの出力先(プロジェクトルート相対)。プロジェクトのフォルダの下だけを指定できます。外を指すパス(`..`・絶対パス・`~`・シンボリックリンク)は実行前に拒否します。外へ出力するときは、このキーを消して `--report-dir` で指定します |
 | `defaultTimeout` | number(秒) | `5` | `waitSeconds:` を取る DSL コマンドの既定タイムアウト |
 | `scenarioTimeout` | int(秒) | `600` | シナリオ単位のホスト側 watchdog(壁時計タイムアウト)。個々のコマンド待ちを縛る `defaultTimeout` とは別物。シナリオに `@Test(scenarioTimeout:)` を書くとそのシナリオだけこちらより優先される(短くする向きも効く)。別に、シナリオの出力が 250 秒(1 ステップの上限 120 秒と、止まるまでの猶予 5 秒の合計の 2 倍)途切れたときもそこで打ち切る(遅いだけで進んでいるシナリオは止めない)。モニターのプロファイルタブ(実行プロファイルの「テスト実行」)の「シナリオの制限時間(秒)」でも設定できる |
 | `iosMode` | string | `"inapp-boost"` | `"inapp-boost"` → iOS デバイスは inapp-boost モード(XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成。in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する)で動く。`"xcuitest"` → XCUITest ブリッジのみ。他の値はエラー。`responseMeasurement` の run では既定が `"xcuitest"` になる(計測は XCUITest ブリッジにあるため)。`devices[]` のその要素自身に `mode` を明示していればそちらが優先。Android には影響しない |

@@ -19,6 +19,15 @@ public enum RunnerSlowness: String, Codable, Sendable {
     case runnerRestartDidNotHelp
     case simulatorRestartDidNotHelp
     case wipeDidNotHelp
+
+    /// 試し終えた回復の段(大きいほど先)
+    var stage: Int {
+        switch self {
+        case .runnerRestartDidNotHelp: return 1
+        case .simulatorRestartDidNotHelp: return 2
+        case .wipeDidNotHelp: return 3
+        }
+    }
 }
 
 public enum RunnerSlownessStore {
@@ -31,7 +40,10 @@ public enum RunnerSlownessStore {
         let state: RunnerSlowness
     }
 
+    /// **段階を戻さない**(戻すのは健全と測れたときの `clear` だけ)。ランナーだけの起動し直しの失敗で
+    /// `wipeDidNotHelp` を上書きすると、次の run がまた再起動と初期化を撃ち、消去を繰り返す
     public static func mark(stateDir: URL, key: String, state: RunnerSlowness) {
+        if let recorded = current(stateDir: stateDir, key: key), recorded.stage > state.stage { return }
         try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
         guard let data = try? JSONEncoder().encode(Entry(state: state)) else { return }
         try? data.write(to: entryURL(stateDir: stateDir, key: key), options: .atomic)

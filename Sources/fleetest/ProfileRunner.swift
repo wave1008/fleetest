@@ -95,17 +95,28 @@ enum ProfileRunner {
     static func buildWorkersWithFrontLoadedLease(
         resolved: ResolvedProfile, platforms: Set<String>, leaseStateDir: URL?,
         supplyLease: SupplyLeaseHolder?,
-        build: () async throws -> [RunWorker]
+        build: (_ holdNewlyRunning: () throws -> Void) async throws -> [RunWorker]
     ) async throws -> [RunWorker] {
-        let plannedKeys = leaseKeysByDevice(resolved: resolved)
-            .filter { platforms.contains($0.device.platform) }
-            .map { (device: $0.device.name, key: $0.key) }
+        func currentKeys() -> [(device: String, key: String)] {
+            leaseKeysByDevice(resolved: resolved)
+                .filter { platforms.contains($0.device.platform) }
+                .map { (device: $0.device.name, key: $0.key) }
+        }
+        var plannedKeys = currentKeys()
         try rejectIfDeviceLeased(devices: plannedKeys, leaseStateDir: leaseStateDir)
         supplyLease?.hold(keys: plannedKeys.map(\.key))
         // 供給が投げた回は予定分を放す(iOS のレーンは失敗を空で返して run が続くので、持ったままだと使わない台が塞がる)
         var supplied = false
         defer { if !supplied { supplyLease?.releaseKeys(plannedKeys.map(\.key)) } }
-        let workers = try await build()
+        // 止まっていた Emulator は鍵(serial)が起動後に決まり、Wipe・再起動でも変わりうる。build が段の後に呼んで持ち足す
+        let workers = try await build {
+            let known = Set(plannedKeys.map(\.key))
+            let added = currentKeys().filter { !known.contains($0.key) }
+            guard !added.isEmpty else { return }
+            try rejectIfDeviceLeased(devices: added, leaseStateDir: leaseStateDir)
+            supplyLease?.hold(keys: added.map(\.key))
+            plannedKeys += added
+        }
         // 供給前に解決できなかったデバイス(起動直後に serial が決まる AVD 等)も同じ規律で確保する
         try rejectIfDeviceLeased(workers: workers, leaseStateDir: leaseStateDir)
         let builtKeys = workers.compactMap { $0.connection.serial ?? $0.connection.udid }

@@ -153,7 +153,7 @@ public enum ProfileError: Error, LocalizedError {
         }
     }
 
-    static let reportDirRemedy = "Use a folder inside the project (for example \"reports\"), or pass --report-dir on the command line."
+    static let reportDirRemedy = "Use a folder inside the project (for example \"reports\"), or remove reportDir from the run profile and pass --report-dir on the command line."
 
     private func availableHint(_ available: [String], empty: String) -> String {
         available.isEmpty ? " (\(empty))" : " (available: \(available.joined(separator: ", ")))"

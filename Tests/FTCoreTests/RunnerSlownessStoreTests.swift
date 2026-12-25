@@ -41,6 +41,16 @@ final class RunnerSlownessStoreTests: XCTestCase {
         XCTAssertEqual(RunnerSlownessStore.current(stateDir: stateDir, key: "udid-a"), .simulatorRestartDidNotHelp)
     }
 
+    /// ランナーだけの起動し直しの失敗が、試し終えた段(初期化済み)を巻き戻さない = 次の run が消去を繰り返さない
+    func testMarkNeverGoesBackToAnEarlierStage() {
+        RunnerSlownessStore.mark(stateDir: stateDir, key: "udid-a", state: .wipeDidNotHelp)
+        RunnerSlownessStore.mark(stateDir: stateDir, key: "udid-a", state: .runnerRestartDidNotHelp)
+        XCTAssertEqual(RunnerSlownessStore.current(stateDir: stateDir, key: "udid-a"), .wipeDidNotHelp)
+        RunnerSlownessStore.clear(stateDir: stateDir, key: "udid-a")
+        RunnerSlownessStore.mark(stateDir: stateDir, key: "udid-a", state: .runnerRestartDidNotHelp)
+        XCTAssertEqual(RunnerSlownessStore.current(stateDir: stateDir, key: "udid-a"), .runnerRestartDidNotHelp)
+    }
+
     func testClearRemovesTheEntry() {
         RunnerSlownessStore.mark(stateDir: stateDir, key: "udid-a", state: .runnerRestartDidNotHelp)
         RunnerSlownessStore.clear(stateDir: stateDir, key: "udid-a")

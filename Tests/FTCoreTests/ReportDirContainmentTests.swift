@@ -32,7 +32,7 @@ final class ReportDirContainmentTests: XCTestCase {
     func testPathsLeadingOutsideAreRefused() {
         for raw in ["..", "../Q/reports", "reports/../../x", "/tmp/reports", "~/Library/LaunchAgents", ".",
                     project.path, project.path + "/reports/../../Q", "escape", "escape/sub", "dangling",
-                    "dangling/sub"] {
+                    "dangling/sub", ".git/hooks", "sub/.GIT"] {
             XCTAssertFalse(inside(raw), raw)
         }
     }

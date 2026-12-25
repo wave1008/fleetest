@@ -337,13 +337,13 @@ public enum RunnerAccessibilityHealth {
     }
 
     /// シミュレータの再起動でも直らず、**初期化しない**ときの 1 行。**測った事実だけ**(帰属は書かない)。
-    /// 呼び手が印を simulatorRestartDidNotHelp に更新する(初期化できる状態になった次の供給で初期化する)
+    /// 呼び手が印を simulatorRestartDidNotHelp に更新する(初期化できる状態になった次の供給で、もう一度再起動して測ってから初期化する)
     public static func simulatorRestartDidNotHelpMessage(name: String, port: UInt16, after: ProbeOutcome?) -> String {
         "⚠️ \(name): the xcuitest bridge on port \(port) \(stillPhrase(after)) after rebooting the simulator"
-            + " — the simulator is not erased now; it is erased in the next supply that is allowed to"
+            + " — the simulator is not erased now; the next supply that may erase it reboots and measures again first"
     }
 
-    /// 初期化する前の 1 行。`afterReboot` = 同じ供給の中で再起動した直後(false = 前の run の再起動で直らなかった印から来た)
+    /// 初期化する前の 1 行(同じ供給の中で再起動して測った直後にだけ出す)
     public static func erasingSimulatorMessage(name: String, port: UInt16, after: ProbeOutcome?) -> String {
         "⚠️ \(name): the xcuitest bridge on port \(port) \(stillPhrase(after)) after rebooting the simulator"
             + " — erasing the simulator (its apps and data are deleted;"

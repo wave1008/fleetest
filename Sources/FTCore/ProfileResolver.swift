@@ -28,6 +28,9 @@ public enum ProfileResolver {
         let root = ScenarioSandbox.canonicalPath(projectRoot.path)
         var current = ScenarioSandbox.canonicalPath(path)
         guard current.hasPrefix(root + "/") else { return false }
+        // .git の中(フック等)へ書かせない。大文字小文字を区別しないボリュームでは .GIT も同じ場所
+        guard !current.dropFirst(root.count).split(separator: "/").contains(where: { $0.lowercased() == ".git" })
+        else { return false }
         // 先の無い symlink は実体パスに名前のまま残る
         while current.count > root.count {
             if (try? FileManager.default.destinationOfSymbolicLink(atPath: current)) != nil { return false }

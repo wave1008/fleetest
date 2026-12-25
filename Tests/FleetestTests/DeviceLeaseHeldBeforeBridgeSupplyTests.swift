@@ -62,17 +62,28 @@ final class DeviceLeaseHeldBeforeBridgeSupplyTests: XCTestCase {
 
     func testFrontLoadHelperHoldsPlannedKeysBeforeBuildingWorkers() throws {
         try assertOrder(
-            resolve: "let plannedKeys = leaseKeysByDevice(resolved: resolved)",
+            resolve: "var plannedKeys = currentKeys()",
             reject: "try rejectIfDeviceLeased(devices: plannedKeys, leaseStateDir: leaseStateDir)",
             hold: "supplyLease?.hold(keys: plannedKeys.map(\\.key))",
-            build: "let workers = try await build()",
+            build: "let workers = try await build {",
             in: try Self.helperBody())
+    }
+
+    /// 供給の途中で起動した Emulator の鍵も、断る判定 → 確保 → 放す対象への追加の順で持ち足す
+    func testNewlyRunningKeysAreCheckedHeldAndTracked() throws {
+        let body = try Self.helperBody()
+        try assertOrder(
+            resolve: "let workers = try await build {",
+            reject: "try rejectIfDeviceLeased(devices: added, leaseStateDir: leaseStateDir)",
+            hold: "supplyLease?.hold(keys: added.map(\\.key))",
+            build: "plannedKeys += added",
+            in: body)
     }
 
     /// 供給に失敗してレーンから外れたデバイスは lease を持ち続けない(他の run が使えなくなるのを防ぐ)
     func testUnbuiltPlannedKeysAreReleasedAfterSupply() throws {
         let body = try Self.helperBody()
-        guard let buildIdx = body.firstIndex(where: { $0.contains("let workers = try await build()") }),
+        guard let buildIdx = body.firstIndex(where: { $0.contains("let workers = try await build {") }),
               let releaseIdx = body.firstIndex(where: {
                   $0.contains("supplyLease?.releaseKeys(plannedKeys.map(\\.key).filter { !builtKeySet.contains($0) })")
               }) else {
@@ -87,7 +98,7 @@ final class DeviceLeaseHeldBeforeBridgeSupplyTests: XCTestCase {
         let release = try XCTUnwrap(body.firstIndex(where: {
             $0 == "defer { if !supplied { supplyLease?.releaseKeys(plannedKeys.map(\\.key)) } }"
         }), "供給が投げると lease を持ち続ける")
-        let build = try XCTUnwrap(body.firstIndex(where: { $0.contains("let workers = try await build()") }))
+        let build = try XCTUnwrap(body.firstIndex(where: { $0.contains("let workers = try await build {") }))
         XCTAssertLessThan(release, build)
     }
 }

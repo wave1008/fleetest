@@ -27,10 +27,11 @@ enum ProfileSupplyLanes {
     ) async throws -> [RunWorker] {
         let stateDir = (try? RepoRoot.find())?.appendingPathComponent(".fleetest")
         var wipedAndroid: [String] = []
-        // Wipe Data・GPU 復帰・レーンの起動も lease を持ってから(消去・再起動の最中に他の操作へ台を渡さない)
+        // Wipe Data・GPU 復帰・レーンの起動も lease の中で(消去・再起動の最中に他の操作へ台を渡さない)。
+        // 止まっていた台は起動するまで鍵が無いので、段の後に holdNewlyRunning で持ち足す
         var workers = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
             resolved: resolved, platforms: ["android"], leaseStateDir: stateDir, supplyLease: supplyLease
-        ) {
+        ) { holdNewlyRunning in
             if resolved.wipeDataOnBloat {
                 wipedAndroid = await AndroidDataWiper.wipeBloatedAVDs(
                     devices: resolved.androidDevices, thresholdGB: resolved.wipeDataThresholdGB,
@@ -40,6 +41,7 @@ enum ProfileSupplyLanes {
                 _ = await AndroidGpuRecovery.recoverCpuFallbackDevices(
                     devices: resolved.androidDevices, locale: resolved.locale, log: log)
             }
+            try holdNewlyRunning()
             // 死んだレーンの復活。復活できなかった場合の扱いは performanceMode の有無で分岐する(呼び手の LaneGate)
             if let running = try? AndroidDeviceCatalog.runningAVDs() {
                 let laneTargets = AndroidLaneRecovery.plan(
@@ -48,6 +50,7 @@ enum ProfileSupplyLanes {
                     let outcome = await AndroidLaneRecovery.bootMissingDevices(
                         devices: laneTargets.map(\.device), locale: resolved.locale,
                         supplyStage: supplyStage, log: log)
+                    try holdNewlyRunning()
                     // 起こせた分は、ブリッジが定着するまで待ってから先へ進む(awaitDurableAndroidBridges の宣言)
                     await ProfileWorkerFactory.awaitDurableAndroidBridges(
                         devices: laneTargets.map(\.device).filter { outcome.booted.contains($0.name) }, log: log)
@@ -123,7 +126,7 @@ enum ProfileSupplyLanes {
             // ここで投げると下の catch が拒否理由(デバイス+保持者 pid)をそのまま出す
             var ws = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
                 resolved: resolved, platforms: ["ios"], leaseStateDir: stateDir, supplyLease: supplyLease
-            ) {
+            ) { _ in
                 let built = try await ProfileWorkerFactory.buildIOSWorkers(
                     resolved: resolved, repoRoot: repoRoot, deviceTraits: deviceTraits, supplyStage: supplyStage,
                     mayEraseSimulatorForRecovery: true, isStopped: isStopped, log: log)

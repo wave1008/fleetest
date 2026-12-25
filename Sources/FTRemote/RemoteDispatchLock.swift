@@ -236,8 +236,7 @@ public enum RemoteDispatchLock {
     /// **base を絞らない**同じ pgrep(組み立ては `liveDispatchedRunsCommand` の1つを通す ——
     /// base を空にしたパターンは base 指定版の**上位集合**なので、外れるとしても「拾いすぎる」側)。
     ///
-    /// 用途は `remote unlock --runner local`(= この Mac に他人が置いたロックの生死を手元で見る)
-    /// だけ。**発行側の `--remote-dir` は info.json に残らない**ので、ここで既定の
+    /// **発行側の `--remote-dir` は info.json に残らない**ので、ここで既定の
     /// `~/fleetest-runner` を仮定すると、別の base へ撃たれた**生きている**ディスパッチが
     /// 「run は居ない」と答え、守っている run のロックを外してしまう(= 1機械1 run の不変条件が
     /// 黙って壊れる)。拾いすぎて外さないほうは、待つか次の run の自動回収で解ける
@@ -444,8 +443,8 @@ public enum RemoteDispatchUnlock {
                 return decideLocalSweep(probe: probe, myIssuer: myIssuer, myHost: myHost,
                                         pidAlive: pidAlive, startTime: startTime)
             }
-            return .refuse(reason: "the lock was placed from another Mac by \(holderPhrase(info)),"
-                + " and whether they are still using it cannot be checked from here\n"
+            return .refuse(reason: "the lock was placed from another Mac by \(holderPhrase(info));"
+                + " this Mac is \(myHost), and whether they are still using it cannot be checked from here\n"
                 + "Ask them first; `fleetest remote unlock --runner local --force` takes it anyway"
                 + " and may break their run")
         }

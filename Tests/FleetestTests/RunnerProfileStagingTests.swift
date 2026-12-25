@@ -38,6 +38,16 @@ final class RunnerProfileStagingTests: XCTestCase {
         XCTAssertEqual(stage(into: target)?.contains("a.json"), true)
     }
 
+    /// 転送の側が失敗を捨てずに返すこと
+    func testTheTransferReturnsTheStagingFailure() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("Sources/fleetest/RunnerProfileTransfer.swift"), encoding: .utf8)
+        XCTAssertNotNil(source.range(
+            of: #"if let failure = stage\([^{]*\{\s*return failure"#, options: .regularExpression))
+    }
+
     func testAStagingDirectoryThatCannotBeCreatedIsAFailure() throws {
         let file = dir.appendingPathComponent("file")
         try Data().write(to: file)

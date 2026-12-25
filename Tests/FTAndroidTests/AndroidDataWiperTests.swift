@@ -300,5 +300,6 @@ final class AndroidDataWiperTests: XCTestCase {
         let gate = try XCTUnwrap(body.range(of: "= inUseRefusal("), "Wipe の前に持ち主を見ていない")
         let wipe = try XCTUnwrap(body.range(of: "try await performWipe("))
         XCTAssertLessThan(gate.lowerBound, wipe.lowerBound)
+        XCTAssertTrue(body[gate.upperBound..<wipe.lowerBound].contains("continue"), "使用中と言うだけで消している")
     }
 }

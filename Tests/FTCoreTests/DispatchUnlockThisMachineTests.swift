@@ -54,8 +54,8 @@ final class DispatchUnlockThisMachineTests: XCTestCase {
     func testALockPlacedFromAnotherMacIsKeptWithoutForce() {
         guard case .refuse(let reason) = decide(.held(dispatchedHere))
         else { return XCTFail("別の Mac が置いたロックは --force 無しで外さない") }
-        XCTAssertEqual(reason, "the lock was placed from another Mac by alice (from alice-mbp, pid 77),"
-            + " and whether they are still using it cannot be checked from here\n"
+        XCTAssertEqual(reason, "the lock was placed from another Mac by alice (from alice-mbp, pid 77);"
+            + " this Mac is my-mac, and whether they are still using it cannot be checked from here\n"
             + "Ask them first; `fleetest remote unlock --runner local --force` takes it anyway"
             + " and may break their run")
     }

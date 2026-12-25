@@ -45,6 +45,27 @@ final class ServicesResetDecisionTests: XCTestCase {
     }
 
     /// 読めない控え(不正な JSON 等)は種別も所有も確かめられない。ファイル名の pid が生きていれば消さない・死んでいれば孤児として消す
+    /// 控えの接続先に繋がらないとき、控えを捨ててよいのは今のランタイムが別の接続先で答えた回だけ
+    func testRecordsAreAbandonedOnlyWhenTheRuntimeMoved() {
+        func docker(_ endpoint: String) -> LocatedRuntime {
+            LocatedRuntime(kind: .docker, executable: "/bin/docker", endpoint: endpoint)
+        }
+        typealias Reset = ServicesCommand.Reset
+        XCTAssertEqual(Reset.movedRuntime(recorded: docker("/old.sock"), current: docker("/new.sock")), docker("/new.sock"))
+        XCTAssertNil(Reset.movedRuntime(recorded: docker("/old.sock"), current: docker("/old.sock")))
+        XCTAssertNil(Reset.movedRuntime(recorded: docker("/old.sock"), current: nil), "止まっているだけかもしれない")
+    }
+
+    /// 接続の確認に使ったコンテナは、消せたと確かめた回だけ控えから外す
+    func testUDPCheckEchoStaysInTheLeaseUntilRemoved() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/fleetest/ServicesSession.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "lease.udpCheck = nil").count - 1, 1)
+        let guarded = #"if ServicesTeardown\.removedOrAbsent\([^{]*\{\s*lease\.udpCheck = nil"#
+        XCTAssertNotNil(source.range(of: guarded, options: .regularExpression))
+    }
+
     func testUnreadableLeaseOfALiveProcessBlocksTheReset() {
         let blocked = ServicesCommand.Reset.forceDecision(entries: [unreadable(pid: 20)], isAlive: { pid, _ in pid == 20 })
         guard case .blockedByUnreadable(let entry) = blocked else { return XCTFail("\(blocked)") }

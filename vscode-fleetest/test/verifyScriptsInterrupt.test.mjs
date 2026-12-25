@@ -108,3 +108,14 @@ test('fm-verify: 2本目の起動は1本目が出したシナリオを戻さな�
   assert.ok(box.staged(FM_FILES[0]))
   box.remove()
 })
+
+test('heal-verify: 後片付けの途中の中断でも、控えとシナリオを戻し切る', async () => {
+  // 2回目の呼び出し = 後片付けの中で schema を戻す run
+  const box = sandbox('heal-verify.sh', HEAL_FILES, `[ "$n" -le 2 ] && kill -s INT 0\nexit 0`)
+  const result = await run(box, ['--device', 'd'])
+  assert.notEqual(result.code, 0)
+  assert.equal(readFileSync(box.ledger, 'utf8'), 'ledger')
+  assert.ok(!existsSync(`${box.ledger}.healverify.bak`))
+  for (const f of HEAL_FILES) assert.ok(box.disabled(f) && !box.staged(f), f)
+  box.remove()
+})
