@@ -42,12 +42,31 @@ final class RunHookRunnerServicesLeaseTests: XCTestCase {
 
         let claim = try XCTUnwrap(RunHookReapClaim(lease: lease))
         var lines: [String] = []
-        XCTAssertEqual(RunHookRunner.reapOrphans(stateDir: stateDir) { lines.append($0) }, 0)
+        XCTAssertEqual(RunHookRunner.reapOrphans(stateDir: stateDir) { lines.append($0) }, .init(inProgress: 1))
         XCTAssertTrue(FileManager.default.fileExists(atPath: lease.path), "代行中の控えは残す")
-        XCTAssertTrue(lines.contains { $0.contains("already being run") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("already running") }, "\(lines)")
 
-        claim.release()
-        XCTAssertEqual(RunHookRunner.reapOrphans(stateDir: stateDir) { lines.append($0) }, 1)
+        // run の開始時は、代行の終わりを待ってから先へ進む。中断されたら待つのをやめる
+        var polls = 0
+        let stopped = RunHookRunner.reapOrphans(
+            stateDir: stateDir, whenInProgress: .wait(isStopped: { polls += 1; return polls > 2 })) { _ in }
+        XCTAssertEqual(stopped, .init(inProgress: 1))
+        XCTAssertEqual(polls, 3)
+
+        polls = 0
+        let waited = RunHookRunner.reapOrphans(
+            stateDir: stateDir,
+            whenInProgress: .wait(isStopped: { polls += 1; if polls == 2 { claim.release() }; return false })) { _ in }
+        XCTAssertEqual(waited, .init(reaped: 1))
+        XCTAssertGreaterThanOrEqual(polls, 2, "空く前に進まない")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: hooks.path), [], "ロックのファイルも残さない")
+    }
+
+    /// run の開始は待つ側・代行の子は控えに載せる(代行が途中で死んでも、次の回収が先に子を止められる)
+    func testTheRunWaitsAndTheReapedScriptIsRecordedInTheLease() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/fleetest/RunHookRunner.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("reapOrphans(stateDir: stateDir, whenInProgress: .wait("))
+        XCTAssertFalse(source.contains("lease: nil"), "控えに載らない子は、代行が死んだ後に誰も止められない")
     }
 }

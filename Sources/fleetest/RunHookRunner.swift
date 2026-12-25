@@ -93,7 +93,7 @@ final class RunHookReapClaim {
     /// nil = 別のプロセスが代行中。ロックのファイルを作れないときは代行を諦めない(握らずに進む)
     init?(lease: URL) {
         path = lease.path + ".lock"
-        fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        fd = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { return }
         while flock(fd, LOCK_EX | LOCK_NB) != 0 {
             let code = errno
@@ -122,7 +122,8 @@ enum RunHookRunner {
     static func begin(resolved: ResolvedProfile, stateDir: URL?, services: ServicesSession?,
                       interrupt: RunInterruptState?, log: (String) -> Void) throws -> RunHookSession {
         if let stateDir {
-            reapOrphans(stateDir: stateDir, log: log)
+            // 代行中の終了スクリプトは終わりを待つ(ポートと `data/` を掴んだままの片付けと、こちらの開始スクリプトを重ねない)
+            reapOrphans(stateDir: stateDir, whenInProgress: .wait(isStopped: { interrupt?.isStopped == true }), log: log)
         }
         // `data/` は親が先に作る(枠の中からは根を作れない)
         try ServicesFacts.ensureDataDirectory(ServicesFacts.workspace(for: resolved))
@@ -164,20 +165,61 @@ enum RunHookRunner {
 
     // MARK: - 孤児の回収
 
+    /// 別のプロセスが代行中の孤児の扱い
+    enum ReapInProgressPolicy {
+        case skip
+        /// 終わるまで待つ(上限なし = 自分で代行するときと同じ。`RunHookStall` の間隔で知らせ、中断されたら飛ばす)
+        case wait(isStopped: () -> Bool)
+    }
+
+    struct ReapOutcome: Equatable {
+        /// 代行した件数
+        var reaped = 0
+        /// 別のプロセスが代行中で飛ばした件数
+        var inProgress = 0
+    }
+
+    /// 代行のロックを取る。nil = 別のプロセスが代行中(`.skip`、または待つ間に中断された)
+    private static func claim(lease: URL, of info: RunHookLeaseInfo, policy: ReapInProgressPolicy,
+                              log: (String) -> Void) -> RunHookReapClaim? {
+        if let claim = RunHookReapClaim(lease: lease) { return claim }
+        let what = "the teardown script left behind by run \(info.profile) (pid \(info.pid))"
+        guard case .wait(let isStopped) = policy else {
+            log("⚠️ Another fleetest process is already running \(what); not starting it again")
+            return nil
+        }
+        log("⏳ Another fleetest process is already running \(what); waiting for it to finish")
+        let started = ProcessInfo.processInfo.systemUptime
+        var warnings = 0
+        while !isStopped() {
+            Thread.sleep(forTimeInterval: reapClaimPollSeconds)
+            if let claim = RunHookReapClaim(lease: lease) { return claim }
+            let waited = ProcessInfo.processInfo.systemUptime - started
+            if RunHookStall.shouldWarn(silentSeconds: waited, warningsSoFar: warnings) {
+                warnings += 1
+                log("⚠️ Still waiting for \(what) after \(Int(waited))s (no timeout); check the script, or interrupt this run")
+            }
+        }
+        return nil
+    }
+
+    /// 代行の終わりを見る間隔(秒)。終わりから開始スクリプトまでの遅れがこの値で済む・flock 1回だけなので軽い
+    static let reapClaimPollSeconds: Double = 0.2
+
     /// 死んだ run が残した lease の終了スクリプトを撃つ。`fleetest hooks reap` と run 開始時の
     /// 両方から呼ぶ(前者は誰も見ていないランナー機を `remote clean` から掃除するため)。
     /// 控えに動いている子が残っていれば**先に止める**(親が死んでも子は `data/` を書き続けうる)。
-    /// 戻り値: 回収した件数
     @discardableResult
-    static func reapOrphans(stateDir: URL, home: String = ScenarioSandbox.realHome(), log: (String) -> Void) -> Int {
+    static func reapOrphans(stateDir: URL, home: String = ScenarioSandbox.realHome(),
+                            whenInProgress: ReapInProgressPolicy = .skip, log: (String) -> Void) -> ReapOutcome {
         // 死んだ run のスクリプトの一時領域(gateway のソケットの置き場)も掃く
         for stale in ScriptSandbox.staleTemporaryDirectories() {
             try? FileManager.default.removeItem(atPath: stale)
         }
         let dir = RunHookLease.directory(stateDir: stateDir)
         guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: nil) else { return 0 }
-        var reaped = 0
+            at: dir, includingPropertiesForKeys: nil) else { return ReapOutcome() }
+        var outcome = ReapOutcome()
         for url in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
         where url.pathExtension == "json"
             // サービスの控え(`<pid>~<prefix>.json`)は同じ置き場に居るが別の形 = `ServicesReaper` が回収する。
@@ -189,9 +231,8 @@ enum RunHookRunner {
                 continue
             }
             guard RunHookLease.isOrphan(found, isAlive: RunHookLease.processIsAlive) else { continue }
-            guard let claim = RunHookReapClaim(lease: url) else {
-                log("⚠️ The teardown script left behind by run \(found.profile) (pid \(found.pid)) is already being run by"
-                    + " another fleetest process; not starting it again")
+            guard let claim = claim(lease: url, of: found, policy: whenInProgress, log: log) else {
+                outcome.inProgress += 1
                 continue
             }
             defer { claim.release() }
@@ -233,9 +274,9 @@ enum RunHookRunner {
                 }
             }
             try? FileManager.default.removeItem(at: url)
-            reaped += 1
+            outcome.reaped += 1
         }
-        return reaped
+        return outcome
     }
 
     // MARK: - 実行

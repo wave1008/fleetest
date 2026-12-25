@@ -14,6 +14,12 @@ final class URLDeliveryTimeoutTests: XCTestCase {
         }
     }
 
+    func testBothDeliveryPathsGoThroughTheMapping() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/FTBridgeClient/BridgeClient+AppLifecycle.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "try Self.urlDelivery(").count - 1, 2)
+    }
+
     func testAnOrdinaryFailureIsPassedThrough() throws {
         let result = try BridgeClient.urlDelivery(command: "simctl openurl", physicalDevice: false) {
             .init(status: 1, output: "bad url")

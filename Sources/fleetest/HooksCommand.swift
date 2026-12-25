@@ -26,7 +26,14 @@ struct HooksCommand: AsyncParsableCommand {
             let stateDir = try RepoRoot.find().appendingPathComponent(".fleetest")
             // スクリプトの孤児を先に(run-teardown.sh は残っているサービスを使いうる)、サービスの孤児を後に片付ける。
             // サービスの控え(`<pid>~<接頭辞>.json`)は同じ置き場に居るが `reapOrphans` は名前で避ける
-            let reaped = RunHookRunner.reapOrphans(stateDir: stateDir) { ConsoleOut.out($0) }
+            let scripts = RunHookRunner.reapOrphans(stateDir: stateDir) { ConsoleOut.out($0) }
+            let reaped = scripts.reaped
+            // 代行中の終了スクリプトがサービスを使っていることがある(終わった後の回収に任せる)
+            guard scripts.inProgress == 0 else {
+                ConsoleOut.out("→ reaped \(reaped) orphaned teardown script(s); \(scripts.inProgress) still being run by another"
+                    + " fleetest process, so orphaned services were left for the next sweep")
+                return
+            }
             let services = ServicesReaper.reap(stateDir: stateDir) { ConsoleOut.out($0) }
             if reaped == 0 {
                 // **黙るのは「0件のとき」だけ** —— 代行実行したことは共有ランナーでも必ず言う

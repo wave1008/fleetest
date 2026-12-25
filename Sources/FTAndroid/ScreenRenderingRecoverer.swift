@@ -144,6 +144,8 @@ public enum ScreenRenderingRecoverer {
         guard !published.isEmpty else { return result }
         var unrecovered: [(worker: RunWorker, state: DeviceScreenState)] = []
         var gone: [RunWorker] = []
+        /// 再起動できず、絵も戻っていない台。「再起動しても戻らなかった」とは言えないので `unrecovered` と分ける
+        var notRestarted: [RunWorker] = []
         var fired: [(worker: RunWorker, key: String, state: DeviceScreenState)] = []
         for entry in published {
             // 中断後は台帳にも触らない(begin は撃つ前に記録する = 撃たない台に残すと、以降マシンの再起動まで回復されない)
@@ -191,12 +193,22 @@ public enum ScreenRenderingRecoverer {
             let kept = Set(workers.map { DisplayFreezeWatch.key(of: $0) })
             if let rebuilt { current = rebuilt.filter { kept.contains(DisplayFreezeWatch.key(of: $0)) } }
             for entry in iosFired {
-                let after = rebuilt.flatMap { list in list.first { DisplayFreezeWatch.key(of: $0) == entry.key } } ?? entry.worker
+                let listed = rebuilt.flatMap { list in list.first { DisplayFreezeWatch.key(of: $0) == entry.key } }
+                let after = listed ?? entry.worker
                 let drawn = rebuilt == nil ? false : await drawing(after)
                 // 知らせの無い台は再起動できていない(「回復した」と数えると、直っていない台の印と案内が消える)
                 let kind: WorkerRecoveryKind? = rebuilt == nil ? nil : restored.withLock { $0[entry.key] }
-                let outcome = ScreenRenderingRecovery.conclude(
+                var outcome = ScreenRenderingRecovery.conclude(
                     key: entry.key, name: displayName(after), stateDir: stateDir, repair: ScreenRepair(kind), drawn: drawn)
+                // 再起動できていない台を黙って run へ戻さない・一覧から落ちた事実を黙らない(描けている台はそのまま使う)
+                if outcome == .notAttempted, rebuilt != nil {
+                    if listed == nil || (!drawn && deviceGone(after)) {
+                        log("⚠️ \(entry.worker.label): the device disappeared while it was being restarted")
+                        outcome = .deviceGone
+                    } else if !drawn {
+                        notRestarted.append(after)
+                    }
+                }
                 record(outcome, entry: (after, entry.state), into: &result, unrecovered: &unrecovered, gone: &gone)
             }
         }
@@ -218,6 +230,13 @@ public enum ScreenRenderingRecoverer {
         result.workers = current
         let goneKeys = Set(gone.map { DisplayFreezeWatch.key(of: $0) })
         let bad = Set(unrecovered.map { DisplayFreezeWatch.key(of: $0.worker) }).union(goneKeys)
+            .union(notRestarted.map { DisplayFreezeWatch.key(of: $0) })
+        let notRestartedKeys = Set(notRestarted.map { DisplayFreezeWatch.key(of: $0) })
+        func recordGone(_ worker: RunWorker) {
+            result.anomalies.append(WorkerAnomalyRecord(
+                kind: "degraded", worker: RunOrchestrator.workerID(worker), label: worker.label,
+                reason: "the device disappeared while it was being restarted", cause: .deviceGone))
+        }
         for entry in unrecovered { result.anomalies.append(WorkerAnomalyRecord.rebootAdvice(entry.worker, state: entry.state)) }
         let candidates = current.filter { !bad.contains(DisplayFreezeWatch.key(of: $0)) }
         // 全部が戻らなかったなら使う(全滅を作らない)。除外は「他に使える台がある」ときだけ
@@ -228,6 +247,8 @@ public enum ScreenRenderingRecoverer {
             func isGoneWorker(_ worker: RunWorker) -> Bool { goneKeys.contains(DisplayFreezeWatch.key(of: worker)) }
             func why(_ worker: RunWorker) -> String {
                 isGoneWorker(worker) ? "the device disappeared while it was being restarted"
+                    : notRestartedKeys.contains(DisplayFreezeWatch.key(of: worker))
+                    ? "the screen is still not drawing, and the device could not be restarted"
                     : "restarting the device did not bring the screen back"
             }
             result.anomalies += WorkerAnomalyRecord.preRunTriage(
@@ -239,13 +260,12 @@ public enum ScreenRenderingRecoverer {
             for worker in result.excludedWorkers {
                 log("⚠️ \(worker.label): excluded from this run — \(why(worker))")
             }
+            // 張り直しの一覧から落ちた台は除外の一覧(= 今の台から選ぶ)に載らない
+            let present = Set(current.map { DisplayFreezeWatch.key(of: $0) })
+            for worker in gone where !present.contains(DisplayFreezeWatch.key(of: worker)) { recordGone(worker) }
         } else {
             // 使うしかない(全台が戻らなかった)ときも、消えた事実は記録に残す
-            for worker in gone {
-                result.anomalies.append(WorkerAnomalyRecord(
-                    kind: "degraded", worker: RunOrchestrator.workerID(worker), label: worker.label,
-                    reason: "the device disappeared while it was being restarted", cause: .deviceGone))
-            }
+            for worker in gone { recordGone(worker) }
         }
         return result
     }

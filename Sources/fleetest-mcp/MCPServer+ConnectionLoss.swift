@@ -119,7 +119,7 @@ extension MCPServer {
                     + Self.deliveryUnknownNote(mayHaveTakenEffect: mayHaveTakenEffect)
             }
         case DriverError.deliveryUnknown:
-            // ブリッジ以外の理由(iOS では今は起きない)。ブリッジの生死は言わず、届いたか不明だけを言う
+            // ブリッジ以外の理由(iOS は openURL の simctl / devicectl の時間切れ)。ブリッジの生死は言わず、届いたか不明だけを言う
             return Self.deliveryUnknownNote(mayHaveTakenEffect: mayHaveTakenEffect)
         default:
             // notDelivered は送っていないと確定しているので何も足さない(「届いたか不明」と言うと文が矛盾する)

@@ -188,6 +188,26 @@ final class ScreenRenderingPreRunTests: XCTestCase {
             recoverIOS: { _, _, _ in all }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
             drawing: { _ in true }, log: { _ in })
         XCTAssertFalse(notRebooted.anomalies.contains { $0.kind == "preRunRepaired" }, "\(notRebooted.anomalies)")
+        XCTAssertEqual(notRebooted.workers.map(\.label), ["U1", "U2"], "描けている台はそのまま使う")
+
+        // 再起動できず絵も戻っていない台は、使わず・「再起動しても戻らなかった」とも言わない
+        DeviceScreenStateStore.publish(stateDir: dir, key: "U2", state: .blank)
+        let stillBlank = await ScreenRenderingRecoverer.prepareBeforeRun(
+            Array(all.prefix(2)), stateDir: dir, locale: "en", repoRoot: dir,
+            recoverIOS: { _, _, _ in all }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
+            drawing: { _ in false }, deviceGone: { _ in false }, log: { _ in })
+        XCTAssertEqual(stillBlank.workers.map(\.label), ["U1"])
+        XCTAssertEqual(stillBlank.excludedWorkers.map(\.label), ["U2"])
+        XCTAssertTrue(stillBlank.anomalies.contains { $0.reason.contains("could not be restarted") }, "\(stillBlank.anomalies)")
+
+        // 張り直しの一覧から落ちた台は、消えた事実を記録に残す
+        DeviceScreenStateStore.publish(stateDir: dir, key: "U2", state: .blank)
+        let dropped = await ScreenRenderingRecoverer.prepareBeforeRun(
+            Array(all.prefix(2)), stateDir: dir, locale: "en", repoRoot: dir,
+            recoverIOS: { _, _, _ in [all[0]] }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
+            drawing: { _ in false }, deviceGone: { _ in false }, log: { _ in })
+        XCTAssertEqual(dropped.workers.map(\.label), ["U1"])
+        XCTAssertEqual(dropped.anomalies.map(\.cause), ["deviceGone"])
         XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "U2"))
     }
 

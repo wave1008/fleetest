@@ -656,5 +656,9 @@ final class BlankWorkerRecoveryWiringTests: XCTestCase {
         for fragment in ["SimulatorReboot.reboot(", "buildIOSWorkers("] {
             XCTAssertTrue(body.contains(fragment), "回復から \(fragment) が消えている")
         }
+        let reboot = try source("Sources/FTAndroid/SimulatorReboot.swift")
+        for fragment in ["SimulatorShutdownRetry.shutdown(udid: udid)", "SimulatorBoot.ensureBooted(udid: udid"] {
+            XCTAssertTrue(reboot.contains(fragment), "再起動の本番の配線から \(fragment) が消えている")
+        }
     }
 }

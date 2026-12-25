@@ -62,9 +62,10 @@ extension BridgeClient {
                                   output: "it did not finish within \(Int(SimctlTimeout.command))s")
         }
         guard result.status == 0 else {
+            let remains = result.status == SandboxBroker.didNotCompleteStatus
+                ? "may remain, so permission dialogs may not reappear" : "remain, so permission dialogs will not reappear"
             throw DriverError.badResponse(status: Int(result.status),
-                body: "simctl privacy reset failed (app data was cleared but permissions remain,"
-                    + " so permission dialogs will not reappear): \(result.tail)")
+                body: "simctl privacy reset failed (app data was cleared but permissions \(remains)): \(result.tail)")
         }
     }
 

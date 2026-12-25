@@ -120,6 +120,7 @@
 2. ライブ操作: 止めた配信の残りのデータが届くと、古い絵の印(`h264Stale`)が解ける
 3. `Scripts/regress.py` は SIGHUP を受けない(端末を閉じるとモニターの一時停止が残りうる)。`regress_device_restart.py` の待ちとスクリプトの ssh にはキープアライブが無い
 4. ディスパッチの開始時に他人の終了スクリプトの代行を待つ間(最長5分)は、中断が効くのが待ちの後になる
+5. Android の `AndroidDriver.rawAdb`(adb の操作全般)と `.apks` の導入(bundletool)に時限が無い。adb サーバーが詰まるとシナリオの上限まで返らない(iOS の `SimctlTimeout` に当たるもの)
 
 
 ### 次の一手: デバイスで採る
