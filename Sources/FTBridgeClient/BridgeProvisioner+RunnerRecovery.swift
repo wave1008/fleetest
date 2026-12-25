@@ -39,9 +39,10 @@ extension BridgeProvisioner {
             escalating: true)
         let after = await RunnerAccessibilityHealth.probe(port: restarted, repoRoot: repoRoot)
         guard !RunnerAccessibilityHealth.restartHelped(after: after) else { return (restarted, true, after) }
+        let alreadyTried = RunnerSlownessStore.current(stateDir: fleetestStateDir, key: sim.udid)
         recordRecoveryFailure(udid: sim.udid, after: after, state: .runnerRestartDidNotHelp)
         log(RunnerAccessibilityHealth.restartDidNotHelpMessage(name: name, port: restarted, after: after,
-                                                               simulator: !sim.physical))
+                                                               simulator: !sim.physical, alreadyTried: alreadyTried))
         return (restarted, false, after)
     }
 

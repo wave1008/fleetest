@@ -679,34 +679,109 @@ struct ServicesCommand: AsyncParsableCommand {
         }
 
         /// 控えの接続先に繋がらないとき、代わりに掃除する今の設定のランタイム。**今のランタイムが別の接続先で答えるときだけ**
-        /// (答えない = 止まっているだけかもしれない。控えを捨てると、起動し直した後に資源が残る)
-        static func movedRuntime(recorded: LocatedRuntime, current: LocatedRuntime?) -> LocatedRuntime? {
-            guard let current, current.kind != recorded.kind || current.endpoint != recorded.endpoint else { return nil }
-            return current
+        /// (答えない = 止まっているだけかもしれない。控えを捨てると、起動し直した後に資源が残る)。種別が違う回は、設定
+        /// (`services.runtime`)が名指ししているときだけ —— 自動選択は、Docker が止まっているだけでも動いている Apple を返す
+        static func movedRuntime(recorded: LocatedRuntime, current: LocatedRuntime?, runtimeIsSet: Bool) -> LocatedRuntime? {
+            guard let current else { return nil }
+            if current.kind != recorded.kind { return runtimeIsSet ? current : nil }
+            return current.endpoint != recorded.endpoint ? current : nil
+        }
+
+        /// 控えの接続先に繋がらない回の判断と、利用者へ言う1行(純粋関数。`ServicesResetDecisionTests`)
+        static func unreachableDecision(recorded: LocatedRuntime, force: Bool, runtimeIsSet: Bool, configPath: String,
+                                        locate: () throws -> LocatedRuntime) -> (moved: LocatedRuntime?, message: String) {
+            let what = "⚠️ the runtime these services were created on (\(recorded.endpoint)) does not answer"
+            guard force else {
+                return (nil, what + ". Start it and rerun; if you moved to another one, rerun with --force")
+            }
+            let why: String
+            do {
+                let current = try locate()
+                if let moved = movedRuntime(recorded: recorded, current: current, runtimeIsSet: runtimeIsSet) {
+                    return (moved, what + ", and the current one is \(moved.endpoint): anything left on the old one was not"
+                        + " checked or removed; its records are cleared")
+                }
+                why = current.kind == recorded.kind ? "" : " (\(current.kind.rawValue) answers, but the settings do not name it)"
+            } catch let error as ServicesError {
+                why = " (\(error.detail))"
+            } catch {
+                why = " (\(error.localizedDescription))"
+            }
+            return (nil, what + why + ". Start it and rerun; if you moved to another runtime, set"
+                + " \"services\": {\"runtime\": \"docker\" | \"apple\"} in \(configPath) and rerun with --force")
+        }
+
+        /// 控えを (種別, 接続先) の組に分ける(出た順)。読めない控えは接続先が分からないので組に入れない(全部の組が済んだ後に消す)。
+        /// 読める控えが無ければ今の設定のランタイムを掃除する組が1つ
+        static func runtimeGroups(_ entries: [ServicesLeaseEntry]) -> [[ServicesLeaseEntry]] {
+            var groups: [[ServicesLeaseEntry]] = []
+            for entry in entries {
+                guard let lease = entry.lease else { continue }
+                if let index = groups.firstIndex(where: {
+                    $0[0].lease?.runtime == lease.runtime && $0[0].lease?.endpoint == lease.endpoint
+                }) {
+                    groups[index].append(entry)
+                } else {
+                    groups.append([entry])
+                }
+            }
+            return groups.isEmpty ? [[]] : groups
         }
 
         /// 接頭辞の資源と控えを全部消す(排他の中で呼ぶ)。控えの接続先に繋がらない回は、force で接続先が変わったと分かるときだけ
-        /// 今のランタイムを掃除して控えを消す(ここで抜けられないと、控えが残って run を始められないまま出口が無い)
+        /// 今のランタイムを掃除して控えを消す(ここで抜けられないと、控えが残って run を始められないまま出口が無い)。
+        /// 控えを消すのは、その控えの接続先を掃除し終えた組だけ
         private func removeEverything(target: Target, force: Bool, stoppedOwners: Bool = false) throws {
             let entries = ServicesLeaseStore.entries(stateDir: target.stateDir, prefix: target.prefix)
-            var cli: RuntimeCLI
-            do {
-                cli = try ServicesCommand.runtime(for: entries)
-            } catch let error as ServicesError {
-                ConsoleOut.err("✗ \(error.shortDescription)")  // run の外 = 「シナリオは走らなかった」を付けない
+            // 控えの adb reverse も外す(資源ではないので失敗は警告だけ)
+            ServicesAdbReverse.removeAll(entries.compactMap(\.lease).flatMap(\.adbReverse)) { ConsoleOut.out($0) }
+            var removed = (containers: 0, networks: 0, volumes: 0, leases: 0)
+            func clear(_ cleared: [ServicesLeaseEntry]) {
+                for entry in cleared {
+                    ServicesLeaseStore.remove(at: entry.url, home: NSHomeDirectory())
+                    ServicesReaper.removePrivateDirectory(home: NSHomeDirectory(), pid: entry.pid)
+                }
+                removed.leases += cleared.count
+            }
+            var failed: [String] = []
+            for group in Self.runtimeGroups(entries) {
+                let result: (listing: Listing, failed: [String])
+                do {
+                    result = try sweepRuntime(of: group, target: target, force: force)
+                } catch let error as ServicesError {
+                    ConsoleOut.err("✗ \(error.shortDescription)")  // run の外 = 「シナリオは走らなかった」を付けない
+                    throw ExitCode.failure
+                }
+                removed.containers += result.listing.containers.count
+                removed.networks += result.listing.networks.count
+                removed.volumes += result.listing.volumes.count
+                failed += result.failed
+                if result.failed.isEmpty { clear(group) }
+            }
+            guard failed.isEmpty else {
+                // 消せなかったものがある組の控えとロックは残す(再試行できるように)
+                for line in failed { ConsoleOut.out("⚠️ \(line)") }
                 throw ExitCode.failure
             }
+            clear(entries.filter { $0.lease == nil })
+            ConsoleOut.out(Self.summaryLine(containers: removed.containers, networks: removed.networks, volumes: removed.volumes,
+                                            leases: removed.leases, stoppedOwners: stoppedOwners))
+        }
+
+        /// 1組の控えの接続先にある接頭辞の資源を消す。failed が空なら消し終えた
+        private func sweepRuntime(of group: [ServicesLeaseEntry], target: Target, force: Bool) throws
+            -> (listing: Listing, failed: [String]) {
+            var cli = try ServicesCommand.runtime(for: group)
             var listing = ServicesCommand.list(cli: cli, prefix: target.prefix)
-            if listing.unreachable, entries.contains(where: { $0.lease != nil }) {
-                let recorded = cli.runtime
-                if !force {
-                    ConsoleOut.out("⚠️ the runtime these services were created on (\(recorded.endpoint)) does not answer."
-                        + " Start it and rerun; if you moved to another one, rerun with --force")
-                } else if let moved = Self.movedRuntime(recorded: recorded, current: try? ServicesRuntimeLocator.locate(
-                    settings: try ServicesSettings.load(), allowStart: false, log: { ConsoleOut.out($0) })) {
-                    ConsoleOut.out("⚠️ the runtime these services were created on (\(recorded.endpoint)) does not answer, and the"
-                        + " current one is \(moved.endpoint): anything left on the old one was not checked or removed;"
-                        + " its records are cleared")
+            if listing.unreachable, !group.isEmpty {
+                let settings = try ServicesSettings.load()
+                let decision = Self.unreachableDecision(
+                    recorded: cli.runtime, force: force, runtimeIsSet: settings?.runtime != nil,
+                    configPath: LocalConfig.url().path) {
+                    try ServicesRuntimeLocator.locate(settings: settings, allowStart: false) { ConsoleOut.out($0) }
+                }
+                ConsoleOut.out(decision.message)
+                if let moved = decision.moved {
                     cli = RuntimeCLI(runtime: moved)
                     listing = ServicesCommand.list(cli: cli, prefix: target.prefix)
                 }
@@ -725,20 +800,7 @@ struct ServicesCommand: AsyncParsableCommand {
                 report("volume \(item.name)", cli.run(commands.volumeRemove(item.name)), item,
                        cli: cli, listArgv: commands.listVolumes, &failed)
             }
-            // 控えの adb reverse も外す(資源ではないので失敗は警告だけ)
-            ServicesAdbReverse.removeAll(entries.compactMap(\.lease).flatMap(\.adbReverse)) { ConsoleOut.out($0) }
-
-            guard failed.isEmpty else {
-                // 消せなかったものがあるので、控えとロックは残す(再試行できるように)
-                for line in failed { ConsoleOut.out("⚠️ \(line)") }
-                throw ExitCode.failure
-            }
-            for entry in entries {
-                ServicesLeaseStore.remove(at: entry.url, home: NSHomeDirectory())
-                ServicesReaper.removePrivateDirectory(home: NSHomeDirectory(), pid: entry.pid)
-            }
-            ConsoleOut.out(Self.summaryLine(containers: listing.containers.count, networks: listing.networks.count,
-                                            volumes: listing.volumes.count, leases: entries.count, stoppedOwners: stoppedOwners))
+            return (listing, failed)
         }
 
         /// 数えるのは所有者を止めた**後**なので、所有者が自分で片付けたぶんは 0 になる。止めた事実を添えて 0 を「何も無かった」と読ませない

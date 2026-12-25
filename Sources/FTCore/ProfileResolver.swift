@@ -679,7 +679,7 @@ public enum ProfileResolver {
                     errors.append("\"reportDir\" must not be empty (omit it to use reports/)")
                 } else if let raw = doc.reportDir, let projectRoot,
                           !isReportDirInsideProject(raw, projectRoot: projectRoot) {
-                    errors.append("\"reportDir\" points outside the project folder: \(raw)"
+                    errors.append("\"reportDir\" points outside the project folder or into its .git: \(raw)"
                         + FailureTextLayout.remedyLine(ProfileError.reportDirRemedy))
                 }
                 if let kbps = doc.recordBitrateKbps, !(1...RunProfileDocument.maxRecordBitrateKbps).contains(kbps) {

@@ -138,12 +138,19 @@ public enum RunnerAccessibilityHealth {
 
     /// 起動し直した直後の新しいランナーでもまだ遅かったときの 1 行。**新しいプロセスでも遅い = 遅さは
     /// ランナーのプロセスには無い**(測った事実から言えるのはここまで)。以降このプロセスでは起動し直さない。
+    /// `alreadyTried` = 以前の run までに効かなかったと記録した段(済んだ手を次の一手に挙げない)。
     /// 次の手としてシミュレータの再起動を挙げる根拠: -01 は起動し直しでは 2.7〜3.0 秒のまま、
     /// 再起動で 0.03 秒に戻った(同じ 3 シナリオの合計 42.3s → 22.1s)
     public static func restartDidNotHelpMessage(name: String, port: UInt16, after: ProbeOutcome,
-                                                simulator: Bool) -> String {
+                                                simulator: Bool, alreadyTried: RunnerSlowness?) -> String {
+        let nextStep: String
+        switch alreadyTried {
+        case nil, .runnerRestartDidNotHelp?: nextStep = "; rebooting the simulator is the next thing to try"
+        case .simulatorRestartDidNotHelp?: nextStep = "; rebooting the simulator did not help before either"
+        case .wipeDidNotHelp?: nextStep = "; rebooting and erasing the simulator did not help before either"
+        }
         let tail = simulator
-            ? " — it is not restarted again in this run; rebooting the simulator is the next thing to try"
+            ? " — it is not restarted again in this run" + nextStep
             : " — it is not restarted again in this run (this tool does not reboot a physical device;"
                 + " reboot it by hand if it stays slow)"
         let prefix = simulator

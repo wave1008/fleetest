@@ -125,9 +125,10 @@ const KNOWN_EXECUTABLE_RE =
   /\/(?:fleetest(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?|xcodebuild|FleetestRunnerUITests-Runner|qemu-system-[A-Za-z0-9_-]+)(?=\s|$)/g;
 
 /** 絶対パスの実行ファイルの先頭部分(空白入りのフォルダ名を含みうる)として読めるか。後ろに別の引数(絶対パス・
- *  オプション)が挟まるもの、先頭がシステムの bin のコマンド(`/usr/bin/git …`)は、その引数なので実行ファイルと読まない */
+ *  オプション)が挟まるもの、先頭が bin 配下のコマンド(`/usr/bin/git …`・`.venv/bin/rg …`)は、その引数なので実行ファイルと読まない
+ *  (`~/bin/空白 入り/…/fleetest` とは文字列で見分けられない。そちらは binaryDirs の一致だけで拾う) */
 function isExecutablePrefix(prefix: string): boolean {
-  return prefix.startsWith("/") && !/ [/-]\S/.test(prefix) && !/^\/(?:usr\/(?:local\/)?|opt\/homebrew\/)?s?bin\//.test(prefix);
+  return prefix.startsWith("/") && !/ [/-]\S/.test(prefix) && !/\/s?bin\//.test(prefix.split(" ")[0] ?? "");
 }
 
 /** ps のコマンド列を実行ファイル(argv[0] に当たる部分)と引数に分ける。**種別と signal は実行ファイルだけで決める** ——

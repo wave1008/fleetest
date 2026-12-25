@@ -64,8 +64,11 @@ test("畳んでいる間は serve を起動しない(掃討の途中で印を書
     "serve は次のグリッド操作が立て直す(選択しただけで観測を撃たない規律。gridLivePanel.js 冒頭)");
 });
 
-test("「すべて終了して閉じる」の後に開き直したパネルで serve を起こせる", () => {
+test("「すべて終了して閉じる」の抑止は、タブを閉じた後に畳んだ側が解く", () => {
   const controller = read("src/monitorLiveController.ts");
-  assert.match(body(controller, "stopProcesses(): void {"), /this\.serveSuspendedForSweep = false;/,
-    "コントローラは次のパネルでも使うので、閉じるときに抑止を解く");
+  assert.ok(!body(controller, "stopProcesses(): void {").includes("serveSuspendedForSweep"),
+    "掃討の途中でパネルを閉じて開き直しても、掃討中は serve を起こさない");
+  const close = body(read("src/monitorPanel.ts"), "private async killAllResidentProcessesAndClose(): Promise<void> {");
+  assert.match(close, /this\.panel\?\.dispose\(\);\s*this\.live\.resumeServeAfterSweep\(\);/,
+    "コントローラは次のパネルでも使うので、最後に必ず解く");
 });

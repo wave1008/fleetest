@@ -3,7 +3,10 @@
 // esbuild が "../src/orphanSweep"(拡張子なし)を orphanSweep.ts に解決してバンドルする。
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   parseOrphanPids,
   parseOrphanCandidates,
@@ -11,6 +14,8 @@ import {
   isSpawnedByFleetest,
   sweepOrphans,
 } from "../src/orphanSweep";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 test("parseOrphanPids: PPID=1 の live serve / host-metrics / monitor を抽出する", () => {
   const psOutput = [
@@ -189,4 +194,17 @@ test("sweepOrphans: 孤児の api run には合図を送らず、残っている
   });
   assert.deepEqual(killedWith, [[222, "SIGKILL"]]);
   assert.equal(logs.some((m) => m.includes("api run") && m.includes("111")), true, logs.join("\n"));
+});
+
+test("sweepOrphans: 空白入りの置き場の孤児も binaryDirs で見分け、api run には送らない", async () => {
+  const dir = "/Users/w/bin/My Folder/debug";
+  const killed = [];
+  await sweepOrphans(() => {}, {
+    listProcesses: async () => `10 1 ${dir}/fleetest api monitor --interval 1\n11 1 ${dir}/fleetest api run --project P\n`,
+    readEnvironment: async () => "x FT_PARENT_PID=1 ",
+    kill: (pid, signal) => killed.push([pid, signal]),
+  }, [dir]);
+  assert.deepEqual(killed, [[10, "SIGKILL"]]);
+  const activate = fs.readFileSync(path.join(root, "src/extension.ts"), "utf8");
+  assert.match(activate, /sweepOrphans\([\s\S]{0,120}binaryDirs\(readConfig\(workspaceRoot\)\.binaryPath\)/);
 });

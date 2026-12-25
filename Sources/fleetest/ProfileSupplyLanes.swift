@@ -49,7 +49,9 @@ enum ProfileSupplyLanes {
                 if !laneTargets.isEmpty {
                     let outcome = await AndroidLaneRecovery.bootMissingDevices(
                         devices: laneTargets.map(\.device), locale: resolved.locale,
-                        supplyStage: supplyStage, log: log)
+                        supplyStage: supplyStage,
+                        // 1台約1分の直列なので、起動した台から占有する。取られていた台の拒否は全台の後の1行が投げる
+                        onBooted: { try? holdNewlyRunning() }, log: log)
                     try holdNewlyRunning()
                     // 起こせた分は、ブリッジが定着するまで待ってから先へ進む(awaitDurableAndroidBridges の宣言)
                     await ProfileWorkerFactory.awaitDurableAndroidBridges(

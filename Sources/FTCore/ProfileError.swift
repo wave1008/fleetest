@@ -99,7 +99,7 @@ public enum ProfileError: Error, LocalizedError {
         case .emptyReportDir(let run):
             return "reportDir in run profile \(run) must not be empty (omit it to use reports/)"
         case .reportDirOutsideProject(let run, let reportDir):
-            return "reportDir in run profile \(run) points outside the project folder: \(reportDir)"
+            return "reportDir in run profile \(run) points outside the project folder or into its .git: \(reportDir)"
                 + FailureTextLayout.remedyLine(Self.reportDirRemedy)
         case .invalidLocale(let run):
             return "locale in run profile \(run) must look like ja_JP"

@@ -28,8 +28,8 @@ const ORPHAN_SUBCOMMAND_RE = /\bapi\s+(?:live\s+serve|host-metrics|monitor|run|d
 const ORPHAN_HELPER_RE = /^fleetest-(?:simstream|androidstream|devicepoll)$/;
 const ORPHAN_RUN_RE = /\bapi\s+run(?:\s|$)/;
 
-function isOrphanCommand(command: string): boolean {
-  const { name, args } = splitCommand(command);
+function isOrphanCommand(command: string, binaryDirs: readonly string[]): boolean {
+  const { name, args } = splitCommand(command, binaryDirs);
   return ORPHAN_HELPER_RE.test(name) || (name === "fleetest" && ORPHAN_SUBCOMMAND_RE.test(args));
 }
 
@@ -45,7 +45,7 @@ export interface OrphanCandidate {
  * fleetest-androidstream / fleetest-devicepoll)であるもの。
  * PPID=1 以外(生きている拡張ホストの子)は絶対に対象にしない(複数ウィンドウ環境の安全条件)。
  * ここは**候補**の抽出まで —— 実際に殺すかは sweepOrphans が環境の印(isSpawnedByFleetest)で決める。 */
-export function parseOrphanCandidates(psOutput: string): OrphanCandidate[] {
+export function parseOrphanCandidates(psOutput: string, binaryDirs: readonly string[] = []): OrphanCandidate[] {
   const out: OrphanCandidate[] = [];
   for (const line of psOutput.split("\n")) {
     const trimmed = line.trim();
@@ -62,7 +62,7 @@ export function parseOrphanCandidates(psOutput: string): OrphanCandidate[] {
     if (ppid !== ORPHAN_PPID) {
       continue;
     }
-    if (!isOrphanCommand(command)) {
+    if (!isOrphanCommand(command, binaryDirs)) {
       continue;
     }
     out.push({ pid, command });
@@ -78,8 +78,8 @@ export function parseOrphanPids(psOutput: string): number[] {
 /** 孤児へ送る signal。null = 送らない。**`api run` には何も送らない**(DR-385): 親の死を見た run は自分へ SIGTERM を
  *  送って後始末に入っている(ParentDeathWatch)ので、こちらの SIGTERM は2回目の中断になり強制終了させる。
  *  他の孤児(live serve/host-metrics/monitor/device-stream・配信ヘルパー)は後始末を持たないので SIGKILL。 */
-export function orphanSignal(command: string): NodeJS.Signals | null {
-  const { name, args } = splitCommand(command);
+export function orphanSignal(command: string, binaryDirs: readonly string[] = []): NodeJS.Signals | null {
+  const { name, args } = splitCommand(command, binaryDirs);
   return name === "fleetest" && ORPHAN_RUN_RE.test(args) ? null : "SIGKILL";
 }
 
@@ -143,6 +143,8 @@ const defaultDeps: OrphanSweepDeps = {
 export async function sweepOrphans(
   log: (message: string) => void,
   deps: OrphanSweepDeps = defaultDeps,
+  /** fleetest の置き場(binaryPathResolve.binaryDirs)。空白入りのフォルダに置いた実行ファイルはこれでしか見分けられない */
+  binaryDirs: readonly string[] = [],
 ): Promise<void> {
   let psOutput: string;
   try {
@@ -152,7 +154,7 @@ export async function sweepOrphans(
     return;
   }
 
-  const candidates = parseOrphanCandidates(psOutput).filter((c) => c.pid !== process.pid);
+  const candidates = parseOrphanCandidates(psOutput, binaryDirs).filter((c) => c.pid !== process.pid);
   if (candidates.length === 0) {
     return;
   }
@@ -165,7 +167,7 @@ export async function sweepOrphans(
       skippedUnowned += 1;
       continue;
     }
-    const signal = orphanSignal(c.command);
+    const signal = orphanSignal(c.command, binaryDirs);
     if (signal === null) {
       leftRunning.push(c.pid);
       continue;

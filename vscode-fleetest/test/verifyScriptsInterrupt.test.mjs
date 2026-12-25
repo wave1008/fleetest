@@ -110,10 +110,12 @@ test('fm-verify: 2本目の起動は1本目が出したシナリオを戻さな�
 })
 
 test('heal-verify: 後片付けの途中の中断でも、控えとシナリオを戻し切る', async () => {
-  // 2回目の呼び出し = 後片付けの中で schema を戻す run
-  const box = sandbox('heal-verify.sh', HEAL_FILES, `[ "$n" -le 2 ] && kill -s INT 0\nexit 0`)
+  // 2回目の呼び出し = 後片付けの中で schema を戻す run。bash は同じ信号の処理に入り直さないので、別の信号を送る
+  const box = sandbox('heal-verify.sh', HEAL_FILES,
+    `[ "$n" = 1 ] && kill -s INT 0\n[ "$n" = 2 ] && kill -s TERM 0\nexit 0`)
   const result = await run(box, ['--device', 'd'])
-  assert.notEqual(result.code, 0)
+  assert.equal(result.code, 130, '後片付けに入り直していない')
+  assert.equal(box.calls().length, 2, 'schema を戻す run は1回だけ')
   assert.equal(readFileSync(box.ledger, 'utf8'), 'ledger')
   assert.ok(!existsSync(`${box.ledger}.healverify.bak`))
   for (const f of HEAL_FILES) assert.ok(box.disabled(f) && !box.staged(f), f)

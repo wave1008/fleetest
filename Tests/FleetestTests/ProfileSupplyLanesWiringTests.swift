@@ -48,6 +48,7 @@ final class ProfileSupplyLanesWiringTests: XCTestCase {
         let boot = try XCTUnwrap(lanes.range(of: "AndroidLaneRecovery.bootMissingDevices("))
         let durable = try XCTUnwrap(lanes.range(of: "ProfileWorkerFactory.awaitDurableAndroidBridges("))
         XCTAssertTrue(lanes[boot.upperBound..<durable.lowerBound].contains("try holdNewlyRunning()"))
+        XCTAssertTrue(lanes[boot.upperBound..<durable.lowerBound].contains("onBooted: { try? holdNewlyRunning() }"), "起動した台から占有する")
         let recovery = try XCTUnwrap(lanes.range(of: "AndroidGpuRecovery.recoverCpuFallbackDevices("))
         XCTAssertTrue(lanes[recovery.upperBound..<boot.lowerBound].contains("try holdNewlyRunning()"))
     }

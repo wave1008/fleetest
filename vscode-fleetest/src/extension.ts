@@ -4,6 +4,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { binaryDirs } from "./binaryPathResolve";
 import { type CliResult, FleetestCli } from "./cli";
 import { checkFleetestCompat } from "./compatCheck";
 import {
@@ -55,9 +56,12 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // 孤児化した常駐プロセス(reload window 等で拡張ホストが即死し PPID=1 になったもの)の掃除。
   // best-effort・fire-and-forget(失敗しても activate を止めない。orphanSweep.ts 参照)。
-  void sweepOrphans((message) => outputChannel.appendLine(message));
-
   const workspaceRoot = resolveWorkspaceRoot();
+  void sweepOrphans(
+    (message) => outputChannel.appendLine(message), undefined,
+    workspaceRoot ? binaryDirs(readConfig(workspaceRoot).binaryPath) : [],
+  );
+
   if (!workspaceRoot) {
     // 無言で終わると「ビューに provider が無い」という分かりにくい表示になるため理由を明示する。
     outputChannel.appendLine(t("workbench.activate.noWorkspaceLog"));

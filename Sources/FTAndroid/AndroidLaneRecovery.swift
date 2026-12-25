@@ -65,9 +65,11 @@ public enum AndroidLaneRecovery {
     /// なのでここでは使わない)。
     /// `supplyStage` = 台帳の準備中表示への通知(起動中 → 成功したら bridge 待ち・失敗したら行を消す)。
     /// 台帳を書かない経路は nil。既定値を置かない(渡し忘れで run の準備中表示が欠ける)
+    /// `onBooted` = 1台起動するたびに呼ぶ(serial が決まった台を、残りの起動を待つ間に他のセッションへ取られないよう占有する口)
     public static func bootMissingDevices(
         devices: [ResolvedDevice], locale: String,
         supplyStage: SupplyStageReporter?,
+        onBooted: () -> Void,
         log: @escaping @Sendable (String) -> Void,
         boot: ((_ avdID: String, _ deviceName: String) async throws -> Void)? = nil
     ) async -> (booted: [String], failed: [(name: String, error: Error)]) {
@@ -123,6 +125,7 @@ public enum AndroidLaneRecovery {
             }
             if succeeded {
                 booted.append(device.name)
+                onBooted()
                 // 次は awaitDurableAndroidBridges の定着待ち(ブリッジの段)。ready は installIfNeeded の後
                 supplyStage?(device.name, "android", .bridge)
                 // 前回のこの AVD の復活失敗の記録は用済み(消さないと、次に成功した後の

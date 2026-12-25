@@ -1487,6 +1487,7 @@ function openDevicePickModal() {
   devicePickAdding = false;
   devicePickTarget = { project: runProfileProject, profile: selectedRunProfile };
   clearDevicePickRows();
+  devicePickError.textContent = '';
   pendingAutoChecks = []; // 前回開いた際の残留分があれば捨てて、新規セッションはクリーンに始める
   devicePickOk.textContent = 'OK';
   devicePickCancel.disabled = false;

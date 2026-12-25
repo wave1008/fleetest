@@ -410,8 +410,11 @@ test("planResidentKill: 空白入りのフォルダに置いたシナリオ実�
   assert.deepEqual(plan, [{ pid: 10, signal: "SIGTERM" }]);
 });
 
-test("splitCommand: 利用者の bin の下の空白入りフォルダは実行ファイル・システムの bin のコマンドの引数は違う", () => {
-  assert.equal(splitCommand("/Users/w/bin/My Folder/.build/debug/fleetest api run").name, "fleetest");
+test("splitCommand: bin 配下のコマンドの引数を実行ファイルと読まない・空白入りの置き場は binaryDirs で拾う", () => {
+  const dir = "/Users/w/bin/My Folder/.build/debug";
+  assert.equal(splitCommand(`${dir}/fleetest api run`, [dir]).name, "fleetest");
+  assert.equal(splitCommand("/ws/.venv/bin/rg foo Sources/fleetest").name, "rg");
+  assert.equal(splitCommand("/Users/w/.nvm/versions/node/v22/bin/node Scripts/fleetest-probe.mjs /ws").name, "node");
   assert.equal(splitCommand("/usr/bin/tail logs/fleetest").name, "tail");
   assert.equal(splitCommand("/opt/homebrew/bin/rg x/fleetest").name, "rg");
 });

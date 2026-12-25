@@ -49,6 +49,10 @@ export const liveStrings = {
     ja: "デバイス「{name}」が起動していません。起動してから、もう一度操作してください。",
     en: "Device \"{name}\" is not running. Boot it, then try again.",
   },
+  "live.serveTargetSwapped": {
+    ja: "デバイス「{name}」があった場所では、いま別のデバイスが動いています。デバイスモニターの表示が更新されてから、もう一度操作してください。",
+    en: "Another device is now running where \"{name}\" was. Try again after the device monitor updates.",
+  },
   "live.serveSpawnFailed": {
     ja: "[live serve] プロセスの起動に失敗しました: {error}",
     en: "[live serve] Failed to start process: {error}",

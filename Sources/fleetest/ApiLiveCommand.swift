@@ -265,7 +265,8 @@ struct ApiLiveServe: AsyncParsableCommand {
                 logStderr(refusal)
                 emitRefusal(refusal, app: nil, bridgeStarting: false)
                 ResidentProcessGuard.noteCommandEnd()
-                // 残ると毎回断り続ける。終われば拡張が宛先(serial)を取り直して起こす
+                // 残ると毎回断り続ける。終了コード 0 で終われば、拡張が宛先(serial)を取り直して起こす(monitorLiveController.ts の endedByItself)
+                ResidentProcessGuard.scheduleForcedExit(logLabel: "live serve")
                 break
             }
             // 自動起動が成功した直後は宛先を引き直す(実機 LAN: 起動前の loopback から告知アドレスへ。
@@ -663,7 +664,7 @@ struct ApiLiveServe: AsyncParsableCommand {
     static func androidSwappedMessage(serial: String, startAVD: String?, currentAVD: String?) -> String? {
         guard let startAVD, let currentAVD, startAVD != currentAVD else { return nil }
         return "\(serial) is now \(currentAVD), not \(startAVD) — this command was not sent."
-            + "\nLive control is restarting to find where \(startAVD) runs now; send the command again."
+            + "\nThis connection was closed; send the command again once the device list shows where \(startAVD) runs now."
     }
 
     /// **人間向け**(拡張のライブ操作パネルを見ている人が読む。MCP のエージェント向け文言

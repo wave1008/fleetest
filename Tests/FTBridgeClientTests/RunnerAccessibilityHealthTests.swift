@@ -162,17 +162,30 @@ final class RunnerAccessibilityHealthTests: XCTestCase {
     func testRestartDidNotHelpMessage() {
         XCTAssertEqual(
             RunnerAccessibilityHealth.restartDidNotHelpMessage(
-                name: "iPhone 17 Pro-01", port: 8124, after: .answered(2.7), simulator: true),
+                name: "iPhone 17 Pro-01", port: 8124, after: .answered(2.7), simulator: true, alreadyTried: nil),
             "⚠️ iPhone 17 Pro-01: after restarting SpringBoard (on a simulator) and the xcuitest bridge on"
                 + " port 8124, it still took 2.70s for a one-element accessibility query (normal is under 0.3s)"
                 + " — it is not restarted again in this run; rebooting the simulator is the next thing to try")
+    }
+
+    /// 以前の run で効かなかったと記録した手を、次の一手として勧めない
+    func testRestartDidNotHelpMessageDoesNotSuggestWhatWasAlreadyTried() {
+        func message(_ tried: RunnerSlowness?) -> String {
+            RunnerAccessibilityHealth.restartDidNotHelpMessage(
+                name: "A", port: 1, after: .answered(2.7), simulator: true, alreadyTried: tried)
+        }
+        XCTAssertEqual(message(.runnerRestartDidNotHelp), message(nil))
+        for tried in [RunnerSlowness.simulatorRestartDidNotHelp, .wipeDidNotHelp] {
+            XCTAssertFalse(message(tried).contains("next thing to try"), message(tried))
+        }
+        XCTAssertTrue(message(.wipeDidNotHelp).contains("erasing the simulator did not help"))
     }
 
     /// 実機には「シミュレータの再起動」を次の一手に挙げない(SpringBoard も起こし直していないので言わない)
     func testRestartDidNotHelpMessageOnAPhysicalDevice() {
         XCTAssertEqual(
             RunnerAccessibilityHealth.restartDidNotHelpMessage(
-                name: "iPhone SE3(実機)", port: 8126, after: .answered(2.7), simulator: false),
+                name: "iPhone SE3(実機)", port: 8126, after: .answered(2.7), simulator: false, alreadyTried: nil),
             "⚠️ iPhone SE3(実機): after restarting the xcuitest bridge on port 8126, it still took 2.70s"
                 + " for a one-element accessibility query (normal is under 0.3s)"
                 + " — it is not restarted again in this run (this tool does not reboot a physical device;"

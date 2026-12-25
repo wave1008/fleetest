@@ -102,6 +102,9 @@ const SERVE_REBIND_CLOSE_TIMEOUT_MS = 8000;
  * (印が残っていても持ち主の pid は死んでいる = CLI は生きた印としては数えない)。 */
 const SERVE_SWEEP_STOP_WAIT_MS = 2500;
 
+/** serve が予期せず終わってから自動で起こし直すまでの間(ms)。すぐ落ちる環境で詰めて起こし続けないための間 */
+const SERVE_RESTART_DELAY_MS = 5000;
+
 /** serve 常駐プロセスの不在・応答不能・終了を表す文言。これらは個々の操作失敗(タップ失敗・
  * 未入力など)とは違い「接続状態」の問題で、serve が復帰すれば自動で解消する。postActionError が
  * isConnectionClassMessage との一致で connectionBannerShown を立て、復帰時(handleConnectionOk)に
@@ -225,7 +228,12 @@ export class MonitorLiveController implements vscode.Disposable {
   private serveGaveUp = false;
   /** 直近の宛先の取り直しで serve を起こせなかった理由。あれば「常駐プロセスが起動していません」の代わりに出す */
   private serveTargetError: string | undefined;
-  /** 「全て終了」(suspendServeForSweep)で畳んでから resumeServeAfterSweep までの間 true。
+  /** 応答待ちの時間切れで止めた serve。自分から終わった回(終了コード 0)と見分ける */
+  private readonly wedgedServes = new WeakSet<ServeProcess>();
+  /** 別の台に替わったと serve が断った、他の機械のデバイスの宛先。同じ serial のまま起こし直すと、新しい serve は今その serial に
+   * 居る別の台を正しい相手と覚える。タイルが違う serial を運ぶか、デバイスを選び直すまで起こさない */
+  private swappedRemote: { readonly id: string; readonly serial: string | null } | undefined;
+  /** 「全て終了」(suspendServeForSweep)で畳んでから resumeServeAfterSweep までの間 true。解くのは畳んだ側だけ。
    * この間は startServeProcess が起動しない(掃討の途中で serve が立ち直り、デバイスの印を書き戻して
    * 掃討に断られる・掃討中のブリッジと取り合う、を作らない)。 */
   private serveSuspendedForSweep = false;
@@ -280,8 +288,6 @@ export class MonitorLiveController implements vscode.Disposable {
   stopProcesses(): void {
     this.killActiveChild();
     this.stopServeProcess();
-    // 「すべて終了して閉じる」は畳んだままパネルを閉じる。このコントローラは次のパネルでも使う = ここで解かないと二度と起こせない
-    this.serveSuspendedForSweep = false;
   }
 
   dispose(): void {
@@ -471,6 +477,9 @@ export class MonitorLiveController implements vscode.Disposable {
       if (id === undefined || !cached || this.serveSuspendedForSweep) {
         return false;
       }
+      if (this.swappedRemote?.id === id && this.swappedRemote.serial === cached.serial) {
+        return this.failServeTarget(t("live.serveTargetSwapped", { name: cached.name }));
+      }
       let listed: LiveDeviceOption[] = [cached];
       if (cached.machine === undefined && id !== FALLBACK_DEVICE_ID) {
         const queried = await this.queryLocalDevices();
@@ -496,7 +505,10 @@ export class MonitorLiveController implements vscode.Disposable {
 
   private failServeTarget(message: string): false {
     this.serveTargetError = message;
-    this.postActionError(message);
+    // 「届いたか分からない」の案内を「もう一度操作して」で置き換えない(二重の操作を勧めることになる)
+    if (!this.deliveryUnknownBannerShown) {
+      this.postActionError(message);
+    }
     return false;
   }
 
@@ -660,6 +672,7 @@ export class MonitorLiveController implements vscode.Disposable {
     const switched = !bound || !sameLiveDeviceRef(bound, device);
     if (switched) {
       this.clearSnapshotCache();
+      this.swappedRemote = undefined;
     }
     this.rebindServeProcess(device);
     if (switched) {
@@ -827,7 +840,7 @@ export class MonitorLiveController implements vscode.Disposable {
       this.deps.outputChannel.appendLine(t("live.serveProcessError", { error: error.message }));
     });
 
-    proc.on("close", () => {
+    proc.on("close", (code) => {
       stdoutParser.end();
       stderrParser.end();
       if (this.serveProcess === proc) {
@@ -842,7 +855,12 @@ export class MonitorLiveController implements vscode.Disposable {
       if (selfInitiated) {
         return;
       }
-      this.scheduleServeRestart();
+      // 止めていないのに終了コード 0 = 宛先が別の台に替わったと断って自分で終わった(ApiLiveCommand.swift の androidSwappedMessage)
+      const endedByItself = code === 0 && !this.wedgedServes.has(proc);
+      if (endedByItself && device.machine !== undefined && this.selectedDeviceId !== undefined) {
+        this.swappedRemote = { id: this.selectedDeviceId, serial: device.serial };
+      }
+      this.scheduleServeRestart(endedByItself ? 0 : SERVE_RESTART_DELAY_MS);
     });
   }
 
@@ -851,8 +869,9 @@ export class MonitorLiveController implements vscode.Disposable {
    * (monitorProcessManager.ts の scheduleHostMetricsRestart と同じロジック)。起動後10秒未満での
    * 異常終了が3回連続したら諦める(旧バイナリに `api live serve` が無い環境等で無限に再起動
    * ループしないための安全弁)。10秒以上動いてからの終了は正常運転とみなして連続回数をリセットする。
+   * 宛先を断って自分で終わった回は待たない(delayMs 0。待つ間の操作が「起動していません」で失敗する)。
    */
-  private scheduleServeRestart(): void {
+  private scheduleServeRestart(delayMs: number): void {
     const elapsedMs = Date.now() - (this.serveStartedAt ?? Date.now());
     if (elapsedMs < 10000) {
       this.serveFailureStreak += 1;
@@ -868,11 +887,11 @@ export class MonitorLiveController implements vscode.Disposable {
     }
     this.serveRestartTimer = setTimeout(() => {
       this.serveRestartTimer = undefined;
-      if (this.deps.isPanelActive() && this.serveDevice && !this.serveRestartPending) {
+      if (this.deps.isPanelActive() && this.serveDevice && !this.serveProcess && !this.serveRestartPending) {
         this.serveWantedEpoch = this.serveStopEpoch;
         this.startServeAfterRefresh();
       }
-    }, 5000);
+    }, delayMs);
   }
 
   /**
@@ -960,6 +979,7 @@ export class MonitorLiveController implements vscode.Disposable {
     if (this.serveProcess !== proc || proc.exitCode !== null || proc.signalCode !== null) {
       return;
     }
+    this.wedgedServes.add(proc);
     this.serveTimeoutKillStreak += 1;
     if (this.serveTimeoutKillStreak >= MAX_CONSECUTIVE_TIMEOUT_KILLS) {
       this.serveGaveUp = true;
@@ -1101,6 +1121,8 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       if (!this.deliveryUnknownBannerShown) {
         this.postActionError(result.error);
+        // 観測の失敗の理由は、次に観測できたら消す(文言の種類によらず、もう当てはまらない)
+        this.connectionBannerShown = true;
       }
       return;
     }
