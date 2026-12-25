@@ -6,13 +6,29 @@ import XCTest
 @testable import FTCore
 
 private final class LowEdgeListDriver: AppDriver {
-    let containers: [FTRect]
+    private(set) var containers: [FTRect]
     private(set) var defaultSwipes = 0
     private(set) var pathSwipes = 0
     private var offset = 0.0
     /// 容器の中の払いが動かせる本数(その後は端)
     var movableSwipes = 2
-    init(containers: [FTRect]) { self.containers = containers }
+    /// 枠つきの払いを 501 で断る(in-app の noMatch)
+    var refusesPaths = false
+    /// 1本目で動いた後の一覧の枠(縮むヘッダ)。今の枠と違う枠の払いは 501 で断る(in-app の noMatch)
+    var frameAfterFirstMove: FTRect?
+    /// 1本目で動いた後は枠が合っていても断る
+    var refusesAfterFirstMove = false
+    /// 枠つきの払いの後に「もう端」と申告する
+    var claimsEdgeAfterPathSwipe = false
+    /// 2つ目以降の容器を前の容器の子として並べる(false = 兄弟)
+    var nestsContainers = false
+    private var claim: Bool?
+    var reachedEdgeOnLastSwipe: Bool? { claim }
+    let declaresActions: Bool
+    init(containers: [FTRect], declaresActions: Bool = true) {
+        self.containers = containers
+        self.declaresActions = declaresActions
+    }
 
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
@@ -29,18 +45,23 @@ private final class LowEdgeListDriver: AppDriver {
     func press(ref: Int, duration: Double) async throws {}
     func swipe(_ direction: FTSwipeDirection) async throws { defaultSwipes += 1 }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
+        claim = nil
         guard let path else { defaultSwipes += 1; return }
+        if refusesPaths || (refusesAfterFirstMove && pathSwipes > 0)
+            || (frameAfterFirstMove != nil && path.region != containers[0]) { throw DriverError.badResponse(status: 501, body: "no scrollable element") }
         pathSwipes += 1
         if pathSwipes <= movableSwipes, containers.contains(where: { $0.x <= path.fromX && path.fromX <= $0.x + $0.width
             && $0.y <= path.fromY && path.fromY <= $0.y + $0.height }) {
             offset += 60
+            if claimsEdgeAfterPathSwipe { claim = true }
+            if pathSwipes == 1, let next = frameAfterFirstMove { containers = [next] }
         }
     }
     func snapshot() async throws -> SnapshotResponse {
         var elements = containers.enumerated().map { index, frame in
             ElementInfo(ref: 10 + index, type: "other", identifier: "list\(index)", label: nil, value: nil,
-                        placeholder: nil, enabled: true, frame: frame, depth: 1,
-                        scrollable: true, scrollActions: ["up", "down"])
+                        placeholder: nil, enabled: true, frame: frame, depth: nestsContainers ? 1 + index : 1,
+                        scrollable: true, scrollActions: declaresActions ? ["up", "down"] : nil)
         }
         elements.append(ElementInfo(ref: 1, type: "clickable", identifier: "anchor", label: "行", value: nil,
                                     placeholder: nil, enabled: true,
@@ -137,5 +158,110 @@ final class ScrollEdgeContainerRedirectTests: XCTestCase {
         XCTAssertTrue(ContainerRedirect.declaresItCanMove(list(["backward", "up"]), finger: .down))
         XCTAssertFalse(ContainerRedirect.declaresItCanMove(list(["forward", "down"]), finger: .down), "上端と申告した一覧を払い直した")
         XCTAssertFalse(ContainerRedirect.declaresItCanMove(list(nil), finger: .down))
+    }
+
+    /// inapp-boost の自前描画: 枠なしの払いが受理だけされて動かない一覧(iPad の CMP のページャの中)は、始点が一覧の中・
+    /// scrollActions の申告なしでも枠つきで払い直す
+    private func inAppExecutor(_ driver: AppDriver, framework: AppUIFramework?, omitsSystemUI: Bool = true,
+                               gestures: Set<String> = []) -> StepExecutor {
+        StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: omitsSystemUI, typeDriverGestures: gestures,
+                     isAndroid: false, tunables: RunTunables(), uiFramework: framework)
+    }
+    private let whole = FTRect(x: 0, y: 100, width: 2400, height: 900)
+
+    func testInAppSelfRenderedRedirectsEvenWhenTheStartIsInsideTheList() async {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let outcome = await inAppExecutor(driver, framework: .compose).execute(step())
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertGreaterThan(driver.pathSwipes, driver.movableSwipes, "端まで払い直していない")
+        XCTAssertTrue(outcome.notes.contains(.scrollRedirectedToContainer), "\(outcome.notes)")
+    }
+
+    /// 反例: 枠つきの払いが本物の指になる構成(ネイティブ描画・xcuitest モード・swipe を XCUITest へ回す設定)では払わない
+    /// (上端で引っ張って更新が走る)
+    func testRealFingerConfigurationsAreNotRedirectedFromInsideTheList() async {
+        let cases: [(String, (AppDriver) -> StepExecutor)] = [
+            ("SwiftUI", { self.inAppExecutor($0, framework: .swiftUI) }),
+            ("判定不明", { self.inAppExecutor($0, framework: nil) }),
+            ("xcuitest モード", { self.inAppExecutor($0, framework: .compose, omitsSystemUI: false) }),
+            ("swipe を XCUITest へ", { self.inAppExecutor($0, framework: .compose, gestures: ["swipe"]) }),
+        ]
+        for (name, make) in cases {
+            let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+            _ = await make(driver).execute(step())
+            XCTAssertEqual(driver.pathSwipes, 0, name)
+        }
+    }
+
+    /// 反例: 既に端に居る外側の一覧への端送りで、中の別の枠の一覧を動かさない
+    func testNestedListInAnotherFrameIsNotMoved() async {
+        let driver = LowEdgeListDriver(containers: [whole, FTRect(x: 100, y: 300, width: 800, height: 300)], declaresActions: false)
+        driver.nestsContainers = true
+        _ = await inAppExecutor(driver, framework: .compose).execute(step())
+        XCTAssertEqual(driver.pathSwipes, 0)
+    }
+
+    /// 反例: in-app が枠を断ったら(501)、本物の指(XCUITest)へ回さない = 上端で引っ張って更新を走らせない
+    func testRedirectRefusedByTheInAppBridgeIsNotHandedToXCUITest() async {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        driver.refusesPaths = true
+        let finger = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, typeDriver: finger, isAndroid: false,
+                                    tunables: RunTunables(), uiFramework: .compose)
+        let outcome = await executor.execute(step())
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(finger.pathSwipes + finger.defaultSwipes, 0)
+        XCTAssertFalse(outcome.notes.contains(.scrollRedirectedToContainer), "\(outcome.notes)")
+    }
+
+    /// 前のステップの枠つきの払いが 501 で XCUITest へ回っていても(ラッチ)、払い直しは in-app へ直接送る。
+    /// 破ると: iPad で、直前の `tap(scroll:)` が古い枠で 501 になった後の scrollToTop が1pt も動かさずに ✅
+    func testRedirectGoesToTheInAppBridgeEvenAfterAnEarlierFramedSwipeFellBack() async {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let finger = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, typeDriver: finger, isAndroid: false,
+                                    tunables: RunTunables(), uiFramework: .compose)
+        executor.pathSwipeFallbackLatched = true
+        let outcome = await executor.execute(step())
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertGreaterThan(driver.pathSwipes, 0)
+        XCTAssertEqual(finger.pathSwipes, 0)
+        XCTAssertTrue(outcome.notes.contains(.scrollRedirectedToContainer), "\(outcome.notes)")
+    }
+
+    /// 払い直しで縮むヘッダが動いて一覧の枠が変わっても、今の枠で送り続ける(古い枠のままだと in-app が 501 で断り、途中を端と言う)
+    func testRedirectFollowsTheListWhenItsFrameChanges() async {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        driver.movableSwipes = 4
+        driver.frameAfterFirstMove = FTRect(x: 0, y: 200, width: 2400, height: 880)
+        let outcome = await inAppExecutor(driver, framework: .compose).execute(step())
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertGreaterThan(driver.pathSwipes, 4, "枠が変わった後に送るのをやめた")
+    }
+
+    /// 動いた後に in-app が断ったら端と言わず、XCUITest へ回して送り続ける
+    func testRefusalAfterMovingIsNotTakenAsTheEdge() async {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        driver.refusesAfterFirstMove = true
+        let finger = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, typeDriver: finger, isAndroid: false,
+                                    tunables: RunTunables(), uiFramework: .compose)
+        _ = await executor.execute(step())
+        XCTAssertEqual(driver.pathSwipes, 1)
+        XCTAssertGreaterThan(finger.pathSwipes, 0)
+    }
+
+    /// ドライバが「もう端」と申告しても確認の読みで中身が変わっていたら、動いたと数える(次の断りを「まだ動いていない = 端」と読まない)
+    func testMoveSeenOnlyByTheConfirmingReadCountsAsMoved() async {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        driver.refusesAfterFirstMove = true
+        driver.claimsEdgeAfterPathSwipe = true
+        let finger = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, typeDriver: finger, isAndroid: false,
+                                    tunables: RunTunables(), uiFramework: .compose)
+        let outcome = await executor.execute(step())
+        XCTAssertEqual(driver.pathSwipes, 1)
+        XCTAssertGreaterThan(finger.pathSwipes, 0, "一覧の途中を端と確定した")
+        XCTAssertTrue(outcome.notes.contains(.scrollRedirectedToContainer), "\(outcome.notes)")
     }
 }

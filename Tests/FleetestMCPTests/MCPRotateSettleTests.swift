@@ -114,11 +114,11 @@ final class MCPRotateSettleTests: XCTestCase {
     /// 上のテストが落とすが、「Android だけ」という条件そのものが消えていないかはここで固定する
     func testRestoreCallIsGatedToAndroidInSource() throws {
         let code = try MCPServerSourceText.combined()
-        XCTAssertTrue(code.contains("if settled == .portrait, let android = rotateDriver as? AndroidDriver {"),
+        XCTAssertTrue(code.contains("if let android = rotateDriver as? AndroidDriver {"),
                       "ft_rotate の復元呼び出しが Android 限定のままであること")
         // **元が固定なら戻さない**(R1): 丸ごと戻す restoreOrientationIfNeeded をここで呼ばない
-        XCTAssertTrue(code.contains("switch try await android.restoreAutoRotateIfItWasOn() {"),
-                      "portrait の後は restoreAutoRotateIfItWasOn(元が auto-rotate のときだけ戻す)を通すこと")
+        XCTAssertTrue(code.contains("switch try await android.restoreAutoRotateIfItWasOn(settled: settled) {"),
+                      "回した後は restoreAutoRotateIfItWasOn(元が auto-rotate で、本来の向きへ回したときだけ戻す)を通すこと")
         XCTAssertFalse(code.contains("try await rotateDriver.restoreOrientationIfNeeded()"),
                        "ft_rotate が丸ごと戻す restoreOrientationIfNeeded を直接呼んでいる(R1 の再発)")
     }

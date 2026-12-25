@@ -438,7 +438,10 @@ public enum RunnerVisibleFrame {
     }
 }
 
-/// 画面の大半を覆う `other` の入れ物を、両 iOS ブリッジがスナップショットから落とすか(誤タップの防止。id があっても落とす)。
+/// 画面を覆う `other` の入れ物を、両 iOS ブリッジがスナップショットから落とすか。
+/// - 無名: 画面の面積の `maxAreaRatio` を超えたら落とす(名指しできず、指す先にもならない)
+/// - id 付き: **枠が画面全体と同じときだけ**落とす。面積の割合で切ると、帯の高さが固定の画面では背の高い機種でだけ閾値を超え、
+///   電話で指せた `#id` が iPad で木から消える(実測: 同じ地図の面が iPad Pro 13 で 86.9%・一覧が 89%)
 /// 例外: 直下の子に**同じ枠の無名のスクロール容器**があれば残す = id が外側の包み・スクロールが内側に付く一覧の形で、
 /// ホストの `SnapshotDedupe.wrapperScrollMerge` が1要素に畳む(ここで落とすと id が消える)
 public enum ScreenCoveringContainer {
@@ -452,10 +455,14 @@ public enum ScreenCoveringContainer {
         let screenArea = screen.width * screen.height
         guard screenArea > 0, (frame.width * frame.height) / screenArea > maxAreaRatio else { return false }
         guard !(identifier ?? "").isEmpty else { return true }
+        // 画面からはみ出す枠も「画面全体」(見えている部分が画面と同じ)
+        guard sameFrame(frame.intersection(screen), screen) else { return false }
+        return !scrollChildFrames().contains { sameFrame($0, frame) }
+    }
+
+    private static func sameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
         let t = frameTolerance
-        return !scrollChildFrames().contains {
-            abs($0.minX - frame.minX) <= t && abs($0.minY - frame.minY) <= t
-                && abs($0.width - frame.width) <= t && abs($0.height - frame.height) <= t
-        }
+        return abs(a.minX - b.minX) <= t && abs(a.minY - b.minY) <= t
+            && abs(a.width - b.width) <= t && abs(a.height - b.height) <= t
     }
 }

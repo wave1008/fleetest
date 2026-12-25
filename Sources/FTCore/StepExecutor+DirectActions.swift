@@ -385,6 +385,7 @@ extension StepExecutor {
             }
         }
         var rounds = 0
+        var redirectInAppOnly = false
         while rounds < limit + graceRounds {
             rounds += 1
             let settled: (signature: String, snapshot: SnapshotResponse, settled: Bool, changed: Bool)
@@ -412,6 +413,13 @@ extension StepExecutor {
                     + " not known — take a fresh snapshot and scroll again"))
             }
             startScreen = startScreen ?? settled.snapshot.screen
+            // in-app は今の枠と重ならない枠を 501 で断る。払い直しで縮むヘッダが動くと一覧の枠も変わるので、周ごとに引き直す
+            if redirectInAppOnly, redirectedTo != nil,
+               let current = ContainerRedirect.soleAreaNow(in: settled.snapshot, step: step, vertical: vertical, finger: direction),
+               current != step.scrollFrameRect {
+                redirectedTo = current
+                step.scrollFrameRect = current
+            }
             let region = edgeContentRegion(step: step, in: settled.snapshot)
             let contentSignature = Self.edgeSignature(settled.snapshot, contentRegion: region)
             // **ドライバが「確かに動かした」と申告した直後(previous == nil)は戻りを数えない**: 飛ぶたびに同じ並びになる
@@ -468,11 +476,13 @@ extension StepExecutor {
                 // **端と確定する前に、既定の払いが一覧を動かしていないなら画面で唯一のその軸の scroll 容器の中で払い直す**(探索の `container-redirect-swipe` と同じ判定)。
                 // 既定の始点が画面の中心で、固定の領域に乗って一覧の外を払うと、署名が2回不変で端と確定して ✅ になった。
                 // 次の周から枠つきの払いで送る(読みは持ち越す = 足さない)。この周の不変は新しい枠では数え直す。払い直しも動かなければ従来どおり端と確定する
-                // 既定の払いの始点(画面の中心)が既に容器の中なら払い直しても同じ所を払うだけなので掛けない(`ContainerRedirect.edgeStartMissed`)
+                // 払い直してよい条件は `ContainerRedirect.edgeRedirectAllowed`
                 if let only = ContainerRedirect.target(in: settled.snapshot, step: step, vertical: vertical, alreadyTried: redirectedTo != nil,
                                                        contentEverMoved: contentEverMoved, finger: direction, liftedModal: false),
-                   ContainerRedirect.edgeStartMissed(only.frame, screen: settled.snapshot.screen),
-                   ContainerRedirect.declaresItCanMove(only, finger: direction) {
+                   ContainerRedirect.edgeRedirectAllowed(only, screen: settled.snapshot.screen, finger: direction,
+                                                         viaAccessibilityScroll: framedSwipeUsesInAppAccessibilityScroll(viaXCUITest: viaXCUITest),
+                                                         in: settled.snapshot, vertical: vertical) {
+                    redirectInAppOnly = framedSwipeUsesInAppAccessibilityScroll(viaXCUITest: viaXCUITest)
                     redirectedTo = only.frame
                     step.scrollFrameRect = only.frame
                     logSearchNote("e\(rounds) container-redirect in=\(StepTraceFormat.frame(only.frame))")
@@ -550,8 +560,25 @@ extension StepExecutor {
                 sentSwipes += 1
                 continue
             }
-            let swipedViaXCUITest = try await swipeWithFallback(direction, intent: .edge, path: path,
-                                                                guardingKeyboardIn: settled.snapshot, step: step, phase: &phase)
+            let swipedViaXCUITest: Bool
+            do {
+                swipedViaXCUITest = try await swipeWithFallback(direction, intent: .edge, path: path, guardingKeyboardIn: settled.snapshot,
+                                                                step: step, allowsFallback: !redirectInAppOnly, phase: &phase)
+            } catch where redirectInAppOnly && DriverError.isBridgeIncapable(error) {
+                logSearchNote("e\(rounds) container-redirect refused by the in-app bridge")
+                // 一度でも動いた後の断りは端の根拠にならない(一覧の途中)。XCUITest へ回せる従来の送りで続ける
+                if movedSinceRedirect {
+                    redirectInAppOnly = false
+                    previous = nil
+                    graceRounds = min(graceRounds + 1, limit)
+                    continue
+                }
+                // 断られた送りは届いていない。まだ動いていないので、本物の指へ回すと上端では引っ張って更新が走る = 払い直しをやめて端と確定する
+                redirectedTo = nil
+                step.scrollFrameRect = nil
+                reachedEdge = true
+                break
+            }
             if swipedViaXCUITest { viaXCUITest = true }
             sentSwipes += 1
             // 端を申告しない構成のときだけ、次の周回で中身の動いた量を基準と比べる
@@ -598,6 +625,8 @@ extension StepExecutor {
                 } else {
                     previous = confirmed
                     lastChangeAt = clock.now
+                    contentEverMoved = true
+                    movedSinceRedirect = redirectedTo != nil
                 }
                 carried = confirm
             }
@@ -765,6 +794,12 @@ extension StepExecutor {
         if !settled { note(.settleCapped, into: &notes) }
         return StepOutcome(status: .passed,
                            driverFallback: notes.isEmpty ? nil : notes.joined(separator: " / "))
+    }
+
+    /// 枠つきの払いが in-app のアクセシビリティの scroll で送られるか(inapp-boost モードの自前描画。XCUITest へ回る状態なら本物の指)
+    func framedSwipeUsesInAppAccessibilityScroll(viaXCUITest: Bool) -> Bool {
+        !isAndroid && primaryCaptureOmitsSystemUI && !viaXCUITest
+            && !typeDriverGestures.contains("swipe") && uiFramework?.isSelfRendered == true
     }
 
     /// 払いの始点がブリッジ既定のまま(path も scrollFrame も無い)で、そこが全面を覆う押せる要素の上なら、撃ったうえで注記する

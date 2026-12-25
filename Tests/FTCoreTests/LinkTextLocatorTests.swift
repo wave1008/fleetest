@@ -134,6 +134,35 @@ final class LinkTextLocatorTests: XCTestCase {
         XCTAssertFalse(result.lines.isEmpty)
     }
 
+    /// タブレットの幅いっぱいの段落(Pixel Tablet の E2EY-Android「文中リンク」の実物)。全体を渡すと Vision が1行も読めず、
+    /// 文字の在る範囲へ切り直して読む。位置は切り直した矩形でなく画面の座標で返す
+    func testLocateLinkRereadsTheTextRegionOfAVeryWideParagraph() async throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/LinkTextCrops/wide-paragraph.png")
+        let png = try Data(contentsOf: url)
+        let screen = FTRect(x: 0, y: 0, width: 2560, height: 60)
+        let located = await RegionText.locateLink(linkText: "利用規約", pngData: png,
+                                                  frame: FTRect(x: 32, y: 9, width: 2496, height: 42), screen: screen)
+        let result = try XCTUnwrap(located)
+        let point = try XCTUnwrap(result.point, "OCR read: \(result.lines)")
+        XCTAssertEqual(point.x, 228, accuracy: 30)
+        XCTAssertEqual(point.y, 30, accuracy: 15)
+    }
+
+    /// 文字の検出は行頭の `@` を矩形に含めない。余白が狭いと `@` が半分に切れて `Dalice` と読み、見つからなくなる
+    func testLocateLinkKeepsTheFirstGlyphTheDetectorDrops() async throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/LinkTextCrops/wide-mention.png")
+        let png = try Data(contentsOf: url)
+        let located = await RegionText.locateLink(linkText: "@alice", pngData: png,
+                                                  frame: FTRect(x: 32, y: 10, width: 2496, height: 40),
+                                                  screen: FTRect(x: 0, y: 0, width: 2560, height: 60),
+                                                  elementTexts: ["@alice さんが https://example.com/a を共有しました"])
+        let result = try XCTUnwrap(located)
+        let point = try XCTUnwrap(result.point, "OCR read: \(result.lines)")
+        XCTAssertEqual(point.x, 74, accuracy: 25)
+    }
+
     // MARK: - linkText が nil なら従来どおり
 
     func testFlowStepWithoutLinkTextKeepsCodeGenUnchanged() {

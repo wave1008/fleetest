@@ -824,6 +824,7 @@
 - 全体の回帰(2026-11-26 夕・489cb16・4 台・24 対象・1,189 本・全部緑。iOS は inapp-boost と Android): 撃つ前の注記 `tap-target-drawn-over` は 0 件 = DR-233 の見直しの条件(誤検知 0)を満たした。撃つ前に断る・描かれた位置を押すへ上げるかはユーザーの決定待ち
 - 2026-11-26(DR-234): 撃たずに断るのは XCUITest が座標で撃つ iOS だけに決めた。①の Android の Flutter は今までどおり撃って注記(押した後の値の確かめが赤にする)
 - 再発(2026-12-14・探索 r4 alocal F1): E2EX-Flutter(Android)の「入力の種類」のオートコンプリートで `tap("#auto_opt_jamaica")` が done なのに選ばれず `auto=none`(DSL 3/3・MCP 2/2)。キーボードを閉じた後の木の枠は (48,1845)(「国」欄に重なる位置)・adb の画面の文字は約 y=2170。E2EX-CMP・E2EX-RN は緑
+- 追記(機種横断の探索 2026-12-25): iOS(xcuitest)の Flutter でも同じ。iPhone Air で候補の枠が描画と約 190pt ずれ、`tap '#auto_opt_japan'` が選ばずに ok 4/4(「画面が変わらない」の警告は3回中1回)。iPad Pro 11 は位置が合い 3/3 で選べる
 
 ### OI-211 xcuitest モードで、SwiftUI の隠れるバーを送って戻した後の FAB への tap が「行が手前」と断られる
 - 状態: 再現済み

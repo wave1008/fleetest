@@ -200,6 +200,9 @@ extension AndroidDriver {
         case restored
         /// 元から向きが固定されていた(accelerometer_rotation=0)= 控えを捨て、要求された向きの固定を残した
         case keptExplicitLock
+        /// 元は auto-rotate だが、今の向きは端末の本来の向きではない = 戻すと OS がその場で本来の向きへ回すので、
+        /// 固定と控えを残した(本来の向きへ回したときに戻す)
+        case keptAwayFromNatural
         /// このインスタンスで rotate(to:) を呼んでいない(控えが無い)
         case nothingToRestore
     }
@@ -207,16 +210,27 @@ extension AndroidDriver {
     /// **元が auto-rotate のときだけ戻す**。元から固定されていた端末(前の MCP セッションが横のまま
     /// 切れた後など)で元の `user_rotation` を書き戻すと、**明示された portrait をその場で横へ
     /// 取り消し**ながら「Rotated to portrait」と答える(Pixel 3a で実測 = R1)。
-    /// 使うのは MCP の `ft_rotate portrait`(明示の向き = 端末の元の固定より優先)。
+    /// **本来の向きへ回したときだけ戻す**: auto-rotate を戻すと OS は本来の向きへ回す。本来が横のタブレットで portrait の後に戻すと、
+    /// 縦の木を返した直後に端末が横へ戻り、返した座標へのタップが画面の外に落ちた(Pixel Tablet 3/3)。
+    /// 使うのは MCP の `ft_rotate`(明示の向き = 端末の元の固定より優先)。
     /// シナリオの終わりに端末の状態を丸ごと返す `restoreOrientationIfNeeded` とは意味が違う
     static func autoRotateRestorePlan(
-        original: (userRotation: Int, accelerometerRotation: Int)?) -> AutoRotateRestore {
+        original: (userRotation: Int, accelerometerRotation: Int)?, settled: FTOrientation,
+        naturalSize: AndroidTouchRotation.Size?) -> AutoRotateRestore {
         guard let original else { return .nothingToRestore }
-        return original.accelerometerRotation == 1 ? .restored : .keptExplicitLock
+        guard original.accelerometerRotation == 1 else { return .keptExplicitLock }
+        // 読めなければ縦が本来の端末とみなす(`AndroidDisplayRotation.userRotation` と同じ既定)
+        let naturalIsLandscape = naturalSize.map { $0.width > $0.height } ?? false
+        guard (settled != .portrait) == naturalIsLandscape else { return .keptAwayFromNatural }
+        return .restored
     }
 
-    public func restoreAutoRotateIfItWasOn() async throws -> AutoRotateRestore {
-        let plan = Self.autoRotateRestorePlan(original: originalRotationSettings)
+    public func restoreAutoRotateIfItWasOn(settled: FTOrientation) async throws -> AutoRotateRestore {
+        guard originalRotationSettings != nil else { return .nothingToRestore }
+        let natural = (try? adbAnswering(["shell", "dumpsys", "window", "displays"]).outputIfSucceeded)
+            .flatMap { AndroidDisplayRotation.parse($0).naturalSize }
+        let plan = Self.autoRotateRestorePlan(original: originalRotationSettings, settled: settled, naturalSize: natural)
+        if plan == .keptAwayFromNatural { return plan }
         guard plan == .restored else {
             originalRotationSettings = nil
             return plan

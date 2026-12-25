@@ -779,25 +779,15 @@ public enum RegionText {
                                             imageHeight: full.height, cropPadding: cropPadding),
               let crop = full.cropping(to: rect) else { return nil }
         let start = Date()
-        let boxes: [CGRect]
+        let region: CGImage
         do {
-            boxes = try await DetectTextRectanglesRequest().perform(on: crop).map { observation in
-                let b = observation.boundingBox.cgRect   // 正規化・原点は左下
-                return CGRect(x: b.minX * CGFloat(crop.width), y: (1 - b.maxY) * CGFloat(crop.height),
-                              width: b.width * CGFloat(crop.width), height: b.height * CGFloat(crop.height))
+            guard let bounds = try await textRegion(in: crop), let cut = crop.cropping(to: bounds) else {
+                VisionUsageLedger.record(ok: true, ms: Date().timeIntervalSince(start) * 1000)
+                return nil
             }
+            region = cut
         } catch {
             VisionUsageLedger.record(ok: false, ms: Date().timeIntervalSince(start) * 1000)
-            return nil
-        }
-        guard let first = boxes.first else {
-            VisionUsageLedger.record(ok: true, ms: Date().timeIntervalSince(start) * 1000)
-            return nil
-        }
-        let union = boxes.dropFirst().reduce(first) { $0.union($1) }
-        let pad = (boxes.map(\.height).max() ?? 0) * textRegionPaddingRatio
-        let bounds = CGRect(x: 0, y: 0, width: crop.width, height: crop.height)
-        guard let region = crop.cropping(to: union.insetBy(dx: -pad, dy: -pad).intersection(bounds).integral) else {
             return nil
         }
         let lines: [String]
@@ -812,8 +802,28 @@ public enum RegionText {
         return Reading(lines: lines, elapsedMs: elapsedMs, attempts: 1, pixels: region.width * region.height)
     }
 
+    /// 切り出しの中で文字が在る範囲(検出した文字の矩形の外接 + 余白。`crop` の画素・原点は左上)。nil = 文字の矩形が無い。
+    /// `readTextRegion` と `locateLink`(リンクの文字)が共有する
+    /// `horizontalPaddingRatio` = 左右だけの余白(文字の高さに対する比)
+    static func textRegion(in crop: CGImage, horizontalPaddingRatio: CGFloat = textRegionPaddingRatio) async throws -> CGRect? {
+        let boxes = try await DetectTextRectanglesRequest().perform(on: crop).map { observation in
+            let b = observation.boundingBox.cgRect   // 正規化・原点は左下
+            return CGRect(x: b.minX * CGFloat(crop.width), y: (1 - b.maxY) * CGFloat(crop.height),
+                          width: b.width * CGFloat(crop.width), height: b.height * CGFloat(crop.height))
+        }
+        guard let first = boxes.first else { return nil }
+        let union = boxes.dropFirst().reduce(first) { $0.union($1) }
+        let height = boxes.map(\.height).max() ?? 0
+        let region = union.insetBy(dx: -height * horizontalPaddingRatio, dy: -height * textRegionPaddingRatio)
+            .intersection(CGRect(x: 0, y: 0, width: crop.width, height: crop.height)).integral
+        return region.isNull || region.isEmpty ? nil : region
+    }
+
     /// `readTextRegion` の余白(検出した文字の矩形の高さに対する比)。根拠は `readTextRegion` の doc
     static let textRegionPaddingRatio: CGFloat = 0.5
+    /// `locateLink` の読み直しの左右の余白。検出の矩形は行頭の1文字を落とすことがある(実測: `@alice` の `@` が矩形の外で、0.5 倍では
+    /// 半分に切れて `Dalice` と読んだ)ので、1文字(文字の高さの約 1 倍)+ 余裕の 2 倍
+    static let linkRegionHorizontalPaddingRatio: CGFloat = 2
 
     public static let defaultLanguages = ["ja-JP", "en-US"]
 

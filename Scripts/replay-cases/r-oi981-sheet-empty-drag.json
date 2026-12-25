@@ -1,0 +1,67 @@
+{
+  "id": "r-oi981-sheet-empty-drag",
+  "finding": "iPad の CMP のシートで、奥の行への tap(scroll: .down) が払いの慣性に吸われて届かないのに ✅ になる。慣性を消す空打ちのドラッグが、シートの裏の全幅の行を「同じ押せる要素」と数えて送られていなかった(OI-981。直し = 対象より裏の要素を数えない)",
+  "platform": "ios",
+  "redConfirmed": true,
+  "redNote": "直しだけを外した版で ft_batch 4/4・ft_scroll_to → ft_tap 2/4 周赤・直し入りで各 4/4 周緑(2026-12-25・iPad Pro 13 の Simulator)。iPhone 18 Pro では直し前も 0/15 で赤にならない = iPad で回す",
+  "rounds": 4,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "forms": [
+    {
+      "name": "ft_batch の tap(DSL と同じ実行機)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_player' scroll: .down; tap '#txt_mini_title'; tap '#queue_row_20' scroll: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_20"
+      ]
+    },
+    {
+      "name": "ft_scroll_to で探してから ft_tap",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_player' scroll: .down; tap '#txt_mini_title'"
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#queue_row_20"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#queue_row_20"
+          }
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_20"
+      ]
+    }
+  ]
+}

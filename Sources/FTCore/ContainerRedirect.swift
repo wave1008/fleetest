@@ -76,6 +76,35 @@ enum ContainerRedirect {
         container.scrollActions != nil && !ScrollActionAvailability.atEdge(scrollActions: container.scrollActions, forSwipe: finger)
     }
 
+    /// 端送りの払い直しを掛けてよいか。`viaAccessibilityScroll` = 枠つきの払いが in-app のアクセシビリティの scroll で送られる(inapp-boost の
+    /// 自前描画)。枠なしの払いは画面の中心を含む外側の要素が受理だけして動かさないことがあり(iPad の CMP・ページャの中の一覧。枠つきは動いた)、
+    /// 始点が容器の中でも払い直す意味がある。この送りは端でも引っ張って更新にならないので、まだ送れるという申告も要らない。
+    /// ただし動ける縦(横)の容器が別の枠で入れ子なら掛けない(既に端に居る外側への端送りが、中の別の一覧を動かす)
+    static func edgeRedirectAllowed(_ container: ElementInfo, screen: FTRect, finger: FTSwipeDirection,
+                                    viaAccessibilityScroll: Bool, in snapshot: SnapshotResponse, vertical: Bool) -> Bool {
+        (viaAccessibilityScroll && isOnlyArea(container, in: snapshot, vertical: vertical)) || (edgeStartMissed(container.frame, screen: screen) && declaresItCanMove(container, finger: finger))
+    }
+
+    /// 払い直しの途中の、今の木での唯一の領域の枠(領域が1つに決まらなくなったら nil = 呼び手は前の枠のまま)
+    static func soleAreaNow(in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool, finger: FTSwipeDirection) -> FTRect? {
+        var unaimed = step
+        unaimed.scrollFrameRect = nil
+        guard let only = target(in: snapshot, step: unaimed, vertical: vertical, alreadyTried: false, contentEverMoved: false,
+                                finger: finger, liftedModal: false),
+              isOnlyArea(only, in: snapshot, vertical: vertical) else { return nil }
+        return only.frame
+    }
+
+    /// その軸の容器が全部この容器と同じ枠か(同じ枠の重なりは1つの領域)。WebView の画面は送りの担い手が替わりうるので false
+    static func isOnlyArea(_ container: ElementInfo, in snapshot: SnapshotResponse, vertical: Bool) -> Bool {
+        guard !snapshot.elements.contains(where: { $0.type.lowercased() == "webview" }) else { return false }
+        let t = SnapshotDedupe.frameTolerance, f = container.frame
+        return ContainerGeometry.scrollContainers(in: snapshot, vertical: vertical).allSatisfy {
+            abs($0.frame.x - f.x) <= t && abs($0.frame.y - f.y) <= t
+                && abs($0.frame.width - f.width) <= t && abs($0.frame.height - f.height) <= t
+        }
+    }
+
     /// 払い直しで動いたときに残す注記(探索と端送りで同じ言い方)
     static func note(vertical: Bool) -> String {
         "the default swipe was not moving the list, so the swipes were sent inside the only (or, when nested, the innermost)"

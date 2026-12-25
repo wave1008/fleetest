@@ -107,9 +107,11 @@ public enum FoldControl {
         return Outcome(before: before, after: expected)
     }
 
-    /// 元の状態へ戻す送り先(シナリオの終わり)。戻す必要が無ければ nil
-    public static func restoreTarget(original: FoldState?, current: FoldState?) -> FoldTarget? {
-        guard let original, original != current else { return nil }
+    /// 元の状態へ戻す送り先(シナリオの終わり)。戻す必要が無ければ nil。
+    /// `angleSent` = 角度を指定して送った(hinge)。観測は半開きも全開も `.unfolded` なので、状態が同じでも角度は戻っていない
+    /// (Pixel 9 Pro Fold で HALF_OPENED のまま次のシナリオへ残った)= 必ず送り直す
+    public static func restoreTarget(original: FoldState?, current: FoldState?, angleSent: Bool) -> FoldTarget? {
+        guard let original, angleSent || original != current else { return nil }
         return original == .folded ? .fold : .unfold
     }
 

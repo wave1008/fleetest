@@ -328,7 +328,7 @@ extension StepExecutor {
                                 in: snapshot.elements, screen: snapshot.screen),
            let end = EmptyDragGeometry.emptyDragEnd(of: element, x: x, y: y, searching: step.direction,
                                        screen: snapshot.screen) {
-            if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
+            if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, of: element, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
                                                   alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: snapshot.elements) {
                 traceEmptyDrag(sent: false, from: (x, y), to: end, pass: 1)
             } else {
@@ -413,7 +413,7 @@ extension StepExecutor {
               let againEnd = EmptyDragGeometry.emptyDragEnd(of: stopped, x: againX, y: againY, searching: step.direction,
                                                screen: fresh.screen)
         else { return !settled.rested }
-        if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
+        if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, of: stopped, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
                                                  alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: fresh.elements) {
             traceEmptyDrag(sent: false, from: (againX, againY), to: againEnd, pass: 2)
             return !settled.rested
@@ -703,6 +703,7 @@ extension StepExecutor {
                                    path requestedPath: FTSwipePath? = nil,
                                    guardingKeyboardIn keyboardSnapshot: SnapshotResponse? = nil,
                                    step keyboardStep: FlowStep? = nil,
+                                   allowsFallback: Bool = true,
                                    phase: inout PhaseAccumulator) async throws -> Bool {
         let clock = ContinuousClock()
         // **path の無い払い(= ブリッジ既定の全画面)は、キーボードが出ているとその上を通る**(Android の Gboard は滑らせ入力で
@@ -720,7 +721,8 @@ extension StepExecutor {
         // キーボードの帯へ寄せた後の始点で見る(寄せた始点がホイールに落ちることもある)
         var pickerNote: StepNote?
         if let keyboardSnapshot { (path, pickerNote) = avoidingPickerWheelStart(path, direction: direction, intent: intent, in: keyboardSnapshot) }
-        let latched = path == nil ? swipeFallbackLatched : pathSwipeFallbackLatched
+        // allowsFallback: false の呼び手は in-app の払いだけを求めている(ラッチは別の容器・古い枠の 501 でも立つ)
+        let latched = allowsFallback && (path == nil ? swipeFallbackLatched : pathSwipeFallbackLatched)
         if typeDriverGestures.contains("swipe") || latched, let td = typeDriver {
             let start = clock.now
             try await td.swipe(direction, intent: intent, path: path)
@@ -751,7 +753,7 @@ extension StepExecutor {
             // 409 を含めない理由は DriverError.isBridgeIncapable 参照。
             // **座標つきの swipe は in-app が 501 を返す**(in-app の swipe は座標を撃たず AX の scroll / contentOffset で
             // 動かす = 領域の枠が無いと絞れない)ので、scrollFrame 指定時の inapp-boost モードはここで XCUITest へ落ちる
-            guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
+            guard allowsFallback, DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
             let start = clock.now
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true

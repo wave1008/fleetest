@@ -315,9 +315,7 @@ extension BridgeRouter {
     /// 型・テキストによる採用資格(画面内/外は問わない)。shouldInclude(可視要素)と
     /// isOffscreenHintCandidate(WebView 配下の画面外ノード)が共有する
     private func isEligible(_ node: XCUIElementSnapshot, frame: CGRect, screen: CGRect) -> Bool {
-        // 画面の大半を覆う Other コンテナは identifier があっても除外する(例外は `ScreenCoveringContainer`)。
-        // タップ対象になり得ず、id が「タブ」等に見えると FM の誤タップを誘発する
-        // (SwiftUI の .accessibilityIdentifier がコンテナに付くケース)。
+        // 画面を覆う Other コンテナは除外する(基準と id 付きの扱いは `ScreenCoveringContainer`)。
         // 子の枠は写す前の値なので、枠を写した(Flutter の縮んだ木)ノードは例外にしない
         if node.elementType == .other,
            ScreenCoveringContainer.isDropped(

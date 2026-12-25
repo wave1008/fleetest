@@ -30,9 +30,11 @@ private final class ScriptedShelfDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection) async throws { swipeCount += 1 }
     /// 送り直しは遅いドラッグ(slowDrag)= drag で来る。台本を進めるのは払いと同じ
     private(set) var dragCount = 0
+    private(set) var lastDragDy = 0.0
     func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
               pressSeconds: Double, durationSeconds: Double) async throws {
         dragCount += 1
+        lastDragDy = toY - fromY
         swipeCount += 1
     }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
@@ -111,6 +113,31 @@ final class ScrollSearchLeadingEdgeTests: XCTestCase {
             let outcome = await StepExecutor(driver: driver, isAndroid: isAndroid, tunables: RunTunables()).execute(step)
             guard case .passed = outcome.status else { return XCTFail("\(isAndroid) \(direction): \(outcome.status)") }
             XCTAssertEqual(driver.dragCount, drags, "isAndroid=\(isAndroid) direction=\(direction)")
+        }
+    }
+
+    /// 縦の領域の下端に付いた欄は、払いでなく欄が領域に残る距離のドラッグで寄せる(払いは低い領域で欄を上へ通り越した)
+    func testSliverAtTheContainerEndIsDraggedWithinTheAreaInsteadOfSwiped() async {
+        func field(y: Double, height: Double) -> ElementInfo {
+            ElementInfo(ref: 3, type: "textField", identifier: "memo", label: nil, value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 40, y: y, width: 1000, height: height), depth: 2)
+        }
+        for (top, height, fieldTop) in [(1000.0, 385.0, 1141.0), (695.0, 442.0, 925.0), (300.0, 1800.0, 1856.0)] {
+            let list = ElementInfo(ref: 1, type: "scrollView", identifier: "form", label: nil, value: nil, placeholder: nil, enabled: true,
+                                   frame: FTRect(x: 0, y: top, width: 1080, height: height), depth: 1, scrollable: true,
+                                   scrollActions: ["forward", "backward"])
+            let other = ElementInfo(ref: 2, type: "staticText", identifier: "head", label: "head", value: nil, placeholder: nil, enabled: true,
+                                    frame: FTRect(x: 40, y: top + 20, width: 1000, height: 60), depth: 2)
+            let driver = ScriptedShelfDriver(scripted: [[list, other], [list, field(y: fieldTop, height: top + height - fieldTop)],
+                                                        [list, field(y: top + 10, height: 245)]])
+            var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "memo"), direction: "up", maxSwipes: 8)
+            step.scrollFrame = FlowLocator(id: "form")
+            let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step)
+            guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+            XCTAssertEqual(driver.swipeCount, 2, "height=\(height)")
+            XCTAssertEqual(driver.dragCount, 1, "height=\(height)")
+            XCTAssertLessThanOrEqual(-driver.lastDragDy, min(fieldTop - top, height / 2) + 1, "height=\(height)")
+            XCTAssertLessThan(driver.lastDragDy, 0)
         }
     }
 

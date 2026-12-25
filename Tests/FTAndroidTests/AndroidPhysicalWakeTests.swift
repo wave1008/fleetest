@@ -19,6 +19,19 @@ final class AndroidPhysicalWakeTests: XCTestCase {
             """), true)
     }
 
+    /// Android 11 は topResumedActivity= を出さず mResumedActivity: を出す(無いと読むと、点いている端末を毎シナリオ最大 20 秒待つ)。
+    /// 消灯中も残る ResumedActivity: は数えない
+    func testAndroid11UsesTheOlderResumedActivityLine() {
+        XCTAssertEqual(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: """
+              mWakefulness=Awake
+                mResumedActivity: ActivityRecord{2aad40e u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t5}
+            """), true)
+        XCTAssertEqual(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: """
+              mWakefulness=Awake
+              ResumedActivity: ActivityRecord{2aad40e u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t5}
+            """), false)
+    }
+
     func testDozingIsAsleep() {
         XCTAssertEqual(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: "  mWakefulness=Dozing\n"), false)
         XCTAssertEqual(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: "  mWakefulness=Asleep\n"), false)

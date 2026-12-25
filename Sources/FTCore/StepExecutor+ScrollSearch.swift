@@ -822,13 +822,26 @@ extension StepExecutor {
                        liftedModalFramesThisStep == nil, let earlier = previousSnapshot, searchSignature(earlier) != searchSignature(snapshot) {
                         sliverAtContainerEnd = ContainerEndSliver.shouldKeepSending(element: confirmed, viewport: viewport, in: snapshot.elements, finger: direction)
                     }
-                    if sliverAtContainerEnd {
+                    // 払いは対象を通り越しうるので、対象が領域に残る距離のドラッグで寄せる。撃てなければ送らずに見つかったにする
+                    if sliverAtContainerEnd, let confirmed {
                         containerEndSliverSent = true
-                        noteSearchTrace(" at the end of the scroll area \(StepTraceFormat.rect(viewport)) with the scroll area still able to move"
-                            + " (visible part only): swiped on")
+                        slowDragRefusedBesidePressables = false
+                        let jump = ContainerEndSliver.boundedJump(element: confirmed, viewport: viewport, finger: direction,
+                                                                  ratio: Self.leadingEdgeNudgeRatio)
+                        if let area = await nudgeDragArea(for: confirmed, in: snapshot,
+                                                          viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: effectiveKeyboard)),
+                           await slowDrag(jump: jump, container: area, screen: snapshot.screen, vertical: true,
+                                          avoidingPressablesIn: snapshot.elements,
+                                          refusingStartBesidePressables: !movedByThisRead(snapshot), phase: &phase) {
+                            noteSearchTrace(" at the end of the scroll area \(StepTraceFormat.rect(viewport)) with the scroll area still able to move"
+                                + " (visible part only): dragged by \(Int(saturating: jump.rounded()))")
+                            leftInertia = false; swipes += 1
+                            scrollTraceLastSend = "container-end-nudge"; previousSnapshot = snapshot
+                            continue
+                        }
                     }
                     // 成功時も swipes を載せる(MCP の ft_scroll_to が所要時間の内訳へ「何本振って辿り着いたか」を出す)
-                    if !sliverAtContainerEnd, let confirmed {
+                    if let confirmed {
                         if let facts = KeyboardPinchedField.traceFacts(confirmed, containerViewport: containerViewport, screen: snapshot.screen,
                                                                        keyboard: effectiveKeyboard, keyboardShown: KeyboardWait.isShown(snapshot),
                                                                        action: step.action, pointScale: driver.pointScale,

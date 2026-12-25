@@ -91,14 +91,28 @@ final class ClearResidualDrawnTests: XCTestCase {
                         frame: frame, depth: 0)
         }
         let ok = FTRect(x: 10, y: 100, width: 200, height: 40)
-        XCTAssertNil(ClearResidualDrawn.unreadableReason(field: field("textField", ok), screen: screen, keyboard: nil))
-        XCTAssertNotNil(ClearResidualDrawn.unreadableReason(field: field("secureTextField", ok), screen: screen, keyboard: nil))
+        XCTAssertNil(ClearResidualDrawn.unreadableReason(field: field("textField", ok), screen: screen, keyboard: nil, pointScale: 1))
+        XCTAssertNotNil(ClearResidualDrawn.unreadableReason(field: field("secureTextField", ok), screen: screen, keyboard: nil, pointScale: 1))
         XCTAssertNotNil(ClearResidualDrawn.unreadableReason(
-            field: field("textField", FTRect(x: 300, y: 100, width: 200, height: 40)), screen: screen, keyboard: nil))
+            field: field("textField", FTRect(x: 300, y: 100, width: 200, height: 40)), screen: screen, keyboard: nil, pointScale: 1))
         XCTAssertNotNil(ClearResidualDrawn.unreadableReason(
-            field: field("textField", ok), screen: screen, keyboard: FTRect(x: 0, y: 120, width: 400, height: 300)))
+            field: field("textField", ok), screen: screen, keyboard: FTRect(x: 0, y: 120, width: 400, height: 300), pointScale: 1))
         XCTAssertNil(ClearResidualDrawn.unreadableReason(
-            field: field("textField", ok), screen: screen, keyboard: FTRect(x: 0, y: 500, width: 400, height: 300)))
+            field: field("textField", ok), screen: screen, keyboard: FTRect(x: 0, y: 500, width: 400, height: 300), pointScale: 1))
+    }
+
+    /// 1行より低く潰れた欄(iPhone Duo + キーボードで高さ 15)は、消す前から文字が描かれていない = 読めないことを証拠にしない
+    func testAFieldLowerThanOneLineProvesNothing() {
+        let screen = FTRect(x: 0, y: 0, width: 1200, height: 2400)
+        func reason(_ height: Double, scale: Double) -> String? {
+            let field = ElementInfo(ref: 1, type: "textField", identifier: nil, label: nil, value: "hello123", placeholder: nil,
+                                    enabled: true, frame: FTRect(x: 10, y: 100, width: 350, height: height), depth: 0)
+            return ClearResidualDrawn.unreadableReason(field: field, screen: screen, keyboard: nil, pointScale: scale)
+        }
+        XCTAssertNotNil(reason(15, scale: 1))
+        XCTAssertNil(reason(20, scale: 1))
+        XCTAssertNotNil(reason(40, scale: 2.75))
+        XCTAssertNil(reason(55, scale: 2.75))
     }
 
     // MARK: - 配線

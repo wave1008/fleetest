@@ -43,6 +43,31 @@ final class KeyboardSafePathLandscapeTests: XCTestCase {
         }
     }
 
+    /// 浮いたキーボード(上端にも下端にも付かない)に始点がかかる払いは、閉じずに上下の広い側の空きで払い直す
+    func testFloatingKeyboardMovesTheSwipeToTheWiderSideWithoutClosing() async throws {
+        let tablet = FTRect(x: 0, y: 0, width: 1600, height: 2560)
+        for (keyboard, isAbove) in [(FTRect(x: 200, y: 1500, width: 1200, height: 600), true),
+                                    (FTRect(x: 200, y: 400, width: 1200, height: 600), false)] {
+            let snap = SnapshotResponse(sessionBundleID: nil, screen: tablet, elements: [], truncatedCount: 0,
+                                        keyboardShown: true, keyboardFrame: keyboard)
+            let across = FTSwipePath(fromX: 800, fromY: keyboard.y + 300, toX: 800, toY: keyboard.y - 200)
+            for requested in [across, nil] {
+                let log = CallLog()
+                let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: log), releasesScrollTouch: true,
+                                            isAndroid: true, tunables: RunTunables(), uiFramework: .compose)
+                var phase = StepExecutor.PhaseAccumulator()
+                let made = try await executor.keyboardSafePath(requested, direction: .up, in: snap, step: FlowStep(), phase: &phase)
+                let path = try XCTUnwrap(made, "\(keyboard)")
+                XCTAssertGreaterThan(path.distance, 0)
+                for y in [path.fromY, path.toY] {
+                    if isAbove { XCTAssertLessThan(y, keyboard.y); XCTAssertGreaterThanOrEqual(y, 48) }
+                    else { XCTAssertGreaterThan(y, keyboard.y + keyboard.height) }
+                }
+                XCTAssertNil(executor.pendingScrollFrameNote, "キーボードを閉じた")
+            }
+        }
+    }
+
     func testPathOutsideTheKeyboardIsKept() async throws {
         var phase = StepExecutor.PhaseAccumulator()
         let above = FTSwipePath(fromX: 1200, fromY: 300, toX: 1200, toY: 100)

@@ -179,7 +179,7 @@ final class AppAttachDriverAttachTests: XCTestCase {
 
         try await driver.tap(x: 10, y: 20)
 
-        XCTAssertEqual(stub.paths, ["POST /appstate", "POST /session", "POST /tap"], "\(stub.paths)")
+        XCTAssertEqual(stub.paths.filter { $0 != "GET /status" }, ["POST /appstate", "POST /session", "POST /tap"], "\(stub.paths)")
         let session = stub.body(for: "POST /session") ?? "-"
         XCTAssertTrue(session.contains("\"attachOnly\":true"), "attachOnly で付けること: \(session)")
         XCTAssertFalse(session.contains("\"activate\":true"), "前面のアプリに activate を撃った: \(session)")
@@ -263,6 +263,38 @@ final class AppAttachDriverAttachTests: XCTestCase {
 
         XCTAssertEqual(stub.paths.filter { $0 == "POST /session" }.count, 1,
                        "snapshot の activate 後に再 attach しないこと: \(stub.paths)")
+    }
+
+    /// **snapshot も、前面に居るアプリには activate を撃たない**(iPad では activate の直後の ref の tap・長押しが消え、
+    /// ステップは ✅ のままだった)。前面と言えない(home の後・答えない)ときは従来どおり activate で前へ戻す
+    func testSnapshotAttachesAForegroundAppWithoutActivating() async throws {
+        for (body, activates) in [(#"{"ok":true,"foreground":true}"#, false), (#"{"ok":true,"foreground":false}"#, true)] {
+            let stub = try RecordingStubServer(body: body)
+            defer { stub.stop() }
+            let driver = AppAttachDriver(port: stub.port, host: BridgeEndpoint.loopbackHost,
+                                         bundleID: "com.example.target", physicalUDID: nil)
+
+            _ = try? await driver.snapshot()
+
+            XCTAssertEqual(stub.paths.filter { $0 != "GET /status" }, ["POST /appstate", "POST /session", "GET /snapshot"], "\(stub.paths)")
+            let session = stub.body(for: "POST /session") ?? "-"
+            XCTAssertEqual(session.contains("\"activate\":true"), activates, session)
+            XCTAssertEqual(session.contains("\"attachOnly\":true"), !activates, session)
+        }
+    }
+
+    /// セッションが既に自分のアプリなら、前面のアプリへ付け直しも activate もしない(実機では attachOnly が 5 秒待って 500)
+    func testSnapshotDoesNotReattachWhenTheSessionIsAlreadyTheApp() async throws {
+        let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":true}"#)
+        defer { stub.stop() }
+        stub.setResponse(status: 200, body: #"{"ready":true,"device":"d","osVersion":"27.2","sessionBundleID":"com.example.target","ok":true}"#, for: "GET /status")
+        stub.setResponse(status: 500, body: #"{"error":"not in the foreground"}"#, for: "POST /session")
+        let driver = AppAttachDriver(port: stub.port, host: BridgeEndpoint.loopbackHost,
+                                     bundleID: "com.example.target", physicalUDID: nil)
+
+        _ = try? await driver.snapshot()
+
+        XCTAssertEqual(stub.paths, ["POST /appstate", "GET /status", "GET /snapshot"], "\(stub.paths)")
     }
 
     /// **`snapshotWithoutReactivating` は activate を打たない**

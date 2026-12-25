@@ -10,15 +10,23 @@ final class ScreenCoveringContainerTests: XCTestCase {
         ScreenCoveringContainer.isDropped(frame: frame, screen: screen, identifier: id, scrollChildFrames: { children })
     }
 
-    func testKeepsAnIdentifiedWrapperWhoseDirectChildScrollsTheSameFrame() {
-        XCTAssertFalse(dropped(big, id: "list_nested", children: [big]))
-        XCTAssertFalse(dropped(big, id: "list_nested", children: [.zero, big.insetBy(dx: 1, dy: 1)]))
+    func testKeepsAnIdentifiedFullScreenWrapperWhoseDirectChildScrollsTheSameFrame() {
+        XCTAssertFalse(dropped(screen, id: "list_nested", children: [screen]))
+        XCTAssertFalse(dropped(screen, id: "list_nested", children: [.zero, screen.insetBy(dx: 1, dy: 1)]))
     }
 
-    func testDropsAScreenCoveringContainerWithoutAMatchingScrollChild() {
-        XCTAssertTrue(dropped(big, id: "screen_root", children: []))
-        XCTAssertTrue(dropped(big, id: "screen_root", children: [big.offsetBy(dx: 0, dy: 3)]))
-        XCTAssertTrue(dropped(big, id: "screen_root", children: [CGRect(x: 0, y: 90, width: 1032, height: 600)]))
+    func testDropsAnIdentifiedContainerCoveringTheWholeScreen() {
+        XCTAssertTrue(dropped(screen, id: "screen_root", children: []))
+        XCTAssertTrue(dropped(screen.insetBy(dx: 0, dy: 1), id: "screen_root", children: []))
+        XCTAssertTrue(dropped(screen.insetBy(dx: -40, dy: -40), id: "screen_root", children: []), "はみ出す枠")
+        XCTAssertTrue(dropped(screen, id: "screen_root", children: [screen.offsetBy(dx: 0, dy: 3)]))
+        XCTAssertTrue(dropped(screen, id: "screen_root", children: [CGRect(x: 0, y: 90, width: 1032, height: 600)]))
+    }
+
+    /// 上下に固定の高さの帯がある画面の面は、背の高い機種ほど割合が上がる。割合で落とすと同じ `#id` が iPad でだけ消える
+    func testKeepsAnIdentifiedContentAreaWhateverItsShareOfTheScreen() {
+        XCTAssertFalse(dropped(CGRect(x: 0, y: 112, width: 1032, height: 1196), id: "pad_map", children: []))
+        XCTAssertFalse(dropped(CGRect(x: 0, y: 40, width: 1032, height: 1336), id: "list_queue", children: []))
     }
 
     func testDropsAnUnidentifiedContainerEvenWithAMatchingScrollChild() {

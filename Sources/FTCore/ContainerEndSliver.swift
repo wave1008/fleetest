@@ -29,4 +29,14 @@ public enum ContainerEndSliver {
         guard let container = holders.min(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return false }
         return !ScrollActionAvailability.atEdge(scrollActions: container.scrollActions, forSwipe: finger)
     }
+
+    /// もう1本を**払いでなく遅いドラッグで送る距離**(`slowDrag` の符号)。領域の `ratio` 倍までで、対象の反対側の縁が `viewport` の外へ出ない分だけ。
+    /// 払いは慣性込みで低い領域の1枚分より長く動きうる(横向きの Android: 高さ 442px の領域で 212px 見えていた欄が1本で木から消え、
+    /// 「見つからない」になった)。余地の大小で払いと分けない: 余地 230px でも通り越した
+    static func boundedJump(element: ElementInfo, viewport: FTRect, finger: FTSwipeDirection, ratio: Double) -> Double {
+        let room = finger == .up
+            ? element.frame.y - viewport.y
+            : (viewport.y + viewport.height) - (element.frame.y + element.frame.height)
+        return (finger == .up ? 1.0 : -1.0) * min(max(0, room), viewport.height * ratio)
+    }
 }

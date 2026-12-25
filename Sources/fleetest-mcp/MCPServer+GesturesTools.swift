@@ -221,7 +221,7 @@ extension MCPServer {
             knownScreens[Self.sessionKey(args)] = nil
             return text("Rotated the device to \(settled.rawValue), but " + unconfirmed + ". No tree was read —"
                 + " launch the app (ft_launch) and take an ft_snapshot to see how its screen looks in \(settled.rawValue)"
-                + " (ft_rotate portrait to undo the rotation)")
+                + " (it stays that way until you ft_rotate it back)")
         }
         // **回転はツリーの座標系ごと変える**ので、覚えている木は必ず捨てる
         // (古い ref を残すと、次のタップが回転前の座標で撃たれる)
@@ -244,7 +244,7 @@ extension MCPServer {
         } catch {
             return text("Rotated the device to \(settled.rawValue), but the screen could not be read afterwards: "
                 + error.localizedDescription + " — the device stays \(settled.rawValue), so the next app you launch starts"
-                + " \(settled.rawValue) (ft_rotate portrait to undo it)")
+                + " \(settled.rawValue) until you ft_rotate it back")
         }
         var settledFrames = false
         var rereadFailure: String?
@@ -270,9 +270,9 @@ extension MCPServer {
             if fits, unchanged { settledFrames = true; break }
         }
         recordSnapshot(rotated, rotateDriver is AndroidDriver ? "android" : "ios", args)
-        // **portrait へ戻したときだけ auto-rotate を復元する**(Android は rotate(to:) の
-        // 初回呼び出しで user_rotation / accelerometer_rotation を控える。landscape のままなら
-        // 控えを保つ = 次に portrait へ戻すまで端末の設定はそのまま)。
+        // **端末の本来の向きへ回したときだけ auto-rotate を復元する**(電話は portrait・多くのタブレットは landscape。
+        // Android は rotate(to:) の初回呼び出しで user_rotation / accelerometer_rotation を控える。本来でない向きのままなら
+        // 控えを保つ = 次に本来の向きへ戻すまで固定したまま)。
         // **戻すのは元が auto-rotate だったときだけ**(`restoreAutoRotateIfItWasOn`)—— 元から
         // 横に固定されていた端末で `restoreOrientationIfNeeded` を呼ぶと、明示された portrait を
         // 横へ取り消しながら縦の木を返していた(Pixel 3a)。
@@ -287,15 +287,18 @@ extension MCPServer {
         // その場で(rotate 前の向きが landscape なら)横へ戻ってしまう ——
         // 利用者が明示した向きを、この経路が黙って取り消していた
         var autoRotateCaveat = ""
-        if settled == .portrait, let android = rotateDriver as? AndroidDriver {
-            switch try await android.restoreAutoRotateIfItWasOn() {
+        if let android = rotateDriver as? AndroidDriver {
+            switch try await android.restoreAutoRotateIfItWasOn(settled: settled) {
             case .restored:
                 autoRotateCaveat = " Auto-rotate was restored to the device's own setting."
             case .keptExplicitLock:
                 autoRotateCaveat = " The device had its orientation locked before this session,"
-                    + " so the lock now holds portrait (the earlier lock was not put back —"
+                    + " so the lock now holds \(settled.rawValue) (the earlier lock was not put back —"
                     + " it would have undone this rotation)."
-            case .nothingToRestore:
+            case .keptAwayFromNatural where settled == .portrait:
+                autoRotateCaveat = " Auto-rotate stays off: this device is naturally landscape, so turning it back on would"
+                    + " rotate it straight back (ft_rotate landscape restores it)."
+            case .keptAwayFromNatural, .nothingToRestore:
                 break
             }
         }

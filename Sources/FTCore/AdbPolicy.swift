@@ -126,7 +126,7 @@ public enum AdbPolicy {
 
     /// 端末の sh へ渡す文字列ごとの形(どれも FTAndroid の組み立てと一字一句同じ。同期は `AdbPolicyBuilderSyncTests`)
     static let screenCheckCommand = "dumpsys power | grep -m1 mWakefulness=; "
-        + "dumpsys activity activities | grep -m1 topResumedActivity=; true"
+        + "dumpsys activity activities | grep -m1 -e topResumedActivity= -e mResumedActivity:; true"
     static let bridgeCodePathCommand = "pm path com.example.ftbridge 2>/dev/null; echo FT_PM_PATH_DONE"
     static let instrumentPattern = #"^am instrument -w -e port 8123 -e ttl [0-9]+( -e owner '[^'\n]*')?( -e timing 1)? com\.example\.ftbridge/\.BridgeInstrumentation </dev/null >/data/local/tmp/ftbridge-instrument\.log 2>&1 &\z"#
     static let webViewSocketProbePattern = #"^pidof ([A-Za-z0-9_.]+); echo --ft-sockets--; cat /proc/net/unix \| grep devtools_remote\z"#

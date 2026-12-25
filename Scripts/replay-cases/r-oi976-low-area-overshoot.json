@@ -1,0 +1,91 @@
+{
+  "id": "r-oi976-low-area-overshoot",
+  "finding": "横向きの Android の低いスクロール領域で、下端に接して大半が見えている欄を「見えている部分だけ」と読んで払いをもう1本送り、欄が上へ抜けて「見つからない」と赤(OI-976。直し = 欄が領域に残る距離の遅いドラッグで寄せる)",
+  "platform": "android",
+  "redConfirmed": true,
+  "redNote": "直しだけを外した版で2形とも 3/3 周赤・直し入りで 3/3 周緑(2026-12-25・Pixel 10 Pro の Emulator を `wm size 1200x2400`・`wm density 420` にして実施)。欄が領域の下端に接して止まる画面の形でだけ赤になる(素の 1280x2856 では直し前も緑)",
+  "rounds": 3,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.android"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "forms": [
+    {
+      "name": "ft_scroll_to",
+      "steps": [
+        [
+          "ft_rotate",
+          {
+            "orientation": "landscape"
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.android"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_inputs' scroll: .down; type '#field_password' 'abc'; hideKeyboard"
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#field_multiline"
+          }
+        ]
+      ],
+      "expect": [
+        "id=field_multiline"
+      ]
+    },
+    {
+      "name": "ft_batch の type(scroll:)",
+      "steps": [
+        [
+          "ft_rotate",
+          {
+            "orientation": "landscape"
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.android"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_inputs' scroll: .down; type '#field_password' 'abc'; hideKeyboard"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_multiline' 'memo' scroll: .down; hideKeyboard"
+          }
+        ]
+      ],
+      "expect": [
+        "memo"
+      ]
+    }
+  ]
+}

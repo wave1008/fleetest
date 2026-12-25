@@ -9,12 +9,22 @@ public enum EmptyDragGeometry {
     /// **探索の軸に沿ってタッチの遊び以上(`alongAxisMinTravel`)動く空打ちは数えない** —— 容器がスクロールとして取りクリックにならない
     /// (E2EX-CMP のホームで実測: 10〜60pt は行の中で離してもスクロール)。撃たないと容器が次の1タッチを吸い、直後のタップが黙って空振りした
     /// (E2EX-CMP の xcuitest: `tap("#nav_dialogs", scroll: .down)` の縦 22pt の空打ちを止めて遷移しなかった)
-    public static func endsInSamePressable(from: (x: Double, y: Double), to: (x: Double, y: Double), vertical: Bool,
-                                           alongAxisMinTravel: Double, in elements: [ElementInfo]) -> Bool {
+    /// **対象(`target`)自身が押せて、終点がその外なら、対象より手前の要素だけを数える** —— 押し始めは対象が受けるので、裏の要素の
+    /// クリックにはならない。数えると、画面より狭いシートの行(iPad)は裏の全幅の行・暗幕が両端を含むので空打ちが毎回止まり、
+    /// 直後のタップが慣性に吸われて ✅ のまま押せていなかった(E2EY-CMP の xcuitest・iPad Pro 13 で 5/6)
+    public static func endsInSamePressable(from: (x: Double, y: Double), to: (x: Double, y: Double), of target: ElementInfo?,
+                                           vertical: Bool, alongAxisMinTravel: Double, in elements: [ElementInfo]) -> Bool {
         guard abs(vertical ? to.y - from.y : to.x - from.x) < alongAxisMinTravel else { return false }
+        func isPressable(_ element: ElementInfo) -> Bool {
+            BridgeSnapshotThinning.operableTypes.contains(element.type) && element.scrollable != true
+        }
+        let receiver = target.flatMap { target in
+            isPressable(target) && target.frame.containsClosed(x: from.x, y: from.y)
+                && !target.frame.containsClosed(x: to.x, y: to.y) ? target : nil
+        }
         return elements.contains { element in
-            BridgeSnapshotThinning.operableTypes.contains(element.type)
-                && element.scrollable != true
+            isPressable(element)
+                && (receiver.map { PaintOrder.drawnAbove(element, $0) } ?? true)
                 && element.frame.containsClosed(x: from.x, y: from.y)
                 && element.frame.containsClosed(x: to.x, y: to.y)
         }

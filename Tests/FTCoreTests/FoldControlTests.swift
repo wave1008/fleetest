@@ -218,11 +218,18 @@ final class FoldControlTests: XCTestCase {
     }
 
     func testRestoreTargetOnlyWhenTheStateDiffers() {
-        XCTAssertNil(FoldControl.restoreTarget(original: nil, current: .unfolded))
-        XCTAssertNil(FoldControl.restoreTarget(original: .folded, current: .folded))
-        XCTAssertEqual(FoldControl.restoreTarget(original: .folded, current: .unfolded), .fold)
-        XCTAssertEqual(FoldControl.restoreTarget(original: .unfolded, current: .folded), .unfold)
+        XCTAssertNil(FoldControl.restoreTarget(original: nil, current: .unfolded, angleSent: false))
+        XCTAssertNil(FoldControl.restoreTarget(original: .folded, current: .folded, angleSent: false))
+        XCTAssertEqual(FoldControl.restoreTarget(original: .folded, current: .unfolded, angleSent: false), .fold)
+        XCTAssertEqual(FoldControl.restoreTarget(original: .unfolded, current: .folded, angleSent: false), .unfold)
         // 今の状態が読めなければ元の状態へ送り直す(戻し忘れより送り直しのほうが害が小さい)
-        XCTAssertEqual(FoldControl.restoreTarget(original: .folded, current: nil), .fold)
+        XCTAssertEqual(FoldControl.restoreTarget(original: .folded, current: nil, angleSent: false), .fold)
+    }
+
+    /// 角度を指定して送った後は、観測が元と同じ(半開きも .unfolded)でも送り直す
+    func testRestoreTargetAfterAnAngleIsAlwaysSent() {
+        XCTAssertEqual(FoldControl.restoreTarget(original: .unfolded, current: .unfolded, angleSent: true), .unfold)
+        XCTAssertEqual(FoldControl.restoreTarget(original: .folded, current: .folded, angleSent: true), .fold)
+        XCTAssertNil(FoldControl.restoreTarget(original: nil, current: .unfolded, angleSent: true))
     }
 }

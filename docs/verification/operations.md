@@ -498,7 +498,8 @@ Flutter / RN の SUT の `Info.plist` も同じ(ソース)。
 - **ロック状態の判定に `isKeyguardShowing` と `mCurrentFocus` を使ってはいけない**。
   Pixel 4a/Android 13 実測(2026-07-25)で、実際には解除されランチャーが見えている状態でも
   `true` / `NotificationShade` を返し続けた。**信用できるのは `topResumedActivity` の有無だけ**
-  (ロック中はどのアクティビティも resume されないので行ごと消える)
+  (ロック中はどのアクティビティも resume されないので行ごと消える)。Android 11 にはこの行が無いので、代わりに
+  `mResumedActivity:` を見る(先頭の m が無い `ResumedActivity:` は消灯中も残るので使わない)
 - `wm dismiss-keyguard` は非同期で **解除完了まで実測 3〜7 秒**。待たずに launch すると
   run の初回シナリオだけが落ちる(8 run 中 1 件の flake として現れた)
 - **Android 側の画面凍結(blank-screen)判定は実機では動かない**。閾値(30KB)が 1080x2424

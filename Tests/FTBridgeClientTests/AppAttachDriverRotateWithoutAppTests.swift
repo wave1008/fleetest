@@ -70,12 +70,12 @@ final class AppAttachDriverRotateWithoutAppTests: XCTestCase {
         XCTAssertTrue(stub.paths.contains("POST /session"), "付け直していない: \(stub.paths)")
     }
 
-    /// 対照: 前面にいるときは従来どおり付け(`/session` を撃つ)、理由は無い
+    /// 対照: 前面にいて、セッションが別のアプリを指すときは付け(`/session` を撃つ)、理由は無い
     func testRotateStillAttachesWhileTheAppIsInTheForeground() async throws {
         let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":true}"#)
         defer { stub.stop() }
         stub.setResponse(status: 200, body: #"{"foreground":true}"#, for: "POST /appstate")
-        stub.setResponse(status: 200, body: status(session: Self.target), for: "GET /status")
+        stub.setResponse(status: 200, body: status(session: "com.apple.springboard"), for: "GET /status")
         stub.setResponse(status: 200, body: #"{"orientation":"landscape"}"#, for: "POST /rotate")
         let driver = driver(stub)
 

@@ -333,6 +333,11 @@ extension StepExecutor {
         // 全画面の払いに戻ってキーボードの上を通る。端に付いた帯だけを見て、残りの帯(キーボードの上/下)を直接採る
         let screen = snapshot.screen
         var band = KeyboardGeometry.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        // 浮いたキーボード(タブレットの Gboard)は払いが重ならない空きが必ず残るので、閉じずに広い側で払う。iOS は浮いた形を観測していないので従来どおり
+        if band == nil, isAndroid {
+            band = KeyboardGeometry.floatingKeyboardFreeBand(screen: screen, keyboard: keyboard,
+                                                             topReserve: Self.keyboardBandTopReserveDp * driver.pointScale)
+        }
         // 帯と交わり下端が帯の中にあるバーのうち、いちばん下の下端から帯を始める(バーが帯の上端より下から始まる縦向きのノッチ機も)
         if let current = band,
            let top = bars.map({ $0.frame.y + $0.frame.height })
@@ -355,6 +360,8 @@ extension StepExecutor {
            made.distance >= minimumDistance {
             made = ScrollGeometry.compensatingTouchSlop(made, slop: slop, viewport: band)
             made.region = path?.region
+            // 呼び手の下端のジェスチャ帯の寄せは作り直す前の軌跡に掛かっている(キーボードの下の空きは画面の下端まで続く)
+            made = try await clearingBottomGestureBand(made, frame: band, screen: screen)
             scrollSearchTrace.append("keyboard on screen: swipe kept inside \(StepTraceFormat.rect(band))")
             return made
         }

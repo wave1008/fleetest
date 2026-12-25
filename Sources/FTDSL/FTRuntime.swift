@@ -97,6 +97,8 @@ public final class FTDriveCore {
     let foldableModel: Bool?
     /// シナリオで最初に開閉を送る前の状態(シナリオの終わりに戻す。restoreFoldIfNeeded)。stateLock の下
     private var _foldOriginalState: FoldState?
+    /// このシナリオで角度を指定して送ったか(`FoldControl.restoreTarget` の `angleSent`)
+    private var _foldAngleSent = false
     /// 実行プロファイルの `orientation`(`--orientation`)。nil = 何もしない
     public let profileOrientation: FTOrientation?
     let displayAppExpectation: LockedValue<DisplayAppExpectation?>  // `--display-expected`(DisplayAppCheck)。nil = 確かめない
@@ -1155,8 +1157,9 @@ public final class FTDriveCore {
     }
 
     /// 最初の開閉の前の状態だけを控える(2回目以降は上書きしない)
-    func rememberFoldOriginal(_ state: FoldState) {
+    func rememberFoldOriginal(_ state: FoldState, target: FoldTarget) {
         stateLock.lock()
+        if case .angle = target { _foldAngleSent = true }
         if _foldOriginalState == nil { _foldOriginalState = state }
         stateLock.unlock()
     }
@@ -1164,14 +1167,14 @@ public final class FTDriveCore {
     /// シナリオの終わりに開閉を元へ戻す(fold / unfold / hinge を一度も呼んでいなければ何もしない = 往復なし)。
     /// 戻さないと次のシナリオが開いた画面のまま始まる(rotateTo の向きと同じ理由)
     public func restoreFoldIfNeeded() async throws {
-        let original: FoldState? = stateLock.withLock {
-            defer { _foldOriginalState = nil }
-            return _foldOriginalState
+        let (original, angleSent): (FoldState?, Bool) = stateLock.withLock {
+            defer { _foldOriginalState = nil; _foldAngleSent = false }
+            return (_foldOriginalState, _foldAngleSent)
         }
         guard let original else { return }
         let current: FoldState?
         if case .state(let state) = await observeFold() { current = state } else { current = nil }
-        guard let target = FoldControl.restoreTarget(original: original, current: current) else { return }
+        guard let target = FoldControl.restoreTarget(original: original, current: current, angleSent: angleSent) else { return }
         let driver = systemDriver
         do {
             _ = try await FoldControl.apply(target, waitSeconds: tunables.defaultTimeout,

@@ -449,7 +449,7 @@ enum InAppSnapshot {
         guard frame.width >= 2, frame.height >= 2 else { return nil }
         guard screen.isEmpty || frame.intersects(screen) else { return nil }
 
-        // 画面の大半を覆う Other コンテナは除外(誤タップ誘発。BridgeRouter と同じ)。
+        // 画面を覆う Other コンテナは除外(基準は `ScreenCoveringContainer`。BridgeRouter と同じ)。
         // **スクロール容器だけは残す**: 全画面のスクロール画面はまさにこの形で、
         // 落とすと scrollFrame の候補が1つも出ない。誤タップは offscreen/中身外しの注記が守る
         if type == .other, isScrollableContainer(node) != true,

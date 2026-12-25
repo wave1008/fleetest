@@ -486,7 +486,7 @@ final class SnapshotBuilder {
         response.put("truncatedCount", truncated);
         response.put("safeAreaTop", safeAreaTopJSON(context));
         if (offscreen.length() > 0) response.put("offscreen", offscreen);
-        WindowRects hidden = hiddenWindowRects(ua, root.getWindowId());
+        WindowRects hidden = hiddenWindowRects(context, ua, root.getWindowId());
         if (hidden.keyboard != null) response.put("keyboardFrame", rectJSON(hidden.keyboard));
         // 木の根の窓の枠(根と同じ id の窓だけ = 読みの間に窓が替わっても木と食い違わない)。無ければ根ノードの枠で代える(どちらも空なら省略 = 申告なし)
         Rect activeFrame = hidden.active != null ? hidden.active : activeWindowBounds;
@@ -601,7 +601,33 @@ final class SnapshotBuilder {
         return out;
     }
 
-    private static WindowRects hiddenWindowRects(UiAutomation ua, int rootWindowId) {
+    /**
+     * キーボードの窓の枠。フローティングのキーボードは「浮いた面 + 画面の下端の操作帯」の離れた矩形で触れる範囲を申告し、外接の枠
+     * (getBoundsInScreen)は画面の幅いっぱい・下端までになる(Pixel Tablet の Gboard で実測。覆われていない要素を「キーボードの下」と扱い
+     * 戻るキーで閉じた)。操作帯(下端のシステムバーの高さに収まる矩形)を除いた残りが窓より狭いときだけ、その外接にする。
+     * 下付きのキーボード(残りが窓の幅いっぱい)・API 33 未満・矩形が上限に達して全部を読めていない窓は従来どおり窓の枠
+     */
+    private static Rect keyboardRect(Context context, AccessibilityWindowInfo window, Rect bounds) {
+        if (Build.VERSION.SDK_INT < 33 || context == null) return bounds;
+        List<Rect> rects = touchableRects(window, bounds);
+        if (rects.size() >= MAX_RECTS_PER_WINDOW) return bounds;
+        try {
+            WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            if (wm == null) return bounds;
+            android.view.WindowMetrics metrics = wm.getMaximumWindowMetrics();
+            int barTop = metrics.getBounds().bottom - metrics.getWindowInsets()
+                    .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars()).bottom;
+            Rect floating = new Rect();
+            for (Rect rect : rects) {
+                if (rect.top < barTop) floating.union(rect);
+            }
+            return floating.isEmpty() || floating.width() >= bounds.width() ? bounds : floating;
+        } catch (RuntimeException ignored) {
+            return bounds;
+        }
+    }
+
+    private static WindowRects hiddenWindowRects(Context context, UiAutomation ua, int rootWindowId) {
         WindowRects out = new WindowRects();
         try {
             List<AccessibilityWindowInfo> windows = ua.getWindows();
@@ -621,7 +647,7 @@ final class SnapshotBuilder {
                 if (rootWindowId != -1 && window.getId() == rootWindowId) out.active = bounds;
                 int type = window.getType();
                 if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
-                    if (out.keyboard == null) out.keyboard = bounds;
+                    if (out.keyboard == null) out.keyboard = keyboardRect(context, window, bounds);
                     continue;
                 }
                 if (!haveActive || window.isActive() || window.getLayer() <= activeLayer) continue;

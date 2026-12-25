@@ -103,7 +103,7 @@ private func foldCommand(_ target: FoldTarget, command: String, description: Str
             _ = try await FoldControl.apply(target, waitSeconds: wait,
                                             send: { try await driver.setHingeAngle(degrees: $0) },
                                             observe: { await core.observeFold() },
-                                            sent: { core.rememberFoldOriginal($0) })
+                                            sent: { core.rememberFoldOriginal($0, target: target) })
         } catch let failure as FoldControl.Failure {
             throw FoldCommandFailure(failure)
         }

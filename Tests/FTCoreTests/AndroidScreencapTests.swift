@@ -5,6 +5,8 @@ import FTCore
 
 final class AndroidScreencapTests: XCTestCase {
 
+    private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data("DATA".utf8)
+
     /// `adb` の代わりに立てる実行可能な一時スクリプト。呼び出しごとに独立したディレクトリを返すので
     /// テストが並列実行されても衝突しない
     private func fakeADB(_ body: String) throws -> URL {
@@ -18,17 +20,17 @@ final class AndroidScreencapTests: XCTestCase {
     }
 
     func testReturnsStdoutBytesOnSuccess() throws {
-        let adb = try fakeADB("printf 'PNGDATA'")
+        let adb = try fakeADB(#"printf '\211PNG\r\n\032\nDATA'"#)
         defer { try? FileManager.default.removeItem(at: adb.deletingLastPathComponent()) }
         let data = AndroidScreencap.capturePNG(adb: adb.path, serial: "emulator-5554", timeout: 5)
-        XCTAssertEqual(data, Data("PNGDATA".utf8))
+        XCTAssertEqual(data, Self.png)
     }
 
     /// **出力を出したうえで非0終了する**形で確かめる —— `exit 1` だけだと標準出力が空になり、
     /// 空データの検査だけで nil になるので `status` の検査を1度も通らない(変異が生き残る)。
     /// adb は端末が途中で消えると途中まで書いてから失敗するので、これが実際の危険な形
     func testNilOnNonZeroExitEvenWhenBytesWereWritten() throws {
-        let adb = try fakeADB("printf 'PARTIAL'; exit 1")
+        let adb = try fakeADB(#"printf '\211PNG\r\n\032\nPARTIAL'; exit 1"#)
         defer { try? FileManager.default.removeItem(at: adb.deletingLastPathComponent()) }
         XCTAssertNil(AndroidScreencap.capturePNG(adb: adb.path, serial: "emulator-5554", timeout: 5))
     }
@@ -36,6 +38,19 @@ final class AndroidScreencapTests: XCTestCase {
     /// status==0 でも出力が空なら成功と見なさない(すり抜けた空フレームをタイルへ配らない)
     func testNilOnEmptyOutputEvenWithSuccessStatus() throws {
         let adb = try fakeADB("exit 0")
+        defer { try? FileManager.default.removeItem(at: adb.deletingLastPathComponent()) }
+        XCTAssertNil(AndroidScreencap.capturePNG(adb: adb.path, serial: "emulator-5554", timeout: 5))
+    }
+
+    /// 画面が2枚ある端末(折りたたみ)は警告文を PNG の前に出す = PNG だけを取り出す
+    func testDropsTheMultipleDisplayWarningBeforeThePNG() throws {
+        let adb = try fakeADB(#"echo '[Warning] Multiple displays were found, but no display id was specified!'; printf '\211PNG\r\n\032\nDATA'"#)
+        defer { try? FileManager.default.removeItem(at: adb.deletingLastPathComponent()) }
+        XCTAssertEqual(AndroidScreencap.capturePNG(adb: adb.path, serial: "emulator-5554", timeout: 5), Self.png)
+    }
+
+    func testNilWhenTheOutputHasNoPNG() throws {
+        let adb = try fakeADB("echo 'error: closed'")
         defer { try? FileManager.default.removeItem(at: adb.deletingLastPathComponent()) }
         XCTAssertNil(AndroidScreencap.capturePNG(adb: adb.path, serial: "emulator-5554", timeout: 5))
     }

@@ -313,13 +313,11 @@ public enum AndroidHealthProbe {
                                   blackApartFromBottomStrip: BlankFrameDetector.isBlackApartFromBottomStrip(pngData: png))
         }
         guard let adbPath = try? AndroidDriver.findADB(),
-              let cap = try? Shell.runData([adbPath, "-s", serial, "exec-out", "screencap", "-p"],
-                                       timeout: adbTimeoutSeconds),
-              cap.status == 0 else {
+              let png = AndroidScreencap.capturePNG(adb: adbPath, serial: serial, timeout: adbTimeoutSeconds) else {
             return nil
         }
-        return FrameBlankness(uniform: blankScreen(pngByteCount: cap.data.count),
-                              blackApartFromBottomStrip: BlankFrameDetector.isBlackApartFromBottomStrip(pngData: cap.data))
+        return FrameBlankness(uniform: blankScreen(pngByteCount: png.count),
+                              blackApartFromBottomStrip: BlankFrameDetector.isBlackApartFromBottomStrip(pngData: png))
     }
 
     /// 回復の直後の確かめ: **撮れて**どのサンプルでも一様でない。撮れないときは false(`isBlankObserved` と違い健全に倒さない =

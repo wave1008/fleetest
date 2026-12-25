@@ -438,7 +438,7 @@ extension MCPServer {
         tool("ft_rotate", "Rotate the device and return the settled tree in the new orientation (new "
             + "coordinates; earlier refs are matched to elements again by identity, not position — use the "
             + "new refs below; a note says if settling was not confirmed). "
-            + "Android: turns auto-rotate off; rotating back to portrait restores it, but only on this "
+            + "Android: turns auto-rotate off; rotating back to the device's natural orientation restores it, but only on this "
             + "same connection", [
             "orientation": ["type": "string", "enum": ["portrait", "landscape"]],
         ], extra: foldingProperties, required: ["orientation"]),

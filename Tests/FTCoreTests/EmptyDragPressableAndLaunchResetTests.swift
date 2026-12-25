@@ -11,24 +11,43 @@ final class EmptyDragPressableAndLaunchResetTests: XCTestCase {
 
     func testBothPointsInsideOnePressableIsRefused() {
         let row = el("cell", FTRect(x: 0, y: 795, width: 402, height: 48))
-        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94.7, 825), vertical: true, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94.7, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
     }
 
     /// 軸に沿って遊び以上動く空打ちは同じ行の中でも撃つ(E2EX-CMP の xcuitest の `#nav_dialogs` の形: 201,825 → 201,803)
     func testAlongAxisDragBeyondTouchSlopIsAllowedInsideOnePressable() {
         let row = el("cell", FTRect(x: 0, y: 778, width: 402, height: 96))
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), vertical: true, alongAxisMinTravel: 22, in: [row]))
-        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 815), vertical: true, alongAxisMinTravel: 22, in: [row]))
-        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), vertical: false, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 815), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), of: nil, vertical: false, alongAxisMinTravel: 22, in: [row]))
     }
 
     func testEndOutsideThePressableOrNonPressableOrScrollerIsAllowed() {
         let row = el("cell", FTRect(x: 0, y: 795, width: 100, height: 48))
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (104, 825), vertical: true, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (104, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
         let plain = el("staticText", FTRect(x: 0, y: 795, width: 402, height: 48))
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), vertical: true, alongAxisMinTravel: 22, in: [plain]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [plain]))
         let scroller = el("cell", FTRect(x: 0, y: 0, width: 402, height: 874), scrollable: true)
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), vertical: true, alongAxisMinTravel: 22, in: [scroller]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [scroller]))
+    }
+
+    /// 画面より狭いシートの行から横へ抜く空打ちを、裏の全幅の行・暗幕が両端を含むだけで止めない(iPad の CMP: 止めると直後のタップが慣性に吸われる)。
+    /// 手前の要素が両端を含むとき・対象が押せない文字のときは従来どおり止める
+    func testElementsBehindThePressedRowDoNotCount() {
+        func at(_ ref: Int, _ type: String, _ frame: FTRect) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true, frame: frame, depth: 1)
+        }
+        let behind = at(36, "button", FTRect(x: 0, y: 1002, width: 1032, height: 100))
+        let row = at(80, "button", FTRect(x: 196, y: 1031, width: 640, height: 56))
+        let front = at(90, "button", FTRect(x: 0, y: 1002, width: 1032, height: 100))
+        let text = at(81, "staticText", FTRect(x: 212, y: 1047, width: 600, height: 24))
+        func ends(_ target: ElementInfo, _ elements: [ElementInfo]) -> Bool {
+            EmptyDragGeometry.endsInSamePressable(from: (516, 1059), to: (840, 1059), of: target, vertical: true,
+                                                  alongAxisMinTravel: 22, in: elements)
+        }
+        XCTAssertFalse(ends(row, [behind, row]))
+        XCTAssertTrue(ends(row, [behind, row, front]))
+        XCTAssertTrue(ends(text, [behind, row, text]))
     }
 
     func testRemedyDoesNotClaimASendWhenContentNeverMoved() {

@@ -62,20 +62,25 @@ public final class AppAttachDriver: AppDriver {
                     timeout: BridgeLauncher.quickProbeTimeoutSeconds))?.sessionBundleID,
                   session != bundleID else { return }
         }
-        try await attachOrActivate()
+        try await attachOrActivate(checkingProcess: true)
         attached = true
     }
 
     /// **前面に居るなら activate せず付けるだけ**(attachOnly = 前面の確認だけ)。iPad では activate の直後のタッチが
     /// 飲まれる(文中リンクの OCR の点を撃つ tap が activate の約 70ms 後で毎回効かず、activate の無い2回目は
     /// 同じ点・同じ合成で効いた。iPhone では起きない)。前面に居ない・照会に答えない・付けられないときは従来どおり activate
-    /// (home の後の背面のアプリを前へ戻す役はそちら)。前面の照会を先にするのは、attachOnly が前面に来るまで 5 秒待つため
-    private func attachOrActivate() async throws {
-        if (try? await client.isAppForeground(bundleID: bundleID)) == true,
-           (try? await client.attach(bundleID: bundleID)) != nil {
-            return
+    /// (home の後の背面のアプリを前へ戻す役はそちら)。前面の照会を先にするのは、attachOnly が前面に来るまで 5 秒待つため。
+    /// **snapshot もここを通す**: 直後に ref で撃つ tap・長押しが iPad で毎回消え、ステップは ✅ のままだった
+    /// (activate の応答から約 0.25 秒以内のタッチが 0/8。attachOnly なら 4/4)
+    private func attachOrActivate(checkingProcess: Bool) async throws {
+        if (try? await client.isAppForeground(bundleID: bundleID)) == true {
+            // セッションが既に自分のアプリなら付け直さない。実機では新しい proxy の state が前面でも false のことがあり、
+            // attachOnly は 5 秒待って 500 になる(`handleAppState`)= 読むたびに 5 秒払って activate へ落ちる
+            let session = (try? await client.status(timeout: BridgeLauncher.quickProbeTimeoutSeconds))?.sessionBundleID
+            if session == bundleID { return }
+            if (try? await client.attach(bundleID: bundleID)) != nil { return }
         }
-        try await activateRunningApp(checkingProcess: true)
+        try await activateRunningApp(checkingProcess: checkingProcess)
     }
 
     /// ref を使わない操作の失敗からの回復(activate して呼び手が1回だけ撃ち直す)。**ref を使う操作では使わない**。
@@ -168,7 +173,7 @@ public final class AppAttachDriver: AppDriver {
     }
 
     public func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {
-        try await activateRunningApp(checkingProcess: false)
+        try await attachOrActivate(checkingProcess: false)
         attached = true
         var response = try await client.snapshot(bypassingCache: bypassingCache)
         response.elements = SnapshotDedupe.wrapperScrollMerge(response.elements)
@@ -176,7 +181,7 @@ public final class AppAttachDriver: AppDriver {
     }
 
     /// **`snapshot(bypassingCache:)` の非 activate 版**(HybridFallbackDriver 専用)。
-    /// 通常経路は毎回 activate する契約(上のメソッド参照)だが、それは
+    /// 通常経路は前面に居なければ activate する契約(上のメソッド参照)だが、それは
     /// home()/openAppSwitcher() で背面化した対象を**読むだけで前面へ戻してしまう**
     /// (発覚: MCP の snapshot が「最後の状態」の案内に反して、読むたびに
     /// 前面へ戻された「今の」アプリの木を返していた)。activate を挟まないので、

@@ -375,7 +375,7 @@ public final class HybridFallbackDriver: AppDriver, AppProcessAnswering {
     }
 
     /// **再前面化せずに読む**: `fallback`(AppAttachDriver)の `snapshot(bypassingCache:)` は
-    /// 呼ぶたび `client.activate(bundleID:)` するため、素通しすると「読むだけで背面化していた
+    /// 前面に居なければ `client.activate(bundleID:)` するため、素通しすると「読むだけで背面化していた
     /// アプリを前面へ戻す」事故になる(MCPServer+Driver.swift の `sentToBackgroundNote` が
     /// 「最後の状態、今の画面ではない」と案内しているのに、実際には読むたびに前面へ戻された
     /// **今の**アプリの木を返してしまう)。

@@ -54,7 +54,8 @@ public enum ClearResidualCheck {
                                 + " so there was no value to compare with the screen", nil, snap)
         }
         if let reason = ClearResidualDrawn.tooShortReason(residual: left) { return undetermined(reason, left, snap) }
-        if let reason = ClearResidualDrawn.unreadableReason(field: field, screen: snap.screen, keyboard: snap.keyboardFrame) {
+        if let reason = ClearResidualDrawn.unreadableReason(field: field, screen: snap.screen, keyboard: snap.keyboardFrame,
+                                                               pointScale: treeDriver.pointScale) {
             return undetermined(reason, left, snap)
         }
         if let override = Self.drawnOverrideForTesting {

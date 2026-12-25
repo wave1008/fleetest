@@ -59,6 +59,18 @@ enum KeyboardGeometry {
         return nil
     }
 
+    /// 画面の上端にも下端にも付かない(浮いた・分割した)キーボードの上と下の空きのうち、高い側。
+    /// `keyboardFreeBand` と分けるのは、見切れの寄せの容器(`keyboardAvoidingViewport`)には使わないため
+    static func floatingKeyboardFreeBand(screen: FTRect, keyboard: FTRect, topReserve: Double = 0) -> FTRect? {
+        let bottom = keyboard.y + keyboard.height, screenBottom = screen.y + screen.height
+        guard keyboard.y > screen.y + 1, bottom < screenBottom - 1 else { return nil }
+        let top = screen.y + topReserve
+        let above = keyboard.y - top, below = screenBottom - bottom
+        return above >= below
+            ? FTRect(x: screen.x, y: top, width: screen.width, height: above)
+            : FTRect(x: screen.x, y: bottom, width: screen.width, height: below)
+    }
+
     /// キーボード表示中の枠なし払いの容器。画面全体を容器にすると始点が一覧の外(固定ヘッダ・反転チャットの上の帯)に落ちて
     /// 何も動かない(払いの始点は枠の比で決まる)ので、**キーボードの上に残った領域の中心を含む最大の scrollable**を採る
     /// (最大 = 入れ子なら外側。ブリッジ既定の全画面払いが外側を動かしていたのと同じ側)。払う軸と違う軸だけを申告する容器と、

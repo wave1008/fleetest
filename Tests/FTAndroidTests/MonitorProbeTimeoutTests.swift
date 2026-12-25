@@ -9,7 +9,7 @@
 //     [adb, "-s", serial, "shell", "cmd", "wifi", "status"]          observeIssues
 //     [adb, "-s", serial, "shell", "date", "+%s"]                    observeIssues
 //     [adb, "-s", serial, "shell", "input", "keyevent", key]          displayCyclePorts(repairBlankDisplay)
-//     [adb, "-s", serial, "exec-out", "screencap", "-p"]             probeBlank(runData)
+//     AndroidScreencap.capturePNG(…, timeout:)                       probeBlank(撮影は FTCore 側。締切を渡すことだけを見る)
 //   AndroidDeviceCatalog.swift
 //     [adb, "devices"]                                               connectedSerials / allEmulatorSerials
 //     [adb, "-s", serial, "shell", "getprop", "sys.boot_completed"]  bootCompleted
@@ -37,13 +37,24 @@ final class MonitorProbeTimeoutTests: XCTestCase {
         let calls = try Self.shellCalls(
             in: repoRoot.appendingPathComponent("Sources/FTAndroid/AndroidHealthProbe.swift"))
         for expected in ["\"dumpsys\", \"SurfaceFlinger\"", "\"cmd\", \"wifi\", \"status\"",
-                         "\"date\", \"+%s\"", "\"input\", \"keyevent\"",
-                         "\"screencap\", \"-p\""] {
+                         "\"date\", \"+%s\"", "\"input\", \"keyevent\""] {
             XCTAssertTrue(calls.contains { $0.contains(expected) },
                           "走査が \(expected) の呼び出しを拾えていない(書式を見直す)")
         }
         let untimed = calls.filter { !$0.contains("timeout:") }
         XCTAssertEqual(untimed, [], "締切の無い Shell.run(モニターの周期を握る): \(untimed)")
+    }
+
+    /// 撮影は `AndroidScreencap.capturePNG` に任せる = 上の Shell.run の走査に出ない。締切の渡し忘れをここで見る
+    func testScreenshotsInAndroidHealthProbeCarryATimeout() throws {
+        let source = try String(contentsOf: repoRoot.appendingPathComponent("Sources/FTAndroid/AndroidHealthProbe.swift"), encoding: .utf8)
+        let calls = source.components(separatedBy: "\n").filter {
+            $0.contains("capturePNG(") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+        }
+        XCTAssertFalse(calls.isEmpty, "撮影の呼び出しを拾えていない(書式を見直す)")
+        XCTAssertEqual(calls.filter { !$0.contains("timeout: adbTimeoutSeconds") }, [], "締切の無い撮影")
+        let capture = try String(contentsOf: repoRoot.appendingPathComponent("Sources/FTCore/AndroidScreencap.swift"), encoding: .utf8)
+        XCTAssertTrue(capture.contains("timeout: timeout"), "capturePNG が受け取った締切を adb の呼び出しへ渡していない")
     }
 
     func testEveryShellRunInAndroidDeviceCatalogCarriesATimeout() throws {

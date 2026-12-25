@@ -8,7 +8,9 @@
 //     している(解除できないと全シナリオが launch 500 で落ちる)
 // 副作用(stay-awake)は端末に永続するため、呼び出し側が 1 回だけ知らせること。
 //
-// **ロック判定に使ってよい信号は topResumedActivity の有無だけ**(Pixel 4a/Android 13 実測)。
+// **ロック判定に使ってよい信号は topResumedActivity の有無だけ**(Pixel 4a/Android 13 実測)。Android 11 にはこの行が無く、
+// 代わりに `mResumedActivity:` を見る(Pixel 3/Android 11 の Emulator で実測: 点灯・解除済みで出て、消灯中は消える。点灯+ロック中は未測定)。
+// **先頭の m が無い `ResumedActivity:` は使わない** —— 消灯中も残る(Android 11・17 とも)。
 // `isKeyguardShowing` と `mCurrentFocus` は、実際には解除されランチャーが見えている状態でも
 // 古い値(true / NotificationShade)を返し続けた。この2つを信じると解除済みを失敗と誤報する。
 
@@ -143,13 +145,18 @@ public enum AndroidPhysicalDevice {
     /// 倒れていた(エミュレータで 3 run・数十件の launch 500 を出すまで気付かなかった)。adb 自体の失敗は
     /// adb の終了コードで残り、読めない出力は `awakeAndUnlocked` が mWakefulness= の有無で nil にする
     static let screenCheckCommand = "dumpsys power | grep -m1 mWakefulness=; "
-        + "dumpsys activity activities | grep -m1 topResumedActivity=; true"
+        + "dumpsys activity activities | grep -m1 -e topResumedActivity= -e mResumedActivity:; true"
 
     /// `wakeIfAsleep` の確認の出力を読む純粋関数。**取れなかった(空)は nil** = 起こさない
     /// (確かめられないのに撃たない)。ロックの判定は topResumedActivity の有無だけ(ファイル冒頭)
     static func awakeAndUnlocked(checkOutput output: String) -> Bool? {
         guard output.contains("mWakefulness=") else { return nil }
-        return output.contains("mWakefulness=Awake") && output.contains("topResumedActivity=")
+        return output.contains("mWakefulness=Awake") && showsResumedActivity(output)
+    }
+
+    /// resume 済みのアクティビティの行があるか(信号の選び方はファイル冒頭)
+    static func showsResumedActivity(_ output: String) -> Bool {
+        output.contains("topResumedActivity=") || output.contains("mResumedActivity:")
     }
 
     /// `dumpsys deviceidle get deep` の生の状態(1往復・端末側で完結)。
@@ -225,6 +232,6 @@ public enum AndroidPhysicalDevice {
         guard let output = try? Shell.run(
             [adb, "-s", serial, "shell", "dumpsys", "activity", "activities"],
             timeout: 15).outputIfSucceeded else { return nil }
-        return output.contains("topResumedActivity=")
+        return showsResumedActivity(output)
     }
 }

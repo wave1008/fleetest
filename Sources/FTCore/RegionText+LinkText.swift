@@ -14,6 +14,8 @@ extension RegionText {
 
     /// `frame`(画面座標)を切り出して OCR で読み、`linkText` が描かれている位置を返す。
     /// 拡大段(`upscaleLadder`)は `resolve` と同じ規則: 読めるまで上げ、**1行も読めなければ止める**。
+    /// 等倍で0行のときは、文字の在る範囲へ切り直して等倍から読み直す(1回だけ。横に極端に長い切り出しは描かれた文字も読めない =
+    /// `readTextRegion` の doc。タブレットの幅いっぱいの段落 2496×42 で実測)。位置は切り直した矩形から画面へ戻す
     /// `elementTexts` = 読む対象の要素のラベル・値(言語を決める材料。探す語が ASCII でも要素が和文なら日本語を足す)。
     /// nil = 画像不正 / crop が作れない / OCR が失敗
     public static func locateLink(linkText: String, pngData: Data, frame: FTRect, screen: FTRect,
@@ -21,14 +23,17 @@ extension RegionText {
                                   cropPadding: CGFloat = 0) async -> LinkLocation? {
         guard let source = CGImageSourceCreateWithData(pngData as CFData, nil),
               let full = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let rect = OcclusionCrop.rect(frame: frame, screen: screen,
+              var rect = OcclusionCrop.rect(frame: frame, screen: screen,
                                             imageWidth: full.width, imageHeight: full.height,
                                             cropPadding: cropPadding),
-              let cropped = full.cropping(to: rect) else { return nil }
+              var cropped = full.cropping(to: rect) else { return nil }
         let languages = languages(forAny: [linkText] + elementTexts)
         var lastLines: [String] = []
         var attempts = 0
-        for step in upscaleLadder {
+        var narrowed = false
+        var index = 0
+        while index < upscaleLadder.count {
+            let step = upscaleLadder[index]
             attempts += 1
             let crop = enlarged(cropped, by: step)
             let start = Date()
@@ -72,7 +77,16 @@ extension RegionText {
             }
             if let found { return LinkLocation(point: found, lines: lines, attempts: attempts) }
             lastLines = lines
-            if lines.isEmpty { break }
+            if lines.isEmpty {
+                guard index == 0, !narrowed, let region = try? await textRegion(in: cropped, horizontalPaddingRatio: linkRegionHorizontalPaddingRatio),
+                      let cut = cropped.cropping(to: region) else { break }
+                narrowed = true
+                rect = CGRect(x: rect.integral.minX + region.minX, y: rect.integral.minY + region.minY,
+                              width: region.width, height: region.height)
+                cropped = cut
+                continue
+            }
+            index += 1
         }
         return LinkLocation(point: nil, lines: lastLines, attempts: attempts)
     }

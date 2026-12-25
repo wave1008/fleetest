@@ -57,6 +57,19 @@ final class ContainerEndSliverTests: XCTestCase {
             element: sliver, viewport: viewport, in: [list(actions: ["backward"]), sliver], finger: .down))
     }
 
+    /// 寄せる距離は「対象が領域に残る分」と「領域の半分」の小さい方(両方向)
+    func testBoundedJumpNeverPushesTheElementOutOfTheArea() {
+        let low = FTRect(x: 132, y: 632, width: 2268, height: 385)
+        func jump(_ e: ElementInfo, _ v: FTRect, _ f: FTSwipeDirection) -> Double {
+            ContainerEndSliver.boundedJump(element: e, viewport: v, finger: f, ratio: 0.5)
+        }
+        XCTAssertEqual(jump(card(y: 773, height: 244), low, .up), 141)
+        XCTAssertEqual(jump(card(y: 632, height: 244), low, .down), -141)
+        XCTAssertEqual(jump(card(y: 719, height: 81), viewport, .up), 350)
+        XCTAssertEqual(jump(card(y: 100, height: 81), viewport, .down), -350)
+        XCTAssertEqual(jump(card(y: 90, height: 710), viewport, .up), 0)
+    }
+
     /// 向きの名前の無い申告(forward / backward)の容器でも、直下の子が横に並ぶ(横のカルーセル)なら縦の探索の容器にしない
     func testCarouselWithUnnamedActionsIsNotTheVerticalContainer() {
         let carousel = list(actions: ["forward", "backward"], frame: FTRect(x: 0, y: 700, width: 400, height: 100))
