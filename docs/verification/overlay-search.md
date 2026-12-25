@@ -11,9 +11,12 @@
 - 欄の値は次のどれか(`vscode-fleetest/test/overlaySearchMatrix.test.mjs` が行・列の揃いと参照の実在を落とす):
   - `replay:<id>` = `Scripts/replay-cases/` の再生ケース(MCP で撃つ = iOS は XCUITest の経路。`ft_batch` の DSL の行も通る)
   - `e2e:<パス>` = シナリオのファイル(`_disabled/` は陽性対照 = 落ちるのが正しい形)
-  - `OI-<n>` = 台帳(open-issues.md・open-issues-deferred.md・open-issues-no-material.md)の項目(未対処・据え置きの形)
+  - `OI-<n>` = 台帳(open-issues.md・open-issues-waiting.md・open-issues-deferred.md・open-issues-no-material.md)の項目(未対処・据え置きの形)
   - `未確認` = 誰も確かめていない形。**探索の周はこの欄を毎回突く**(手引きの常設の重点)
 - 1つの欄に複数を `・` で並べてよい。どのモードの証拠かは欄の中に括弧で書く
+
+表の形とは別に、iOS の申告の無い木(XCUITest)では、型 `sheet`(アプリのアクションシート・確認ダイアログ)が前面にあって対象がその外なら払う前に断る
+(`FrontSheetGate`。docs/commands.md の探索の段落)。
 
 | 覆いの形 | 向き | iOS | Android |
 |---|---|---|---|

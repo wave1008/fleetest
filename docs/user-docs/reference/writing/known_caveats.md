@@ -81,6 +81,7 @@ Pay special attention to the ones that go wrong silently (the step stays green w
 - [`flick` has no notion of the edge](../commands/flick.md#notes) — chained flicks do not tell you whether you arrived; verify the destination yourself afterwards.
 
 ### Gestures for maps and canvases (doubleTap, pinchIn, pinchOut, gesture, hold)
+- [In the iOS xcuitest mode, Compose Multiplatform does not recognize `doubleTap`](../commands/gestures.md#notes) — it works in the default inapp-boost mode.
 - [On Android a pinch zooms 10–20% less than `scale`](../commands/gestures.md#notes) — check a range, not equality.
 - [On iOS, `setPickerValue` taps a wheel it could not set by value to check the rows next to it](../commands/gestures.md#notes) — on a wheel that does not move when set by value, only the next row is reached; for rows further away, tap one row off the centre to turn it a row at a time.
 - [`setPickerValue` turns exactly one wheel](../commands/gestures.md#notes) — name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.

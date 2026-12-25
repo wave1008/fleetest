@@ -81,6 +81,7 @@
 - [flick は端に着いたかを判定しない](../commands/flick_ja.md#注意点) — 並べて送っても到達は分かりません。フリックした後は自分で到達先を検証します。
 
 ### マップ・キャンバス系のジェスチャ(doubleTap, pinchIn, pinchOut, gesture, hold)
+- [iOS の xcuitest モードでは Compose Multiplatform の `doubleTap` が効かない](../commands/gestures_ja.md#注意点) — 既定の inapp-boost モードでは動きます。
 - [Android のピンチの倍率は指定より 1〜2 割小さく出る](../commands/gestures_ja.md#注意点) — 一致でなく範囲で確認します。
 - [iOS の `setPickerValue` は、値で合わなかったホイールを押して隣の行を確認する](../commands/gestures_ja.md#注意点) — 値の指定で動かないホイールで届くのは隣の行までです。遠い行は中心から1行ずれた所を押して1行ずつ回します。
 - [`setPickerValue` が回すのはホイール1本だけ](../commands/gestures_ja.md#注意点) — ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールやホイールでない要素は、何も送る前に拒否します。

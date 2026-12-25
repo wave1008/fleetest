@@ -114,14 +114,14 @@ pan (diagonal included), `pinchOut`/`pinchIn` to zoom, `doubleTap` to zoom in. F
 keep in mind:
 
 - **The fingers of a pinch land at the same spot regardless of mode.** On iOS the two fingers
-  sit side by side along the region's long side, 0.8 inside its edges; on Android they sit on the
-  region's short side, 90% of it apart, centred. On an older Xcode a different method is used
+  sit side by side horizontally (vertically only for a region more than twice as tall as wide),
+  0.8 inside its edges; on Android they sit on a 45-degree diagonal, 90% of the region's short side apart, centred. On an older Xcode a different method is used
   instead, and a note on the step says so.
 - **On Android the zoom you get can be 10–20% smaller than `scale`.** The finger movement before the OS or the app recognizes a pinch is not
   counted. `scale: 2.0` gave 1.7–1.9×, and a following `scale: 0.5` came back to 0.9–1.0×. The gap is larger when the pinched area is small.
   Do not compare the zoom for equality; check a range with `verify` (for example, 1.5× or more).
-- **`pinchOut()` / `pinchIn()` written without a target pinch a small area at the centre of the
-  screen**, not the whole screen. **A pinch does not happen when the two fingers land on different
+- **On iOS, `pinchOut()` / `pinchIn()` written without a target pinch a small area at the centre of the
+  screen**, not the whole screen (Android uses the whole screen's frame). **A pinch does not happen when the two fingers land on different
   things**: pinching the whole screen can put one finger on another component and turn the pinch
   into a pan of the map. fleetest therefore picks a spot where both fingers land on the same
   element, narrowing the span if it has to, and pinches the whole screen only when no such spot
@@ -164,6 +164,7 @@ keep in mind:
 
 ## Notes
 
+- **In the iOS xcuitest mode, a Compose Multiplatform app does not recognize `doubleTap`.** It works in the default inapp-boost mode (see "Maps, image viewers, drawing canvases").
 - **On Android a pinch can zoom 10–20% less than `scale`.** Check a range, not equality (see "Maps, image viewers, drawing canvases").
 - **On iOS, `setPickerValue` taps a wheel it could not set by value to check the rows next to it.** Some wheels never move when XCUITest sets them by value (seen on the date wheel of Apple Maps); on those, only the row next to the current one can be reached this way. For rows further away, tap one row off the centre of the wheel to turn it one row at a time, and read the value again. If the app changes other wheels while the wheel is tapped (for example, the time going back to 0:00 when the date changes), the message says so too.
 - **`setPickerValue` turns exactly one wheel.** Name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
