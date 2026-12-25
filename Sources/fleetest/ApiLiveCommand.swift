@@ -182,6 +182,10 @@ struct ApiLiveServe: AsyncParsableCommand {
             }
         }
 
+        // Android の serial は起動のたびに替わる —— serve が生きている間に別の AVD へ移り得るので、起動時の名前を控える
+        let androidSerial = driverOptions.resolvedPlatform == "android" ? driverOptions.serial : nil
+        let startAVD = androidSerial.flatMap { EmulatorControl.avdName(serial: $0) }
+
         var (driver, port, primaryBridge) = try await makeLiveDriver()
         // var: 別のデバイスにポートを取られたとき、解決し直した新しいポートの起動器へ差し替える(下の .refuse)
         var starter = makeAutoStarter(port: port)
@@ -254,6 +258,14 @@ struct ApiLiveServe: AsyncParsableCommand {
                         ok: false, error: Self.stalledCommandMessage(limitSeconds: limit), app: nil, dsl: nil,
                         dslSelector: nil, dslCode: nil, dslNotes: nil, step: nil, bridgeStarting: false, deliveryUnknown: true))
                 }
+            }
+            if let androidSerial,
+               let refusal = Self.androidSwappedMessage(serial: androidSerial, startAVD: startAVD,
+                                                        currentAVD: EmulatorControl.avdName(serial: androidSerial)) {
+                logStderr(refusal)
+                emitRefusal(refusal, app: nil, bridgeStarting: false)
+                ResidentProcessGuard.noteCommandEnd()
+                continue
             }
             // 自動起動が成功した直後は宛先を引き直す(実機 LAN: 起動前の loopback から告知アドレスへ。
             // usb: host はループバックのままだが establish が新たに token を記録している ——
@@ -332,14 +344,19 @@ struct ApiLiveServe: AsyncParsableCommand {
                     // (負荷テストで実測: sim-09/-10 の serve と run の in-app が 8131 を取り合い、
                     // sim-10 の操作が sim-01 → sim-09 へ届き続けた)。同じポートしか返らなければ従来どおり
                     // 次のコマンドでも同じ判定・同じ拒否を繰り返す(黙って固定されない)。
-                    // 観測(下)は差し替え後のドライバで撃つ —— 前のドライバで撃つと他人の画面を出す
-                    var refusal = message
-                    if let resolved = try? await makeLiveDriver(), resolved.1 != port {
-                        refusal = Self.reroutedMessage(fromPort: port, toPort: resolved.1, expectedUDID: udid)
-                        (driver, port, primaryBridge) = resolved
-                        starter = makeAutoStarter(port: port)
-                        await runnerHealth.reset()
+                    // 追従と観測は乗り換えた回だけ、差し替え後のドライバで撃つ —— 前のドライバで撃つと他人の画面を出し、
+                    // その台のセッションを向け直す
+                    guard let resolved = try? await makeLiveDriver(), resolved.1 != port else {
+                        logStderr(message)
+                        emitRefusal(message, app: follower?.sessionTarget,
+                                    bridgeStarting: await bridgeStartingFlag(starter))
+                        ResidentProcessGuard.noteCommandEnd()
+                        continue
                     }
+                    let refusal = Self.reroutedMessage(fromPort: port, toPort: resolved.1, expectedUDID: udid)
+                    (driver, port, primaryBridge) = resolved
+                    starter = makeAutoStarter(port: port)
+                    await runnerHealth.reset()
                     logStderr(refusal)
                     let starting = await bridgeStartingFlag(starter)
                     emitLine(ApiLiveActionResultEvent(ok: false, error: refusal, app: follower?.sessionTarget,
@@ -628,6 +645,24 @@ struct ApiLiveServe: AsyncParsableCommand {
         case .sameDeviceBridgeChanged: return .rebuild
         case .differentDevice: return .refuse(differentDeviceMessage(port: port, expectedUDID: expectedUDID))
         }
+    }
+
+    /// 断って何も撃たず観測もしない回の答え。snapshot まで返すのは、拡張が観測イベントでリクエストを解決するため
+    /// (省くと時間切れで serve が起動し直される)
+    private func emitRefusal(_ message: String, app: String?, bridgeStarting: Bool) {
+        emitLine(ApiLiveActionResultEvent(ok: false, error: message, app: app, dsl: nil, dslSelector: nil,
+                                          dslCode: nil, dslNotes: nil, step: nil, bridgeStarting: bridgeStarting,
+                                          deliveryUnknown: false))
+        emitLine(ApiLiveSnapshotEvent(ok: false, error: message, platform: nil, screen: nil, image: nil,
+                                      elements: nil, notes: [], bridgeStarting: bridgeStarting,
+                                      capturedAtMs: nil, restartableApp: nil))
+    }
+
+    /// serial の AVD 名が起動時と違えば断る文。**読めない(nil)は「替わった」に倒さない**(物理端末は常に nil)
+    static func androidSwappedMessage(serial: String, startAVD: String?, currentAVD: String?) -> String? {
+        guard let startAVD, let currentAVD, startAVD != currentAVD else { return nil }
+        return "\(serial) is now \(currentAVD), not \(startAVD) — this command was not sent."
+            + "\nReopen live control for this device to continue."
     }
 
     /// **人間向け**(拡張のライブ操作パネルを見ている人が読む。MCP のエージェント向け文言

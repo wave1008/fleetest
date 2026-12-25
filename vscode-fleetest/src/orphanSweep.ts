@@ -6,6 +6,7 @@
 import { execFile } from "node:child_process";
 import { childEnv } from "./childEnv";
 import { t } from "./i18n";
+import { splitCommand } from "./residentProcesses";
 
 const ORPHAN_PPID = 1;
 
@@ -22,12 +23,15 @@ const ORPHAN_PPID = 1;
 // E2E を接続断で赤にした。Android の孤児 screenrecord は実際に E2E を落とす)。
 // "fleetest" の直後が "-" なので上のサブコマンド判定(`fleetest(?:\s|$)`)には一致せず、専用の
 // 枝が要る(residentProcesses.ts の stream 判定と同じ理由)。
-const ORPHAN_COMMAND_RE =
-  /(^|\/)fleetest(?:\s|$).*\bapi\s+(?:live\s+serve|host-metrics|monitor|run|device-stream)(?:\s|$)|(^|\/)fleetest-(?:simstream|androidstream|devicepoll)(?:\s|$)/;
+// サブコマンドは引数の側だけに、ヘルパー名は実行ファイルだけに当てる(splitCommand の doc)
+const ORPHAN_SUBCOMMAND_RE = /\bapi\s+(?:live\s+serve|host-metrics|monitor|run|device-stream)(?:\s|$)/;
+const ORPHAN_HELPER_RE = /^fleetest-(?:simstream|androidstream|devicepoll)$/;
+const ORPHAN_RUN_RE = /\bapi\s+run(?:\s|$)/;
 
-// `api run` だけの部分集合(ORPHAN_COMMAND_RE の一部)。自前の後始末を持つので orphanSignal が
-// SIGTERM だけを送る対象を絞るのに使う(process-lifecycle.md「終了猶予の方針」)。
-const ORPHAN_RUN_RE = /(^|\/)fleetest(?:\s|$).*\bapi\s+run(?:\s|$)/;
+function isOrphanCommand(command: string): boolean {
+  const { name, args } = splitCommand(command);
+  return ORPHAN_HELPER_RE.test(name) || (name === "fleetest" && ORPHAN_SUBCOMMAND_RE.test(args));
+}
 
 export interface OrphanCandidate {
   readonly pid: number;
@@ -58,7 +62,7 @@ export function parseOrphanCandidates(psOutput: string): OrphanCandidate[] {
     if (ppid !== ORPHAN_PPID) {
       continue;
     }
-    if (!ORPHAN_COMMAND_RE.test(command)) {
+    if (!isOrphanCommand(command)) {
       continue;
     }
     out.push({ pid, command });
@@ -71,13 +75,12 @@ export function parseOrphanPids(psOutput: string): number[] {
   return parseOrphanCandidates(psOutput).map((c) => c.pid);
 }
 
-/** `api run` は SIGTERM のみ(自前の後始末 = dispatch.lock の解放・run.json 書き込みを SIGKILL で
- *  刺し殺さない。process-lifecycle.md「終了猶予の方針」)。Reload Window 直後は旧拡張ホストの死を
- *  検知した run が既に ParentDeathWatch 経由で後始末中であることがあり、そこへ SIGKILL を打つと
- *  後始末が完走しない。他の孤児(live serve/host-metrics/monitor/device-stream・配信ヘルパー)は
- *  後始末を持たないので SIGKILL。 */
-export function orphanSignal(command: string): NodeJS.Signals {
-  return ORPHAN_RUN_RE.test(command) ? "SIGTERM" : "SIGKILL";
+/** 孤児へ送る signal。null = 送らない。**`api run` には何も送らない**(DR-385): 親の死を見た run は自分へ SIGTERM を
+ *  送って後始末に入っている(ParentDeathWatch)ので、こちらの SIGTERM は2回目の中断になり強制終了させる。
+ *  他の孤児(live serve/host-metrics/monitor/device-stream・配信ヘルパー)は後始末を持たないので SIGKILL。 */
+export function orphanSignal(command: string): NodeJS.Signals | null {
+  const { name, args } = splitCommand(command);
+  return name === "fleetest" && ORPHAN_RUN_RE.test(args) ? null : "SIGKILL";
 }
 
 /** 候補プロセスの環境(`ps -Eo command= -p <pid>` の出力)に、拡張 / fleetest が起こした印
@@ -96,7 +99,7 @@ export interface OrphanSweepDeps {
   listProcesses: () => Promise<string>;
   /** その pid の環境を含む行(`ps -Eo command= -p <pid>`)。読めなければ空文字 = 印なし扱い */
   readEnvironment: (pid: number) => Promise<string>;
-  /** signal は orphanSignal が候補の command から決める(api run = SIGTERM・他 = SIGKILL)。 */
+  /** signal は orphanSignal が候補の command から決める(api run には呼ばない)。 */
   kill: (pid: number, signal: NodeJS.Signals) => void;
 }
 
@@ -134,7 +137,7 @@ const defaultDeps: OrphanSweepDeps = {
   kill: (pid, signal) => process.kill(pid, signal),
 };
 
-/** ps 実行→抽出→所有の確認→kill(signal は orphanSignal)。エラーは握って log に1行
+/** ps 実行→抽出→所有の確認→kill(signal は orphanSignal。null は残して知らせる)。エラーは握って log に1行
  * (掃除は best-effort、activate を失敗させない)。掃除した PID と、同名だが印が無くて
  * 見送った本数を log に報告する。 */
 export async function sweepOrphans(
@@ -155,14 +158,20 @@ export async function sweepOrphans(
   }
 
   const killed: number[] = [];
+  const leftRunning: number[] = [];
   let skippedUnowned = 0;
   for (const c of candidates) {
     if (!isSpawnedByFleetest(await deps.readEnvironment(c.pid))) {
       skippedUnowned += 1;
       continue;
     }
+    const signal = orphanSignal(c.command);
+    if (signal === null) {
+      leftRunning.push(c.pid);
+      continue;
+    }
     try {
-      deps.kill(c.pid, orphanSignal(c.command));
+      deps.kill(c.pid, signal);
       killed.push(c.pid);
     } catch (error) {
       // ESRCH(既に終了済み)を含め、個別の失敗で全体を止めない。
@@ -173,6 +182,9 @@ export async function sweepOrphans(
   }
   if (killed.length > 0) {
     log(t("workbench.orphanSweep.sweptLog", { pids: killed.join(", ") }));
+  }
+  if (leftRunning.length > 0) {
+    log(t("workbench.orphanSweep.runLeftLog", { pids: leftRunning.join(", ") }));
   }
   if (skippedUnowned > 0) {
     log(t("workbench.orphanSweep.skippedUnownedLog", { count: skippedUnowned }));

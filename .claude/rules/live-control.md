@@ -105,3 +105,8 @@ paths:
 - **serve にコマンドを足したら、操作記録の DSL の行(`LiveOperationDSL.built(for:)`。外から読む口は `rendered`)を足すか、行を持たない理由を
   `LiveOperationDSLTests.commandsWithoutALine` に書く**(全数を `perform` の case と突き合わせて落とす)。変換は MCP の下書きと同じ
   `FlowStep` → `ScenarioCodeGen` を通し、拡張(TS)に変換を書かない(同じ操作の行が MCP とライブ操作で割れる)
+- **serve は起こす直前に宛先(serial・port・udid)を取り直す**(`MonitorLiveController.startServeAfterRefresh` だけから起こす)。控えのまま
+  起こすと、起動し直しで入れ替わった Emulator の serial の別の台を操作する。取れない・一覧に無い・Android で serial が無いときは起こさない
+  (次の操作で取り直す)。**serve が生きている間の入れ替わり**は serve 側が起動時の AVD 名と命令ごとに比べて断る(読めない台は断らない)
+- **宛先のデバイスでないと断った回は、乗り換えられたときだけ追従・観測する**(乗り換えられずに前のドライバで観測すると他人の画面を出す。
+  `emitRefusal` は snapshot まで返す = 省くと拡張が時間切れで serve を起動し直す)

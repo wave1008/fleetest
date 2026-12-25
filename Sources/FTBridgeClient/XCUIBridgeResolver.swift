@@ -50,17 +50,21 @@ public enum XCUIBridgeResolver {
             return Resolution(endpoint: preferredEndpoint, note: nil, inApp: nil)
         }
         return await resolve(preferred: preferred, inAppDevice: status.device,
+                             inAppUDID: BridgeDiscovery.resolveUDID(
+                                 reported: status.udid,
+                                 recorded: repoRoot.flatMap { BridgeDeviceRecord.load(port: preferred, repoRoot: $0) }),
                              sessionBundleID: status.sessionBundleID, repoRoot: repoRoot,
                              autoStart: autoStart, logsReroute: logsReroute, logger: logger)
     }
 
     /// in-app ブリッジのデバイス名が `/status` 以外から分かっているときの入口(背面で止まった in-app ブリッジは
     /// `/status` に答えないので、呼び手が台帳の udid からシミュレータ名を引いて渡す。ExploreDriverResolver)
-    public static func resolve(preferred: UInt16, inAppDevice device: String, sessionBundleID: String?,
+    public static func resolve(preferred: UInt16, inAppDevice device: String, inAppUDID udid: String?,
+                               sessionBundleID: String?,
                                repoRoot: URL?, autoStart: Bool = true, logsReroute: Bool = true,
                                logger: @escaping @Sendable (String) -> Void = { _ in }) async -> Resolution {
         let preferredEndpoint = endpoint(port: preferred, repoRoot: repoRoot)
-        let scan = await scanBridges(device: device, excluding: preferred, repoRoot: repoRoot)
+        let scan = await scanBridges(device: device, udid: udid, excluding: preferred, repoRoot: repoRoot)
         // in-app が住んでいるアプリ。**自アプリの判定に要る**ので、分かるときだけ持ち出す
         let inApp = sessionBundleID.map {
             Resolution.InApp(endpoint: preferredEndpoint, bundleID: $0)
@@ -77,7 +81,7 @@ public enum XCUIBridgeResolver {
             logger(note)
             return Resolution(endpoint: preferredEndpoint, note: note, inApp: inApp)
         }
-        return await start(forDevice: device, repoRoot: repoRoot, occupied: scan.live.union([preferred]),
+        return await start(forDevice: device, udid: udid, repoRoot: repoRoot, occupied: scan.live.union([preferred]),
                            fallback: preferredEndpoint, logger: logger)
     }
 
@@ -100,16 +104,28 @@ public enum XCUIBridgeResolver {
         let live: Set<UInt16>
     }
 
-    /// 稼働中ブリッジを1回だけ走査する。デバイス名で相関するのは /status がデバイス名しか
-    /// 返さないため(BridgeProvisioner.scanRunningBridges と同じ制約)
-    private static func scanBridges(device: String, excluding: UInt16, repoRoot: URL?) async -> Scan {
+    /// 相手が同じ台か。**udid が両方分かれば udid だけで決める**(同名の Simulator が2台あると名前は別の台にも当たる)。
+    /// どちらかが分からないときだけ名前(BridgeProvisioner の sameDevice と同じ)
+    static func isSameDevice(name: String, udid: String?, otherName: String, otherUDID: String?) -> Bool {
+        if let udid, let otherUDID { return udid == otherUDID }
+        return name == otherName
+    }
+
+    /// 稼働中ブリッジを1回だけ走査する
+    private static func scanBridges(device: String, udid: String?, excluding: UInt16,
+                                    repoRoot: URL?) async -> Scan {
         let found = await withTaskGroup(of: (UInt16, Bool)?.self) { group in
             for port in portRange where port != excluding {
                 group.addTask {
                     let endpoint = endpoint(port: port, repoRoot: repoRoot)
                     guard let status = try? await client(endpoint, timeout: 2).status(timeout: 2),
                           status.ready else { return nil }
-                    let usable = status.device == device && (status.bridge ?? "xcuitest") != "inapp"
+                    let otherUDID = BridgeDiscovery.resolveUDID(
+                        reported: status.udid,
+                        recorded: repoRoot.flatMap { BridgeDeviceRecord.load(port: port, repoRoot: $0) })
+                    let usable = isSameDevice(name: device, udid: udid,
+                                              otherName: status.device, otherUDID: otherUDID)
+                        && (status.bridge ?? "xcuitest") != "inapp"
                     return (port, usable)
                 }
             }
@@ -123,9 +139,9 @@ public enum XCUIBridgeResolver {
                     live: Set(found.map(\.0)))
     }
 
-    /// 空きポートに XCUITest ブリッジを起動する。udid はデバイス名から引く(同名が複数
+    /// 空きポートに XCUITest ブリッジを起動する。udid が分からなければデバイス名で引く(同名が複数
     /// 起動中なら特定できないので起動しない = 誤ったデバイスを掴むより指定ポートのまま返す)
-    private static func start(forDevice device: String, repoRoot: URL?, occupied: Set<UInt16>,
+    private static func start(forDevice device: String, udid: String?, repoRoot: URL?, occupied: Set<UInt16>,
                               fallback: BridgeEndpoint,
                               logger: @escaping @Sendable (String) -> Void) async -> Resolution {
         func giveUp(_ reason: String) -> Resolution {
@@ -135,7 +151,9 @@ public enum XCUIBridgeResolver {
         guard let repoRoot else {
             return giveUp("cannot start the XCUITest bridge (repository root unresolved)")
         }
-        let booted = ((try? SimulatorCatalog.devices()) ?? []).filter { $0.booted && $0.name == device }
+        let booted = ((try? SimulatorCatalog.devices()) ?? []).filter {
+            $0.booted && isSameDevice(name: device, udid: udid, otherName: $0.name, otherUDID: $0.udid)
+        }
         guard booted.count == 1 else {
             return giveUp("cannot start the XCUITest bridge"
                 + " (device \"\(device)\" is ambiguous: \(booted.count) booted)")

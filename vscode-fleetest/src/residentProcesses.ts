@@ -120,13 +120,56 @@ export const BRIDGE_RESIDENT_TYPES: ReadonlySet<ResidentType> = new Set([
  *  (process-lifecycle.md「終了猶予の方針」)。 */
 export const TEARDOWN_RESIDENT_TYPES: ReadonlySet<ResidentType> = new Set(["run"]);
 
-// シナリオ実行バイナリ(`fleetest-scenarios-<project>`。TestProject.productName)も後始末(向きの復元等)を持つが、
-// 分類は汎用の "fleetest" 型に落ちるのでコマンド名で見る
-const SCENARIO_RUNNER_RE = /(^|\/)fleetest-scenarios(?:-[^\s/]+)?(?:\s|$)/;
+// 実行ファイル名で見分けるプロセス。空白を含むパスの切れ目を探すのはこの名前だけ
+const KNOWN_EXECUTABLE_RE =
+  /\/(?:fleetest(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?|xcodebuild|FleetestRunnerUITests-Runner|qemu-system-[A-Za-z0-9_-]+)(?=\s|$)/g;
 
-/** SIGKILL でなく SIGTERM だけを送る相手か(run 型・シナリオ実行バイナリ)。 */
+/** 絶対パスの実行ファイルの先頭部分(空白入りのフォルダ名を含みうる)として読めるか。後ろに別の引数(絶対パス・
+ *  オプション)が挟まるもの、先頭が bin 配下のコマンド(`/usr/bin/git …`)は、その引数なので実行ファイルと読まない */
+function isExecutablePrefix(prefix: string): boolean {
+  return prefix.startsWith("/") && !/ [/-]\S/.test(prefix) && !/\/s?bin\//.test(prefix.split(" ")[0] ?? "");
+}
+
+/** ps のコマンド列を実行ファイル(argv[0] に当たる部分)と引数に分ける。**種別と signal は実行ファイルだけで決める** ——
+ *  コマンド列の全体に当てると `git -C …/fleetest status` のような無関係のプロセスが停止の対象になる */
+export function splitCommand(
+  command: string,
+  binaryDirs: readonly string[] = [],
+): { exe: string; name: string; args: string } {
+  const cmd = command.trim();
+  const split = (exe: string) => ({ exe, name: exe.slice(exe.lastIndexOf("/") + 1), args: cmd.slice(exe.length).trim() });
+  for (const raw of binaryDirs) {
+    const dir = raw.replace(/\/+$/, "");
+    if (dir && cmd.startsWith(`${dir}/`)) {
+      return split(`${dir}/${cmd.slice(dir.length + 1).split(/\s/)[0] ?? ""}`);
+    }
+  }
+  for (const m of cmd.matchAll(KNOWN_EXECUTABLE_RE)) {
+    const end = (m.index ?? 0) + m[0].length;
+    const next = cmd.slice(end).trim().split(/\s+/)[0] ?? "";
+    // 次の語が相対パスの形なら、空白入りのフォルダ名の途中
+    if (/^[^-/].*\//.test(next)) {
+      continue;
+    }
+    if (isExecutablePrefix(cmd.slice(0, end))) {
+      return split(cmd.slice(0, end));
+    }
+  }
+  return split(cmd.split(/\s+/)[0] ?? "");
+}
+
+/** SIGKILL でなく SIGTERM だけを送る相手か(run 型・シナリオ実行バイナリ・`api services-owner`・`api fm-serve`)。
+ *  後の3つは分類が汎用の "fleetest" 型なので実行ファイル名と引数で見る */
 export function hasOwnTeardown(p: Pick<ResidentProcess, "type" | "command">): boolean {
-  return TEARDOWN_RESIDENT_TYPES.has(p.type) || SCENARIO_RUNNER_RE.test(p.command);
+  if (TEARDOWN_RESIDENT_TYPES.has(p.type)) {
+    return true;
+  }
+  const { name, args } = splitCommand(p.command);
+  return (
+    name === "fleetest-scenarios" ||
+    name.startsWith("fleetest-scenarios-") ||
+    (name === "fleetest" && /^api\s+(?:services-owner|fm-serve)(?:\s|$)/.test(args))
+  );
 }
 
 // ResidentType → 辞書キー(表示ラベル)。fleetest は素の CLI 名で ja/en 差が無いためキー無し。
@@ -149,11 +192,6 @@ function typeLabel(type: ResidentType, locale: Locale): string {
   const key = TYPE_LABEL_KEY[type];
   return key ? rt(key, locale) : "fleetest";
 }
-
-// fleetest CLI をパス前置(相対/絶対)を問わずサブコマンド位置で判定する土台。fleetest-mcp /
-// fleetest-simstream / fleetest-androidstream は "fleetest" の直後が "-" なので (?:\s|$) に当たらず、
-// この正規表現には一致しない(それぞれ専用の前置チェックで先に捕まえる)。
-const FLEETEST_CLI_RE = /(^|\/)fleetest(?:\s|$)/;
 
 const SIM_UDID_RE = /CoreSimulator\/Devices\/([0-9A-Fa-f-]{36})/;
 
@@ -187,49 +225,51 @@ export function classifyResident(
     return null;
   }
 
+  const binaryDirs = typeof opts.binaryDir === "string" ? [opts.binaryDir] : (opts.binaryDir ?? []);
+  const { exe, name, args } = splitCommand(cmd, binaryDirs);
+
   // 1. helper バイナリ(専用プロセス名。fleetest CLI 判定より先に確定させる)
-  if (/(^|\/)fleetest-mcp(?:\s|$)/.test(cmd)) {
+  if (name === "fleetest-mcp") {
     return { type: "mcp", detail: "" };
   }
-  if (/(^|\/)fleetest-(?:sim|android)stream(?:\s|$)/.test(cmd)) {
+  if (name === "fleetest-simstream" || name === "fleetest-androidstream") {
     const serial = extractArg(cmd, "--serial") || extractArg(cmd, "--device") || extractArg(cmd, "--udid");
     return { type: "stream", detail: serial };
   }
   // 1b. その他の fleetest-<name> helper を汎用に拾う(専用判定の後。新規 helper のもれ防止)。
   //     detail に helper 名を出して種別「fleetest」の中で区別できるようにする。
-  const genericHelper = cmd.match(/(^|\/)(fleetest-[A-Za-z0-9][A-Za-z0-9._-]*)(?:\s|$)/);
-  if (genericHelper) {
-    return { type: "fleetest", detail: genericHelper[2] ?? "" };
+  if (/^fleetest-[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+    return { type: "fleetest", detail: name };
   }
 
   // 2. fleetest CLI サブコマンド
-  if (FLEETEST_CLI_RE.test(cmd)) {
-    if (/\bapi\s+monitor(?:\s|$)/.test(cmd)) {
-      return { type: "monitor", detail: extractArg(cmd, "--project") || extractArg(cmd, "--profile") };
+  if (name === "fleetest") {
+    if (/\bapi\s+monitor(?:\s|$)/.test(args)) {
+      return { type: "monitor", detail: extractArg(args, "--project") || extractArg(args, "--profile") };
     }
-    if (/\bapi\s+host-metrics(?:\s|$)/.test(cmd)) {
+    if (/\bapi\s+host-metrics(?:\s|$)/.test(args)) {
       // リモート機のぶんは `remote exec <machine> -- api host-metrics`(モニターのグラフを
       // マシンごとに出す。monitorProcessManager.ts)。手元のぶんと並ぶので機械名を detail に出す
-      return { type: "host-metrics", detail: remoteExecMachine(cmd) };
+      return { type: "host-metrics", detail: remoteExecMachine(args) };
     }
-    if (/\bapi\s+live\s+serve(?:\s|$)/.test(cmd)) {
-      const dev = extractArg(cmd, "--device") || extractArg(cmd, "--name");
+    if (/\bapi\s+live\s+serve(?:\s|$)/.test(args)) {
+      const dev = extractArg(args, "--device") || extractArg(args, "--name");
       return { type: "live-serve", detail: dev };
     }
     // 実行(run)。孤児化するとプロファイル全デバイスのブリッジを占有し続けるため対象に含める。
-    if (/\bapi\s+run(?:\s|$)/.test(cmd) || /(^|\/)fleetest\s+run(?:\s|$)/.test(cmd)) {
-      return { type: "run", detail: extractArg(cmd, "--profile") };
+    if (/\bapi\s+run(?:\s|$)/.test(args) || /^run(?:\s|$)/.test(args)) {
+      return { type: "run", detail: extractArg(args, "--profile") };
     }
     // 止まらない録画 client の見張り(IOSSimulatorVideoRecorder.handOff が起こす。親の run より長生きするのが目的)
-    if (/\bapi\s+recorder-watch(?:\s|$)/.test(cmd)) {
-      return { type: "recorder-watch", detail: extractArg(cmd, "--pid") };
+    if (/\bapi\s+recorder-watch(?:\s|$)/.test(args)) {
+      return { type: "recorder-watch", detail: extractArg(args, "--pid") };
     }
     // その他の fleetest CLI 常駐(start-all-devices 等の一括操作を含む取りこぼし受け)
     return { type: "fleetest", detail: "" };
   }
 
   // 3. iOS ブリッジ本体: FleetestRunner の xctestrun を回す xcodebuild
-  if (/\bxcodebuild\b/.test(cmd) && /test-without-building/.test(cmd) && /FleetestRunner/.test(cmd)) {
+  if (name === "xcodebuild" && /test-without-building/.test(args) && /FleetestRunner/.test(args)) {
     const udid = extractArg(cmd, "-destination")
       ? (cmd.match(/-destination[= ]+id=([0-9A-Fa-f-]{36})/)?.[1] ?? "")
       : "";
@@ -237,7 +277,7 @@ export function classifyResident(
   }
 
   // 4. シミュレータ内 XCUITest ランナー(in-app 判定より先。ランナー自身は inapp ではない)
-  if (/FleetestRunnerUITests-Runner/.test(cmd)) {
+  if (name === "FleetestRunnerUITests-Runner") {
     return { type: "sim-runner", detail: cmd.match(SIM_UDID_RE)?.[1] ?? "" };
   }
 
@@ -248,26 +288,24 @@ export function classifyResident(
     const app = cmd.match(
       /CoreSimulator\/Devices\/([0-9A-Fa-f-]{36})\/data\/Containers\/Bundle\/Application\/[^/]+\/([^/]+)\.app\//,
     );
-    if (app && opts.inappBridges.has((app[1] ?? "").toUpperCase())) {
+    if (app && isExecutablePrefix(cmd.slice(0, app.index)) && opts.inappBridges.has((app[1] ?? "").toUpperCase())) {
       return { type: "inapp-bridge", detail: app[2] ?? "" };
     }
   }
 
   // 5. Android エミュレータ(qemu)。fleetest のフリートはここに含まれる。
   //    `fleetest devices down` が `pkill -f sdk/emulator/qemu` で全 qemu を落とすのと対象範囲を揃える。
-  if ((/qemu-system-/.test(cmd) || /sdk\/emulator\/qemu/.test(cmd)) && /\s-avd\s+\S/.test(cmd)) {
+  if ((name.startsWith("qemu-system-") || /sdk\/emulator\/qemu/.test(exe)) && /\s-avd\s+\S/.test(cmd)) {
     return { type: "emulator", detail: extractArg(cmd, "-avd") };
   }
 
   // 6. フォールバック: リポジトリのビルド成果物ディレクトリ配下の実行ファイルは、名前を問わず
   //    fleetest 由来として拾う(この repo から新規追加されたバイナリのもれ防止)。
   // 置き場は複数ありうる(実体と、リンクを経た設定上の置き場。binaryPathResolve.binaryDirs)
-  const binaryDirs = typeof opts.binaryDir === "string" ? [opts.binaryDir] : (opts.binaryDir ?? []);
   for (const raw of binaryDirs) {
-    const exe = cmd.split(/\s+/)[0] ?? "";
     const dir = raw.replace(/\/+$/, "");
     if (dir && (exe === dir || exe.startsWith(`${dir}/`))) {
-      return { type: "fleetest", detail: exe.split("/").pop() ?? "" };
+      return { type: "fleetest", detail: name };
     }
   }
 
@@ -451,7 +489,7 @@ export interface ResidentKillTarget {
 
 /** 「すべて終了」の掃討で実際に撃つ対象と signal を決める純粋関数(monitorPanel.ts から呼ぶ)。
  *  ブリッジ型は対応する `bridge down` が断られていれば対象から外す(他セッション/MCP が使用中の
- *  可能性があるため)。run 型(TEARDOWN_RESIDENT_TYPES)は SIGTERM のみ、他は SIGKILL。 */
+ *  可能性があるため)。自前の後始末を持つもの(hasOwnTeardown)は SIGTERM のみ、他は SIGKILL。 */
 export function planResidentKill(
   processes: readonly ResidentProcess[],
   opts: ResidentKillPlanOptions,

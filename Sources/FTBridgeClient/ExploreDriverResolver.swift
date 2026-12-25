@@ -69,7 +69,8 @@ public enum ExploreDriverResolver {
                 bootedSimulators: ((try? SimulatorCatalog.devices()) ?? []).filter(\.booted)
                     .map { (udid: $0.udid, name: $0.name) })
             : nil
-        let udid = (status?.device).flatMap(bootedSimulatorUDID) ?? suspended?.udid
+        // 申告があればそれ(名前引きは同名2台で決められない)
+        let udid = status?.udid ?? (status?.device).flatMap(bootedSimulatorUDID) ?? suspended?.udid
         guard status?.bridge == "inapp" || suspended != nil else {
             // **実機は `/status.udid` を自己申告できない**(SIMULATOR_UDID が無い)ので、
             // 名前引きも当たらない実機はここまで `udid == nil` のまま。`.device` ファイルは
@@ -98,6 +99,7 @@ public enum ExploreDriverResolver {
         // in-app だった(または背面で止まった in-app)= 同じデバイスの XCUITest ブリッジへ振り替える(無ければ起動する)
         let resolution = if let suspended {
             await XCUIBridgeResolver.resolve(preferred: preferred, inAppDevice: suspended.name,
+                                             inAppUDID: suspended.udid,
                                              sessionBundleID: suspended.bundleID, repoRoot: repoRoot,
                                              logsReroute: false, logger: logger)
         } else {
@@ -121,18 +123,17 @@ public enum ExploreDriverResolver {
     }
 
     /// 答えないポートを「背面で止まった in-app ブリッジ」と読んでよいか(純粋関数)。台帳の udid が**起動中の**
-    /// シミュレータで、その名前が起動中のシミュレータの中で一意なときだけ(XCUITest の相方はデバイス名で探すので、
-    /// 同名2台では別の機の相方を掴む)。台帳が無い・止まったシミュレータの残骸は nil = 従来どおり答えないポートとして扱う
+    /// シミュレータのときだけ(相方の XCUITest は udid で照合するので、同名の台があってもよい)。
+    /// 台帳が無い・止まったシミュレータの残骸は nil = 従来どおり答えないポートとして扱う
     static func suspendedInAppRecord(record: (udid: String, bundleID: String)?,
                                      bootedSimulators: [(udid: String, name: String)])
         -> (udid: String, bundleID: String, name: String)? {
         guard let record,
-              let name = bootedSimulators.first(where: { $0.udid == record.udid })?.name,
-              bootedSimulators.filter({ $0.name == name }).count == 1 else { return nil }
+              let name = bootedSimulators.first(where: { $0.udid == record.udid })?.name else { return nil }
         return (record.udid, record.bundleID, name)
     }
 
-    /// /status はデバイス名しか返さないので名前で引く。**同名が複数起動していたら諦める**
+    /// udid を申告しないブリッジは名前で引く。**同名が複数起動していたら諦める**
     /// (誤ったデバイスへ向けない。XCUIBridgeResolver.start と同じ判断)
     private static func bootedSimulatorUDID(_ device: String) -> String? {
         let booted = ((try? SimulatorCatalog.devices()) ?? []).filter { $0.booted && $0.name == device }

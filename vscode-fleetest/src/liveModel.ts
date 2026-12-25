@@ -752,6 +752,24 @@ export function devicesToOptions(devices: readonly LiveDevice[]): LiveDeviceOpti
 
 export const FALLBACK_DEVICE_ID = "config-fallback";
 
+/** serve を起こす直前に取り直した一覧から宛先を選ぶ。Android の serial 無しを起こさないのは、`--serial` を省いた serve が
+ * 接続中の唯一の別の台を操作するため(Emulator の serial は起動のたびに替わる)。 */
+export type LiveServeTarget =
+  | { readonly kind: "ready"; readonly option: LiveDeviceOption }
+  | { readonly kind: "gone" }
+  | { readonly kind: "notRunning" };
+
+export function serveTargetFromList(devices: readonly LiveDeviceOption[], id: string): LiveServeTarget {
+  const option = devices.find((device) => device.id === id);
+  if (!option) {
+    return { kind: "gone" };
+  }
+  if (option.platform === "android" && id !== FALLBACK_DEVICE_ID && !option.serial?.trim()) {
+    return { kind: "notRunning" };
+  }
+  return { kind: "ready", option };
+}
+
 export function fallbackDeviceOption(source: FallbackDeviceSource): LiveDeviceOption {
   const ref = buildFallbackDevice(source);
   return {

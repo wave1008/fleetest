@@ -61,11 +61,11 @@ test("待つのは再バインド中だけ・上限を置く", () => {
 
 test("再バインドは起動の成否に関わらず待ち手を解放する", () => {
   const source = controllerSource();
-  const fn = body(source, "private rebindServeProcess(device: LiveDeviceRef): void {");
+  const fn = body(source, "private startServeAfterRefresh(epoch: number): void {");
   assert.match(
     fn,
     /startServeProcess\(target\);\s*\}\s*this\.wakeServeReadyWaiters\(\);/,
-    "startLatest の終端で待ち手を起こすこと(起動しなかった回を待たせ続けない)",
+    "起動の終端で待ち手を起こすこと(起動しなかった回を待たせ続けない)",
   );
 });
 
@@ -80,4 +80,20 @@ test("再バインドの timer は同期で走る startLatest より前に宣言
   assert.notEqual(declared, -1, "timer の宣言が見つからない");
   assert.notEqual(firstUse, -1, "clearTimeout(timer) が見つからない");
   assert.ok(declared < firstUse, "timer は startLatest の定義より前に宣言すること");
+});
+
+// 控えた serial・port のまま起こすと、入れ替わった Emulator を操作する(Android の serve は台の本人確認を持たない)
+test("serve の起動は再バインドも自動再起動も、宛先を取り直してから", () => {
+  const source = controllerSource();
+  assert.equal((source.match(/this\.startServeProcess\(/g) ?? []).length, 1, "起動の口は startServeAfterRefresh だけ");
+  const start = body(source, "private startServeAfterRefresh(epoch: number): void {");
+  assert.match(start, /refreshServeTarget\(\)[\s\S]*this\.startServeProcess\(target\)/);
+  assert.match(start, /if \(usable && /, "取り直せなかった回は起こさない");
+  assert.match(body(source, "private rebindServeProcess("), /this\.startServeAfterRefresh\(epoch\)/);
+  assert.match(body(source, "private scheduleServeRestart(): void {"), /this\.startServeAfterRefresh\(/);
+  assert.match(body(source, "private async sendServeCommandNow("),
+    /this\.serveTargetError !== undefined && [\s\S]*this\.startServeAfterRefresh\([\s\S]*await this\.awaitServeRebind\(\)/,
+    "宛先が取れなかった後の操作は、取り直してから断る");
+  const refresh = body(source, "private async refreshServeTarget(): Promise<boolean> {");
+  assert.match(refresh, /await this\.queryLocalDevices\(\)[\s\S]*serveTargetFromList\(listed, id\)/);
 });

@@ -41,6 +41,14 @@ export const liveStrings = {
     ja: "デバイス一覧の取得に失敗しました: {error}",
     en: "Failed to fetch the device list: {error}",
   },
+  "live.serveTargetGone": {
+    ja: "デバイス「{name}」が一覧にありません。実行プロファイルの devices 設定を確認して、デバイスを選び直してください。",
+    en: "Device \"{name}\" is not in the device list. Check the run profile's devices setting and reselect the device.",
+  },
+  "live.serveTargetNotRunning": {
+    ja: "デバイス「{name}」が起動していません。起動してから、もう一度操作してください。",
+    en: "Device \"{name}\" is not running. Boot it, then try again.",
+  },
   "live.serveSpawnFailed": {
     ja: "[live serve] プロセスの起動に失敗しました: {error}",
     en: "[live serve] Failed to start process: {error}",

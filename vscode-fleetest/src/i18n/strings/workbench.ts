@@ -256,6 +256,10 @@ export const workbenchStrings = {
     ja: "[fleetest] 孤児化した常駐プロセスを掃除しました: PID {pids}",
     en: "[fleetest] Cleaned up orphaned resident processes: PID {pids}",
   },
+  "workbench.orphanSweep.runLeftLog": {
+    ja: "[fleetest] 前の実行(api run)が残っています: PID {pids}。後処理をしてから自分で終わるので、停止の合図は送りません\n終わらないときは、ターミナルで kill <PID> を実行してください",
+    en: "[fleetest] A previous run (api run) is still running: PID {pids}. It finishes its own cleanup and exits, so no signal is sent\nIf it does not exit, run kill <PID> in a terminal",
+  },
   "workbench.orphanSweep.skippedUnownedLog": {
     ja: "[fleetest] 同名の孤児プロセス {count} 件は拡張が起動したものではないので触りませんでした(FT_PARENT_PID なし)",
     en: "[fleetest] Left {count} same-name orphan process(es) alone: not spawned by the extension (no FT_PARENT_PID)",

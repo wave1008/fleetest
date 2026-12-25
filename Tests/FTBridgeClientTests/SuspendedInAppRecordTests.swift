@@ -23,9 +23,10 @@ final class SuspendedInAppRecordTests: XCTestCase {
             record: record, bootedSimulators: [(udid: "BBBB-2", name: "iPhone-02")]), "台帳のシミュレータが起動していない = 残骸")
     }
 
-    /// XCUITest の相方はデバイス名で探すので、同名2台では別の機の相方を掴む
-    func testDuplicateNameIsNotTrusted() {
-        XCTAssertNil(ExploreDriverResolver.suspendedInAppRecord(
-            record: record, bootedSimulators: [(udid: "AAAA-1", name: "iPhone"), (udid: "BBBB-2", name: "iPhone")]))
+    /// 相方の XCUITest は udid で照合するので、同名2台でも台帳の台を採る
+    func testDuplicateNameStillResolvesToTheRecordedUDID() throws {
+        let found = try XCTUnwrap(ExploreDriverResolver.suspendedInAppRecord(
+            record: record, bootedSimulators: [(udid: "BBBB-2", name: "iPhone"), (udid: "AAAA-1", name: "iPhone")]))
+        XCTAssertEqual(found.udid, "AAAA-1")
     }
 }

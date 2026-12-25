@@ -29,6 +29,7 @@ import {
   buildDeviceArgs,
   describeElementShort,
   devicesToOptions,
+  FALLBACK_DEVICE_ID,
   fallbackDeviceOption,
   hitTestElement,
   isTextInputElement,
@@ -52,6 +53,7 @@ import {
   sameLiveDeviceRef,
   serializeLiveServeCommand,
   serveCommandAllowanceMs,
+  serveTargetFromList,
   swipeDirectionLabel,
   toSnapshotMessage,
   traceSummary,
@@ -79,13 +81,17 @@ const SERVE_REQUEST_TIMEOUT_MS = 20000;
  * 超えたら自動再起動を止め、serveUnavailableMessage() を出す(デバイス選び直し=rebind で解除)。 */
 const MAX_CONSECUTIVE_TIMEOUT_KILLS = 3;
 
+/** serve を起こす直前の宛先の取り直し(list-devices)の上限(ms)。adb・ブリッジの走査が固まっても再バインドを
+ * 終わらせる安全弁。超えたら serve を起こさず「取得に失敗」を出す。 */
+const SERVE_TARGET_QUERY_TIMEOUT_MS = 15000;
+
 /** デバイス切り替えの再バインド(rebindServeProcess の stop→start)が終わるのを待つ上限(ms)。
  * 旧 serve は SIGTERM を無視するので、停止は stdin EOF か killServeProcess の2秒後 SIGKILL まで
  * 掛かり、その間 serveProcess は未設定になる。この窓のコマンドを待たずに断ると、利用者が
  * **たった今選び直したデバイス**に対して「起動していません。デバイスを選び直してください」を出す
  * ことになる(案内どおり選び直しても同じ再バインドなので同じ文言が出る)。2秒の停止 + close→spawn
- * の余裕。超えたらそのまま断る(本当に立ち上がらない場合の固まりを作らない)。 */
-const SERVE_REBIND_WAIT_MS = 6000;
+ * の余裕に宛先の取り直しの上限を足す。超えたらそのまま断る(本当に立ち上がらない場合の固まりを作らない)。 */
+const SERVE_REBIND_WAIT_MS = 6000 + SERVE_TARGET_QUERY_TIMEOUT_MS;
 
 /** 再バインドで旧 serve の close を待つ上限(ms)。killServeProcess は SIGTERM の 2 秒後に SIGKILL
  * するので close は通常 2〜3 秒で来る。8 秒は monitorProcessManager の RESTART_CLOSE_TIMEOUT_MS と同じ余裕 */
@@ -215,6 +221,8 @@ export class MonitorLiveController implements vscode.Disposable {
   /** 自動再起動を諦めた状態。true の間は close イベントで再起動をスケジュールしない
    * (rebindServeProcess でリセットされる。詳細はファイル冒頭のコメント参照)。 */
   private serveGaveUp = false;
+  /** 直近の宛先の取り直しで serve を起こせなかった理由。あれば「常駐プロセスが起動していません」の代わりに出す */
+  private serveTargetError: string | undefined;
   /** 「全て終了」(suspendServeForSweep)で畳んでから resumeServeAfterSweep までの間 true。
    * この間は startServeProcess が起動しない(掃討の途中で serve が立ち直り、デバイスの印を書き戻して
    * 掃討に断られる・掃討中のブリッジと取り合う、を作らない)。 */
@@ -361,7 +369,7 @@ export class MonitorLiveController implements vscode.Disposable {
    * neutral: true は bridgeStarting 中の操作失敗(live.bridgeStartingActionNotice)専用 ——
    * 接続系と同じく自動で消える(connectionBannerShown を立てる)が、webview 側はエラー色にしない。 */
   private postActionError(message: string, neutral = false): void {
-    this.connectionBannerShown = neutral || isConnectionClassMessage(message);
+    this.connectionBannerShown = neutral || isConnectionClassMessage(message) || message === this.serveTargetError;
     this.post({ type: "actionError", message, ...(neutral ? { neutral: true } : {}) });
   }
 
@@ -412,6 +420,82 @@ export class MonitorLiveController implements vscode.Disposable {
 
   // ---- デバイス一覧 ---------------------------------------------------------------
 
+  private listDevicesArgs(project: string, config: FleetestConfig): string[] {
+    // --profile が無いと machines/ が複数のとき「マシン名が未登録」で落ちる(monitorDeviceOps.ts と同経路)
+    const args = ["api", "list-devices", "--project", project];
+    if (config.profile) {
+      args.push("--profile", config.profile);
+    }
+    return args;
+  }
+
+  /** この Mac の一覧を取る(busy・画面の選択には触れない)。文字列 = 取れなかった理由 */
+  private async queryLocalDevices(): Promise<LiveDeviceOption[] | string> {
+    const config = this.deps.getConfig();
+    const resolution = resolveProjectName(this.deps.workspaceRoot, config);
+    if (resolution.kind !== "resolved") {
+      return t("live.projectUnresolved");
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await runOneShot(
+        config.binaryPath, this.deps.workspaceRoot, this.listDevicesArgs(resolution.project, config),
+        this.deps.outputChannel,
+        (proc) => {
+          timer = setTimeout(() => proc.kill("SIGKILL"), SERVE_TARGET_QUERY_TIMEOUT_MS);
+        });
+      const parsed = parseListDevicesResult(result.json);
+      if (parsed) {
+        return devicesToOptions(parsed.devices);
+      }
+      const detail = result.stderrTail.length > 0 ? result.stderrTail : `exit code: ${String(result.exitCode)}`;
+      return t("live.deviceListFailedDetail", { detail });
+    } catch (error) {
+      return t("live.deviceListFailedError", { error: errorMessage(error) });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** serve を起こす直前に選択中のデバイスの宛先(serial・port・udid)を取り直す。控えのまま起こすと、入れ替わった
+   * Emulator の serial の別の台を操作する。他の機械のデバイスはタイルが毎回運び、設定のデバイスは一覧に無い。
+   * false = serve を起こさない。 */
+  private async refreshServeTarget(): Promise<boolean> {
+    for (;;) {
+      const id = this.selectedDeviceId;
+      const cached = this.selectedOption();
+      if (id === undefined || !cached || this.serveSuspendedForSweep) {
+        return false;
+      }
+      let listed: LiveDeviceOption[] = [cached];
+      if (cached.machine === undefined && id !== FALLBACK_DEVICE_ID) {
+        const queried = await this.queryLocalDevices();
+        if (this.selectedDeviceId !== id) {
+          continue; // 取り直す間に選び直された = 新しい選択の宛先を取る
+        }
+        if (typeof queried === "string") {
+          return this.failServeTarget(queried);
+        }
+        listed = queried;
+      }
+      const target = serveTargetFromList(listed, id);
+      if (target.kind !== "ready") {
+        const key = target.kind === "gone" ? "live.serveTargetGone" : "live.serveTargetNotRunning";
+        return this.failServeTarget(t(key, { name: cached.name }));
+      }
+      this.devices = this.devices.map((device) => (device.id === id ? target.option : device));
+      this.serveDevice = this.currentDeviceRef();
+      this.serveTargetError = undefined;
+      return true;
+    }
+  }
+
+  private failServeTarget(message: string): false {
+    this.serveTargetError = message;
+    this.postActionError(message);
+    return false;
+  }
+
   private async refreshDevices(): Promise<void> {
     if (this.busy) {
       return;
@@ -425,12 +509,7 @@ export class MonitorLiveController implements vscode.Disposable {
 
     this.setBusy(true, true);
     try {
-      // --profile が無いと machines/ が複数のとき「マシン名が未登録」で落ちる(monitorDeviceOps.ts と同経路)
-      const listArgs = ["api", "list-devices", "--project", resolution.project];
-      if (config.profile) {
-        listArgs.push("--profile", config.profile);
-      }
-      const result = await this.runCli(listArgs);
+      const result = await this.runCli(this.listDevicesArgs(resolution.project, config));
       const parsed = parseListDevicesResult(result.json);
       if (!parsed) {
         const detail = result.stderrTail.length > 0 ? result.stderrTail : `exit code: ${String(result.exitCode)}`;
@@ -623,13 +702,7 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       proceeded = true;
       clearTimeout(timer);
-      this.serveRestartPending = false;
-      const target = this.serveDevice;
-      if (target && epoch === this.serveStopEpoch) {
-        this.startServeProcess(target);
-      }
-      // 起動できた場合もできなかった場合も待ち手を解放する(起動しなかった回を待たせ続けない)。
-      this.wakeServeReadyWaiters();
+      this.startServeAfterRefresh(epoch);
     };
     if (!proc) {
       startLatest();
@@ -641,7 +714,24 @@ export class MonitorLiveController implements vscode.Disposable {
     proc.once("close", startLatest);
   }
 
-  /** 再バインド完了を待っている呼び出し手を全件起こす(startLatest の終端から1回だけ)。 */
+  /** 宛先を取り直してから serve を起こす(起動の口は再バインドと自動再起動の2つともここを通る)。
+   * 終わるまで serveRestartPending = 送る側は awaitServeRebind で待つ。 */
+  private startServeAfterRefresh(epoch: number): void {
+    this.serveRestartPending = true;
+    void this.refreshServeTarget()
+      .catch((error: unknown) => this.failServeTarget(t("live.deviceListFailedError", { error: errorMessage(error) })))
+      .then((usable) => {
+        this.serveRestartPending = false;
+        const target = this.serveDevice;
+        if (usable && target && epoch === this.serveStopEpoch) {
+          this.startServeProcess(target);
+        }
+        // 起動できた場合もできなかった場合も待ち手を解放する(起動しなかった回を待たせ続けない)。
+        this.wakeServeReadyWaiters();
+      });
+  }
+
+  /** 再バインド完了を待っている呼び出し手を全件起こす(startServeAfterRefresh の終端から1回だけ)。 */
   private wakeServeReadyWaiters(): void {
     if (this.serveReadyWaiters.length === 0) {
       return;
@@ -772,8 +862,8 @@ export class MonitorLiveController implements vscode.Disposable {
     }
     this.serveRestartTimer = setTimeout(() => {
       this.serveRestartTimer = undefined;
-      if (this.deps.isPanelActive() && this.serveDevice) {
-        this.startServeProcess(this.serveDevice);
+      if (this.deps.isPanelActive() && this.serveDevice && !this.serveRestartPending) {
+        this.startServeAfterRefresh(this.serveStopEpoch);
       }
     }, 5000);
   }
@@ -960,9 +1050,14 @@ export class MonitorLiveController implements vscode.Disposable {
 
   private async sendServeCommandNow(command: LiveServeCommand): Promise<ServeRequestOutcome> {
     await this.awaitServeRebind();
+    if (!this.serveProcess && this.serveTargetError !== undefined && !this.serveRestartPending) {
+      // 宛先が取れずに起こさなかった後の操作 = 案内どおりデバイスを起動した後かもしれないので、もう一度取り直す
+      this.startServeAfterRefresh(this.serveStopEpoch);
+      await this.awaitServeRebind();
+    }
     const proc = this.serveProcess;
     if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
-      const message = serveUnavailableMessage();
+      const message = this.serveTargetError ?? serveUnavailableMessage();
       // serve プロセス自体が居ない(bridgeStarting とは無関係の host 側の障害)
       return Promise.resolve({
         action: command.cmd === "refresh" ? undefined : { ok: false, error: message, bridgeStarting: false, deliveryUnknown: false, dsl: null, dslSelector: null, dslCode: null, dslNotes: null, step: null },

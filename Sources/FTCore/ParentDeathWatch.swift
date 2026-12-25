@@ -29,8 +29,8 @@ public enum ParentDeathWatch {
     /// `InterruptRelay` の fleetest の子と同じく「待つ側」に倒す(所要は利用者のスクリプト次第で
     /// 上限を置けない。2 秒で `_exit` すると外側から後始末を打ち切ることになる = Codex 指摘)。
     /// SIGTERM の既定動作は終了なので、ハンドラの無いプロセスは即座に終わる。
-    /// 後始末が刺さって残ったものは `FT_PARENT_PID` の印を持つ孤児として拡張の掃除
-    /// (`orphanSweep.ts`)が次回 activate で落とす
+    /// 残ったものは `FT_PARENT_PID` の印を持つ孤児として拡張の掃除(`orphanSweep.ts`)が次回 activate で落とす。
+    /// ただし `api run` には合図を送らず、残っていると知らせるだけ(DR-385)
     public static func armIfRequested(environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard let raw = environment[environmentKey], let parentPID = pid_t(raw) else { return }
         armStoppingSelf(parentPID: parentPID)

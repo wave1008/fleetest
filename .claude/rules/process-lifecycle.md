@@ -79,16 +79,20 @@ paths:
   親が先に終わっても上限までに消え、残っても害が無い。**状態を変える子・ssh・fleetest 自身は例外にしない**。
   例外を足すときはここに名指しで足す(コードのコメントだけで済ませない)
 - **終了猶予の方針は1つ**(Codex 指摘 2026-09-06): **自前の後始末を持つ fleetest のプロセス**
-  (`api run` / `run --runner` の子 / `fleetest-scenarios` = 終了スクリプト・dispatch.lock の解放・
-  向きの復元)には**時限の SIGKILL を送らない** —— SIGTERM を送って待ち、刺さったら人が強制終了する
+  (`api run` / `run --runner` の子 / `fleetest-scenarios` / `api services-owner` / `api fm-serve` = 終了スクリプト・
+  dispatch.lock の解放・向きの復元・サービスの片付け・ソケットの削除)には**時限の SIGKILL を送らない** —— SIGTERM を送って待ち、刺さったら人が強制終了する
   (`InterruptRelay` の fleetest の子 = `escalateAfter: nil` / `ParentDeathWatch` = SIGTERM のみ /
   拡張の `api run` キャンセル = SIGTERM のみ + 2 秒経っても生きていれば「強制終了」ボタンを出す)。
   **時限 SIGKILL(2 秒)を送ってよいのは後始末を持たない外部・ヘルパーだけ**(ssh・`Shell.run` の
   外部コマンド・配信ヘルパー・`api monitor` / `host-metrics` / `api live serve` = stdin EOF で即終わる)。
-  **拡張も同じ方針**: 起動時の孤児掃除(`orphanSweep.ts` の `orphanSignal`)と「全て終了して閉じる」(`planResidentKill`)は
-  `api run` / `run`・シナリオ実行バイナリ(`fleetest-scenarios-<project>` = 分類は汎用型なのでコマンド名で見る `hasOwnTeardown`)に
-  SIGTERM だけを送る(Reload Window 直後の run は ParentDeathWatch で後始末中なので、SIGKILL は
-  録画の確定・teardown・run.json を刺し殺す)。後始末を持たないヘルパーは従来どおり SIGKILL。刺さった run は人が止める。
+  **拡張も同じ方針**: 「全て終了して閉じる」(`planResidentKill`)は `api run` / `run`・シナリオ実行バイナリ
+  (`fleetest-scenarios-<project>`)・`api services-owner`・`api fm-serve`(後ろ3つは分類が汎用型なので
+  `hasOwnTeardown` が名指しで見る)に SIGTERM だけを送り、後始末を持たないヘルパーには SIGKILL。
+  **起動時の孤児掃除(`orphanSweep.ts` の `orphanSignal`)は `api run` に何も送らず、残っていると知らせるだけ**
+  (DR-385。Reload Window 直後の run は ParentDeathWatch が自分へ SIGTERM を送って後始末中で、もう1回の SIGTERM は
+  2回目の中断になり録画の確定・teardown・run.json を打ち切る)。刺さった run は人が止める。
+  **常駐の分類と signal の判定は実行ファイル(argv[0] に当たる部分。`splitCommand`)だけに当てる**
+  (コマンド列の全体に当てると `git -C …/fleetest status` が停止の対象になる)。
   「全て終了して閉じる」はホスト側のモーダルで確認し、`bridge down` が断ったらブリッジ系を SIGKILL しない
   **割り込みの登録(`InterruptRelay.observing`)は手元の dispatch.lock を取る直前 = run-setup.sh・供給・ビルドより前**
   (run / api run とも1プロセス1回。recorder はビルド後に `attachRecorder` で後付け・オーケストレータは

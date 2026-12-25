@@ -143,16 +143,24 @@ test("sweepOrphans: 印のある孤児だけ SIGKILL し、印の無い同名プ
   assert.equal(logs.some((m) => m.includes("2")), true, "見送った 2 件を報告する: " + logs.join("\n"));
 });
 
-// 欠陥2: Reload Window で孤児化した `api run` は後始末中(dispatch.lock の解放・run.json 書き込み)
-// のことがあるため、SIGKILL で刺し殺さず SIGTERM のみを送る。他の孤児は従来どおり SIGKILL。
-test("orphanSignal: api run は SIGTERM、他の常駐種別は SIGKILL", () => {
-  assert.equal(orphanSignal(".build/debug/fleetest api run --project A --scenario Foo"), "SIGTERM");
-  assert.equal(orphanSignal("/x/.build/debug/fleetest api run --profile Nightly"), "SIGTERM");
+// `api run` は親の死を見て後始末中のことがあり、SIGTERM でも2回目の中断になる(DR-385)。
+test("orphanSignal: api run には送らない・他の常駐種別は SIGKILL", () => {
+  assert.equal(orphanSignal(".build/debug/fleetest api run --project A --scenario Foo"), null);
+  assert.equal(orphanSignal("/x/My Folder/.build/debug/fleetest api run --profile Nightly"), null);
   assert.equal(orphanSignal(".build/debug/fleetest api monitor --project A"), "SIGKILL");
   assert.equal(orphanSignal(".build/debug/fleetest api host-metrics"), "SIGKILL");
   assert.equal(orphanSignal(".build/debug/fleetest api live serve --platform ios"), "SIGKILL");
   assert.equal(orphanSignal(".build/debug/fleetest api device-stream --platform ios"), "SIGKILL");
   assert.equal(orphanSignal("/x/.build/debug/fleetest-androidstream --serial emulator-5554"), "SIGKILL");
+});
+
+test("parseOrphanPids: 実行ファイルでない位置の fleetest は候補にしない", () => {
+  const psOutput = [
+    "111 1 /usr/bin/git -C /Users/x/fleetest log --grep api run",
+    "222 1 /usr/bin/tail -f /Users/x/logs/fleetest-devicepoll",
+    "333 1 /Users/x/My Folder/fleetest/.build/debug/fleetest api monitor --project A",
+  ].join("\n");
+  assert.deepEqual(parseOrphanPids(psOutput), [333]);
 });
 
 test("parseOrphanCandidates: pid と command を両方返す(parseOrphanPids は pid だけの派生)", () => {
@@ -163,7 +171,7 @@ test("parseOrphanCandidates: pid と command を両方返す(parseOrphanPids は
   assert.deepEqual(parseOrphanPids(psOutput), [111]);
 });
 
-test("sweepOrphans: 孤児の api run は SIGKILL せず SIGTERM だけを送る(後始末中を刺し殺さない)", async () => {
+test("sweepOrphans: 孤児の api run には合図を送らず、残っていることを知らせる", async () => {
   const psOutput = [
     "111 1 /x/.build/debug/fleetest api run --project A --scenario Foo",
     "222 1 /x/.build/debug/fleetest api monitor --project B",
@@ -173,13 +181,12 @@ test("sweepOrphans: 孤児の api run は SIGKILL せず SIGTERM だけを送る
     222: "fleetest api monitor --project B FT_PARENT_PID=9999 HOME=/Users/x",
   };
   const killedWith = [];
-  await sweepOrphans(() => {}, {
+  const logs = [];
+  await sweepOrphans((m) => logs.push(m), {
     listProcesses: async () => psOutput,
     readEnvironment: async (pid) => envs[pid] ?? "",
     kill: (pid, signal) => { killedWith.push([pid, signal]); },
   });
-  assert.deepEqual(killedWith.sort((a, b) => a[0] - b[0]), [
-    [111, "SIGTERM"],
-    [222, "SIGKILL"],
-  ]);
+  assert.deepEqual(killedWith, [[222, "SIGKILL"]]);
+  assert.equal(logs.some((m) => m.includes("api run") && m.includes("111")), true, logs.join("\n"));
 });

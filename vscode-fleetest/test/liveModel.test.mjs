@@ -28,6 +28,7 @@ import {
   gestureStepsFromPoints,
   isGridLiveAction,
   isListDevicesResult,
+  serveTargetFromList,
   parseLiveActionResult,
   parseLiveServeEvent,
   withDslSelector,
@@ -765,6 +766,28 @@ test("fallbackDeviceOption: id=FALLBACK_DEVICE_ID・state=unknown で組み立�
   assert.equal(option.serial, null);
   assert.equal(option.udid, null, "フォールバックデバイスは udid を解決できないため常に null");
   assert.equal(option.kind, "virtual", "実体が分からないので従来どおり virtual(配信を試す側)");
+});
+
+// ---- serveTargetFromList ----
+
+const listedTarget = (platform, serial, extra = {}) => devicesToOptions([{
+  name: "dev", platform, state: "connected", detail: "", port: null, serial, udid: null, kind: "virtual", ...extra,
+}]);
+
+test("serveTargetFromList: 取り直した一覧の宛先を返す・一覧に無ければ gone", () => {
+  const listed = listedTarget("android", "emulator-5556");
+  const target = serveTargetFromList(listed, "android:dev");
+  assert.equal(target.kind, "ready");
+  assert.equal(target.option.serial, "emulator-5556");
+  assert.equal(serveTargetFromList(listed, "android:other").kind, "gone");
+});
+
+test("serveTargetFromList: Android は serial が無ければ起こさない(--serial の省略は別の台へ届く)。iOS と設定のデバイスは起こす", () => {
+  assert.equal(serveTargetFromList(listedTarget("android", null), "android:dev").kind, "notRunning");
+  assert.equal(serveTargetFromList(listedTarget("android", "  "), "android:dev").kind, "notRunning");
+  assert.equal(serveTargetFromList(listedTarget("ios", null), "ios:dev").kind, "ready");
+  const fallback = fallbackDeviceOption({ platform: "android", port: 0, serial: "" });
+  assert.equal(serveTargetFromList([fallback], FALLBACK_DEVICE_ID).kind, "ready");
 });
 
 // ---- devicesToOptions ----

@@ -353,3 +353,48 @@ test("planResidentKill: シナリオ実行バイナリ(fleetest-scenarios-<proje
   assert.equal(byPid[701], "SIGTERM", "シナリオ実行バイナリは後始末(向きの復元等)を持つので SIGKILL しない");
   assert.equal(byPid[702], "SIGKILL", "後始末を持たない配信ヘルパーは SIGKILL");
 });
+
+test("planResidentKill: api services-owner と api fm-serve は SIGTERM のみ", () => {
+  const root = "/Users/w/My Folder/tool";
+  const psOutput = [
+    `801 1 S ${root}/.build/debug/fleetest api services-owner --project A --profile p --log-file /tmp/l`,
+    `802 1 S ${root}/.build/debug/fleetest api fm-serve --socket /Users/w/.fleetest/fm.sock`,
+    `803 1 S ${root}/.build/debug/fleetest api monitor --project A`,
+  ].join("\n");
+  const plan = planResidentKill(parseResidentProcesses(psOutput), {
+    ownPid: 1,
+    isWorkspaceOwned: () => true,
+    bridgeDownRefused: false,
+    androidDownRefused: false,
+  });
+  const byPid = Object.fromEntries(plan.map((t) => [t.pid, t.signal]));
+  assert.deepEqual(byPid, { 801: "SIGTERM", 802: "SIGTERM", 803: "SIGKILL" });
+});
+
+test("classifyResident: 実行ファイルでない位置の名前では分類しない", () => {
+  const unrelated = [
+    "git -C /Users/w/fleetest status",
+    "/usr/bin/git -C /Users/w/fleetest status",
+    "/bin/ls ./fleetest",
+    "/usr/bin/tail -f /Users/w/logs/fleetest-mcp",
+    "/usr/bin/grep -r FleetestRunnerUITests-Runner /Users/w/proj",
+    "/usr/bin/grep -r xcodebuild test-without-building FleetestRunner",
+    "/usr/bin/vim /Users/w/fleetest/.build/debug/fleetest-androidstream",
+    "/bin/zsh -c echo qemu-system-aarch64 -avd X",
+  ];
+  for (const cmd of unrelated) {
+    assert.equal(classifyResident(cmd), null, `null であるべき: ${cmd}`);
+  }
+});
+
+test("classifyResident: 空白を含むパスの実行ファイルは分類する", () => {
+  const cases = [
+    ["/Users/w/My Folder/tool/.build/debug/fleetest api monitor --project A", "monitor"],
+    ["/Users/w/OneDrive - Co/fleetest/.build/debug/fleetest api run --project A", "run"],
+    ["/Users/w/fleetest work/.build/debug/fleetest bridge status", "fleetest"],
+    ["/Users/w/My Folder/.build/debug/fleetest-androidstream --serial x", "stream"],
+  ];
+  for (const [cmd, type] of cases) {
+    assert.equal(classifyResident(cmd)?.type, type, cmd);
+  }
+});

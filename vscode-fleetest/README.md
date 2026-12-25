@@ -928,7 +928,7 @@ vscode-fleetest/
 │   ├── compatCheck.ts           # 起動時プレフライト。`fleetest api version` を単発実行し CLI↔拡張のプロトコル版を照合
 │   ├── protocolVersion.ts       # 拡張側のプロトコル版定数(Sources/FTCore/ProtocolVersion.swift と一致必須)
 │   ├── timestampedOutput.ts     # OUTPUT「fleetest」の全行へ時刻を付ける唯一の定義元(呼び出し側は appendLine のまま。vscode 非依存)
-│   ├── orphanSweep.ts           # activate 時、孤児化した fleetest 常駐プロセス(PPID=1)を掃除する(vscode 非依存)
+│   ├── orphanSweep.ts           # activate 時、孤児化した fleetest 常駐プロセス(PPID=1)を掃除する(api run は知らせるだけ。vscode 非依存)
 │   ├── residentProcesses.ts     # 設定タブ「常駐プロセス」一覧の中核。ps 出力から fleetest 関連プロセスを分類(vscode 非依存)
 │   ├── childEnv.ts              # 拡張が起こす子プロセスへ渡す環境(FT_PARENT_PID = 拡張ホストの死で子も自ら終わる。vscode 非依存)
 │   ├── cli.ts                   # FleetestCli: spawn・NDJSON/JSON パース・実行キュー・キャンセル
