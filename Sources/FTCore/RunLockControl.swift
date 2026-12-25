@@ -61,7 +61,7 @@ public final class RunLockControl: RunLockRelayControl, @unchecked Sendable {
         }
     }
 
-    /// 今届いているものだけを見て、EOF なら閉じられた(読んだ行は捨てない = 返事を待つ呼び出しが読む)
+    /// 今届いているものだけを見て、EOF なら閉じられた(行が届いていたら読み捨てる)
     public func issuerClosed() -> Bool {
         lock.withLock { channel.readLine(timeoutMs: 0) == .closed }
     }

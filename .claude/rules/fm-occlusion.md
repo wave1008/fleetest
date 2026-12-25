@@ -194,9 +194,10 @@ paths:
   (確度が最も高い)。**この2つの引数に既定値を置かない** —— 新しい呼び出し元の呼び忘れを
   コンパイルで止めるため(`OverlayWindowOcclusionWiringTests` が配線を、変異チェックが
   検知の生死を落とす)。**この検知は「出れば正しい」であって「出なければ覆いが無い」ではない**
-- **手前かどうか(塗り順)を木から推測しない**。塗り順が木にあるのは iOS の in-app の UIKit・RN の `z` だけ
-  (全か無か = `BridgeAPI.allOrNothingPaintOrder`)。**SwiftUI・CMP・Flutter の iOS と Android には無い**
-  (Android の `z` は Flutter で木の順と同じ = 塗り順ではない。FD-1.4・OI-170)。無い木で「覆われている/触れない」と
+- **手前かどうか(塗り順)を木から推測しない**。塗り順が木にあるのは iOS の in-app の UIKit・RN の `z`
+  (全か無か = `BridgeAPI.allOrNothingPaintOrder`)と、Android の自前描画でないアプリ(View・RN)の `z`、両方の要素が
+  `renderer == "view"` の組だけ(判定は `FTCore.PaintOrder.isReal` / `isRealForPair`)。**SwiftUI・CMP・Flutter の iOS と、
+  Android の Flutter・Compose・フレームワーク不明のアプリには無い**(Android の `z` は Flutter で木の順と同じ = 塗り順ではない。FD-1.4・OI-170)。無い木で「覆われている/触れない」と
   言ってよいのは**幾何で決まる形だけ** —— スクロール容器の窓の外(中身は窓の外に描かれない)・キーボードと別ウィンドウの
   申告(上の項)・画面の外。**型・深さ・祖先関係・木の順・閾値(「画面の大部分を占める」等)で手前を補う直しは入れない**
   (11/3〜11/4 に入れるたびに別の縁で誤った赤を出して戻した: 4ca5914c4→957149b26・a5e87ce19・ed9454015・c8f39fa44→384ee41c7)。

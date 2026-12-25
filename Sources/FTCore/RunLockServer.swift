@@ -400,7 +400,7 @@ public final class RunLockServer: @unchecked Sendable {
                        !state.table.isGranted(owner), state.table.waitingKey(of: owner) != nil {
                         let scope: String? = { if case .remote(_, let scope) = conn.origin { return scope } else { return nil } }()
                         state.beginWaiting(owner, Waiting(keys: keys, since: SuspendingClock().now, scope: scope), nowMs: Self.nowMs())
-                        // 順序の根拠: 渡しを書くのも同じ lock の内側なので、`queued` は必ず `granted` より前に届く
+                        // 順序の根拠: `queued` は lock の内側で書くので、後の表の操作が決める渡し(lock の外で書く)より必ず先に届く
                         conn.send(.queued(id: id))
                     }
                     return effects

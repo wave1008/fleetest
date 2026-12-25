@@ -26,7 +26,7 @@ final class RunHookInterrupt: @unchecked Sendable {
         stopped = true
         let toKill = Array(processes.values)
         lock.unlock()
-        // SIGTERM だけ。時限の SIGKILL へ上げない(シナリオ実行バイナリは SIGTERM で後始末して抜ける契約 = process-lifecycle.md)
+        // SIGTERM だけ。時限の SIGKILL へは上げない(シナリオ実行バイナリはシグナルを処理せず、SIGTERM の既定動作で終了する)
         for process in toKill where process.isRunning { process.terminate() }
     }
 
