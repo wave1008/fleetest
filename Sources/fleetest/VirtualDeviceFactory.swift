@@ -117,7 +117,7 @@ enum VirtualDeviceFactory {
         }
         for device in matches {
             log("Deleting the existing simulator before recreating it: \(name) (\(device.udid))...")
-            let result = try Shell.run(DeviceDeletion.iosCommand(udid: device.udid))
+            let result = try Shell.run(DeviceDeletion.iosCommand(udid: device.udid), timeout: SimctlTimeout.copy)
             guard result.status == 0 else {
                 throw Failure("simctl delete failed: \(result.tail)")
             }

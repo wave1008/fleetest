@@ -82,7 +82,7 @@ struct ApiDeleteDeviceCommand: AsyncParsableCommand {
         let name = match!.name
 
         emitLog("Deleting the simulator: \(name) (\(udid))...")
-        let result = try Shell.run(DeviceDeletion.iosCommand(udid: udid))
+        let result = try Shell.run(DeviceDeletion.iosCommand(udid: udid), timeout: SimctlTimeout.copy)
         guard result.status == 0 else {
             throw DeleteDeviceError("simctl delete failed: \(result.tail)")
         }

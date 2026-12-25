@@ -51,7 +51,8 @@ public final class AcceptLoop: Sendable {
         }
     }
 
-    /// fd 等が足りないときに次の accept まで空ける間(ミリ秒)。待ち受けは読める状態のままなので、空けないと空回りする。
+    /// fd 等が足りないときに次の accept まで空ける間(ミリ秒)。続けて来る接続のたびに失敗するので、空けないと空回りする
+    /// (**失敗した接続は macOS が捨てる** = 後から受け付けられない。相手には EOF が見える)。
     /// 接続側の待ちは秒単位なので 0.1 秒は効かない
     static let retryMilliseconds: Int32 = 100
 
@@ -95,7 +96,7 @@ public final class AcceptLoop: Sendable {
                 case .retryLater:
                     if !saidRetrying {
                         saidRetrying = true
-                        ConsoleOut.err("⚠️ \(name): cannot accept a connection now (\(String(cString: strerror(code)))); retrying")
+                        ConsoleOut.err("⚠️ \(name): a connection was lost (\(String(cString: strerror(code)))); still accepting new ones")
                     }
                     var stopWait = pollfd(fd: wake, events: Int16(POLLIN), revents: 0)
                     if poll(&stopWait, 1, retryMilliseconds) > 0 { return }

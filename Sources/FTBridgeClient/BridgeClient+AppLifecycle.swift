@@ -52,9 +52,15 @@ extension BridgeClient {
     /// コンテナを消しても権限は残る** — これをやらないと「Android では権限ダイアログが出るのに
     /// iOS では出ない」という OS 差が黙って生まれる(Android の `pm clear` は権限もリセットする)
     public func resetPrivacyOnSimulator(bundleID: String, target: String) throws {
-        let result = try Shell.run(
-            ["xcrun", "simctl", "privacy", target, "reset", "all", bundleID],
-            timeout: SimctlTimeout.command)
+        let result: Shell.Result
+        do {
+            result = try Shell.run(
+                ["xcrun", "simctl", "privacy", target, "reset", "all", bundleID],
+                timeout: SimctlTimeout.command)
+        } catch ShellError.timedOut {
+            result = Shell.Result(status: SandboxBroker.didNotCompleteStatus,
+                                  output: "it did not finish within \(Int(SimctlTimeout.command))s")
+        }
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl privacy reset failed (app data was cleared but permissions remain,"
@@ -385,9 +391,11 @@ extension BridgeClient {
     public func deliverURL(_ url: String) async throws -> String? {
         lastActionNote = nil   // 同意ステップが戻せなかったときだけ立てる(前の操作の note を残さない)
         if case .physical(let udid) = try await installTarget() {
-            let result = try await BlockingWork.offPool(name: "fleetest.openurl") { try Shell.run(
-                ["xcrun", "devicectl", "device", "process", "openURL", "--device", udid, Self.encodingNonASCII(url)],
-                timeout: SimctlTimeout.command) }
+            let result = try await BlockingWork.offPool(name: "fleetest.openurl") {
+                try Self.urlDelivery(command: "devicectl device process openURL", physicalDevice: true) { try Shell.run(
+                    ["xcrun", "devicectl", "device", "process", "openURL", "--device", udid, Self.encodingNonASCII(url)],
+                    timeout: SimctlTimeout.command) }
+            }
             guard result.status == 0 else {
                 throw DriverError.badResponse(status: Int(result.status),
                     body: "devicectl device process openURL failed: \(result.tail)")
@@ -396,13 +404,30 @@ extension BridgeClient {
         }
         let target = try await simctlTarget("openURL")
         let result = try await BlockingWork.offPool(name: "fleetest.openurl") {
-            try Shell.run(["xcrun", "simctl", "openurl", target, url], timeout: SimctlTimeout.command)
+            try Self.urlDelivery(command: "simctl openurl", physicalDevice: false) {
+                try Shell.run(["xcrun", "simctl", "openurl", target, url], timeout: SimctlTimeout.command)
+            }
         }
         guard result.status == 0 else {
             throw DriverError.badResponse(status: Int(result.status),
                 body: "simctl openurl failed: \(result.tail)")
         }
         return target
+    }
+
+    /// 時間切れ(サンドボックスの中では代行の `didNotCompleteStatus`)は URL が届いたか分からない = 「失敗した」と言わない(DR-136)
+    static func urlDelivery(command: String, physicalDevice: Bool, _ run: () throws -> Shell.Result) throws -> Shell.Result {
+        func unknown(_ why: String) -> DriverError {
+            .deliveryUnknown(context: DriverErrorContext(bridge: .iosXCUITest, physicalDevice: physicalDevice),
+                             detail: "\(command) did not complete (\(why)); the URL may already have been opened")
+        }
+        let result: Shell.Result
+        do { result = try run() } catch let error as ShellError {
+            guard case .timedOut = error else { throw error }
+            throw unknown(error.localizedDescription)
+        }
+        if result.status == SandboxBroker.didNotCompleteStatus { throw unknown(result.tail) }
+        return result
     }
 
     /// 非 ASCII の文字だけをパーセントエンコードする。devicectl は非 ASCII を含む文字列を丸ごとエンコードし直し、

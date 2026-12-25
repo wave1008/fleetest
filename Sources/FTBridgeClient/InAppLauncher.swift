@@ -413,14 +413,21 @@ public struct InAppLauncher: Sendable {
         // Shell.run は /usr/bin/env 経由なので、先頭に NAME=VALUE を置けば launch されるアプリへ
         // SIMCTL_CHILD_* が伝わる
         let simctlEnv = environment.map { "SIMCTL_CHILD_\($0.key)=\($0.value)" }
-        let result: Shell.Result
+        var finished: Shell.Result?
+        var why = "it timed out after \(Int(SimctlTimeout.launch))s"
         do {
-            result = try Shell.run(simctlEnv + [
+            finished = try Shell.run(simctlEnv + [
                 "xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleID,
-            ], timeout: SimctlTimeout.command)
-        } catch ShellError.timedOut {
+            ], timeout: SimctlTimeout.launch)
+        } catch ShellError.timedOut {}
+        // サンドボックスの中の時間切れは代行の終了コードで来る
+        if let status = finished?.status, status == SandboxBroker.didNotCompleteStatus {
+            why = finished?.tail ?? why
+            finished = nil
+        }
+        guard let result = finished else {
             throw Self.launchFailure(
-                tail: "simctl launch did not finish within \(Int(SimctlTimeout.command))s;"
+                tail: "simctl launch did not complete (\(why));"
                     + " not retried, since the launch may have reached the app", bundleID: bundleID, udid: udid)
         }
         guard result.status == 0 else {

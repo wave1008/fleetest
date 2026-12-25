@@ -279,20 +279,7 @@ public actor DisplayFreezeWatch {
             return .fired(.displayServerRestart)
         }
         log("🔁 \(worker.label): rebooting the simulator (shutdown → boot)")
-        // 止まっていない台を「戻った」と言わない(起動済みの台への ensureBooted はすぐ返る)
-        if await SimulatorShutdownRetry.shutdown(udid: udid).observation == .stillBooted {
-            log("⚠️ \(worker.label): could not shut the simulator down, so it was not rebooted")
-            return .nothing
-        }
-        do {
-            try SimulatorBoot.ensureBooted(udid: udid, log: log)
-        } catch {
-            // 起動を確かめられなかったのに「戻った」と言わない・再起動した種類も返さない
-            log("⚠️ \(worker.label): could not boot the simulator again — \(error.localizedDescription)")
-            return .nothing
-        }
-        log("✅ \(worker.label): simulator is back")
-        return .fired(.deviceRestart)
+        return await SimulatorReboot.reboot(udid: udid, label: worker.label, log: log) ? .fired(.deviceRestart) : .nothing
     }
 
     /// Emulator の回復: sleep/wake → ゲストの再起動 → 停止と起動。撃った段を返す

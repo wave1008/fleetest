@@ -374,7 +374,7 @@ public final class RunLockHost: @unchecked Sendable {
                 if done { return }
                 if expired {
                     let sink = lock.withLock { log }
-                    sink("⚠️ cannot tell the run lock server that run memo writes were applied (gave up after \(Int(cap))s);"
+                    sink("⚠️ cannot tell the run lock server that run memo writes were applied or that scenarios ended (gave up after \(Int(cap))s);"
                         + " locks waiting on them fail at their wait limit")
                     return
                 }

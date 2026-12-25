@@ -102,6 +102,7 @@ export class MonitorDashboardController {
    * 共通の SIGTERM→2秒後 SIGKILL。1本運用時と同じ挙動を各プロセスへ適用する)。 */
   dispose(): void {
     // 止めた取得の後始末(finally)が、閉じたパネルのための次の取得を起こさないように捨てる
+    this.refreshQueued = false;
     this.detailQueued = null;
     this.trendQueued = null;
     this.headlineDiffQueued = null;

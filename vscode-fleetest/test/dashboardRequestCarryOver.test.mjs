@@ -65,8 +65,11 @@ test("パネルを閉じたら、持ち越した依頼を取り始めない", as
   void controller.handleRunDetail("B");
   void controller.handleTrend("A");
   void controller.handleTrend("B");
+  void controller.refresh();
+  void controller.refresh();
   await settle();
   controller.dispose();
+  await answer();
   await answer();
   await answer();
   assert.equal(pending.length, 0);

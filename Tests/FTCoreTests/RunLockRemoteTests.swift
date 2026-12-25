@@ -238,6 +238,8 @@ final class RunLockRemoteTests: XCTestCase {
         var holder: RunLockClient? = try connect(remotePath, "Remote.scn", token: "T1")
         XCTAssertEqual(try take(try XCTUnwrap(holder), "k").outcome, .granted)
         holder = nil
+        let deadline = Date().addingTimeInterval(5)
+        while server.closedHolderCountForTesting == 0, Date() < deadline { usleep(10_000) }
         let local = try connect(server.socketPath, "Local.scn", token: "T3")
         let control = try RunLockControl.connect(path: server.socketPath)
         XCTAssertEqual(try XCTUnwrap(control.sshEnded(listener: remotePath)).count, 1)
@@ -377,6 +379,8 @@ final class RunLockRemoteTests: XCTestCase {
         let blocked = try take(other, "j").id
         _ = blocked
         holder = nil
+        let deadline = Date().addingTimeInterval(5)
+        while server.closedHolderCountForTesting == 0, Date() < deadline { usleep(10_000) }
         let control = try RunLockControl.connect(path: server.socketPath)
         XCTAssertEqual(try XCTUnwrap(control.sshEnded(listener: remotePath)).count, 1 + 1, "k と j")
         let local = try connect(server.socketPath, "Local.scn", token: "T3")

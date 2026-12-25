@@ -122,7 +122,7 @@ public enum ScreenRenderingRecoverer {
     /// `recoverIOS` = 凍結の回復と同じ iOS の再起動 + ブリッジの張り直し(`recoverFrozenIOSWorkers`。nil = 張り直せなかった)
     public static func prepareBeforeRun(
         _ workers: [RunWorker], stateDir: URL, locale: String, repoRoot: URL,
-        recoverIOS: @Sendable ([String], [RunWorker], _ onDisplayServerRestored: @escaping @Sendable (String) -> Void) async -> [RunWorker]?,
+        recoverIOS: @Sendable ([String], [RunWorker], _ onRecovered: @escaping @Sendable (String, WorkerRecoveryKind) -> Void) async -> [RunWorker]?,
         isStopped: @Sendable () -> Bool,
         bootTime: Date? = MachineBoot.time(),
         drawing: @Sendable (RunWorker) async -> Bool = isDrawing,
@@ -183,9 +183,9 @@ public enum ScreenRenderingRecoverer {
             restoreLedger(iosFired)
         } else if !iosFired.isEmpty {
             log("🔧 restarting \(iosFired.count) simulator(s) that still show a published screen state (\(iosFired.map(\.worker.label).joined(separator: ", ")))")
-            let restored = LockedValue<Set<String>>([])
-            let rebuilt = await recoverIOS(iosFired.map(\.worker.label), workers) { udid in
-                restored.withLock { _ = $0.insert(udid) }
+            let restored = LockedValue<[String: WorkerRecoveryKind]>([:])
+            let rebuilt = await recoverIOS(iosFired.map(\.worker.label), workers) { udid, kind in
+                restored.withLock { $0[udid] = kind }
             }
             // `recoverFrozenIOSWorkers` はプロファイルの全台を作り直す = 直前の点検が除外した台を戻さない
             let kept = Set(workers.map { DisplayFreezeWatch.key(of: $0) })
@@ -193,8 +193,8 @@ public enum ScreenRenderingRecoverer {
             for entry in iosFired {
                 let after = rebuilt.flatMap { list in list.first { DisplayFreezeWatch.key(of: $0) == entry.key } } ?? entry.worker
                 let drawn = rebuilt == nil ? false : await drawing(after)
-                let kind: WorkerRecoveryKind? = rebuilt == nil ? nil
-                    : restored.withLock { $0.contains(entry.key) } ? .displayServerRestart : .deviceRestart
+                // 知らせの無い台は再起動できていない(「回復した」と数えると、直っていない台の印と案内が消える)
+                let kind: WorkerRecoveryKind? = rebuilt == nil ? nil : restored.withLock { $0[entry.key] }
                 let outcome = ScreenRenderingRecovery.conclude(
                     key: entry.key, name: displayName(after), stateDir: stateDir, repair: ScreenRepair(kind), drawn: drawn)
                 record(outcome, entry: (after, entry.state), into: &result, unrecovered: &unrecovered, gone: &gone)

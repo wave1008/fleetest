@@ -1395,7 +1395,6 @@ public enum ScenarioHost {
         return result
     }
 
-    /// installRequest イベント(installApp() の子→親 RPC)を処理し、stdin へ installResult を書く。
     /// 受け渡しの書き込みが残っている(読み口を継いだ子孫が居る)間に閉じると、再利用された番号へ書きうる。書き終えてから閉じる
     private static func closeStdin(_ writer: FileHandle, after written: DispatchGroup) {
         if written.wait(timeout: .now()) == .success {
@@ -1408,6 +1407,7 @@ public enum ScenarioHost {
         }
     }
 
+    /// installRequest イベント(installApp() の子→親 RPC)を処理し、stdin へ installResult を書く。
     /// installHandler が nil のときは黙って無視する(installHandler != nil のときだけ子は
     /// --host-install で起動し installRequest を送るため、通常は起きない)
     private static func handleInstallRequest(

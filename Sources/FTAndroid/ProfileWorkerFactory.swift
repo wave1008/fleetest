@@ -1701,13 +1701,14 @@ public enum ProfileWorkerFactory {
     /// **2台ずつ**戻す: 一斉 boot は凍結の相関要因そのもので、start-device の「同時2台」と同じ理屈。
     /// udid はワーカーの connection から採る(label は表示用で simctl には渡せない)。
     ///
+    /// `onRecovered`: 実際に戻した台だけを、戻した手段と一緒に知らせる(戻せなかった台も一覧には残る = 呼び手が「回復した」と数えない)
     /// `triesDisplayServer`: 再起動の前に backboardd を試すか(既定値を置かない)。**録画の解放は false** = 解く根拠は再起動だけで、画面は健全
     /// 呼び手は iOS の供給のレーン(fleetest の `ProfileSupplyLanes.ios`)の1箇所 —— run / api run の全経路がそこを通る。
     /// 呼び手ごとに持っていた頃に1経路だけ入れて穴を空けている(`BlankWorkerRecoveryWiringTests`)
     public static func recoverFrozenIOSWorkers(
         labels: [String], workers: [RunWorker], resolved: ResolvedProfile, repoRoot: URL,
         apps: [String: ResolvedAppTarget], triesDisplayServer: Bool,
-        onDisplayServerRestored: @escaping @Sendable (String) -> Void = { _ in },
+        onRecovered: @escaping @Sendable (_ udid: String, _ kind: WorkerRecoveryKind) -> Void = { _, _ in },
         log: @escaping @Sendable (String) -> Void
     ) async -> [RunWorker]? {
         let targets = frozenIOSTargets(labels: labels, workers: workers)
@@ -1727,18 +1728,11 @@ public enum ProfileWorkerFactory {
                         // 止めるのは**この udid のブリッジだけ**(他機・他セッションは巻き込まない)
                         _ = BridgeLauncher.stopMatching(udid: udid, repoRoot: repoRoot)
                         if triesDisplayServer, await restartSimulatorDisplayServer(udid: udid, label: label, log: log) {
-                            onDisplayServerRestored(udid)
+                            onRecovered(udid, .displayServerRestart)
                             return
                         }
                         log("→ \(label): rebooting the simulator (shutdown → boot)")
-                        // 止まっていない台を「戻った」と言わない(起動済みの台への ensureBooted はすぐ返る)
-                        if await SimulatorShutdownRetry.shutdown(udid: udid).observation == .stillBooted {
-                            log("⚠️ \(label): could not shut the simulator down, so it was not rebooted")
-                            return
-                        }
-                        // boot 完了まで待つ(待たずに注入すると launch が失敗する)。同時起動の枠もここで掛かる
-                        try? SimulatorBoot.ensureBooted(udid: udid, log: log)
-                        log("✅ \(label): simulator is back")
+                        if await SimulatorReboot.reboot(udid: udid, label: label, log: log) { onRecovered(udid, .deviceRestart) }
                     }
                 }
             }

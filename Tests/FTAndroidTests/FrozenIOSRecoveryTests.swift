@@ -133,7 +133,7 @@ final class FrozenIOSRecoveryTests: XCTestCase {
         }
         let tail = String(text[body.lowerBound...])
         guard let stop = tail.range(of: "BridgeLauncher.stopMatching(udid: udid"),
-              let shutdown = tail.range(of: "SimulatorShutdownRetry.shutdown(udid: udid)") else {
+              let shutdown = tail.range(of: "SimulatorReboot.reboot(udid: udid") else {
             return XCTFail("回復の本体に stopMatching か simctl shutdown が無い")
         }
         XCTAssertLessThan(stop.lowerBound, shutdown.lowerBound,

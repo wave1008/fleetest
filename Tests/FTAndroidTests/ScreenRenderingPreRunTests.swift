@@ -169,7 +169,7 @@ final class ScreenRenderingPreRunTests: XCTestCase {
         let all = [iosWorker("U1"), iosWorker("U2"), iosWorker("EXCLUDED")]
         let result = await ScreenRenderingRecoverer.prepareBeforeRun(
             Array(all.prefix(2)), stateDir: dir, locale: "en", repoRoot: dir,
-            recoverIOS: { _, _, restored in restored("U1"); return all }, isStopped: { false },
+            recoverIOS: { _, _, restored in restored("U1", .deviceRestart); return all }, isStopped: { false },
             bootTime: Date(timeIntervalSince1970: 0), drawing: { _ in true }, log: { _ in })
         XCTAssertEqual(result.workers.map(\.label), ["U1", "U2"])
         XCTAssertEqual(result.anomalies.map(\.kind), ["preRunRepaired"])
@@ -181,6 +181,14 @@ final class ScreenRenderingPreRunTests: XCTestCase {
             drawing: { _ in true }, log: { _ in })
         XCTAssertTrue(failed.excludedWorkers.isEmpty)
         XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "U2"), "撃てなかった回は台帳に残さない")
+
+        // 一覧は戻っても、再起動できたという知らせの無い台は「回復した」と数えない
+        let notRebooted = await ScreenRenderingRecoverer.prepareBeforeRun(
+            Array(all.prefix(2)), stateDir: dir, locale: "en", repoRoot: dir,
+            recoverIOS: { _, _, _ in all }, isStopped: { false }, bootTime: Date(timeIntervalSince1970: 0),
+            drawing: { _ in true }, log: { _ in })
+        XCTAssertFalse(notRebooted.anomalies.contains { $0.kind == "preRunRepaired" }, "\(notRebooted.anomalies)")
+        XCTAssertNil(ScreenRecoveryLedger.firedAt(stateDir: dir, key: "U2"))
     }
 
     func testRestartSlotsCapConcurrency() async {

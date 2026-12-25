@@ -213,10 +213,15 @@ public enum AppleSimulatorWipe {
         }
 
         report.problems += preferenceProblems
-        let privacy = try Shell.run(["xcrun", "simctl", "privacy", udid, "reset", "all", bundleID],
-                                    timeout: SimctlTimeout.command)
-        if privacy.status != 0 {
-            report.problems.append("simctl privacy reset failed (exit \(privacy.status): \(privacy.tail)) — permission grants remain")
+        // 時間切れで投げない(ここまでに消した分の報告ごと失われる)
+        do {
+            let privacy = try Shell.run(["xcrun", "simctl", "privacy", udid, "reset", "all", bundleID],
+                                        timeout: SimctlTimeout.command)
+            if privacy.status != 0 {
+                report.problems.append("simctl privacy reset failed (exit \(privacy.status): \(privacy.tail)) — permission grants remain")
+            }
+        } catch {
+            report.problems.append("simctl privacy reset failed (\(error.localizedDescription)) — permission grants may remain")
         }
         return report
     }

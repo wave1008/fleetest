@@ -55,6 +55,12 @@ final class RunHookLeaseFile {
         guard write() else { return nil }
     }
 
+    /// 孤児の控えを引き継ぐ(代行の子も控えに載せる = 代行が途中で死んでも、次の回収が先に子を止められる)
+    init(adopting info: RunHookLeaseInfo, url: URL) {
+        self.info = info
+        self.url = url
+    }
+
     @discardableResult
     private func write() -> Bool {
         guard let encoded = RunHookLease.encode(info) else { return false }
@@ -75,6 +81,34 @@ final class RunHookLeaseFile {
 
     func remove() {
         try? FileManager.default.removeItem(at: url)
+    }
+}
+
+/// 孤児1件の終了スクリプトを代行してよいのは1プロセスだけ(`<控え>.lock` の flock。代行のプロセスが死ねば外れる)。
+/// ssh の時限で手元が待つのをやめても向こうの代行は走り続け、続けて来た run の回収が同じスクリプトを重ねて起こしうる
+final class RunHookReapClaim {
+    private let fd: Int32
+    private let path: String
+
+    /// nil = 別のプロセスが代行中。ロックのファイルを作れないときは代行を諦めない(握らずに進む)
+    init?(lease: URL) {
+        path = lease.path + ".lock"
+        fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return }
+        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            let code = errno
+            if code == EINTR { continue }
+            guard code == EWOULDBLOCK else { return }
+            close(fd)
+            return nil
+        }
+    }
+
+    /// 控えを消した後に呼ぶ(後から来た側はロックを取った後に控えを読み直すので、消えたファイルのロックを取っても二重に起こさない)
+    func release() {
+        guard fd >= 0 else { return }
+        unlink(path)
+        close(fd)
     }
 }
 
@@ -150,11 +184,20 @@ enum RunHookRunner {
             // ここで decode に失敗した扱いにすると**生きている run の控えまで消す**
             && ServicesLeaseFile.parse(fileName: url.lastPathComponent) == nil {
             guard let raw = try? String(contentsOf: url, encoding: .utf8),
-                  let info = RunHookLease.decode(raw) else {
+                  let found = RunHookLease.decode(raw) else {
                 try? FileManager.default.removeItem(at: url)  // 読めない記録は残しても誰も使えない
                 continue
             }
-            guard RunHookLease.isOrphan(info, isAlive: RunHookLease.processIsAlive) else { continue }
+            guard RunHookLease.isOrphan(found, isAlive: RunHookLease.processIsAlive) else { continue }
+            guard let claim = RunHookReapClaim(lease: url) else {
+                log("⚠️ The teardown script left behind by run \(found.profile) (pid \(found.pid)) is already being run by"
+                    + " another fleetest process; not starting it again")
+                continue
+            }
+            defer { claim.release() }
+            // ロックを取るまでの間に別のプロセスが片付け終えていれば控えは無い。子の欄も読み直す
+            guard let info = (try? String(contentsOf: url, encoding: .utf8)).flatMap(RunHookLease.decode) else { continue }
+            let lease = RunHookLeaseFile(adopting: info, url: url)
             if let child = info.child, ServicesProcessIdentity.isAlive(pid: child.pid, startedAt: child.startedAt) {
                 log("🧹 Stopping the script left running by run \(info.profile) (pid \(child.pid))")
                 sweepProcessGroup(child.pid, what: "the script left behind by run \(info.profile)", log: log)
@@ -181,7 +224,7 @@ enum RunHookRunner {
                     loopbackPorts: [], gatewayPolicy: nil)
                 do {
                     let status = try runScript(script, kind: .teardown, contract: RunHookEnvironment.variables(orphan: info),
-                                               inputs: inputs, lease: nil, interrupt: nil, log: log)
+                                               inputs: inputs, lease: lease, interrupt: nil, log: log)
                     if status != 0 {
                         log("⚠️ The orphaned teardown script exited with status \(status)")
                     }

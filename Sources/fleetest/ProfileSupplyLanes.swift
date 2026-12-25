@@ -173,7 +173,7 @@ enum ProfileSupplyLanes {
                 recoverIOS: { @Sendable labels, current, restored in
                     await ProfileWorkerFactory.recoverFrozenIOSWorkers(
                         labels: labels, workers: current, resolved: resolved, repoRoot: repoRoot,
-                        apps: resolved.apps, triesDisplayServer: true, onDisplayServerRestored: restored, log: log)
+                        apps: resolved.apps, triesDisplayServer: true, onRecovered: restored, log: log)
                 }, isStopped: isStopped, log: log)
             triage.add(repaired: screen.repairedWorkers.map(\.label), excluded: screen.excludedWorkers.map(\.label),
                        anomalies: screen.anomalies)

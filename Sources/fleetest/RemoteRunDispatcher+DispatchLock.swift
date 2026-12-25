@@ -376,15 +376,16 @@ extension RemoteRunDispatcher {
         return RemoteDispatchLock.heldMessage(lockRead.flatMap(RemoteDispatchLock.decode), scope: scope)
     }
 
+    /// 代行を待つ上限(秒)。終了スクリプトの所要は利用者しだいで上限を導けない。ロックを握ったまま待つので、他人の残骸の片付けに
+    /// 自分の run と後ろの待機列を無期限に付き合わせないための値(5分)。尽きたら知らせて先へ進む
+    /// (向こうの代行は走り続けうる。自分の run の側の回収は `RunHookReapClaim` で同じスクリプトを重ねない)
+    static let reapOrphanedHooksTimeoutSeconds: Double = 300
+
     /// **ロックを取った直後に、全発行者ぶんの孤児 hooks を代行実行する**(RR-18.1 #6)。
     /// 孤児が掴んでいるのはポート = ホスト全体の資源なので、他人の死んだ run の残骸でも自分の
     /// run が詰まる。ロック保持中に撃つので、**生きている run の hooks を触ることはない**
     /// (加えて `hooks reap` 自身が pid の生死で判定する)。
     /// 失敗も出力も run の成否には効かせない —— 片付けの失敗でディスパッチを止めない
-    /// 代行を待つ上限(秒)。終了スクリプトの所要は利用者しだいで上限を導けない。ロックを握ったまま待つので、他人の残骸の片付けに
-    /// 自分の run と後ろの待機列を無期限に付き合わせないための値(5分)。尽きたら知らせて先へ進む
-    static let reapOrphanedHooksTimeoutSeconds: Double = 300
-
     func reapOrphanedHooksAcrossIssuers(layout: RemoteLayout) {
         let command = RemoteHooksReap.commandAcrossIssuers(layout: layout, quiet: true)
         // 非ゼロ(ssh 断など)の出力を「代行した」と言わない。掃除は次のディスパッチでも走るので黙って抜ける
