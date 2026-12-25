@@ -76,3 +76,18 @@ public enum StableBeforeTouch {
         !isStable(history, now: now, threshold: threshold) && elapsed < waitCapSeconds
     }
 }
+
+/// ダブルタップの前に、直前のタッチから空ける間隔(XCUITest ランナーの /doubletap)。
+/// UIKit は離してから約 0.35 秒以内・近い位置の次のタッチを続きの打と数える(`UITouch.tapCount`)。直前の `tap` に続くと
+/// ダブルタップの2打が 2・3 打目になり、SwiftUI の `TapGesture(count: 2)` はどの2打も認めない(アプリ側のタッチの記録で観測)
+public enum DoubleTapSeparation {
+    /// 空ける秒数。根拠: 離してから 0.33 秒以下は続きの打(0/20)・0.35 秒前後は割れる(9/20)・0.42 秒は数え直し(iOS 27.3)。
+    /// 数え始めは送信の完了(離した後)なので、実際の間隔はこれより長くなる
+    public static let seconds: TimeInterval = 0.35
+
+    /// あと何秒待つか。直前のタッチが無い・時刻が戻っていれば 0
+    public static func remaining(sinceLastTouchEnded elapsed: TimeInterval?) -> TimeInterval {
+        guard let elapsed, elapsed >= 0 else { return 0 }
+        return max(0, seconds - elapsed)
+    }
+}

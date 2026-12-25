@@ -159,6 +159,15 @@ class ジェスチャが正しく検出されること {
                     doubleTap(x: 200, y: 450)
                 }.expectation {
                     select("#txt_double_count").textIs("double=2")
+                }.action {
+                    // 検証を挟まずに続ける: 間が詰まると iOS がタップを続きの打と数え、SwiftUI がダブルタップを認めなかった(DoubleTapSeparation)
+                    for _ in 0..<3 {
+                        tap("#pad_map")
+                        doubleTap("#pad_map")
+                        wait(1)
+                    }
+                }.expectation {
+                    select("#txt_double_count").textIs("double=5")
                 }
             }
             scene(17, "左上への斜めドラッグが両軸で検出される") {

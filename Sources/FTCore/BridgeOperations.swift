@@ -215,7 +215,7 @@ public struct RotateRequest: Codable {
     }
 }
 
-/// POST /hinge(XCUITest ランナー・**Simulator だけ**。実機は 501)。折りたたみの iPhone(Duo)のヒンジ角を送る。
+/// POST /hinge(XCUITest ランナー・**Simulator だけ**。実機は 422)。折りたたみの iPhone(Duo)のヒンジ角を送る。
 /// 応答は OKResponse = **送れたことだけ**(画面が切り替わったかはホストが `FoldControl` で確かめる)。
 /// 値域は `degreesRange`(0 = 閉 / 180 = 開。DeviceHub の Closed / Open。ランナーと FoldControl が共有する)
 public struct HingeRequest: Codable {

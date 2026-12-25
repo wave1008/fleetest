@@ -1534,6 +1534,7 @@ final class BridgeRouter {
         // synthesize の 422 をそのまま返す
         let display = DisplayRouting.target(for: app)
         if CoordinatePinch.isAvailable || display != nil {
+            CoordinatePinch.waitForSeparateTapRun()
             try CoordinatePinch.synthesize(
                 fingers: [
                     [(point: point, offset: 0), (point: point, offset: Self.doubleTapTouchDuration)],
@@ -1559,8 +1560,8 @@ final class BridgeRouter {
     /// 0.05s で両機 6/6 緑)。合成だけの往復は SE3 で 0.05s→295ms・0.01s→244ms(縮退先の `XCUICoordinate.tap()` は 415ms)
     private static let tapTouchDuration: TimeInterval = 0.05
     /// 1本目が触れてから2本目が触れるまでの間隔[秒](= OS のダブルタップ判定窓の内側。
-    /// 1本目は `doubleTapTouchDuration` で離れているので、2本目の直前には
-    /// 0.25 - 0.08 = 0.17 秒の空きができる)
+    /// 1本目は `doubleTapTouchDuration` で離れる。ただし指が1本も触れていない休みは再生で詰められ、
+    /// アプリには2本目が1本目の離れた直後に届く = iOS 27.3 で観測。OI-965)
     private static let doubleTapSecondTouchDelay: TimeInterval = 0.25
 
     /// gesture / pinch が共有する指の検査(本数・点数・時刻の単調性・全体の秒数)。上限は
@@ -1901,6 +1902,7 @@ final class BridgeRouter {
             ResponseMeasurement.noteInjection()
             coordinate(app, point).press(forDuration: req.duration)
         }
+        CoordinatePinch.noteTouchEnded()
         return touchResponse()
     }
 

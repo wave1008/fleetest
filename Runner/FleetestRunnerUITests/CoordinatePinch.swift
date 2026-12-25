@@ -17,7 +17,7 @@
 // `XCTRunnerDaemonSession` が Xcode 27 の XCUIAutomation に無いことを確認した)。
 // 無ければ `isAvailable == false` を返し、pinch の呼び手は公開 API の経路へ縮退する
 // (gesture には縮退先が無いので BridgeRouter.handleGesture が 422 で断る)。
-// 消えたことは `/status` の `coordinatePinch` で見える(ホストと doctor が読む)。
+// 消えたことはランナー起動時のログに出る(`FleetestBridgeTests`)。
 //
 // **直接合成は XCTest の割り込み監視(InterruptionGuard)を通らない** —— SpringBoard のアラートが出ていると
 // そのボタンを押してしまう(実測)。送る口(send / holdWithoutWaiting)の synthesize の直前で
@@ -273,6 +273,21 @@ enum CoordinatePinch {
             throw BridgeError(500, "the coordinate gesture did not come back within"
                 + " \(Int(totalDuration) + 10)s")
         }
+        noteTouchEnded()
+    }
+
+    /// 直前のタッチの送信が終わった時刻(`waitForSeparateTapRun` だけが読む)
+    private static var lastTouchEndedUptime: TimeInterval?
+
+    /// `send` を通らないタッチ(XCUICoordinate の長押し)は呼び手が知らせる
+    static func noteTouchEnded() { lastTouchEndedUptime = ProcessInfo.processInfo.systemUptime }
+
+    /// 直前のタッチと続きの打に数えられない所まで待つ(ダブルタップの直前に呼ぶ。`DoubleTapSeparation`)。
+    /// 整定の待ちではないので `settle: false` でも省かない
+    static func waitForSeparateTapRun() {
+        let wait = DoubleTapSeparation.remaining(
+            sinceLastTouchEnded: lastTouchEndedUptime.map { ProcessInfo.processInfo.systemUptime - $0 })
+        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
     }
 }
 
