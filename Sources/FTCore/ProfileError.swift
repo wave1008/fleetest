@@ -32,6 +32,8 @@ public enum ProfileError: Error, LocalizedError {
     case invalidScenarioTimeout(run: String)
     /// 空(空白のみ含む)の `reportDir`。resolvePath が "" をプロジェクトルートそのものに解くので、レポートがルート直下へ散らばる
     case emptyReportDir(run: String)
+    /// 実行プロファイルの `reportDir` がプロジェクトルートの下を指さない(DR-383)
+    case reportDirOutsideProject(run: String, reportDir: String)
     case invalidLocale(run: String)
     case invalidOrientation(run: String, value: String)
     case invalidAppearance(run: String, value: String)
@@ -96,6 +98,9 @@ public enum ProfileError: Error, LocalizedError {
             return ProfileResolver.scenarioTimeoutMessage + " in run profile \(run)"
         case .emptyReportDir(let run):
             return "reportDir in run profile \(run) must not be empty (omit it to use reports/)"
+        case .reportDirOutsideProject(let run, let reportDir):
+            return "reportDir in run profile \(run) points outside the project folder: \(reportDir)"
+                + FailureTextLayout.remedyLine(Self.reportDirRemedy)
         case .invalidLocale(let run):
             return "locale in run profile \(run) must look like ja_JP"
         case .invalidOrientation(let run, let value):
@@ -148,6 +153,8 @@ public enum ProfileError: Error, LocalizedError {
         }
     }
 
+    static let reportDirRemedy = "Use a folder inside the project (for example \"reports\"), or pass --report-dir on the command line."
+
     private func availableHint(_ available: [String], empty: String) -> String {
         available.isEmpty ? " (\(empty))" : " (available: \(available.joined(separator: ", ")))"
     }
@@ -161,7 +168,7 @@ extension ProfileError {
     /// decodeFailed は静的検査が見ていないので false
     public func isCoveredByStaticRunValidation(runFileName: String) -> Bool {
         switch self {
-        case .emptyReportDir, .duplicateDeviceName, .missingAppReference, .missingDevices,
+        case .emptyReportDir, .reportDirOutsideProject, .duplicateDeviceName, .missingAppReference, .missingDevices,
              .invalidWipeDataThreshold, .invalidScenarioTimeout, .invalidLocale, .invalidOrientation, .invalidAppearance, .invalidTextSize,
              .invalidVariants, .physicalDeviceMissingIdentifier, .deviceNameHasLineBreak:
             return true

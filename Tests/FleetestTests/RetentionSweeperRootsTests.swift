@@ -86,10 +86,9 @@ final class RetentionSweeperRootsTests: XCTestCase {
             .flatMap(\.paths).map { $0.resolvingSymlinksInPath().path }.sorted()
         let expected = [
             projectRoot.appendingPathComponent("custom/scenario-20260102-120000-000-x.md"),
-            outside.appendingPathComponent("scenario-20260102-120000-000-x.md"),
             projectRoot.appendingPathComponent("reports/scenario-20260101-120000-000-x.md"),
         ].map { $0.resolvingSymlinksInPath().path }.sorted()
-        XCTAssertEqual(paths, expected, "プロファイルの reportDir のレポートを拾っていない/二重に数えた")
+        XCTAssertEqual(paths, expected, "プロファイルの reportDir のレポートを拾っていない/二重に数えた/run が拒否する外の置き場(DR-383)まで消す")
     }
 
     /// ログは**両方**から拾う(ブリッジのログはツール側・install.sh のログはパッケージ側)

@@ -18,6 +18,24 @@ public enum ProfileResolver {
         URL(fileURLWithPath: resolvePath(reportDir ?? "reports", base: project.rootURL))
     }
 
+    /// 実行プロファイルに書いた `reportDir` がプロジェクトルートの下(ルートそのものは除く)を指すか。
+    /// reportDir はサンドボックスの子が書ける場所になるので、外を通すとプロジェクトを書き換えられる相手が枠の外へ書ける(DR-383)。
+    /// コマンド行の `--report-dir` / `--set reportDir=` には掛けない
+    static func isReportDirInsideProject(_ raw: String, projectRoot: URL) -> Bool {
+        let path = resolvePath(raw, base: projectRoot)
+        // 絶対パスの `..` は symlink の先で解かれうる(判定する実体パスと書く先がずれる)
+        guard !path.split(separator: "/").contains("..") else { return false }
+        let root = ScenarioSandbox.canonicalPath(projectRoot.path)
+        var current = ScenarioSandbox.canonicalPath(path)
+        guard current.hasPrefix(root + "/") else { return false }
+        // 先の無い symlink は実体パスに名前のまま残る
+        while current.count > root.count {
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: current)) != nil { return false }
+            current = (current as NSString).deletingLastPathComponent
+        }
+        return true
+    }
+
     /// 実行プロファイルが `reportDir` で指す置き場(解決済み・読めないプロファイルは飛ばす)。
     /// 既定の `reports/` 以外に書かれたレポートを保持容量の掃除が拾うため(`RetentionSweeper.reportSessions`)
     public static func configuredReportDirectories(project: TestProject) -> [URL] {
@@ -25,7 +43,9 @@ public enum ProfileResolver {
             let url = project.runsDir.appendingPathComponent("\(name).json")
             guard let data = try? Data(contentsOf: url),
                   let doc = try? JSONDecoder().decode(RunProfileDocument.self, from: data),
-                  let dir = doc.reportDir else { return nil }
+                  let dir = doc.reportDir,
+                  // 外を指す値は run が拒否する。掃除がその先のファイルを消さない
+                  isReportDirInsideProject(dir, projectRoot: project.rootURL) else { return nil }
             return reportDirectory(dir, project: project)
         }
     }
@@ -468,6 +488,11 @@ public enum ProfileResolver {
         if let raw = runDoc.reportDir, RunProfileDocument.isBlankReportDir(raw) {
             throw ProfileError.emptyReportDir(run: runName)
         }
+        // `--set reportDir=` で上書きした回はプロファイルの欄を使わない
+        if overrides["reportDir"] == nil, let raw = runDoc.reportDir,
+           !isReportDirInsideProject(raw, projectRoot: project.rootURL) {
+            throw ProfileError.reportDirOutsideProject(run: runName, reportDir: raw)
+        }
         let reportDir = reportDirectory(runDoc.reportDir, project: project)
 
         if let scenarioTimeout = runDoc.scenarioTimeout, !isValidScenarioTimeout(scenarioTimeout) {
@@ -598,9 +623,10 @@ public enum ProfileResolver {
     // MARK: - 単一ファイル検証(プロファイルエディタ用)
 
     /// プロファイルファイル 1 つの検証。戻り値: (エラー, 警告)。
-    /// エラー = デコード不能・必須欠落・name 重複、警告 = 未知キー(タイポ検出)
+    /// エラー = デコード不能・必須欠落・name 重複、警告 = 未知キー(タイポ検出)。
+    /// projectRoot: reportDir がプロジェクトの下かを見る基準(nil = 見ない)
     public static func validate(
-        kind: ProfileFileKind, data: Data, context: String
+        kind: ProfileFileKind, data: Data, context: String, projectRoot: URL? = nil
     ) -> (errors: [String], warnings: [String]) {
         guard let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
             return (["cannot parse as JSON (syntax error)"], [])
@@ -648,6 +674,10 @@ public enum ProfileResolver {
                 }
                 if let raw = doc.reportDir, RunProfileDocument.isBlankReportDir(raw) {
                     errors.append("\"reportDir\" must not be empty (omit it to use reports/)")
+                } else if let raw = doc.reportDir, let projectRoot,
+                          !isReportDirInsideProject(raw, projectRoot: projectRoot) {
+                    errors.append("\"reportDir\" points outside the project folder: \(raw)"
+                        + FailureTextLayout.remedyLine(ProfileError.reportDirRemedy))
                 }
                 if let kbps = doc.recordBitrateKbps, !(1...RunProfileDocument.maxRecordBitrateKbps).contains(kbps) {
                     warnings.append("\"recordBitrateKbps\" is \(kbps); a value of 0 or less, or above \(RunProfileDocument.maxRecordBitrateKbps), is ignored"

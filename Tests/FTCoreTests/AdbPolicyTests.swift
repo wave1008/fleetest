@@ -101,13 +101,18 @@ final class AdbPolicyTests: XCTestCase {
         }
     }
 
-    /// serial を持たない run(端末を問わない)では `-s` 無しも通す(その端末しか繋がっていない前提)
-    func testRunsWithoutASerialAcceptAnyDeviceButStillCheckTheShape() {
-        var anyDevice = context
-        anyDevice.serial = nil
-        XCTAssertNil(refusal(["shell", "true"], context: anyDevice))
-        XCTAssertNil(refusal(["-s", "emulator-5556", "shell", "true"], context: anyDevice))
-        XCTAssertNotNil(refusal(["shell", "id"], context: anyDevice))
+    /// 担当の端末が無いレーン(iOS・dry-run)は一覧だけ。端末を名指す形も `-s` 無しも断る
+    func testLanesWithoutASerialOnlyListDevices() {
+        var noDevice = context
+        noDevice.serial = nil
+        XCTAssertNil(refusal(["devices"], context: noDevice))
+        for args in [["shell", "true"], ["-s", "emulator-5556", "shell", "true"],
+                     ["-s", "emulator-5556", "uninstall", "com.example.app"], ["-s", "emulator-5556", "devices"]] {
+            XCTAssertNotNil(refusal(args, context: noDevice), args.joined(separator: " "))
+        }
+        let apks = ["bundletool", "install-apks", "--apks=" + path("tool/app.apks"), "--adb=/a",
+                    "--device-id=emulator-5556"]
+        XCTAssertNotNil(BrokerPolicy.check(apks, context: noDevice))
     }
 
     func testTheParentRunsItsOwnAdbNotThePathTheChildSent() {

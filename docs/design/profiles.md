@@ -278,7 +278,8 @@ DR-7 → MN-22)。
 `adb install` が `INSTALL_FAILED_INSUFFICIENT_STORAGE` で落ちる(実測 2026-09-28 M1Ultra Pixel-07: 5.8GB 中
 587MB 空き。さらに詰まると状態コードの代わりに `Requested internal only, but not enough space` で落ちる)。
 **`wipeDataOnBloat` が ON のときだけ**、その失敗を見た `ProfileWorkerFactory.installIfNeeded` がその AVD を
-Wipe Data し、パッケージマネージャの応答を待ってから1回だけ入れ直す(`AndroidInstallFailure` /
+Wipe Data し、パッケージマネージャの応答を待ってから1回だけ入れ直す(他の run / MCP が使っている台は消さない。開始時の肥大の
+Wipe も同じで、供給の run-lease を持ってから撃つ。`AndroidInstallFailure` /
 `AndroidStorageRecovery`。同じ serial で戻ってきたときだけ)。**OFF のときは Wipe せず離脱**し、
 理由と手動の Wipe(`fleetest api wipe-device`)をログに言う(Wipe は破壊的 = 利用者が自動 Wipe を許した
 ときだけ撃つ = DR-55)。判定は Android 側が出す2つの形で、自前の文言の一致ではない。
@@ -510,7 +511,7 @@ DeviceBooter.defaultLocale(実行プロファイルの locale が届くのは wi
    (`PlatformApplicability`。ProfileRunner / `api run` の profile 経路だけ。
    `--port` / `--serial` 直指定は回す OS の集合を宣言しないので対象外)
 5. 未知キーは警告(タイポ検出)。相対パスのチルダ展開あり。基準は用途で異なる:
-   `appPath` はリポジトリルート基準、`reportDir` はプロジェクトルート基準(RunProfile.resolve)
+   `appPath` はリポジトリルート基準、`reportDir` はプロジェクトルート基準で、その下だけを通す(RunProfile.resolve。DR-383)
 6. 合成後は必須検証済みの `ResolvedProfile` になり、実行コードはこれだけを見る
 
 ### DS-11.4 実行フロー(fleetest run --project P --profile ios-run)

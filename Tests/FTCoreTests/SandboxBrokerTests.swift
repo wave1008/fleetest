@@ -187,7 +187,8 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
 
     private func makeBroker(_ recorder: Recorder) throws -> SandboxBroker {
         try SandboxBroker(
-            context: SimctlPolicy.Context(udid: "UDID-1", deviceName: nil, physical: false, toolRoots: [], childWritableRoots: []),
+            context: SimctlPolicy.Context(udid: "UDID-1", deviceName: "iPhone A", physical: false, toolRoots: [],
+                                          childWritableRoots: []),
             directory: NSTemporaryDirectory(),
             execute: { argv, _, stdin in
                 recorder.record(argv)
@@ -294,6 +295,21 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: parentPath), "親の一時ファイルは片付ける")
     }
 
+    /// デバイス名の名指しは udid に置き換えて実行する(同名の別の Simulator へ当てない)
+    func testADeviceNameIsReplacedWithTheLanesUDIDBeforeRunning() throws {
+        let recorder = Recorder()
+        let broker = try makeBroker(recorder)
+        defer { broker.stop() }
+        for argv in [["xcrun", "simctl", "terminate", "iPhone A", "com.example.app"],
+                     ["xcrun", "simctl", "launch", "--terminate-running-process", "iPhone A", "com.example.app"]] {
+            _ = SandboxGateway.forward(argv, timeout: nil, stdin: nil, socketPath: broker.socketPath)
+        }
+        XCTAssertEqual(recorder.all, [
+            ["xcrun", "simctl", "terminate", "UDID-1", "com.example.app"],
+            ["xcrun", "simctl", "launch", "--terminate-running-process", "UDID-1", "com.example.app"],
+        ])
+    }
+
     /// broker が居ないときは simctl を**自分で実行しに行かず**失敗を返す(枠の中では繋げないので、
     /// 素通しすると CoreSimulator の接続エラーになり原因が読めない)
     func testUnreachableBrokerFailsInsteadOfFallingThrough() throws {
@@ -324,7 +340,8 @@ final class DevicectlPolicyTests: XCTestCase {
     private let writable = ScenarioSandbox.canonicalPath(NSTemporaryDirectory()) + "/ft-devicectl-writable"
 
     private var context: SimctlPolicy.Context {
-        SimctlPolicy.Context(udid: "PHONE-1", deviceName: nil, physical: true, toolRoots: [], childWritableRoots: [writable])
+        SimctlPolicy.Context(udid: "PHONE-1", deviceName: nil, physical: true, toolRoots: ["/Users/x"],
+                             childWritableRoots: [writable])
     }
 
     private func refusal(_ arguments: [String]) -> String? {
@@ -378,6 +395,44 @@ final class DevicectlPolicyTests: XCTestCase {
             ["device", "copy", "to", "--device", "PHONE-1", "--source", writable + "/evil.dylib",
              "--destination", "tmp/libFTInAppBridge.dylib", "--domain-type", "appDataContainer",
              "--domain-identifier", "com.example.app", "--json-output", "-", "-q"]))
+    }
+
+    private func copyTo(_ source: String) -> [String] {
+        ["device", "copy", "to", "--device", "PHONE-1", "--source", source,
+         "--destination", "tmp/libFTInAppBridge.dylib", "--domain-type", "appDataContainer",
+         "--domain-identifier", "com.example.app", "--json-output", "-", "-q"]
+    }
+
+    /// 親が子の代わりに読むので、署名済み dylib の置き場の外(子が読めないファイルを含む)は送らない
+    func testInAppCopyOnlySendsFromTheSignedBridgeFolder() {
+        for source in ["/Users/x/.ssh/id_ed25519", "/Users/x/InAppBridge/build/libFTInAppBridge.dylib",
+                       "/Users/x/InAppBridge/build/signed/../../../.ssh/id_ed25519"] {
+            XCTAssertNotNil(refusal(copyTo(source)), source)
+        }
+    }
+
+    func testInAppCopyFollowsSymlinksOutOfTheSignedFolder() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("ftb-signed-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let signed = root.appendingPathComponent("InAppBridge/build/signed")
+        try fm.createDirectory(at: signed, withIntermediateDirectories: true)
+        try Data().write(to: root.appendingPathComponent("secret"))
+        let link = signed.appendingPathComponent("libFTInAppBridge-1.dylib")
+        try fm.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("secret"))
+        var own = context
+        own.toolRoots = [root.path]
+        XCTAssertNotNil(BrokerPolicy.check(["xcrun", "devicectl"] + copyTo(link.path), context: own))
+        XCTAssertNil(BrokerPolicy.check(
+            ["xcrun", "devicectl"] + copyTo(signed.appendingPathComponent("real.dylib").path), context: own))
+    }
+
+    func testInAppCopyIsRefusedOnASimulatorLane() {
+        var simulator = context
+        simulator.physical = false
+        XCTAssertNotNil(BrokerPolicy.check(
+            ["xcrun", "devicectl"] + copyTo("/Users/x/InAppBridge/build/signed/libFTInAppBridge-8123.dylib"),
+            context: simulator))
     }
 
     /// in-app の注入形も別デバイスは断る

@@ -93,7 +93,10 @@ public enum BundletoolPolicy {
         if SimctlPolicy.isChildWritable(parsed.apks, context: context) {
             return refuse("bundletool install-apks from a location the sandboxed scenario can write: \(parsed.apks)")
         }
-        if let lane = context.serial, parsed.deviceID != lane {
+        guard let lane = context.serial else {
+            return refuse("bundletool install-apks: this lane's Android device is not known (no serial), so it is refused")
+        }
+        if parsed.deviceID != lane {
             return refuse("bundletool install-apks targets another device: \(parsed.deviceID ?? "(none)")")
         }
         return nil
@@ -178,13 +181,18 @@ public enum AdbPolicy {
     public static func check(_ args: [String], context: SimctlPolicy.Context) -> SimctlPolicy.Refusal? {
         func refuse(_ reason: String) -> SimctlPolicy.Refusal { SimctlPolicy.Refusal(reason: reason) }
         var command = args
+        // **担当の端末が無いレーン(iOS・dry-run)は一覧だけ**(素通しすると、子が繋がっている任意の端末へ uninstall / pm clear を撃てる)
+        guard let lane = context.serial else {
+            return command == ["devices"]
+                ? nil : refuse("adb: this lane's Android device is not known (no serial), so only \"adb devices\" is allowed")
+        }
         if command.first == "-s" {
             guard command.count >= 2 else { return refuse("adb -s without a serial") }
-            if let lane = context.serial, command[1] != lane {
+            if command[1] != lane {
                 return refuse("adb targets another device: \(command[1])")
             }
             command.removeFirst(2)
-        } else if let lane = context.serial, command != ["devices"] {
+        } else if command != ["devices"] {
             // `-s` 無しは「繋がっている唯一の端末」= レーン以外にも届きうる
             return refuse("adb without -s \(lane) is not allowed (this lane drives \(lane))")
         }

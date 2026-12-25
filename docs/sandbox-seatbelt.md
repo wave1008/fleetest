@@ -297,11 +297,14 @@ E2E では赤にならないが、書けないと**黙って効かなくなる**
 |---|---|
 | 列挙に無い動詞(`erase`・`delete`・`io`・`push` など) | 使っていない操作を開けない |
 | レーン以外のデバイス | 他のレーンのデバイスを壊せる |
+| `devicectl device copy to` で、`InAppBridge/build/signed/` の外の元・Simulator のレーン | 親が子の代わりに読むので、子が読めないファイルを実機へ持ち出せる |
 | `spawn` の固定の形以外 | Simulator の中 = 枠の外で任意のコマンドを起こす口 |
 | 子が書ける場所からの `install` | 枠の中で作った実行物を Simulator で動かせる |
 | `launch` の環境変数のうち、決まった4つ以外 | 起動するアプリ(枠の外のプロセス)へ任意の環境を渡せる |
 | ツール本体の `InAppBridge/build/` 以外の `DYLD_INSERT_LIBRARIES` | 任意のライブラリを注入できる |
 | Simulator のレーンの `devicectl device process launch` の `--environment-variables`(JSON)で、上の2行に当たるもの | 同じ(Simulator の in-app の注入起動は devicectl が先 = PT-13。実機のレーンは注入先が端末の中の dylib なので検めない。実行の前に JSON の dylib を実体パスへ固定して作り直す) |
+
+レーンのデバイス**名**で名指された simctl は、実行の前に udid へ置き換える(同名の Simulator がある機械で別の台に当たる)。
 
 `spawn` で残した形は、`launchctl list` と、`clearAppData` が消す前に撃つ `defaults delete <パス>`
 (パスはそのレーンの Simulator のアプリの容器の `Library/Preferences[/ByHost]/<ドメイン>` だけ。symlink を辿った実体で
@@ -358,7 +361,8 @@ PoC はプロファイルから `sandbox` だけを先に読む口を全呼び�
 子はドライバそのもので、ブリッジへ繋ぐ。`localhost:*` を開けている。
 
 - **adb は親が代行する**(`AdbPolicy`。2026-10-06)。子からは adb サーバ(5037)と Emulator の
-  コンソール / adbd(5554〜5585)へ繋げない(`localhost:*` の許可より後で拒否)。adb の鍵(`~/.android`)と
+  コンソール / adbd(5554〜5585)へ繋げない(`localhost:*` の許可より後で拒否)。担当の Android 端末が無いレーン
+  (iOS・dry-run)は `adb devices` だけを代行し、端末を名指す adb と bundletool は断る。adb の鍵(`~/.android`)と
   コンソールの鍵も読ませない。閉じる前は、adb サーバ経由で Emulator の shell に届き、Emulator から外部へ
   通信できた(`10.0.2.2` でホストのループバックにも届く)。証人シナリオで、枠の中から 5037・5554・5555 への
   接続・`adbkey` の読み取り・adb の CLI の直接起動がすべて失敗し、同じシナリオの操作は動くことを確かめた。
@@ -390,6 +394,9 @@ Simulator の中のアプリは、Mac 上では枠の外のプロセスで、ユ
 PoC では実行プロファイルと構成ファイル(プロジェクトの中)に設定があり、プロジェクトを書き換えられる相手は
 枠を外せた。移植では**設定をマシン側の `~/.config/fleetest/config.json` の `sandbox` だけ**に置き、受け手の
 `.claude/settings.json` にそのフォルダの Edit deny を書く。
+
+実行プロファイルの `reportDir` は子が書ける場所になるため**プロジェクトの下を指すものだけを通す**
+(`ProfileResolver.isReportDirInsideProject`。DR-383)。外へ出したいときは人がコマンド行の `--report-dir` で渡す。
 
 移植の途中で、PoC が**環境変数から枠の形を作っていた**ことに気づいて塞いだ(環境変数は `.mcp.json` の `env`
 やコマンド行で差し替えられる):

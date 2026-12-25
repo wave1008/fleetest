@@ -74,7 +74,7 @@ struct ApiValidateProfile: AsyncParsableCommand {
         }
 
         var (errors, warnings) = ProfileResolver.validate(
-            kind: kind, data: data, context: "\(kind.directoryName)/\(fileName).json")
+            kind: kind, data: data, context: "\(kind.directoryName)/\(fileName).json", projectRoot: project.rootURL)
 
         // 実行プロファイルは参照(app)も解決チェックする。**他の検証エラーがあっても解決まで通す** —— 段ごとにしか出ない誤り
         // (iosMode 等)が前の段のエラーに隠れ、保存時の検証が緑でも run で断られる。同じ文言は重ねない

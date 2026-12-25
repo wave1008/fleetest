@@ -16,7 +16,7 @@ import Foundation
 /// ここにも足す。足し忘れはサンドボックス有効時だけ赤になる = `Scripts/e2e.sh --sandbox`)
 public enum SimctlPolicy {
     public struct Context: Sendable, Equatable {
-        /// このレーンのデバイス。nil(ポートだけを指定した run)ならデバイスは問わない
+        /// このレーンのデバイス。udid が nil ならデバイスを名指す操作は断る。deviceName で名指されたら udid へ置き換えて実行する
         public var udid: String?
         public var deviceName: String?
         /// 実機のレーンか。false(Simulator)のレーンでは devicectl の注入起動の環境変数(JSON)を中身まで検める
@@ -27,7 +27,7 @@ public enum SimctlPolicy {
         /// 子が書ける場所(実体パス)。ここにある物はインストールも注入もさせない
         public var childWritableRoots: [String]
         public var childWritablePattern: String?
-        /// このレーンの Android 端末。nil(serial を持たない run)なら端末は問わない
+        /// このレーンの Android 端末。nil(iOS のレーン・dry-run)なら端末を名指す adb / bundletool は断る
         public var serial: String?
         /// 親が adb を代行するときに使う adb(子が送ってきたパスは使わない)。nil なら adb は断る
         public var adbPath: String?
@@ -209,6 +209,15 @@ public enum SimctlPolicy {
         return context.toolRoots.contains { real.hasPrefix(ScenarioSandbox.canonicalPath($0) + "/InAppBridge/build/") }
     }
 
+    /// 実機へ送ってよいのはツール本体の `InAppBridge/build/signed/` の下だけ(symlink を解決した後で比べる)
+    static func isSignedBridgeLibrary(_ path: String, context: Context) -> Bool {
+        guard !isChildWritable(path, context: context) else { return false }
+        let real = ScenarioSandbox.canonicalPath(path)
+        return context.toolRoots.contains {
+            real.hasPrefix(ScenarioSandbox.canonicalPath($0) + "/InAppBridge/build/signed/")
+        }
+    }
+
     static func isChildWritable(_ path: String, context: Context) -> Bool {
         let real = ScenarioSandbox.canonicalPath(path)
         if context.childWritableRoots.contains(where: { real == $0 || real.hasPrefix($0 + "/") }) {
@@ -277,9 +286,11 @@ public enum DevicectlPolicy {
                                       "--json-output", "-", "-q"]:
             if let refusal = device(a[4]) { return refusal }
             if !SimctlPolicy.isBundleID(a[12]) { return refuse("not a bundle ID: \(a[12])") }
-            // a[6] = source(署名済み dylib)。子が書ける場所の物は入れない(枠の中で作った物を実機へ送らせない)
-            return SimctlPolicy.isChildWritable(a[6], context: context)
-                ? refuse("devicectl copy to from a location the sandboxed scenario can write: \(a[6])") : nil
+            // 注入は実機のレーンだけ(Simulator は dylib を置かない)
+            guard context.physical else { return refuse("devicectl copy to is only allowed on a physical device's lane") }
+            // a[6] = source。**親が子の代わりに読む**ので、署名済み dylib の置き場の中だけ(子が読めないファイルを端末へ持ち出させない)
+            return SimctlPolicy.isSignedBridgeLibrary(a[6], context: context)
+                ? nil : refuse("devicectl copy to only sends the signed bridge from InAppBridge/build/signed: \(a[6])")
         // in-app の注入起動(DYLD_INSERT_LIBRARIES は親が置いたコンテナの dylib)。env は JSON 1引数
         case let a where a.count == 10 && Array(a[0..<4]) == ["device", "process", "launch", "--device"]
                 && a[5] == "--terminate-existing" && a[6] == "--environment-variables"
@@ -399,6 +410,18 @@ public enum BrokerPolicy {
         case "bundletool": return BundletoolPolicy.executableArgv(arguments, context: context)
         default: return argv
         }
+    }
+
+    /// simctl のデバイスの語がレーンのデバイス名なら udid へ置き換える(`check` を通った引数列に掛ける)。
+    /// 名前のまま実行すると、同名の別の Simulator を操作しうる
+    static func addressingByUDID(_ argv: [String], context: SimctlPolicy.Context) -> [String] {
+        guard let udid = context.udid, let name = context.deviceName,
+              let (_, tool, arguments) = split(argv), tool == "simctl", arguments.first != "list" else { return argv }
+        let index = arguments.first == "launch" && arguments.dropFirst().first == "--terminate-running-process" ? 2 : 1
+        guard arguments.indices.contains(index), arguments[index] == name else { return argv }
+        var result = argv
+        result[argv.count - arguments.count + index] = udid
+        return result
     }
 
     /// 検めた後・実行する直前の形(`check` を通った引数列に掛ける)。**検めたパスを実体パスに固定する** ——
@@ -557,7 +580,8 @@ public final class SandboxBroker: @unchecked Sendable {
             UnixSocket.writeLine(client, ["refused": refusal.reason])
             return
         }
-        let pinned = BrokerPolicy.pinned(argv, outputDirectory: NSTemporaryDirectory(), physical: context.physical)
+        let pinned = BrokerPolicy.pinned(BrokerPolicy.addressingByUDID(argv, context: context),
+                                         outputDirectory: NSTemporaryDirectory(), physical: context.physical)
         guard let executable = BrokerPolicy.executableArgv(pinned.argv, context: context) else {
             UnixSocket.writeLine(client, ["refused": "cannot resolve the command to run"])
             return
