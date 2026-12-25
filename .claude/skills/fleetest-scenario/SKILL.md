@@ -77,7 +77,7 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
   `swift build --product fleetest-scenarios-<proj>`)。緑になるまで次へ進まない。
   **緑になったら実行の前に dry-run**(ステップ4.5)。デバイスを1台も使わずに「コンパイルは通るが
   何も検証していない」を落とせるので、デバイスで1回試してから気付くより安い。
-- **報告での呼び方**: Simulator・Emulator を「実機」と呼ばない。「実機」は USB でつないだ本物の iPhone /
+- **報告での呼び方**: Simulator・Emulator を「実機」と呼ばない。「実機」は本物の iPhone /
   Android だけ(実行プロファイルの `kind: "physical"`)。どちらか分からなければ「デバイス」と書く
 - TestProjects/ 配下のシナリオはユーザー資産。**既存 .swift を勝手に上書き・整形しない**。追記か新規ファイル。
 
@@ -197,7 +197,7 @@ ref・座標で撃った手のセレクタはツールの推奨のままなの�
 
 **期待値(`textIs` の文字・`checkIsON` 等の状態)も推測しない**。取るのは次のどちらかだけ:
 - 仕様書(testbase)・依頼文に書いてある値
-- **シナリオと同じ手順を `ft_batch` で流した直後**に読んだ値。`ft_batch` は DSL と同じ実行器で撃つ(iOS のモードはそのデバイスの `ft_launch` で決まったもの)。
+- **シナリオと同じ手順を `ft_batch` で流した直後**に読んだ値。`ft_batch` は DSL と同じ実行器で撃つ(iOS は常に XCUITest ブリッジ。`ft_run_scenario` はプロファイルの `iosMode`)。
   `launch:` で起動から始め、`steps` にシナリオの action と同じ操作を `ft_batch` の書式(括弧なし・引数は引用符で区切る)で並べ、
   返った最後の画面の木から読む。探索の別の時点で見た値(画面を開いた直後の初期値・別の操作の後の値)を写さない ——
   探索の `ft_scroll_to` 等とシナリオの命令は同じ状態に着くとは限らない(`ft_scroll_to` で大きく動かした一覧が、

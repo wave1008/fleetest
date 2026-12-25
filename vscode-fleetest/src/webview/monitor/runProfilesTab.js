@@ -18,8 +18,8 @@ import { clearDeviceRows, currentDeviceEntries, renderDeviceRows, setDevicePlatf
 //   途切れる)。送信中に確定した変更は runProfileSaveQueued に積み、結果の到着後にもう1回送る
 //   (並行に2本送らない = 後の保存が先に着いて古い値で上書きされる順序逆転を作らない)。
 // - 選択変更(明示操作)と Esc は未保存の編集を破棄して再ロード。
-// - profileInfo 再受信時: 編集中なら保持、未編集なら再ロード(消失時はcurrent→先頭。devices の
-//   変化 = プロジェクトのデバイスカタログの変化もこの再ロードで拾う)。
+// - profileInfo 再受信時: 編集中なら保持、未編集なら再ロード(消失時はcurrent→先頭)。再ロードの値が
+//   フォームと同じなら作り直さないので、アプリの選択肢・デバイスカタログだけの変化は反映されない。
 // - runProfileFileChanged(外部編集・自分の保存の反響)は同名 && 未編集のときのみ再ロード。
 
 const runProfileSelect = document.getElementById('run-profile-select');
@@ -129,7 +129,7 @@ function requestRunProfileLoad(silent) {
 
 // profileInfo 受信(applyProfileInfo と独立)。選択の維持/フォールバックと再ロードを行う。
 // devices(プロジェクトのデバイスカタログ)は main.js が applyProjectDeviceCatalog を先に
-// 呼んでから applyRunProfileInfo を呼ぶので、ここでの再ロードは常に最新のカタログを反映する。
+// 呼んでから applyRunProfileInfo を呼ぶので、フォームを作り直すときは最新のカタログを読む。
 export function applyRunProfileInfo(message) {
   runProfileNames = Array.isArray(message.profiles) ? message.profiles : [];
   runProfileApps = message.apps;
@@ -160,7 +160,7 @@ export function applyRunProfileInfo(message) {
     requestRunProfileLoad();
     return;
   }
-  // 未編集なら再ロードして最新化(apps一覧・デバイスカタログの変化もここで反映される)。
+  // 未編集なら再ロードして最新化(値が変わっていればフォームを作り直す = applyRunProfileData)。
   // **silent** —— 同じプロファイルのままの背景更新でプレースホルダへ差し替えない
   // (デバイス編集フォームの選択・入力中の内容を消さないため)。
   if (selectedRunProfile !== null && !runProfileEditing()) {

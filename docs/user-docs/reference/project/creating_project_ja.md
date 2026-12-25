@@ -40,7 +40,8 @@ TestProjects/SampleApp/
 (インストールはこちらを使い、`project1` プロジェクトは後から `/fleetest-profiles` か VSCode 拡張が作ります。
 `--no-project` は `--name` と併用できません)。
 `--fleetest-path` はローカルのクローンを指定し(`.package(path:)`)、`--fleetest-url` は代わりに
-git URL へ依存させます(`--fleetest-branch` で追従するブランチを指定。既定は `main`)。
+git URL へ依存させます(`--fleetest-branch` で追従するブランチを指定。既定の `main` は開発中の版なので、ふだんはセットアップで
+作るクローンを `--fleetest-path` で指定します)。
 
 ## プロジェクトの管理
 

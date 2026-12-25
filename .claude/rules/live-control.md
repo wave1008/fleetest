@@ -59,6 +59,9 @@ paths:
   - "vscode-fleetest/src/*live*.ts"
   - "vscode-fleetest/src/webview/**/live*"
   - "vscode-fleetest/src/webview/**/gridLive*"
+  - "Sources/fleetest/ResidentProcessGuard.swift"
+  - "Tests/FleetestTests/LiveOperationDSLTests.swift"
+  - "Tests/FleetestTests/LiveWatchdogProgressScanTests.swift"
 ---
 
 # ライブ操作 の規律

@@ -1,5 +1,5 @@
 // domUtil.js
-// DOM 組み立ての小さな共通ヘルパー(render.js/runDetail.js/trend.js で共用)。innerHTML は使わない
+// DOM 組み立ての小さな共通ヘルパー(ダッシュボードの各ビューで共用)。innerHTML は使わない
 // 方針(CLAUDE.md)を守るため、値を持つセルは必ず textContent 経由で組み立てる。
 
 export function clearChildren(el) {
@@ -9,7 +9,7 @@ export function clearChildren(el) {
 }
 
 /** 開いたセクション(run 詳細 / 履歴)をペイン内で見える位置へ出す。どちらも長い表
- * (直近の実行 50 行・不安定なシナリオ数十行)の直後に置かれているので、出すだけだと画面外に
+ * (直近の実行・不安定なシナリオ)の直後に置かれているので、出すだけだと画面外に
  * 開いて「クリックしても何も起きない」に見える(実害あり)。スクロール領域は
  * #panel-dashboard 自身(タブペイン。window ではない)。sticky なツールバーの分は実測の高さで
  * 避ける(定数を置かない)。プロジェクトの行(#dash-project-row。本文の中で sticky)は、対象がその行より下に

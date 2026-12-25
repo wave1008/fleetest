@@ -4,8 +4,8 @@
 // ホストは要求ごとに必ず1通返す前提(ok:false を含む。応答が来ないと次の要求は撃たれないまま)。
 
 // 応答の期限。ホスト側の子に期限の無い経路(CoreSimulator のハング等)で応答が永久に来ないと、
-// 開き直すたびに控えへ積むだけで二度と撃てなくなる。期限はホスト側の runTagged の kill タイマー
-// (monitorPanel.ts の 120s)と同じ値 —— 子が殺されて応答が来るか、来ないままかの分かれ目
+// 開き直すたびに控えへ積むだけで二度と撃てなくなる。ホスト側(monitorDeviceOps.ts の device-catalog /
+// installed-devices の子)には打ち切りが無いので、この期限(ms)が撃ち直せるようになる唯一の口
 export const GATE_EXPIRY_MS = 120_000;
 
 export function createRequestGate() {

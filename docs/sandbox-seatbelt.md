@@ -104,10 +104,10 @@ IP アドレスもドメイン名も書けない。書けるのは `"localhost:8
 
 この誤りは、最初に書いた単体テストが落ちて見つかった。文字列の形だけを見るテストでは見つからない。
 
-### SB-2.7 unix ソケットは、名指しの許可に加えて書き込みも要る
+### SB-2.7 unix ソケットは名指しで開ける
 
-`(allow network-outbound (remote unix-socket (path-literal "…")))` だけでは繋がらず、
-そのパスへの `file-write*` も要った。親の broker のソケットは一時領域(書ける場所)に置く。
+`(allow network-outbound (remote unix-socket (path-literal "…")))` の名指しで繋がり、そのパスへの `file-write*` は
+要らない(画像判定の補助のソケットは書き込みを拒否したまま繋ぐ = `visionSocketDenyRegex`)。
 
 `(remote unix-socket)` をパス無しで書くと全部の unix ソケットが開く。Docker のソケットのような
 強い口に届くので書かない。
@@ -335,7 +335,8 @@ Seatbelt では名前で絞れないので(SB-2.5)、親がプロキシを起動
 | `URLSession` + `connectionProxyDictionary` | 許可した宛先は 200(`trustd.agent` を開けてから。閉じたままだと -1202) |
 
 - 名前の照合は接続の前に行い、解決は親が行う。**解決したアドレスは検めてから数値アドレスへ繋ぐ**(`ProxyDestinationPolicy`:
-  loopback・未指定・リンクローカル・マルチキャスト・自機のアドレス・コンテナの内部サブネットを断る。許可した名前が
+  loopback・未指定・リンクローカル・マルチキャスト・自機のアドレスを断る。コンテナ向けのプロキシ
+  (`ServicesSession`)はコンテナの内部サブネットも断る。許可した名前が
   `127.0.0.1` を返す DNS rebinding で親の loopback = ブリッジ・adb・TCP の Docker API に届く穴を閉じる。許されたアドレスは
   解決順に試す = 先頭の IPv6 に届かない機械で次の IPv4 へ倒れる。接続拒否は NWConnection では `.waiting` で来る)。
 - `*` 単独や途中のワイルドカードは受けない(「全部通す」を書けなくする)。
@@ -349,7 +350,7 @@ Seatbelt では名前で絞れないので(SB-2.5)、親がプロキシを起動
 ### SB-8.1 シナリオ実行バイナリは、起こし方に関わらず利用者のコードを実行しうる
 
 `_Main.swift` もシナリオの置き場にある。だから、シナリオの本体を実行しない起動
-(一覧取得 `list`・OCR のコンパイル `compile-ocr`)も同じ枠で包む。
+(一覧取得 `list`・OCR のコンパイル `compile-ocr`・`@RunHooks` の `beforeRun` / `afterRun`)も同じ枠で包む。
 
 PoC の最初の実装では `fleetest run --dry-run` が包まれていなかった(証人シナリオで発覚)。
 `--dry-run` はプロファイルも `--set` も使わない作りで、シナリオの本体は dry-run でも実行される。

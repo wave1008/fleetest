@@ -30,13 +30,15 @@ paths:
   - "Sources/FTCore/RunHookHost.swift"
   - "Sources/fleetest/ProfileRunner+Supply.swift"
   - "Sources/fleetest-services/**"
+  - "Sources/FTDSL/RunHooks.swift"
+  - "Tests/FTCoreTests/RunHookHostTests.swift"
 ---
 
 # サンドボックス・compose のサービス・run 前後のスクリプトの枠 の規律
 
 - **シナリオのサンドボックス(Seatbelt・常に有効 = DR-137)**: 全拒否が土台の Seatbelt でシナリオ実行バイナリを包む
-  (`FTCore.ScenarioSandbox`。入口は `ScenarioHost.sandboxedLaunch` = 実行・dry-run・`list`・`compile-ocr` の全部。
-  `ScenarioSandboxWiringTests`)。外せるのはマシン側の `sandbox.disabled` だけ。守る規律5つ:
+  (`FTCore.ScenarioSandbox`。入口は `ScenarioHost.sandboxedLaunch` = 実行・dry-run・`list`・`compile-ocr`・`@RunHooks` の全部。
+  `ScenarioSandboxWiringTests` / `RunHookHostTests`)。外せるのはマシン側の `sandbox.disabled` だけ。守る規律5つ:
   **①シナリオ実行バイナリを起こす経路を足したら入口を通す**(起こし方に関わらず利用者のコードが動きうる)/
   **②子が書く場所を足したら `writablePaths` にも足す**(親が決める場所は `Scope.extraWritable`)・
   **`simctl` / `devicectl` / `adb` の呼び出しを足したら `SimctlPolicy` / `DevicectlPolicy` / `AdbPolicy` にも足す**

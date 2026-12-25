@@ -152,8 +152,6 @@ function combineRows(healthRows) {
   return sortRows(order.map((key) => byKey.get(key)));
 }
 
-// "<platform>:<machine>/<name>" 形式(FTCore.DeviceMachineGrouping.workerID と同じ規則)。
-// 手元はそのまま worker 文字列("<platform>:<name>")を出す。
 /** マシンはデバイスモニターのタイルと同じバッジ(.badge-remote)。色も同じ呼び方で塗る
  * (手元は機械名を渡さず既定色。色設定の変更は repaintMachineBadges が塗り直す) */
 function machineCell(machine) {
@@ -294,8 +292,7 @@ function storageCell(monitor) {
 // ---- 「ストレージ使用を更新」の進捗 --------------------------------------------------------------
 // 押した時刻を要求 id にしてモニターへ送り、デバイスごとの storageRefreshId / storageMeasuring で数える
 // (契約は Sources/fleetest/ApiMonitorEvents.swift)。**待ち時間の定数を置かない** —— 「自分の id 以上を
-// 受け取った かつ 測定中でない」だけで終わりを決める。押し直すと新しい id で数え直す(モニターが要求を
-// 受け取れなかったとき = 0 台のまま進まないときの逃げ道)。
+// 受け取った かつ 測定中でない」だけで終わりを決める。押し直すと新しい id で数え直す。
 let storageRequestId = null;
 let storageFinishedAt = null;
 // 押してから、モニターが要求を受け取った(いずれかのデバイスが id 以上を返した)と分かるまで true。
