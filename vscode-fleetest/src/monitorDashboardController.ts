@@ -76,8 +76,11 @@ export class MonitorDashboardController {
   private refreshQueued = false;
   /** runDetail 版の同型ガード(行クリック連打対策)。 */
   private detailFetching = false;
+  /** 取得中に来た最新の依頼(捨てると、後から開いた詳細の「読み込み中」が残る)。trendQueued も同じ */
+  private detailQueued: { runID: string; runIDs: readonly string[] | undefined } | null = null;
   /** trend 版の同型ガード(scenarioID クリック連打対策)。 */
   private trendFetching = false;
+  private trendQueued: string | null = null;
   private headlineDiffFetching = false;
   private headlineDiffQueued: { latestRunIDs: readonly string[]; previousRunIDs: readonly string[] } | null = null;
   /** compareRuns 版(選び直しが続いたら最新の1件だけ持ち越す。webview は古い応答を IDs で捨てる)。 */
@@ -98,6 +101,11 @@ export class MonitorDashboardController {
   /** パネル dispose 時に results 系の実行中プロセス全部を止める(oneShotCli.ts 呼び出し側
    * 共通の SIGTERM→2秒後 SIGKILL。1本運用時と同じ挙動を各プロセスへ適用する)。 */
   dispose(): void {
+    // 止めた取得の後始末(finally)が、閉じたパネルのための次の取得を起こさないように捨てる
+    this.detailQueued = null;
+    this.trendQueued = null;
+    this.headlineDiffQueued = null;
+    this.compareQueued = null;
     for (const proc of this.activeChildren) {
       if (proc.exitCode !== null || proc.signalCode !== null) {
         continue;
@@ -278,6 +286,7 @@ export class MonitorDashboardController {
   /** runIDs = 同じ実行(runGroup)の構成 run 全部。フリート実行は全構成 run の詳細を集めて返す。 */
   private async handleRunDetail(runID: string, runIDs?: readonly string[]): Promise<void> {
     if (this.detailFetching) {
+      this.detailQueued = { runID, runIDs };
       return;
     }
     this.detailFetching = true;
@@ -313,11 +322,17 @@ export class MonitorDashboardController {
       });
     } finally {
       this.detailFetching = false;
+      const queued = this.detailQueued;
+      this.detailQueued = null;
+      if (queued) {
+        void this.handleRunDetail(queued.runID, queued.runIDs);
+      }
     }
   }
 
   private async handleTrend(scenarioID: string): Promise<void> {
     if (this.trendFetching) {
+      this.trendQueued = scenarioID;
       return;
     }
     this.trendFetching = true;
@@ -359,6 +374,11 @@ export class MonitorDashboardController {
       });
     } finally {
       this.trendFetching = false;
+      const queued = this.trendQueued;
+      this.trendQueued = null;
+      if (queued !== null) {
+        void this.handleTrend(queued);
+      }
     }
   }
 
