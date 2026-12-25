@@ -34,6 +34,14 @@ export const monitorStrings = {
     ja: "実行プロファイルの形式が不正です。",
     en: "The run profile format is invalid.",
   },
+  "monitor.runProfile.devicesUnreadable": {
+    ja: "実行プロファイルの devices に読めない項目があるため保存しませんでした。\nファイルを直してください。",
+    en: "The run profile has entries in devices that cannot be read, so nothing was saved.\nFix the file.",
+  },
+  "monitor.profile.projectChanged": {
+    ja: "編集を始めた後でプロジェクトが切り替わったため保存しませんでした。\nEsc で今のプロジェクトの内容を読み直すか、元のプロジェクトへ戻してから保存してください。",
+    en: "Nothing was saved because the project was switched after you started editing.\nPress Esc to reload from the current project, or switch back and save again.",
+  },
   "monitor.runProfile.wipeThresholdInvalid": {
     ja: "wipeDataThresholdGB は正の数(GB)で入力してください。",
     en: "Enter wipeDataThresholdGB as a positive number (GB).",

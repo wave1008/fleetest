@@ -11,6 +11,14 @@ import Foundation
 
 public enum ProfileWriter {
 
+    public struct UnreadableSection: Error, LocalizedError {
+        public let key: String
+        public var errorDescription: String? {
+            "\"\(key)\" in the app profile is not an object, so nothing was written"
+                + "\nFix the file by hand and run again."
+        }
+    }
+
     /// デバイス「実体」を表すキー(host / name は**論理名と所在**であって実体ではない)。
     /// **キー数で実体の有無を判定しない** —— host を常に書くようになったことで
     /// `profile setup` の `device.count == 1` という番兵が恒真になり、`--auto-device` が
@@ -48,10 +56,15 @@ public enum ProfileWriter {
     public static func mergingAppProfile(
         into object: [String: Any], platform: String,
         appName: String?, defaultAppName: String, appID: String, appPath: String?
-    ) -> [String: Any] {
+    ) throws -> [String: Any] {
         var object = object
         object["platform"] = mergedAppPlatform(existing: object, adding: platform)
-        var section = (object[platform] as? [String: Any]) ?? [:]
+        // 欠落・null は空。読めない形を空とみなすと書き戻しで中身が消える
+        var section: [String: Any] = [:]
+        if let raw = object[platform], !(raw is NSNull) {
+            guard let existing = raw as? [String: Any] else { throw UnreadableSection(key: platform) }
+            section = existing
+        }
         section["appName"] = appName ?? (section["appName"] as? String) ?? defaultAppName
         section["app"] = appID
         if let appPath {

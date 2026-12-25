@@ -80,12 +80,12 @@ final class VirtualDeviceCountPlanTests: XCTestCase {
         XCTAssertTrue(android.contains("AVD id P_02") && android.contains("--avd") && android.contains("--overwrite"))
     }
 
-    func testLocalDeviceNamesByPlatform() {
+    func testLocalDeviceNamesByPlatform() throws {
         let object: [String: Any] = ["devices": [
             ["platform": "ios", "machine": "local", "name": "a"],
             ["platform": "android", "machine": "local", "name": "b"],
             ["platform": "ios", "machine": "Remote1", "name": "c"],
         ]]
-        XCTAssertEqual(RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object, platform: "ios"), ["a"])
+        XCTAssertEqual(try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object, platform: "ios"), ["a"])
     }
 }

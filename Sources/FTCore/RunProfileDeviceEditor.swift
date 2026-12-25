@@ -13,19 +13,26 @@ import Foundation
 /// RunProfileDeviceEditor の失敗
 public enum RunProfileDeviceEditorError: Error, LocalizedError {
     case duplicateDeviceName(String)
+    case unreadableDevices
 
     public var errorDescription: String? {
         switch self {
         case .duplicateDeviceName(let name):
             return "duplicate device name: \(name) (names must be unique per machine, across ios and android)"
+        case .unreadableDevices:
+            return "\"devices\" in the run profile is not an array of objects, so nothing was written"
+                + "\nFix the file by hand and run again."
         }
     }
 }
 
 public enum RunProfileDeviceEditor {
 
-    private static func devices(_ object: [String: Any]) -> [[String: Any]] {
-        (object["devices"] as? [[String: Any]]) ?? []
+    /// 欠落・null は空。読めない形を空とみなすと、書き戻しで既存のデバイスが全部消えるので投げる
+    private static func devices(_ object: [String: Any]) throws -> [[String: Any]] {
+        guard let raw = object["devices"], !(raw is NSNull) else { return [] }
+        guard let list = raw as? [[String: Any]] else { throw RunProfileDeviceEditorError.unreadableDevices }
+        return list
     }
 
     /// 1要素の実効マシン(nil = 手元)。規則は MachineDispatch.normalize と同じ
@@ -40,7 +47,7 @@ public enum RunProfileDeviceEditor {
     public static func addingDevice(
         toRunProfileObject object: [String: Any], device: [String: Any]
     ) throws -> [String: Any] {
-        var list = devices(object)
+        var list = try devices(object)
         if let name = device["name"] as? String {
             let machine = effectiveMachine(of: device)
             if list.contains(where: { ($0["name"] as? String) == name && effectiveMachine(of: $0) == machine }) {
@@ -63,7 +70,7 @@ public enum RunProfileDeviceEditor {
             return try addingDevice(toRunProfileObject: object, device: device)
         }
         let machine = effectiveMachine(of: device)
-        var list = devices(object)
+        var list = try devices(object)
         guard let index = list.firstIndex(where: {
             ($0["name"] as? String) == name && effectiveMachine(of: $0) == machine
         }) else {
@@ -84,15 +91,17 @@ public enum RunProfileDeviceEditor {
 
     /// **手元のデバイス名だけ**(実効マシンが nil のもの)。api create-device は手元にしか
     /// 実体を作らないので、重複判定の相手はこれ(別マシンの同名は重複ではない)
-    public static func localDeviceNames(inRunProfileObject object: [String: Any]) -> [String] {
-        devices(object).compactMap { device in
+    public static func localDeviceNames(inRunProfileObject object: [String: Any]) throws -> [String] {
+        try devices(object).compactMap { device in
             effectiveMachine(of: device) == nil ? device["name"] as? String : nil
         }
     }
 
     /// 手元のデバイス名のうち platform("ios" / "android")のものだけ(`profile setup --count` が載っている台数を数える)
-    public static func localDeviceNames(inRunProfileObject object: [String: Any], platform: String) -> [String] {
-        devices(object).compactMap { device in
+    public static func localDeviceNames(
+        inRunProfileObject object: [String: Any], platform: String
+    ) throws -> [String] {
+        try devices(object).compactMap { device in
             effectiveMachine(of: device) == nil && (device["platform"] as? String) == platform
                 ? device["name"] as? String : nil
         }

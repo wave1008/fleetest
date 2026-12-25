@@ -29,6 +29,7 @@ import {
 
 const VALID_RUN_PROFILE_SAVE = {
   type: "runProfileSave",
+  project: "P",
   profile: "run1",
   fields: {
     app: "sampleapp",
@@ -300,6 +301,7 @@ const APP_PROFILE_IOS_FIELDS = {
 
 const VALID_APP_PROFILE_SAVE = {
   type: "appProfileSave",
+  project: "P",
   profile: "sampleapp",
   fields: {
     platform: "hybrid",
@@ -1617,4 +1619,36 @@ test("responseMeasurement: 計測が断る4キーは既定の true を書かず�
   // 計測を切った保存では従来どおり常に書く
   const off = updateRunProfileInObject(source, { ...BASE_RUN_PROFILE_FIELDS, fmTextVisibilityCheck: true });
   assert.equal(off.object.fmTextVisibilityCheck, true);
+});
+
+// ---- 読めない形・machine の正規化 -----------------------------------------------
+
+test("addDevicesToRunProfile: 追加側の machine \"local\" と手元(省略)は同じ機械 = 同名は自動採番する", () => {
+  const result = addDevicesToRunProfile(
+    { devices: [{ platform: "ios", name: "n" }] },
+    [{ platform: "ios", name: "n", machine: "local" }],
+    [],
+  );
+  assert.deepEqual(result.added, ["n (2)"]);
+  const fromCatalog = addDevicesToRunProfile(
+    { devices: [] },
+    [{ platform: "ios", name: "n", machine: "local" }],
+    [{ platform: "ios", name: "n" }],
+  );
+  assert.deepEqual(fromCatalog.added, ["n (2)"]);
+});
+
+test("devices が読めない形なら、保存もデバイス追加も断る(空とみなして書き戻さない)", () => {
+  for (const devices of ["x", { name: "a" }, [{ name: "a" }], [1]]) {
+    assert.equal(updateRunProfileInObject({ devices }, {}).ok, false, JSON.stringify(devices));
+    assert.equal(addDevicesToRunProfile({ devices }, [{ platform: "ios", name: "n" }], []).ok, false);
+  }
+  assert.equal(updateRunProfileInObject({ remoteControl: "ws" }, {}).ok, false);
+});
+
+test("updateAppProfileInObject: ios/android が読めない形なら断る(保存で消さない)", () => {
+  const empty = { appName: "", app: "", appPath: "" };
+  const fields = { platform: "ios", autoInstall: "true", ios: { ...empty, appPathPhysical: "" }, android: empty };
+  assert.equal(updateAppProfileInObject({ android: "com.example.app" }, fields).ok, false);
+  assert.equal(updateAppProfileInObject({ android: null }, fields).ok, true);
 });

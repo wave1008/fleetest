@@ -13,6 +13,7 @@ import {
   parseMachineColors,
   parseRemoteHostsResponse,
   remoteHostsOrderToSync,
+  splitRenamedRemoteHosts,
 } from "../src/remoteRunArgs";
 
 test("normalizeRemoteHosts: 配列でない/不正要素は除去", () => {
@@ -94,6 +95,26 @@ test("diffRemoteHostsForSync: rename は旧名の removedNames + 新名の upser
   const previous = [{ machine: "old", host: "user@mac-01", dir: "" }];
   const next = [{ machine: "new", host: "user@mac-01", dir: "" }];
   assert.deepEqual(diffRemoteHostsForSync(previous, next), { removedNames: ["old"], upserts: next });
+});
+
+test("splitRenamedRemoteHosts: 改名は1件の rename になり、developerDir を旧登録から引き継ぐ", () => {
+  const previous = [
+    { machine: "old", host: "user@mac-01", dir: "", developerDir: "/Applications/Xcode.app" },
+    { machine: "gone", host: "mac-02", dir: "" },
+  ];
+  const next = [{ machine: "new", host: "user@mac-01", dir: "" }];
+  assert.deepEqual(splitRenamedRemoteHosts(previous, diffRemoteHostsForSync(previous, next)), {
+    renames: [{ from: "old", entry: { ...next[0], developerDir: "/Applications/Xcode.app" } }],
+    removedNames: ["gone"],
+    upserts: [],
+  });
+});
+
+test("splitRenamedRemoteHosts: host の違う削除と追加は改名にしない", () => {
+  const previous = [{ machine: "a", host: "h1", dir: "" }];
+  const next = [{ machine: "b", host: "h2", dir: "" }];
+  assert.deepEqual(splitRenamedRemoteHosts(previous, diffRemoteHostsForSync(previous, next)),
+    { renames: [], removedNames: ["a"], upserts: next });
 });
 
 test("deviceCommandArgs: local は apiArgs をそのまま返す(1バイトも変えない契約)", () => {

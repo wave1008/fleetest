@@ -9,7 +9,7 @@ import { vscode } from './vscodeApi.js';
 import { clampMenuPosition } from './menu.js';
 import { baseName, nextUnusedNames } from './deviceNaming.js';
 import { formatBytesAuto } from '../../retentionModel';
-import { selectedRunProfile } from './runProfilesTab.js';
+import { runProfileProject, selectedRunProfile } from './runProfilesTab.js';
 import { btnDeviceAddExisting, catalogEntries, catalogNamesForMachine, prefixedOsVersion } from './runProfileDevicesTab.js';
 import { currentDeviceSource, refreshDeviceAddBadge, resetDevicePickMachine } from './devicePickMachine.js';
 
@@ -1025,6 +1025,10 @@ let devicePickAdding = false;
 // add/remove として組み立てる)。registeredName は未チェックにした場合の削除対象(name)。
 let devicePickIosRows = [];
 let devicePickAndroidRows = [];
+// 今の行を取ったホスト(行が無ければ null)と、飛んでいる要求のホスト。OK・削除の宛先は
+// ホスト選択の今の値ではなくこちら —— 取り直しに失敗した・取り直し中の行を別のホストへ撃たないため。
+let devicePickRowsSource = null;
+let devicePickRequestSource = null;
 // register:false で作成した直後、次の installedDevices 再描画で自動チェックONにしたい行の
 // 識別子(iOS=udid/Android=avd の id)。**当たった行のぶんだけ**空にする(一度きりの適用だが、
 // まだ一覧に出ていないデバイスは次の再描画まで残す)。**配列**なのはバッチ作成のため
@@ -1199,8 +1203,11 @@ function restorePendingDevicePickEdits(pending) {
   }
 }
 
-function renderDevicePickGroups(data) {
-  const pendingEdits = capturePendingDevicePickEdits();
+function renderDevicePickGroups(data, source) {
+  // 手作業のチェックを持ち越すのは同じホストの取り直しだけ(AVD id は別の機械でも一致する)
+  const sameHost = devicePickRowsSource?.machine === source.machine;
+  const pendingEdits = sameHost ? capturePendingDevicePickEdits() : new Map();
+  devicePickRowsSource = source;
   devicePickIosRows = [];
   devicePickAndroidRows = [];
   devicePickIosBody.textContent = '';
@@ -1435,14 +1442,29 @@ function endDevicePickLoading() {
   devicePickList.classList.remove('loading');
   devicePickLoading.style.display = 'none';
   devicePickMachineSelect.disabled = false;
-  // **行のチェックも戻す**。begin 側で無効化しているので、ここで戻さないと取得に失敗したとき
-  // 見た目は通常なのに全行が反応しない状態が残る(レビュー指摘)。
-  // 応答が来て再描画される場合は新しい行に置き換わるため二重には効かない
-  // 登録済みの行(initialChecked)と削除中の行は描画時と同じ規則で無効のまま残す
-  for (const row of devicePickIosRows.concat(devicePickAndroidRows)) {
-    const identifier = row.device ? row.device.udid : row.avd ? row.avd.id : undefined;
-    row.checkbox.disabled = row.initialChecked || (identifier !== undefined && devicePickDeletingIdentifiers.has(identifier));
-  }
+  // 行は戻さない: 応答が成功なら作り直し、失敗なら消す(clearDevicePickRows)
+}
+
+function requestInstalledDevices() {
+  gateSend(installedDevicesGate, () => {
+    devicePickRequestSource = currentDeviceSource();
+    vscode.postMessage({ type: 'installedDevicesRequest', source: devicePickRequestSource });
+  });
+}
+
+const devicePickIosTitleDefault = devicePickIosTitle.textContent;
+const devicePickAndroidTitleDefault = devicePickAndroidTitle.textContent;
+
+/** 取得に失敗した・開き直したときは前の行を残さない(残すと別のホスト宛てに登録・削除できる)。 */
+function clearDevicePickRows() {
+  devicePickIosRows = [];
+  devicePickAndroidRows = [];
+  devicePickRowsSource = null;
+  devicePickIosBody.textContent = '';
+  devicePickAndroidBody.textContent = '';
+  devicePickIosTitle.textContent = devicePickIosTitleDefault;
+  devicePickAndroidTitle.textContent = devicePickAndroidTitleDefault;
+  closeDevicePickDeleteMenu();
 }
 
 // 作成成功後、モーダルが開いていれば一覧を再取得する(他行の未確定差分は破棄される。単純さ優先)。
@@ -1451,7 +1473,7 @@ function reloadDevicePickIfOpen() {
     return;
   }
   beginDevicePickLoading();
-  gateSend(installedDevicesGate, () => vscode.postMessage({ type: 'installedDevicesRequest', source: currentDeviceSource() }));
+  requestInstalledDevices();
 }
 
 function openDevicePickModal() {
@@ -1471,7 +1493,7 @@ function openDevicePickModal() {
     document.getElementById('run-profile-section').dataset.platformScope || 'hybrid';
   beginDevicePickLoading();
   devicePickOverlay.classList.add('visible');
-  gateSend(installedDevicesGate, () => vscode.postMessage({ type: 'installedDevicesRequest', source: currentDeviceSource() }));
+  requestInstalledDevices();
 }
 
 function closeDevicePickModal() {
@@ -1487,6 +1509,8 @@ function closeDevicePickModal() {
 }
 
 export function applyInstalledDevices(message) {
+  // gateReceive は控えの要求をその場で撃つ = 先に、この応答を求めたホストを控える
+  const source = devicePickRequestSource;
   if (!gateReceive(installedDevicesGate)) {
     return; // 閉じたダイアログの要求の応答(読み込み中の表示は次の要求の応答まで保つ)
   }
@@ -1495,6 +1519,7 @@ export function applyInstalledDevices(message) {
     return; // モーダルを閉じた後に届いた応答は無視する(applyDeviceCatalog と同じ方針)
   }
   if (!message.ok || !message.data) {
+    clearDevicePickRows();
     devicePickError.classList.remove('info');
     devicePickError.textContent = message.error || t('wvMonitor.devicePick.fetchFailed');
     devicePickOk.disabled = true;
@@ -1502,7 +1527,7 @@ export function applyInstalledDevices(message) {
   }
   devicePickError.classList.remove('info');
   devicePickError.textContent = '';
-  renderDevicePickGroups(message.data);
+  renderDevicePickGroups(message.data, source);
   applyPendingAutoCheck();
   updateDevicePickOkState();
 }
@@ -1562,7 +1587,7 @@ devicePickDeleteMenuItemBtn.addEventListener('click', (event) => {
     platform: entry.platform,
     identifier: entry.identifier,
     name: entry.name,
-    source: currentDeviceSource(),
+    source: devicePickRowsSource,
   });
 });
 
@@ -1657,7 +1682,7 @@ devicePickOk.addEventListener('click', () => {
         : { platform: 'android', name: row.avd.displayName, avd: row.avd.id });
     }
   }
-  if (add.length === 0) {
+  if (add.length === 0 || !devicePickRowsSource) {
     return; // OK は差分がある間だけ有効なので通常ここには来ない(防御的ガード)
   }
   devicePickAdding = true;
@@ -1668,7 +1693,8 @@ devicePickOk.addEventListener('click', () => {
   devicePickError.classList.remove('info');
   devicePickError.textContent = '';
   vscode.postMessage({
-    type: 'runProfileDevicesSync', profile: selectedRunProfile, add: add, source: currentDeviceSource(),
+    type: 'runProfileDevicesSync', project: runProfileProject, profile: selectedRunProfile, add: add,
+    source: devicePickRowsSource,
   });
 });
 // 手前(追加ダイアログ・削除メニュー)が消費した Esc では閉じない。判定は

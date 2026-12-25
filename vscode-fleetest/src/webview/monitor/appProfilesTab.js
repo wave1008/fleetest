@@ -77,6 +77,8 @@ let appProfileNames = [];
 let selectedAppProfile = null;
 // 直近ロード(appProfileData ok:true)時点のフィールド値。null の間はフォーム非表示。
 let appProfileOriginalFields = null;
+// その値を読んだプロジェクト(保存の依頼に載せる)。
+let appProfileProject = '';
 let appProfileDirty = false;
 let appProfileSubmitting = false;
 // 送信中の保存要求が送った値(成功したら新しい appProfileOriginalFields)と、送信中に確定した変更の有無。
@@ -200,6 +202,7 @@ export function applyAppProfileData(message) {
     showAppProfilePlaceholder(message.error || t('wvMonitor2.appProfile.loadFailed'));
     return;
   }
+  appProfileProject = message.project;
   // 保存結果の反響で画面と同じ値なら作り直さない(applyRunProfileData と同じ理由)
   if (appProfileOriginalFields !== null && appProfileValuesEqual(message.fields)) {
     appProfileOriginalFields = message.fields;
@@ -285,7 +288,9 @@ function saveAppProfileIfDirty() {
   appProfileSubmitting = true;
   appProfileSubmittedFields = collectAppProfileFields();
   appProfileError.textContent = '';
-  vscode.postMessage({ type: 'appProfileSave', profile: selectedAppProfile, fields: appProfileSubmittedFields });
+  vscode.postMessage({
+    type: 'appProfileSave', project: appProfileProject, profile: selectedAppProfile, fields: appProfileSubmittedFields,
+  });
 }
 
 // dirty の更新と保存はフォーム全体でバブリングで受ける(runProfilesTab.js の同名ブロックと同じ方針)。

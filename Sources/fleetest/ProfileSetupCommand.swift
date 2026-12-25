@@ -252,7 +252,7 @@ struct ProfileSetupCommand: AsyncParsableCommand {
         let fm = FileManager.default
         try fm.createDirectory(at: testProject.appsDir, withIntermediateDirectories: true)
         let appURL = testProject.appsDir.appendingPathComponent("\(appRef).json")
-        let updatedApp = ProfileWriter.mergingAppProfile(
+        let updatedApp = try ProfileWriter.mergingAppProfile(
             into: try readObject(appURL), platform: platform,
             appName: appName, defaultAppName: testProject.name, appID: appID, appPath: appPath)
         try ProfileWriter.json(updatedApp).write(to: appURL, options: .atomic)
@@ -291,7 +291,7 @@ struct ProfileSetupCommand: AsyncParsableCommand {
                               appRef: String) async throws -> [[String: Any]] {
         let log: (String) -> Void = { ConsoleOut.out("   \($0)") }
         let runURL = testProject.runsDir.appendingPathComponent("\(runName).json")
-        let registered = RunProfileDeviceEditor.localDeviceNames(
+        let registered = try RunProfileDeviceEditor.localDeviceNames(
             inRunProfileObject: try readObject(runURL), platform: platform)
 
         var added: [[String: Any]] = []

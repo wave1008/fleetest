@@ -81,7 +81,7 @@ import {
   type RemoteHostsCliDeps,
   type RemoteHostsCliOutcome,
 } from "./remoteHostsController";
-import { diffRemoteHostsForSync, mergeRemoteHostsSideFields, remoteHostsOrderToSync,
+import { diffRemoteHostsForSync, mergeRemoteHostsSideFields, remoteHostsOrderToSync, splitRenamedRemoteHosts,
   type LocalMachineEntry, type MachineColor, type RemoteHostEntry } from "./remoteRunArgs";
 import {
   fetchRetention,
@@ -743,19 +743,29 @@ export class MonitorPanelController implements vscode.Disposable {
 
   /**
    * 設定タブのリモートホスト行編集(追加・削除・machine/host/dir 変更)を CLI 登録簿へ反映する。
-   * lastKnownRemoteHosts との差分だけを送る(diffRemoteHostsForSync)。削除→追加(import は upsert)
-   * の順で送ることで、rename(同じ行の machine 変更)も「旧名を消し新名を作る」として正しく扱える。
+   * lastKnownRemoteHosts との差分だけを送る(diffRemoteHostsForSync)。マシン名の変更は
+   * 旧名の削除と新名の追加を CLI の1回の書き込みにする(splitRenamedRemoteHosts)。
    * CLI 呼び出しが失敗した行は lastKnownRemoteHosts に残らない(=書き込めなかったことが
    * 次に webview へ返す一覧に反映される)。失敗理由は remoteConfig.error に乗せて webview へ返す
    * (settingsTab.js が画面に出す。OUTPUT へのログだけにしない —— 行が黙って消えて見える)。
    */
   private async syncRemoteHostsFromWebview(hosts: readonly RemoteHostEntry[]): Promise<void> {
     const deps = this.remoteHostsDeps();
-    const { removedNames, upserts } = diffRemoteHostsForSync(this.lastKnownRemoteHosts, hosts);
+    const { renames, removedNames, upserts } = splitRenamedRemoteHosts(
+      this.lastKnownRemoteHosts, diffRemoteHostsForSync(this.lastKnownRemoteHosts, hosts));
     let finalHosts = this.lastKnownRemoteHosts;
     let error: string | undefined;
     for (const name of removedNames) {
       const result = await removeRemoteHost(deps, name);
+      if (result.hosts !== undefined) {
+        finalHosts = result.hosts;
+      } else {
+        error = result.error;
+      }
+      this.noteRemoteHostsOutcome(result);
+    }
+    for (const { from, entry } of renames) {
+      const result = await importRemoteHosts(deps, [entry], from);
       if (result.hosts !== undefined) {
         finalHosts = result.hosts;
       } else {
@@ -1281,7 +1291,7 @@ export class MonitorPanelController implements vscode.Disposable {
         this.profiles.handleRunProfileDevicesSync(message);
         break;
       case "runProfileDeviceRemove":
-        void this.profiles.handleRunProfileDeviceRemove(message.devices);
+        void this.profiles.handleRunProfileDeviceRemove(message.project, message.devices);
         break;
       case "runProfileDeviceWipe":
         void this.deviceOps.runWipeDevices(message.devices);

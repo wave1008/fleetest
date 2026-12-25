@@ -282,6 +282,8 @@ export type MonitorToWebviewMessage =
   // (parseRunProfileForForm の戻り値そのもの)。
   | {
       readonly type: "runProfileData";
+      /** 読んだプロジェクト(未解決は空)。webview は保存・追加の依頼にそのまま返す */
+      readonly project: string;
       readonly profile: string;
       readonly ok: boolean;
       readonly error: string | null;
@@ -306,6 +308,8 @@ export type MonitorToWebviewMessage =
   // (parseAppProfileForForm の戻り値そのもの)。
   | {
       readonly type: "appProfileData";
+      /** runProfileData の project と同じ */
+      readonly project: string;
       readonly profile: string;
       readonly ok: boolean;
       readonly error: string | null;
@@ -802,6 +806,7 @@ export type MonitorFromWebviewMessage =
   // add が空は不正として弾く(webview は差分無しで OK を無効化する設計だが防御的に検証)。
   | {
       readonly type: "runProfileDevicesSync";
+      readonly project: string;
       readonly profile: string;
       readonly add: readonly RunProfileDeviceAddEntry[];
       /** OK 押下時点でダイアログ内ホスト選択(devicePickMachine.js)が指していたホスト。
@@ -813,6 +818,7 @@ export type MonitorFromWebviewMessage =
   // 持つ**全実行プロファイル**から取り除く(仮想デバイス/実機の登録本体は操作しない)。
   | {
       readonly type: "runProfileDeviceRemove";
+      readonly project: string;
       readonly devices: readonly { readonly platform: MonitorPlatform; readonly machine?: string; readonly name: string }[];
     }
   // 同デバイス一覧、右クリック「Wipe Data」: 仮想デバイスの中身を初期化する(実行プロファイルからの
@@ -850,6 +856,9 @@ export type MonitorFromWebviewMessage =
   // app はクライアント側で必須検証済みの想定だが、型検証自体は空文字も許容する。
   | {
       readonly type: "runProfileSave";
+      /** 編集を始めたプロジェクト(runProfileData の project)。ホストは今のプロジェクトと違えば書かない。
+       * runProfileDevicesSync / runProfileDeviceRemove / runProfileHookScaffold / appProfileSave も同じ */
+      readonly project: string;
       readonly profile: string;
       readonly fields: RunProfileFormFields;
     }
@@ -857,6 +866,7 @@ export type MonitorFromWebviewMessage =
   // (保存前でも画面に見えている場所へ作る)。空なら既定 TestProjects/<project>/workspace。
   | {
       readonly type: "runProfileHookScaffold";
+      readonly project: string;
       readonly profile: string;
       readonly workspace: string;
     }
@@ -872,6 +882,7 @@ export type MonitorFromWebviewMessage =
   // 機械的な必須検証は無い。
   | {
       readonly type: "appProfileSave";
+      readonly project: string;
       readonly profile: string;
       readonly fields: AppProfileFormFields;
     }
@@ -1198,6 +1209,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       );
     case "runProfileDevicesSync":
       return (
+        typeof value.project === "string" &&
         typeof value.profile === "string" &&
         value.profile !== "" &&
         Array.isArray(value.add) &&
@@ -1207,6 +1219,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       );
     case "runProfileDeviceRemove":
       return (
+        typeof value.project === "string" &&
         Array.isArray(value.devices) &&
         value.devices.length > 0 &&
         value.devices.every(
@@ -1246,10 +1259,12 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       return typeof value.profile === "string" && value.profile !== "";
     case "runProfileHookScaffold":
       return (
+        typeof value.project === "string" &&
         typeof value.profile === "string" && value.profile !== "" && typeof value.workspace === "string"
       );
     case "runProfileSave":
       return (
+        typeof value.project === "string" &&
         typeof value.profile === "string" &&
         value.profile !== "" &&
         isRecord(value.fields) &&
@@ -1307,6 +1322,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
       return typeof value.profile === "string" && value.profile !== "";
     case "appProfileSave":
       return (
+        typeof value.project === "string" &&
         typeof value.profile === "string" &&
         value.profile !== "" &&
         isRecord(value.fields) &&

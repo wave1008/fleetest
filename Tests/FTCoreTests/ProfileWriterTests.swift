@@ -4,8 +4,8 @@ import XCTest
 
 final class ProfileWriterTests: XCTestCase {
 
-    func testAppProfilePlacesFieldsInFixedSections() {
-        let object = ProfileWriter.mergingAppProfile(
+    func testAppProfilePlacesFieldsInFixedSections() throws {
+        let object = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "ios", appName: "MyApp", defaultAppName: "Project",
             appID: "com.example.myapp", appPath: "~/builds/MyApp.app")
         XCTAssertNil(object["common"], "common セクションは廃止")
@@ -20,11 +20,11 @@ final class ProfileWriterTests: XCTestCase {
     }
 
     /// ios と android を別々に呼べば、それぞれ別の表示名を持てる(この契約変更の核)
-    func testAppProfileAllowsDifferentAppNamePerPlatform() {
-        var object = ProfileWriter.mergingAppProfile(
+    func testAppProfileAllowsDifferentAppNamePerPlatform() throws {
+        var object = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "ios", appName: "MyApp (iOS)", defaultAppName: "Project",
             appID: "com.example.myapp", appPath: nil)
-        object = ProfileWriter.mergingAppProfile(
+        object = try ProfileWriter.mergingAppProfile(
             into: object, platform: "android", appName: "MyApp (Android)", defaultAppName: "Project",
             appID: "com.example.myapp", appPath: nil)
         XCTAssertEqual((object["ios"] as? [String: Any])?["appName"] as? String, "MyApp (iOS)")
@@ -33,11 +33,11 @@ final class ProfileWriterTests: XCTestCase {
 
     /// 省略は「既存を残す」。デバイスを足すために appPath / appName 無しで呼び直しても、
     /// 先に書いた appPath(= 自動インストール)と表示名を消さない。autoInstall も書かない
-    func testOmittedAppPathAndNameKeepExistingValues() {
-        let first = ProfileWriter.mergingAppProfile(
+    func testOmittedAppPathAndNameKeepExistingValues() throws {
+        let first = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "android", appName: "Shop", defaultAppName: "Project",
             appID: "com.a", appPath: "~/a.apk")
-        let again = ProfileWriter.mergingAppProfile(
+        let again = try ProfileWriter.mergingAppProfile(
             into: first, platform: "android", appName: nil, defaultAppName: "Project",
             appID: "com.a", appPath: nil)
         let section = again["android"] as? [String: Any]
@@ -47,26 +47,26 @@ final class ProfileWriterTests: XCTestCase {
     }
 
     /// 対象 OS は必ず書く(省略 = hybrid なので、書かないと iOS だけで作っても両 OS 対象になる)
-    func testNewAppProfileTargetsOnlyTheRequestedPlatform() {
-        let ios = ProfileWriter.mergingAppProfile(
+    func testNewAppProfileTargetsOnlyTheRequestedPlatform() throws {
+        let ios = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "ios", appName: "A", defaultAppName: "Project", appID: "com.a", appPath: nil)
         XCTAssertEqual(ios["platform"] as? String, "ios")
-        let android = ProfileWriter.mergingAppProfile(
+        let android = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "android", appName: "A", defaultAppName: "Project", appID: "com.a", appPath: nil)
         XCTAssertEqual(android["platform"] as? String, "android")
     }
 
     /// 同じ OS の呼び直しは狭めも広げもしない。別の OS を足すと hybrid(--platform hybrid は ios → android の順に呼ぶ)
-    func testAddingTheOtherPlatformMakesItHybrid() {
-        let ios = ProfileWriter.mergingAppProfile(
+    func testAddingTheOtherPlatformMakesItHybrid() throws {
+        let ios = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "ios", appName: "A", defaultAppName: "Project", appID: "com.a", appPath: nil)
-        let again = ProfileWriter.mergingAppProfile(
+        let again = try ProfileWriter.mergingAppProfile(
             into: ios, platform: "ios", appName: nil, defaultAppName: "Project", appID: "com.a", appPath: nil)
         XCTAssertEqual(again["platform"] as? String, "ios")
-        let both = ProfileWriter.mergingAppProfile(
+        let both = try ProfileWriter.mergingAppProfile(
             into: ios, platform: "android", appName: "A", defaultAppName: "Project", appID: "com.a", appPath: nil)
         XCTAssertEqual(both["platform"] as? String, "hybrid")
-        let stillBoth = ProfileWriter.mergingAppProfile(
+        let stillBoth = try ProfileWriter.mergingAppProfile(
             into: both, platform: "ios", appName: nil, defaultAppName: "Project", appID: "com.a", appPath: nil)
         XCTAssertEqual(stillBoth["platform"] as? String, "hybrid", "hybrid を片方の OS へ狭めない")
     }
@@ -102,8 +102,8 @@ final class ProfileWriterTests: XCTestCase {
     }
 
     /// 表示名が既存にも無いときだけ defaultAppName(プロジェクト名)を書く
-    func testOmittedAppNameFallsBackToDefaultOnlyWhenAbsent() {
-        let object = ProfileWriter.mergingAppProfile(
+    func testOmittedAppNameFallsBackToDefaultOnlyWhenAbsent() throws {
+        let object = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "ios", appName: nil, defaultAppName: "Project",
             appID: "com.a", appPath: nil)
         XCTAssertEqual((object["ios"] as? [String: Any])?["appName"] as? String, "Project")
@@ -111,11 +111,11 @@ final class ProfileWriterTests: XCTestCase {
     }
 
     /// 利用者が明示した autoInstall は温存する(こちらの都合で消さない)
-    func testAppProfileKeepsExplicitAutoInstall() {
-        var object = ProfileWriter.mergingAppProfile(
+    func testAppProfileKeepsExplicitAutoInstall() throws {
+        var object = try ProfileWriter.mergingAppProfile(
             into: [:], platform: "ios", appName: "A", defaultAppName: "Project", appID: "com.a", appPath: "~/a.app")
         object["autoInstall"] = false          // 利用者が opt-out した状態
-        let updated = ProfileWriter.mergingAppProfile(
+        let updated = try ProfileWriter.mergingAppProfile(
             into: object, platform: "ios", appName: "A", defaultAppName: "Project", appID: "com.a", appPath: "~/a.app")
         XCTAssertEqual(updated["autoInstall"] as? Bool, false,
                        "利用者の明示指定を消さない")
@@ -190,5 +190,12 @@ final class ProfileWriterTests: XCTestCase {
             for (key, value) in body { device[key] = value }
             XCTAssertTrue(ProfileWriter.hasDeviceBody(device), "\(body) は実体")
         }
+    }
+
+    /// 読めないセクションを空とみなして書き戻さない(中身が消える)
+    func testAppProfileRefusesAnUnreadableSection() {
+        XCTAssertThrowsError(try ProfileWriter.mergingAppProfile(
+            into: ["ios": "com.example.app"], platform: "ios",
+            appName: nil, defaultAppName: "A", appID: "com.example.a", appPath: nil))
     }
 }

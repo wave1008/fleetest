@@ -436,6 +436,21 @@ export class MonitorProfilesController {
     return path.join(this.deps.workspaceRoot, "TestProjects", project, "profiles", "runs");
   }
 
+  /** フォーム由来の書き込み依頼の書き先。`project` は webview が編集を始めたプロジェクトで、今と違えば書かない ——
+   * 依頼の時点で解決し直すと、切り替え先の同名のプロファイルを前のプロジェクトの値で上書きする。 */
+  private writeTarget(project: string):
+    | { readonly ok: true; readonly project: string }
+    | { readonly ok: false; readonly error: string } {
+    const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
+    if (resolution.kind !== "resolved") {
+      return { ok: false, error: t("profiles.error.projectUnresolved") };
+    }
+    if (resolution.project !== project) {
+      return { ok: false, error: t("monitor.profile.projectChanged") };
+    }
+    return { ok: true, project };
+  }
+
   /** 対象プロジェクトが解決できない場合は警告して undefined を返す(呼び出し側はここで中断)。 */
   private resolveProjectOrWarn(): string | undefined {
     const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
@@ -1059,6 +1074,7 @@ export class MonitorProfilesController {
    * 紛らわしいため)。
    */
   async handleRunProfileDeviceRemove(
+    formProject: string,
     devices: readonly { readonly platform: "ios" | "android"; readonly machine?: string; readonly name: string }[],
   ): Promise<void> {
     // **ログには必ずマシンを添える**(同名のデバイスが別の機械に並ぶのは通常で、どの Mac のデバイスかを
@@ -1069,10 +1085,12 @@ export class MonitorProfilesController {
         machine: device.machine ?? t("deviceOps.machineLocalLabel"),
       }),
     );
-    const project = this.resolveProjectOrWarn();
-    if (!project) {
+    const target = this.writeTarget(formProject);
+    if (!target.ok) {
+      void vscode.window.showErrorMessage(target.error);
       return;
     }
+    const project = target.project;
     const removeLabel = t("profiles.button.remove");
     const choice = await vscode.window.showWarningMessage(
       t("profiles.confirm.removeDevices"),
@@ -1131,12 +1149,12 @@ export class MonitorProfilesController {
       this.deps.post({ type: "runProfileDevicesSyncResult", ok, added, error });
     };
 
-    const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
-    if (resolution.kind !== "resolved") {
-      sendResult(false, 0, t("profiles.error.projectUnresolved"));
+    const target = this.writeTarget(message.project);
+    if (!target.ok) {
+      sendResult(false, 0, target.error);
       return;
     }
-    const runPath = path.join(this.runsDir(resolution.project), `${message.profile}.json`);
+    const runPath = path.join(this.runsDir(target.project), `${message.profile}.json`);
     let parsed: unknown;
     try {
       parsed = JSON.parse(fs.readFileSync(runPath, "utf8"));
@@ -1152,7 +1170,7 @@ export class MonitorProfilesController {
     // 一意なのは (platform, machine, name))。
     const machine = message.source.kind === "remote" ? message.source.machine : "local";
     const stamped = message.add.map((entry) => (entry.machine === machine ? entry : { ...entry, machine }));
-    const result = addDevicesToRunProfile(parsed, stamped, this.deviceCatalog(resolution.project));
+    const result = addDevicesToRunProfile(parsed, stamped, this.deviceCatalog(target.project));
     if (!result.ok) {
       sendResult(false, 0, result.error);
       return;
@@ -1186,7 +1204,8 @@ export class MonitorProfilesController {
    */
   handleRunProfileLoad(profile: string): void {
     const sendResult = (ok: boolean, error: string | null, fields: RunProfileFormFields | null) => {
-      this.deps.post({ type: "runProfileData", profile, ok, error, fields });
+      const project = resolution.kind === "resolved" ? resolution.project : "";
+      this.deps.post({ type: "runProfileData", project, profile, ok, error, fields });
     };
 
     const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
@@ -1230,13 +1249,13 @@ export class MonitorProfilesController {
       this.deps.post({ type: "runProfileSaveResult", profile, ok, error });
     };
 
-    const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
-    if (resolution.kind !== "resolved") {
-      sendResult(false, t("profiles.error.projectUnresolved"));
+    const target = this.writeTarget(message.project);
+    if (!target.ok) {
+      sendResult(false, target.error);
       return;
     }
 
-    const runPath = path.join(this.runsDir(resolution.project), `${profile}.json`);
+    const runPath = path.join(this.runsDir(target.project), `${profile}.json`);
     let parsed: unknown;
     try {
       parsed = JSON.parse(fs.readFileSync(runPath, "utf8"));
@@ -1278,12 +1297,12 @@ export class MonitorProfilesController {
    * 結果は webview へ返さずホスト側の通知で出す(押した直後にしか意味が無い一過性の報告)。
    */
   async handleRunProfileHookScaffold(message: RunProfileHookScaffoldMessage): Promise<void> {
-    const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
-    if (resolution.kind !== "resolved") {
-      void vscode.window.showErrorMessage(t("profiles.error.projectUnresolved"));
+    const target = this.writeTarget(message.project);
+    if (!target.ok) {
+      void vscode.window.showErrorMessage(target.error);
       return;
     }
-    const workspaceDir = resolveWorkspaceDir(this.deps.workspaceRoot, resolution.project, message.workspace);
+    const workspaceDir = resolveWorkspaceDir(this.deps.workspaceRoot, target.project, message.workspace);
     let result: HookScaffoldResult;
     try {
       result = writeHookScriptTemplates(workspaceDir);
@@ -1330,7 +1349,8 @@ export class MonitorProfilesController {
   /** ロード要求への応答(handleRunProfileLoad と同じ契約: ok:false + fields:null で失敗を返す)。 */
   handleAppProfileLoad(profile: string): void {
     const sendResult = (ok: boolean, error: string | null, fields: AppProfileFormFields | null) => {
-      this.deps.post({ type: "appProfileData", profile, ok, error, fields });
+      const project = resolution.kind === "resolved" ? resolution.project : "";
+      this.deps.post({ type: "appProfileData", project, profile, ok, error, fields });
     };
 
     const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
@@ -1366,13 +1386,13 @@ export class MonitorProfilesController {
       this.deps.post({ type: "appProfileSaveResult", profile, ok, error });
     };
 
-    const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
-    if (resolution.kind !== "resolved") {
-      sendResult(false, t("profiles.error.projectUnresolved"));
+    const target = this.writeTarget(message.project);
+    if (!target.ok) {
+      sendResult(false, target.error);
       return;
     }
 
-    const appPath = path.join(this.appsDir(resolution.project), `${profile}.json`);
+    const appPath = path.join(this.appsDir(target.project), `${profile}.json`);
     let parsed: unknown;
     try {
       parsed = JSON.parse(fs.readFileSync(appPath, "utf8"));

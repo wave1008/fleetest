@@ -182,6 +182,8 @@ test("runProfileDevicesSync(OK ボタン)にも現在選択中のマシンが so
 
   post(window, REMOTE_CONFIG_WITH_M1MAX);
   openDevicePickModal(window, document);
+  // 取得中はホスト選択が無効 = 選び直せるのは応答が届いた後
+  answerInstalledDevices(window);
   pickMachineOption(window, document, "M1Max");
 
   post(window, {
@@ -208,4 +210,51 @@ test("runProfileDevicesSync(OK ボタン)にも現在選択中のマシンが so
   const sync = posted.find((m) => m.type === "runProfileDevicesSync");
   assert.ok(sync, "runProfileDevicesSync が送られる");
   assertRemoteSource(sync.source, "M1Max");
+});
+
+const INSTALLED_ONE_IOS = {
+  type: "installedDevices",
+  ok: true,
+  error: null,
+  data: {
+    ios: { available: true, error: null, devices: [{ name: "iPhone 17 Pro", udid: "UDID-1", os: "27.0" }], physicalDevices: [] },
+    android: { available: true, error: null, avds: [], physicalDevices: [] },
+  },
+};
+
+test("一覧の取り直しに失敗したら前のホストの行を残さず、OK は押せない", (t) => {
+  const posted = [];
+  const { window, document } = createWebview((message) => posted.push(message));
+  t.after(() => window.close());
+
+  post(window, REMOTE_CONFIG_WITH_M1MAX);
+  openDevicePickModal(window, document);
+  post(window, INSTALLED_ONE_IOS);
+  const box = document.querySelector("#device-pick-ios-body .device-pick-row input[type=checkbox]");
+  box.checked = true;
+  box.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("device-pick-ok").disabled, false);
+
+  pickMachineOption(window, document, "M1Max");
+  answerInstalledDevices(window);
+
+  assert.equal(document.querySelectorAll("#device-pick-ios-body .device-pick-row").length, 0);
+  assert.equal(document.getElementById("device-pick-ok").disabled, true);
+});
+
+test("別のホストの一覧へ、前のホストで付けたチェックを持ち越さない", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+
+  post(window, REMOTE_CONFIG_WITH_M1MAX);
+  openDevicePickModal(window, document);
+  post(window, INSTALLED_ONE_IOS);
+  const box = () => document.querySelector("#device-pick-ios-body .device-pick-row input[type=checkbox]");
+  box().checked = true;
+  box().dispatchEvent(new window.Event("change", { bubbles: true }));
+
+  pickMachineOption(window, document, "M1Max");
+  post(window, INSTALLED_ONE_IOS);
+
+  assert.equal(box().checked, false);
 });

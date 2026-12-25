@@ -264,9 +264,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
           if (device.platform !== "ios" && device.platform !== "android") {
             return undefined;
           }
-          // 内部表現は「手元 = undefined」。ファイル側の "local"(明示)と "" と省略は同じ意味。
-          const raw = typeof device.machine === "string" ? device.machine.trim() : "";
-          const machine = raw === "" || raw === "local" ? undefined : raw;
+          const machine = normalizeDeviceMachine(device.machine);
           const enabled = device.enabled !== false;
           const entry: RunProfileDeviceEntry = {
             platform: device.platform,
@@ -365,6 +363,12 @@ export function updateRunProfileInObject(
     return { ok: false, error: t("monitor.runProfile.invalidFormat") };
   }
   const source = profileObject as Record<string, unknown>;
+  if (hasUnreadableDevices(source.devices)) {
+    return { ok: false, error: t("monitor.runProfile.devicesUnreadable") };
+  }
+  if (source.remoteControl !== undefined && source.remoteControl !== null && !isRecord(source.remoteControl)) {
+    return { ok: false, error: t("monitor.runProfile.invalidFormat") };
+  }
   const result: Record<string, unknown> = { ...source };
 
   for (const key of ["app", "reportDir"] as const) {
@@ -492,11 +496,10 @@ export function updateRunProfileInObject(
     if (device.platform !== "ios" && device.platform !== "android") {
       continue;
     }
-    const rawMachine = typeof device.machine === "string" ? device.machine.trim() : "";
     const key = runProfileDeviceRefKey({
       platform: device.platform,
       name: device.name,
-      machine: rawMachine === "" || rawMachine === "local" ? undefined : rawMachine,
+      machine: normalizeDeviceMachine(device.machine),
     });
     if (!existingByRef.has(key)) {
       existingByRef.set(key, device);
@@ -520,6 +523,22 @@ export function updateRunProfileInObject(
   });
 
   return { ok: true, object: result };
+}
+
+/** machine の内部表現(手元 = undefined)。ファイル・webview・ホストで "local"(明示)・""・省略は同じ意味 ——
+ * **鍵を作る前に必ず通す**(別物に数えると同名の自動採番が働かず、CLI が解決できないプロファイルが書かれる)。 */
+export function normalizeDeviceMachine(raw: unknown): string | undefined {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed === "" || trimmed === "local" ? undefined : trimmed;
+}
+
+/** devices[] を読めない形(配列でない・要素が platform/name を持たない)。**読めなかった分を空とみなして
+ * 書き戻すと登録が消える**ので、書く側はこの場合に断る。欠落・null は空。 */
+function hasUnreadableDevices(devices: unknown): boolean {
+  if (devices === undefined || devices === null) {
+    return false;
+  }
+  return !Array.isArray(devices) || devices.some((device) => readDeviceRef(device) === undefined);
 }
 
 /** devices[] エントリの同一性の鍵(**(platform, machine, name)**。machine 省略=手元)。
@@ -724,6 +743,10 @@ export function updateAppProfileInObject(
     return { ok: false, error: t("monitor.appProfile.invalidFormat") };
   }
   const source = profileObject as Record<string, unknown>;
+  // 読めないセクションは空とみなすと保存で消える(欠落・null は空)
+  if ([source.ios, source.android].some((v) => v !== undefined && v !== null && !isRecord(v))) {
+    return { ok: false, error: t("monitor.appProfile.invalidFormat") };
+  }
   const rest: Record<string, unknown> = { ...source };
   delete rest.platform;
   delete rest.autoInstall;
@@ -1339,8 +1362,7 @@ function readDeviceRef(
   if (value.platform !== "ios" && value.platform !== "android") {
     return undefined;
   }
-  const raw = typeof value.machine === "string" ? value.machine.trim() : "";
-  return { platform: value.platform, name: value.name, machine: raw === "" || raw === "local" ? undefined : raw };
+  return { platform: value.platform, name: value.name, machine: normalizeDeviceMachine(value.machine) };
 }
 
 /**
@@ -1399,9 +1421,13 @@ export function addDevicesToRunProfile(
     return { ok: false, error: t("monitor.runProfile.invalidFormat") };
   }
   const source = profileObject as Record<string, unknown>;
+  if (hasUnreadableDevices(source.devices)) {
+    return { ok: false, error: t("monitor.runProfile.devicesUnreadable") };
+  }
   const existingDevices = Array.isArray(source.devices) ? source.devices : [];
 
-  const nameKey = (machine: string | undefined, name: string): string => `${machine ?? ""}\t${name}`;
+  const nameKey = (machine: string | undefined, name: string): string =>
+    `${normalizeDeviceMachine(machine) ?? ""}\t${name}`;
   const existingNames = new Set<string>();
   for (const entry of catalog) {
     existingNames.add(nameKey(entry.machine, entry.name));

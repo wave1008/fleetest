@@ -240,6 +240,41 @@ export function diffRemoteHostsForSync(
 }
 
 /**
+ * 差分からマシン名の変更(旧名が消え、同じ host の新しい名前が現れた)を取り出す。呼び手は1件を
+ * 「`--remove 旧名` 付きの `--import`」1回で書く —— 削除と追加の2回に分けると、追加が検証で落ちたとき
+ * 登録が消える。developerDir は webview が持たないので、ここで旧登録から引き継ぐ。
+ */
+export function splitRenamedRemoteHosts(
+  previous: readonly RemoteHostEntry[],
+  diff: { readonly removedNames: readonly string[]; readonly upserts: readonly RemoteHostEntry[] },
+): {
+  readonly renames: readonly { readonly from: string; readonly entry: RemoteHostEntry }[];
+  readonly removedNames: readonly string[];
+  readonly upserts: readonly RemoteHostEntry[];
+} {
+  const previousNames = new Set(previous.map((h) => h.machine));
+  const upserts = [...diff.upserts];
+  const removedNames: string[] = [];
+  const renames: { from: string; entry: RemoteHostEntry }[] = [];
+  for (const name of diff.removedNames) {
+    const old = previous.find((h) => h.machine === name);
+    const index = upserts.findIndex(
+      (h) => !previousNames.has(h.machine) && h.host.trim() === old?.host.trim());
+    const next = upserts[index];
+    if (!old || !next) {
+      removedNames.push(name);
+      continue;
+    }
+    upserts.splice(index, 1);
+    renames.push({
+      from: name,
+      entry: old.developerDir ? { ...next, developerDir: old.developerDir } : next,
+    });
+  }
+  return { renames, removedNames, upserts };
+}
+
+/**
  * 設定タブの行の順(next)と CLI が返した登録簿の順(current)が違えば、送る並び(マシン名の列)を返す。
  * 同じなら undefined。`diffRemoteHostsForSync` は machine で突き合わせるので**並びの違いを差分にしない** ——
  * 並べ替えだけの編集はここでしか CLI へ届かない。"local"(固定行)と、登録簿に無い名前(書き込みに失敗した行)は数えない。

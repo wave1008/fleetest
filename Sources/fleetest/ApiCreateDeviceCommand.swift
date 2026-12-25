@@ -104,7 +104,7 @@ struct ApiCreateDeviceCommand: AsyncParsableCommand {
         // 残るため)。addingDevice 内の重複チェックは防御として残している。
         // **このコマンドは手元にしか作らない**(リモートは --no-register)ので、比べる相手は
         // 手元のデバイスだけ。別ホストの同名は重複ではない(FTCore.DeviceMachineGrouping)
-        let localNames = RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: profileObject)
+        let localNames = try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: profileObject)
         guard !localNames.contains(trimmedName) else {
             throw CreateDeviceError("duplicate device name: \(trimmedName)"
                 + " on this machine (names must be unique per host, across ios and android)")

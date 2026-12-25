@@ -329,3 +329,16 @@ test("録画セクション: 並びは OK の録画を保存しない → フル
     "run-profile-record-bitrate",
   ]);
 });
+
+test("保存の依頼には、フォームの値を読んだプロジェクトを載せる(後でプロジェクトが切り替わっても変えない)", (t) => {
+  const { document, posted, send } = createWebview(t);
+  send(PROFILE_INFO);
+  send({ ...runProfileData(RUN_FIELDS), project: "SampleApp" });
+  document.getElementById("run-profile-heal").click();
+  // 切り替え先に同名がある = 選択は保たれ、編集中なので読み直さない
+  send({ type: "runProfileSaveResult", profile: "ios", ok: false, error: "x" });
+  send({ ...PROFILE_INFO, project: "Other" });
+  posted.length = 0;
+  document.getElementById("run-profile-home-on-start").click();
+  assert.equal(saves(posted)[0].project, "SampleApp");
+});

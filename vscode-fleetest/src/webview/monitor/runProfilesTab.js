@@ -79,6 +79,8 @@ let runProfileAppPlatforms = {};
 export let selectedRunProfile = null;
 // 直近ロード(runProfileData ok:true)時点のフィールド値。null の間はフォーム非表示。
 let runProfileOriginalFields = null;
+// その値を読んだプロジェクト(書き込みの依頼に載せる)。modals.js が読み取り専用で参照する。
+export let runProfileProject = '';
 let runProfileDirty = false;
 let runProfileSubmitting = false;
 // 送信中(runProfileSubmitting)の保存要求が送った値。成功したらこれが新しい runProfileOriginalFields。
@@ -234,6 +236,7 @@ export function applyRunProfileData(message) {
   }
   // 自動保存のたびに保存結果の反響として届く。画面と同じ値なら作り直さない(作り直すとデバイスの
   // チェックボックスが作り直され、今触っている欄からフォーカスが外れる)
+  runProfileProject = message.project;
   if (runProfileOriginalFields !== null && runProfileValuesEqual(message.fields)) {
     runProfileOriginalFields = message.fields;
     return;
@@ -379,6 +382,7 @@ btnRunProfileHookScaffold.addEventListener('click', () => {
   }
   vscode.postMessage({
     type: 'runProfileHookScaffold',
+    project: runProfileProject,
     profile: selectedRunProfile,
     workspace: runProfileWorkspace.value.trim(),
   });
@@ -490,7 +494,9 @@ function saveRunProfileIfDirty() {
   runProfileSubmitting = true;
   runProfileSubmittedFields = collectRunProfileFields();
   runProfileError.textContent = '';
-  vscode.postMessage({ type: 'runProfileSave', profile: selectedRunProfile, fields: runProfileSubmittedFields });
+  vscode.postMessage({
+    type: 'runProfileSave', project: runProfileProject, profile: selectedRunProfile, fields: runProfileSubmittedFields,
+  });
 }
 
 // runProfileSave の fields(monitorWebviewMessages.ts の検証と対)。text 系は trim 済み。

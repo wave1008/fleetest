@@ -84,6 +84,7 @@ const PROFILE_INFO = {
 // このプロファイル自身が持つのは M1Max の参照だけ(手元の同名はカタログにしか居ない)。
 const RUN_PROFILE_DATA = {
   type: "runProfileData",
+  project: "P",
   profile: "all",
   ok: true,
   error: null,

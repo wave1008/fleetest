@@ -1370,13 +1370,13 @@ test("isMonitorFromWebviewMessage: devicePickDeviceDelete はフィールド欠�
 
 test("isMonitorFromWebviewMessage: runProfileDeviceRemove は devices 非空配列(各要素 platform+name 非空文字列)なら true", () => {
   assert.equal(
-    isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: [{ platform: "ios", name: "シミュ1" }] }),
+    isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: [{ platform: "ios", name: "シミュ1" }] }),
     true,
   );
   // machine は省略可(=手元)。指定があれば非空文字列。
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDeviceRemove",
+      type: "runProfileDeviceRemove", project: "P",
       devices: [{ platform: "ios", name: "シミュ1", machine: "M1Max" }],
     }),
     true,
@@ -1384,7 +1384,7 @@ test("isMonitorFromWebviewMessage: runProfileDeviceRemove は devices 非空配�
   // 複数選択の一括除去。同名が別ホストに並ぶのは通常。
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDeviceRemove",
+      type: "runProfileDeviceRemove", project: "P",
       devices: [{ platform: "ios", name: "シミュ1" }, { platform: "ios", name: "シミュ1", machine: "M1Max" }],
     }),
     true,
@@ -1429,17 +1429,18 @@ test("isMonitorFromWebviewMessage: runProfileDeviceWipe は識別子を欠くと
 
 test("isMonitorFromWebviewMessage: runProfileDeviceRemove は devices 空配列・欠落・要素不正なら false", () => {
   const devices = [{ platform: "ios", name: "シミュ1" }];
-  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: [] }), false);
-  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: [{ platform: "ios", name: "" }] }), false);
-  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: [{ platform: "windows", name: "n" }] }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: [] }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: [{ platform: "ios", name: "OK" }] }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: [{ platform: "ios", name: "" }] }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: [{ platform: "windows", name: "n" }] }), false);
   assert.equal(
-    isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: [{ platform: "ios", name: "OK", machine: "" }] }),
+    isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: [{ platform: "ios", name: "OK", machine: "" }] }),
     false, // machine は指定するなら非空("" は「手元」ではなく不正)
   );
-  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: ["シミュ1"] }), false);
+  assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: ["シミュ1"] }), false);
   assert.equal(isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove" }), false);
   assert.equal(
-    isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", devices: { platform: "ios", name: "シミュ1" } }),
+    isMonitorFromWebviewMessage({ type: "runProfileDeviceRemove", project: "P", devices: { platform: "ios", name: "シミュ1" } }),
     false, // devices は配列必須(単体オブジェクトは不可)
   );
   assert.notEqual(devices.length, 0); // devices は上のケースで再利用するためのフィクスチャ
@@ -1466,7 +1467,7 @@ const LOCAL_SOURCE = { kind: "local" };
 test("isMonitorFromWebviewMessage: runProfileDevicesSync は profile 非空・add 非空なら true", () => {
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [VALID_SYNC_ADD_IOS_ENTRY, VALID_SYNC_ADD_ANDROID_ENTRY],
       source: LOCAL_SOURCE,
@@ -1476,7 +1477,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は profile 非空・ad
   // オプショナルフィールド(osVersion/udid/avd/model)は省略可。
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [{ platform: "ios", name: "n" }],
       source: LOCAL_SOURCE,
@@ -1485,7 +1486,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は profile 非空・ad
   );
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [VALID_SYNC_ADD_IOS_ENTRY],
       source: { kind: "remote", machine: "M1Max" },
@@ -1497,7 +1498,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は profile 非空・ad
 test("isMonitorFromWebviewMessage: runProfileDevicesSync は source 欠落/不正なら false", () => {
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [VALID_SYNC_ADD_IOS_ENTRY],
     }),
@@ -1505,7 +1506,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は source 欠落/不�
   );
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [VALID_SYNC_ADD_IOS_ENTRY],
       source: { kind: "remote", machine: "" },
@@ -1517,7 +1518,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は source 欠落/不�
 test("isMonitorFromWebviewMessage: runProfileDevicesSync は profile 空文字なら false", () => {
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "",
       add: [VALID_SYNC_ADD_IOS_ENTRY],
       source: LOCAL_SOURCE,
@@ -1528,16 +1529,16 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は profile 空文字�
 
 test("isMonitorFromWebviewMessage: runProfileDevicesSync は add が空/欠落/配列でなければ false(除去はこのメッセージの役目ではない)", () => {
   assert.equal(
-    isMonitorFromWebviewMessage({ type: "runProfileDevicesSync", profile: "ios", add: [], source: LOCAL_SOURCE }),
+    isMonitorFromWebviewMessage({ type: "runProfileDevicesSync", project: "P", profile: "ios", add: [], source: LOCAL_SOURCE }),
     false,
   );
   assert.equal(
-    isMonitorFromWebviewMessage({ type: "runProfileDevicesSync", profile: "ios", source: LOCAL_SOURCE }),
+    isMonitorFromWebviewMessage({ type: "runProfileDevicesSync", project: "P", profile: "ios", source: LOCAL_SOURCE }),
     false,
   );
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync", profile: "ios", add: "not-array", source: LOCAL_SOURCE,
+      type: "runProfileDevicesSync", project: "P", profile: "ios", add: "not-array", source: LOCAL_SOURCE,
     }),
     false,
   );
@@ -1546,7 +1547,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は add が空/欠落/�
 test("isMonitorFromWebviewMessage: runProfileDevicesSync は add 要素が不正なら false", () => {
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [{ platform: "ios", name: "" }],
       source: LOCAL_SOURCE,
@@ -1555,7 +1556,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は add 要素が不正
   );
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [{ platform: "windows", name: "n" }],
       source: LOCAL_SOURCE,
@@ -1564,7 +1565,7 @@ test("isMonitorFromWebviewMessage: runProfileDevicesSync は add 要素が不正
   );
   assert.equal(
     isMonitorFromWebviewMessage({
-      type: "runProfileDevicesSync",
+      type: "runProfileDevicesSync", project: "P",
       profile: "ios",
       add: [{ platform: "ios", name: "n", udid: 123 }],
       source: LOCAL_SOURCE,

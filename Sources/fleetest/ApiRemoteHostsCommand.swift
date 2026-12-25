@@ -32,8 +32,9 @@ struct ApiRemoteHostsCommand: AsyncParsableCommand {
 
     /// 解析の段で断る(run() は設定ファイルを読み書きするので、ここに置くと検査だけを試せない)
     func validate() throws {
-        if [importJSON != nil, remove != nil, order != nil].filter({ $0 }).count > 1 {
-            throw ValidationError("--import, --remove and --order cannot be combined")
+        // --import + --remove はマシン名の変更(1回の保存)。--order は単独
+        if order != nil, importJSON != nil || remove != nil {
+            throw ValidationError("--order cannot be combined with --import or --remove")
         }
     }
 
@@ -43,34 +44,8 @@ struct ApiRemoteHostsCommand: AsyncParsableCommand {
         // 読み→変更→保存を flock で直列化(同時に書く別プロセスの変更を消さない)
         let config = try LocalConfig.withUpdateLock(enabled: writes) { () throws -> LocalConfig in
             var config = try writes ? LocalConfig.loadForUpdate() : LocalConfig.load()
-            if let importJSON {
-                let incoming = try Self.decodeImportEntries(importJSON)
-                for raw in incoming {
-                    // **"local" は登録簿に入れない**(予約名)。設定タブの固定行から来る FM 枠と「マシン有効」だけを
-                    // LocalConfig へ流す。host は表示用なので無視する
-                    if (raw.machine ?? "").trimmingCharacters(in: .whitespaces) == "local" {
-                        config.fmConcurrency = (raw.fmConcurrency ?? 0) > 0 ? raw.fmConcurrency : nil
-                        // キーが無ければ据え置く(登録簿の行と同じ規律)。保存するのは false だけ
-                        if let enabled = raw.enabled {
-                            config.localMachineEnabled = enabled ? nil : false
-                        }
-                        continue
-                    }
-                    try Self.validateColor(raw.color)
-                    let entry = raw.entry
-                    try RemoteHostRegistry.validateName(entry.machine)
-                    _ = try RemoteHostSpec.parse(entry.host)
-                    if let dir = entry.dir { try RemoteLayout.validateBase(dir) }
-                    try RemoteHostRegistry.validateUniqueHost(entry, in: config.remoteHosts ?? [])
-                    var merged = Self.mergingFMConcurrency(entry, sentKey: raw.fmConcurrency != nil,
-                                                           from: config.remoteHosts ?? [])
-                    merged = Self.mergingDeveloperDir(merged, sentKey: raw.developerDir != nil,
-                                                      from: config.remoteHosts ?? [])
-                    config.remoteHosts = RemoteHostRegistry.upsert(merged, into: config.remoteHosts ?? [])
-                }
-                try config.save()
-            } else if let name = remove {
-                config.remoteHosts = RemoteHostRegistry.remove(machine: name, from: config.remoteHosts ?? [])
+            if importJSON != nil || remove != nil {
+                try Self.applyWrites(importJSON: importJSON, remove: remove, to: &config)
                 try config.save()
             } else if let order {
                 config.remoteHosts = RemoteHostRegistry.reorder(Self.orderNames(order), in: config.remoteHosts ?? [])
@@ -80,6 +55,39 @@ struct ApiRemoteHostsCommand: AsyncParsableCommand {
         }
 
         Self.emit(config.remoteHosts ?? [])
+    }
+
+    /// --remove → --import の順に当てる(保存は呼び手が1回だけ = 検証で投げれば何も変わらない)。
+    /// 順を入れ替えると、同じ host のまま名前を変える import が重複で断られる
+    static func applyWrites(importJSON: String?, remove: String?, to config: inout LocalConfig) throws {
+        if let name = remove {
+            config.remoteHosts = RemoteHostRegistry.remove(machine: name, from: config.remoteHosts ?? [])
+        }
+        guard let importJSON else { return }
+        let incoming = try Self.decodeImportEntries(importJSON)
+        for raw in incoming {
+            // **"local" は登録簿に入れない**(予約名)。設定タブの固定行から来る FM 枠と「マシン有効」だけを
+            // LocalConfig へ流す。host は表示用なので無視する
+            if (raw.machine ?? "").trimmingCharacters(in: .whitespaces) == "local" {
+                config.fmConcurrency = (raw.fmConcurrency ?? 0) > 0 ? raw.fmConcurrency : nil
+                // キーが無ければ据え置く(登録簿の行と同じ規律)。保存するのは false だけ
+                if let enabled = raw.enabled {
+                    config.localMachineEnabled = enabled ? nil : false
+                }
+                continue
+            }
+            try Self.validateColor(raw.color)
+            let entry = raw.entry
+            try RemoteHostRegistry.validateName(entry.machine)
+            _ = try RemoteHostSpec.parse(entry.host)
+            if let dir = entry.dir { try RemoteLayout.validateBase(dir) }
+            try RemoteHostRegistry.validateUniqueHost(entry, in: config.remoteHosts ?? [])
+            var merged = Self.mergingFMConcurrency(entry, sentKey: raw.fmConcurrency != nil,
+                                                   from: config.remoteHosts ?? [])
+            merged = Self.mergingDeveloperDir(merged, sentKey: raw.developerDir != nil,
+                                              from: config.remoteHosts ?? [])
+            config.remoteHosts = RemoteHostRegistry.upsert(merged, into: config.remoteHosts ?? [])
+        }
     }
 
     /// **空文字は未設定として扱う**: この API の出力自体が dir/machine を "" で埋める契約

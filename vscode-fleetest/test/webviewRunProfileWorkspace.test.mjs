@@ -140,7 +140,8 @@ test("開始/終了スクリプトは入力欄を持たず、雛形を作るボ�
   assert.ok(button, "雛形作成ボタンがリモート制御セクションにある");
   assert.match(button.textContent, /雛形/);
 
-  sendToWebview({ type: "runProfileData", profile: "android-1", ok: true, error: null, fields: RUN_PROFILE_FIELDS });
+  sendToWebview({ type: "runProfileData", project: "sut-ec-mobile", profile: "android-1", ok: true, error: null,
+                  fields: RUN_PROFILE_FIELDS });
   window.document.getElementById("run-profile-workspace").value = "  ../shared-ws  ";
   posted.length = 0;
   button.click();
@@ -151,6 +152,7 @@ test("開始/終了スクリプトは入力欄を持たず、雛形を作るボ�
   assert.equal(posted[0].type, "runProfileHookScaffold");
   assert.equal(posted[0].profile, "android-1");
   assert.equal(posted[0].workspace, "../shared-ws");
+  assert.equal(posted[0].project, "sut-ec-mobile", "編集を始めたプロジェクトを載せる");
 });
 
 test("iosMode に inapp-boost / xcuitest 以外が書かれていたら、その値を選んだまま見せる(黙って inapp-boost に書き換えない)", (t) => {

@@ -74,7 +74,7 @@ function makeController() {
     post: (message) => posts.push(message),
   };
   const save = (fields) => {
-    controller.handleRunProfileSave({ type: "runProfileSave", profile: "ios", fields: { ...FORM_FIELDS, ...fields } });
+    controller.handleRunProfileSave({ type: "runProfileSave", project: "P", profile: "ios", fields: { ...FORM_FIELDS, ...fields } });
     assert.equal(posts.filter((m) => m.type === "runProfileSaveResult").at(-1).ok, true);
   };
   return { controller, runPath, save };

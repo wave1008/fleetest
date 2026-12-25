@@ -13,6 +13,7 @@ import { vscode } from './vscodeApi.js';
 import { clampMenuPosition } from './menu.js';
 import { t } from '../i18n.js';
 import { paintMachineBadge } from './machineColors.js';
+import { runProfileProject } from './runProfilesTab.js';
 
 // **runProfilesTab.js からは import しない**(片方向依存を保つ。modals.js との相互 import も
 // 同様に避ける —— 循環にすると esbuild のバンドル評価順が入れ替わり、modals.js 側の
@@ -396,6 +397,7 @@ deviceMenuItemBtn.addEventListener('click', (event) => {
   }
   vscode.postMessage({
     type: 'runProfileDeviceRemove',
+    project: runProfileProject,
     devices: deviceMenuEntry.rows.map((r) => ({
       platform: r.platform, name: r.name, ...(r.machine ? { machine: r.machine } : {}),
     })),

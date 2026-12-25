@@ -97,7 +97,7 @@ final class RunProfileDeviceEditorTests: XCTestCase {
             device: ["platform": "android", "machine": "local", "name": "dev", "avd": "X"]))
     }
 
-    func testLocalDeviceNamesSkipsRemoteAndMalformedEntries() {
+    func testLocalDeviceNamesSkipsRemoteAndMalformedEntries() throws {
         let object: [String: Any] = [
             "devices": [
                 ["platform": "ios", "machine": "local", "name": "シミュ1"],
@@ -107,12 +107,12 @@ final class RunProfileDeviceEditorTests: XCTestCase {
                 ["platform": "ios", "machine": "local", "name": 123],
             ],
         ]
-        XCTAssertEqual(RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object),
+        XCTAssertEqual(try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object),
                        ["シミュ1", "暗黙の手元"])
     }
 
-    func testLocalDeviceNamesEmptyObject() {
-        XCTAssertEqual(RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: [:]), [])
+    func testLocalDeviceNamesEmptyObject() throws {
+        XCTAssertEqual(try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: [:]), [])
     }
 
     func testSanitizedAVDIDReplacesSpacesAndParentheses() {
@@ -157,5 +157,19 @@ final class RunProfileDeviceEditorTests: XCTestCase {
     func testAndroidVersionNameAboveTable() {
         XCTAssertEqual(RunProfileDeviceEditor.androidVersionName(apiLevel: 33), "Android 13")
         XCTAssertEqual(RunProfileDeviceEditor.androidVersionName(apiLevel: 37), "Android 17")
+    }
+
+    /// devices が読めない形なら書かない(空とみなすと既存の登録が全部消える)
+    func testUnreadableDevicesAreRefusedInsteadOfBeingReplaced() throws {
+        let device: [String: Any] = ["platform": "ios", "machine": "local", "name": "n"]
+        for broken: Any in ["x", ["name": "a"] as [String: Any], [["name": "a"] as [String: Any], 1] as [Any]] {
+            let object: [String: Any] = ["devices": broken]
+            XCTAssertThrowsError(try RunProfileDeviceEditor.addingDevice(toRunProfileObject: object, device: device))
+            XCTAssertThrowsError(try RunProfileDeviceEditor.upsertingDevice(inRunProfileObject: object, device: device))
+            XCTAssertThrowsError(try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object))
+            XCTAssertThrowsError(
+                try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object, platform: "ios"))
+        }
+        XCTAssertEqual(try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: ["devices": NSNull()]), [])
     }
 }

@@ -72,12 +72,17 @@ export function fetchRemoteHosts(deps: RemoteHostsCliDeps): Promise<RemoteHostsC
   return runRemoteHostsCli(deps, ["api", "remote-machines"]);
 }
 
-/** entries を upsert し、結果の一覧(全件)を返す。空配列を渡しても安全(何もしない)。 */
+/** entries を upsert し、結果の一覧(全件)を返す。空配列を渡しても安全(何もしない)。
+ * `removing` を渡すと同じ1回の書き込みでその登録を消す(マシン名の変更。検証に落ちれば何も変わらない)。 */
 export function importRemoteHosts(
   deps: RemoteHostsCliDeps,
   entries: readonly RemoteHostEntry[],
+  removing?: string,
 ): Promise<RemoteHostsCliOutcome> {
-  return runRemoteHostsCli(deps, ["api", "remote-machines", "--import", JSON.stringify(entries)]);
+  return runRemoteHostsCli(deps, [
+    "api", "remote-machines", "--import", JSON.stringify(entries),
+    ...(removing === undefined ? [] : ["--remove", removing]),
+  ]);
 }
 
 /** name の登録を削除し、結果の一覧を返す。 */
