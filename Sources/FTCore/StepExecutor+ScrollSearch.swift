@@ -213,7 +213,7 @@ extension StepExecutor {
             ScrollSearchVerdict.contentMoved(everMoved: contentEverMoved, previous: previousSnapshot, current: current, signature: searchSignature)
         }
         // while で回すのは、書かれた waitSeconds: の待ちの周回に払いの回数(maxSwipes)を使わせないため
-        var attempt = -1; var declaredTopRetries = 0  // 申告の上端の待ちで木が変わって戻った回数(払いの周回に数えない = attempt を戻す)。まだ払っていなければ近道を判定し直す
+        var attempt = -1; var declaredTopRetries = 0  // 申告の上端の待ち・名指しの枠を隠すキーボードを閉じて、払わずに読み直した回数(払いの周回に数えない = attempt を戻す)。まだ払っていなければ近道を判定し直す
         // 直前の払いが木を動かしたか(動かさなかった払いは数えない = ScrollSearchBudget)。周回ごとに戻す = 比べていない周回の払いは数える
         var previousSwipeMoved = true
         // 容器に満たない払いの端数(ScrollSearchBudget.weight)。払った後の最初の読みで1回だけ量り、その周回のうちに戻す(最後の端数も上限に効く)
@@ -1297,6 +1297,17 @@ extension StepExecutor {
                 let searchPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                     ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
                 if searchPath == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
+                // 名指しの枠をキーボードが隠していて払えない回は、閉じて次の周で対象を探し直してから払う(閉じた直後に払うと、閉じて見えた対象を
+                // 通り過ぎて notExist が緑になる)。閉じても払えなければ次の周の払いの出口(`swipeWithFallback`)が止める
+                if searchPath == nil, let noRoom = scrollFrameNoRoomThisStep, !keyboardRetryTried, KeyboardWait.isShown(snapshot) {
+                    keyboardRetryTried = true; keyboardRetryBy = "frame-without-room:closed"
+                    let after = try await closeKeyboardHidingNamedFrame(noRoom, in: snapshot, step: step, phase: &phase)
+                    step = NamedScrollFrame.reframed(step, before: snapshot, after: after)
+                    searchStep = NamedScrollFrame.reframed(searchStep, before: snapshot, after: after)
+                    // 払っていない = 払いの周回を使わない・前の読みを残さない(申告の上端の待ちと同じ。閉じた動きを払いの移動と数えない)
+                    previousSnapshot = nil; unmovedRounds = 0; declaredTopRetries += 1; attempt -= 1
+                    continue
+                }
                 keyboardClosedBeforeSwipe = nil
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
                                                                     path: searchPath,

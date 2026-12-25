@@ -44,6 +44,12 @@ withScrollDown {
 
 ## 注意点
 
+- **`scrollFrame:` で指定した領域の中にスワイプできる余地が無い場合は、スワイプを送らずに失敗します**(領域が画面の外にある、
+  見えている部分がごく細い、マージンで幅が残らない)。画面全体をスワイプすると、シートが閉じたり別の一覧が
+  動いたりするためです。エラーは `scrollFrame "…" … has no room to swipe in` で始まります。先に領域を見える位置へ出す
+  (領域の入ったシートを広げる、まわりをスクロールする)か、マージンを小さくしてください。`scrollFrame:` を外すのは、
+  画面全体をスワイプしてよいときだけにします。
+  ソフトキーボードが領域を隠しているときは、キーボードを閉じてから領域の中をスワイプします。
 - **iOS の inapp-boost モードの送りは慣性を持たないので、1回の送りで進む距離が xcuitest モード(MCP の確認も同じ)より短くなります**(SwiftUI・UIKit・React Native では約半分)。`scrollTo` と `tap(..., scroll:)` の探索は `maxSwipes` をスワイプした回数ではなく進んだ距離で数える(書いた回数の2倍までスワイプする)ので、作成時に届いた探索は本番でも届きます。`scrollDown()` / `scrollUp()` は1回ぶんしか送らないので、その後に見えている前提で `scroll:` の無い `tap` や `exist` を書くと、モードで結果が分かれます。行き先は `scrollTo` か `tap(..., scroll:)` で書きます。キーボードが出ていると一覧が縮んで1回の距離が短くなるので、先に `hideKeyboard()` で閉じます。
 - **`scrollToBottom()` の後に非同期で末尾へ足される行は対象外です。** 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗の行・再試行ボタン等)は窓の下に残ることがあります。そのような要素は、`scrollToBottom()` の後に見えている前提にせず、`exist(..., scroll: .down)` や `tap(..., waitSeconds: 5, scroll: .down)` で探します(`tap` は `waitSeconds:` を書かないと、送って端に着いた時点で待たずに失敗します。`exist` は既定の待ちの間は端で待ちます)。
 - **Android で、`scrollFrame:` に横にしか動かないとアプリが申告する領域(横のカルーセル)を渡して縦に送る・探す(`scrollToTop` 等の端までの送りも)と、1本もスワイプせずに失敗します**(縦の領域も同じく横には送りません)。そのまま縦にスワイプすると指が項目の上から出ず、項目のタップになって選択の状態が残るためです(失敗文は「the scrollFrame … reports it scrolls only horizontally」)。その領域の軸で送る(`scroll: .left / .right`)か、縦に動く領域を `scrollFrame:` で指定します。中に縦に動く一覧を含む領域・向きを申告しない領域(iOS)は従来どおりスワイプします。
@@ -83,8 +89,6 @@ scrollTo("#row_40", scrollFrame: "#list_rows")
   (ページの点のインジケータと一覧が同じ id を持つ形)。どれを使ったかは注記で分かります。別の一致を使うには `[n]` を付けます。
 - **領域は解決できたが中の何も動かない場合**、スワイプ自体は送られますがステップに注記が
   付きます(`the specified scrollFrame is not scrollable (the swipe lands there but nothing moves)`)。
-  マージンで領域の中に動かせる幅が残らない場合は、スワイプを画面全体で行い、注記
-  `the specified scrollFrame resolved but leaves nothing to move, so the whole screen was swiped` が付きます。
 - **半分開いたボトムシート**(指定したコンテナが画面下端に接し、上端が画面の上 1/4 より下)の中で、下へ送る
   探索が1度も動かずに止まったら、そのコンテナの中で1回だけ速くスワイプしてシートを広げてから探し直します
   (注記 `the sheet was expanded by a drag inside the scrollFrame first`)。

@@ -101,24 +101,6 @@ final class ScrollSearchAxisHintTests: XCTestCase {
         XCTAssertEqual(StepExecutor.directionMatchedScrollFrameCandidate(in: low, vertical: true), "#list_low")
     }
 
-    /// 「specified」は書き手が locator で渡した scrollFrame のときだけ(rect だけ = ツールが借りた枠かもしれない)
-    func testNothingToMoveNoteSaysSpecifiedOnlyForWrittenScrollFrame() {
-        let s = snap([el(1, id: "offscreen_rows", x: 0, y: 900, w: 400, h: 100, scrollable: true)])
-        func note(_ step: FlowStep) -> String {
-            let executor = StepExecutor(driver: FakeAppDriver(name: "p", log: CallLog()),
-                                        releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
-            _ = executor.scrollPath(step: step, intent: .search, in: s)
-            return executor.pendingScrollFrameNote ?? ""
-        }
-        var rectOnly = FlowStep(action: "scrollTo", direction: "up")
-        rectOnly.scrollFrameRect = FTRect(x: 0, y: 900, width: 400, height: 100)
-        XCTAssertTrue(note(rectOnly).contains("leaves nothing to move"), note(rectOnly))
-        XCTAssertFalse(note(rectOnly).contains("specified"), note(rectOnly))
-        var written = rectOnly
-        written.scrollFrame = FlowLocator(id: "offscreen_rows")
-        XCTAssertTrue(note(written).hasPrefix("the specified scrollFrame resolved"), note(written))
-    }
-
     /// 探索が払った唯一の容器と同じ枠は scrollFrame の候補にしない(従っても同じ中を払うだけ)。別の枠なら従来どおり
     func testSweptContainerIsNotRecommendedAsScrollFrame() {
         let s = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),

@@ -46,6 +46,12 @@ withScrollDown {
 
 ## Notes
 
+- **If the region given with `scrollFrame:` has no room to swipe in, the step fails without sending the swipe** (the region is off screen, only a
+  thin strip of it is visible, or the margins use it up). A swipe over the whole screen could close a sheet or move
+  another list. The error starts with `scrollFrame "…" … has no room to swipe in`. Bring more of the region into view
+  first (expand the sheet it sits in, or scroll the area around it), or lower the margins. Leave
+  `scrollFrame:` out only if you want to swipe over the whole screen.
+  When the soft keyboard is what hides the region, the keyboard is closed first and the region is swiped.
 - **In iOS inapp-boost mode a scroll has no inertia, so one swipe moves less than in xcuitest mode (and MCP's checks)** — about half on SwiftUI, UIKit and React Native. The search in `scrollTo` and `tap(..., scroll:)` counts `maxSwipes` by the distance moved rather than by swipes (up to twice the number you wrote), so a search that reached its element while you wrote the scenario also reaches it in the real run. `scrollDown()` / `scrollUp()` send just one swipe, so a later `tap` without `scroll:` or an `exist` that assumes the element is now on screen can give different results in the two modes; reach the element with `scrollTo` or `tap(..., scroll:)` instead. A keyboard that is up shrinks the list and shortens each swipe, so close it with `hideKeyboard()` first.
 - **A row appended to the end asynchronously after `scrollToBottom()` is not covered.** The edge is decided when the screen stops moving, so a row added later (a load-error line, a retry button) can end up below the window. Look for such an element with `exist(..., scroll: .down)` or `tap(..., waitSeconds: 5, scroll: .down)` instead of assuming it is on screen after `scrollToBottom()` (without `waitSeconds:`, a `tap` fails as soon as its search reaches the end; `exist` waits there for its default wait).
 - **On Android, passing `scrollFrame:` an area that the app reports scrolls only horizontally (a horizontal carousel) to a vertical scroll, search or edge scroll (`scrollToTop` etc.) fails without sending a swipe** (and the other way round for a vertical area). A vertical swipe there never leaves the item under the finger, so it becomes a tap on that item and leaves it selected (the failure says "the scrollFrame … reports it scrolls only horizontally"). Scroll along the area's own axis (`scroll: .left / .right`), or name an area that scrolls vertically with `scrollFrame:`. Areas that contain a vertically scrolling list, and areas that do not report a direction (iOS), are swiped as before.
@@ -85,8 +91,6 @@ scrollTo("#row_40", scrollFrame: "#list_rows")
   that match is used instead (a page-dot indicator sharing its id with the list). A note says which one was used; add `[n]` to pick another.
 - **If the region resolves but nothing in it actually moves**, the swipe is still sent but a note
   is left on the step (`the specified scrollFrame is not scrollable (the swipe lands there but nothing moves)`).
-  If the margins leave no room to move inside the region, the swipe goes over the whole screen instead, with the
-  note `the specified scrollFrame resolved but leaves nothing to move, so the whole screen was swiped`.
 - **In a half-open bottom sheet** (the given container touches the bottom edge of the screen and its top is
   below the top quarter of the screen), if a downward search never moved at all, it drags once, quickly, inside
   that container to expand the sheet and then searches again (note

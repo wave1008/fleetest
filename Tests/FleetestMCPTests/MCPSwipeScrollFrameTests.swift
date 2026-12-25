@@ -14,7 +14,7 @@
 //      StepExecutor+Actions.swift:55 `FTSwipeDirection(rawValue: step.direction ?? "")`。
 //      DSL の scrollImpl も content→指の向きに変換してから積んでいる — Commands.swift:664)
 //   2. FakeDriver 経由の dispatch: 容器が解決できない(fail-fast)/解決できた/画面と交差しない
-//      (StepExecutor が黙って全画面へ落ち、その旨を note で伝える)/scrollFrame 未指定
+//      (払わずに失敗する)/scrollFrame 未指定
 
 import XCTest
 import FTCore
@@ -185,19 +185,19 @@ final class MCPSwipeScrollFrameDispatchTests: XCTestCase {
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("swipe(") }, "\(driver.calls)")
     }
 
-    /// **容器は解決できるが画面と交差しない**: StepExecutor は fail-fast しない(容器自体は
-    /// 見つかっている)—— 黙って全画面へ落ち、その旨を note で伝える。MCP はこれをそのまま
-    /// 通す(独自の拒否を上乗せしない)。swipe 自体は送られる
-    func testScrollFrameThatDoesNotIntersectFallsBackToFullScreenWithANote() async throws {
+    /// **容器は解決できるが画面と交差しない**: 画面全体を払わず、理由つきで失敗する(DR-386)
+    func testScrollFrameThatDoesNotIntersectFailsWithoutSwiping() async throws {
         driver.snapshotResponse = SnapshotResponse(
             sessionBundleID: "com.example.app", screen: screen,
             elements: [el(1, id: "offscreen_rows", frame: FTRect(x: 0, y: 900, width: 402, height: 100))],
             truncatedCount: 0)
 
-        let text = body(try await server.call(tool: "ft_swipe",
-                                              args: ["finger": "up", "scrollFrame": "#offscreen_rows"]))
-        XCTAssertTrue(text.contains("leaves nothing to move"), text)
-        XCTAssertTrue(driver.calls.contains { $0.hasPrefix("swipe(") }, "\(driver.calls)")
+        var text = ""
+        do {
+            text = body(try await server.call(tool: "ft_swipe", args: ["finger": "up", "scrollFrame": "#offscreen_rows"]))
+        } catch { text = "\(error)" }
+        XCTAssertTrue(text.contains("has no room to swipe in: none of it can be touched"), text)
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("swipe(") }, "\(driver.calls)")
     }
 
     /// **セレクタ文字列の枠も下書きの手を直近に読んだ木で決める**(配線): スクロールしない領域は swipeBy、

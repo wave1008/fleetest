@@ -164,7 +164,7 @@ public struct FlowStep: Codable, Sendable {
     /// スクロール対象の領域(Shirates の `scrollFrame`)。**nil = 全画面固定**。
     /// 非 nil のときだけホストが座標を計算してブリッジへ渡す(`ScrollGeometry`)。
     /// **解決できなければ全画面スワイプへ退化させず失敗させる**(`scrollFrameUnresolved` の
-    /// fail-fast。黙って退化するとカード上のボタンを発火させる実害があった)
+    /// fail-fast。黙って退化するとカード上のボタンを発火させる実害があった)。解決できても動かせる幅が無ければ失敗(`ScrollFrameNoRoom`)
     public var scrollFrame: FlowLocator?
     /// 入れ子の `withScroll*` の外側の scrollFrame(セレクタ式)。内側だけが探索に効くので、内側が画面に無いときの失敗文で
     /// 「先に外側の中で内側を画面に出す」書き方を案内する材料(探索・解決には使わない。入れ子でなければ nil = 出力に載らない)

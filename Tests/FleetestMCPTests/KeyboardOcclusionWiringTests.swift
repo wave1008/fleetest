@@ -67,6 +67,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/StepExecutor+KeyboardCover.swift": "liftCoveredTarget(覆いの下から送り出す)",
         "FTCore/StepExecutor+PreTouch.swift": "撃つ前の確かめ",
         "FTCore/StepExecutor+ScrollFrame.swift": "スクロール枠",
+        "FTCore/ScrollFrameNoRoom.swift": "名指しの枠を隠すキーボードを閉じた後の画面の変化の確かめ",
         "FTCore/StepExecutor+ScrollSearch.swift": "スクロール探索",
         "FTCore/StepExecutor+Settle.swift": "見切れを戻すドラッグの範囲(探索の見切れの寄せと同じ)",
         "FTCore/StepExecutor+TypeClear.swift": "打つ・消す",

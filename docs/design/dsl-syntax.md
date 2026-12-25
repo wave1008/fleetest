@@ -1043,10 +1043,10 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   `ScrollFrameResolution.scrollFrameUnresolved` の fail-fast。1本も振らないので `scrollFrameFailFastMessage`
   は「送られなかった」と言い、送信中に容器が消えた場合だけ文言を差し替える。黙って全画面スワイプへ
   退化するとカード上のボタンを発火させる。`select` 系だけは空要素を返す契約が
-  優先し skipped)。**容器は解決したが margin で動かせる幅が潰れたときだけ全画面スワイプへ落ちる** ——
-  こちらは容器自体が見つかっているので fail-fast を通らず、`resolved but leaves nothing to move`
-  の注記を残して全画面スワイプになる(Shirates も明示 scrollFrame は**矩形の供給元**であって、
-  スクロール可能かの判定はしない)。
+  優先し skipped)。**書き手が指定した容器は解決したが動かせる幅が残っていない回(画面の外・見えている部分が低すぎる・margin で潰れた)も
+  全画面スワイプへ落とさず失敗させる**(DR-386。`ScrollFrameNoRoom`。止めるのは払いの出口 `swipeWithFallback` の1か所で、flick は自分で止める。
+  キーボードが隠している回は閉じて作り直し、探索の自己補正で縮めた刻みのせいなら縮めない刻みで作り直す)。
+  ツールが内部で借りた枠(モーダル・見切れ・スコープからの推定)は従来どおり注記つきの全画面スワイプ。
   **in-app は座標を「対象 + 移動量」として読む**(始点で UIScrollView を特定し、始点と終点の差を
   contentOffset へ)ので**マージンも効く**。**端送り(`SwipeRequest.edge` = scrollToEdge)だけは
   移動量を無視して端まで一度に寄せる**: この経路にジェスチャは無く慣性も無いので

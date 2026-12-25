@@ -1434,6 +1434,10 @@ public final class StepExecutor {
     /// 表現できる**(別に立てていた `reportedScrollFrameNote` フラグは、唯一の代入元が
     /// 常に `pendingScrollFrameNote != nil` と同値になり、ガード条件として無力だった)
     var pendingScrollFrameNote: String?
+    /// このステップで書き手が scrollFrame を名指したか(ステップの入口で1回だけ控える。途中で借りた枠・推定した枠は名指しに数えない)。
+    var namedScrollFrameThisStep: NamedScrollFrame?
+    /// 直前の `scrollPath` が名指しの枠で軌跡を作れなかった事実。`swipeWithFallback` が読んで画面全体の払いの代わりに止める
+    var scrollFrameNoRoomThisStep: ScrollFrameNoRoom?
     /// 払いの直前に `keyboardSafePath` がキーボードを閉じた回の、閉じて整定した後の木。探索が払うたびに nil へ戻して読む
     var keyboardClosedBeforeSwipe: SnapshotResponse?
     /// この実行で端から離れたのを見た Web の頁の控え(端の申告の古さの検知)。MCP は呼び出しごとに実行器を作るので `DeviceSession` で持ち越す

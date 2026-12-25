@@ -700,12 +700,19 @@ extension StepExecutor {
     /// Android ブリッジは edge のときだけ強いフリングを使う(`SwipeRequest.fling`)
     func swipeWithFallback(_ direction: FTSwipeDirection,
                                    intent: FTSwipeIntent = .gesture,
-                                   path requestedPath: FTSwipePath? = nil,
-                                   guardingKeyboardIn keyboardSnapshot: SnapshotResponse? = nil,
+                                   path givenPath: FTSwipePath? = nil,
+                                   guardingKeyboardIn givenSnapshot: SnapshotResponse? = nil,
                                    step keyboardStep: FlowStep? = nil,
                                    allowsFallback: Bool = true,
                                    phase: inout PhaseAccumulator) async throws -> Bool {
         let clock = ContinuousClock()
+        var requestedPath = givenPath, keyboardSnapshot = givenSnapshot
+        // 名指しの scrollFrame で軌跡を作れなかった払いは画面全体へ落とさない(DR-386)。キーボードを閉じて作れればそれで払い、作れなければ投げる
+        if givenPath == nil, let noRoom = scrollFrameNoRoomThisStep {
+            scrollFrameNoRoomThisStep = nil
+            (requestedPath, keyboardSnapshot) = try await framedPathOrStop(noRoom, direction: direction, intent: intent, in: givenSnapshot,
+                                                                          step: keyboardStep, phase: &phase)
+        }
         // **path の無い払い(= ブリッジ既定の全画面)は、キーボードが出ているとその上を通る**(Android の Gboard は滑らせ入力で
         // 単語が欄へ入る)。キーボードの帯を除いた軌跡を与え、作れなければ副作用なく閉じる。木を渡さない呼び手は従来どおり
         var path = requestedPath

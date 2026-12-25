@@ -183,8 +183,9 @@ extension StepExecutor {
             + " — add [n] to pick another"
     }
 
-    /// `scrollFrame` 指定時のスワイプ座標。**nil = 全画面固定へ落ちる**。
-    /// 落ちる条件は「指定が無い」「削りすぎて動かせない」の2つ(「その画面で解決できない」は
+    /// `scrollFrame` 指定時のスワイプ座標。**nil = 全画面固定へ落ちる**(名指しの枠で動かせない回だけは
+    /// `scrollFrameNoRoomThisStep` が立ち、払いの出口が止める)。
+    /// nil になる条件は「指定が無い」「削りすぎて動かせない」の2つ(「その画面で解決できない」は
     /// runScrollSearch と scroll/scrollToEdge/flick の fail-fast が扱う ——
     /// ここで黙って nil を返すと、呼び手が全画面スワイプへ退化してしまう)。
     ///
@@ -192,6 +193,7 @@ extension StepExecutor {
     /// 較正値は持たない(WebView のヒント跳躍と同じ自己補正の方針)
     func scrollPath(step: FlowStep, intent: FTSwipeIntent,
                             in snapshot: SnapshotResponse) -> FTSwipePath? {
+        scrollFrameNoRoomThisStep = nil
         guard ScrollGeometry.coordinateScrollEnabled else { return nil }
         // FlowStep.direction は**指の向き**(ブリッジへ渡る語彙)。コンテンツ基準へ戻すのに
         // 逆写像を書き足さない —— 写像は `FTScrollDirection.swipe` の1箇所だけという契約
@@ -259,14 +261,24 @@ extension StepExecutor {
             path = ScrollGeometry.compensatingTouchSlop(
                 base, slop: ScrollGeometry.androidTouchSlopDp * driver.pointScale, viewport: reach)
         }
-        // **容器は解決したのに動かせる幅が無い**(margin で潰れた・画面と交差しない等)。
-        // fail-fast はここを通らない(容器自体は見つかっている)ので、黙って全画面へ落ちる前に
-        // 理由を残す(1ステップにつき1回 = pendingScrollFrameNote の空きで判定)
-        if path == nil, step.scrollFrame != nil || step.scrollFrameRect != nil,
-           pendingScrollFrameNote == nil {
-            // 「specified」は書き手が locator で渡したときだけ。rect はツールが内部で借りる枠(モーダル・見切れ・キーボードの帯等)でも埋まる
-            pendingScrollFrameNote = (step.scrollFrame != nil ? "the specified scrollFrame" : "the scroll frame in use")
-                + " resolved but leaves nothing to move, so the whole screen was swiped"
+        // **容器は解決したのに動かせる幅が無い**(margin で潰れた・画面と交差しない等)。書き手の名指しなら事実を控え、
+        // `swipeWithFallback` が画面全体を払わずに止める(DR-386)。ツールが内部で借りた枠(モーダル・見切れ・キーボードの帯等)は
+        // ブリッジ既定の払いへ落ち、黙らずに理由を残す(1ステップにつき1回 = pendingScrollFrameNote の空きで判定)
+        if path == nil {
+            if let named = namedScrollFrameThisStep {
+                // 自己補正で刻みを縮めたせいで作れない回は、縮めない刻みで作り直す(自分の縮小を「余地が無い」と言わない)
+                if spanScale < 1 {
+                    let shrunk = spanScale
+                    spanScale = 1
+                    defer { spanScale = shrunk }
+                    return scrollPath(step: step, intent: intent, in: snapshot)
+                }
+                scrollFrameNoRoomThisStep = ScrollFrameNoRoom(name: named.name, frame: container,
+                                                              reachable: ScrollFrameNoRoom.reachable(container, in: reach),
+                                                              marginsGiven: step.startMarginRatio != nil || step.endMarginRatio != nil)
+            } else if step.scrollFrame != nil || step.scrollFrameRect != nil, pendingScrollFrameNote == nil {
+                pendingScrollFrameNote = "the scroll frame in use resolved but leaves nothing to move, so the whole screen was swiped"
+            }
         }
         if let path { lastScrollPathScreen = (path, screen) }
         return path

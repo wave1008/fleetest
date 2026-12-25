@@ -747,11 +747,12 @@ extension StepExecutor {
                     container: container, viewport: snapshot.screen, kind: kind,
                     startMarginRatio: step.startMarginRatio
                         ?? FTScrollDefaults.startMarginRatio(intent: .gesture, vertical: kind.isVertical))
-                // **容器は解決したが動かせる幅が無い**(margin で潰れた等)。黙って全画面へ
-                // 落ちると理由が読めなくなる(scrollPath と同じ注記)
-                if path == nil, step.scrollFrame != nil || step.scrollFrameRect != nil {
-                    pendingScrollFrameNote = "the specified scrollFrame resolved but leaves"
-                        + " nothing to move, so the whole screen was swiped"
+                // **名指しの容器に動かせる幅が無い**(margin で潰れた・画面の外等)なら全画面へ落とさず止める(scroll と同じ。DR-386)
+                if path == nil, let named = namedScrollFrameThisStep {
+                    let noRoom = ScrollFrameNoRoom(name: named.name, frame: container,
+                                                   reachable: ScrollFrameNoRoom.reachable(container, in: snapshot.screen),
+                                                   marginsGiven: step.startMarginRatio != nil)
+                    return StepOutcome(status: .failed(noRoom.message(what: "flick")))
                 }
                 if let built = path {
                     let avoided = avoidingPickerWheelStart(try await clearingBottomGestureBand(built, frame: container, screen: snapshot.screen),

@@ -17,7 +17,7 @@ public enum ScrollGeometry {
     public static let minUsableDistance: Double = 8
 
     /// スクロール対象の矩形から始点・終点を出す。**戻り値 nil = この矩形では座標を作れない**
-    /// (画面と交差しない / 削りすぎて動かせない)。呼び出し側は全画面固定へ落ちる。
+    /// (画面と交差しない / 削りすぎて動かせない)。書き手の名指しの枠なら呼び出し側は払わずに止める(`ScrollFrameNoRoom`)。
     ///
     /// - Parameters:
     ///   - container: スクロール対象の矩形(scrollFrame で解決した要素の frame)
@@ -447,6 +447,8 @@ public enum ScrollGeometry {
         case .bottomToTop where outsideY: fromY = area.y + area.height * (1 - ratio)
         case .leftToRight where outsideX: fromX = area.x + area.width * ratio
         case .rightToLeft where outsideX: fromX = area.x + area.width * (1 - ratio)
+        case .centerToTop where outsideY, .centerToBottom where outsideY: fromY = area.centerY
+        case .centerToLeft where outsideX, .centerToRight where outsideX: fromX = area.centerX
         default: break
         }
         let path = FTSwipePath(fromX: fromX, fromY: fromY, toX: clampX(raw.toX), toY: clampY(raw.toY))

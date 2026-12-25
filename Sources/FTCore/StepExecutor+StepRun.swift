@@ -64,6 +64,8 @@ extension StepExecutor {
         ambiguousMatchReplacedThisStep = false
         frontPressableNotRefusedThisStep = nil
         keyboardClosedBeforeSwipe = nil
+        namedScrollFrameThisStep = NamedScrollFrame(step)
+        scrollFrameNoRoomThisStep = nil
         elementLimitCeilingLatchedThisStep = false
         systemAlertAdvisoryThisStep = nil
         systemUICoveredThisStep = false
