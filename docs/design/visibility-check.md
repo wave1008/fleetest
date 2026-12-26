@@ -161,7 +161,9 @@ occlusion-guard の FM 判定を、
 
 **待ちのループ側**(`executeAssertExists` / `executeAssertTextComparison` が同じ判定 `GuardDeadlineExtension.decide` を呼ぶ):
 赤が締め切りを跨いだら、①遅い木の撮り直し(`SlowSnapshotBudget`)②門が一様な絵を見た回(`firstFrameBlankObserved`・`first-frame-pending`)
-③1回目のガード評価が締め切りを跨いだ回(`guardCostExtended`)の順に、それぞれ1回だけ締め切りを延ばす。
+③最初の判定が締め切りを跨いだ回(`guardCostExtended`)の順に、それぞれ1回だけ締め切りを延ばす。③の「最初」は**絵を見た赤なら、絵を見た赤だけで数える**(絵を見ない赤は、評価がその1回だけのとき)
+(`GuardEvalTally.isFirstLook`)—— 評価の回数で数えると、V2(画面の外・絵を見ない・0ms)や古い絵の見送りが1回目を使い切り、下端に足された行の送りの途中の絵が撮り直されずに赤になる
+(6台同時の RN の反転チャットで、赤の4件すべてが `#1 offscreen 0ms` → `#2 fmRed 6〜18 秒`)。赤で終わった回は足跡 `visibility-rounds` に残る。
 `select`(`StepExecutor+VisibilitySelection.swift` の `chooseSelectTarget`)は延長せず、見えないと出た回だけ木と絵を1回撮り直す。
 
 **表から見える未決の点**(挙動は変えずに残してある。直すなら原因を観測してから): 門は「判定が出た回に消費」

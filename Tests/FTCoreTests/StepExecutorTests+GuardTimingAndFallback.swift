@@ -663,6 +663,48 @@ extension StepExecutorTests {
         XCTAssertTrue(outcome.notes.contains(.guardRetaken), "\(outcome.notes)")
     }
 
+    /// 1周目は枠だけで「画面の外」(絵を見ない・0ms)、2周目が最初の絵の判定で締め切りを跨ぐ形(下端に足された行が送られて入ってくる)。
+    /// 2周目を1回目の判定と数えて撮り直す(exist と文字の検証の両方)
+    func testAnOffscreenVerdictDoesNotUseUpTheRetakeOfTheFirstPicture() async throws {
+        for (assert, expected) in [("exists", nil), ("textEquals", "こんにちは")] as [(String, String?)] {
+            // 1周目(絵を見ない)が負荷で締め切りを跨ぐと延長をそこで使うので、timeout は長めに取る
+            let onScreen = textElement(id: "msg", label: "こんにちは")
+            var below = onScreen
+            below.frame.y = 100_000
+            let primary = FakeAppDriver(name: "primary", log: CallLog(),
+                                        snapshotElements: [[below], [onScreen]],
+                                        screenshots: (0..<8).map { Data("frame-\($0)".utf8) })
+            let delegate = SlowSequenceVisibilityDelegate(results: [false, true], delayMs: 1200)
+            let executor = StepExecutor(driver: primary, delegate: delegate,
+                                        occlusionInkThreshold: 0, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+            let outcome = await executor.execute(FlowStep(assert: assert, locator: FlowLocator(id: "msg"),
+                                                          expected: expected, timeout: 1, occlusionGuard: true))
+
+            guard case .passed = outcome.status else {
+                XCTFail("\(assert): 最初の絵の判定は撮り直して確かめるはず: \(outcome.status)"); continue
+            }
+            XCTAssertEqual(delegate.calls, 2, assert)
+            XCTAssertTrue(outcome.notes.contains(.guardRetaken), "\(assert): \(outcome.notes)")
+        }
+    }
+
+    /// 赤で終わった検証は、評価の回数と最初・最後の赤の段を足跡に残す
+    func testARedVisibilityCheckLeavesItsRoundsInTheTrace() async throws {
+        for (assert, expected) in [("exists", nil), ("textEquals", "こんにちは")] as [(String, String?)] {
+            let primary = FakeAppDriver(name: "primary", log: CallLog(),
+                                        snapshotElements: [[textElement(id: "msg", label: "こんにちは")]],
+                                        screenshots: (0..<8).map { Data("frame-\($0)".utf8) })
+            let executor = StepExecutor(driver: primary, delegate: SlowSequenceVisibilityDelegate(results: [false, false], delayMs: 150),
+                                        occlusionInkThreshold: 0, occlusionOCRMode: .off, isAndroid: false, tunables: RunTunables())
+            let outcome = await executor.execute(FlowStep(assert: assert, locator: FlowLocator(id: "msg"),
+                                                          expected: expected, timeout: 0.05, occlusionGuard: true))
+            let rounds = try XCTUnwrap(outcome.trace.first { $0.stage == StepTraceStage.visibilityRounds.rawValue }, assert)
+            XCTAssertEqual(rounds.facts["evaluations"], "2")
+            XCTAssertTrue(rounds.facts["firstRed"]?.hasPrefix("#1 fmRed ") == true, "\(rounds.facts)")
+            XCTAssertTrue(rounds.facts["lastRed"]?.hasPrefix("#2 fmRed ") == true, "\(rounds.facts)")
+        }
+    }
+
     /// exists のフォールバック照会は 2・4・6…回目の primary ミスでのみ発生する(間引き契約。
     /// StepExecutor+Assert.swift executeAssert "exists" 参照)
     func testExistsThrottlesFallbackQuery() async throws {

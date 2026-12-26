@@ -74,6 +74,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// 可視性検証が赤で降りた回の、足切り(`stageInkCutoff`)が測った切り抜きの輝度の標準偏差(`sd`)と閾値(`inkThreshold` = `occlusionInkThreshold`)と赤の段(`stage`)。
     /// sd を測っていない回は残さない。`visibility-pass` の同じ欄の赤の側(判定には使わない)
     case visibilityInk = "visibility-ink"
+    /// 可視性検証の赤で終わった検証の、待ちの中の評価の回数(`evaluations`)と最初・最後の赤(`firstRed` `lastRed` = `#<何回目> <段> <所要>ms`。
+    /// 絵を見ずに決めた回は ` (no picture)`)。締め切りの延長が効かなかった理由を測る口(判定には使わない)
+    case visibilityRounds = "visibility-rounds"
     /// 撃つ前の判定が「覆いの疑い」(失敗時に名指す相手)を立てた経路と相手(`path` = advisory-overlay / other-layer-cover / pinned-band・`target`・`targetFrame`・
     /// `suspect`・`suspectType`・`suspectId`(無ければ `none`)・`suspectFrame`・`suppressed` = 名指しを抑える組か)。測る口(判定には使わない)
     case coverSuspect = "cover-suspect"

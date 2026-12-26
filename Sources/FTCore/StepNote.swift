@@ -528,8 +528,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// `/type` と同じ断り → 引き直しを入れるかを決める
     case staleRefAtTap = "stale-ref-at-tap"
 
-    /// 1番目の occlusion-guard 評価だけで、ガード自身の所要(FM の呼び出しの枠の待ち+推論)が
-    /// このステップの待ち予算を食い潰し、1回もポーリングできないまま反転が確定しかけたので、
+    /// occlusion-guard の最初の判定(`GuardEvalTally.isFirstLook`)が、ガード自身の所要(FM の呼び出しの枠の待ち+推論)で
+    /// このステップの締め切りを跨ぎ、撮り直さないまま反転が確定しかけたので、
     /// deadline を一度だけ延ばして撮り直したところ通った(実測: guardMs 6.3s >
     /// 既定 timeout 5s で1フレームだけ古い描画を反転として確定させた欠陥)。
     /// **立つのは撮り直しが通った回だけ** —— 撮り直しても覆われたままなら本物の occlusion
@@ -994,7 +994,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "self-heal matched the previously-resolved element by its type and label" +
                 " (locator fingerprint)"
         case .guardRetaken:
-            return "the occlusion check itself used up this step's wait budget on the first look,"
+            return "the first occlusion check of a picture ran past this step's deadline,"
                 + " so this waited once more and the retaken frame passed"
         case .xcuitestTreeUnread:
             return "could not consult the app's XCUITest tree (the foreground check did not answer or the tree could not be read)"

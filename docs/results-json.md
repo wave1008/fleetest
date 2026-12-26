@@ -542,6 +542,7 @@ kernelの`IODARTFamily` / `VM exhausted`を時刻で照合する。2008だけで
 | `touch-settle-wait` | XCUITest ランナーが押す前(タップ・ダブルタップ・長押し)に、XCTest の静止の知らせが来ず、画面が止まるのを要素の木で待った回。押すたびに1つ。測る口で判定には使わない | `ms`(知らせを待った分も含む待ちの合計) |
 | `visibility-pass` | 可視性検証が注記の無いまま段の途中で緑(`.pass(.keep)`)に降りた回(段 `entry` = 照合が無効は残さない。同じステップで同じ段が続くときは1件)。測る口で判定には使わない | `stage`(降りた段の名。`VisibilityStage` の case 名)・`sd` `inkThreshold`(足切りが測った切り抜きの輝度の標準偏差と閾値。測っていない回は欄ごと無い) |
 | `visibility-ink` | 可視性検証が赤で降りた回の足切りの材料(sd を測っていない回は残さない。同じ段・同じ値の繰り返しは1件)。判定には使わない | `stage`(赤の段)・`sd`・`inkThreshold` |
+| `visibility-rounds` | `exist`・文字の検証が可視性の赤で終わった回の、待ちの中の評価の回数と最初・最後の赤。締め切りの延長(`guard-retaken`)が効かなかった理由を測る口で判定には使わない | `evaluations`・`firstRed`・`lastRed`(`#<何回目> <段> <所要>ms`。絵を見ずに決めた回は ` (no picture)`) |
 | `typed-echo-ocr` | 打った後に欄を OCR で読んだ回の材料(DR-315 の確かめ)。打った文字が描かれていないと言った回の原因を測る口 | `lines`(読んだ行を ` \| ` で繋いだ先頭80文字・0行なら空)・`frame`(読んだ欄の枠)・`verdict`(`drawn` / `not-drawn` = 注記だけ / `nothing-drawn` = 赤 / `under-keyboard` = 欄がキーボードの下で読めないので言わない) |
 | `type-outside-change` | type の読み返しが「欄の外の画面の変化 = アプリが消費した」(`type-consumed-by-app`)と読んだ回の、欄の外の差の中身。別の入力欄の値が打った文字を含んで変わった差があれば `type-consumed-by-app` とは読まず、別の欄へ入ったと言って失敗にする(撃ち直さない)。それ以外では判定に使わない | `removed` / `added`(消えた・増えた要素の先頭5件を ` \| ` で繋いだ `<型> <id> "<ラベル先頭20字>"`。id 無しは `-`)・`removedCount` / `addedCount`(総数)・`keyboardBefore` / `keyboardAfter`(`true` / `false`。基準の木を撮った側が渡さない経路・分からないときは欄ごと無い)。(型, ラベル, 値)の多重集合の差(枠は見ない) |
 | `press-enter-focus` | pressEnter が届いた回の、in-app ブリッジが撃つ前に読んだ焦点の受け口。測る口で判定には使わない | `note`(`in-app pressEnter: focused receiver <クラス> keyboardType=<値>`。読めなければ `unreadable`) |
@@ -603,7 +604,7 @@ OCR を実行プロファイルで切った run にはどれも付かない)。
 ごと。compile-ocr のコミットを最初のシナリオの前に待つ)。2 回目以降は各シナリオのコンパイル(0.2〜0.3 秒)が最初の
 ガードまでに終わるので、ほぼ付かない。
 
-**occlusion-guard の撮り直し(`guard-retaken`)**: 1 回目のガード評価(FM の直列化待ち + 推論)がステップの
+**occlusion-guard の撮り直し(`guard-retaken`)**: 最初の絵の判定(FM の直列化待ち + 推論。先に枠だけで「画面の外」と決めた回があっても、最初の絵の判定として扱う)がステップの
 timeout を跨いだまま「見えていない」と出たときだけ、締切を 1 度だけ延ばして**新しいスクリーンショット**で
 評価し直す。付くのは**撮り直しで見えていると分かって通った**ステップだけ(2 回目も見えなければ
 反転の失敗で、注記は付かない)。ガードの所要はアプリの応答ではなく FM の待ちなので、アサーションの待ち予算から

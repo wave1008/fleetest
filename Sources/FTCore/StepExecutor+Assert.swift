@@ -641,13 +641,13 @@ extension StepExecutor {
         // [F22] ガード自身の所要(FM の呼び出しの枠の待ち+推論、実測 6s 級)が単独でこのステップの
         // 待ち予算を食い潰し、1回もポーリングできないまま「1フレームだけの古い描画」で
         // 反転が確定するのを防ぐ猶予。**ガードの所要はアプリの応答ではなく FM の待ちなので
-        // アサーションの待ち予算から引いてはいけない**。効くのは1番目のガード評価だけ
-        // (`guardEvalCount`。while の周回数ではなく occlusionFlip を呼んだ回数 —— 要素が
-        // 最初の周では未解決で2周目に初めてガードへ入る形でも「1回目」と数える)。
+        // アサーションの待ち予算から引いてはいけない**。効くのは最初の判定だけ
+        // (`GuardEvalTally.isFirstLook`。while の周回数ではない —— 最初の周で要素が未解決・枠だけで赤(画面の外)・
+        // 古い絵の見送りだった形でも、次の周の絵の判定を「1回目」と数える)。
         // 延長幅は firstFrameExtended と同じ式(1予算ぶん)・延長は1ステップにつき1回だけ(ラッチ)。
         // timeout==0(初回1回だけの意味)は延長しない
         var guardCostExtended = false
-        var guardEvalCount = 0
+        var guardEvals = GuardEvalTally()
         // timeout==0 でも初回照会は必ず1回行う(ループ後段の deadline チェックで離脱)。
         while true {
             var start = clock.now
@@ -681,7 +681,8 @@ extension StepExecutor {
             // 別画面の無関係な要素にマッチして誤った緑になる(実測済み)
             if let d = resolvedDetail {
                 if let refusal = liftedUnderSheetRefusal(d.element, step: step, in: snapshot) { return failedWithoutKind(refusal) }
-                guardEvalCount += 1
+                guardEvals.begin()
+                let guardStart = clock.now
                 if let flip = try await occlusionFlip(
                     element: d.element, expectedText: d.element.label ?? step.locator?.label ?? "",
                     elements: snapshot.elements, screen: snapshot.screen,
@@ -690,6 +691,9 @@ extension StepExecutor {
                     // #4: label セレクタ一致はユーザー期待値。結合ラベル `, ` 規則を当てず
                     // exist("Hello, World") でガードがスキップされる欠陥を防ぐ(textEquals と同契約)。
                     expectedIsUserText: step.locator?.label != nil, app: snapshot.sessionBundleID, phase: &phase) {
+                    guardEvals.recordRed(stage: visibilityEvalFacts.redStage.map { String(describing: $0) } ?? "none",
+                                         ms: DurationConversion.milliseconds(clock.now - guardStart),
+                                         judgedPicture: visibilityFailureThisStep != nil)
                     // 同じセレクタの別の一致の文字が見えていれば緑(画像の説明ラベルが文字の型で木に出て、木の順で先に掴まれる形)。
                     // 別の一致も同じ検証を通すので、見えていない文字の緑は増えない
                     if let other = try await visibleOtherMatch(of: step, besides: d.element, in: snapshot,
@@ -745,7 +749,7 @@ extension StepExecutor {
                                                             commandTimeoutMs: commandTimeoutMs),
                     freshRetryArmable: freshRetry.canArm(ifSupported: driver.supportsCacheBypass),
                     firstFrameExtended: firstFrameExtended, firstFrameBlankObserved: firstFrameBlankObserved,
-                    guardCostExtended: guardCostExtended, guardEvalCount: guardEvalCount,
+                    guardCostExtended: guardCostExtended, isFirstLook: guardEvals.isFirstLook,
                     hasLastOcclusion: lastOcclusion != nil, stepTimeoutSeconds: timeoutSeconds) {
                 case .freshRetake:
                     _ = freshRetry.arm(ifSupported: driver.supportsCacheBypass)
@@ -775,6 +779,7 @@ extension StepExecutor {
         // timeout: 覆われ続けた occlusion があればそれを、無ければ未発見を返す
         if let lastOcclusion {
             if firstFrameExtended, firstFrameBlankObserved { noteCodesThisStep.insert(.firstFrameTimeout) }
+            trace(.visibilityRounds, facts: guardEvals.facts)
             publishScreenStateAfterNotRendered()
             return lastOcclusion
         }
@@ -850,7 +855,7 @@ extension StepExecutor {
         // [F22] ガード自身の所要が単独でこのステップの待ち予算を食い潰すのを防ぐ猶予
         // (詳細は executeAssertExists の同名変数のコメント参照。exists と同契約)
         var guardCostExtended = false
-        var guardEvalCount = 0
+        var guardEvals = GuardEvalTally()
         // timeout==0 でも初回照会は必ず1回行う(ループ後段の deadline チェックで離脱)。
         while true {
             var start = clock.now
@@ -924,13 +929,17 @@ extension StepExecutor {
                         resolvedElementThisStep = element
                         return .passed(fallback: fallback)
                     }
-                    guardEvalCount += 1
+                    guardEvals.begin()
+                    let guardStart = clock.now
                     if let flip = try await occlusionFlip(
                         element: element, expectedText: expectedForGuard,
                         elements: snapshot.elements, screen: snapshot.screen,
                         keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
                         looseMatch: loose, perStepGuard: step.occlusionGuard,
                         expectedIsUserText: true, app: snapshot.sessionBundleID, phase: &phase) {
+                        guardEvals.recordRed(stage: visibilityEvalFacts.redStage.map { String(describing: $0) } ?? "none",
+                                             ms: DurationConversion.milliseconds(clock.now - guardStart),
+                                             judgedPicture: visibilityFailureThisStep != nil)
                         // 同じセレクタの別の一致で、値が同じ答えに合い文字が見えていれば緑(exist の `visibleOtherMatch` と同じ)
                         if let other = try await visibleOtherMatch(
                             of: step, besides: element, in: snapshot,
@@ -971,7 +980,7 @@ extension StepExecutor {
                                                             commandTimeoutMs: commandTimeoutMs),
                     freshRetryArmable: freshRetry.canArm(ifSupported: driver.supportsCacheBypass),
                     firstFrameExtended: firstFrameExtended, firstFrameBlankObserved: firstFrameBlankObserved,
-                    guardCostExtended: guardCostExtended, guardEvalCount: guardEvalCount,
+                    guardCostExtended: guardCostExtended, isFirstLook: guardEvals.isFirstLook,
                     hasLastOcclusion: lastOcclusion != nil, stepTimeoutSeconds: timeoutSeconds) {
                 case .freshRetake:
                     _ = freshRetry.arm(ifSupported: driver.supportsCacheBypass)
@@ -1000,6 +1009,7 @@ extension StepExecutor {
         }
         if let lastOcclusion {   // 覆われ続けた
             if firstFrameExtended, firstFrameBlankObserved { noteCodesThisStep.insert(.firstFrameTimeout) }
+            trace(.visibilityRounds, facts: guardEvals.facts)
             publishScreenStateAfterNotRendered()
             return lastOcclusion
         }
