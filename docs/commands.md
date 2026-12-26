@@ -313,7 +313,7 @@ Android のブリッジが欄の操作を一度も呼ばずに断ったときだ
 **確定アクションを撃つ意図なら `pressEnter()` を使う**(意図が読み手に伝わる。
 `type("腕時計\n")` は「改行を入れたいのか送信したいのか」がコードから読めない)。
 モード(inapp-boost / xcuitest)によって結果が変わることはない(docs/design/)。
-**文中の改行を含む文は読み返さない**(XCUITest ランナー): 一発で送り、注記 "the text contains a newline in the middle, …
+**文中の改行を含む文は読み返さない**(XCUITest ランナー。値のある複数行の欄へ、焦点を取り戻して打ち足した回だけは値を見て、末尾より前に入っていれば失敗にする): 一発で送り、注記 "the text contains a newline in the middle, …
 not read back" を返す(読み返していないことを黙らない)。改行ごとに区切って読み返す形にしないのは、Return ごとの待ちと焦点の
 読み直しが /type の時間切れを超え、複数行の欄や焦点が移るフォームで誤った赤と遅さを生むため。各行を確かめたいなら
 `type("a"); pressEnter(); type("b")` と分けて書く。

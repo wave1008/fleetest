@@ -52,7 +52,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   The exception is an Android password field: its value reads back masked, so appending to a filled one fails before anything is typed. Drop `replace: false` to replace it, or pass the whole value in one `type`.
   A multi-line field typed in two steps (`type("line 1\n")` then `type("line 2")`) loses line 1 unless the second step is
   `type("line 2", replace: false)`. See [clearInput](./clear_input.md).
-- **Appending to a multi-line SwiftUI field can land in the middle of the text (iOS xcuitest mode, MCP). The step still passes.** When the field already holds a value with line breaks and has lost focus, typing with `replace: false` may leave the cursor short of the end, so the text goes into an earlier line. After appending, check the whole value with `valueIs`. Typing the full text in one `type` avoids this.
+- **Appending to a multi-line field that already holds text fails if the text lands in an earlier line (iOS XCUITest bridge).** This applies to the `xcuitest` mode, to MCP, and to text with line breaks in the `inapp-boost` mode. When the field holds a value with line breaks and has lost focus, `type` with `replace: false` moves the cursor to the end before typing. If the text still goes into an earlier line, the step fails. The text has already been typed, so empty the field with `clearInput` before typing again. Some cases are not detected, such as text that lands in the middle of the last line, text that arrives only in part, a field whose value ends with a line break, or a value longer than 512 characters; check the whole value with `valueIs` when the position matters.
 - **Line breaks (`\n`) follow the OS default.** On iOS this arrives as a Return key press: it
   inserts a newline in a multi-line field, or fires the field's commit action (search, done, …)
   in a single-line field — which one happens depends on the field, not on `type`. On Android, a
@@ -61,7 +61,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   [`pressEnter()`](./press_enter_hide_keyboard.md) instead — `type("watch\n")` does not tell the
   reader whether a newline or a submit was intended.
   On iOS, where the XCUITest bridge types (the `xcuitest` mode, and in the `inapp-boost` mode too for text containing a line break), text with a newline in the middle is typed in one go
-  and is not read back; the step's note says so. To have each line checked, split it: `type("a")`, `pressEnter()`, `type("b", replace: false)`.
+  and is not read back; the step's note says so. The exception is appending to a multi-line field that already holds text and had lost focus: the value is read to confirm that the text went in at the end. To have each line checked, split it: `type("a")`, `pressEnter()`, `type("b", replace: false)`.
 - **The next action waits for the soft keyboard, on Android and also on iOS.** `type` can return before the keyboard is shown, so the
   next action waits up to 1.5 seconds for it to appear before resolving its target (otherwise the layout can move
   after the target was resolved). On Android this is every `type` that started with no keyboard showing; on iOS it is only while the keyboard is reported below the

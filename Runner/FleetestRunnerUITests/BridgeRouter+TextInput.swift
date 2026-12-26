@@ -27,7 +27,7 @@ extension BridgeRouter {
     /// 追送すると同じ文字を2回入れる(Android の `InputInjector` で実害。
     /// DS-4.5「Android のテキスト注入の規律」)。
     ///
-    /// 検証できない経路(ref なし・テキスト欄でない対象・secure 欄・文中の改行)は従来どおり
+    /// 検証できない経路(ref なし・テキスト欄でない対象・secure 欄・文中の改行。改行は値のある複数行の欄へ打ち足した回だけ打った後に位置を見る)は
     /// `app.typeText` を1回だけ送る——ただし**この分岐だけ**焦点の有無を確かめてから送る
     /// (`requireKeyboardFocus`。焦点が無いまま撃つとランナーごと落ちるので、
     /// ここでだけライブクエリを払って先に 422 で失敗させる)。
@@ -81,6 +81,7 @@ extension BridgeRouter {
         }
         let focusBefore = focusBeforeTappingNonInput(app, ref: req.ref)
         var tapped: CGPoint?
+        var cursorSentToEnd = false
         if let ref = req.ref, alreadyFocusedInput(app, ref) == nil {
             // キーボードの出現は直後の typeText の前の待ち(上限つき。飛ばす経路では下の awaitFocusOnTappedField)が待つ(keyboards クエリは
             // キーボードが別プロセス扱いのため常にタイムアウトし逆効果だった。2026-07-12実測)
@@ -92,7 +93,7 @@ extension BridgeRouter {
             tapped = point
             if landing { awaitFocusOnTappedField(app, ref: ref, tapped: point, before: markBefore) }
             try requireFocusLeftPreviousField(app, ref: ref)
-            moveCursorToEndAfterRefocus(app, ref: ref)
+            cursorSentToEnd = moveCursorToEndAfterRefocus(app, ref: ref)
         }
         // 末尾の改行1つは本文と分けて送る(改行は Return キー相当で、値には残らない=検証対象外)。
         // 本文を入れ切ってから発火するので「空のまま送信された」も同時に塞げる
@@ -108,7 +109,8 @@ extension BridgeRouter {
            let target = req.ref.flatMap({ refElements[$0] }),
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: Array(refElements.values),
-                                               replacesContent: req.clearFirst == true, nodeLink: req.ref.flatMap { refNodeLinks[$0] })
+                                               replacesContent: req.clearFirst == true, nodeLink: req.ref.flatMap { refNodeLinks[$0] },
+                                               cursorSentToEnd: cursorSentToEnd)
             // 本文を入れ切ってから発火する(app 全体へ送るのは従来どおり。要素への typeText は
             // ランナーごと落ちうる)。前の中身を消せずに残した回は送らない(焦点が離れた・欄が動いた後の Return は、別の欄か残った値を送信する。
             // ホストが `OKResponse.leftoverNotCleared` で失敗にする)
@@ -143,7 +145,8 @@ extension BridgeRouter {
             if req.clearFirst == true, !TypeReadback.readsEmpty(target, in: captured.elements) { throw Self.clearFirstRefused }
             // 基準はタップの後の木(撃つ前の木だと、タップで変わった焦点の表示を「アプリの反応」と読む)
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements,
-                                               replacesContent: req.clearFirst == true, nodeLink: captured.nodeLinks[target.ref])
+                                               replacesContent: req.clearFirst == true, nodeLink: captured.nodeLinks[target.ref],
+                                               cursorSentToEnd: cursorSentToEnd)
             if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); app.typeText("\n") }
             return note
         }
@@ -159,6 +162,16 @@ extension BridgeRouter {
             let probe = secureTypeProbeNote(app, ref: req.ref.flatMap { refElements[$0] }, valueBefore: valueBefore,
                                             typed: main.count, focus: focusAfter)
             return main.contains("\n") ? probe + "; " + Self.multilineUnverifiedNote : probe
+        }
+        // 値のある複数行の欄へ打ち足した回だけは位置を見る(末尾へ送るキーが届かないと途中の行へ入る)。揃ったら「確かめていない」とは言わない
+        if cursorSentToEnd, main.contains("\n"), let field = req.ref.flatMap({ refElements[$0] }), !TypeReadback.isMaskedInput(field) {
+            let prior = TypeReadback.normalizedValue(of: field)
+            let actual = try awaitCommit(app, target: field, expected: prior + req.text,
+                                         deadline: Date().addingTimeInterval(Self.typeBudgetSeconds))
+            if actual == prior + req.text { return nil }
+            // この経路は打ち直す `plan` を通らないので、先頭へ入った形も断る
+            if let actual, TypeReadback.landedBeforeEnd(prior: prior, typed: req.text, actual: actual,
+                                                        headIsRetyped: false) { throw Self.landedMidway }
         }
         // **文中の改行で読み返しを飛ばした事実は言う**(黙ると「全部入った」に読める = 誤った緑)。
         // 改行ごとに区切って読み返す形にしない: Return ごとの待ち・焦点の読み直しが /type の時間切れ(20s)を超え、
@@ -189,6 +202,11 @@ extension BridgeRouter {
             + TypeReadback.secureTypeUncheckedSuffix(fieldAfter: fieldAfter, focusRead: matched != nil)
     }
 
+    /// 打ち足しが前の値の途中の行へ入った。消して打ち直さない(改行を送信に使う欄では、打ち直しの改行で送ってしまう)
+    private static let landedMidway = BridgeError(
+        422, "the text went in before the end of the field's existing content instead of after it."
+            + " It was already typed: clear the field before typing again, or type the whole text at once")
+
     /// 文中に改行を含む /type を読み返さずに送ったときの注記(ホストは driverFallback へ載せる)
     static let multilineUnverifiedNote = "the text contains a newline in the middle, so it was typed in one go and not"
         + " read back — whether every line landed was not checked (split it with pressEnter() to have each line verified)"
@@ -204,7 +222,7 @@ extension BridgeRouter {
     /// 末尾の改行は呼び手が本体の読み返し成立後に別送する(呼び手側のコメント参照)
     private func performTypeReadback(_ app: XCUIApplication, target initialTarget: ElementInfo, main: String,
                                      elementsBeforeTyping initialElements: [ElementInfo],
-                                     replacesContent: Bool, nodeLink: NodeLink?) throws -> String? {
+                                     replacesContent: Bool, nodeLink: NodeLink?, cursorSentToEnd: Bool) throws -> String? {
         var target = initialTarget
         var elementsBeforeTyping = initialElements
         var relocatedByFocus = false
@@ -243,7 +261,7 @@ extension BridgeRouter {
             if !pending.isEmpty {  // 空 = 打ち直しの結果を読み直すだけの周回(TypeReadback.retypeEnd)
                 ResponseMeasurement.noteInjection()
                 if moveToEndBeforeTyping {
-                    app.typeKey(.downArrow, modifierFlags: .command)
+                    Self.sendCursorToDocumentEnd(app)
                     moveToEndBeforeTyping = false
                 }
                 app.typeText(pending)
@@ -288,6 +306,8 @@ extension BridgeRouter {
                 break loop
             }
             let priorCount = expected.count - main.count
+            if cursorSentToEnd, retypes == 0,
+               TypeReadback.landedBeforeEnd(prior: String(expected.prefix(priorCount)), typed: main, actual: actual, headIsRetyped: true) { throw Self.landedMidway }
             let readbackTarget = TypeReadback.readbackTarget(expected: expected, typedOnly: main, actual: actual,
                                                              protectedPrefixCount: priorCount)
             let plan = TypeReadback.plan(expected: readbackTarget, actual: actual,
@@ -934,18 +954,28 @@ extension BridgeRouter {
     private func moveCursorToEndOfResidual(_ app: XCUIApplication) -> Bool {
         guard (try? Self.requireKeyboardFocus(app)) != nil else { return false }
         ResponseMeasurement.noteInjection()
-        app.typeKey(.downArrow, modifierFlags: .command)
+        Self.sendCursorToDocumentEnd(app)
         return true
+    }
+
+    /// ⌘+↓ を**続けて2回**送る。`typeKey` は仮想のキーボードをつないだ直後にキーを送るので、アプリが受け口を登録する前(約 75ms 後)の
+    /// 1回目は SpringBoard へ渡って失われることがある(OS で一度このキーを使った後に起動し直したアプリ。iOS 27.3 で1回だけは 0/10・2回は 7/7)。
+    /// 送る前に待っても効かない(登録はつないだことで始まる)。末尾での2回目は動かないので害が無い
+    private static func sendCursorToDocumentEnd(_ app: XCUIApplication) {
+        for _ in 0..<2 { app.typeKey(.downArrow, modifierFlags: .command) }
     }
 
     /// 叩いて焦点を取り戻した複数行の欄で、カーソルを文書の末尾へ送る(`TypeReadback.needsCursorAtEndAfterRefocus`・Cmd+↓)。
     /// 焦点が無いまま送ると XCTest が失敗しランナーごと落ちるので、**焦点が立つまで待ち(`requireKeyboardFocus`。Flutter 等は遅れて立つ)、
     /// 立たなければ送らない**(失敗の報告は後続の判定が行う。対象は値のある複数行だけなので、待ちの費用はこの形だけが払う)
-    private func moveCursorToEndAfterRefocus(_ app: XCUIApplication, ref: Int) {
+    /// 戻り値 = 送ったか
+    @discardableResult
+    private func moveCursorToEndAfterRefocus(_ app: XCUIApplication, ref: Int) -> Bool {
         guard let element = refElements[ref], TypeReadback.needsCursorAtEndAfterRefocus(element),
-              (try? Self.requireKeyboardFocus(app)) != nil else { return }
+              (try? Self.requireKeyboardFocus(app)) != nil else { return false }
         ResponseMeasurement.noteInjection()
-        app.typeKey(.downArrow, modifierFlags: .command)
+        Self.sendCursorToDocumentEnd(app)
+        return true
     }
 
     /// 焦点の欄の右端を叩いてカーソルを末尾へ寄せる。**欄がそこで叩けない(他の部品の裏・画面の外)なら叩かない** ——

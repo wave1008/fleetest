@@ -1,0 +1,89 @@
+{
+  "id": "r-oi994-append-multiline",
+  "finding": "値のある複数行の欄(SwiftUI)へ、焦点を取り戻して打ち足すと途中の行へ入り、成功を返す(OI-994。一度 ⌘+↓ を使った後に起動し直したアプリでは、仮想キーボードをつないだ直後の1回目のキーが SpringBoard へ渡って失われる。直し = 続けて2回送り、途中へ入った形は失敗にする)",
+  "platform": "ios",
+  "rounds": 3,
+  "redConfirmed": true,
+  "redNote": "直しだけを外したランナーで2形とも 3/3 周赤(iPad Pro 11 (M5)・iOS 27.3)・直し入りで 0/3(iPhone 18 Pro・iOS 27.3)。xcuitest ブリッジでだけ赤になる",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.ios"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_inputs' scroll: .down; type '#field_multiline' 'a\\nb\\nc'; tap '#field_bottom'"
+      }
+    ],
+    [
+      "ft_type",
+      {
+        "selector": "#field_multiline",
+        "text": "warm",
+        "replace": false
+      }
+    ]
+  ],
+  "reset": [],
+  "forms": [
+    {
+      "name": "1行の本文",
+      "steps": [
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.ios"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_inputs' scroll: .down; type '#field_multiline' 'a\\nb\\nc'; tap '#field_bottom'"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "selector": "#field_multiline",
+            "text": "XYZ",
+            "replace": false
+          }
+        ]
+      ],
+      "expect": [
+        "cXYZ"
+      ]
+    },
+    {
+      "name": "改行を含む本文",
+      "steps": [
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ex.ios"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_inputs' scroll: .down; type '#field_multiline' 'a\\nb\\nc'; tap '#field_bottom'"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "selector": "#field_multiline",
+            "text": "P\nQ",
+            "replace": false
+          }
+        ]
+      ],
+      "expect": [
+        "cP Q"
+      ]
+    }
+  ]
+}

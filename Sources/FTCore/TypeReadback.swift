@@ -296,6 +296,26 @@ public enum TypeReadback {
         return !value.isEmpty && !isMaskedInput(element) && (element.type == "textView" || holdsLineBreak([value]))
     }
 
+    /// 末尾へ打ち足したはずの文字が、前の値の**途中の行か先頭**へそのまま入ったか(`a\nb\nc` に `x` で `a\nbx\nc`)。
+    /// 途中は、後ろに残った分に「改行とその先の文字」があるときだけ言う —— 単位を後ろに付け直す欄(`100円` に `5` で `1005円`)と、
+    /// 見えない末尾の改行を値に含める欄(`abc\n` に `x` で `abcx\n`)は、正しく打っても同じ形になる。
+    /// 先頭は `headIsRetyped`(= `plan` が打ち直す1行の本文。途中とも読める `1\n2` に `1` で `11\n2` も含む)なら言わない。
+    /// 値が XCTest の上限で切れた読みは切った形どうしで比べ、`plan` が先頭と読めないので先頭も言う。
+    /// 呼び手はカーソルを末尾へ送った回だけ聞く(書き手が途中へ打つ操作を落とさない)
+    public static func landedBeforeEnd(prior: String, typed: String, actual: String, headIsRetyped: Bool) -> Bool {
+        let isCut = actual.utf16.count == xctestValueUTF16Limit && (prior + typed).utf16.count > xctestValueUTF16Limit
+        func read(_ value: String) -> String { isCut ? String(decoding: value.utf16.prefix(xctestValueUTF16Limit), as: UTF16.self) : value }
+        guard !typed.isEmpty, actual != read(prior + typed),
+              let lastText = prior.lastIndex(where: { !$0.isNewline }) else { return false }
+        // 末尾の見えない改行の前 = その欄の本当の末尾(本文が前の値の繰り返しだと、先頭・途中とも読める)
+        if let last = prior.last, last.isNewline, actual == read(prior.dropLast() + typed + String(last)) { return false }
+        if actual == read(typed + prior) { return isCut || !headIsRetyped }
+        guard let lastBreak = prior[..<lastText].lastIndex(where: \.isNewline) else { return false }
+        return prior.indices.contains { at in
+            at > prior.startIndex && at <= lastBreak && actual == read(prior[..<at] + typed + prior[at...])
+        }
+    }
+
     /// どれかに改行がある = 1行の欄には無い形なので、型が textField でも複数行の欄として扱える
     public static func holdsLineBreak(_ values: [String]) -> Bool {
         values.contains { $0.contains(where: \.isNewline) }

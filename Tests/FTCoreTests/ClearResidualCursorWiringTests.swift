@@ -62,7 +62,7 @@ final class ClearResidualCursorWiringTests: XCTestCase {
         let move = try slice(try source(), from: "private func moveCursorToEndOfResidual(",
                              to: "private func moveCursorToEndAfterRefocus(")
         let gate = try XCTUnwrap(move.range(of: "guard (try? Self.requireKeyboardFocus(app)) != nil else { return false }"))
-        let key = try XCTUnwrap(move.range(of: "app.typeKey(.downArrow, modifierFlags: .command)"))
+        let key = try XCTUnwrap(move.range(of: "Self.sendCursorToDocumentEnd(app)"))
         XCTAssertLessThan(gate.lowerBound, key.lowerBound)
     }
 }

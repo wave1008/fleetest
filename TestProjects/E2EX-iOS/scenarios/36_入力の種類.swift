@@ -46,6 +46,70 @@ class 入力の種類ごとに入力できること {
         }
     }
 
+    // カーソルを末尾へ送るキーは、一度使った後に起動し直したアプリの1回目で失われる。起動し直しを挟んで確かめる
+    @Test("フォーカスが外れた複数行の欄への打ち足しは末尾に入り、消去は全部消える")
+    func S0015() {
+        scenario {
+            scene(1, "1行を打ち足す") {
+                condition {
+                    launchApp()
+                    tap("#nav_inputs", scroll: .down)
+                    type("#field_multiline", "a\nb\nc")
+                    tap("#field_bottom")
+                }.action {
+                    type("#field_multiline", "x", replace: false)
+                }.expectation {
+                    select("#field_multiline").valueIs("a\nb\ncx")
+                }
+            }
+            scene(2, "起動し直してから1行を打ち足す") {
+                condition {
+                    launchApp()
+                    tap("#nav_inputs", scroll: .down)
+                    type("#field_multiline", "a\nb\nc")
+                    tap("#field_bottom")
+                }.action {
+                    type("#field_multiline", "x", replace: false)
+                }.expectation {
+                    select("#field_multiline").valueIs("a\nb\ncx")
+                }
+            }
+            scene(3, "同じ起動の中で続けて打ち足す") {
+                condition {
+                    tap("#field_bottom")
+                }.action {
+                    type("#field_multiline", "y", replace: false)
+                }.expectation {
+                    select("#field_multiline").valueIs("a\nb\ncxy")
+                }
+            }
+            scene(4, "起動し直してから改行を含む本文を打ち足す") {
+                condition {
+                    launchApp()
+                    tap("#nav_inputs", scroll: .down)
+                    type("#field_multiline", "a\nb\nc")
+                    tap("#field_bottom")
+                }.action {
+                    type("#field_multiline", "x\ny", replace: false)
+                }.expectation {
+                    select("#field_multiline").valueIs("a\nb\ncx\ny")
+                }
+            }
+            scene(5, "起動し直してから8行の値を消す") {
+                condition {
+                    launchApp()
+                    tap("#nav_inputs", scroll: .down)
+                    type("#field_multiline", "1\n2\n3\n4\n5\n6\n7\n8")
+                    tap("#field_first")
+                }.action {
+                    clearInput("#field_multiline")
+                }.expectation {
+                    select("#field_multiline").valueIs("")
+                }
+            }
+        }
+    }
+
     @Test("IME の「次へ」で次の欄へ焦点が移る")
     func S0020() {
         scenario {
