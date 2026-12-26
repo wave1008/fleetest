@@ -172,6 +172,13 @@ public enum ContainerGeometry {
         return frames.allSatisfy { abs($0.x - first.x) <= 2 } && frames.contains { abs($0.y - first.y) > 2 }
     }
 
+    /// 直下の子が、払う軸の2つ以上の位置に並ぶか(グリッドも含む。別の軸にも並ぶかは問わない)
+    static func spreadsDirectChildren(of container: ElementInfo, in elements: [ElementInfo], vertical: Bool) -> Bool {
+        let starts = directChildren(of: container, in: elements).map(\.frame).filter { $0.width > 0 && $0.height > 0 }
+            .map { vertical ? $0.y : $0.x }
+        return starts.contains { abs($0 - (starts.first ?? $0)) > 2 }
+    }
+
     /// 直下の子が1つだけで、容器の高さを満たさないか(行が1つだけ見える低い一覧)。満たす子1つは頁が1つのページャと区別できないので false
     static func showsOneShortRow(_ container: ElementInfo, in elements: [ElementInfo]) -> Bool {
         let frames = directChildren(of: container, in: elements).map(\.frame).filter { $0.width > 0 && $0.height > 0 }

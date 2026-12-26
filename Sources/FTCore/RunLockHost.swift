@@ -187,8 +187,11 @@ public final class RunLockHost: @unchecked Sendable {
     private var startFailure: String?
     private var interrupted = false
     private var configured = false
-    // 発行元のサーバーへの1本の接続(子のプロセスで1つ)。forwardLock の内側
+    // 発行元のサーバーへの1本の接続(子のプロセスで1つ)。forwardLock の内側(接続・送信の間も持つ = 順序を保つ)。
+    // pendingNotes だけは pendingLock の内側 = `forward` の呼び元が接続・送信を待たない
     private let forwardLock = NSLock()
+    private let pendingLock = NSLock()
+    private var sentNotes = 0
     private let forwardQueue = DispatchQueue(label: "fleetest.run-lock.forward")
     private var forwarder: RunLockClient?
     private var pendingNotes: [RunLockMessage] = []
@@ -326,9 +329,7 @@ public final class RunLockHost: @unchecked Sendable {
     /// 呼び元(親の stdin を読むスレッド・子の出力を読むスレッド)で接続・書き込みをしない: **ホストが持つ直列キュー**で行う
     /// (詰まった転送が、開始の行・配りの返事の処理を止めない)
     private func forward(_ message: RunLockMessage, path issuerPath: String) {
-        forwardLock.lock()
-        pendingNotes.append(message)
-        forwardLock.unlock()
+        pendingLock.withLock { pendingNotes.append(message) }
         forwardQueue.async { [self] in
             forwardLock.lock()
             let startRetry = !flushPendingNotesLocked(path: issuerPath) && !retrying
@@ -340,12 +341,13 @@ public final class RunLockHost: @unchecked Sendable {
 
     /// 送れる分を送る。全部送れたら true。forwardLock を持って呼ぶ
     private func flushPendingNotesLocked(path: String) -> Bool {
-        while let message = pendingNotes.first {
+        while let message = pendingLock.withLock({ pendingNotes.first }) {
             if forwarder == nil || forwarder?.isBroken == true {
                 forwarder = try? RunLockClient.connect(path: path, scenario: "run-lock-forwarder", machine: "child", device: "-")
             }
             guard forwarder?.sendNote(message) == true else { return false }
-            pendingNotes.removeFirst()
+            pendingLock.withLock { _ = pendingNotes.removeFirst() }
+            sentNotes += 1
         }
         return true
     }
@@ -362,11 +364,15 @@ public final class RunLockHost: @unchecked Sendable {
             while true {
                 Thread.sleep(forTimeInterval: Double(DurationConversion.milliseconds(Self.forwardRetryInterval)) / 1000)
                 forwardLock.lock()
+                let waiting = pendingLock.withLock { pendingNotes.count }
+                let sentBefore = sentNotes
                 let done = flushPendingNotesLocked(path: path)
                 let expired = !done && clock.now >= deadline
                 if done || expired {
                     if expired {
-                        pendingNotes.removeAll()
+                        // 試した後に積まれた分は捨てない(その分の送信がキューで待っている)
+                        let unsent = waiting - (sentNotes - sentBefore)
+                        pendingLock.withLock { pendingNotes.removeFirst(max(0, min(unsent, pendingNotes.count))) }
                     }
                     retrying = false
                 }

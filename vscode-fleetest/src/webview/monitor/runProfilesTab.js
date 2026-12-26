@@ -8,7 +8,7 @@
 
 import { vscode } from './vscodeApi.js';
 import { t } from '../i18n.js';
-import { clearDeviceRows, currentDeviceEntries, renderDeviceRows, setDevicePlatformScope, setDeviceRowsProject } from './runProfileDevicesTab.js';
+import { clearDeviceRows, currentDeviceEntries, deviceCatalogChanged, renderDeviceRows, setDevicePlatformScope, setDeviceRowsProject } from './runProfileDevicesTab.js';
 
 // 選択は「編集対象」であり、「デバイスモニター」タブの実行プロファイル選択(fleetest.profile)とは独立。
 // 自動保存(確定ボタンは無い): チェック/選択は change で即、テキストは change(= blur か Enter で
@@ -19,7 +19,7 @@ import { clearDeviceRows, currentDeviceEntries, renderDeviceRows, setDevicePlatf
 //   (並行に2本送らない = 後の保存が先に着いて古い値で上書きされる順序逆転を作らない)。
 // - 選択変更(明示操作)と Esc は未保存の編集を破棄して再ロード。
 // - profileInfo 再受信時: 編集中なら保持、未編集なら再ロード(消失時はcurrent→先頭)。再ロードの値が
-//   フォームと同じなら作り直さないので、アプリの選択肢・デバイスカタログだけの変化は反映されない。
+//   フォームと同じならフォームは作り直さず、アプリの選択肢・デバイスカタログが変わった分だけ描き直す。
 // - runProfileFileChanged(外部編集・自分の保存の反響)は同名 && 未編集のときのみ再ロード。
 
 const runProfileSelect = document.getElementById('run-profile-select');
@@ -73,6 +73,8 @@ const runProfileTextInputs = [
 // 直近受信の一覧(profileInfo 由来)。
 let runProfileNames = [];
 let runProfileApps = [];
+// 今の「アプリ」select を作った時の一覧
+let renderedApps = '';
 // アプリプロファイル名 → 対象 OS(profileInfo.appPlatforms。monitorWebviewMessages.ts の契約)。
 let runProfileAppPlatforms = {};
 // 編集対象の実行プロファイル名(一覧が0件なら null)。modals.js が読み取り専用で参照する。
@@ -240,6 +242,13 @@ export function applyRunProfileData(message) {
   setDeviceRowsProject(message.project);
   if (runProfileOriginalFields !== null && runProfileValuesEqual(message.fields)) {
     runProfileOriginalFields = message.fields;
+    if (renderedApps !== JSON.stringify(runProfileApps)) {
+      renderRunProfileAppSelect(runProfileApp.value);
+      applyRunProfilePlatformScope();
+    }
+    if (deviceCatalogChanged()) {
+      renderDeviceRows(message.fields.devices);
+    }
     return;
   }
   renderRunProfileEditor(message.fields);
@@ -294,6 +303,7 @@ function renderRunProfileEditor(fields) {
 
 // 「アプリ」select。選択肢 = profileInfo.apps。現在値が一覧に無ければオプション補完する。
 function renderRunProfileAppSelect(value) {
+  renderedApps = JSON.stringify(runProfileApps);
   runProfileApp.textContent = '';
   let matched = value === '';
   // 空文字(未指定)を常に先頭に置く(app欠落プロファイルの現在値を表す。空のままの保存は検証で弾かれる)。

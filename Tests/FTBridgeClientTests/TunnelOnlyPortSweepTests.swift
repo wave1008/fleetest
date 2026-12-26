@@ -3,8 +3,8 @@
 // 誰も片付けられないまま採番の窓(32 ポート)を食い潰して `--broadcast` が
 // `no free port` で全滅した。
 //
-// **台帳のあるポートには触らない**(起動中のブリッジは `.pid` をトンネルより先に書く)ので、
-// 進行中の起動を巻き込まない。ここではその「触らない」側だけを実プロセス抜きで固定する
+// **自分のクローンに `.pid` のあるポートには触らない**(起動中のブリッジは `.pid` をトンネルより先に書く)。
+// 別のクローンのトンネルは、トンネルの印が指すクローンの台帳・占有の印で決める(`mayStopTunnel`)。ここではその「触らない」側だけを実プロセス抜きで固定する
 // (実際に止める枝は PortHolder.stopOrphanedTunnelHolder = lsof/ps を伴うので、純粋な判定は
 //  PortHolderClassifyTests の commandIsIproxyForPort と、ここの tunnelHasLiveRunner が担う)。
 
@@ -114,6 +114,63 @@ final class TunnelOnlyPortSweepTests: XCTestCase {
             probe: { _ in probed = true; return .transportFailed }, log: { logs.append($0) })
         XCTAssertFalse(probed)
         XCTAssertTrue(logs.isEmpty, "\(logs)")
+    }
+
+    // MARK: - トンネルの印(起こしたクローン)
+
+    private func otherClone() throws -> URL {
+        let dir = stateDir.appendingPathComponent("other clone/.fleetest")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func mayStop(_ mark: PortHolder.TunnelMark, probe: BridgeDiscovery.StatusProbe) async -> Bool {
+        await StaleLedgerSweep.mayStopTunnel(mark: mark, ownStateDir: stateDir, port: 8150,
+                                             udid: "00008110-000260242EEB801E", probe: { probe })
+    }
+
+    func testTunnelOfAnotherCloneWithALedgerIsKept() async throws {
+        let other = try otherClone()
+        try "UDID com.example.app digest".write(
+            to: InAppBridgeState.url(stateDir: other, port: 8150), atomically: true, encoding: .utf8)
+        let stop = await mayStop(.stateDir(other), probe: .transportFailed)
+        XCTAssertFalse(stop)
+    }
+
+    func testTunnelOfAnotherCloneWithoutALedgerIsStopped() async throws {
+        let stop = await mayStop(.stateDir(try otherClone()), probe: .answered)
+        XCTAssertTrue(stop)
+    }
+
+    func testUnmarkedTunnelIsStoppedOnlyWhenTheTransportIsDead() async {
+        for probe: BridgeDiscovery.StatusProbe in [.answered, .timedOut, .notBound] {
+            let stop = await mayStop(.unmarked, probe: probe)
+            XCTAssertFalse(stop, "\(probe)")
+        }
+        let dead = await mayStop(.unmarked, probe: .transportFailed)
+        XCTAssertTrue(dead)
+        let unreadable = await mayStop(.unreadable, probe: .transportFailed)
+        XCTAssertFalse(unreadable)
+    }
+
+    func testTunnelMarkSurvivesSpacesInTheClonePath() {
+        let dir = URL(fileURLWithPath: "/Users/u/Mobile Documents/my clone/.fleetest", isDirectory: true)
+        let env = IOSDeviceTransport.tunnelOwnerEnvironment(stateDir: dir)
+            .map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        let line = "\(tunnel) HOME=/Users/u \(env) LANG=C"
+        XCTAssertEqual(IOSDeviceTransport.tunnelOwnerStateDir(inProcessLine: line)?.path, dir.path)
+        XCTAssertNil(IOSDeviceTransport.tunnelOwnerStateDir(inProcessLine: "\(tunnel) HOME=/Users/u"))
+    }
+
+    /// 起動が印を載せ、掃除が止める前に印を通す
+    func testTunnelStartMarksAndSweepReadsTheMark() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FTBridgeClient")
+        let transport = try String(contentsOf: sources.appendingPathComponent("IOSDeviceTransport.swift"), encoding: .utf8)
+        XCTAssertTrue(transport.contains("tunnelOwnerEnvironment(stateDir: stateDir)) { _, new in new }"))
+        let sweep = try String(contentsOf: sources.appendingPathComponent("StaleLedgerSweep.swift"), encoding: .utf8)
+        XCTAssertTrue(sweep.contains("mayStopTunnel(mark: PortHolder.tunnelMark(port: port)"))
     }
 
     // MARK: - 宛先のランナーが生きているトンネルは止めない

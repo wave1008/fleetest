@@ -307,3 +307,15 @@ test('regress.py も同じ画像分類器の検査を呼び、結果を赤に数
   assert.ok(code.includes('degraded = regress_placement_checks.degraded_scenarios('))
   assert.match(code, /all_green = .*not degraded/)
 })
+
+test('リモートを撃つ ssh はキープアライブを持つ(回線が黙って死んでも返る)', () => {
+  const argv = py('m.command("u@h", ["true"])')
+  assert.ok(argv.includes('ServerAliveInterval=15') && argv.includes('ServerAliveCountMax=4'), argv.join(' '))
+})
+
+test('SIGHUP も SIGINT と同じ中断にする。nohup の「無視」は上書きしない', () => {
+  const handled = (ignore) => py(`(lambda s: (${ignore ? 's.signal(s.SIGHUP, s.SIG_IGN)' : 's.signal(s.SIGHUP, s.SIG_DFL)'},
+    m.install_signal_handlers(), "ignored" if s.getsignal(s.SIGHUP) == s.SIG_IGN else s.getsignal(s.SIGHUP).__name__)[-1])(__import__("signal"))`)
+  assert.equal(handled(false), '_on_hangup')
+  assert.equal(handled(true), 'ignored')
+})

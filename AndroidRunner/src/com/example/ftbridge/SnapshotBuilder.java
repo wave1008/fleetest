@@ -1081,7 +1081,7 @@ final class SnapshotBuilder {
     private static int priorityTier(UINode node) {
         if (node.clickable || node.checkable || node.scrollable) return 0;
         String type = mappedType(node);
-        if (type.equals("TextField") || type.equals("SecureTextField")) return 0;
+        if (type.equals("TextField") || type.equals("SecureTextField") || type.equals("Slider")) return 0;
         boolean hasText = !node.text.trim().isEmpty() || !node.contentDesc.trim().isEmpty();
         if (hasText || !node.resourceID.isEmpty()) return 1;
         return 2;

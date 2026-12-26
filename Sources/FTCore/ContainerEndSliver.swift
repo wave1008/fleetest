@@ -30,6 +30,29 @@ public enum ContainerEndSliver {
         return !ScrollActionAvailability.atEdge(scrollActions: container.scrollActions, forSwipe: finger)
     }
 
+    /// 頼んだ距離のうち対象がこの割合も動かなければ、残りは一覧でなく伸びる見出しに使われたと読む(撃つ距離は頼みの 0.9 倍 =
+    /// 端数・遊びの不足では下回らない。実測: 伸びる見出しで 0.24)
+    static let shortDragShare = 0.5
+
+    /// 寄せのドラッグの残り(`slowDrag` の符号)。対象が頼んだ距離の `shortDragShare` も動かず、対象を包む容器がまだ送れると申告しているときだけ。
+    /// 伸びる見出しは木に面が無いことがあり、対象は木では容器の中に見えても見出しの裏に居る
+    static func remainingJump(element: ElementInfo, before: FTRect, jump: Double, viewport: FTRect, in elements: [ElementInfo],
+                              finger: FTSwipeDirection, ratio: Double) -> Double? {
+        guard finger == .up || finger == .down else { return nil }
+        // 縁で詰められた側でない方の端で測る
+        let moved = finger == .up ? before.y - element.frame.y
+            : (element.frame.y + element.frame.height) - (before.y + before.height)
+        guard moved >= 0, moved < abs(jump) * shortDragShare else { return nil }
+        let holder = elements.filter {
+            $0.scrollable == true && $0.scrollActions != nil && $0.frame != element.frame && $0.frame.contains(element.frame)
+                && !ContainerGeometry.runsOtherAxis($0, in: elements, vertical: true)
+        }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        guard let holder, !ScrollActionAvailability.atEdge(scrollActions: holder.scrollActions, forSwipe: finger) else { return nil }
+        let bounded = boundedJump(element: element, viewport: viewport, finger: finger, ratio: ratio)
+        let left = min(abs(jump) - moved, abs(bounded))
+        return left > 0 ? (jump < 0 ? -left : left) : nil
+    }
+
     /// もう1本を**払いでなく遅いドラッグで送る距離**(`slowDrag` の符号)。領域の `ratio` 倍までで、対象の反対側の縁が `viewport` の外へ出ない分だけ。
     /// 払いは慣性込みで低い領域の1枚分より長く動きうる(横向きの Android: 高さ 442px の領域で 212px 見えていた欄が1本で木から消え、
     /// 「見つからない」になった)。余地の大小で払いと分けない: 余地 230px でも通り越した

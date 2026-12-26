@@ -188,3 +188,19 @@ test("不明な値を表示中に選び直したら、その選択肢は消え�
   assert.equal(select.querySelectorAll("option[data-unknown]").length, 0);
   assert.equal(select.value, "xcuitest");
 });
+
+test("フォームの値が同じ再ロードでも、増えたアプリは選択肢に出る", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  const data = { type: "runProfileData", project: "sut-ec-mobile", profile: "android-1", ok: true, error: null,
+                 fields: { ...RUN_PROFILE_FIELDS, iosPreActionPing: false, slimSimulator: false, playProtectBypass: false } };
+  sendToWebview(PROFILE_INFO);
+  sendToWebview(data);
+  const select = window.document.getElementById("run-profile-app");
+  const locale = window.document.getElementById("run-profile-locale");
+  sendToWebview({ ...PROFILE_INFO, apps: ["sut-ec-mobile", "added"] });
+  locale.value = data.fields.locale;
+  sendToWebview(data);
+  assert.ok([...select.options].some((option) => option.value === "added"));
+  assert.equal(select.value, "sampleapp", "選んでいた値は変えない");
+});

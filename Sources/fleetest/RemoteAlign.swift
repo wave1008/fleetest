@@ -219,13 +219,10 @@ func remoteReach(hostSpec: RemoteHostSpec)
     if let session = RemoteProbe.parseSessionInfo(result.output) {
         return (session, session.home, nil)
     }
-    let firstLine = (result.output.split(separator: "\n", maxSplits: 1,
-                                          omittingEmptySubsequences: false).first ?? "")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !firstLine.isEmpty else {
+    guard let home = RemoteProbe.homeLine(result.output) else {
         return (nil, nil, "could not determine $HOME on \(hostSpec.sshTarget)")
     }
-    return (nil, firstLine, nil)
+    return (nil, home, nil)
 }
 
 // MARK: - dispatch.lock (RR-18.3 規則2)

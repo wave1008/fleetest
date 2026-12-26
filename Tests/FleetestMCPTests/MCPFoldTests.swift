@@ -74,4 +74,15 @@ final class MCPFoldTests: XCTestCase {
         let definition = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_fold" }
         XCTAssertNotNil(definition)
     }
+
+    /// 開閉の後の ref は要素の同一性で当て直される。説明と応答が「使えない」と言わない
+    func testDescriptionAndResponseSayEarlierRefsAreRematched() async throws {
+        let definition = MCPServer.toolDefinitions.first { $0["name"] as? String == "ft_fold" }
+        let description = definition?["description"] as? String ?? ""
+        XCTAssertTrue(description.contains("matched to elements again by identity"), description)
+        driver.scriptedFoldObservations = [.state(.folded), .state(.unfolded)]
+        let result = try await server.call(tool: "ft_fold", args: ["platform": "android", "state": "unfold"])
+        let text = result.compactMap { $0["text"] as? String }.joined()
+        XCTAssertTrue(text.contains("re-matched to its element"), text)
+    }
 }

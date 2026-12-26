@@ -71,6 +71,25 @@ final class ContainerEndSliverTests: XCTestCase {
     }
 
     /// 向きの名前の無い申告(forward / backward)の容器でも、直下の子が横に並ぶ(横のカルーセル)なら縦の探索の容器にしない
+    /// 伸びる見出しが寄せの大半を取った回だけ残りを送る(Pixel 9 Pro Fold の実測: 891 を頼んで対象は 215 しか動かず、見出しの裏に残った)
+    func testRemainingJumpOnlyWhenTheDragFellShortAndTheListCanStillMove() {
+        let viewport = FTRect(x: 0, y: 292, width: 2076, height: 1782)
+        func remaining(moved: Double, actions: [String]?) -> Double? {
+            let list = ElementInfo(ref: 1, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                   frame: viewport, depth: 0, scrollable: true, scrollActions: actions)
+            let before = FTRect(x: 0, y: 292, width: 2076, height: 137)
+            var row = ElementInfo(ref: 2, type: "other", identifier: "row", label: nil, value: nil, placeholder: nil, enabled: true,
+                                  frame: before, depth: 1)
+            row.frame = FTRect(x: 0, y: 292 + moved, width: 2076, height: 137)
+            return ContainerEndSliver.remainingJump(element: row, before: before, jump: -891, viewport: viewport, in: [list, row],
+                                                    finger: .down, ratio: 0.5)
+        }
+        XCTAssertEqual(remaining(moved: 215, actions: ["up", "down"]), -676)
+        XCTAssertNil(remaining(moved: 802, actions: ["up", "down"]), "頼んだとおり動いた")
+        XCTAssertNil(remaining(moved: 215, actions: ["down"]), "上端に着いた")
+        XCTAssertNil(remaining(moved: 215, actions: nil), "申告が無い")
+    }
+
     func testCarouselWithUnnamedActionsIsNotTheVerticalContainer() {
         let carousel = list(actions: ["forward", "backward"], frame: FTRect(x: 0, y: 700, width: 400, height: 100))
         let first = ElementInfo(ref: 2, type: "view", identifier: "c1", label: nil, value: nil, placeholder: nil, enabled: true,

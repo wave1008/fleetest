@@ -364,7 +364,9 @@ extension MCPServer {
         // 木の容器で層を分けられない重なり(CMP の木)。DSL と同じ順で、上の2つが無いときだけ
         let sharedScroller = cover == nil && outside == nil
             ? TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(element, in: snapshot.elements, screen: snapshot.screen) : nil
-        guard cover != nil || outside != nil || sharedScroller != nil,
+        // 重なる相手が無くても、可視域の申告が大きさ 0 の対象は描かれていないことがある(判定は DSL と共有)
+        let emptyVisible = DeclaredVisibleFrame.isEmptyDeclared(element)
+        guard cover != nil || outside != nil || sharedScroller != nil || emptyVisible,
               await cachedOrFreshRefHitTest(element, args: args, driver: driver) == .hittable(false)
         else { return nil }
         if let sharedScroller {
@@ -373,6 +375,11 @@ extension MCPServer {
                 + " Dismiss or scroll away what covers it, or scroll the list until it is shown, then take a fresh ft_snapshot"
         }
         guard let cover else {
+            if outside == nil {
+                return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position, and"
+                    + " its visible area is reported as empty, so it may not be drawn there. Nothing was sent."
+                    + " Bring it into view (scroll the list, or open the sheet further), then take a fresh ft_snapshot"
+            }
             return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position"
                 + " (something else is drawn over it). Nothing was sent."
                 + " Dismiss or scroll away what covers it, then take a fresh ft_snapshot"

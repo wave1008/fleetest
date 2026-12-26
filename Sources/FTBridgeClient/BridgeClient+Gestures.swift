@@ -349,8 +349,10 @@ extension BridgeClient {
     /// 組み立て済みの形でしかない
     public func pinch(request: PinchRequest) async throws {
         beginAction()
-        let _: OKResponse = try await post("/pinch", body: request,
-                                           timeout: timeout(forDuration: request.durationSeconds ?? 0))
+        let res: OKResponse = try await post("/pinch", body: request,
+                                             timeout: timeout(forDuration: request.durationSeconds ?? 0))
+        // 全体をピンチした・座標ピンチが使えなかった事実はここにしか無い
+        lastActionNote = res.note
     }
 
     /// XCUITest ランナー(POST /pickerValue)。候補は `PickerValueMatch.iosCandidates`。**合ったかの判定はここ(ホスト)** ——

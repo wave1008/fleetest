@@ -84,7 +84,7 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 ### Gestures for maps and canvases (doubleTap, pinchIn, pinchOut, gesture, hold)
 - [In the iOS xcuitest mode, Compose Multiplatform does not recognize `doubleTap`](../commands/gestures.md#notes) — it works in the default inapp-boost mode.
 - [On Android a pinch zooms 10–20% less than `scale`](../commands/gestures.md#notes) — check a range, not equality.
-- [On iOS, `gesture` does not keep a gap with no finger on the screen](../commands/gestures.md#notes) — the next finger lands right after the previous one lifts, and the step still passes; split it into separate commands with `wait()` between them.
+- [On iOS, a pause with no finger on the screen in `gesture` can differ a little from what you wrote](../commands/gestures.md#notes) — do not rely on an exact pause; for two taps that must land within a double-tap interval, use `doubleTap`.
 - [On iOS, `setPickerValue` taps a wheel it could not set by value to check the rows next to it](../commands/gestures.md#notes) — on a wheel that does not move when set by value, only the next row is reached; for rows further away, tap one row off the centre to turn it a row at a time.
 - [`setPickerValue` turns exactly one wheel](../commands/gestures.md#notes) — name the wheel itself (`.pickerWheel[n]` or its `#id`), not the picker; several wheels or a non-wheel are refused before anything is sent.
 - [`setPickerValue` on Android may set another wheel back](../commands/gestures.md#notes) — a wheel that moved by one row while the set wheel was stepped (the hour when minutes pass 59 ↔ 00, AM/PM) is set back to its old value with a warning; other changes are only reported in the warning.
@@ -305,7 +305,7 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [A tap target missing from the app's element list may be pressed from the XCUITest list (iOS inapp-boost)](../commands/tap.md#notes) — only one pressable, uncovered match is pressed, with a note; an ordinal-only selector is not looked up.
 - [In an inapp-boost run a tap can carry `activate did not fire -> synthetic touch` / `fell back to XCUITest`](../commands/tap.md#notes) — the step still passes and the MCP never shows these while writing; check the result with the assertion that follows.
 - [On iOS, a press sent through XCUITest waits for the app to settle (without an idle report, until the screen's elements stay unchanged for 0.65 s)](../commands/tap.md#notes) — for an app with long transition animations, raise `stableBeforeTouchSeconds` in the app profile if taps have no effect.
-- [A row behind a half-open Compose Multiplatform sheet that is not drawn may pass without being pressed (iOS xcuitest mode, MCP)](../commands/tap.md#notes) — this happens, for example, when its centre falls in a gap between the sheet's elements; check the result after the tap.
+- [A row behind a half-open Compose Multiplatform sheet that is not drawn may pass without being pressed (iOS xcuitest mode, MCP)](../commands/tap.md#notes) — most of these are refused, but not when the platform reports part of the row as visible; check the result after the tap.
 
 ### Text assertion (textIs, textContains, ...)
 - [Four rules for comparing text](../commands/text_assertion.md#notes) — compared as it looks on screen, half-width/full-width spaces and line breaks differ (a line of `ft_snapshot` shows a line break as a space), empty expected values cannot be used with contains-style checks, and regexes are used as written.

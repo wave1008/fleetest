@@ -5,7 +5,10 @@ import XCTest
 @testable import FTCore
 
 private final class LowListDriver: AppDriver {
-    let containers: [FTRect]
+    private(set) var containers: [FTRect]
+    /// 容器の中の払いが1本動いた後の一覧の枠(縮むヘッダ)
+    var frameAfterFirstMove: FTRect?
+    private(set) var lastPathRegion: FTRect?
     private(set) var defaultSwipes = 0
     private(set) var pathSwipes = 0
     /// 始点も終点も容器の中の払い(キーボードを閉じる前に作った全画面の軌跡は数えない)
@@ -18,6 +21,8 @@ private final class LowListDriver: AppDriver {
     /// true = ブリッジ既定の払いも一覧を動かす
     var defaultSwipeMoves = false
     var scrollActions: [String]? = ["up", "down"]
+    /// 一覧の外に属する浮いたボタン。上から始まる払いは何も動かさない
+    var floating: FTRect?
     let created = ContinuousClock.now
     private(set) var firstPathSwipeAfter: Duration?
     init(containers: [FTRect]) { self.containers = containers }
@@ -40,10 +45,12 @@ private final class LowListDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
         guard let path else { try await swipe(direction); return }
         pathSwipes += 1
+        lastPathRegion = path.region
         let inside = containers.contains { c in
             c.x <= path.fromX && path.fromX <= c.x + c.width && c.y <= path.fromY && path.fromY <= c.y + c.height
                 && c.y <= path.toY && path.toY <= c.y + c.height
         }
+        if let floating, floating.containsClosed(x: path.fromX, y: path.fromY) { return }
         guard inside else {
             if defaultSwipeMoves { offset += 60 }
             return
@@ -52,6 +59,7 @@ private final class LowListDriver: AppDriver {
         if firstPathSwipeAfter == nil { firstPathSwipeAfter = ContinuousClock.now - created }
         if pathSwipeMoves, containerPathSwipes <= 2 {
             offset += 60
+            if let next = frameAfterFirstMove { containers = [next] }
         }
     }
     func snapshot() async throws -> SnapshotResponse {
@@ -63,6 +71,10 @@ private final class LowListDriver: AppDriver {
         elements.append(ElementInfo(ref: 1, type: "clickable", identifier: "anchor", label: "行", value: nil,
                                     placeholder: nil, enabled: true,
                                     frame: FTRect(x: 20, y: 800 - offset, width: 300, height: 56), depth: 2))
+        if let floating {
+            elements.append(ElementInfo(ref: 3, type: "button", identifier: "fab", label: "追加", value: nil,
+                                        placeholder: nil, enabled: true, frame: floating, depth: 1))
+        }
         if keyboard != nil {
             elements = [ElementInfo(ref: 2, type: "textField", identifier: "field", label: "欄", value: nil,
                                     placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 0, width: 2400, height: 18), depth: 2)]
@@ -96,6 +108,24 @@ final class ScrollSearchContainerRedirectTests: XCTestCase {
         // 払い直した後の移動量は容器(高さ 400)で量る。画面(1080)で量ると容器いっぱいの払いも「少し」と数える(探索 11/27 alocal F1)
         // (払い直す前の round 1 は画面の払いなので画面で量るのが正しい)
         XCTAssertTrue(reason.contains("moved 60 of 400, content went up"), reason)
+    }
+
+    /// 払い直した後に一覧の枠が変わったら、以降の払いは今の枠へ送る
+    func testRedirectedSearchFollowsTheListFrameAfterItMoves() async throws {
+        let driver = LowListDriver(containers: [low])
+        let moved = FTRect(x: 0, y: 780, width: 2400, height: 300)
+        driver.frameAfterFirstMove = moved
+        _ = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
+        XCTAssertEqual(driver.lastPathRegion, moved)
+    }
+
+    /// 払い直しの始点が浮いたボタンに乗る画面では、脇から払って一覧を動かし、以降の払いも同じく避ける
+    func testRedirectStartsBesideAFloatingButton() async throws {
+        let driver = LowListDriver(containers: [FTRect(x: 0, y: 0, width: 2400, height: 1080)])
+        driver.floating = FTRect(x: 1100, y: 700, width: 200, height: 200)
+        let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
+        XCTAssertTrue(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes)")
+        XCTAssertGreaterThanOrEqual(driver.containerPathSwipes, 2, "払い直した後の払いがボタンの上に戻っている")
     }
 
     /// 探索がキーボードを閉じた回は、閉じた後の木が比較の起点 = 画面の組み直しを払いの移動と数えない

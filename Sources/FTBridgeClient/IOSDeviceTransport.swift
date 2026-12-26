@@ -386,6 +386,8 @@ public enum IOSDeviceTransport {
         process.arguments = ["\(hostPort)", "\(devicePort)", "-u", deviceUDID]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        process.environment = ProcessInfo.processInfo.environment.merging(
+            tunnelOwnerEnvironment(stateDir: stateDir)) { _, new in new }
         do {
             try process.run()
         } catch {
@@ -403,6 +405,23 @@ public enum IOSDeviceTransport {
             .write(to: pidURL(hostPort: hostPort, repoRoot: repoRoot),
                    atomically: true, encoding: .utf8)
         stopStalePeerTunnels(hostPort: hostPort, deviceUDID: deviceUDID, repoRoot: repoRoot, keepPeerPorts: keepPeerPorts)
+    }
+
+    /// トンネルを起こしたクローンの `.fleetest` の印(環境変数)。掃除(`StaleLedgerSweep.sweepTunnelOnlyPorts`)が
+    /// `ps -E` で読む。値は base64 —— `ps -E` は空白を含む値の区切りが分からない
+    static let tunnelOwnerEnvironmentKey = "FT_TUNNEL_OWNER"
+
+    static func tunnelOwnerEnvironment(stateDir: URL) -> [String: String] {
+        [tunnelOwnerEnvironmentKey: Data(stateDir.path.utf8).base64EncodedString()]
+    }
+
+    /// `ps -E` の1行から印を読む(純粋関数)。行には他の環境変数も並ぶので、**呼び手は行をログ・記録に出さない**
+    static func tunnelOwnerStateDir(inProcessLine line: String) -> URL? {
+        let prefix = tunnelOwnerEnvironmentKey + "="
+        guard let token = line.split(whereSeparator: \.isWhitespace).last(where: { $0.hasPrefix(prefix) }),
+              let data = Data(base64Encoded: String(token.dropFirst(prefix.count))),
+              let path = String(data: data, encoding: .utf8), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     /// pid ファイルの pid が**今も、この UDID 向けの iproxy か**を見る。

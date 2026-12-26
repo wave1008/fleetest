@@ -38,7 +38,7 @@ final class ProfileSupplyLanesWiringTests: XCTestCase {
     /// 両レーンとも、供給で外れた台の占有を出口で放す包みの中で走る
     func testBothLanesReleaseDroppedLeasesAtTheExit() throws {
         let lanes = try code("Sources/fleetest/ProfileSupplyLanes.swift")
-        XCTAssertEqual(count("releasingDroppedLeases(supplyLease)", in: lanes), 2)
+        XCTAssertEqual(count("supplyLease, leaseStateDir:", in: lanes), 2)
         XCTAssertEqual(count("noteBuilt(", in: lanes), 2)
     }
 

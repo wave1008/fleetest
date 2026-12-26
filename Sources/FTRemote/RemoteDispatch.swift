@@ -1069,6 +1069,17 @@ public enum RemoteProbe {
         return UUID(uuidString: value)?.uuidString
     }
 
+    /// 出力のうち $HOME の行(`isHomeLine` の最初の行)。行数が想定外の出力から $HOME だけを採る代わりの道用
+    public static func homeLine(_ output: String) -> String? {
+        output.split(whereSeparator: \.isNewline).first { isHomeLine(String($0)) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// `:` を含む行は ssh の設定の警告(`/etc/ssh/ssh_config line 20: …`)。PATH を区切る文字なので $HOME には入らない
+    private static func isHomeLine(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/") && !line.contains(":")
+    }
+
     /// "echo $HOME; <consoleUserCommand>; id -un" の3行出力(hardware なし)、
     /// これに "sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu" を足した5行出力
     /// (4行目 = CPU モデル・5行目 = コア数)、さらに <hardwareUUIDCommand> を足した6行出力
@@ -1080,9 +1091,11 @@ public enum RemoteProbe {
     /// できなければ coreCount は nil(hardware だけ判定不能でもセッション情報は活かす)。
     /// 6行目も同様に、読めなければ hardwareUUID だけが nil になる
     public static func parseSessionInfo(_ output: String) -> RemoteSessionInfo? {
-
-        var lines = output.components(separatedBy: "\n")
+        // `\r\n` は Swift では1文字なので `isNewline` で割る(ssh の警告の行末)
+        var lines = output.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         if lines.last == "" { lines.removeLast() }
+        // ssh 自身の警告は出力の頭に混ざる。1行目は $HOME(`/` 始まり)なので、その手前は数えない
+        lines = Array(lines.drop { !isHomeLine($0) })
         guard lines.count == 3 || lines.count == 5 || lines.count == 6 else { return nil }
         let trimmed = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard trimmed[0...2].allSatisfy({ !$0.isEmpty }) else { return nil }

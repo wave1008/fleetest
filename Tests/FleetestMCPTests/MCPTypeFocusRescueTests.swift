@@ -27,12 +27,13 @@ final class MCPTypeFocusRescueTests: XCTestCase {
     }
 
     /// [1] 前の欄(焦点あり)/ [2] 容器 #field_wrapped / [3] その中身(id 無し)
-    private func screen(focusOn: Int, innerFields: Int = 1, innerValue: String? = nil) -> SnapshotResponse {
+    private func screen(focusOn: Int, innerFields: Int = 1, innerValue: String? = nil,
+                        innerHeight: Double = 40) -> SnapshotResponse {
         var elements = [
             el(1, "textField", id: "field_single", frame: FTRect(x: 16, y: 100, width: 300, height: 40),
                focused: focusOn == 1, value: "kb"),
             el(2, "other", id: "field_wrapped", frame: FTRect(x: 16, y: 200, width: 300, height: 80)),
-            el(3, "textField", id: nil, frame: FTRect(x: 24, y: 220, width: 280, height: 40),
+            el(3, "textField", id: nil, frame: FTRect(x: 24, y: 220, width: 280, height: innerHeight),
                focused: focusOn == 3, value: innerValue),
         ]
         if innerFields == 2 {
@@ -210,13 +211,13 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         ClearResidualCheck.drawnOverrideForTesting = { left in read.append(left); return (false, nil) }
         defer { ClearResidualCheck.drawnOverrideForTesting = nil }
         func tree(_ value: String) -> SnapshotResponse {
-            var s = screen(focusOn: 1)
+            var s = screen(focusOn: 1, innerHeight: 56)
             if let i = s.elements.firstIndex(where: { $0.ref == 3 }) {
                 s.elements[i] = el(3, "textField", id: nil, frame: s.elements[i].frame, value: value)
             }
             return s
         }
-        driver.snapshotResponse = screen(focusOn: 1)
+        driver.snapshotResponse = screen(focusOn: 1, innerHeight: 56)
         _ = try await server.call(tool: "ft_snapshot", args: [:])
         _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
         driver.clearInputError = DriverError.badResponse(

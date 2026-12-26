@@ -511,7 +511,7 @@ DeviceBooter.defaultLocale(実行プロファイルの locale が届くのは wi
    (`PlatformApplicability`。ProfileRunner / `api run` の profile 経路だけ。
    `--port` / `--serial` 直指定は回す OS の集合を宣言しないので対象外)
 5. 未知キーは警告(タイポ検出)。相対パスのチルダ展開あり。基準は用途で異なる:
-   `appPath` はリポジトリルート基準、`reportDir` はプロジェクトルート基準で、その下(`.git`・`profiles`・`scenarios`・`workspace` を除く)だけを通す(RunProfile.resolve。DR-383)
+   `appPath` はリポジトリルート基準、`reportDir` はプロジェクトルート基準で、その下(`.git`・`profiles`・`scenarios`・`workspace`・宣言したワークスペースを除く)だけを通す(RunProfile.resolve。DR-383)
 6. 合成後は必須検証済みの `ResolvedProfile` になり、実行コードはこれだけを見る
 
 ### DS-11.4 実行フロー(fleetest run --project P --profile ios-run)

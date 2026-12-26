@@ -119,6 +119,26 @@ enum CoordinatePinch {
         try send(fingers: fingers.map(resample), name: name, orientation: orientation, display: display, systemUI: systemUI)
     }
 
+    /// `gesture` 用: どの指も触れていない休みを保って送る(`GestureIdleGaps`)。組の間は、最初の組を送り始めた時刻から数えて待つ。
+    /// 休みは送信の往復のぶん長くも、前の組の再生が書いた時間より延びたぶん短くもなりうる。
+    /// **2組目以降の失敗は、先の組が届いていることを言う**(門の文は「届いていない」と言い切るので、撃ち直しで二重に届く)
+    static func synthesizeKeepingIdleGaps(fingers: [[(point: CGPoint, offset: TimeInterval)]], name: String,
+                                          orientation: UIInterfaceOrientation, display: DisplayRouting.Target?) throws {
+        let began = ProcessInfo.processInfo.systemUptime
+        let groups = GestureIdleGaps.groups(fingers.map { ($0.first?.offset ?? 0, $0.last?.offset ?? 0) })
+        for (index, group) in groups.enumerated() {
+            Thread.sleep(forTimeInterval: GestureIdleGaps.wait(
+                start: group.start, firstStart: groups[0].start, elapsed: ProcessInfo.processInfo.systemUptime - began))
+            do {
+                try synthesize(fingers: group.fingers.map { fingers[$0].map { ($0.point, $0.offset - group.start) } },
+                               name: name, orientation: orientation, display: display, systemUI: false)
+            } catch let error as BridgeError where index > 0 {
+                throw BridgeError(error.status, GestureIdleGaps.partlySentMessage(
+                    sentFingers: groups[..<index].reduce(0) { $0 + $1.fingers.count }, cause: error.message))
+            }
+        }
+    }
+
     /// 主画面以外の画面への単純なタップ(XCUICoordinate は主画面にしか届かない = DisplayRouting)。
     /// 接触時間は doubletap の1回ぶんと同じ長さ(RN の PanResponder が拾った実測値。BridgeRouter.doubleTapTouchDuration)
     static func tap(at point: CGPoint, display: DisplayRouting.Target, touchSeconds: TimeInterval) throws {

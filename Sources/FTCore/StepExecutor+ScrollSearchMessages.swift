@@ -15,6 +15,9 @@ extension StepExecutor {
     /// 広げるドラッグの所要(秒)。根拠は sheetExpandDrag の doc の実測(0.3 秒で全開・探索の 1.3 秒では戻った)
     static let sheetExpandDragSeconds: Double = 0.3
 
+    /// 直前のステップの探索が、対象が容器・画面からはみ出したまま終わったときの事実(MCP の ft_scroll_to が応答に載せる)
+    public var unresolvedClipNote: String? { clipRecoveryFactThisStep?.note }
+
     /// 探索の注記を組み立てつつ、**機械可読コードを今のステップへ記録する**。
     /// 探索の打ち切りは文言が別(「after the search」)だが `settleCapped` として同じ棚で数える ——
     /// 集計側の関心は「動いている画面のまま進んだか」で、どの経路で起きたかではない

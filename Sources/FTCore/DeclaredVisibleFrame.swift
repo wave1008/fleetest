@@ -15,6 +15,13 @@ public enum DeclaredVisibleFrame {
         return v
     }
 
+    /// 申告があり、幅か高さが 0(丸ごと切られた = 描かれていない可能性)。撃つ前に当たり判定を聞くきっかけで、これだけでは断らない
+    /// (DSL の `coveredTouchPlan` と MCP の `otherLayerRefTouchRefusal` が共有)
+    public static func isEmptyDeclared(_ element: ElementInfo) -> Bool {
+        guard let v = element.visibleFrame else { return false }
+        return v.width <= 0 || v.height <= 0
+    }
+
     /// **中心を押すしかなくなったときの代わりの矩形**: 中心が申告の可視域の外で、可視域が床(`TapTargetGeometry.minimumVisibleTapExtent` × scale)以上なら可視域。
     /// 呼び手は容器の推測(`visibleTapRect`)・覆いと当たり点の確かめ(DSL の `coveredTouchPlan` / MCP の `coveredRefTouch`)・薄い帯の断りを
     /// **全部通した後、ref で中心を押す直前にだけ**使う。推測や確かめより先に置かない: 申告は兄弟の覆いを数えず、祖先の「枠」で切った形

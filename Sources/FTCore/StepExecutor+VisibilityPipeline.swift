@@ -1057,7 +1057,8 @@ extension StepExecutor {
                                 ? Self.ocrReadingFact(e.ocrReading?.lines, fmReading: v.observedText) : "")
                              + e.emptyTranscriptOnInk
                              + undrawnScreen
-                             + Self.scrollContainerClipFact(element: e.element, elements: e.elements)),
+                             + Self.clipFact(element: e.element, elements: e.elements, screen: e.screen,
+                                             pointScale: driver.pointScale)),
                      .consume(visible: false, sd: e.sd))
     }
 
@@ -1151,6 +1152,26 @@ extension StepExecutor {
 
     static let blankAppAreaFactText = " — the whole app area of the screenshot is a single colour (nothing is drawn anywhere on screen,"
         + " not just at this element)"
+
+    /// 可視性検証の赤に添える「切れている」の事実。スクロール容器が言えればそれだけ、無ければ画面の端・枠の低さ
+    /// (判定は `TapTargetGeometry.cutFrame`)
+    static func clipFact(element: ElementInfo, elements: [ElementInfo], screen: FTRect, pointScale: Double) -> String {
+        let scroller = scrollContainerClipFact(element: element, elements: elements)
+        guard scroller.isEmpty,
+              let cut = TapTargetGeometry.cutFrame(element, screen: screen, pointScale: pointScale) else { return scroller }
+        let f = element.frame
+        let frame = "(\(Int(saturating: f.x.rounded())),\(Int(saturating: f.y.rounded())) \(Int(saturating: f.width.rounded()))x\(Int(saturating: f.height.rounded())))"
+        let fact: String
+        switch cut {
+        case .beyondScreenEdge:
+            fact = " — the element's frame \(frame) extends past the edge of the screen, so part of it is off screen"
+        case .lowerThanALine(let line):
+            fact = " — the element's frame \(frame) is too low to hold a line of text (even the smallest standard text needs \(Int(saturating: line.rounded())))"
+        case .narrowerThanALine(let line):
+            fact = " — the element's frame \(frame) is too narrow to hold its text (even one character of the smallest standard text needs about \(Int(saturating: line.rounded())))"
+        }
+        return fact + FailureTextLayout.remedyLine("Bring it into view with scrollTo (or tap(…, scroll:)) before checking it")
+    }
 
     /// 可視性検証の赤に添える「スクロール容器に切られている」の事実(判定は `TapTargetGeometry.centreOutsideScrollContainer`)
     static func scrollContainerClipFact(element: ElementInfo, elements: [ElementInfo]) -> String {
@@ -1308,7 +1329,8 @@ extension StepExecutor {
                                  + " present in the tree but not visually visible [\(state.rawValue)]"
                                  + " observed=\"\(ocrReading.map { $0.lines.joined(separator: " ") } ?? "")\""
                                  + undrawnScreen
-                                 + Self.scrollContainerClipFact(element: element, elements: elements)),
+                                 + Self.clipFact(element: element, elements: elements, screen: screen,
+                                                 pointScale: driver.pointScale)),
                          .consume(visible: false, sd: ink))
         case .undetermined:
             if countsAsSkipped { noteCodesThisStep.insert(.visibilityGuardSkipped) }

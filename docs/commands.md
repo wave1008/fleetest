@@ -128,7 +128,7 @@ iOS では in-app の木(inapp-boost モード)と XCUITest の木(xcuitest モ�
 
 ### `gesture`: 指を離さずに続ける多点ジェスチャ
 
-**iOS では、指が1本も触れていない休みは再生で詰められる**(`startSeconds` で前の指が離れた後に始めた指は、離れた直後に届く = OI-965)。間隔が要るならコマンドを分けて `wait` を挟む。
+**iOS の1回の合成では、指が1本も触れていない休みが再生で詰められる**ので、ランナーは休みごとに組へ分けて送る(`GestureIdleGaps`・`CoordinatePinch.synthesizeKeepingIdleGaps`)。休みは送信の往復のぶん延びることも、前の組の再生が延びたぶん縮むこともある(0.5・1.2 秒の指定で届いたのは 0.49・1.20 秒 = iPhone Duo の Simulator・iOS 27.3)。
 
 ```swift
 gesture("#pad_map") {
@@ -351,7 +351,7 @@ action を持たない欄など)—— 黙って「全部入った」にはし�
   「in-app のみ」= **xcuitest モードと、開発署名でない実機では効かない**(どちらも
   XCUITest ブリッジしか経路が無い)。**MCP の画面操作は iOS では常に XCUITest なので、inapp-boost モードの挙動は、シナリオに書いて `ft_run_scenario` を `profile` 付きで回して確かめる**(DR-363)。理由は注入側の性質で、どちらも実測(2026-09-24)で確定している:
   - **XCUITest ランナーの `/doubletap` は非公開 API で2回の独立したタッチ(0.08秒ずつ・
-    2回目は0.25秒後と指定。指が触れていない休みは再生で詰められ、アプリには1打目を離した直後に届く = OI-965)を送る。直前のタッチから
+    2回目は0.25秒後と指定。指が触れていない休みは再生で詰められ、アプリには1打目を離した直後に届く)を送る。直前のタッチから
     0.35秒以内なら、空くまで待ってから送る(続きの打に数えられるため。`DoubleTapSeparation`)**(XCTest の `doubleTap()` は1回のタッチに tapCount=2 が乗るだけで、
     RN の PanResponder には1タップにしか見えず Compose も2打目を捨てていた)。この形に変えた
     結果、Flutter はカウントし、RN は届くようになった(E2E-RN は JS の PanResponder が JS スレッドの時計で判定するので

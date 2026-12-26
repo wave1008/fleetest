@@ -21,7 +21,9 @@ final class ReportDirContainmentTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: base) }
 
-    private func inside(_ raw: String) -> Bool { ProfileResolver.isReportDirInsideProject(raw, projectRoot: project) }
+    private func inside(_ raw: String, workspace: URL? = nil) -> Bool {
+        ProfileResolver.isReportDirInsideProject(raw, projectRoot: project, workspaceRoot: workspace)
+    }
 
     func testPathsInsideTheProjectAreAccepted() {
         for raw in ["reports", "out/nightly", "reports/../out", project.appendingPathComponent("abs").path] {
@@ -54,8 +56,21 @@ final class ReportDirContainmentTests: XCTestCase {
         }
     }
 
-    private func errors(_ reportDir: String) -> [String] {
-        let json = #"{"app":"a","devices":[{"platform":"ios","machine":"local","name":"d"}],"reportDir":"\#(reportDir)"}"#
+    func testTheDeclaredWorkspaceIsRefused() {
+        let workspace = project.appendingPathComponent("ws")
+        for raw in ["ws", "ws/apps", "WS/scripts"] {
+            XCTAssertFalse(inside(raw, workspace: workspace), raw)
+        }
+        XCTAssertTrue(inside("reports", workspace: workspace))
+        // プロジェクト自身・祖先を指すワークスペースでは全部を断らない
+        XCTAssertTrue(inside("reports", workspace: project))
+        XCTAssertTrue(inside("reports", workspace: base))
+        XCTAssertTrue(errors("ws/apps", workspace: "TestProjects/P/ws").contains { $0.hasPrefix("\"reportDir\"") })
+    }
+
+    private func errors(_ reportDir: String, workspace: String? = nil) -> [String] {
+        let control = workspace.map { #","remoteControl":{"workspace":"\#($0)"}"# } ?? ""
+        let json = #"{"app":"a","devices":[{"platform":"ios","machine":"local","name":"d"}],"reportDir":"\#(reportDir)"\#(control)}"#
         return ProfileResolver.validate(kind: .run, data: Data(json.utf8), context: "runs/r.json",
                                         projectRoot: project).errors
     }

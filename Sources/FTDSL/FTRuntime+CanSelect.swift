@@ -63,14 +63,16 @@ extension FTDriveCore {
             // Android でシナリオが止めたままなら、前面(ランチャー等)の木で読めた「無い」も止めた事実で説明する: 注記を付け、
             // 「セレクタが古い」の集計に数えない(`stoppedByScenario`)。読めた木が対象アプリのものなら探している要素が在れば found で来る
             if !found, unread == nil, platform == "android", appStoppedByScenario {
-                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true)
+                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true,
+                                        stoppedCommand: appStoppedCommand)
             }
             // 意図して止めたアプリの読み失敗(接続拒否・「動いていない」)は、不成立の根拠にしてよい「無い」。
             // 型で絞る(driverUnreachable / driverError。timeout など別の失敗は止めた事実では説明できないので従来どおり)
             if !found, let unread, appStoppedByScenario,
                unread.kind == .driverUnreachable || unread.kind == .appNotRunning || unread.kind == .driverError
                 || unread.kind == .appStoppedBySession {
-                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true)
+                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true,
+                                        stoppedCommand: appStoppedCommand)
             }
             if found || unread != nil { return CanSelectOutcome(found: found, dismissed: dismissed, unread: found ? nil : unread) }
             // 「無い」と言う前に、notExist と同じ材料で見る(木が空なら判定できない = 赤・層の裏なら不成立のまま注記)

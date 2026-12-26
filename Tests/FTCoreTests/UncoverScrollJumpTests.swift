@@ -149,7 +149,27 @@ final class UncoverKeyboardScrollJumpTests: XCTestCase {
         XCTAssertNil(TapTargetGeometry.uncoverKeyboardScrollJump(
             target: field(FTRect(x: 16, y: 600, width: 370, height: 600)), keyboard: keyboard, container: container))
         XCTAssertNil(TapTargetGeometry.keyboardUncoverDragArea(
-            container: FTRect(x: 0, y: 450, width: 402, height: 400), keyboard: keyboard))
+            container: FTRect(x: 0, y: 480, width: 402, height: 400), keyboard: keyboard))
+    }
+
+    /// iPad Pro 13 は残る領域が 77pt(実測)。ドラッグを撃てる高さがあれば返し、返した領域では実際にドラッグが作れる
+    func testLowAreaThatCanStillBeDraggedIsKept() throws {
+        let keyboard = FTRect(x: 0, y: 541, width: 402, height: 333)
+        let area = try XCTUnwrap(TapTargetGeometry.keyboardUncoverDragArea(
+            container: FTRect(x: 0, y: 464, width: 402, height: 400), keyboard: keyboard))
+        XCTAssertEqual(area.height, 77)
+        XCTAssertNotNil(ScrollGeometry.dragGesture(jump: 60, container: area, viewport: area))
+    }
+
+    func testLiftLimitFollowsTheMeasuredMovementUpToTheCeiling() {
+        let keyboard = FTRect(x: 0, y: 500, width: 402, height: 374)
+        func limit(_ from: Double, _ to: Double) -> Int {
+            TapTargetGeometry.keyboardLiftLimit(before: FTRect(x: 0, y: from, width: 100, height: 40),
+                                                after: FTRect(x: 0, y: to, width: 100, height: 40), keyboard: keyboard)
+        }
+        XCTAssertEqual(limit(800, 714), 6)   // 残り 262 / 86 → 4本 + 1本目 + 余り1
+        XCTAssertEqual(limit(800, 799), TapTargetGeometry.keyboardLiftCeiling)
+        XCTAssertEqual(limit(800, 800), 0)
     }
 }
 

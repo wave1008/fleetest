@@ -142,7 +142,8 @@ enum StaleLedgerSweep {
     ///
     /// 対象は**ブリッジの台帳が1つも無いポートで、占有者がトンネルだけ、かつその宛先のランナーが
     /// この機械に居ない**とき(`PortHolder.stopOrphanedTunnelHolder`)。台帳はクローンごとなので、
-    /// 台帳が無いだけでは別のクローンが起動した生きたブリッジと区別できない。起動中のブリッジは `.pid` を**トンネルより先に**
+    /// 台帳が無いだけでは別のクローンが起動した生きたブリッジと区別できない(in-app ブリッジは
+    /// ランナーも持たない)ので、トンネルの印も読む(`mayStopTunnel`)。起動中のブリッジは `.pid` を**トンネルより先に**
     /// 書く(`executeBridge` / `LiveBridgeAutoStarter.launchBridge` とも startDetached → establish の順)
     /// ので、進行中の起動を巻き込まない
     static func sweepTunnelOnlyPorts(
@@ -163,25 +164,51 @@ enum StaleLedgerSweep {
             guard !FileManager.default.fileExists(atPath: pidPath.path),
                   BridgeDiscovery.isBound(port: port, repoRoot: nil) else { continue }
             let hasInApp = FileManager.default.fileExists(atPath: inappPath.path)
+            guard let listener = PortHolder.describe(port: port, in: listeners),
+                  PortHolder.isHeldByTunnelOnly(port: port, in: listeners) else { continue }
+            let udid = PortHolder.udidFromListener(listener)
             if hasInApp {
                 // 実機の in-app ブリッジは待受がデバイス側にあり、ホストで待受するのはトンネルだけ。
                 // アプリが死んでもトンネルが待受し続けるので、`.inapp` を「待受あり = 生きている」と
                 // 読む台帳の掃除(sweepStaleLedgers)はこの残骸を一生消さない。
                 // 台帳は手掛かりにならない代わりに、そのポートの /status が**固まった転送**
                 // (connect は通るのに応答無しで即切れる)で、宛先のデバイスに run/MCP の印が無いときだけ止める
-                guard let listener = PortHolder.describe(port: port, in: listeners),
-                      PortHolder.isHeldByTunnelOnly(port: port, in: listeners) else { continue }
-                let udid = PortHolder.udidFromListener(listener)
-                let leaseHeld = udid.map {
-                    RunLease.holderPID(stateDir: stateDir, key: $0) != nil
-                        || MCPDeviceLease.holderPID(stateDir: stateDir, key: $0, excluding: []) != nil
-                } ?? false
-                guard shouldReapDeadInAppTunnel(probe: await probe(port), leaseHeld: leaseHeld)
+                guard shouldReapDeadInAppTunnel(probe: await probe(port),
+                                                leaseHeld: deviceLeaseHeld(stateDir: stateDir, udid: udid))
                 else { continue }
             }
-            guard PortHolder.stopOrphanedTunnelHolder(port: port) else { continue }
+            guard await mayStopTunnel(mark: PortHolder.tunnelMark(port: port), ownStateDir: stateDir,
+                                      port: port, udid: udid, probe: { await probe(port) }),
+                  PortHolder.stopOrphanedTunnelHolder(port: port) else { continue }
             log("🔧 stopped a leftover USB tunnel on port \(port) (its bridge is gone)")
         }
+    }
+
+    /// トンネルの印から見て止めてよいか。別のクローンが起こしたものは、**そのクローンにこのポートの台帳か
+    /// 宛先の占有の印があれば止めない**。印の無いトンネルは固まった転送のときだけ(答える・busy は残す)。
+    /// 自分のクローンのものは呼び手の台帳の判定に任せる
+    static func mayStopTunnel(mark: PortHolder.TunnelMark, ownStateDir: URL, port: UInt16, udid: String?,
+                              probe: () async -> BridgeDiscovery.StatusProbe) async -> Bool {
+        switch mark {
+        case .unreadable:
+            return false
+        case .unmarked:
+            return await probe() == .transportFailed
+        case .stateDir(let owner):
+            if owner.resolvingSymlinksInPath().path == ownStateDir.resolvingSymlinksInPath().path { return true }
+            let hasLedger = FileManager.default.fileExists(
+                atPath: owner.appendingPathComponent("bridge-\(port).pid").path)
+                || FileManager.default.fileExists(
+                    atPath: InAppBridgeState.url(stateDir: owner, port: port).path)
+            return !hasLedger && !deviceLeaseHeld(stateDir: owner, udid: udid)
+        }
+    }
+
+    private static func deviceLeaseHeld(stateDir: URL, udid: String?) -> Bool {
+        udid.map {
+            RunLease.holderPID(stateDir: stateDir, key: $0) != nil
+                || MCPDeviceLease.holderPID(stateDir: stateDir, key: $0, excluding: []) != nil
+        } ?? false
     }
 
     /// `.inapp` の残るポートのトンネルを止めてよいか(純粋関数)。**応答が固まった転送の形**

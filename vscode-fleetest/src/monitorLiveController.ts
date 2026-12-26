@@ -611,6 +611,11 @@ export class MonitorLiveController implements vscode.Disposable {
       }
     } else {
       await this.waitForIdle(SERVE_REQUEST_TIMEOUT_MS);
+      // 切り替えで宛先が取れなかった直後は、撃つ口(ensureServeProcess)が同じ一覧の取り直しをもう一度走らせる
+      if (switching && this.serveTargetError !== undefined) {
+        this.post({ type: "gridActionError", id, message: this.serveTargetError });
+        return;
+      }
     }
     // **撃つ直前に合図する**(gridLivePanel.js の枠の鮮度)。切り替え・待ちの間に届いた観測(開いたときの観測・
     // 整定の撮り直し)を、webview が「この操作の直接の結果」と取り違えないため。runGridAction は

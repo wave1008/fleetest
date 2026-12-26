@@ -84,7 +84,7 @@
 ### マップ・キャンバス系のジェスチャ(doubleTap, pinchIn, pinchOut, gesture, hold)
 - [iOS の xcuitest モードでは Compose Multiplatform の `doubleTap` が効かない](../commands/gestures_ja.md#注意点) — 既定の inapp-boost モードでは動きます。
 - [Android のピンチの倍率は指定より 1〜2 割小さく出る](../commands/gestures_ja.md#注意点) — 一致でなく範囲で確認します。
-- [iOS の `gesture` では、指が1本も触れていない時間が保たれない](../commands/gestures_ja.md#注意点) — 次の指は前の指が離れた直後に置かれ、ステップは成功のままです。間隔が必要なら、コマンドを分けて間に `wait()` を入れます。
+- [iOS の `gesture` では、指が1本も触れていない時間が書いた長さと少しずれることがある](../commands/gestures_ja.md#注意点) — 正確な間隔を前提にしません。決まった時間内に2回押す必要があるなら `doubleTap` を使います。
 - [iOS の `setPickerValue` は、値で合わなかったホイールを押して隣の行を確認する](../commands/gestures_ja.md#注意点) — 値の指定で動かないホイールで届くのは隣の行までです。遠い行は中心から1行ずれた所を押して1行ずつ回します。
 - [`setPickerValue` が回すのはホイール1本だけ](../commands/gestures_ja.md#注意点) — ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールやホイールでない要素は、何も送る前に拒否します。
 - [Android の `setPickerValue` は他のホイールを戻すことがある](../commands/gestures_ja.md#注意点) — 回している間に1行だけ動いたホイール(分が 59 と 00 の境を越えたときの時、午前・午後)は、元の値へ戻して警告に残します。それ以外の変化は警告に出すだけです。
@@ -305,7 +305,7 @@
 - [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり押せて覆われていないときだけ押し、注記が付きます。序数だけのセレクタは調べません。
 - [inapp-boost の実行ではタップの行に `activate did not fire -> synthetic touch` / `fell back to XCUITest` の注記が付くことがある](../commands/tap_ja.md#注意点) — どちらもステップは成功のままで、作成時の MCP では出ません。押した結果は後続の検証で確認します。
 - [iOS で XCUITest を使って押すときは、アプリが落ち着くのを待ってから押す(知らせが来なければ画面の要素が 0.65 秒変わらなくなるまで)](../commands/tap_ja.md#注意点) — 切り替えのアニメーションが長いアプリでタップが効かないときは、アプリプロファイルの `stableBeforeTouchSeconds` を上げます。
-- [Compose Multiplatform の半分のシートの裏で描かれていない行は、押せていないのに成功することがある(iOS の xcuitest モード・MCP)](../commands/tap_ja.md#注意点) — 行の中心がシートの要素の隙間に当たったときなどです。押した後に結果を確認します。
+- [Compose Multiplatform の半分のシートの裏で描かれていない行は、押せていないのに成功することがある(iOS の xcuitest モード・MCP)](../commands/tap_ja.md#注意点) — 多くは押さずに失敗しますが、行の一部が見えていると OS が報告しているときは見分けられません。押した後に結果を確認します。
 
 ### テキストの検証(textIs, textContains, …)
 - [比べ方の約束は4つ](../commands/text_assertion_ja.md#注意点) — 見えているとおりに比較・半角と全角スペースと改行は区別(`ft_snapshot` の行は改行を空白で表示する)・空の期待値は不可・正規表現は書いたとおりです。

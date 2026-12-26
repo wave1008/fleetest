@@ -62,6 +62,24 @@ final class MCPOtherLayerHitTestTests: XCTestCase {
         XCTAssertTrue(fake.calls.contains { $0.hasPrefix("tap(") }, "\(fake.calls)")
     }
 
+    /// 重なる相手が無くても、申告の可視域が大きさ 0 の対象は false の答えで撃たずに断る(DSL と同じ `DeclaredVisibleFrame.isEmptyDeclared`)
+    func testEmptyDeclaredVisibleAreaRefusesOnlyOnFalse() async throws {
+        for (answer, fires) in [(HitTestAnswer.hittable(false), false), (.hittable(true), true)] {
+            let (server, fake) = make(sameList: true, answer: answer)
+            var row = fake.snapshotResponse.elements[1]
+            row.visibleFrame = FTRect(x: 0, y: 400, width: 0, height: 0)
+            fake.snapshotResponse.elements = [fake.snapshotResponse.elements[0], row]
+            do {
+                _ = try await tap(server)
+                XCTAssertTrue(fires, "撃たずに断る")
+            } catch {
+                XCTAssertFalse(fires, "\(error)")
+                XCTAssertTrue("\(error)".contains("visible area is reported as empty"), "\(error)")
+            }
+            XCTAssertEqual(fake.calls.contains { $0.hasPrefix("tap(") }, fires, "\(fake.calls)")
+        }
+    }
+
     /// CMP の木: 送れる容器が画面全体の1つだけで、シートの一覧は送れると申告されない(DSL と同じ `sharedFullScreenScrollerOverlapProbe`)
     func testSheetRowSharingTheFullScreenScrollerRefusesOnlyOnFalse() async throws {
         for (answer, fires) in [(HitTestAnswer.hittable(false), false), (.hittable(true), true)] {

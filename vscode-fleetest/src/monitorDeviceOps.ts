@@ -100,6 +100,7 @@ export class MonitorDeviceOps {
 
   /** キューが空になったら解決する待ち手(「テストを実行」の起動待ち。monitorPanel)。 */
   private queueIdleWaiters: (() => void)[] = [];
+  private installedDevicesRequest = 0;
 
   /** ライフサイクルキューが空になるまで待つ(既に空なら即解決)。「テストを実行」が
    * 一括起動の完了を待ってから run を投げるための口 —— 中断で bulk up を止めた場合も
@@ -1306,6 +1307,9 @@ export class MonitorDeviceOps {
    * JSON.parse する。source の扱いも runDeviceCatalog と同じ)。
    */
   runInstalledDevices(source: DeviceCommandSource): void {
+    // 応答は要求の機械を持たない。期限切れで撃ち直した後に届く古い応答は、新しい要求の行に見えるので返さない
+    // (webview の requestGate は新しい要求の1通を待っている)
+    const request = ++this.installedDevicesRequest;
     const config = this.deps.getConfig();
     const args = deviceCommandArgs(source, ["api", "installed-devices"]);
 
@@ -1337,7 +1341,7 @@ export class MonitorDeviceOps {
 
     let responded = false;
     const respond = (message: MonitorToWebviewMessage): void => {
-      if (responded) {
+      if (responded || request !== this.installedDevicesRequest) {
         return;
       }
       responded = true;

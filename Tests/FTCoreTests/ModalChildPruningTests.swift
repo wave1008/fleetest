@@ -41,5 +41,7 @@ final class ModalChildPruningTests: XCTestCase {
         XCTAssertTrue(snapshot.contains("let allChildren = axChildren(node)"))
         XCTAssertTrue(snapshot.contains("let children = modalChildOnly(allChildren, tally: tally)"))
         XCTAssertTrue(snapshot.contains("BridgeAPI.visibleModalChildStart"))
+        XCTAssertTrue(snapshot.contains("$0.alpha >= 0.01 && !$0.accessibilityElementsHidden }"),
+                      "閉じ始めたメニューの入れ物(旗は残り中身は AX から外れる)で背面を落とすと木が0要素になる")
     }
 }

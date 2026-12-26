@@ -50,4 +50,23 @@ final class MCPScrollToFallbackTests: XCTestCase {
             XCTAssertFalse(message.contains("FlowLocator("), message)
         }
     }
+
+    /// 送れない軸で見切れたまま止まった事実を、ft_batch と同じく ft_scroll_to の応答にも載せる
+    func testAnUnresolvedClipIsReportedInTheResponse() async throws {
+        func el(_ ref: Int, _ id: String, _ frame: FTRect, depth: Int, scrollable: Bool) -> ElementInfo {
+            var e = ElementInfo(ref: ref, type: "other", identifier: id, label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: frame, depth: depth)
+            e.scrollable = scrollable
+            return e
+        }
+        driver.snapshotResponse = SnapshotResponse(
+            sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+            elements: [el(100, "list_nested", FTRect(x: 16, y: 157, width: 370, height: 701), depth: 0, scrollable: true),
+                       el(101, "shelf_4", FTRect(x: 16, y: 300, width: 370, height: 120), depth: 1, scrollable: true),
+                       el(1, "card_4_02", FTRect(x: 312, y: 300, width: 140, height: 120), depth: 2, scrollable: false)],
+            truncatedCount: 0)
+        let text = body(try await server.call(tool: "ft_scroll_to",
+                                              args: ["selector": "#card_4_02", "scrollFrame": "#list_nested"]))
+        XCTAssertTrue(text.contains("sideways by 66"), text)
+    }
 }

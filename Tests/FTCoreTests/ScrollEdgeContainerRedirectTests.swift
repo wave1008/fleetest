@@ -99,6 +99,16 @@ final class ScrollEdgeContainerRedirectTests: XCTestCase {
         XCTAssertFalse(note.contains("did not move"), note)
     }
 
+    /// Android も払い直した後に一覧の枠が変わる(縮むヘッダ)。以降の払いは今の枠へ送る
+    func testAndroidRedirectFollowsTheListFrameAfterItMoves() async {
+        let driver = LowEdgeListDriver(containers: [low])
+        let moved = FTRect(x: 0, y: 780, width: 2400, height: 300)
+        driver.frameAfterFirstMove = moved
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.paths.last?.region, moved)
+    }
+
     /// 反例: 容器が2つ(どちらを動かすか決まらない)なら当てずっぽうに払わず、従来どおり端と確定する
     func testDoesNotRedirectWhenSeveralContainers() async {
         let driver = LowEdgeListDriver(containers: [low, FTRect(x: 0, y: 0, width: 2400, height: 300)])
@@ -138,6 +148,47 @@ final class ScrollEdgeContainerRedirectTests: XCTestCase {
         XCTAssertNotNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: true, finger: .up, liftedModal: false),
                         "動いた後でも、始点が一覧の外で一覧がまだ送れると申告していれば払い直す")
         XCTAssertNil(ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false, contentEverMoved: false, finger: .up, liftedModal: true))
+    }
+
+    /// 横向きの iOS: 見出しの帯が伸びて一覧の上端が既定の始点(高さの 0.25)より下がったら、動いた後でも一覧の中で払い直す
+    func testAfterMovingOnIOSTheRedirectNeedsTheSearchStartOutsideTheList() {
+        func target(top: Double, isAndroid: Bool = false) -> ElementInfo? {
+            let list = ElementInfo(ref: 10, type: "collectionView", identifier: "grid", label: nil, value: nil, placeholder: nil,
+                                   enabled: true, frame: FTRect(x: 0, y: top, width: 678, height: 466 - top), depth: 1, scrollable: true)
+            let cells = (0..<9).map { n in
+                ElementInfo(ref: 20 + n, type: "button", identifier: "cell_\(n)", label: nil, value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 16 + Double(n % 3) * 220, y: top + Double(n / 3) * 100, width: 182, height: 96), depth: 2)
+            }
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 678, height: 466),
+                                            elements: [list] + cells, truncatedCount: 0)
+            return ContainerRedirect.target(in: snapshot, step: step(), vertical: true, alreadyTried: false,
+                                            contentEverMoved: true, finger: .down, liftedModal: false, isAndroid: isAndroid)
+        }
+        XCTAssertNotNil(target(top: 124.7))
+        XCTAssertNil(target(top: 70), "始点が一覧の中")
+        XCTAssertNil(target(top: 124.7, isAndroid: true), "申告を読める OS は申告で決める")
+    }
+
+    /// 払い直しの始点が浮いたボタンに乗るときだけ、広い方の脇へ平行にずらす(iPhone Duo の実測の枠)
+    func testTheRedirectStartIsMovedOffAFloatingButton() {
+        func el(_ ref: Int, _ type: String, _ frame: FTRect, depth: Int, scrollable: Bool = false) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: frame, depth: depth, scrollable: scrollable)
+        }
+        let list = el(1, "scrollView", FTRect(x: 0, y: 100, width: 466, height: 500), depth: 1, scrollable: true)
+        let row = el(2, "button", FTRect(x: 0, y: 440, width: 466, height: 80), depth: 2)
+        let path = FTSwipePath(fromX: 233, fromY: 475, toX: 233, toY: 225, region: list.frame)
+        func moved(_ extra: [ElementInfo]) -> FTSwipePath {
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 466, height: 678),
+                                            elements: [list, row] + extra, truncatedCount: 0)
+            return ContainerRedirect.clearingFloatingPressable(path, container: list, in: snapshot, vertical: true, reach: 16)
+        }
+        XCTAssertEqual(moved([]), path, "一覧の行は避けない")
+        XCTAssertEqual(moved([el(3, "button", FTRect(x: 226, y: 458, width: 56, height: 56), depth: 1)]),
+                       FTSwipePath(fromX: 113, fromY: 475, toX: 113, toY: 225, region: list.frame))
+        XCTAssertEqual(moved([el(3, "button", FTRect(x: 226, y: 458, width: 56, height: 56), depth: 2)]).fromX, 113,
+                       "CMP の iOS: ボタンも行も同じ容器の子に平らに並ぶ")
+        XCTAssertEqual(moved([el(3, "button", FTRect(x: 0, y: 458, width: 466, height: 56), depth: 1)]), path, "脇に余地が無い")
     }
 
     /// 動いた後の払い直しは、始点が容器の中・端と申告した容器・申告の無い容器では掛けない

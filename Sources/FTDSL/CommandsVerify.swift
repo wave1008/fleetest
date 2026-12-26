@@ -264,9 +264,11 @@ private func expectedLooksLikeSelector(_ expected: String, verb: String,
                                        file: StaticString, line: UInt) -> FTElement? {
     guard FTSelector.selectorLikeInputError(expected) != nil else { return nil }
     let core = FTRuntime.requireCore(command: verb)
+    // 読む先はコマンドごとに違う(idIs は id・value 系は value)
+    let subject = verb == "idIs" ? "id" : verb.hasPrefix("value") ? "value" : "text"
     core.perform(step: FlowStep(assert: verb), description: "\(verb) \"\(expected)\"",
                  command: verb,
-                 commandError: "`\(verb)(\"\(expected)\")` checks the text of the element grabbed last"
+                 commandError: "`\(verb)(\"\(expected)\")` checks the \(subject) of the element grabbed last"
                      + " — the single-argument form takes an expected value, not a selector."
                      + " Write select(\"\(expected)\") first, or use select(<selector>).\(verb)(<expected>).",
                  file: file, line: line)

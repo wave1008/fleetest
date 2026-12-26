@@ -60,6 +60,8 @@ extension StepExecutor {
                 frame: target, identifier: identifier, scale: scale,
                 durationSeconds: step.duration ?? tunables.defaultPinchDuration,
                 phase: &phase)
+            // 指定の要素が見つからず全体をピンチした等、撃ったドライバの注記
+            bandNote = (viaXCUITest ? typeDriver : driver)?.lastActionNote
         case "doubleTap":
             let band = await bandClearedTap(for: target, screen: viewport, safeAreaTop: safeAreaTop)
             viaXCUITest = try await doubleTapWithFallback(x: target.centerX, y: band?.y ?? target.centerY,

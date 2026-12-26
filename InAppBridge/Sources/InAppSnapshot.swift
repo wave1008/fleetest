@@ -349,7 +349,7 @@ enum InAppSnapshot {
         let views = children.map { $0 as? UIView }
         let modal = BridgeAPI.visibleModalChildStart(
             isModal: views.map { $0?.accessibilityViewIsModal ?? false },
-            isVisible: views.map { $0.map { !$0.isHidden && $0.alpha >= 0.01 } ?? false })
+            isVisible: views.map { $0.map { !$0.isHidden && $0.alpha >= 0.01 && !$0.accessibilityElementsHidden } ?? false })
         guard let start = modal else { return children }
         let droppedNodes = children[..<start].filter { node in
             guard let view = node as? UIView else { return true }

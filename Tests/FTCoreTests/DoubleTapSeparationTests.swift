@@ -45,3 +45,48 @@ final class DoubleTapSeparationTests: XCTestCase {
         XCTAssertLessThan(done.lowerBound, noted.lowerBound)
     }
 }
+
+/// `gesture` の、どの指も触れていない休みで送信を分ける組み方
+final class GestureIdleGapsTests: XCTestCase {
+    func testFingersAreSplitOnlyWhereNoFingerIsDown() {
+        let groups = GestureIdleGaps.groups([(1.2, 1.3), (0, 0.1), (0.5, 0.9), (0.7, 1.0)])
+        XCTAssertEqual(groups.map(\.start), [0, 0.5, 1.2])
+        XCTAssertEqual(groups.map(\.fingers), [[1], [2, 3], [0]])
+        XCTAssertEqual(GestureIdleGaps.groups([(0, 1), (0.2, 0.3), (0.6, 0.8)]).map(\.fingers), [[0, 1, 2]],
+                       "長く触れている指がある間は休みではない")
+    }
+
+    /// 1つの record に入れると XCTest が休みを詰める(ランナーが組に分けて送っていること)
+    func testTheRunnerSendsGesturesThroughTheIdleGapSplit() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let router = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(router.range(of: "private func handleGesture("))
+        XCTAssertTrue(router[start.upperBound...].prefix(1500).contains("CoordinatePinch.synthesizeKeepingIdleGaps("))
+    }
+
+    func testTheWaitBeforeAGroupKeepsTheWrittenPause() throws {
+        XCTAssertEqual(GestureIdleGaps.wait(start: 1.7, firstStart: 0.5, elapsed: 0.2), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(GestureIdleGaps.wait(start: 0.5, firstStart: 0.5, elapsed: 0), 0, "最初の組は待たない")
+        XCTAssertEqual(GestureIdleGaps.wait(start: 1, firstStart: 0, elapsed: 1.4), 0, "過ぎていれば待たない")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/CoordinatePinch.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "static func synthesizeKeepingIdleGaps("))
+        let body = source[start.upperBound...]
+        let sleep = try XCTUnwrap(body.range(of: "Thread.sleep(forTimeInterval: GestureIdleGaps.wait("))
+        let send = try XCTUnwrap(body.range(of: "try synthesize("))
+        XCTAssertLessThan(sleep.lowerBound, send.lowerBound)
+    }
+
+    /// 2組目以降の失敗は、先の組が届いていることを言い、`reason`(= 届いていないと確定した印)を付けない
+    func testAFailureAfterTheFirstGroupSaysTheEarlierFingersWereSent() throws {
+        let message = GestureIdleGaps.partlySentMessage(sentFingers: 2, cause: "X")
+        XCTAssertTrue(message.contains("the first 2 finger(s) were already sent"))
+        XCTAssertTrue(message.hasSuffix("X"))
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/CoordinatePinch.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "catch let error as BridgeError where index > 0 {"))
+        let body = source[start.upperBound...].prefix(260)
+        XCTAssertTrue(body.contains("GestureIdleGaps.partlySentMessage("))
+        XCTAssertFalse(body.contains("reason:"))
+    }
+}

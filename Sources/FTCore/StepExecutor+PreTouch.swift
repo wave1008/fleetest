@@ -503,6 +503,15 @@ extension StepExecutor {
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
+            } else if !isAndroid, DeclaredVisibleFrame.isEmptyDeclared(element) {
+                // 重なる相手が無くても、可視域の申告が大きさ 0 の対象は描かれていないことがある(CMP の半分のシートの裏の行 =
+                // 隙間に当たると何も起きず ✅)。in-app の木は申告を持たない = XCUITest の木だけ。答えられない回は断らない
+                if await driver.hitTest(query: HitTestQuery(element)) == .hittable(false) {
+                    return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position,"
+                        + " and its visible area is reported as empty, so it may not be drawn there (nothing was touched)."
+                        + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)
+                        + FailureTextLayout.remedyLine("Bring it into view first (scroll the list, or open the sheet further)"))
+                }
             }
             // 容器の縁に貼り付いた見出しの下(木の並びでは見出しが奥 = 上の3つは拾わない)。塗り順の無い木では送り出しを撃たない
             // (`liftCoveredTarget`)ので、赤になったときに名指す(E2EX の sticky・xcuitest = OI-216)

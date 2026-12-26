@@ -16,9 +16,65 @@ enum ContainerRedirect {
         // (キーボードを閉じる前後の1本目だけ一覧の中を払い、以後は既定の始点が低い一覧の外へ戻る横向きの画面。払い直さないと上端と読んで
         // 在る要素の notExist を通す)
         guard contentEverMoved else { return found }
+        // 送れる向きの申告が無い iOS は、探索の既定の始点が外れたことで決める(始点が中にある一覧も端で同じ本数を払っている)。
+        // 軸の証拠は、払う軸に子が2段以上あり、別の軸に動くと言えないこと(グリッドは行も列もあり `showsAxis` では縦と言えない)
+        if !isAndroid, found.scrollActions == nil {
+            return searchStartMissed(found.frame, screen: snapshot.screen, finger: finger)
+                && ContainerGeometry.spreadsDirectChildren(of: found, in: snapshot.elements, vertical: vertical)
+                && !ContainerGeometry.runsOtherAxis(found, in: snapshot.elements, vertical: vertical) ? found : nil
+        }
         // 軸の証拠も求める(申告が汎用の forward だけのページャの中を縦に払うと、項目を押しうる)
         return edgeStartMissed(found.frame, screen: snapshot.screen) && declaresItCanMove(found, finger: finger)
             && ContainerGeometry.showsAxis(found, in: snapshot.elements, vertical: vertical) ? found : nil
+    }
+
+    /// iOS の探索の既定の払い(枠なし)が容器の外から始まるか。始点は横向きなら払う軸の `BridgeAPI.defaultSwipeMarginRatio`、
+    /// 縦向きなら画面の中心(ブリッジの `landscapeDefaultSwipe` / `swipeUp()` と同じ)
+    static func searchStartMissed(_ container: FTRect, screen: FTRect, finger: FTSwipeDirection) -> Bool {
+        guard screen.width > screen.height else { return edgeStartMissed(container, screen: screen) }
+        let near = BridgeAPI.defaultSwipeMarginRatio
+        let x: Double, y: Double
+        switch finger {
+        case .up: (x, y) = (0.5, min(1 - near, max(near, 1 - BridgeAPI.bottomChromeClearance / screen.height)))
+        case .down: (x, y) = (0.5, near)
+        case .left: (x, y) = (1 - near, 0.5)
+        case .right: (x, y) = (near, 0.5)
+        }
+        let px = screen.x + screen.width * x, py = screen.y + screen.height * y
+        return !(px >= container.x && px < container.x + container.width && py >= container.y && py < container.y + container.height)
+    }
+
+    /// 払い直しの始点が浮いている押せる要素の上なら、払いを横へ平行にずらす(ボタンが指を取り、一覧が動かない)。浮いている =
+    /// 容器の外に属する、または同じ点に系譜の違う要素(下を通る行)が重なる(CMP の iOS はボタンも行も同じ容器の子に平らに並ぶ)。
+    /// ずらす先はその要素の両脇の広い方の真ん中。どちらにも余地が無い・別の浮いた要素に当たるなら元のまま
+    static func clearingFloatingPressable(_ path: FTSwipePath, container: ElementInfo, in snapshot: SnapshotResponse,
+                                          vertical: Bool, reach: Double) -> FTSwipePath {
+        guard let area = ScrollGeometry.intersection(container.frame, snapshot.screen) else { return path }
+        let own = TapTargetGeometry.lineage(of: container, in: snapshot.elements)
+            .union(LocatorResolver.descendants(of: container, in: snapshot.elements).map(\.ref))
+        let ancestors = TapTargetGeometry.lineage(of: container, in: snapshot.elements)
+            .subtracting(LocatorResolver.descendants(of: container, in: snapshot.elements).map(\.ref))
+        func over(_ cross: Double) -> ElementInfo? {
+            let here = snapshot.elements.filter {
+                !ancestors.contains($0.ref) && $0.frame.containsClosed(x: vertical ? cross : path.fromX, y: vertical ? path.fromY : cross)
+            }
+            // 下を通る行も同じ条件に当たる(ボタンと互いに重なる)= 小さい方が浮いている物
+            return here.filter { candidate in
+                guard AmbiguousMatch.isPressable(candidate) else { return false }
+                if !own.contains(candidate.ref) { return true }
+                let lineage = TapTargetGeometry.lineage(of: candidate, in: snapshot.elements)
+                return here.contains { !lineage.contains($0.ref) }
+            }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        }
+        guard let cover = over(vertical ? path.fromX : path.fromY) else { return path }
+        let (low, high) = vertical ? (area.x, area.x + area.width) : (area.y, area.y + area.height)
+        let (from, to) = vertical ? (cover.frame.x, cover.frame.x + cover.frame.width)
+            : (cover.frame.y, cover.frame.y + cover.frame.height)
+        let sides = [(low, from), (to, high)].filter { $0.1 - $0.0 > reach * 2 }.sorted { $0.1 - $0.0 > $1.1 - $1.0 }
+        guard let cross = sides.map({ ($0.0 + $0.1) / 2 }).first(where: { over($0) == nil }) else { return path }
+        var moved = path
+        if vertical { moved.fromX = cross; moved.toX = cross } else { moved.fromY = cross; moved.toY = cross }
+        return moved
     }
 
     private static func candidate(in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool, alreadyTried: Bool,

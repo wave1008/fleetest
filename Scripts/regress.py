@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(ROOT, "Scripts"))
 import mark_exclusions  # noqa: E402  印の条件から外す赤(e2ex.sh と共有)
 import regress_placement_checks  # noqa: E402  クラスの寄せ方・run メモのマシン間の共有・画像分類器の検査
 import regress_device_restart  # noqa: E402  回帰の終わりの定期の起動し直し(DR-307)
+import remote_fleet  # noqa: E402  ssh の共通オプション(接続の上限・キープアライブ)
 FLEETEST = os.path.join(ROOT, ".build", "debug", "fleetest")
 REMOTE_CLONE = "~/fleetest-runner/fleetest"
 SSH_UNREACHABLE = 255
@@ -48,6 +49,20 @@ def _on_signal(signum, _frame):
     for proc in [_child] + list(_warmups):
         if proc is not None and proc.poll() is None:
             proc.send_signal(signal.SIGINT)
+
+
+def _on_hangup(signum, frame):
+    """端末を閉じた: 以後の出力は捨てて(書くと OSError で後始末が途中で切れる)、SIGINT と同じ中断にする"""
+    sys.stdout = sys.stderr = open(os.devnull, "w")
+    _on_signal(signum, frame)
+
+
+def install_signal_handlers():
+    signal.signal(signal.SIGINT, _on_signal)
+    signal.signal(signal.SIGTERM, _on_signal)
+    # nohup は SIGHUP を「無視」にして起こす。上書きすると端末を閉じた回帰が止まる
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, _on_hangup)
 
 
 def run_child(cmd, timed_log=None, **kwargs):
@@ -218,7 +233,7 @@ def command(host, args):
         return args
     remote = f"cd {REMOTE_CLONE} && {' '.join(shlex.quote(a) for a in args)}"
     # ログイン shell(zsh -lc)= ~/.zprofile の PATH(Scripts/e2ex.sh の --on と同じ)。-tt = 手元が切れたら向こうへ HUP が届く
-    return ["ssh", "-tt", "-o", "BatchMode=yes", host, f"zsh -lc {shlex.quote(remote)}"]
+    return ["ssh", "-tt", *remote_fleet.SSH_OPTIONS, host, f"zsh -lc {shlex.quote(remote)}"]
 
 
 def record_machine_states(fleet, run_dir, stage):
@@ -751,8 +766,7 @@ def run_stages_after_prebuild(opts, fleet, targets, suts, suites, witness, run_d
     finish_scenario_prebuild(*prebuild)
     # 配信は止めてから回す(ユーザー決定 2026-11-11。配信ありの回帰は手元の Android が白紙・固まりで赤になり、
     # 止めて回し直すと通った = 11/1・11/11)。止めた分は終わり・中断のどちらでも finally で戻す
-    signal.signal(signal.SIGINT, _on_signal)
-    signal.signal(signal.SIGTERM, _on_signal)
+    install_signal_handlers()
     print(f"==> 全マシンのモニター(配信)を止めます(最長 {MONITOR_HOLD_MINUTES} 分。終われば戻します)")
     hold_monitors(fleet, "pause")
     try:

@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "Scripts"))
 import regress  # noqa: E402  machines() / misaligned() / command() の手本をそのまま使う(アラインの条件を割らない)
+import remote_fleet  # noqa: E402  ssh の共通オプション(接続の上限・キープアライブ)
 
 FLEETEST = regress.FLEETEST
 DEFAULT_EST = 60      # 秒。手元に実績の run が無い対照の見込み所要(取る順を決めるだけ。尽きても何も起きない)
@@ -254,7 +255,7 @@ class CrashHolder:
 
     def start(self):
         remote = f"cd {regress.REMOTE_CLONE} && bash -c {shlex.quote(self.INNER)}"
-        cmd = ["ssh", "-tt", "-o", "BatchMode=yes", self.host, f"zsh -lc {shlex.quote(remote)}"]
+        cmd = ["ssh", "-tt", *remote_fleet.SSH_OPTIONS, self.host, f"zsh -lc {shlex.quote(remote)}"]
         self.proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, errors="replace", process_group=0)
         threading.Thread(target=self._read, daemon=True).start()
@@ -318,7 +319,7 @@ class Runner:
         host = self.hosts.get(machine)
         cmd = ["xcrun", "simctl", *args]
         if host:
-            cmd = ["ssh", "-o", "BatchMode=yes", host, "zsh -lc " + shlex.quote(" ".join(shlex.quote(a) for a in cmd))]
+            cmd = ["ssh", *remote_fleet.SSH_OPTIONS, host, "zsh -lc " + shlex.quote(" ".join(shlex.quote(a) for a in cmd))]
         try:
             return subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=90)
         except (OSError, subprocess.TimeoutExpired):

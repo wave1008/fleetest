@@ -170,9 +170,14 @@ if [ "$MODE" = "runner" ]; then
 
   kv base "$BASE"
 
-  # ---- Aqua セッション在否。RR-5「準備状態の判定は両モード共通で stat -f%Su /dev/console」 ------
-  console_user="$(stat -f%Su /dev/console 2>/dev/null || echo unknown)"
+  # ---- Aqua セッション在否(RR-5)。順はディスパッチ側(RemoteProbe.consoleUserCommand)と同じ =
+  #      先に自分の gui ドメイン(画面共有だけのログインは /dev/console が root のまま) ------
   runner_user="$(id -un)"
+  if launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
+    console_user="$runner_user"
+  else
+    console_user="$(stat -f%Su /dev/console 2>/dev/null || echo unknown)"
+  fi
   kv console_user "$console_user"
   kv runner_user "$runner_user"
   if [ "$console_user" = "$runner_user" ] && [ "$console_user" != "unknown" ]; then

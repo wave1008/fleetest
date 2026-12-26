@@ -74,7 +74,8 @@ def sh(args, **kw):
 
 def ssh_cmd(host, script, tty=False, connect_timeout=None):
     """`zsh -lc` = ログインシェルの PATH(Scripts/regress.py の command と同じ)。script にグロブを書かない"""
-    opts = ["-o", "BatchMode=yes"]
+    # キープアライブの値は Sources/FTRemote/SSHOptions.swift と同じ
+    opts = ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"]
     if connect_timeout:
         opts += ["-o", f"ConnectTimeout={connect_timeout}"]
     return ["ssh"] + (["-tt"] if tty else []) + opts + [host, f"zsh -lc {shlex.quote(script)}"]
@@ -322,7 +323,7 @@ def sync(ws):
     err = remote_purge(ws.host, ws.path)
     if err:
         return err
-    r = sh(rsync + ["-e", "ssh -o BatchMode=yes", f"{repo}/", f"{ws.host}:{ws.path}/"])
+    r = sh(rsync + ["-e", "ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4", f"{repo}/", f"{ws.host}:{ws.path}/"])
     if r.returncode != 0:
         return f"rsync to {ws.label} failed: {r.stderr.strip()[:200]}"
     current = sh(ssh_cmd(ws.host, f"cat ~/{ws.path}/Package.swift 2>/dev/null"), stdin=subprocess.DEVNULL)

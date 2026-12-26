@@ -26,7 +26,7 @@ final class FTRuntimeFailureKindTests: XCTestCase {
                 screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                 elements: [ElementInfo(ref: 1, type: "textField", identifier: "field", label: nil,
                                        value: "leftover", placeholder: nil, enabled: true,
-                                       frame: FTRect(x: 1, y: 1, width: 100, height: 20), depth: 0)],
+                                       frame: FTRect(x: 1, y: 1, width: 100, height: 56), depth: 0)],
                 truncatedCount: 0)
         }
         func tap(ref: Int) async throws {}
@@ -68,5 +68,25 @@ final class FTRuntimeFailureKindTests: XCTestCase {
             + " (not checked against the screen: the screen could not be captured)")
         XCTAssertNil(failed.failureKind,
                      "StepExecutor が素性を名乗らなかった失敗を .timeout に丸めてはいけない")
+    }
+
+    /// 1引数の検証にセレクタを渡した断りは、そのコマンドが読む欄(id / value / text)を言う
+    func testSelectorShapedExpectedValueRefusalNamesTheFieldTheCommandReads() {
+        func detail(_ body: @escaping () -> Void) -> String {
+            var events: [ScenarioEvent] = []
+            let core = FTDriveCore(driver: StuckClearInputDriver(), platform: "ios",
+                                   app: "com.example.app", scenarioID: "T.S0020", scenarioTitle: "t",
+                                   delegate: nil, healingEnabled: false, tunables: RunTunables(), dryRun: true,
+                                   fingerprintCacheURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                                       .appendingPathComponent("ft-heal-test-selectorshaped.json"),
+                                   emit: { events.append($0) })
+            FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+            defer { FTRuntime.tearDown() }
+            scenario { scene(1, "s") { FTDSL.expectation { body() } } }
+            return events.first { $0.kind == "step" && $0.status == "failed" }?.detail ?? ""
+        }
+        XCTAssertTrue(detail { idIs("#a") }.contains("checks the id of"), detail { idIs("#a") })
+        XCTAssertTrue(detail { valueIs("#a") }.contains("checks the value of"), detail { valueIs("#a") })
+        XCTAssertTrue(detail { textIs("#a") }.contains("checks the text of"), detail { textIs("#a") })
     }
 }

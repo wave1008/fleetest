@@ -12,9 +12,10 @@ import FTCore
 
 enum ProfileSupplyLanes {
     /// 供給の出口で、作った直後には持っていたが残らなかった台(画面の確認・回復・インストールで外れた台)の占有を放す。
-    /// 放すのはこのレーンが `noteBuilt` で名指しした鍵だけ(相手レーンの鍵に触らない)。段の途中では放さない
+    /// 放すのはこのレーンが `noteBuilt` で名指しした鍵だけ(相手レーンの鍵に触らない)。段の途中では放さない。
+    /// 残った台は占有を持ち直す(回復で戻った台・入れ替わった台)。他の run が持っている台は奪わず警告だけ
     static func releasingDroppedLeases(
-        _ supplyLease: SupplyLeaseHolder?,
+        _ supplyLease: SupplyLeaseHolder?, leaseStateDir: URL?, log: (String) -> Void,
         lane: (_ noteBuilt: ([RunWorker]) -> Void) async throws -> [RunWorker]
     ) async rethrows -> [RunWorker] {
         func keys(_ workers: [RunWorker]) -> Set<String> {
@@ -25,6 +26,15 @@ enum ProfileSupplyLanes {
         defer { supplyLease?.releaseKeys(Array(built.subtracting(remaining))) }
         let workers = try await lane { built.formUnion(keys($0)) }
         remaining = keys(workers)
+        for worker in workers {
+            guard let key = worker.connection.serial ?? worker.connection.udid else { continue }
+            let holder = leaseStateDir.flatMap { RunLease.holderPID(stateDir: $0, key: key) }
+            if let holder, holder != ProcessInfo.processInfo.processIdentifier {
+                log("⚠️ \(worker.label): another fleetest run (pid \(holder)) holds this device — not taking over its lease")
+            } else {
+                supplyLease?.hold(keys: [key])
+            }
+        }
         return workers
     }
 
@@ -42,7 +52,9 @@ enum ProfileSupplyLanes {
         wipeStatus: (@Sendable (String, String) -> Void)? = nil,
         log: @escaping @Sendable (String) -> Void
     ) async throws -> [RunWorker] {
-        try await releasingDroppedLeases(supplyLease) { noteBuilt in
+        try await releasingDroppedLeases(
+            supplyLease, leaseStateDir: (try? RepoRoot.find())?.appendingPathComponent(".fleetest"), log: log
+        ) { noteBuilt in
             let stateDir = (try? RepoRoot.find())?.appendingPathComponent(".fleetest")
             var wipedAndroid: [String] = []
             // Wipe Data・GPU 復帰・レーンの起動も lease の中で(消去・再起動の最中に他の操作へ台を渡さない)。
@@ -140,7 +152,9 @@ enum ProfileSupplyLanes {
         supplyStage: SupplyStageReporter?,
         triage: BlankTriageBox, isStopped: @escaping @Sendable () -> Bool, log: @escaping @Sendable (String) -> Void
     ) async -> [RunWorker] {
-        await releasingDroppedLeases(supplyLease) { noteBuilt in
+        await releasingDroppedLeases(
+            supplyLease, leaseStateDir: (try? RepoRoot.find())?.appendingPathComponent(".fleetest"), log: log
+        ) { noteBuilt in
             do {
                 PhaseLog.mark("ios-workers-start")
                 let repoRoot = try RepoRoot.find()

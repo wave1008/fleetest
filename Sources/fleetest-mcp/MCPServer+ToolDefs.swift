@@ -443,7 +443,8 @@ extension MCPServer {
             "orientation": ["type": "string", "enum": ["portrait", "landscape"]],
         ], extra: foldingProperties, required: ["orientation"]),
         tool("ft_fold", "Fold or unfold a foldable device and return the settled tree of the screen that "
-            + "is showing now (new coordinates; earlier refs no longer resolve). Give exactly one of state "
+            + "is showing now (new coordinates; earlier refs are matched to elements again by identity, not "
+            + "position — use the new refs below). Give exactly one of state "
             + "or degrees. state fold/unfold waits (waitSeconds) until the device reports it switched; "
             + "degrees (0 = folded, 180 = unfolded) sets the hinge angle without checking which screen "
             + "shows — in-between angles depend on the previous state. Needs a foldable device: the iPhone "

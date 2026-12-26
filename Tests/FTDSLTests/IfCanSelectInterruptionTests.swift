@@ -205,4 +205,10 @@ final class IfCanSelectInterruptionTests: XCTestCase {
         XCTAssertEqual(driver.tappedRefs, [2])
         XCTAssertEqual(rounds, 1, "閉じた後に見直して1周は回ること")
     }
+
+    func testStoppedNoteNamesTheCommandThatStoppedTheApp() {
+        let outcome = FTDriveCore.CanSelectOutcome(found: false, dismissed: nil, stoppedByScenario: true,
+                                                   stoppedCommand: "removeApp")
+        XCTAssertEqual(stoppedNote(outcome), "the app was stopped by removeApp")
+    }
 }

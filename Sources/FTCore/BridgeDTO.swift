@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 396
+    public static let bridgeProtocolVersion = 397
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -223,7 +223,9 @@ public enum BridgeAPI {
     /// exist / tap が XCUITest と逆になった(実測 Simulator iOS 27.0 / E2EX-iOS: 4形とも背面の兄弟
     /// `UITransitionView` / `_UIContextMenuContainerView` が `accessibilityViewIsModal == true`。
     /// 確認ダイアログは popover 形式で hitTest が背面のボタンに当たる = hit view では見分けられない)。
-    /// 見えない(hidden / alpha < 0.01)view の旗は数えない(メニューの出入りで alpha 0 の旗付き view が残る)
+    /// 見えない(hidden / alpha < 0.01)view の旗は数えない(メニューの出入りで alpha 0 の旗付き view が残る)。
+    /// `accessibilityElementsHidden` の view の旗も数えない(閉じ始めたメニューの `_UIContextMenuContainerView` は不透明のまま約 1.2 秒
+    /// これが true になる。数えると背面を落とし、自分の中身も出ないので木が0要素になる。開いている間は false = iOS 27.3 で実測)
     public static func visibleModalChildStart(isModal: [Bool], isVisible: [Bool]) -> Int? {
         precondition(isModal.count == isVisible.count)
         return isModal.indices.last { isModal[$0] && isVisible[$0] }

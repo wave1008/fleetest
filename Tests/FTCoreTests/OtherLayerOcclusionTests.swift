@@ -383,6 +383,32 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         }
     }
 
+    /// 重なる相手が無くても、申告の可視域が大きさ 0 の対象だけは当たり判定を聞き、false なら撃たない。申告なし・一部見えている・Android は聞かない
+    func testEmptyDeclaredVisibleAreaAsksTheHitTestAndRefusesOnlyOnFalse() async {
+        func tree(_ visible: FTRect?) -> [ElementInfo] {
+            var row = element(2, "button", "row_main_07", "本文 07", FTRect(x: 0, y: 400, width: 402, height: 60), depth: 2)
+            row.visibleFrame = visible
+            return [element(1, "other", "list", "list", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 1, scrollable: true), row]
+        }
+        let empty = FTRect(x: 0, y: 400, width: 0, height: 0)
+        let (refused, outcome) = await run(tree(empty), answer: .hittable(false))
+        XCTAssertTrue(refused.taps.isEmpty, "撃った: \(refused.taps)")
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("visible area is reported as empty"), message)
+        XCTAssertEqual(refused.queries.count, 1)
+        for answer in [HitTestAnswer.hittable(true), .unavailable, .unresolvable] {
+            let (driver, outcome) = await run(tree(empty), answer: answer)
+            XCTAssertEqual(driver.taps.count, 1, "\(answer): \(outcome.status)")
+        }
+        let unasked: [(String, FTRect?, Bool)] = [("申告なし", nil, false), ("一部", FTRect(x: 0, y: 400, width: 402, height: 60), false),
+                                                  ("Android", empty, true)]
+        for (name, visible, android) in unasked {
+            let (driver, _) = await run(tree(visible), answer: .hittable(false), android: android)
+            XCTAssertEqual(driver.queries.count, 0, name)
+            XCTAssertEqual(driver.taps.count, 1, name)
+        }
+    }
+
     /// 同じ容器の中の重なりは別の層の門を開けない = false でも断らずに撃つ。押せる兄弟の最前面の覆いなので押す点は1回聞く
     /// (`hitPointAvoidedCovers`。false なら点は使わない)
     func testClosedGateNeverRefuses() async {

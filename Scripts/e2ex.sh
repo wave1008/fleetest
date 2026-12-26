@@ -62,7 +62,8 @@ for h in json.load(sys.stdin).get("hosts", []):
   REMOTE_CLONE="~/fleetest-runner/fleetest"
   echo "==> $MACHINE($HOST)で回す: Scripts/e2ex.sh $*"
   # ログイン shell(zsh -lc)で起こす = ~/.zprofile の PATH(fleetest-tools)と非対話 ssh の PATH 補正を兼ねる(-lc は ~/.zshrc を読まない)
-  exec ssh -tt -o BatchMode=yes "$HOST" "zsh -lc 'cd $REMOTE_CLONE && Scripts/e2ex.sh $*'"
+  # キープアライブの値は Sources/FTRemote/SSHOptions.swift と同じ
+  exec ssh -tt -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$HOST" "zsh -lc 'cd $REMOTE_CLONE && Scripts/e2ex.sh $*'"
 fi
 
 RECORD_FLAG="--set record=false"

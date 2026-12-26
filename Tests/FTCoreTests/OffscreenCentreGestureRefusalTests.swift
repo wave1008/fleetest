@@ -74,4 +74,14 @@ final class OffscreenCentreGestureRefusalTests: XCTestCase {
             action: "tap", step: FlowStep(action: "tap", locator: FlowLocator(id: "x")),
             element: el(1, "x", y: 900), screen: FTRect(x: 0, y: 0, width: 400, height: 800), isAndroid: false))
     }
+
+    /// ピンチでブリッジが返した注記はステップの注記に残る
+    func testPinchKeepsTheBridgeNote() async {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[el(1, "in", y: 100)]])
+        driver.actionNote = "pinched the whole screen instead"
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(FlowStep(action: "pinchOut", locator: FlowLocator(id: "in"), scale: 2.0))
+        XCTAssertTrue(outcome.driverFallback?.contains("pinched the whole screen instead") == true,
+                      "\(outcome.status): \(outcome.driverFallback ?? "nil")")
+    }
 }

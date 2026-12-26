@@ -1561,7 +1561,8 @@ final class BridgeRouter {
     private static let tapTouchDuration: TimeInterval = 0.05
     /// 1本目が触れてから2本目が触れるまでの間隔[秒](= OS のダブルタップ判定窓の内側。
     /// 1本目は `doubleTapTouchDuration` で離れる。ただし指が1本も触れていない休みは再生で詰められ、
-    /// アプリには2本目が1本目の離れた直後に届く = iOS 27.3 で観測。OI-965)
+    /// アプリには2本目が1本目の離れた直後に届く = iOS 27.3 で観測。
+    /// `handleGesture` は休みごとに分けて送る)
     private static let doubleTapSecondTouchDelay: TimeInterval = 0.25
 
     /// gesture / pinch が共有する指の検査(本数・点数・時刻の単調性・全体の秒数)。上限は
@@ -1684,13 +1685,13 @@ final class BridgeRouter {
                 + " XCSynthesizedEventRecord are gone), so a multi-finger timed gesture cannot be sent."
                 + " There is no fallback for this route on the XCUITest runner")
         }
-        try CoordinatePinch.synthesize(
+        try CoordinatePinch.synthesizeKeepingIdleGaps(
             fingers: req.fingers.map { finger in
                 finger.points.map { (point: CGPoint(x: $0.x, y: $0.y), offset: $0.t) }
             },
             name: "fleetest gesture",
             orientation: synthesisOrientation(),
-            display: DisplayRouting.target(for: app), systemUI: false)
+            display: DisplayRouting.target(for: app))
         return .json(OKResponse())
     }
 

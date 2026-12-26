@@ -24,6 +24,13 @@ import { paintMachineBadge } from './machineColors.js';
 
 // profileInfo 受信で更新(main.js が applyRunProfileInfo より先に呼ぶ)。
 let projectDeviceCatalog = [];
+// 今の行一覧を作った時のカタログ
+let renderedCatalog = '';
+
+/** 行一覧を作った後にカタログが変わったか(runProfilesTab.js が、値が同じ再ロードで行だけ作り直す判断に使う) */
+export function deviceCatalogChanged() {
+  return renderedCatalog !== JSON.stringify(projectDeviceCatalog);
+}
 
 // 表示中の実行プロファイルを読んだプロジェクト(除去の依頼に載せる)。runProfilesTab.js が runProfileProject と同時に渡す
 let deviceRowsProject = '';
@@ -153,6 +160,7 @@ function renderScopeWarning() {
 /** runProfilesTab.js の renderRunProfileEditor / requestRunProfileLoad が、選択中プロファイルの
  * devices(フルボディ)で行一覧を作り直すときに呼ぶ。 */
 export function renderDeviceRows(devices) {
+  renderedCatalog = JSON.stringify(projectDeviceCatalog);
   profileDevices = Array.isArray(devices) ? devices : [];
   const seen = new Set();
   const nextRows = [];

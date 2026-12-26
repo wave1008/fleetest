@@ -1150,8 +1150,8 @@ private func interruptNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
 }
 
 /// 読めなかった不成立が「止めたアプリだから」のとき、その事実を記録に残す(「本当に無い」と区別できる)
-private func stoppedNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
-    outcome.stoppedByScenario ? "the app was stopped by terminateApp" : nil
+func stoppedNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
+    outcome.stoppedByScenario ? "the app was stopped by \(outcome.stoppedCommand ?? "terminateApp")" : nil
 }
 
 /// 注記の断片を1つの注記(`shownNote`)にまとめる。無ければ nil

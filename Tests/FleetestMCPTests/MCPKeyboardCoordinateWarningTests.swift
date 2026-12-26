@@ -87,4 +87,11 @@ final class MCPKeyboardCoordinateWarningTests: XCTestCase {
         let noKeyboard = text(try await server.call(tool: "ft_tap", args: ["x": 540.0, "y": 2000.0]))
         XCTAssertFalse(noKeyboard.contains("soft keyboard"), noKeyboard)
     }
+
+    /// ピンチでブリッジが返した注記(指定どおりに撃てなかった等)は応答に載る
+    func testPinchResponseCarriesTheBridgeNote() async throws {
+        driver.lastActionNote = "pinched the whole screen instead"
+        let body = text(try await server.call(tool: "ft_pinch", args: ["x": 540.0, "y": 1000.0, "scale": 2.0]))
+        XCTAssertTrue(body.contains("pinched the whole screen instead"), body)
+    }
 }

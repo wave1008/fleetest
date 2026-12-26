@@ -293,6 +293,16 @@ extension RemoteDispatchTests {
 
     // MARK: - RemoteProbe.parseSessionInfo
 
+    func testSessionInfoSkipsSSHWarningsBeforeTheOutput() {
+        let warned = "Warning: Permanently added 'host' to the list of known hosts.\r\n/Users/ci\nalice\nalice\n"
+        XCTAssertEqual(RemoteProbe.parseSessionInfo(warned)?.home, "/Users/ci")
+        XCTAssertEqual(RemoteProbe.homeLine(warned), "/Users/ci")
+        XCTAssertNil(RemoteProbe.homeLine("Warning: something\r\n"))
+        let config = "/etc/ssh/ssh_config line 20: Unsupported option \"x\"\r\n/Users/ci\nalice\nalice\n"
+        XCTAssertEqual(RemoteProbe.parseSessionInfo(config)?.home, "/Users/ci")
+        XCTAssertEqual(RemoteProbe.homeLine(config), "/Users/ci")
+    }
+
     func testParseSessionInfoNormalThreeLines() {
         let info = RemoteProbe.parseSessionInfo("/Users/ci\nalice\nalice")
         XCTAssertEqual(info, RemoteSessionInfo(home: "/Users/ci", consoleUser: "alice", sshUser: "alice"))

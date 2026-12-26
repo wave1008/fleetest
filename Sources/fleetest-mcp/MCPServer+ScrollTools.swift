@@ -364,6 +364,7 @@ extension MCPServer {
         SlowCallWatchdog.mark("scroll search")
         var outcome = await executor.execute(step)
         SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("scroll search", outcome))
+        var clipFact = executor.unresolvedClipNote
         Self.splitReverseSweepPhase("scroll search:", outcome)
         sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
         if let switched = executor.scrollFrameSwitchNote { scrollFrameLabelNote += "note: \(switched).\n" }  // 探索が行の容器へ差し替えた注記(DSL は driverFallback)
@@ -519,6 +520,7 @@ extension MCPServer {
                 SlowCallWatchdog.mark("sheet rescue: searching again")
                 outcome = await retryExecutor.execute(step)
                 SlowCallWatchdog.renameCurrentPhase(Self.scrollPhaseName("sheet rescue: searching again", outcome))
+                clipFact = retryExecutor.unresolvedClipNote
                 Self.splitReverseSweepPhase("sheet rescue:", outcome)
                 sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = retryExecutor.declaredEdgeDeparture
                 do { after = try await freshSnapshot(scrollDriver, args: args) } catch { recordExpansionDrag(); throw error }
@@ -813,6 +815,8 @@ extension MCPServer {
         let timingNote = Self.scrollTimingNote(totalMs: totalMs, swipes: outcome.scrollSwipes,
                                                slowDrags: outcome.slowDrags,
                                                rescueMs: rescueMs, timing: outcome.timing, reverseSweep: outcome.reverseSweep)
+        // 見つけたが容器・画面からはみ出したままの事実(ft_batch の scrollTo と同じ文)。「scrolled to」だけだと全部見えていると読まれる
+        let clipNote = clipFact.map { " Note: \($0)." } ?? ""
         // **ghostNote と render で ghostFlags を共有**: 同じ `after` に対する
         // 応答1回ぶんのキャッシュ。SnapshotAnnotationCache のコメント参照(寿命はこの呼び出しだけ)
         let cache = SnapshotAnnotationCache()
@@ -821,14 +825,14 @@ extension MCPServer {
         recordSnapshot(after, scrollDriver is AndroidDriver ? "android" : "ios", args)  // 木を返す口は台帳へ(漏らすと探した id に dry-run が綴り誤りを疑う)
         if let inAppAlert = AlertTreeScope.frontInAppAlert(in: after) {
             return text(switched + scrollFrameLabelNote + sheetNote + timingNote
-                + Self.scrollToHeadline(selectorText, swipes: outcome.scrollSwipes, hiddenUnderChrome: landedHidden, underKeyboard: landedUnderKeyboard) + "\(landed)\(fallbackNote).\n"
+                + Self.scrollToHeadline(selectorText, swipes: outcome.scrollSwipes, hiddenUnderChrome: landedHidden, underKeyboard: landedUnderKeyboard) + "\(landed)\(fallbackNote).\(clipNote)\n"
                 + Self.inAppAlertNote(inAppAlert, in: after)
                 + SnapshotRenderer.render(AlertTreeScope.alertOnly(inAppAlert, in: after), flagging: [:],
                                           collapsingBulk: collapsingBulk, interactiveOnly: false,
                                           unit: Self.coordinateUnit(scrollDriver)))
         }
         return text(switched + scrollFrameLabelNote + sheetNote + timingNote
-            + Self.scrollToHeadline(selectorText, swipes: outcome.scrollSwipes, hiddenUnderChrome: landedHidden, underKeyboard: landedUnderKeyboard) + "\(landed)\(fallbackNote)."
+            + Self.scrollToHeadline(selectorText, swipes: outcome.scrollSwipes, hiddenUnderChrome: landedHidden, underKeyboard: landedUnderKeyboard) + "\(landed)\(fallbackNote).\(clipNote)"
             + " The refs below are fresh\n" + inheritedNote + scrollAreaNote
             // **ft_snapshot より少ない**(scrollFrame 候補・重複 id 系は出さない)。その差は
             // NoteCatalog の contexts が持つ = 2箇所の並びを読み比べる必要はない

@@ -192,11 +192,51 @@ extension TapTargetGeometry {
 
     /// キーボードに潜った対象を送るときに指を当てる領域 = 容器のうちキーボードより上(`uncoverDragArea` の中心線の判定を当てない。
     /// 理由は `uncoverKeyboardScrollJump`)
-    public static func keyboardUncoverDragArea(container: FTRect, keyboard: FTRect,
-                                               minimumHeight: Double = 120) -> FTRect? {
+    /// 低さの床は置かず、ドラッグを撃てる高さがあれば返す(`ScrollGeometry.canDrag`。iPad は 77pt しか残らないことがある)
+    public static func keyboardUncoverDragArea(container: FTRect, keyboard: FTRect) -> FTRect? {
         let bottom = min(container.y + container.height, keyboard.y)
         let area = FTRect(x: container.x, y: container.y, width: container.width, height: bottom - container.y)
-        return area.height >= minimumHeight ? area : nil
+        return ScrollGeometry.canDrag(extent: area.height) ? area : nil
+    }
+
+    /// キーボードの下から出す送りの本数の天井。1本の移動は iPad Air 11 で 84〜90pt(領域 143pt)で、領域が撃てる下限に近いと
+    /// 約半分になる。12本あれば iPad のキーボードの高さ(400pt 前後)を下限の領域でも運び切れる
+    static let keyboardLiftCeiling = 12
+
+    /// 1本目で実際に動いた量から見積もる、キーボードの下から出し切るまでの本数(1本目を含む・天井は `keyboardLiftCeiling`)。
+    /// 1本の移動は揺れる(84〜90pt)ので1本の余りを足す(出た時点で止まる)。動いていない・出し切っていれば 0
+    static func keyboardLiftLimit(before: FTRect, after: FTRect, keyboard: FTRect, margin: Double = 8) -> Int {
+        // 容器の縁で切られた対象は y が変わらず高さだけ伸びる
+        let moved = max(abs(before.y - after.y), abs(before.height - after.height))
+        let remaining = after.y + after.height - keyboard.y + margin
+        guard moved > 0, remaining > 0 else { return 0 }
+        return min(2 + Int(min((remaining / moved).rounded(.up), Double(keyboardLiftCeiling))), keyboardLiftCeiling)
+    }
+
+    /// 要素の枠が文字として読めない形(可視性検証の赤に添える事実の材料。合否には使わない)
+    enum CutFrame: Equatable {
+        case beyondScreenEdge
+        case lowerThanALine(Double)
+        case narrowerThanALine(Double)
+    }
+
+    /// これより低い枠には標準の最小の文字も収まらない高さ(pt/dp)。iOS の最小の書体 caption2 は 11pt(1行は約 13)・Material 3 の labelSmall は 11sp。
+    /// 本文の1行(20)にすると、切れていない注釈の小さな文字にも「低すぎる」と言う
+    static let minimumTextLineHeight = 11.0
+
+    /// 画面の端を越える枠、または高さ(幅)が文字1行の高さに満たない枠。
+    /// 幅は2文字以上のときだけ見る(1文字は切れていなくても1行の高さより細い)
+    static func cutFrame(_ element: ElementInfo, screen: FTRect, pointScale: Double) -> CutFrame? {
+        let f = element.frame, t = clipTolerance
+        guard f.width > 0, f.height > 0 else { return nil }
+        if f.x < screen.x - t || f.y < screen.y - t
+            || f.x + f.width > screen.x + screen.width + t || f.y + f.height > screen.y + screen.height + t {
+            return .beyondScreenEdge
+        }
+        let line = minimumTextLineHeight * pointScale
+        if f.height < line { return .lowerThanALine(line) }
+        if f.width < line, (element.label ?? element.value ?? "").count > 1 { return .narrowerThanALine(line) }
+        return nil
     }
 
     public static func uncoverScrollJump(target: ElementInfo, coveredBy over: FTRect,

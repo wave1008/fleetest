@@ -91,3 +91,34 @@ public enum DoubleTapSeparation {
         return max(0, seconds - elapsed)
     }
 }
+
+/// `gesture` の指を、どの指も触れていない休みで分ける。XCTest は1つの record の中の休みを再生せず、次の指を前の指が離れた
+/// 直後に置く(iOS 27.3 で実測: 0.4 秒・0.7 秒の休みが 0.01 秒)ので、組ごとに送り、間は送り手が待つ
+public enum GestureIdleGaps {
+    /// 入力は指ごとの(置く時刻, 離す時刻)。返すのは置く順の組(指の添字)と、組を始める時刻
+    public static func groups(_ fingers: [(start: Double, end: Double)]) -> [(start: Double, fingers: [Int])] {
+        var result: [(start: Double, fingers: [Int])] = []
+        var end = 0.0
+        for index in fingers.indices.sorted(by: { fingers[$0].start < fingers[$1].start }) {
+            if let last = result.indices.last, fingers[index].start <= end {
+                result[last].fingers.append(index)
+            } else {
+                result.append((fingers[index].start, [index]))
+            }
+            end = max(end, fingers[index].end)
+        }
+        return result
+    }
+
+    /// 組を送る前に待つ秒数。`elapsed` は最初の組を送り始めてからの経過。最初の組の `startSeconds` は待たない
+    /// (その前に指が無い = 何からの休みでもない)
+    public static func wait(start: Double, firstStart: Double, elapsed: Double) -> Double {
+        start <= firstStart ? 0 : max(0, start - firstStart - elapsed)
+    }
+
+    /// 途中の組で失敗した断りの文。`cause` の「届いていない」は失敗した組のことで、gesture 全体のことではない
+    public static func partlySentMessage(sentFingers: Int, cause: String) -> String {
+        "the gesture stopped partway: the first \(sentFingers) finger(s) were already sent, so repeating the whole gesture"
+            + " would send them twice. The next touch failed: \(cause)"
+    }
+}

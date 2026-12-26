@@ -24,6 +24,15 @@ extension StepExecutor {
         return area
     }
 
+    /// 見切れの寄せを当てる領域。直前の寄せが何も動かさなかった次の1本は、始点を `area` の中ほどへ移す(始点の下に
+    /// 払いを受けない面があると同じ始点では動かない。木に面が無いことがある)。半分がドラッグを撃てない小ささなら `area` のまま
+    func clipRecoveryDragArea(_ area: FTRect, jump: Double, vertical: Bool, unmovedRounds: Int) -> FTRect {
+        guard unmovedRounds > 0,
+              let middle = ScrollRecoveryGeometry.middleStartArea(area, jump: jump, vertical: vertical) else { return area }
+        noteSearchTrace(" the last clip recovery moved nothing, so this drag starts near the middle (inside \(StepTraceFormat.rect(middle)))")
+        return middle
+    }
+
     /// ヒント跳躍で掴む領域: WebView 全体。名指しの枠があれば枠の中だけ(枠の外の始点はページの再読み込みになる)。解決できなければ nil = 跳ばない
     func hintDragArea(step: FlowStep, in snapshot: SnapshotResponse) -> FTRect? {
         guard let page = ScrollHintJump.webViewContainer(in: snapshot) else { return nil }

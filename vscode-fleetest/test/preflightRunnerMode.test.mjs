@@ -183,3 +183,11 @@ test("破壊確認: forbidden pattern を実行文に混入させると検知テ
   const hit = opLines.find((line) => /\bsudo /.test(line) || /\bpmset -a/.test(line));
   assert.notEqual(hit, undefined, "書き込みコマンドを混入させても検知ロジックが反応しませんでした(検知テストが無力)");
 });
+
+test("--runner: ログインの判定はディスパッチ側と同じ順(先に gui ドメイン、次に /dev/console)", () => {
+  const section = runnerSection(readFileSync(PREFLIGHT_PATH, "utf8"))
+    .split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
+  const gui = section.indexOf('launchctl print "gui/$(id -u)"');
+  const console_ = section.indexOf("stat -f%Su /dev/console");
+  assert.ok(gui >= 0 && console_ > gui);
+});

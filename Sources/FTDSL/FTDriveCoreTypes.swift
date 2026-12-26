@@ -29,6 +29,8 @@ extension FTDriveCore {
         var unread: SnapshotReadFailure? = nil
         /// 読めなかったが、**このシナリオが `terminateApp()` で止めたアプリ**なので「無い」として扱った(`unread` は nil)
         var stoppedByScenario = false
+        /// 止めたコマンド名(`stoppedByScenario` の注記が言う)
+        var stoppedCommand: String? = nil
         /// 層(シート・メニュー・ダイアログ)の裏で読んだ不成立に付ける、notExist と同じ注記(`absence-behind-modal` 等)。合否は変えない
         var behindModal: StepNote? = nil
 

@@ -422,8 +422,9 @@ extension StepExecutor {
             }
             startScreen = startScreen ?? settled.snapshot.screen
             // in-app は今の枠と重ならない枠を 501 で断る。払い直しで縮むヘッダが動くと一覧の枠も変わるので、周ごとに引き直す。
-            // 断られて指へ回った後も引き直す(古い枠のままだと始点がヘッダに乗り、動かないのを端と読む)
-            if redirectStartedInApp, let area = redirectedTo {
+            // 断られて指へ回った後も引き直す(古い枠のままだと始点がヘッダに乗り、動かないのを端と読む)。
+            // Android の指の払いも同じ。申告の無い WebView への払い直しは `sameAreaNow` で言えないので引き直さない
+            if let area = redirectedTo, redirectStartedInApp || (isAndroid && area.scrollable == true) {
                 let current = ContainerRedirect.sameAreaNow(as: area, in: settled.snapshot, step: step, vertical: vertical,
                                                             finger: direction)
                 redirectAreaLost = current == nil

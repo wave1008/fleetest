@@ -137,6 +137,7 @@ extension StepExecutor {
     /// **1回では足りないことがあるので、動いている限り最大 `maxLifts` 回送る**
     /// (実測: 191pt 要求して実際の移動は 144pt で、中心がまだ覆いの内側だった)。
     /// 動かなくなったら諦める = 端まで来ている画面で無限に粘らない。
+    /// キーボードの覆いだけは、1本目で動いた量から見積もった本数まで増やす(`keyboardLiftLimit`。iPad は3本で出し切れない)
     /// verb は注記の文言(touching / typing / clearing)。判定は共通で、言い回しだけ呼び手が持つ
     /// **private ではない**: StepExecutor+Hold.swift の executeHoldStart からも呼ぶ
     func liftCoveredTarget(_ element: ElementInfo, in snapshot: SnapshotResponse,
@@ -150,7 +151,9 @@ extension StepExecutor {
         var coverName: String?
         var retook = false
         let clock = ContinuousClock()
-        for lifts in 0..<maxLifts {
+        var keyboardLiftLimit = maxLifts
+        for lifts in 0..<max(maxLifts, TapTargetGeometry.keyboardLiftCeiling) {
+            if lifts >= keyboardLiftLimit { break }
             // 対象を含む容器が無い(隠れるバー等)なら、画面の主たる縦の容器を送り先にする
             // (`uncoverOutsideScrollJump`。覆いが名前つきで容器の縁に接しているときだけ jump が出る)
             let ownContainer = ContainerGeometry.clippingContainer(
@@ -262,6 +265,8 @@ extension StepExecutor {
                 coverRect = FTRect(x: container.x, y: container.y, width: container.width,
                                    height: max(0, current.frame.y + current.frame.height - container.y))
             }
+            // 増やした本数はキーボードの覆いにだけ使う
+            if lifts >= maxLifts, !coverIsKeyboard { break }
             // **指を当てるのは覆いを避けた領域**(理由は uncoverDragArea)
             // 足跡は覆いと見たとき(coverRect が立ったとき)だけ残す = 覆われていない大多数のタップは何も足さない
             func coverFacts(_ outcome: String, extra: [String: String] = [:]) -> [String: String] {
@@ -335,6 +340,10 @@ extension StepExecutor {
                 "dragArea": StepTraceFormat.frame(dragArea), "movedFrame": StepTraceFormat.frame(moved.frame),
                 "stillCovered": StepTraceFormat.bool(stillCovered), "retakenElements": String(after.elements.count),
             ]))
+            if lifts == 0, coverIsKeyboard, let afterBand {
+                keyboardLiftLimit = max(maxLifts, TapTargetGeometry.keyboardLiftLimit(
+                    before: current.frame, after: moved.frame, keyboard: afterBand))
+            }
             if !stillCovered {
                 return .lifted(element: moved, snapshot: after,
                                note: "scrolled the container to bring the target out from under"

@@ -53,7 +53,8 @@ public enum PortHolder {
     /// トンネルも「台帳の無いポート」に見える(実測: `swift test` のたびに駆動中の実機のトンネルが止まった
     /// → MN-61)。ランナーは `FleetestRunner-<port>.xctestrun` と `-destination …,id=<UDID>`・
     /// トンネルは `-u <UDID>` を持つ。**ポートも合わせる** —— 同じデバイスの生きたランナーが別のポートに
-    /// 居るだけなら、このポートのトンネルは残骸(1台に同居できるトンネルは1本)。
+    /// 居るだけなら、このポートのトンネルは残骸(inapp-boost の2本目 = in-app 側はランナーを持たないので、
+    /// この判定ではなく呼び手の台帳・印の判定が守る)。
     /// トンネルの宛先を読めなければ false(= 持ち主を言えない残骸として止める側)
     static func tunnelHasLiveRunner(tunnelCommand: String, port: UInt16, processCommands: [String]) -> Bool {
         guard let udid = RunnerDestination.udidTokens(inCommand: tunnelCommand).first else { return false }
@@ -75,6 +76,23 @@ public enum PortHolder {
         else { return false }
         terminateThenKill(pid: pid)
         return true
+    }
+
+    /// トンネルに付いた持ち主の印
+    enum TunnelMark: Equatable {
+        /// プロセスを読めなかった(持ち主を言えないので止めない)
+        case unreadable
+        /// 印を持たないトンネル(手で起こしたもの・印より前に起こしたもの)
+        case unmarked
+        case stateDir(URL)
+    }
+
+    /// **`ps -E` の出力は他の環境変数を含むので、この関数の外へ出さない**(ログ・記録に残さない)
+    static func tunnelMark(port: UInt16) -> TunnelMark {
+        guard let (pid, command) = lookup(port: port), commandIsIproxyForPort(command, port: port),
+              let line = try? Shell.run(["ps", "-E", "-ww", "-p", String(pid), "-o", "command="]).outputIfSucceeded
+        else { return .unreadable }
+        return IOSDeviceTransport.tunnelOwnerStateDir(inProcessLine: line).map(TunnelMark.stateDir) ?? .unmarked
     }
 
     /// 応答しないポートの listener 記述からデバイスの udid を読む純粋関数。シミュレータの

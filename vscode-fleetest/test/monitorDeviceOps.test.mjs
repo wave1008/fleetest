@@ -1164,3 +1164,21 @@ test("iOS のダウンロード候補は単発もバッチも install-ios-runtim
   assert.match(source, /if \(runtime\) \{\s*return \(\) => new Promise[\s\S]*?"install-ios-runtime"/,
     "バッチ: iOS の導入は install-ios-runtime");
 });
+
+test("installed-devices は撃ち直した後に届く古い応答を返さない(応答は要求の機械を持たない)", async () => {
+  const { dir, binaryPath } = makeMockBinary();
+  const { deps, posts } = makeDeps(binaryPath);
+  const deviceOps = new MonitorDeviceOps(deps);
+  try {
+    deviceOps.runInstalledDevices({ kind: "local" });
+    deviceOps.runInstalledDevices({ kind: "local" });
+    const answers = () => posts.filter((message) => message.type === "installedDevices");
+    for (let i = 0; i < 300 && argvLines(dir).length < 2; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(answers().length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

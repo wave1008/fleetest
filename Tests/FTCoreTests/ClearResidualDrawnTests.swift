@@ -37,7 +37,7 @@ final class ClearResidualDrawnTests: XCTestCase {
     func testTheWrapperOfTheFieldReadsTheInnerValue() async {
         ClearResidualCheck.drawnOverrideForTesting = { _ in (true, "word24") }
         defer { ClearResidualCheck.drawnOverrideForTesting = nil }
-        let frame = FTRect(x: 1, y: 1, width: 100, height: 20)
+        let frame = FTRect(x: 1, y: 1, width: 100, height: 56)
         func el(_ ref: Int, _ type: String, _ depth: Int, _ value: String?) -> ElementInfo {
             ElementInfo(ref: ref, type: type, identifier: nil, label: "メモ", value: value, placeholder: nil,
                         enabled: true, frame: frame, depth: depth)
@@ -90,19 +90,20 @@ final class ClearResidualDrawnTests: XCTestCase {
             ElementInfo(ref: 1, type: type, identifier: nil, label: nil, value: "v", placeholder: nil, enabled: true,
                         frame: frame, depth: 0)
         }
-        let ok = FTRect(x: 10, y: 100, width: 200, height: 40)
+        let ok = FTRect(x: 10, y: 100, width: 200, height: 56)
         XCTAssertNil(ClearResidualDrawn.unreadableReason(field: field("textField", ok), screen: screen, keyboard: nil, pointScale: 1))
         XCTAssertNotNil(ClearResidualDrawn.unreadableReason(field: field("secureTextField", ok), screen: screen, keyboard: nil, pointScale: 1))
         XCTAssertNotNil(ClearResidualDrawn.unreadableReason(
-            field: field("textField", FTRect(x: 300, y: 100, width: 200, height: 40)), screen: screen, keyboard: nil, pointScale: 1))
+            field: field("textField", FTRect(x: 300, y: 100, width: 200, height: 56)), screen: screen, keyboard: nil, pointScale: 1))
         XCTAssertNotNil(ClearResidualDrawn.unreadableReason(
             field: field("textField", ok), screen: screen, keyboard: FTRect(x: 0, y: 120, width: 400, height: 300), pointScale: 1))
         XCTAssertNil(ClearResidualDrawn.unreadableReason(
             field: field("textField", ok), screen: screen, keyboard: FTRect(x: 0, y: 500, width: 400, height: 300), pointScale: 1))
     }
 
-    /// 1行より低く潰れた欄(iPhone Duo + キーボードで高さ 15)は、消す前から文字が描かれていない = 読めないことを証拠にしない
-    func testAFieldLowerThanOneLineProvesNothing() {
+    /// 低く潰れた欄(高さ 15・40 とも iPhone Duo で文字が描かれなかった)は、読めないことを証拠にしない。境目は pt/dp
+    func testALowFieldProvesNothing() {
+        XCTAssertEqual(ClearResidualDrawn.undrawnTextFieldHeightCeiling, 40)
         let screen = FTRect(x: 0, y: 0, width: 1200, height: 2400)
         func reason(_ height: Double, scale: Double) -> String? {
             let field = ElementInfo(ref: 1, type: "textField", identifier: nil, label: nil, value: "hello123", placeholder: nil,
@@ -110,16 +111,17 @@ final class ClearResidualDrawnTests: XCTestCase {
             return ClearResidualDrawn.unreadableReason(field: field, screen: screen, keyboard: nil, pointScale: scale)
         }
         XCTAssertNotNil(reason(15, scale: 1))
-        XCTAssertNil(reason(20, scale: 1))
-        XCTAssertNotNil(reason(40, scale: 2.75))
-        XCTAssertNil(reason(55, scale: 2.75))
+        XCTAssertNotNil(reason(40, scale: 1))
+        XCTAssertNil(reason(41, scale: 1))
+        XCTAssertNotNil(reason(110, scale: 2.75))
+        XCTAssertNil(reason(111, scale: 2.75))
     }
 
     // MARK: - 配線
 
     private func searchField(value: String?, focused: Bool? = nil) -> ElementInfo {
         ElementInfo(ref: 7, type: "textView", identifier: "field_search", label: "検索, 検索", value: value,
-                    placeholder: nil, enabled: true, frame: FTRect(x: 1, y: 1, width: 100, height: 20), depth: 0,
+                    placeholder: nil, enabled: true, frame: FTRect(x: 1, y: 1, width: 100, height: 56), depth: 0,
                     focused: focused)
     }
 

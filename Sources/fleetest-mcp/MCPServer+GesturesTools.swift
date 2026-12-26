@@ -1081,7 +1081,9 @@ extension MCPServer {
                           coordinate: pinchCoordinate,
                           duration: pinchDuration == FlowStep.defaultPinchDurationSeconds ? nil : pinchDuration,
                           maxGestureSeconds: try Self.doubleArgument(args, "maxGestureSeconds"), scale: scale)
-        return text("pinch x\(scale) done.\(pinchSelector)"
+        // ブリッジの注記(指定の要素が見つからず全体をピンチした等)
+        let pinchBridgeNote = pinchDriver.lastActionNote.map { " Note: \($0)." } ?? ""
+        return text("pinch x\(scale) done.\(pinchSelector)\(pinchBridgeNote)"
             // **「小さくなる」とだけ言わない**(実測): 指が対象の内側に収まる分だけ
             // 小さくなることもあれば、慣性で大きくもなる(scale 2.0 の要求で累積 3.9 倍)
             + " The actual zoom can differ from what you asked for in either direction"

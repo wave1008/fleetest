@@ -38,17 +38,17 @@ public enum ClearResidualDrawn {
         squeeze(residual).count != 1 ? nil : "a single remaining character is too short for OCR to rule out"
     }
 
-    /// 本文の文字1行の高さ(pt/dp)の下限。iOS の標準の本文(17pt)の1行が 20.3・Material 3 の bodyLarge は 24
-    static let minimumTextLineHeight = 20.0
+    /// この高さ(pt/dp)以下の欄は、値があっても文字が描かれないことがある = 「1行も読めない」を証拠にしない。
+    /// 根拠: 高さ 15 の CMP の欄は空の箱・高さ 40 の CMP の欄(上下に余白)は欄も文字も描かれなかった(iPhone Duo の横向き)
+    static let undrawnTextFieldHeightCeiling = 40.0
 
     /// 欄の絵を OCR に頼めない理由(nil = 頼める)。伏せ字・画面に収まらない・キーボードと重なる欄は絵が欄の全体を映さない。
-    /// 1行より低く潰れた欄は、値があっても文字が描かれない(iPhone Duo + キーボードで CMP の欄が高さ 15 になり、
-    /// 消す前から空の箱だった)= 「1行も読めない」が「消えた」の証拠にならない
+    /// 低く潰れた欄は、値があっても文字が描かれない(`undrawnTextFieldHeightCeiling`)= 「1行も読めない」が「消えた」の証拠にならない
     public static func unreadableReason(field: ElementInfo, screen: FTRect, keyboard: FTRect?, pointScale: Double) -> String? {
         if TypeReadback.isMaskedInput(field) { return "the field is masked" }
         let f = field.frame
-        if f.height > 0, f.height < minimumTextLineHeight * pointScale {
-            return "the field is only \(Int(saturating: f.height)) high, too low to draw a line of text, so an empty-looking field proves nothing"
+        if f.height > 0, f.height <= undrawnTextFieldHeightCeiling * pointScale {
+            return "the field is only \(Int(saturating: f.height)) high, too low to be sure its text is drawn, so an empty-looking field proves nothing"
         }
         // 全体が収まるかを見る(`FTRect.contains` は中心点の判定で意味が違う)
         guard f.width > 0, f.height > 0,

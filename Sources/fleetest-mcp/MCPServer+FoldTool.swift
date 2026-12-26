@@ -76,7 +76,7 @@ extension MCPServer {
             case .angle(let degrees):
                 recordInteraction(action: "hinge", resolvedRef: nil, args: args, degrees: degrees)
             }
-            // 開閉で画面の大きさごと変わるので、覚えている木は捨てて撮り直す(ft_rotate と同じ理由)
+            // 開閉で画面の大きさごと変わるので撮り直す(ft_rotate と同じ理由。前の ref は要素の同一性で当て直る)
             var head: String
             switch target {
             case .fold: head = "Folded."
@@ -93,7 +93,7 @@ extension MCPServer {
                 settled = try await settledTree(foldDriver, args: args)
             } catch {
                 return text(head + " The screen tree could not be read afterwards (\(ErrorText.user(error)))"
-                    + " — refs taken before this are gone; call ft_snapshot (after ft_launch if no app is running).")
+                    + " — call ft_snapshot (after ft_launch if no app is running) before using refs.")
             }
             recordSnapshot(settled.snapshot, foldDriver is AndroidDriver ? "android" : "ios", args)
             let relayoutCaveat = settled.fits ? ""
@@ -101,8 +101,9 @@ extension MCPServer {
                     + " mid-relayout; take another ft_snapshot before relying on these frames."
             // 木を返す口なので interactiveOnly / expandBulk の指定を覚え・引き継ぐ(`inheritingSnapshotFilters` の doc)
             let (treeArgs, inheritedNote) = inheritingSnapshotFilters(args)
-            return text(head + " The frames below are in the new coordinate system — refs taken before"
-                + " this are gone." + relayoutCaveat + "\n\n" + inheritedNote
+            return text(head + " The frames below are in the new coordinate system — prefer the refs below;"
+                + " a ref taken before is re-matched to its element by fingerprint, not by its old position."
+                + relayoutCaveat + "\n\n" + inheritedNote
                 + (await snapshotBody(settled.snapshot, driver: foldDriver, args: treeArgs, foldsSelectorTables: true)))
         } catch let failure as FoldControl.Failure {
             // 送った後に確かめられなかった回だけ

@@ -396,7 +396,7 @@ PoC では実行プロファイルと構成ファイル(プロジェクトの中
 枠を外せた。移植では**設定をマシン側の `~/.config/fleetest/config.json` の `sandbox` だけ**に置き、受け手の
 `.claude/settings.json` にそのフォルダの Edit deny を書く。
 
-実行プロファイルの `reportDir` は子が書ける場所になるため**プロジェクトの下を指すものだけを通す**(`.git`・`profiles`・`scenarios`・`workspace` の中は断る)
+実行プロファイルの `reportDir` は子が書ける場所になるため**プロジェクトの下を指すものだけを通す**(`.git`・`profiles`・`scenarios`・`workspace`(`remoteControl.workspace` で宣言したものも)の中は断る)
 (`ProfileResolver.isReportDirInsideProject`。DR-383)。外へ出したいときは人がコマンド行の `--report-dir` で渡す。
 
 移植の途中で、PoC が**環境変数から枠の形を作っていた**ことに気づいて塞いだ(環境変数は `.mcp.json` の `env`

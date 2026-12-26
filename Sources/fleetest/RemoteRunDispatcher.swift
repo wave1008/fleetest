@@ -369,16 +369,13 @@ struct RemoteRunDispatcher {
         }
         guard let session = RemoteProbe.parseSessionInfo(output) else {
             // 想定外の出力(古い macOS 等): ログイン判定はスキップするが $HOME は必須のまま
-            let firstLine = (output.split(separator: "\n", maxSplits: 1,
-                                          omittingEmptySubsequences: false).first ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !firstLine.isEmpty else {
+            guard let home = RemoteProbe.homeLine(output) else {
                 throw RemoteDispatchError.remoteSetupFailed(
                     "could not determine $HOME on \(host.sshTarget)")
             }
             log("warning: could not determine the remote console login state — skipping the login check")
-            return (RemoteLayout(base: RemoteLayout.resolveBase(remoteDirRaw, home: firstLine),
-                                 issuer: try resolveLayoutIssuer(), home: firstLine), nil)
+            return (RemoteLayout(base: RemoteLayout.resolveBase(remoteDirRaw, home: home),
+                                 issuer: try resolveLayoutIssuer(), home: home), nil)
         }
         guard session.isLoggedIn else {
             throw RemoteDispatchError.remoteSetupFailed(

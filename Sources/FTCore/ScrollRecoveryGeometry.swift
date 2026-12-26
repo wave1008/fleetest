@@ -166,6 +166,17 @@ enum ScrollRecoveryGeometry {
         return signed * (magnitude + pad)
     }
 
+    /// 始点が `area` の中ほどに来る側の半分(`dragGesture` は指の来る側の縁の近くから始めるので、指が上/左(jump > 0)なら
+    /// 手前の半分、下/右なら奥の半分)。運べる量は半分の中に収まる分まで。半分でドラッグを撃てないなら nil
+    static func middleStartArea(_ area: FTRect, jump: Double, vertical: Bool) -> FTRect? {
+        let half = (vertical ? area.height : area.width) / 2
+        guard ScrollGeometry.canDrag(extent: half) else { return nil }
+        let offset = jump > 0 ? 0 : half
+        return vertical
+            ? FTRect(x: area.x, y: area.y + offset, width: area.width, height: half)
+            : FTRect(x: area.x + offset, y: area.y, width: half, height: area.height)
+    }
+
     /// 要素が容器の外へ、**探索の軸と直交する向きにだけ**外れているか(横の棚の窓の外のカードを縦の払いで戻そうとする形)。
     /// 容器の軸の送りでしか動かせないので、直交する払い(縦の一覧を上へ送る)は救済にならず外側の一覧を動かすだけ。
     /// 中心が軸の向きでは容器の内、直交する向きで外のときだけ true(軸の向きにも外なら従来どおり戻す)
@@ -237,5 +248,12 @@ extension ScrollRecoveryGeometry {
         // 着地目標は容器の 40% 位置(offscreenJump と同じ規約 = 端に寄せず中央寄りへ置く)
         let delta = element.frame.centerY - (container.y + container.height * 0.4)
         return abs(delta) > 1 ? delta : nil
+    }
+}
+
+extension ScrollGeometry {
+    /// 軸の長さ `extent` の領域で `dragGesture` がドラッグを作れるか(両端の余白を除いた可動域が撃つ距離の下限を超える)
+    static func canDrag(extent: Double) -> Bool {
+        extent - extent * dragGestureMarginRatio * 2 > minimumDragDistance
     }
 }
