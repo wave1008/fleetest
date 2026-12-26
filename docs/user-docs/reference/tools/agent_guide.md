@@ -174,7 +174,9 @@ A flow that needs an order goes into a single `@Test` first. Add an attribute on
 
 Before writing a scenario, always read [Known caveats](../writing/known_caveats.md). It lists the caveats of
 commands and UI components (including operations that go wrong silently), one line each. If a line applies to a
-command you use or a component on the screen, read the linked section and write it the way it says.
+command you use or a component on the screen, read the linked section and write it the way it says. If you know the app's UI framework, also read its section in
+[Caveats by framework](../writing/framework_caveats.md), an index for Compose Multiplatform, Flutter, React Native,
+SwiftUI / UIKit, Android Views and WebView.
 
 ## Writing for specific UI components
 

@@ -50,7 +50,8 @@ docs/commands.md・docs/user-docs/reference/(testclass/・selector/)。ここは
 - **書く前に必ずクローンの docs/user-docs/reference/writing/known_caveats_ja.md(注意事項の一覧)を読む**(スキルのフォルダにも作業フォルダにも無い。
   `<クローン>/docs/user-docs/reference/writing/known_caveats_ja.md` と、上のクローン(`toolRoot`)のルートからのパスで Read する)。
   コマンドと UI 部品の注意事項(黙って誤る操作を含む)が1行ずつ並んでいる。使うコマンド・画面の部品に当てはまる行があれば、
-  リンク先の節を読み、そこに書いた書き方で書く。完了報告では、当てはまった注意事項とどう書いたかを挙げる
+  リンク先の節を読み、そこに書いた書き方で書く。対象アプリの UI フレームワークが分かっていれば、同じフォルダの
+  framework_caveats_ja.md(フレームワーク別の索引)のその節も読む。完了報告では、当てはまった注意事項とどう書いたかを挙げる
 - **画面に Material3 の定番部品(ページャ・ボトムシート・メニュー・日付ピッカー・ドロワー・
   引っ張って更新・スナックバー・検索バー・オートコンプリート 等)があるなら、書く前に
   docs/user-docs/reference/writing/ui_component_patterns_ja.md の該当節を読む**。モーダルの間は背後が木から

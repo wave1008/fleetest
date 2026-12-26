@@ -4,6 +4,7 @@
 
 Read this page before you write a scenario. Each line summarizes one thing to watch for when you use that command or component; the link goes to the full explanation and how to write it.
 Pay special attention to the ones that go wrong silently (the step stays green while being wrong): check the value or state afterwards, as each line says.
+To see only what concerns the framework of your app, use [Caveats by framework](framework_caveats.md).
 
 ## Commands
 

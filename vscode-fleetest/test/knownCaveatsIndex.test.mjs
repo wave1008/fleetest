@@ -7,78 +7,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { caveatAnchors, counts, indexTargets, walk } from "./caveatPages.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const userDocs = path.join(repo, "docs/user-docs");
 const indexRel = { ja: "reference/writing/known_caveats_ja.md", en: "reference/writing/known_caveats.md" };
-
-/** GitHub の見出しのアンカー(小文字・文字/数字/結合文字/下線/空白/ハイフン以外を落とす・空白をハイフンに) */
-export function slug(heading) {
-  return heading.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
-}
-
-/** 1ページの注意事項を、属する節のアンカーの列で返す(1件 = 1要素)。コードブロックの中は見ない */
-export function caveatAnchors(source, lang) {
-  const notesHeading = lang === "ja" ? /^## 注意点\s*$/ : /^## Notes\s*$/;
-  const marker = lang === "ja" ? "**現時点の制約**" : "**Current limitation**";
-  const lines = source.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, "")).split("\n");
-  const anchors = [];
-  let anchor = null;
-  let inNotes = false;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const heading = line.match(/^#{2,6}\s+(.+?)\s*$/);
-    if (heading) {
-      anchor = slug(heading[1]);
-      inNotes = notesHeading.test(line);
-      continue;
-    }
-    if (inNotes) {
-      if (/^- /.test(line)) anchors.push(anchor);
-      continue;
-    }
-    const at = line.indexOf(marker);
-    if (at < 0) continue;
-    const rest = line.slice(at + marker.length).replace(/^\s*[:：]\s*/, "").trim();
-    if (rest !== "") {
-      anchors.push(anchor);
-      continue;
-    }
-    // 見出し語だけの行: 直後の箇条書きの項目ごとに1件(継続行・空行・消したコードブロックは読み飛ばす。段落か見出しで終わる)
-    let items = 0;
-    for (let j = i + 1; j < lines.length; j++) {
-      const next = lines[j];
-      if (/^- /.test(next)) items++;
-      else if (next.trim() === "" || /^\s+\S/.test(next)) continue;
-      else break;
-    }
-    for (let k = 0; k < Math.max(items, 1); k++) anchors.push(anchor);
-  }
-  return anchors;
-}
-
-/** 一覧の項目(「- [..](相対パス#アンカー)」)を、user-docs からのパス#アンカーの列で返す */
-export function indexTargets(source, indexDir) {
-  const targets = [];
-  for (const line of source.split("\n")) {
-    if (!/^- /.test(line)) continue;
-    const link = line.match(/\]\(([^)\s#]+\.md)#([^)\s]+)\)/);
-    if (!link) continue;
-    targets.push(`${path.posix.normalize(path.posix.join(indexDir, link[1]))}#${decodeURIComponent(link[2])}`);
-  }
-  return targets;
-}
-
-function walk(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? walk(path.join(dir, entry.name)) : entry.name.endsWith(".md") ? [path.join(dir, entry.name)] : []);
-}
-
-function counts(keys) {
-  const map = new Map();
-  for (const key of keys) map.set(key, (map.get(key) ?? 0) + 1);
-  return map;
-}
 
 for (const lang of ["ja", "en"]) {
   test(`注意事項の一覧(${lang})が全ページの注意事項を節ごとに同じ件数だけ指す`, () => {

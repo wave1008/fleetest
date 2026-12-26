@@ -171,7 +171,8 @@ class SignInExample {
 
 シナリオを書く前に、必ず [注意事項の一覧](../writing/known_caveats_ja.md) を読む。コマンドと UI 部品の注意事項
 (気づかないうちに誤る操作を含む)が1行ずつ並んでいる。使うコマンド・画面の部品に当てはまる行があれば、リンク先の節を読み、
-そこに書いた書き方で書く。
+そこに書いた書き方で書く。対象アプリの UI フレームワークが分かっていれば、[フレームワーク別の注意事項](../writing/framework_caveats_ja.md) の
+その節も読む(Compose Multiplatform・Flutter・React Native・SwiftUI / UIKit・Android の View・WebView ごとの索引)。
 
 ## UI 部品ごとの書き方
 
