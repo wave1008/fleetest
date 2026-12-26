@@ -350,7 +350,7 @@ extension MCPServer {
             + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
     }
 
-    /// 別の層の押せる要素が中心に重なる対象(`TapTargetGeometry.otherLayerCoverSuspect` = DSL の `coveredTouchPlan` と同じ門)を、
+    /// 別の層の押せる要素が中心に重なる対象(`TapTargetGeometry.otherLayerCoverSuspect` = DSL の `coveredTouchPlan` と同じ3つの門)を、
     /// プラットフォームが「その位置では hittable でない」と答えたときだけ断る文(それ以外・Android は nil = 従来どおり)。
     /// true は誤ることがあるので使わない。MCP の iOS は XCUITest の木なので ref で聞ける(`nativeRef` = ブリッジの番号)。
     /// 文言は DSL とは別に持つ(判定だけ共有)
@@ -359,10 +359,19 @@ extension MCPServer {
         guard let snapshot, Self.platformName(args) != "android" else { return nil }
         let cover = TapTargetGeometry.otherLayerCoverSuspect(element, in: snapshot.elements, screen: snapshot.screen)
         // 候補が空でも、送り残しと読まれた行が中心に重なる形は聞く(手前とは言えないので名指さない)
-        guard cover != nil
-                || TapTargetGeometry.outsideWindowOverlapProbe(element, in: snapshot.elements, screen: snapshot.screen) != nil,
+        let outside = cover == nil
+            ? TapTargetGeometry.outsideWindowOverlapProbe(element, in: snapshot.elements, screen: snapshot.screen) : nil
+        // 木の容器で層を分けられない重なり(CMP の木)。DSL と同じ順で、上の2つが無いときだけ
+        let sharedScroller = cover == nil && outside == nil
+            ? TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(element, in: snapshot.elements, screen: snapshot.screen) : nil
+        guard cover != nil || outside != nil || sharedScroller != nil,
               await cachedOrFreshRefHitTest(element, args: args, driver: driver) == .hittable(false)
         else { return nil }
+        if let sharedScroller {
+            return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position, where"
+                + " \(RefGuard.describe(sharedScroller)) overlaps its centre — it is covered, or not drawn there at all. Nothing was sent."
+                + " Dismiss or scroll away what covers it, or scroll the list until it is shown, then take a fresh ft_snapshot"
+        }
         guard let cover else {
             return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position"
                 + " (something else is drawn over it). Nothing was sent."

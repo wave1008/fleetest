@@ -61,4 +61,23 @@ final class MCPOtherLayerHitTestTests: XCTestCase {
         _ = try await tap(server)
         XCTAssertTrue(fake.calls.contains { $0.hasPrefix("tap(") }, "\(fake.calls)")
     }
+
+    /// CMP の木: 送れる容器が画面全体の1つだけで、シートの一覧は送れると申告されない(DSL と同じ `sharedFullScreenScrollerOverlapProbe`)
+    func testSheetRowSharingTheFullScreenScrollerRefusesOnlyOnFalse() async throws {
+        for (answer, fires) in [(HitTestAnswer.hittable(false), false), (.hittable(true), true)] {
+            let (server, fake) = make(sameList: true, answer: answer)
+            var tree = fake.snapshotResponse.elements
+            tree.insert(element(3, "other", "list_queue", FTRect(x: 40, y: 300, width: 310, height: 544), depth: 2), at: 2)
+            tree[3] = element(4, "button", "queue_row_03", FTRect(x: 40, y: 380, width: 310, height: 60), depth: 3)
+            fake.snapshotResponse.elements = tree
+            do {
+                _ = try await tap(server)
+                XCTAssertTrue(fires, "撃たずに断る")
+            } catch {
+                XCTAssertFalse(fires, "\(error)")
+                XCTAssertTrue("\(error)".contains("overlaps its centre"), "\(error)")
+            }
+            XCTAssertEqual(fake.calls.contains { $0.hasPrefix("tap(") }, fires, "\(fake.calls)")
+        }
+    }
 }

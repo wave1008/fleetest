@@ -1,0 +1,93 @@
+{
+  "id": "r-oi979-cmp-sheet-undrawn-row-ipad",
+  "finding": "iPad の CMP の半分のシートで、シートの上端で切られて描かれていない背面の行(#row_main_13。元の枠のまま木に残る)への tap が、シートの行 #queue_row_00 を選んで ok になる(OI-979。木の送れる容器が画面全体の1つだけで、isHittable を聞く門が開かなかった)。直し = 同じ画面全体の容器の別の枝どうしの重なりでも聞き、false なら押さずに失敗",
+  "platform": "ios",
+  "redConfirmed": true,
+  "redNote": "直し前の版(a4fa64b01)で赤(iPad Pro 13 (M5)・iOS 27.3)。画面の広い iPad だけ: 電話では #row_main_13 が別の位置に来る",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ]
+  ],
+  "resetSeconds": 1.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_player' scroll: .down; tap '#txt_mini_title'"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.0
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_main_13' waitSeconds: 3"
+          }
+        ]
+      ],
+      "settleSeconds": 1,
+      "allowErrors": true,
+      "expect": [
+        "player=none"
+      ],
+      "reject": [
+        "player=queue:"
+      ]
+    },
+    {
+      "name": "MCP 形(ref で ft_tap)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_player' scroll: .down; tap '#txt_mini_title'"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.0
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ],
+        [
+          "ft_tap",
+          {
+            "ref": "$ref:row_main_13"
+          }
+        ]
+      ],
+      "settleSeconds": 1,
+      "allowErrors": true,
+      "expect": [
+        "player=none"
+      ],
+      "reject": [
+        "player=queue:"
+      ]
+    }
+  ]
+}

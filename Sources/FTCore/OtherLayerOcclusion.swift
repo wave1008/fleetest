@@ -1,4 +1,5 @@
 // 塗り順 `z` の無い木(iOS の SwiftUI・CMP・Flutter)で「別の層に覆われているかもしれない」対象を拾う粗い門。
+// 門は3つ: 別のスクロール容器(`otherLayerCoverCandidates`)→ 窓の外の行(`outsideWindowOverlapProbe`)→ 同じ画面全体の容器(`sharedFullScreenScrollerOverlapProbe`)の順。
 // 呼び手(DSL の `coveredTouchPlan`・MCP の ref 経路)は、この門が要素を返したときだけ XCUITest の `isHittable` を聞き、
 // false と答えたときだけ撃たずに断る。文言は呼び手ごと(判定だけ共有)。
 extension TapTargetGeometry {
@@ -77,6 +78,49 @@ extension TapTargetGeometry {
                 && ContainerGeometry.isOutsideContainer(other, in: elements, screen: screen)
                 && innermostScrollableAncestor(of: other, in: elements)?.ref != targetScroller?.ref
         }
+    }
+
+    /// 対象の中心に重なる押せる要素のうち、**対象と同じ「画面全体を占めるスクロール容器」の中身**であるもの(木の順で最初)。無ければ nil。
+    /// CMP の XCUITest の木は送れる容器を画面全体の1つだけ申告し、シートの一覧も背面の一覧も同じ容器の中身に読める
+    /// (`otherLayerCoverCandidates` の「別のスクロール容器」では層を分けられない)。実測(E2EY-CMP の半分のシート・iPad): シートの上端で
+    /// 切られて描かれていない背面の行が元の枠のまま木に残り、`isHittable` は false・中心を押すとシートの行が選ばれた。
+    /// 同じ一覧の行どうしの重なりは拾わない: 画面より小さい容器(一覧そのもの)と、深さも直接の親も同じ組(木の同じ枝)を外す。
+    /// Web ページの中身とリンクも外す(折り返した文字のリンクは枠どうしが普通に重なる = 実アプリのコーパスで 24 件、全部ページの中)。
+    /// 一方が他方を丸ごと含む重なりも外す(行とその中の部品・包む入れ物と見分けられない = 小さなボタンを大きな行が覆う形は拾わない)。
+    /// 使い道は `isHittable` を聞くきっかけだけで、断るのは false の答えのときだけ。手前の要素を押す手でも開く(裏へ潜った行がタブ・戻るに重なる)が、
+    /// 実測(3 つの CMP の SUT・32 画面を送りながら)で手前の要素は全部 true、false は潜った行・隠れたバーのボタン・描かれていない行だけだった
+    public static func sharedFullScreenScrollerOverlapProbe(_ element: ElementInfo, in elements: [ElementInfo],
+                                                            screen: FTRect) -> ElementInfo? {
+        // 祖先は木に出した祖先の数で引く(素の depth は、一覧の直後に並ぶ手前の層のボタンを一覧の中身に読む)
+        func parents(_ e: ElementInfo) -> [ElementInfo] {
+            LocatorResolver.keptAncestors(of: e, in: elements) ?? ancestors(of: e, in: elements)
+        }
+        guard elements.allSatisfy({ $0.z == nil }),
+              let shared = parents(element).first(where: { $0.scrollable == true }), coversScreen(shared.frame, screen) else { return nil }
+        let cx = element.frame.centerX
+        let cy = element.frame.centerY
+        guard isPointOnScreen(x: cx, y: cy, screen: screen) else { return nil }
+        let lineage = lineage(of: element, in: elements)
+        func onPage(_ e: ElementInfo) -> Bool {
+            e.type == "link" || parents(e).contains { $0.type == "webView" }
+        }
+        guard !onPage(element) else { return nil }
+        return elements.first { other in
+            other.ref != element.ref && !lineage.contains(other.ref)
+                && BridgeSnapshotThinning.operableTypes.contains(other.type)
+                && pointInside(cx, cy, other.frame)
+                && !contains(other.frame, element.frame)
+                && !contains(element.frame, other.frame)
+                && parents(other).first(where: { $0.scrollable == true })?.ref == shared.ref
+                && (other.depth != element.depth || parents(other).first?.ref != parents(element).first?.ref)
+                && !onPage(other)
+        }
+    }
+
+    private static func coversScreen(_ f: FTRect, _ screen: FTRect) -> Bool {
+        let t = screenOverrunTolerance
+        return f.x <= screen.x + t && f.y <= screen.y + t
+            && f.x + f.width >= screen.x + screen.width - t && f.y + f.height >= screen.y + screen.height - t
     }
 
     /// `isHittable` が false と答えた対象を、本物のタッチの当たり判定(in-app の `/touchlands`)で撃ってよいと言えるか。

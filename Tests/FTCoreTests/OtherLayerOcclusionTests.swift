@@ -531,6 +531,144 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertTrue(outcome.notes.contains(.touchReachesTargetDespiteHitTest))
     }
 
+    /// CMP の xcuitest の木(E2EY-CMP の半分のシート・iPad の実測の形): 送れる容器は画面全体の1つだけで、シートの一覧は送れると申告されない
+    private func sharedScrollerTree(scroller: FTRect? = nil, queueDepth: Int = 2, queueParent: Bool = true,
+                                    queueY: Double = 380, z: Int? = nil) -> [ElementInfo] {
+        var tree = [element(1, "scrollView", "root", "root", scroller ?? screen, depth: 1, scrollable: true, z: z),
+                    element(2, "button", "row_main_13", "row_main_13", FTRect(x: 0, y: 400, width: 402, height: 56), depth: 3, z: z)]
+        if queueParent {
+            tree.append(element(3, "other", "list_queue", "list_queue", FTRect(x: 60, y: 300, width: 282, height: 574), depth: queueDepth, z: z))
+        }
+        tree.append(element(4, "button", "queue_row_00", "queue_row_00", FTRect(x: 60, y: queueY, width: 282, height: 56),
+                            depth: queueDepth + 1, z: z))
+        return tree
+    }
+
+    private func sharedProbe(_ tree: [ElementInfo]) -> String? {
+        TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(tree[1], in: tree, screen: screen)?.identifier
+    }
+
+    private func runShared(_ tree: [ElementInfo], answer: HitTestAnswer, lands: TouchLandsResponse? = nil)
+        async -> (FakeQueryDriver, StepOutcome) {
+        let driver = FakeQueryDriver(elements: tree, screen: screen, answer: answer, lands: lands)
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "row_main_13")))
+        return (driver, outcome)
+    }
+
+    func testRowUnderASheetSharingTheFullScreenScrollerIsProbed() {
+        let tree = sharedScrollerTree()
+        XCTAssertTrue(TapTargetGeometry.otherLayerCoverCandidates(tree[1], in: tree, screen: screen).isEmpty, "前提: 容器が同じ = 既存の門は開かない")
+        XCTAssertEqual(sharedProbe(tree), "queue_row_00")
+        // 親が同じ(間の入れ物が木に出ない)でも深さが違えば別の枝
+        XCTAssertEqual(sharedProbe(sharedScrollerTree(queueDepth: 1, queueParent: false)), "queue_row_00")
+    }
+
+    func testSharedScrollerProbeStaysClosedForOtherShapes() {
+        XCTAssertNil(sharedProbe(sharedScrollerTree(queueParent: false)), "親も深さも同じ = 同じ一覧の行どうし")
+        XCTAssertNil(sharedProbe(sharedScrollerTree(scroller: FTRect(x: 0, y: 100, width: 402, height: 774))), "画面全体の容器でない")
+        XCTAssertNil(sharedProbe(sharedScrollerTree(queueY: 440)), "中心に重ならない")
+        XCTAssertNil(sharedProbe(sharedScrollerTree(z: 0)), "塗り順のある木")
+        var overLink = sharedScrollerTree()
+        overLink[3].type = "link"
+        XCTAssertNil(sharedProbe(overLink), "リンクの重なり")
+        var linkTarget = sharedScrollerTree()
+        linkTarget[1].type = "link"
+        XCTAssertNil(sharedProbe(linkTarget), "リンクが対象")
+        var inPage = sharedScrollerTree()
+        inPage.insert(element(9, "webView", "page", "page", screen, depth: 2), at: 1)
+        XCTAssertNil(TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(inPage[2], in: inPage, screen: screen), "ページの中身")
+    }
+
+    /// 門の残りの条件: 画面の外の中心・包含・相手の容器・画面全体と読む4辺
+    func testSharedScrollerProbeBoundaries() {
+        func tree(target: FTRect, over: FTRect) -> [ElementInfo] {
+            var t = sharedScrollerTree()
+            t[1].frame = target
+            t[3].frame = over
+            return t
+        }
+        let row = FTRect(x: 0, y: 400, width: 402, height: 56)
+        XCTAssertNil(sharedProbe(tree(target: FTRect(x: 0, y: 860, width: 402, height: 56),
+                                      over: FTRect(x: 60, y: 870, width: 282, height: 56))), "中心が画面の外")
+        XCTAssertNil(sharedProbe(tree(target: row, over: FTRect(x: 0, y: 380, width: 402, height: 100))), "相手が対象を包む")
+        XCTAssertNil(sharedProbe(tree(target: row, over: FTRect(x: 60, y: 410, width: 282, height: 30))), "対象が相手を包む")
+        var ownScroller = sharedScrollerTree()
+        ownScroller[2] = element(3, "other", "list_queue", "list_queue", FTRect(x: 60, y: 300, width: 282, height: 574),
+                                 depth: 2, scrollable: true)
+        XCTAssertNil(sharedProbe(ownScroller), "相手が別の容器(既存の門の担当)")
+        for scroller in [FTRect(x: 10, y: 0, width: 392, height: 874), FTRect(x: 0, y: 0, width: 390, height: 874),
+                         FTRect(x: 0, y: 0, width: 402, height: 860)] {
+            XCTAssertNil(sharedProbe(sharedScrollerTree(scroller: scroller)), "\(scroller)")
+        }
+    }
+
+    /// 手前のタブを押す手(E2E-CMP の実測の形): 裏へ潜った行が中心に重なるので聞くが、答えは true = 押す
+    func testFrontTabOverAScrolledRowIsAskedAndStillTouched() async {
+        let tree = [element(1, "scrollView", "root", "root", screen, depth: 1, scrollable: true),
+                    element(2, "button", "row_11", "row_11", FTRect(x: 16, y: 790, width: 370, height: 56), depth: 3),
+                    element(3, "button", "row_main_13", "row_main_13", FTRect(x: 0, y: 792, width: 134, height: 48), depth: 2)]
+        XCTAssertEqual(TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(tree[2], in: tree, screen: screen)?.identifier, "row_11")
+        let (driver, outcome) = await runShared(tree, answer: .hittable(true))
+        XCTAssertEqual(driver.queries.count, 1)
+        XCTAssertEqual(driver.taps.count, 1, "\(outcome.status)")
+    }
+
+    /// 容器の直後に並ぶ手前の層のボタンは、素の depth では容器の中身に見える。木に出した祖先の数で引けるときはそちらに従う
+    func testButtonOutsideTheScrollerByKeptDepthIsNotProbed() {
+        var tree = [element(1, "scrollView", "root", "root", screen, depth: 1, scrollable: true),
+                    element(2, "button", "row", "row", FTRect(x: 0, y: 690, width: 402, height: 50), depth: 3),
+                    element(3, "button", "fab", "fab", FTRect(x: 320, y: 700, width: 56, height: 56), depth: 2)]
+        func probe() -> String? {
+            TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(tree[2], in: tree, screen: screen)?.identifier
+        }
+        XCTAssertEqual(probe(), "row", "前提: 素の depth では開く")
+        // 行は容器の子、ボタンは容器の兄弟(行をボタンの後ろに置くと行がボタンの子に読め、別の条件で外れる)
+        for (i, kept) in [0, 1, 0].enumerated() { tree[i].keptDepth = kept }
+        XCTAssertNil(probe())
+    }
+
+    /// 実アプリの木で新しく `isHittable` を聞くことになる件数(聞くだけ・断るのは false のときだけ)
+    func testSharedScrollerProbeOnRealAppCorpus() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/RealAppSnapshots")
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" && $0.lastPathComponent.hasPrefix("ios-") }
+        XCTAssertGreaterThan(files.count, 15, "コーパスに届いていない")
+        var fired: [String] = []
+        for file in files {
+            let snap = try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: file))
+            for e in snap.elements where BridgeSnapshotThinning.operableTypes.contains(e.type) {
+                if TapTargetGeometry.otherLayerCoverSuspect(e, in: snap.elements, screen: snap.screen) == nil,
+                   let over = TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(e, in: snap.elements, screen: snap.screen) {
+                    fired.append("\(file.lastPathComponent): \(TapTargetGeometry.describe(e)) <- \(TapTargetGeometry.describe(over))")
+                }
+            }
+        }
+        // 増えたら1件ずつ見てから変える(Web ページの中身とリンクを外す前は 24 件)
+        XCTAssertEqual(fired, [])
+    }
+
+    func testSharedScrollerOverlapAndFalseRefusesNamingTheOverlap() async {
+        let (driver, outcome) = await runShared(sharedScrollerTree(), answer: .hittable(false))
+        XCTAssertTrue(driver.taps.isEmpty, "撃った: \(driver.taps)")
+        XCTAssertEqual(driver.queries.count, 1)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("#queue_row_00 overlaps its centre"), message)
+        XCTAssertTrue(message.contains("nothing was touched"), message)
+    }
+
+    func testSharedScrollerOverlapAndNonFalseAnswersFire() async {
+        for answer in [HitTestAnswer.hittable(true), .unavailable, .unresolvable] {
+            let (driver, outcome) = await runShared(sharedScrollerTree(), answer: answer)
+            XCTAssertEqual(driver.taps.count, 1, "\(answer): 撃たれなかった \(outcome.status)")
+        }
+        let (driver, outcome) = await runShared(sharedScrollerTree(), answer: .hittable(false),
+                                                lands: TouchLandsResponse(receiver: "HostingView", lands: [2], unresolved: []))
+        XCTAssertEqual(driver.taps.count, 1, "\(outcome.status)")
+        XCTAssertTrue(outcome.notes.contains(.touchReachesTargetDespiteHitTest))
+    }
+
     /// 中心だけ別の層の帯(タブ)に覆われ、上に見えている部分が残る行
     private func rowUnderTabTree(z: Bool) -> [ElementInfo] {
         [element(1, "other", "list_main", "list_main", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 1, scrollable: true, z: z ? 0 : nil),

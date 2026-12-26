@@ -574,10 +574,14 @@ tap・長押し・`doubleTap`・ドラッグの始点は撃たずに失敗し、
 判定は `TapTargetGeometry.coveredOutsideContainerBeyondOneLift`)。
 
 **塗り順の無い iOS の木(SwiftUI・Compose・Flutter)で、別の層に覆われた要素**(半分のシートの裏の行・隠れたバーのボタン)は、木からは手前が分かりません。
-そこで**撃つ点に、対象とは別のスクロール容器の押せる要素が重なっているときだけ**(`TapTargetGeometry.otherLayerCoverSuspect`)、XCUITest の
+そこで**撃つ点に、対象とは別のスクロール容器の押せる要素が重なっているとき**(と、下に書く2つの形)だけ(`TapTargetGeometry.otherLayerCoverSuspect`)、XCUITest の
 `isHittable` を1回聞き(inapp-boost モードでも XCUITest ブリッジへ `GET /hittable` を identifier・label・枠で送る)、**`false` と答えたら撃たずに失敗**にします
 (inapp-boost モードでは in-app の当たり判定にも聞き、本物のタッチが対象に届き覆いの候補のどれにも届かないと言えれば撃ちます = 注記 `touch-reaches-target-despite-hit-test`。
-送り残しと読まれた窓の外の行が中心に重なる形も同じ扱い。`true` の回も、XCTest が覆いの外の点を返せばその点を押し、当たり判定が対象でなく覆いに届くと言い切れれば断ります。
+送り残しと読まれた窓の外の行が中心に重なる形も同じ扱い。**対象と相手が同じ「画面全体のスクロール容器」の中身で、木の別の枝にある形**も聞きます
+(`TapTargetGeometry.sharedFullScreenScrollerOverlapProbe`。CMP の XCUITest の木は送れる容器を画面全体の1つしか申告せず、シートと背面を容器で分けられない。
+Web ページの中身とリンク、一方が他方を丸ごと含む重なりは除く)。この形の `false` は「覆われている」と「シートの縁で切られて描かれていない(木には元の枠で残る)」のどちらでも来るので、
+文言は `… cannot be hit at its position, where <要素> overlaps its centre — it is covered, or not drawn there at all (nothing was touched)`。
+`true` の回も、XCTest が覆いの外の点を返せばその点を押し、当たり判定が対象でなく覆いに届くと言い切れれば断ります。
 文言 `did not touch …: the platform reports it cannot be hit at its position — … is drawn over it (nothing was touched)`。tap・長押し・`doubleTap`・ドラッグの始点・MCP の ref 経路)。
 それ以外の `true`・引き当て不能・答えが無い(Android・旧ブリッジ)ときは中心を撃ちます。塗り順のある木では**覆われていない見えている部分を押す判定が先**で、
 照会はそれが何も言わなかったときだけ撃ちます(中心だけ帯に覆われた対象は、中心で聞くと `false` になるので先に聞くと押せる行を断る)。

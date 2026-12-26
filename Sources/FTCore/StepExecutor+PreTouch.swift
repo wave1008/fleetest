@@ -484,8 +484,27 @@ extension StepExecutor {
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
+            } else if !isAndroid,
+                      let overlapping = TapTargetGeometry.sharedFullScreenScrollerOverlapProbe(element, in: snapshot.elements,
+                                                                                               screen: snapshot.screen) {
+                // 木の容器で層を分けられない重なり(CMP の xcuitest)。false は「覆われている」と「描かれていない」のどちらでも来るので、
+                // 言うのは重なりの事実と両方の可能性まで
+                let hit = await driver.hitTest(query: HitTestQuery(element))
+                if hit == .hittable(false) {
+                    let lands = await driver.touchLands(x: element.frame.centerX, y: element.frame.centerY,
+                                                        refs: [element.ref, overlapping.ref])
+                    askedLands = true; priorLands = lands
+                    guard TapTargetGeometry.touchClearsCovers(lands, target: element.ref, covers: [overlapping.ref]) else {
+                        let name = TapTargetGeometry.describe(overlapping)
+                        return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position, where"
+                            + " \(name) overlaps its centre — it is covered, or not drawn there at all (nothing was touched)."
+                            + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)
+                            + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                    }
+                    noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
+                }
             }
-            // 容器の縁に貼り付いた見出しの下(木の並びでは見出しが奥 = 上の2つは拾わない)。塗り順の無い木では送り出しを撃たない
+            // 容器の縁に貼り付いた見出しの下(木の並びでは見出しが奥 = 上の3つは拾わない)。塗り順の無い木では送り出しを撃たない
             // (`liftCoveredTarget`)ので、赤になったときに名指す(E2EX の sticky・xcuitest = OI-216)
             // 名指しを抑えたときは、推定した容器での判定を新しく動かさない(MCP の `pinnedBandNote` と同じ門 = OI-282)
             if suspect == nil,

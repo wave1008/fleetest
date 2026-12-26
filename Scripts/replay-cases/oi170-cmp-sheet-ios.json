@@ -27,7 +27,19 @@
         [
           "ft_batch",
           {
-            "steps": "tap '#nav_player'; tap '#txt_mini_title'; wait 1; tap '#row_main_07' waitSeconds: 3"
+            "steps": "tap '#nav_player'; tap '#txt_mini_title'"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.0
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_main_07' waitSeconds: 3"
           }
         ]
       ],
