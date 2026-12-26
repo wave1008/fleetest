@@ -855,7 +855,7 @@ export class MonitorLiveController implements vscode.Disposable {
       if (selfInitiated) {
         return;
       }
-      // 止めていないのに終了コード 0 = 宛先が別の台に替わったと断って自分で終わった(ApiLiveCommand.swift の androidSwappedMessage)
+      // 止めていないのに終了コード 0 = 宛先が別の台に替わった・居なくなったと断って自分で終わった(ApiLiveCommand.swift の androidSwappedMessage / androidGoneMessage)
       const endedByItself = code === 0 && !this.wedgedServes.has(proc);
       if (endedByItself && device.machine !== undefined && this.selectedDeviceId !== undefined) {
         this.swappedRemote = { id: this.selectedDeviceId, serial: device.serial };

@@ -85,14 +85,37 @@ enum ContainerRedirect {
         (viaAccessibilityScroll && isOnlyArea(container, in: snapshot, vertical: vertical)) || (edgeStartMissed(container.frame, screen: screen) && declaresItCanMove(container, finger: finger))
     }
 
-    /// 払い直しの途中の、今の木での唯一の領域の枠(領域が1つに決まらなくなったら nil = 呼び手は前の枠のまま)
-    static func soleAreaNow(in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool, finger: FTSwipeDirection) -> FTRect? {
+    /// 払い直しの途中の、今の木での払い直し先(`previous` と同じ容器と言えなければ nil = 呼び手は前の枠のまま・端は未確認と言う)。
+    /// 唯一の領域があればそれ(両方に #id があればその一致で決め、片方でも無ければ型と横切る側の位置・幅が同じときだけ)。無ければ(別の領域が見える・WebView・キーボード)、
+    /// 同じ #id の容器がちょうど1つのときだけ。#id の無い容器は、横切る側の位置と幅が同じで払う軸の縁の片方が動いていない
+    /// (縮むヘッダ・下のバーは片側の縁だけを動かす)#id の無い同じ型の容器がちょうど1つのときだけ
+    static func sameAreaNow(as previous: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool,
+                            finger: FTSwipeDirection) -> ElementInfo? {
         var unaimed = step
         unaimed.scrollFrameRect = nil
-        guard let only = target(in: snapshot, step: unaimed, vertical: vertical, alreadyTried: false, contentEverMoved: false,
-                                finger: finger, liftedModal: false),
-              isOnlyArea(only, in: snapshot, vertical: vertical) else { return nil }
-        return only.frame
+        let id = previous.identifier.flatMap { $0.isEmpty ? nil : $0 }
+        let t = SnapshotDedupe.frameTolerance, old = previous.frame
+        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= t }
+        func sameLane(_ e: ElementInfo) -> Bool {
+            e.type == previous.type && (vertical
+                ? same(e.frame.x, old.x) && same(e.frame.width, old.width)
+                : same(e.frame.y, old.y) && same(e.frame.height, old.height))
+        }
+        if let only = target(in: snapshot, step: unaimed, vertical: vertical, alreadyTried: false, contentEverMoved: false,
+                             finger: finger, liftedModal: false),
+           isOnlyArea(only, in: snapshot, vertical: vertical),
+           id == nil || (only.identifier ?? "").isEmpty ? sameLane(only) : only.identifier == id {
+            return only
+        }
+        let matches = ContainerGeometry.scrollContainers(in: snapshot, vertical: vertical).filter {
+            if let id { return $0.identifier == id }
+            let f = $0.frame
+            guard ($0.identifier ?? "").isEmpty, sameLane($0) else { return false }
+            return vertical
+                ? same(f.y, old.y) || same(f.y + f.height, old.y + old.height)
+                : same(f.x, old.x) || same(f.x + f.width, old.x + old.width)
+        }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     /// その軸の容器が全部この容器と同じ枠か(同じ枠の重なりは1つの領域)。WebView の画面は送りの担い手が替わりうるので false

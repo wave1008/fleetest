@@ -4,14 +4,16 @@
 // - 親から開始の行を受けるまでシナリオを流し始めない(`ParentStartGate`。RR-8.4)。起動の知らせ(memoHello)は run の入口ですぐ出す
 // 書き込みは ConsoleOut.out を通す(text run / api run とも stdout の書き手はそこへ集約されていて、1回の write(2) で行が裂けない)。
 // **stdin を読むスレッドは1プロセスに1本**(`ParentLink`)。2本で同じ fd を読むと親の行を取り合う。
+// 親とつながらない制御の行(api monitor / api live serve / --debug / シナリオ実行バイナリ)も、fd を移して `FDLineReader` で読む。
 
 import Foundation
 import Synchronization
 
-/// `--work-queue` の子の stdin(親からの返事)を自分だけの fd へ移し、fd 0 を /dev/null にする。**run の入口で最初に呼ぶ**。
+/// stdin(親の返事・制御の行)を自分だけの fd へ移し、fd 0 を /dev/null にする。**子プロセスを起こす前に呼ぶ**。
 /// stdin を指定せずに起こす子プロセス(`adb shell` など。Process を作る箇所は多数)が fd 0 を受け継いで読むと、親の返事を
 /// 横取りする = 親が渡したシナリオをレーンが受け取れず、そのレーンは中断まで止まる(実測2回: 渡した 28 本のうち
-/// 子が回したのは 24 本)。移した fd は close-on-exec(子へ渡さない)。何度呼んでも同じ fd を返す
+/// 子が回したのは 24 本)。移した fd は close-on-exec(子へ渡さない)。何度呼んでも同じ fd を返す。
+/// 移した後の fd 0 は即 EOF なので、`readLine` は使えない(`FDLineReader` で返り値の fd を読む)
 public enum WorkQueueStdin {
     private static let claimed = Mutex<Int32?>(nil)
 
@@ -35,6 +37,39 @@ public enum WorkQueueStdin {
             close(null)
         }
         return copy
+    }
+}
+
+/// `readLine(strippingNewline: true)`(fd 0 固定)の代わりに任意の fd を読む。先読みした分はこの読み手に残るので、
+/// **1本の fd には1つの読み手を使い回す**
+public final class FDLineReader: @unchecked Sendable {  // 不変条件: next() を同時に呼ぶのは1スレッドだけ
+    private let fd: Int32
+    private var pending = Data()
+    private var reachedEOF = false
+
+    public init(fd: Int32) { self.fd = fd }
+
+    /// 次の1行(改行は除く)。改行の無い最後の行も返し、EOF・読めなくなったら nil
+    public func next() -> String? {
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            if let newline = pending.firstIndex(of: 0x0A) {
+                var line = pending[pending.startIndex..<newline]
+                if line.last == 0x0D { line = line.dropLast() }
+                let text = String(decoding: line, as: UTF8.self)
+                pending.removeSubrange(pending.startIndex...newline)
+                return text
+            }
+            if reachedEOF {
+                guard !pending.isEmpty else { return nil }
+                defer { pending = Data() }
+                return String(decoding: pending, as: UTF8.self)
+            }
+            let n = buffer.withUnsafeMutableBytes { Foundation.read(fd, $0.baseAddress, $0.count) }
+            if n < 0 && errno == EINTR { continue }
+            if n <= 0 { reachedEOF = true; continue }
+            pending.append(buffer, count: n)
+        }
     }
 }
 

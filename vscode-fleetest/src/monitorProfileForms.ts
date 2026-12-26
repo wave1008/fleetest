@@ -369,6 +369,10 @@ export function updateRunProfileInObject(
   if (source.remoteControl !== undefined && source.remoteControl !== null && !isRecord(source.remoteControl)) {
     return { ok: false, error: t("monitor.runProfile.invalidFormat") };
   }
+  const mismatched = mistypedRunProfileKeys(source);
+  if (mismatched.length > 0) {
+    return { ok: false, error: t("monitor.runProfile.typeMismatch", { keys: mismatched.join(", ") }) };
+  }
   const result: Record<string, unknown> = { ...source };
 
   for (const key of ["app", "reportDir"] as const) {
@@ -537,6 +541,97 @@ function hasUnreadableDevices(devices: unknown): boolean {
     return false;
   }
   return !Array.isArray(devices) || devices.some((device) => readDeviceRef(device) === undefined);
+}
+
+// 既知のキーの型。**同期相手: Sources/FTCore/RunProfile.swift の RunProfileDocument / DeviceSpec /
+// RunDeviceEntry と RunVariants.swift の RunVariantEntry の Decodable**(null は欠落と同じ。platform と
+// devices の name は hasUnreadableDevices が見る)
+type JsonKind = (value: unknown) => boolean;
+const isBoolean: JsonKind = (v) => typeof v === "boolean";
+const isString: JsonKind = (v) => typeof v === "string";
+const isNumber: JsonKind = (v) => typeof v === "number";
+const isInteger: JsonKind = (v) => Number.isSafeInteger(v);
+const isPort: JsonKind = (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 65535;
+const isDeviceKindValue: JsonKind = (v) => v === "virtual" || v === "physical";
+
+const RUN_PROFILE_KINDS: readonly (readonly [JsonKind, readonly string[]])[] = [
+  [isBoolean, [
+    "slimSimulator", "heal", "fmTextVisibilityCheck", "screenLooksLike", "ocrTextVisibilityCheck",
+    "preferCheckStateClassifier", "wipeDataOnBloat", "updateWebView", "recoverCpuFallbackToGpu", "iosPreActionPing",
+    "containerInference", "fastSwipe", "fastReplace", "enableAnimations", "responseMeasurement", "homeOnStart",
+    "playProtectBypass", "record", "recordFailuresOnly", "recordFullResolution",
+  ]],
+  [isString, ["app", "reportDir", "iosMode", "locale", "orientation", "appearance", "textSize"]],
+  [isNumber, ["defaultTimeout", "wipeDataThresholdGB"]],
+  [isInteger, ["scenarioTimeout", "responseRepeat", "recordBitrateKbps"]],
+];
+const DEVICE_KINDS: readonly (readonly [JsonKind, readonly string[]])[] = [
+  [isBoolean, ["enabled"]],
+  [isString, ["machine", "osVersion", "udid", "mode", "avd", "serial", "model"]],
+  [isPort, ["port"]],
+  [isDeviceKindValue, ["kind"]],
+];
+const VARIANT_KINDS: readonly (readonly [JsonKind, readonly string[]])[] = [
+  [isString, ["appearance", "textSize", "orientation"]],
+];
+
+function mistypedKeys(
+  object: Record<string, unknown>,
+  kinds: readonly (readonly [JsonKind, readonly string[]])[],
+  prefix: string,
+): string[] {
+  return kinds.flatMap(([accepts, keys]) => keys
+    .filter((key) => object[key] !== undefined && object[key] !== null && !accepts(object[key]))
+    .map((key) => `${prefix}${key}`));
+}
+
+/** CLI が読めない型の既知キー。フォームは型違いを既定値として読むので、書き戻すと値が黙って変わる。 */
+function mistypedRunProfileKeys(source: Record<string, unknown>): string[] {
+  const out = mistypedKeys(source, RUN_PROFILE_KINDS, "");
+  if (Array.isArray(source.devices)) {
+    source.devices.forEach((device, i) => {
+      if (isRecord(device)) out.push(...mistypedKeys(device, DEVICE_KINDS, `devices[${i}].`));
+    });
+  }
+  if (isRecord(source.remoteControl)) {
+    out.push(...mistypedKeys(source.remoteControl, [[isString, ["workspace"]]], "remoteControl."));
+  }
+  const variants = source.variants;
+  if (variants !== undefined && variants !== null) {
+    if (!Array.isArray(variants)) {
+      out.push("variants");
+    } else {
+      variants.forEach((variant, i) => {
+        if (!isRecord(variant)) {
+          out.push(`variants[${i}]`);
+          return;
+        }
+        if (typeof variant.name !== "string") out.push(`variants[${i}].name`);
+        out.push(...mistypedKeys(variant, VARIANT_KINDS, `variants[${i}].`));
+      });
+    }
+  }
+  return out;
+}
+
+// アプリプロファイル(Sources/FTCore/RunProfile.swift の AppProfile / AppProfileSection と同期)
+const APP_PROFILE_KINDS: readonly (readonly [JsonKind, readonly string[]])[] = [
+  [(v) => isAppPlatformScope(v), ["platform"]],
+  [isBoolean, ["autoInstall"]],
+  [isString, ["healthCheckURL"]],
+];
+const APP_SECTION_KINDS: readonly (readonly [JsonKind, readonly string[]])[] = [
+  [isString, ["appName", "app", "appPath", "appPathPhysical"]],
+  [isNumber, ["stableBeforeTouchSeconds"]],
+];
+
+function mistypedAppProfileKeys(source: Record<string, unknown>): string[] {
+  const out = mistypedKeys(source, APP_PROFILE_KINDS, "");
+  for (const key of ["ios", "android"] as const) {
+    const section = source[key];
+    if (isRecord(section)) out.push(...mistypedKeys(section, APP_SECTION_KINDS, `${key}.`));
+  }
+  return out;
 }
 
 /** devices[] エントリの同一性の鍵(**(platform, machine, name)**。machine 省略=手元)。
@@ -744,6 +839,10 @@ export function updateAppProfileInObject(
   // 読めないセクションは空とみなすと保存で消える(欠落・null は空)
   if ([source.ios, source.android].some((v) => v !== undefined && v !== null && !isRecord(v))) {
     return { ok: false, error: t("monitor.appProfile.invalidFormat") };
+  }
+  const mistyped = mistypedAppProfileKeys(source);
+  if (mistyped.length > 0) {
+    return { ok: false, error: t("monitor.appProfile.typeMismatch", { keys: mistyped.join(", ") }) };
   }
   const rest: Record<string, unknown> = { ...source };
   delete rest.platform;

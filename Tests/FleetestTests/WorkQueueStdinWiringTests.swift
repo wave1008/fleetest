@@ -59,4 +59,38 @@ final class WorkQueueStdinWiringTests: XCTestCase {
         XCTAssertTrue(text.contains("public init(inputFD: Int32 = WorkQueueStdin.claim(),"),
                       "StdioPullSource の既定の入力が移した stdin ではない")
     }
+
+    /// 制御の行を読むプロセスは `readLine`(fd 0 = 子が受け継ぐ)を使わず、移した fd を読む
+    func testControlLineReadersDoNotReadTheInheritedStdin() throws {
+        for file in ["Sources/fleetest/ApiMonitorCommand.swift", "Sources/fleetest/ApiLiveCommand.swift",
+                     "Sources/fleetest/ApiRunCommand.swift", "Sources/FTScenarioRunner/ScenarioRunnerMain.swift"] {
+            let text = try source(file)
+            XCTAssertFalse(text.contains("= readLine("), "\(file): readLine が残っている")
+            XCTAssertTrue(text.contains("WorkQueueStdin.claim()"), "\(file): stdin を移していない")
+        }
+    }
+
+    func testResidentCommandsClaimStdinBeforeAnyChildProcess() throws {
+        XCTAssertEqual(firstStatementOfRun(in: try source("Sources/fleetest/ApiMonitorCommand.swift"), file: "monitor"),
+                       "_ = WorkQueueStdin.claim()")
+        // 移した後の fd 0 は即 EOF = 読むとモニターが起動直後に止まる
+        XCTAssertTrue(try source("Sources/fleetest/ApiMonitorCommand.swift").contains("FDLineReader(fd: WorkQueueStdin.claim())"))
+        XCTAssertEqual(firstStatementOfRun(in: try source("Sources/fleetest/ApiLiveCommand.swift"), file: "live serve"),
+                       "let input = FDLineReader(fd: WorkQueueStdin.claim())")
+        XCTAssertTrue(statementsOfRun(in: try source("Sources/fleetest/ApiRunCommand.swift"), file: "api run", count: 3)
+            .contains("if debug { _ = WorkQueueStdin.claim() }"))
+    }
+
+    /// 実行バイナリは読み手を1本だけ持つ(2本目を作ると先読みした行を失う)
+    func testScenarioRunnerSharesOneLineReader() throws {
+        let text = try source("Sources/FTScenarioRunner/ScenarioRunnerMain.swift")
+        XCTAssertEqual(text.components(separatedBy: "FDLineReader(").count - 1, 1)
+        XCTAssertEqual(text.components(separatedBy: "stdinLines.next()").count - 1, 2)
+    }
+
+    /// 親とつながる run の --debug は、親の返事の fd を2本目の読み手で読まない
+    func testDebugReaderDoesNotCompeteWithTheParentLink() throws {
+        XCTAssertTrue(try source("Sources/fleetest/ApiRunCommand.swift")
+            .contains("FDLineReader(fd: common.linkedToParent ? STDIN_FILENO : WorkQueueStdin.claim())"))
+    }
 }

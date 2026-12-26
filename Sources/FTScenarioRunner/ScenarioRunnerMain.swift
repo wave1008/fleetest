@@ -309,11 +309,13 @@ struct RunScenario: AsyncParsableCommand {
     func run() async throws {
         let runTunables = try Self.decodeTunables(tunables)
         let runHostLoadPacing = try Self.decodeHostLoadPacing(hostLoadPacing)
+        // stdin は自分だけの fd へ移して読む(シナリオが起こす adb 等に行を読ませない)。先読みの分が残るので読み手は1つ
+        let stdinLines = FDLineReader(fd: WorkQueueStdin.claim())
         // **stdin の1行目はデバイスセッション**(DeviceSessionHandoff.swift)。制御コマンドの読み手
         // スレッドや他の stdin 読みより先に、ここで読み切る
         var deviceSession: DeviceSessionHandoff?
         if deviceSessionStdin {
-            guard let line = readLine(strippingNewline: true),
+            guard let line = stdinLines.next(),
                   let handoff = DeviceSessionHandoff.decode(line: line) else {
                 ConsoleOut.err("--device-session-stdin: the first stdin line is missing or is not a device session")
                 throw ExitCode(64)
@@ -762,8 +764,13 @@ struct RunScenario: AsyncParsableCommand {
             core.appProcessEvidence = { request in
                 // 訊く相手は最後に起こしたアプリでありうる(プロファイルのアプリとは限らない)
                 let package = request.bundleID
-                guard let raw = AndroidAppProcessEvidenceQuery.query(package: package, serial: serial),
-                      !raw.running else { return [] }
+                guard let raw = AndroidAppProcessEvidenceQuery.query(package: package, serial: serial)
+                else { return [] }
+                if raw.running {
+                    // 1回目だけ「居ない」だった回は失敗の記録に残らないので、ここで書く
+                    if let note = raw.probeNote { ConsoleOut.err("[process check] \(package) is running (\(note))") }
+                    return []
+                }
                 // 入っていないアプリは落ちたのではない(前のシナリオの removeApp() 等)= クラッシュの証拠にしない。
                 // 生死の照会(appProcessRunning)は「居ない」のまま = 止めたアプリの断りの判定はこれを読む
                 if AndroidAppProcessEvidenceQuery.confirmedNotInstalled(package: package, serial: serial) { return [] }
@@ -778,7 +785,8 @@ struct RunScenario: AsyncParsableCommand {
                     }
                     LastAppCrash.shared.record(AppCrashRecord(evidence: crashEvidence, summary: firstLine))
                 }
-                return ["process not running"] + evidence.crashSummary
+                return ["process not running" + (evidence.probeNote.map { " (\($0))" } ?? "")]
+                    + evidence.crashSummary
             }
             // 起動していないシナリオ(起動前の失敗・afterAll の子)の居ないは当然 = 訊かない(iOS Simulator と同じ門)
             core.appProcessEvidenceRequiresLaunch = true
@@ -831,7 +839,7 @@ struct RunScenario: AsyncParsableCommand {
             // 制御コマンドは同じ stdin を共有し、"cmd" の値で振り分ける
             // (installResult は installControl、それ以外は既存の debugControl.apply)
             let reader = Thread {
-                while let line = readLine(strippingNewline: true) {
+                while let line = stdinLines.next() {
                     if let installControl, let parsed = ScenarioInstallControl.parse(line: line) {
                         Task { await installControl.resolve(id: parsed.id, ok: parsed.ok, message: parsed.message) }
                     } else {

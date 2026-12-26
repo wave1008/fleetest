@@ -167,7 +167,7 @@ public enum RemoteAlignPlan {
     /// 余計な行に位置をずらされない。`RemoteRunDispatcher.checkCompatibility` が末尾4行を採るのと同じ理由)。
     /// 行数が足りなければ nil(= 判定できない = 呼び手は「揃っていない」へ倒す)
     public static func parseProbe(_ output: String) -> ProbeState? {
-        var all = output.split(separator: "\n", omittingEmptySubsequences: false)
+        var all = output.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
         while all.last?.isEmpty == true { all.removeLast() }
         guard all.count >= probeLineCount else { return nil }

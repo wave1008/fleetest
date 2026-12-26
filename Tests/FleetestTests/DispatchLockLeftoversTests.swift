@@ -47,7 +47,7 @@ final class DispatchLockLeftoversTests: XCTestCase {
         try (list.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("modes"), atomically: true, encoding: .utf8)
     }
 
-    private func dispatcher(_ leftovers: DispatchLockLeftovers?) throws -> RemoteRunDispatcher {
+    private func dispatcher(_ leftovers: DispatchLockLeftovers) throws -> RemoteRunDispatcher {
         var made = RemoteRunDispatcher(host: try RemoteHostSpec.parse("ci@runner"), remoteDirRaw: "~/runner", localRepoRoot: dir)
         made.hostLabel = "Runner"
         made.lockLeftovers = leftovers

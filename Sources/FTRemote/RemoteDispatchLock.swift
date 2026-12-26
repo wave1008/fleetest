@@ -179,14 +179,13 @@ public enum RemoteDispatchLock {
         "cat \(RemoteShell.quote(infoFilePath(home: home))) 2>/dev/null || true"
     }
 
-    /// 解放。成功・失敗・タイムアウト・例外いずれでも呼ぶのが呼び出し側の契約(defer で保証)。
-    /// 存在しない場合も -f で無害。**自分が取ったロックの解放にだけ使う** —— 他人(死んだ持ち主)の
-    /// ロックを外すのは `releaseIfUnchangedCommand`(呼び手は RemoteDispatchLockReleaseIfUnchangedTests が固定)
+    /// 無条件の解放。**Sources からは呼ばない**(自分のロックも、手放した後に別の run が取り直していると
+    /// その run のロックを消す。`testUnconditionalReleaseIsNotUsed` が固定)。使うのは `releaseIfUnchangedCommand`
     public static func releaseCommand(home: String) -> String {
         "rm -rf \(RemoteShell.quote(lockDirPath(home: home)))"
     }
 
-    /// **他人(死んだ持ち主)のロックを外すときはこちら**(自動回収・`remote unlock`)。読んだ控え
+    /// ロックを外すときはこれ(自分のロック・自動回収・`remote unlock`)。読んだ控え
     /// (info.json の生テキスト)と今の控えが同じときだけ消す —— 読む・判定する・消すが別の往復なので、
     /// その間に持ち主が入れ替わる(待機列の次の run が取る)と、無条件の `releaseCommand` は**新しい
     /// 持ち主のロックを消し、同じ機械で run が2本走る**。比較と消去は1つのシェルの中なので窓は残るが
@@ -201,21 +200,35 @@ public enum RemoteDispatchLock {
             + " then rm -rf \(dir) && echo released; else echo changed; fi"
     }
 
+    /// 答えの語は行で探す(ssh の警告やランナーの .zshenv の出力が同じ出力に混じりうる)
+    private static func hasLine(_ word: String, in output: String) -> Bool {
+        output.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == word }
+    }
+
     /// `releaseIfUnchangedCommand` の出力が「消した」か(それ以外は消していない側)
     public static func releasedIfUnchanged(_ output: String) -> Bool {
-        output.trimmingCharacters(in: .whitespacesAndNewlines) == "released"
+        hasLine("released", in: output)
     }
 
     /// `probeCommand` の出力から info.json の生テキスト(`held` のときだけ。`releaseIfUnchangedCommand` へ渡す)
     public static func probeInfoText(_ output: String) -> String? {
-        var lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard lines.first?.trimmingCharacters(in: .whitespaces) == "held" else { return nil }
-        lines.removeFirst()
-        return lines.joined(separator: "\n")
+        guard let answer = probeAnswer(output), answer.held else { return nil }
+        return answer.info
     }
 
-    /// `remote unlock` 用: ロックの有無と中身を1往復で読む。1行目が `absent`(ロック無し)か
-    /// `held`(有り。2行目以降が info.json。読めなければ空)
+    /// 答えの行(`held` / `absent`)を探し、その後ろを info.json とする(前に ssh の警告等が付きうる)
+    private static func probeAnswer(_ output: String) -> (held: Bool, info: String)? {
+        // ssh 自身の警告は \r\n で終わる(Swift では1文字なので "\n" では切れない)
+        let lines = output.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+        guard let index = lines.firstIndex(where: {
+            ["held", "absent"].contains($0.trimmingCharacters(in: .whitespaces))
+        }) else { return nil }
+        return (lines[index].trimmingCharacters(in: .whitespaces) == "held",
+                lines[(index + 1)...].joined(separator: "\n"))
+    }
+
+    /// `remote unlock` 用: ロックの有無と中身を1往復で読む。答えの行が `absent`(ロック無し)か
+    /// `held`(有り。その後ろが info.json。読めなければ空)
     public static func probeCommand(home: String) -> String {
         let dir = RemoteShell.quote(lockDirPath(home: home))
         let info = RemoteShell.quote(infoFilePath(home: home))
@@ -255,14 +268,20 @@ public enum RemoteDispatchLock {
     /// ランナーに残っていれば外さず `busy`、居なければ外して `released` を出す。**居るかを見るのは
     /// 中断で ssh が先に切れうるから**(向こうの run はまだ後始末中かもしれない = 外すと同じデバイスに
     /// 2 本目が乗る)
-    public static func releaseIfRunEndedCommand(home: String, reportDir: String) -> String {
+    /// 外すのは控え(`observedInfo`)と同じロックだけ。入れ替わっていれば `changed`
+    public static func releaseIfRunEndedCommand(home: String, reportDir: String, observedInfo: String) -> String {
         "if \(runAlivePgrepCondition(reportDir: reportDir)); then echo busy;"
-            + " else \(releaseCommand(home: home)) && echo released; fi"
+            + " else \(releaseIfUnchangedCommand(home: home, observedInfo: observedInfo)); fi"
+    }
+
+    /// 解放の出力が「控えと違うロックだった(または無かった)」か
+    public static func lockChanged(_ output: String) -> Bool {
+        hasLine("changed", in: output)
     }
 
     /// `releaseIfRunEndedCommand` の出力が「外した」か。それ以外(busy・空・想定外)は外していない側
     public static func releasedEarly(_ output: String) -> Bool {
-        output.trimmingCharacters(in: .whitespacesAndNewlines) == "released"
+        hasLine("released", in: output)
     }
 
     /// M7: ディスパッチの ssh(-tt)が自分から中断したのでも exit 0/1 でもない形で終わった
@@ -275,7 +294,7 @@ public enum RemoteDispatchLock {
 
     /// `runEndedCommand` の出力が「終わっていた」か
     public static func runHasEnded(_ output: String) -> Bool {
-        output.trimmingCharacters(in: .whitespacesAndNewlines) == "ended"
+        hasLine("ended", in: output)
     }
 
     public static func parseLivePIDs(_ output: String) -> [Int32] {
@@ -303,14 +322,8 @@ public enum RemoteDispatchLock {
     }
 
     public static func parseProbe(_ output: String) -> Probe? {
-        var lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard let first = lines.first?.trimmingCharacters(in: .whitespaces) else { return nil }
-        lines.removeFirst()
-        switch first {
-        case "absent": return .absent
-        case "held": return .held(decode(lines.joined(separator: "\n")))
-        default: return nil
-        }
+        guard let answer = probeAnswer(output) else { return nil }
+        return answer.held ? .held(decode(answer.info)) : .absent
     }
 }
 
@@ -323,10 +336,10 @@ public enum RemoteDispatchLock {
 /// - ロック無し → 何もしない
 /// - info が読めない → 外さない(「情報が読めなくてもロック自体は尊重する」の既存規則)
 /// - 発行者が違う(issuer 不一致) → 外さない
-/// - 同じ発行者で、発行元がこの機械(issuerHost 一致)かつその pid がまだ生きている → 外さない
-///   (動いている自分の run のロック。止めれば自分で解放する)
-/// - それ以外(同じ発行者で、pid が死んでいる / 別の機械から発行した) → 外す
-///   **別の機械の pid の生死はここからは見えない**ので、発行者が自分なら本人の申告として外す
+/// - 同じ発行者でも、別の機械から発行した(issuerHost 不一致) → 外さない(pid の生死がここからは見えない。
+///   align・setup・別 Mac の run が使っている最中でありうる。`decideThisMachine` と同じ原則 = DR-384)
+/// - 同じ発行者・この機械で、その pid がまだ生きている → 外さない(動いている自分の run のロック。止めれば自分で解放する)
+/// - それ以外(同じ発行者・この機械で、pid が死んでいる) → 外す
 public enum RemoteDispatchUnlock {
     public enum Decision: Equatable, Sendable {
         case nothingToDo
@@ -352,15 +365,16 @@ public enum RemoteDispatchUnlock {
             }
             // ホスト名は大文字小文字を区別しない(ProcessInfo.hostName は小文字・`hostname` は
             // 大文字で返すことがある。同じ機械を別物と見ると、生きている自分の run のロックを外す)
-            let sameHost = info.issuerHost.caseInsensitiveCompare(myHost) == .orderedSame
-            if sameHost, holderIsStillTheSameProcess(info, pidAlive: pidAlive, startTime: startTime) {
+            guard info.issuerHost.caseInsensitiveCompare(myHost) == .orderedSame else {
+                return .refuse(reason: "the lock was taken from another machine by \(holderPhrase(info));"
+                    + " this machine is \(myHost), and whether it is still in use cannot be checked from here\n"
+                    + "If that run or align is over, `fleetest remote unlock --force` takes it anyway")
+            }
+            if holderIsStillTheSameProcess(info, pidAlive: pidAlive, startTime: startTime) {
                 return .refuse(reason: "your dispatch (pid \(info.pid)) is still running on this machine"
                     + " — stop it and it releases the lock itself")
             }
-            let why = sameHost
-                ? "your dispatch (pid \(info.pid)) is no longer running on this machine"
-                : "it was acquired by you from \(info.issuerHost) (pid \(info.pid) — not checkable from here)"
-            return .release(reason: why)
+            return .release(reason: "your dispatch (pid \(info.pid)) is no longer running on this machine")
         }
     }
 
@@ -471,21 +485,12 @@ public enum RemoteDispatchUnlock {
         "\(info.issuer) (from \(info.issuerHost), pid \(info.pid))"
     }
 
-    /// モニター起動時の**自動掃除**用の判定。手動の unlock より保守側 —— 自分のロックでも
-    /// **別の機械から発行したものは触らない**(pid の生死をここから確かめられず、同じ issuer の
-    /// 別 Mac の生きている run のロックを外し得る。手動なら本人が判断できるが、自動で外して
-    /// よいのは「この機械の自分の pid が死んでいる」と確定できたときだけ)
+    /// モニター起動時の**自動掃除**・次のディスパッチの自動回収の判定。規則は手動の `decide` と同じ
+    /// (別の機械から発行したロックは `decide` が断る)
     public static func decideAutomaticSweep(probe: RemoteDispatchLock.Probe, myIssuer: String,
                                             myHost: String, pidAlive: (Int32) -> Bool,
                                             startTime: (Int32) -> Date?
     ) -> Decision {
-        let decision = decide(probe: probe, myIssuer: myIssuer, myHost: myHost, pidAlive: pidAlive,
-                              startTime: startTime)
-        if case .release = decision, case .held(let info?) = probe,
-           info.issuerHost.caseInsensitiveCompare(myHost) != .orderedSame {
-            return .refuse(reason: "acquired from \(info.issuerHost) — its liveness cannot be checked"
-                + " from this machine; run `fleetest remote unlock` manually if it is dead")
-        }
-        return decision
+        decide(probe: probe, myIssuer: myIssuer, myHost: myHost, pidAlive: pidAlive, startTime: startTime)
     }
 }

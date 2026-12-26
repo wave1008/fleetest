@@ -91,6 +91,9 @@ paths:
   **起動時の孤児掃除(`orphanSweep.ts` の `orphanSignal`)は `api run` に何も送らず、残っていると知らせるだけ**
   (DR-385。Reload Window 直後の run は ParentDeathWatch が自分へ SIGTERM を送って後始末中で、もう1回の SIGTERM は
   2回目の中断になり録画の確定・teardown・run.json を打ち切る)。刺さった run は人が止める。
+  「全て終了して閉じる」も、親を失って後始末中の run(`findStoppingOrphanRuns`)と、親も対象の run であるマシン別の子
+  (親が中断を中継する)・拡張が既に SIGTERM を送った run(`signalledRuns.ts` の控え)には送らない。テストの停止・デバッグの停止も
+  `terminateChildOnce` で1度だけ送る(run へ `kill("SIGTERM")` を直接書かない = `signalledRuns.test.mjs`)。
   **常駐の分類と signal の判定は実行ファイル(argv[0] に当たる部分。`splitCommand`)だけに当てる**
   (コマンド列の全体に当てると `git -C …/fleetest status` が停止の対象になる)。
   「全て終了して閉じる」はホスト側のモーダルで確認し、`bridge down` が断ったらブリッジ系を SIGKILL しない

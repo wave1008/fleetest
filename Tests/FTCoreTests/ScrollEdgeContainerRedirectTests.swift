@@ -18,6 +18,14 @@ private final class LowEdgeListDriver: AppDriver {
     var frameAfterFirstMove: FTRect?
     /// 1本目で動いた後は枠が合っていても断る
     var refusesAfterFirstMove = false
+    /// 断る瞬間に一覧がこの並びへ変わる(読みと払いの間に枠が動いた形)
+    var containersOnRefusal: [FTRect]?
+    /// 容器の #id(nil の要素 = #id なし。指定が無ければ "list<番号>")
+    var identifiers: [String?]?
+    /// 断る瞬間に #id がこれへ変わる
+    var identifiersOnRefusal: [String?]?
+    /// 受けた枠つきの払いの経路
+    private(set) var paths: [FTSwipePath] = []
     /// 枠つきの払いの後に「もう端」と申告する
     var claimsEdgeAfterPathSwipe = false
     /// 2つ目以降の容器を前の容器の子として並べる(false = 兄弟)
@@ -48,8 +56,13 @@ private final class LowEdgeListDriver: AppDriver {
         claim = nil
         guard let path else { defaultSwipes += 1; return }
         if refusesPaths || (refusesAfterFirstMove && pathSwipes > 0)
-            || (frameAfterFirstMove != nil && path.region != containers[0]) { throw DriverError.badResponse(status: 501, body: "no scrollable element") }
+            || (frameAfterFirstMove != nil && path.region != containers[0]) {
+            if let next = containersOnRefusal { containers = next; containersOnRefusal = nil }
+            if let next = identifiersOnRefusal { identifiers = next; identifiersOnRefusal = nil }
+            throw DriverError.badResponse(status: 501, body: "no scrollable element")
+        }
         pathSwipes += 1
+        paths.append(path)
         if pathSwipes <= movableSwipes, containers.contains(where: { $0.x <= path.fromX && path.fromX <= $0.x + $0.width
             && $0.y <= path.fromY && path.fromY <= $0.y + $0.height }) {
             offset += 60
@@ -59,7 +72,7 @@ private final class LowEdgeListDriver: AppDriver {
     }
     func snapshot() async throws -> SnapshotResponse {
         var elements = containers.enumerated().map { index, frame in
-            ElementInfo(ref: 10 + index, type: "other", identifier: "list\(index)", label: nil, value: nil,
+            ElementInfo(ref: 10 + index, type: "other", identifier: identifiers.map { $0[index] } ?? "list\(index)", label: nil, value: nil,
                         placeholder: nil, enabled: true, frame: frame, depth: nestsContainers ? 1 + index : 1,
                         scrollable: true, scrollActions: declaresActions ? ["up", "down"] : nil)
         }
@@ -264,4 +277,80 @@ final class ScrollEdgeContainerRedirectTests: XCTestCase {
         XCTAssertGreaterThan(finger.pathSwipes, 0, "一覧の途中を端と確定した")
         XCTAssertTrue(outcome.notes.contains(.scrollRedirectedToContainer), "\(outcome.notes)")
     }
+
+    /// 払い直しが動いた後に in-app が断り、指へ回る形。断る瞬間に容器が `after` へ変わる
+    private func refusedAfterMoving(after: [FTRect]?, identifiers: [String?]? = nil, identifiersAfter: [String?]? = nil)
+        async -> (outcome: StepOutcome, finger: LowEdgeListDriver) {
+        let driver = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        driver.refusesAfterFirstMove = true
+        driver.containersOnRefusal = after
+        driver.identifiers = identifiers
+        driver.identifiersOnRefusal = identifiersAfter
+        let finger = LowEdgeListDriver(containers: [whole], declaresActions: false)
+        let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, typeDriver: finger, isAndroid: false,
+                                    tunables: RunTunables(), uiFramework: .compose)
+        let outcome = await executor.execute(step())
+        return (outcome, finger)
+    }
+
+    private func assertStarts(_ finger: LowEdgeListDriver, inside frame: FTRect, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(finger.paths.isEmpty, "指で払っていない", file: file, line: line)
+        for path in finger.paths {
+            XCTAssertEqual(path.region, frame, file: file, line: line)
+            XCTAssertTrue(path.fromY >= frame.y && path.fromY <= frame.y + frame.height, "始点 y=\(path.fromY) が一覧の外",
+                          file: file, line: line)
+        }
+    }
+
+    private func assertEdge(_ outcome: StepOutcome, confirmed: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)", file: file, line: line) }
+        let note = outcome.driverFallback ?? ""
+        XCTAssertEqual(!note.contains("is not confirmed"), confirmed, note, file: file, line: line)
+    }
+
+    private let shrunk = FTRect(x: 0, y: 100, width: 2400, height: 300)
+
+    func testFingerSwipesAfterARefusalFollowTheNewFrame() async {
+        let (outcome, finger) = await refusedAfterMoving(after: [shrunk])
+        assertStarts(finger, inside: shrunk)
+        assertEdge(outcome, confirmed: true)
+    }
+
+    /// 別の領域が見えて唯一でなくなっても、同じ #id の一覧を追う
+    func testFingerSwipesFollowTheSameIdentifierWhenAnotherAreaAppears() async {
+        let (outcome, finger) = await refusedAfterMoving(after: [shrunk, FTRect(x: 0, y: 500, width: 2400, height: 500)])
+        assertStarts(finger, inside: shrunk)
+        assertEdge(outcome, confirmed: true)
+    }
+
+    /// #id の無い一覧は、幅が同じで片方の縁が動いていないものが1つなら追う
+    func testFingerSwipesFollowAnUnnamedListThatKeptOneEdge() async {
+        let (outcome, finger) = await refusedAfterMoving(after: [shrunk, FTRect(x: 100, y: 500, width: 800, height: 500)],
+                                                         identifiers: [nil, nil])
+        assertStarts(finger, inside: shrunk)
+        assertEdge(outcome, confirmed: true)
+    }
+
+    /// 反例: 別の #id の一覧だけが残っても乗り換えず、端と断定しない
+    func testAnotherListIsNotTakenOverAndTheEdgeIsNotClaimed() async {
+        let (outcome, finger) = await refusedAfterMoving(after: [shrunk], identifiersAfter: ["other"])
+        assertStarts(finger, inside: whole)
+        assertEdge(outcome, confirmed: false)
+    }
+
+    /// 反例: #id の無い一覧で対応が一意でない(同じ幅・片方の縁が同じものが2つ)なら乗り換えない
+    func testAmbiguousUnnamedListsKeepTheOldFrameAndTheEdgeIsNotClaimed() async {
+        let lower = FTRect(x: 0, y: 500, width: 2400, height: 500)
+        let (outcome, finger) = await refusedAfterMoving(after: [shrunk, lower], identifiers: [nil, nil])
+        assertStarts(finger, inside: whole)
+        assertEdge(outcome, confirmed: false)
+    }
+
+    /// 枠が変わらなければ従来どおり端を確定する
+    func testUnchangedFrameAfterARefusalStillClaimsTheEdge() async {
+        let (outcome, finger) = await refusedAfterMoving(after: nil)
+        assertStarts(finger, inside: whole)
+        assertEdge(outcome, confirmed: true)
+    }
 }
+

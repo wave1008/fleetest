@@ -76,19 +76,12 @@ final class RemoteDispatchLockReleaseIfUnchangedTests: XCTestCase {
         XCTAssertNil(RemoteDispatchLock.probeInfoText(try sh(RemoteDispatchLock.probeCommand(home: home))))
     }
 
-    /// **無条件の解放(`releaseCommand`)は自分が取ったロックの解放にだけ使う**。他人の(死んだ)ロックを
-    /// 外す経路(自動回収・unlock)が無条件へ戻ると、入れ替わった新しい持ち主のロックを消す。
-    /// 呼び手の集合を等号で固定する(足すときは「自分が取ったロックか」を判断して表へ足す)
-    func testUnconditionalReleaseIsOnlyUsedForOwnLocks() throws {
+    /// **無条件の解放(`releaseCommand`)を使う経路は無い**。自分が取ったロックでも、--force-lock / unlock の後には
+    /// 別の run のものに入れ替わっている。足すと新しい持ち主のロックを消す
+    func testUnconditionalReleaseIsNotUsed() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources")
-        let allowed: [String: Int] = [
-            "RemoteDispatchLock.swift": 1,   // releaseIfRunEndedCommand(このディスパッチ自身のロック)
-            "LocalDispatchLock.swift": 1,    // makeHolder(取った run の defer)
-            "RemoteRunDispatcher+DispatchLock.swift": 1,  // releaseDispatchLock(取ったディスパッチの defer)
-            "RemoteAlign.swift": 1,          // setup/align/run --align が取ったロック
-        ]
         var found: [String: Int] = [:]
         let enumerator = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
         for case let url as URL in enumerator where url.pathExtension == "swift" {
@@ -97,6 +90,6 @@ final class RemoteDispatchLockReleaseIfUnchangedTests: XCTestCase {
                 .filter { $0.contains("releaseCommand(home:") && !$0.contains("static func") }.count
             if count > 0 { found[url.lastPathComponent, default: 0] += count }
         }
-        XCTAssertEqual(found, allowed)
+        XCTAssertEqual(found, [:])
     }
 }

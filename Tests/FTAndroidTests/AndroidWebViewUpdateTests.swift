@@ -101,6 +101,71 @@ final class AndroidWebViewUpdateTests: XCTestCase {
         XCTAssertTrue(AndroidWebViewUpdate.isNewer("124.0.6367.220", than: "124.0.6367.219"))
     }
 
+    // MARK: - 配る(adb の終了コード)
+
+    /// `source`(150)から `emu-1`(124)へ配る偽の adb。`failing` の動詞は終了コード 1
+    private func runUpdate(failing: String?) throws -> (cache: URL, calls: [[String]], lines: [String]) {
+        let cache = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ft-webview-run-\(UUID().uuidString)")
+        let locks = cache.appendingPathExtension("locks")
+        AdbInstallVerifier.lockDirectoryForTesting = locks
+        addTeardownBlock {
+            AdbInstallVerifier.lockDirectoryForTesting = nil
+            try? FileManager.default.removeItem(at: cache)
+            try? FileManager.default.removeItem(at: locks)
+        }
+        var calls: [[String]] = []
+        var lines: [String] = []
+        AndroidWebViewUpdate.run(
+            targets: ["emu-1"], allSerials: ["phone", "emu-1"],
+            adb: { args in
+                calls.append(args)
+                let status: Int32 = failing.map { args.contains($0) } == true ? 1 : 0
+                if args.contains("dumpsys") {
+                    return (0, "    versionName=\(args[1] == "phone" ? "150.0.1.1" : "124.0.1.1")\n")
+                }
+                if args.contains("path") { return (status, "package:/data/app/webview.apk\n") }
+                // 失敗する pull も途中のファイルは残す
+                if args.contains("pull") {
+                    FileManager.default.createFile(atPath: args.last ?? "", contents: Data("apk".utf8))
+                    return (status, "")
+                }
+                if args.contains("install") { return (status, "Success\n") }
+                return (0, "")
+            },
+            log: { lines.append($0) }, cache: cache)
+        return (cache, calls, lines)
+    }
+
+    private func names(_ directory: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    }
+
+    func testASuccessfulPullIsCachedUnderItsVersionAndInstalled() throws {
+        let result = try runUpdate(failing: nil)
+        XCTAssertEqual(names(result.cache), ["com.google.android.webview-150.0.1.1.apk"])
+        XCTAssertTrue(result.lines.contains { $0.hasPrefix("✅ emu-1") }, "\(result.lines)")
+    }
+
+    func testAFailedPullLeavesNothingInTheCacheAndDoesNotInstall() throws {
+        let result = try runUpdate(failing: "pull")
+        XCTAssertEqual(names(result.cache), [])
+        XCTAssertFalse(result.calls.contains { $0.contains("install") })
+        XCTAssertTrue(result.lines.contains { $0.contains("could not pull") }, "\(result.lines)")
+    }
+
+    func testAFailedPmPathStopsBeforeThePull() throws {
+        let result = try runUpdate(failing: "path")
+        XCTAssertFalse(result.calls.contains { $0.contains("pull") })
+    }
+
+    /// 出力に Success があっても終了コードが非ゼロなら成功と言わない
+    func testAFailedInstallIsNotReportedAsSuccess() throws {
+        let result = try runUpdate(failing: "install")
+        XCTAssertFalse(result.lines.contains { $0.hasPrefix("✅") }, "\(result.lines)")
+        XCTAssertTrue(result.lines.contains { $0.contains("could not update WebView") }, "\(result.lines)")
+    }
+
     /// **run の対象が揃っていれば黙る**。供給元が繋がっているのに「新しい端末が無い」と
     /// 言ってしまい事実と食い違った(2026-08-14 に実測で踏んだ)
     func testSaysNothingWhenTheRunTargetsAlreadyMatch() {

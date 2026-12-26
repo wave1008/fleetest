@@ -338,18 +338,23 @@ extension AndroidDriver {
         // そのセッションの instrumentation ごと落とす)。計時フラグだけが違うなら作り直さずそのまま使う
         // (計時はログの有無だけ)。呼び手が run(とその子 = シナリオ)なら MCP から引き取ったデバイスでも立て直す
         // **ブリッジのプロセスが無いと確かめられたときは断らない**: 落とすブリッジが無いので、起動し直しても誰の接続も落とさない。
-        // 断ると、双方の MCP が「相手が使っている」と断り合い、ブリッジが居ないまま回復しなかった(`pidof` が空 = false。
+        // 断ると、双方の MCP が「相手が使っている」と断り合い、ブリッジが居ないまま回復しなかった(`pidof` が終了コード 1 で空 = false。
         // 読めなかった(nil)は居ないと言えないので従来どおり断る)
         if let serial, let stateDir = (try? RepoRoot.find())?.appendingPathComponent(".fleetest"),
            RunnerAccessibilityHealth.hasForeignLeaseUnlessOwnRun(key: serial, stateDir: stateDir) {
-            let running = probed != nil ? true : Self.isBridgeRunning(serial: serial, timeout: Self.deviceAnswerTimeoutSeconds)
+            let process = probed != nil ? nil
+                : (try? AndroidDriver.findADB()).flatMap {
+                    Self.pidofResult(serial: serial, adbPath: $0, timeout: Self.deviceAnswerTimeoutSeconds)
+                }
+            let running = probed != nil ? true : Self.bridgeRunningVerdict(process)
             if running != false {
                 if let (client, version, _) = probed, isAcceptableRunningVersion(version) {
                     return client
                 }
-                // probed が無く pidof も読めない(nil)= adb shell が期限内に答えなかった。別のセッションの話より先にそれを言う
-                throw AndroidBridgeHeldByAnotherSession(serial: serial, runningVersion: probed?.1,
-                                                        adbShellSilent: running == nil)
+                // 結果ごと無い = adb shell が期限内に答えなかった(別のセッションの話より先に言う)。
+                // 答えたが読めない(端末が見つからない等)は、凍結と言わずに確かめられなかったとだけ言う
+                throw AndroidBridgeHeldByAnotherSession(serial: serial, answered: probed != nil,
+                                                        runningVersion: probed?.1, process: process)
             }
         }
 
@@ -607,10 +612,11 @@ extension AndroidDriver {
     /// **取得できない(nil)・pid 列として読めない(adb 失敗のエラー文言等)ときは nil を返し、
     /// true/false に丸めない** —— 丸めると「観測できない」と「ブリッジが有る/無い」を混同し、
     /// pidof がたまたま失敗しただけの回に絵が消える、または adb のエラー文言を pid と誤認して
-    /// 「動いている」と誤って断定する
+    /// 「動いている」と誤って断定する。「居ない」は終了コード 1 で出力が空の回だけ(`processAbsence` と同じ規則)
     static func bridgeRunningVerdict(_ result: Shell.Result?) -> Bool? {
         guard let result, let digits = pidofDigitsOnly(result.output) else { return nil }
-        return !digits.isEmpty
+        if digits.isEmpty { return result.status == 1 ? false : nil }
+        return true
     }
 
     /// ブリッジを**起動せずに**生死だけを見る(`ensureBridge()` を通さない)。
@@ -678,16 +684,14 @@ extension AndroidDriver {
         } else if version != Self.expectedBridgeVersionCode {
             summary += " (update required → v\(Self.expectedBridgeVersionCode); updated automatically on next use)"
         }
-        // pidofDigitsOnly を通す(adb 自体の失敗の出力を pid と誤認して「動いている」と
-        // 言わない・逆に「停止」とも言い切らない。bridgeRunningVerdict と同じ判定)
-        switch Self.pidofResult(serial: serial, adbPath: adbPath, timeout: timeout)
-            .map(\.output).flatMap(Self.pidofDigitsOnly) {
-        case .some(let pid) where !pid.isEmpty:
-            summary += " running (pid \(pid)"
+        let pidof = Self.pidofResult(serial: serial, adbPath: adbPath, timeout: timeout)
+        switch Self.bridgeRunningVerdict(pidof) {
+        case true?:
+            summary += " running (pid \(pidof.flatMap { Self.pidofDigitsOnly($0.output) } ?? "")"
                 + (findExistingForward().map { ", forward tcp:\($0)" } ?? "") + ")"
-        case .some:
+        case false?:
             summary += " stopped (started automatically on first use)"
-        case .none:
+        case nil:
             summary += " status unknown (adb did not answer pidof as expected)"
         }
         return (summary, true)
@@ -920,10 +924,19 @@ public struct AndroidBridgeHeldByAnotherSession: Error, LocalizedError {
     public let runningVersion: Int?
     /// 探りにも `pidof` にも答えなかった = 端末が `adb shell` に答えない(凍結の可能性)。別のセッションの話より先に言う
     public let adbShellSilent: Bool
-    public init(serial: String, runningVersion: Int?, adbShellSilent: Bool = false) {
+    /// adb は答えたが、その答えからブリッジのプロセスの有無を読めなかった
+    public let processUnconfirmed: Bool
+    public init(serial: String, runningVersion: Int?, adbShellSilent: Bool = false, processUnconfirmed: Bool = false) {
         self.serial = serial
         self.runningVersion = runningVersion
         self.adbShellSilent = adbShellSilent
+        self.processUnconfirmed = processUnconfirmed
+    }
+    /// `process` = 探りに答えなかったときの `pidof` の結果(nil = 期限内に答えなかった)
+    init(serial: String, answered: Bool, runningVersion: Int?, process: Shell.Result?) {
+        self.init(serial: serial, runningVersion: runningVersion,
+                  adbShellSilent: !answered && process == nil,
+                  processUnconfirmed: !answered && process != nil && AndroidDriver.bridgeRunningVerdict(process) == nil)
     }
     public var errorDescription: String? {
         let state = runningVersion.map {
@@ -931,7 +944,9 @@ public struct AndroidBridgeHeldByAnotherSession: Error, LocalizedError {
         } ?? "did not answer as ready"
         let silent = adbShellSilent
             ? "the device \(serial) did not answer adb shell within \(Int(AndroidDriver.deviceAnswerTimeoutSeconds))s (the device may be frozen; nothing was sent to it). "
-            : ""
+            : processUnconfirmed
+                ? "whether the bridge process is running on \(serial) could not be confirmed (adb gave no usable answer). "
+                : ""
         return silent + "the Android bridge on \(serial) \(state), and it was not restarted: another session"
             + " (a fleetest run or an MCP session) is using this device, and restarting it would take that"
             + " session's bridge down. Wait for that session to finish, or drive another device"

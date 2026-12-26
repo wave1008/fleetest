@@ -13,7 +13,8 @@ import {
   parseMachineColors,
   parseRemoteHostsResponse,
   remoteHostsOrderToSync,
-  splitRenamedRemoteHosts,
+  planRemoteHostWrites,
+  applyRemoteHostWrites,
 } from "../src/remoteRunArgs";
 
 test("normalizeRemoteHosts: 配列でない/不正要素は除去", () => {
@@ -97,24 +98,98 @@ test("diffRemoteHostsForSync: rename は旧名の removedNames + 新名の upser
   assert.deepEqual(diffRemoteHostsForSync(previous, next), { removedNames: ["old"], upserts: next });
 });
 
-test("splitRenamedRemoteHosts: 改名は1件の rename になり、developerDir を旧登録から引き継ぐ", () => {
+const planFor = (previous, next) => planRemoteHostWrites(previous, diffRemoteHostsForSync(previous, next));
+
+// CLI(ApiRemoteHostsCommand.applyWrites)の写し: --remove → --import を1件ずつ検査し、1件でも落ちれば何も保存しない
+function fakeRegistry(initial, reject = () => false) {
+  const state = { hosts: initial };
+  return {
+    state,
+    send: async ({ removing, entries }) => {
+      let hosts = state.hosts.filter((h) => h.machine !== removing);
+      for (const entry of entries) {
+        if (entry.machine === "local") continue;
+        if (reject(entry) || hosts.some((h) => h.machine !== entry.machine && h.host === entry.host)) {
+          return { error: `rejected ${entry.machine}` };
+        }
+        const index = hosts.findIndex((h) => h.machine === entry.machine);
+        hosts = index < 0 ? [...hosts, entry] : hosts.map((h, i) => (i === index ? entry : h));
+      }
+      state.hosts = hosts;
+      return { hosts };
+    },
+  };
+}
+
+const apply = (registry, previous, next) =>
+  applyRemoteHostWrites(previous, planFor(previous, next), registry.send, () => {});
+
+test("planRemoteHostWrites: 改名は削除と追加の1回になり、developerDir を旧登録から引き継ぐ", () => {
   const previous = [
     { machine: "old", host: "user@mac-01", dir: "", developerDir: "/Applications/Xcode.app" },
     { machine: "gone", host: "mac-02", dir: "" },
   ];
   const next = [{ machine: "new", host: "user@mac-01", dir: "" }];
-  assert.deepEqual(splitRenamedRemoteHosts(previous, diffRemoteHostsForSync(previous, next)), {
-    renames: [{ from: "old", entry: { ...next[0], developerDir: "/Applications/Xcode.app" } }],
-    removedNames: ["gone"],
-    upserts: [],
-  });
+  assert.deepEqual(planFor(previous, next), [
+    { removing: "old", entries: [{ ...next[0], developerDir: "/Applications/Xcode.app" }] },
+    { removing: "gone", entries: [] },
+  ]);
 });
 
-test("splitRenamedRemoteHosts: host の違う削除と追加は改名にしない", () => {
-  const previous = [{ machine: "a", host: "h1", dir: "" }];
+test("planRemoteHostWrites: 名前と host を同時に変えた行は、削除と追加が1回で developerDir は引き継がない", () => {
+  const previous = [{ machine: "a", host: "h1", dir: "", developerDir: "/Applications/Xcode.app" }];
   const next = [{ machine: "b", host: "h2", dir: "" }];
-  assert.deepEqual(splitRenamedRemoteHosts(previous, diffRemoteHostsForSync(previous, next)),
-    { renames: [], removedNames: ["a"], upserts: next });
+  assert.deepEqual(planFor(previous, next), [{ removing: "a", entries: next }]);
+});
+
+test("planRemoteHostWrites: 純粋な削除は削除だけ・編集だけは追加だけ", () => {
+  const previous = [{ machine: "a", host: "h1", dir: "" }, { machine: "b", host: "h2", dir: "" }];
+  assert.deepEqual(planFor(previous, [previous[0]]), [{ removing: "b", entries: [] }]);
+  const edited = [previous[0], { ...previous[1], dir: "/tmp/r" }];
+  assert.deepEqual(planFor(previous, edited), [{ entries: [edited[1]] }]);
+  assert.deepEqual(planFor(previous, previous), []);
+});
+
+test("planRemoteHostWrites: host の同じ削除・追加が1対1でなければ developerDir を引き継がない", () => {
+  const previous = [{ machine: "a", host: "h", dir: "", developerDir: "/A.app" }, { machine: "b", host: "h", dir: "" }];
+  const writes = planFor(previous, [{ machine: "c", host: "h", dir: "" }]);
+  assert.equal(writes.flatMap((w) => w.entries).some((e) => e.developerDir !== undefined), false);
+});
+
+test("applyRemoteHostWrites: 追加が断られたら旧登録が残る(名前と host の同時変更・改名・host の付け替え)", async () => {
+  const previous = [{ machine: "a", host: "h1", dir: "" }, { machine: "b", host: "h2", dir: "" }];
+  const cases = [
+    [{ machine: "x", host: "h9", dir: "bad" }, previous[1]],
+    [{ machine: "x", host: "h1", dir: "bad" }, previous[1]],
+    [{ machine: "b", host: "h1", dir: "bad" }],
+    // 2行同時: 追加が断られたら、どちらの旧行も消さない
+    [{ machine: "x", host: "h9", dir: "bad" }],
+  ];
+  for (const next of cases) {
+    const registry = fakeRegistry(previous, (entry) => entry.dir === "bad");
+    const result = await apply(registry, previous, next);
+    assert.deepEqual(registry.state.hosts, previous, JSON.stringify(next));
+    assert.match(result.error, /^rejected/);
+  }
+});
+
+test("applyRemoteHostWrites: 消した行の host を別の既存の行へ移せる・固定行が混じっても削除できる", async () => {
+  const previous = [{ machine: "a", host: "h1", dir: "" }, { machine: "b", host: "h2", dir: "" }];
+  const moved = [{ machine: "local", host: "me", dir: "" }, { machine: "b", host: "h1", dir: "" }];
+  const registry = fakeRegistry(previous);
+  assert.equal((await apply(registry, previous, moved)).error, undefined);
+  assert.deepEqual(registry.state.hosts, [moved[1]]);
+  const removal = fakeRegistry(previous);
+  await apply(removal, previous, [moved[0], previous[0]]);
+  assert.deepEqual(removal.state.hosts, [previous[0]]);
+});
+
+test("applyRemoteHostWrites: 既存の行が手放した host を、同じ回に足す行が使える(並びは足す行が先でも)", async () => {
+  const previous = [{ machine: "a", host: "h1", dir: "" }];
+  const next = [{ machine: "c", host: "h1", dir: "" }, { machine: "a", host: "h3", dir: "" }];
+  const registry = fakeRegistry(previous);
+  assert.equal((await apply(registry, previous, next)).error, undefined);
+  assert.deepEqual(registry.state.hosts, [next[1], next[0]]);
 });
 
 test("deviceCommandArgs: local は apiArgs をそのまま返す(1バイトも変えない契約)", () => {

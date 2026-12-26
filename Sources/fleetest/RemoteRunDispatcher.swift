@@ -88,11 +88,11 @@ struct RemoteRunDispatcher {
     /// `--tool-rev`: 照合の手元の値(要約・向きの基点)を作業ツリーでなくこのコミットから求める
     /// (`RemoteCompat.localTool` の1箇所)。シナリオ(TestProjects/)の転送は変わらず作業ツリーから
     var toolRev: String? = nil
-    /// 親(`DispatchPrelock.live`)だけが渡す。nil = 1回のディスパッチ(残ったロックは次のディスパッチが死んだ pid として回収する)
-    var lockLeftovers: DispatchLockLeftovers? = nil
+    /// 取ったロックの控え(外すときに同じロックかを比べる)。親(`DispatchPrelock.live`)は全宛先で1つを渡して使い回す
+    var lockLeftovers = DispatchLockLeftovers()
 
     /// **中断済みならまだ何も走っていない前提で無条件にロックを外して抜ける**。
-    /// `performDispatch` から2回呼ぶ ―― ロック取得の直後と、
+    /// `performDispatch` から3回呼ぶ ―― ロック取得の直後・残った終了スクリプトの代行の直後・
     /// ssh でリモート run を起動する直前(runRemoteAndRelay の呼び出し前)。取得直後の
     /// チェックだけだと、その間の prepareWorkspace/transfer(rsync)の間に届いた中断は
     /// 誰も見ないまま起動まで進んでしまう。releaseDispatchLock 自身が「親が持っている
@@ -233,7 +233,7 @@ struct RemoteRunDispatcher {
         // セッションへの中断転送は runInherited/runInheritedWithLineRewrite 自身の Process
         // relay が別途行う(forwardToAll は登録された全ターゲットを呼ぶので共存しても害はない)。
         // **中断そのものは止めない** —— いま動いている ssh 照会/転送は自分の完了/タイムアウト
-        // まで動き、そのあと通常どおり関数末尾まで進んで defer が走る。
+        // まで動き、そのあと通常どおり関数末尾まで進んで defer が走る(長く待ちうる孤児 hooks の代行だけは自分で中継し、直後に中断を見る)。
         // defer は宣言と逆順に走るので、この stop() より先に releaseDispatchLock を宣言する
         // (release の実行中もまだ観測が生きているように)。同じ observer で「自分から中断した」
         // 印も立てる(interruptFlag。collectReports の missingNote が「失敗」と断定しないため)
@@ -253,10 +253,12 @@ struct RemoteRunDispatcher {
         // で捕まえて外に出るが、待たずに一発で取れた場合や、待機列を抜けた直後に中断が来た場合は
         // ロックを持ったまま関数末尾まで来てしまう。**ここで拾っても安心しない** —— このあとの
         // prepareWorkspace/transfer の間に届く分は誰も見ないので、ssh 起動の直前でもう一度
-        // 同じ判定を通す(bailIfAlreadyInterrupted の呼び出しがもう1箇所ある)
+        // 同じ判定を通す(bailIfAlreadyInterrupted の呼び出しは他にもある)
         try bailIfAlreadyInterrupted(
             interruptFlag: interruptFlag, layout: layout, lockDisposition: &lockDisposition)
         reapOrphanedHooksAcrossIssuers(layout: layout)
+        try bailIfAlreadyInterrupted(
+            interruptFlag: interruptFlag, layout: layout, lockDisposition: &lockDisposition)
 
         // ワークスペースの用意(ステージング)は project の rsync より先に行う。ワークスペースは
         // 既定でプロジェクトルート配下(prepareWorkspace 参照)なので、順序を逆にすると

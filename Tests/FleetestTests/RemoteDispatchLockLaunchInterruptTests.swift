@@ -46,8 +46,8 @@ final class RemoteDispatchLockLaunchInterruptTests: XCTestCase {
         }
     }
 
-    /// 共通本体 performDispatch は `bailIfAlreadyInterrupted` を2回呼ぶ(ロック取得直後・
-    /// ssh でリモート run を起動する直前)。1回だけだと prepareWorkspace/transfer の間に届いた
+    /// 共通本体 performDispatch は `bailIfAlreadyInterrupted` を3回呼ぶ(ロック取得直後・
+    /// 孤児 hooks の代行の直後・ssh でリモート run を起動する直前)。最後のが無いと prepareWorkspace/transfer の間に届いた
     /// 中断は誰も見ないまま起動まで進む
     func testSharedDispatchBodyChecksInterruptedBeforeAcquiringAndBeforeLaunchingTheRemoteRun() throws {
         let source = try Self.source()
@@ -62,16 +62,21 @@ final class RemoteDispatchLockLaunchInterruptTests: XCTestCase {
                 .min() ?? body.endIndex
             let ownBody = body[body.startIndex..<boundary]
             let bailCalls = occurrences(of: "try bailIfAlreadyInterrupted(", in: ownBody)
-            XCTAssertEqual(bailCalls.count, 2, "\(marker): must call bailIfAlreadyInterrupted"
-                          + " exactly twice — once right after acquiring the lock, once right"
-                          + " before launching the ssh session that starts the remote run")
-            guard bailCalls.count == 2,
+            XCTAssertEqual(bailCalls.count, 3, "\(marker): must call bailIfAlreadyInterrupted"
+                          + " exactly three times — after acquiring the lock, after the orphaned"
+                          + " hooks reap, and before launching the ssh session that starts the remote run")
+            guard bailCalls.count == 3,
+                  let reapRange = ownBody.range(of: "reapOrphanedHooksAcrossIssuers(layout: layout)"),
+                  let prepareRange = ownBody.range(of: "try prepareWorkspace("),
                   let acquireRange = ownBody.range(of: "try acquireDispatchLock("),
                   let launchRange = ownBody.range(of: "exitCode = try runRemoteAndRelay(")
             else { continue }
+            XCTAssertTrue(reapRange.upperBound < bailCalls[1].lowerBound
+                          && bailCalls[1].upperBound < prepareRange.lowerBound,
+                          "\(marker): an interrupted reap must not be followed by workspace prep")
             XCTAssertTrue(acquireRange.upperBound < bailCalls[0].lowerBound
                          && bailCalls[0].upperBound < launchRange.lowerBound
-                         && bailCalls[1].upperBound < launchRange.lowerBound,
+                         && bailCalls[2].upperBound < launchRange.lowerBound,
                          "\(marker): the two checks must straddle everything between acquiring"
                          + " the lock and launching the remote run (hooks reap + workspace prep"
                          + " + transfer)")
@@ -134,13 +139,13 @@ final class RemoteDispatchLockLaunchInterruptTests: XCTestCase {
                      + " timed wait")
     }
 
-    /// ssh を起こす関数は2つだけ(runInherited=rsync/照会用・runInheritedWithLineRewrite=
-    /// リモート run の起動用)。新しい ssh 起動経路を足したら、この本数を通して気づき、
+    /// 中継を張って子を起こす関数は3つ(runInherited=rsync/照会用・runInheritedWithLineRewrite=
+    /// リモート run の起動用・runRelayingInterrupt=孤児 hooks の代行。最後は catchUp で登録前の中断を拾う)。新しい ssh 起動経路を足したら、この本数を通して気づき、
     /// 起動直前の中断確認が要るかを判断する
-    func testExactlyTwoFunctionsRegisterInterruptForwardingForSSHProcesses() throws {
+    func testExactlyThreeFunctionsRegisterInterruptForwardingForSSHProcesses() throws {
         let source = try Self.source()
-        let count = occurrences(of: "InterruptRelay.forwarding(to: process)", in: source[...]).count
-        XCTAssertEqual(count, 2, "a new ssh-launching function must decide whether it needs the"
+        let count = occurrences(of: "InterruptRelay.forwarding(to: process", in: source[...]).count
+        XCTAssertEqual(count, 3, "a new ssh-launching function must decide whether it needs the"
                       + " same post-registration interrupt recheck as runInheritedWithLineRewrite"
                       + " before this count is updated")
     }

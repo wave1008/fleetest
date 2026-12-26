@@ -97,10 +97,6 @@ final class ToolOutputStatusScanTests: XCTestCase {
         "SafariWebInspector.resolveSocketPath",
         // コマンドが `|| true` で終わる(status は常に 0)。出力は表示だけで判断に使わない
         "RemoteCommands.printDiskByIssuer",
-        // WebView 更新(AndroidWebViewUpdate)へ渡す adb クロージャ。install の失敗文言
-        // (exit 1・"Failure [...]")がそのまま利用者への理由になるので出力を捨てられない。
-        // pull の失敗は次の install の失敗として表に出る(黙った成功にはならない)
-        "ProfileSupplyLanes.updateWebViews",
         // 起動の失敗の後の診断: 出力に「system_server が起動中」の目印の文字列があるときだけ文言を替える(無ければ従来の失敗)。
         // 失敗の出力から確定値を作っていない
         "AndroidBridge.startBridge",

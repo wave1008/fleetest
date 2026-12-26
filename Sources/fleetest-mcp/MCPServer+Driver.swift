@@ -1075,8 +1075,13 @@ extension MCPServer {
             } else if let candidateUDID, UUID(uuidString: candidateUDID) != nil {
                 // udid が分かるならデバイス名版(同名複数台で曖昧になりうる)を経由しない
                 verdict = await Self.offPool { InstalledAppCheck.simulatorInstallVerdict(udid: candidateUDID, bundleID: bundleID) }
-            } else if let device = try? await driver.status().device {
-                verdict = await Self.offPool { InstalledAppCheck.simulatorInstallVerdict(deviceName: device, bundleID: bundleID) }
+            } else if let status = try? await driver.status() {
+                let device = status.device
+                if let udid = status.udid {
+                    verdict = await Self.offPool { InstalledAppCheck.simulatorInstallVerdict(udid: udid, bundleID: bundleID) }
+                } else {
+                    verdict = await Self.offPool { InstalledAppCheck.simulatorInstallVerdict(deviceName: device, bundleID: bundleID) }
+                }
             } else {
                 verdict = .unknown("the bridge did not report a device")
             }

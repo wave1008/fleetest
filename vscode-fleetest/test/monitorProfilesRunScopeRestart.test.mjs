@@ -121,8 +121,8 @@ test("手編集はスコープが同じでも再起動し、その後の最初�
   save({ heal: false });
   assert.equal(controller.runProfileChangeNeedsRestart(runPath), false);
 
-  // defaultTimeout は GUI のフォーム欄を持たないため、手編集でしか変えられない値の例として使う。
-  const handEdited = { ...JSON.parse(fs.readFileSync(runPath, "utf8")), defaultTimeout: "abc" };
+  // defaultTimeout は GUI のフォーム欄を持たないため、手編集でしか変えられない値の例として使う。型違いの値ならフォーム保存は断る。
+  const handEdited = { ...JSON.parse(fs.readFileSync(runPath, "utf8")), defaultTimeout: 9 };
   fs.writeFileSync(runPath, `${JSON.stringify(handEdited, null, 2)}\n`, "utf8");
   assert.equal(controller.runProfileChangeNeedsRestart(runPath), true, "手編集で再起動しない");
 
@@ -131,5 +131,5 @@ test("手編集はスコープが同じでも再起動し、その後の最初�
   save({ heal: false });
   assert.equal(controller.runProfileChangeNeedsRestart(runPath), false, "以降のフォーム保存はスコープで絞る");
   // フォーム保存は defaultTimeout に触れないので、手編集の値がそのまま残り続ける。
-  assert.equal(JSON.parse(fs.readFileSync(runPath, "utf8")).defaultTimeout, "abc");
+  assert.equal(JSON.parse(fs.readFileSync(runPath, "utf8")).defaultTimeout, 9);
 });

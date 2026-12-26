@@ -261,6 +261,7 @@ test("planResidentKill: bridgeDownRefused はブリッジ型を除外・run 型�
     isWorkspaceOwned,
     bridgeDownRefused: true,
     androidDownRefused: false,
+    stoppingRunPids: new Set(),
   });
   const byPidRefused = Object.fromEntries(refused.map((t) => [t.pid, t.signal]));
   assert.equal(byPidRefused[111], undefined, "bridgeDownRefused のとき bridge 型は対象から外す");
@@ -276,6 +277,7 @@ test("planResidentKill: bridgeDownRefused はブリッジ型を除外・run 型�
     isWorkspaceOwned,
     bridgeDownRefused: false,
     androidDownRefused: false,
+    stoppingRunPids: new Set(),
   });
   const byPidOk = Object.fromEntries(notRefused.map((t) => [t.pid, t.signal]));
   assert.equal(byPidOk[111], "SIGKILL", "bridgeDownRefused=false なら bridge 型も対象に含む");
@@ -291,6 +293,7 @@ test("planResidentKill: isWorkspaceOwned が false の行(別 workspace/machine-
     isWorkspaceOwned: () => false,
     bridgeDownRefused: false,
     androidDownRefused: false,
+    stoppingRunPids: new Set(),
   });
   assert.deepEqual(targets, []);
 });
@@ -317,6 +320,7 @@ test("planResidentKill: androidDownRefused は android-bridge 型だけを除外
     isWorkspaceOwned,
     bridgeDownRefused: false,
     androidDownRefused: true,
+    stoppingRunPids: new Set(),
   });
   assert.deepEqual(excluded, []);
 
@@ -325,6 +329,7 @@ test("planResidentKill: androidDownRefused は android-bridge 型だけを除外
     isWorkspaceOwned,
     bridgeDownRefused: true, // iOS 側が断られていても android-bridge は別枠なので対象に残る
     androidDownRefused: false,
+    stoppingRunPids: new Set(),
   });
   assert.deepEqual(included, [{ pid: 666, signal: "SIGKILL" }]);
 });
@@ -349,6 +354,7 @@ test("planResidentKill: シナリオ実行バイナリ(fleetest-scenarios-<proje
     isWorkspaceOwned: (command) => command.includes(root),
     bridgeDownRefused: false,
     androidDownRefused: false,
+    stoppingRunPids: new Set(),
   });
   const byPid = Object.fromEntries(plan.map((t) => [t.pid, t.signal]));
   assert.equal(byPid[701], "SIGTERM", "シナリオ実行バイナリは後始末(向きの復元等)を持つので SIGKILL しない");
@@ -367,6 +373,7 @@ test("planResidentKill: api services-owner と api fm-serve は SIGTERM のみ",
     isWorkspaceOwned: () => true,
     bridgeDownRefused: false,
     androidDownRefused: false,
+    stoppingRunPids: new Set(),
   });
   const byPid = Object.fromEntries(plan.map((t) => [t.pid, t.signal]));
   assert.deepEqual(byPid, { 801: "SIGTERM", 802: "SIGTERM", 803: "SIGKILL" });
@@ -405,7 +412,7 @@ test("planResidentKill: 空白入りのフォルダに置いたシナリオ実�
   const items = parseResidentProcesses(`10 1 S ${dir}/fleetest-scenarios-X run`, { binaryDir: dir });
   assert.equal(items.length, 1);
   const plan = planResidentKill(items, {
-    ownPid: 1, isWorkspaceOwned: () => true, binaryDirs: [dir], bridgeDownRefused: false, androidDownRefused: false,
+    ownPid: 1, isWorkspaceOwned: () => true, binaryDirs: [dir], bridgeDownRefused: false, androidDownRefused: false, stoppingRunPids: new Set(),
   });
   assert.deepEqual(plan, [{ pid: 10, signal: "SIGTERM" }]);
 });
@@ -417,4 +424,27 @@ test("splitCommand: bin 配下のコマンドの引数を実行ファイルと�
   assert.equal(splitCommand("/Users/w/.nvm/versions/node/v22/bin/node Scripts/fleetest-probe.mjs /ws").name, "node");
   assert.equal(splitCommand("/usr/bin/tail logs/a/fleetest").name, "tail");
   assert.equal(splitCommand("/opt/homebrew/bin/rg x/a/fleetest").name, "rg");
+});
+
+test("planResidentKill: 後始末中の run と、親も run であるマシン別の子は撃たない", () => {
+  const root = "/Users/w/proj";
+  const bin = `${root}/.build/debug`;
+  const processes = parseResidentProcesses([
+    `10 1 S ${bin}/fleetest api run --project A`, // 後始末中
+    `11 10 S ${bin}/fleetest api run --project A --runner local`, // その子
+    `20 500 S ${bin}/fleetest run --profile P`, // 走っている親
+    `21 20 S ${bin}/fleetest run --profile P --runner local`, // その子
+    `22 20 S ${bin}/fleetest-scenarios-A --run x`,
+    `30 900 S ${bin}/fleetest run --profile Q`, // 親が run でない
+  ].join("\n"), { binaryDir: bin });
+  const plan = planResidentKill(processes, {
+    ownPid: 1,
+    isWorkspaceOwned: (command) => command.includes(root),
+    binaryDirs: [bin],
+    bridgeDownRefused: false,
+    androidDownRefused: false,
+    stoppingRunPids: new Set([10]),
+  });
+  assert.deepEqual(plan.map((t) => [t.pid, t.signal]).sort((a, b) => a[0] - b[0]),
+    [[20, "SIGTERM"], [22, "SIGTERM"], [30, "SIGTERM"]]);
 });

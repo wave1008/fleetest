@@ -350,13 +350,17 @@ final class RemoteDispatchUnlockTests: XCTestCase {
         else { return XCTFail("a lock dispatched from another Mac must never be swept locally") }
     }
 
-    func testMyDispatchFromAnotherMachineIsReleasedWithoutPidCheck() {
+    /// 発行者が自分でも別の機械のロックは断る(align・別 Mac の run が使っている最中でありうる)
+    func testMyLockFromAnotherMachineIsRefused() {
         var pidChecked = false
-        guard case .release = RemoteDispatchUnlock.decide(
+        guard case .refuse(let reason) = RemoteDispatchUnlock.decide(
             probe: .held(mine), myIssuer: "wave1008", myHost: "other-mac",
-            pidAlive: { _ in pidChecked = true; return true }, startTime: { _ in nil })
-        else { return XCTFail("my lock from another machine is released on my say-so") }
+            pidAlive: { _ in pidChecked = true; return false }, startTime: { _ in nil })
+        else { return XCTFail("a lock taken from another machine needs --force") }
         XCTAssertFalse(pidChecked)
+        for part in ["wave1008", "my-mac", "other-mac", "--force"] {
+            XCTAssertTrue(reason.contains(part), reason)
+        }
     }
 
     func testProbeCommandAndParse() {
@@ -366,6 +370,13 @@ final class RemoteDispatchUnlockTests: XCTestCase {
         XCTAssertEqual(RemoteDispatchLock.parseProbe("held\n" + RemoteDispatchLock.encode(info)! + "\n"),
                        .held(info))
         XCTAssertNil(RemoteDispatchLock.parseProbe(""))
+        // ssh の警告が前に付いた回(読めないと `remote clean` は「進めてよい」に倒れる)
+        let noisy = "Warning: added a host key\r\nheld\n" + RemoteDispatchLock.encode(info)! + "\n"
+        XCTAssertEqual(RemoteDispatchLock.parseProbe(noisy), .held(info))
+        XCTAssertEqual(RemoteDispatchLock.probeInfoText(noisy), RemoteDispatchLock.encode(info)! + "\n")
+        XCTAssertEqual(RemoteDispatchLock.parseProbe("Warning: x\r\nabsent\n"), .absent)
+        XCTAssertNil(RemoteDispatchLock.probeInfoText("Warning: x\r\nabsent\n"))
+        XCTAssertNil(RemoteDispatchLock.parseProbe("Warning: the lock is held\n"))
         XCTAssertEqual(
             RemoteDispatchLock.probeCommand(home: "/Users/ci"),
             "if [ -d '/Users/ci/.fleetest/dispatch.lock' ]; then echo held;"

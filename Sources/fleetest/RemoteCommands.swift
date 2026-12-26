@@ -274,7 +274,7 @@ struct RemoteCommand: AsyncParsableCommand {
             commandName: "unlock",
             abstract: "Release a dispatch lock that a dead dispatch left behind on a remote runner,"
                 + " or (--runner local) the one left on this Mac"
-                + " (never releases a lock whose run is still alive, or on this Mac a lock placed from"
+                + " (never releases a lock whose run is still alive, or a lock placed from"
                 + " another Mac, unless --force; RR-5)")
 
         @Option(name: .customLong("runner"), parsing: .upToNextOption,

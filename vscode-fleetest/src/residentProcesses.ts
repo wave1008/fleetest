@@ -486,6 +486,8 @@ export interface ResidentKillPlanOptions {
   readonly bridgeDownRefused: boolean;
   /** `bridge down --platform android` が非 0 終了か。true なら android-bridge を対象から外す。 */
   readonly androidDownRefused: boolean;
+  /** 後始末に入っている run の PID(orphanSweep.ts の findStoppingOrphanRuns)。撃たない */
+  readonly stoppingRunPids: ReadonlySet<number>;
 }
 
 export interface ResidentKillTarget {
@@ -495,13 +497,20 @@ export interface ResidentKillTarget {
 
 /** 「すべて終了」の掃討で実際に撃つ対象と signal を決める純粋関数(monitorPanel.ts から呼ぶ)。
  *  ブリッジ型は対応する `bridge down` が断られていれば対象から外す(他セッション/MCP が使用中の
- *  可能性があるため)。自前の後始末を持つもの(hasOwnTeardown)は SIGTERM のみ、他は SIGKILL。 */
+ *  可能性があるため)。自前の後始末を持つもの(hasOwnTeardown)は SIGTERM のみ、他は SIGKILL。
+ *  親も対象の run である run(マシン別の子)は撃たない: 親が中断を子へ中継するので、直接撃つと2回目の中断になる
+ *  (手元の子は後始末を飛ばして終わる。Sources/fleetest の FleetRunner / ApiRunMachineFanout)。 */
 export function planResidentKill(
   processes: readonly ResidentProcess[],
   opts: ResidentKillPlanOptions,
 ): ResidentKillTarget[] {
   const out: ResidentKillTarget[] = [];
+  const ownedRunPids = new Set(
+    processes.filter((p) => p.type === "run" && opts.isWorkspaceOwned(p.command)).map((p) => p.pid));
   for (const p of processes) {
+    if (opts.stoppingRunPids.has(p.pid) || (p.type === "run" && ownedRunPids.has(p.ppid))) {
+      continue;
+    }
     // recorder-watch は撃たない: 掃討は simctl recordVideo の client(常駐の種別に無い)を撃たないので、見張りだけ消すと
     // client が撮り続けてそのシミュレータが塞がったままになる。見張りは client と一緒に終わる
     if (p.pid <= 0 || p.pid === opts.ownPid || p.type === "emulator" || p.type === "mcp" || p.type === "recorder-watch") {

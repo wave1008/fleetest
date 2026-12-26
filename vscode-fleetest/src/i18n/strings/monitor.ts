@@ -38,6 +38,14 @@ export const monitorStrings = {
     ja: "実行プロファイルの devices に読めない項目があるため保存しませんでした。\nファイルを直してください。",
     en: "The run profile has entries in devices that cannot be read, so nothing was saved.\nFix the file.",
   },
+  "monitor.runProfile.typeMismatch": {
+    ja: "実行プロファイルの次のキーの型が違うため保存しませんでした: {keys}\nファイルを直してください。",
+    en: "Nothing was saved because these run profile keys have the wrong type: {keys}\nFix the file.",
+  },
+  "monitor.appProfile.typeMismatch": {
+    ja: "アプリプロファイルの次のキーの型か値が違うため保存しませんでした: {keys}\nファイルを直してください。",
+    en: "Nothing was saved because these app profile keys have the wrong type or value: {keys}\nFix the file.",
+  },
   "monitor.profile.projectChanged": {
     ja: "編集を始めた後でプロジェクトが切り替わったため保存しませんでした。\nEsc で今のプロジェクトの内容を読み直すか、元のプロジェクトへ戻してから保存してください。",
     en: "Nothing was saved because the project was switched after you started editing.\nPress Esc to reload from the current project, or switch back and save again.",
@@ -153,6 +161,10 @@ export const monitorStrings = {
   "monitor.residentKillClose.confirmDetailRuns": {
     ja: "実行中の run が {count} 本あります。run には強制終了(SIGKILL)ではなく終了要求(SIGTERM)を送ります。",
     en: "{count} run(s) are in progress. They will receive a termination request (SIGTERM), not a forced kill (SIGKILL).",
+  },
+  "monitor.residentKillClose.runLeft": {
+    ja: "後処理中の run は止めずに残しました(PID {pids})。\n終わらない場合は手で停止してください。",
+    en: "Runs that are still cleaning up were left running (PID {pids}).\nStop them manually if they do not exit.",
   },
   "monitor.residentKillClose.confirmButton": { ja: "終了して閉じる", en: "Stop and Close" },
   // bridge down が lease/MCP の印で断られた(非 0 終了)ときに OUTPUT へ出す1行。cmd は

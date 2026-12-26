@@ -37,6 +37,23 @@ final class ReportDirContainmentTests: XCTestCase {
         }
     }
 
+    func testProjectFoldersWithAnotherMeaningAreRefused() throws {
+        let fm = FileManager.default
+        for name in ["profiles/runs", "scenarios"] {
+            try fm.createDirectory(at: project.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try fm.createSymbolicLink(at: project.appendingPathComponent("alias"),
+                                  withDestinationURL: project.appendingPathComponent("scenarios"))
+        // workspace はまだ無い状態(無くても断る)
+        for raw in ["profiles", "profiles/runs", "PROFILES", "scenarios", "Scenarios/out", "workspace",
+                    "WorkSpace/data", "alias", "alias/out", "reports/../profiles"] {
+            XCTAssertFalse(inside(raw), raw)
+        }
+        for raw in ["reports", "profiles-out", "out/profiles", "my-workspace"] {
+            XCTAssertTrue(inside(raw), raw)
+        }
+    }
+
     private func errors(_ reportDir: String) -> [String] {
         let json = #"{"app":"a","devices":[{"platform":"ios","machine":"local","name":"d"}],"reportDir":"\#(reportDir)"}"#
         return ProfileResolver.validate(kind: .run, data: Data(json.utf8), context: "runs/r.json",

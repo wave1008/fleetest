@@ -25,7 +25,14 @@ final class AndroidBridgeRunningProbeTests: XCTestCase {
     }
 
     func testWhitespaceOnlyPidofOutputIsNotRunning() {
-        XCTAssertEqual(AndroidDriver.bridgeRunningVerdict(Shell.Result(status: 0, output: "\n")), false)
+        XCTAssertEqual(AndroidDriver.bridgeRunningVerdict(Shell.Result(status: 1, output: "\n")), false)
+    }
+
+    /// 「居ない」と読むと、別のセッションが使っているブリッジを作り直す(ensureBridge の断り)
+    func testEmptyOutputWithAnyOtherExitCodeIsUnknown() {
+        for status: Int32 in [0, 255, 137] {
+            XCTAssertNil(AndroidDriver.bridgeRunningVerdict(Shell.Result(status: status, output: "")), "\(status)")
+        }
     }
 
     /// adb 自体が失敗した(オフライン等)ときの非数字のエラー文言を pid と誤認して

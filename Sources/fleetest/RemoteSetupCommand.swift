@@ -189,17 +189,20 @@ extension RemoteCommand {
             // install/align は稼働中バイナリを差し替えるので、走っている dispatch と衝突しない
             // ことを先に確かめる(RR-18.3 規則2)。verify の dispatcher が
             // 同じロックを自分で取るので、verify より前に必ず解放する
-            var dispatchLockHeld = false
-            defer {
-                if dispatchLockHeld {
-                    releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout)
-                }
+            var heldLock: RemoteDispatchLockInfo?
+            func releaseHeldLock() {
+                guard let info = heldLock else { return }
+                heldLock = nil
+                releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout, info: info)
             }
-            if let failure = acquireRemoteDispatchLock(hostSpec: hostSpec, layout: layout) {
+            defer { releaseHeldLock() }
+            switch acquireRemoteDispatchLock(hostSpec: hostSpec, layout: layout) {
+            case .refused(let failure):
                 emit("install", .fail, failure)
                 try summarizeAndExit()
+            case .held(let info):
+                heldLock = info
             }
-            dispatchLockHeld = true
 
             let mkdirStatus = (try? Shell.run(
                 setupSSHBase + [hostSpec.sshTarget, RemoteSetupPlan.ensureWorkDirCommand(layout: layout)]))?.status ?? -1
@@ -255,8 +258,7 @@ extension RemoteCommand {
                 }
                 emit("align", .ok, "aligned to \(prepared.commit.prefix(7)) and built; FM maintenance completed")
             }
-            releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout)
-            dispatchLockHeld = false
+            releaseHeldLock()
 
             // MARK: verify
 
@@ -356,18 +358,21 @@ extension RemoteCommand {
             // (掃除が永久にできなくなる害のほうが大きい)が、**teardown は読めないときも止まる**
             // (消した後は取り返しがつかず、押し切りの口が --ignore-lock として別にある)。
             // ロックは `~/.fleetest` にあり base の外なので、rm の後でも解放できる
-            var dispatchLockHeld = false
+            var heldLock: RemoteDispatchLockInfo?
             defer {
-                if dispatchLockHeld { releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout) }
+                if let heldLock { releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout, info: heldLock) }
             }
             if ignoreLock {
                 say("warning: --ignore-lock: not taking the dispatch lock; a dispatch running on this host will be killed")
-            } else if let failure = acquireRemoteDispatchLock(hostSpec: hostSpec, layout: layout) {
-                say(failure + "\nrefusing to delete \(base) while the dispatch lock cannot be taken"
-                    + " (pass --ignore-lock if you know it is stale; RR-18.1)")
-                throw ExitCode(1)
             } else {
-                dispatchLockHeld = true
+                switch acquireRemoteDispatchLock(hostSpec: hostSpec, layout: layout) {
+                case .refused(let failure):
+                    say(failure + "\nrefusing to delete \(base) while the dispatch lock cannot be taken"
+                        + " (pass --ignore-lock if you know it is stale; RR-18.1)")
+                    throw ExitCode(1)
+                case .held(let info):
+                    heldLock = info
+                }
             }
 
             say("==> teardown: deleting \(base) on \(hostSpec.sshTarget)...")

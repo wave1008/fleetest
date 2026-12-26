@@ -467,19 +467,28 @@ public final class BridgeClient: AppDriver, Sendable {
         set { mutable.withLock { $0.refExpectations = newValue } }
     }
 
-    private func browserDOMTarget() async -> BrowserDOMTarget? {
+    func browserDOMTarget() async -> BrowserDOMTarget? {
         if let resolvedBrowserDOMTarget { return resolvedBrowserDOMTarget }
         let target: BrowserDOMTarget?
         if let physicalUDID {
             target = .physical(udid: physicalUDID)
+        } else if let simulatorUDID {
+            target = .simulator(udid: simulatorUDID)
         } else if let current = try? await status() {
-            target = Self.resolveBrowserDOMTarget(named: current.device, simulators: try? SimulatorCatalog.devices(),
+            target = Self.resolveBrowserDOMTarget(status: current, simulators: { try? SimulatorCatalog.devices() },
                                                    physicalDevices: { try? IOSPhysicalDeviceCatalog.devices() })
         } else {
             target = nil
         }
         resolvedBrowserDOMTarget = target
         return target
+    }
+
+    /// ブリッジが udid を申告すればそれ(名前を引かない)。無ければ名前引き
+    static func resolveBrowserDOMTarget(status: StatusResponse, simulators: () -> [SimDeviceInfo]?,
+                                        physicalDevices: () -> [IOSPhysicalDeviceInfo]?) -> BrowserDOMTarget? {
+        if let udid = status.udid { return .simulator(udid: udid) }
+        return resolveBrowserDOMTarget(named: status.device, simulators: simulators(), physicalDevices: physicalDevices)
     }
 
     /// 純粋な名前引き(`resolveTarget(named:simulators:physicalDevices:)` と同じ形)。

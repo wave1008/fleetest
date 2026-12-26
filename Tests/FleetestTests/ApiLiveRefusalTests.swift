@@ -13,6 +13,26 @@ final class ApiLiveRefusalTests: XCTestCase {
         XCTAssertNil(ApiLiveServe.androidSwappedMessage(serial: "s", startAVD: "Pixel_A", currentAVD: nil))
     }
 
+    /// AVD 名が読めない回は、adb の一覧を読めて serial が無いと確かめたときだけ断る
+    func testGoneEmulatorIsRefusedOnlyWhenADBConfirmsIt() throws {
+        func message(startAVD: String? = "Pixel_A", currentAVD: String? = nil, overSSH: Bool = false,
+                     listed: Set<String>?) -> String? {
+            ApiLiveServe.androidGoneMessage(serial: "emulator-5554", startAVD: startAVD, currentAVD: currentAVD,
+                                            overSSH: overSSH, listedSerials: { listed })
+        }
+        let gone = try XCTUnwrap(message(listed: ["emulator-5556"]))
+        XCTAssertTrue(gone.hasPrefix("emulator-5554 (Pixel_A) is no longer listed by adb"), gone)
+        XCTAssertNil(message(listed: ["emulator-5554"]))
+        XCTAssertNil(message(listed: nil))
+        XCTAssertNil(message(startAVD: nil, listed: []))
+        XCTAssertNil(message(currentAVD: "Pixel_A", listed: []))
+        XCTAssertNil(message(overSSH: true, listed: []))
+    }
+
+    func testServeAsksADBWhenTheEmulatorIsUnreadable() throws {
+        XCTAssertTrue(try liveSource().contains("?? Self.androidGoneMessage(serial: androidSerial,"))
+    }
+
     /// 入れ替わりを断ったら、撃たずに応答を返して終わる(残ると、同じデバイスを開き直しても毎回断る)
     func testSwappedEmulatorEndsTheServeAfterAnswering() throws {
         let text = try liveSource()

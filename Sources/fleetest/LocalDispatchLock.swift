@@ -149,7 +149,7 @@ final class LocalDispatchLock {
                 throw LocalDispatchLockError(message: Self.creationFailureMessage(
                     status: result.status, tail: result.tail))
             }
-            return makeHolder()
+            return makeHolder(info)
         }
         let isInterrupted: () -> Bool
         let stopOwnRelay: () -> Void
@@ -181,7 +181,7 @@ final class LocalDispatchLock {
             let holder: RemoteDispatchLockInfo?
             switch outcome {
             case .acquired:
-                return makeHolder()
+                return makeHolder(info)
             case .waiting(let p, let t, let h), .held(let p, let t, let h):
                 position = p
                 total = t
@@ -245,19 +245,28 @@ final class LocalDispatchLock {
         emitWaiting?(status)
     }
 
-    private func makeHolder() -> Holder {
+    /// **取得時の控えと同じときだけ消す**(--force-lock / unlock の後に別の run が取ったロックを消さない)
+    private func makeHolder(_ info: RemoteDispatchLockInfo) -> Holder {
         // 解放は run の終わり(defer)に走るので、self を抱えずに必要な値だけ写す
         let home = self.home
         let log = self.log
         return Holder(releaseAction: {
+            guard let observed = RemoteDispatchLock.encode(info) else {
+                log("warning: left the dispatch lock on this Mac in place (its lock info could not be encoded)"
+                    + " — the next run releases it once this pid is gone")
+                return
+            }
             do {
                 // Shell.run は非ゼロで投げない。終了コードを見ないと、消せなかったロックが無言で残る
-                let result = try Shell.run(["/bin/sh", "-c", RemoteDispatchLock.releaseCommand(home: home)],
-                                           timeout: Self.commandTimeoutSeconds)
+                let result = try Shell.run(["/bin/sh", "-c", RemoteDispatchLock.releaseIfUnchangedCommand(
+                    home: home, observedInfo: observed)], timeout: Self.commandTimeoutSeconds)
                 if result.status != 0 {
                     log("warning: releasing the dispatch lock on this Mac exited with status \(result.status)"
                         + " (\(result.output.trimmingCharacters(in: .whitespacesAndNewlines)))"
                         + " — the next run releases it once this pid is gone")
+                } else if !RemoteDispatchLock.releasedIfUnchanged(result.output) {
+                    log("warning: did not remove the dispatch lock on this Mac: it is no longer the one this run took"
+                        + " (already removed, or another run holds it now)")
                 }
             } catch {
                 log("warning: failed to release the dispatch lock on this Mac"

@@ -11,6 +11,23 @@ import FTBridgeClient
 import FTCore
 
 enum ProfileSupplyLanes {
+    /// 供給の出口で、作った直後には持っていたが残らなかった台(画面の確認・回復・インストールで外れた台)の占有を放す。
+    /// 放すのはこのレーンが `noteBuilt` で名指しした鍵だけ(相手レーンの鍵に触らない)。段の途中では放さない
+    static func releasingDroppedLeases(
+        _ supplyLease: SupplyLeaseHolder?,
+        lane: (_ noteBuilt: ([RunWorker]) -> Void) async throws -> [RunWorker]
+    ) async rethrows -> [RunWorker] {
+        func keys(_ workers: [RunWorker]) -> Set<String> {
+            Set(workers.compactMap { $0.connection.serial ?? $0.connection.udid })
+        }
+        var built: Set<String> = []
+        var remaining: Set<String> = []
+        defer { supplyLease?.releaseKeys(Array(built.subtracting(remaining))) }
+        let workers = try await lane { built.formUnion(keys($0)) }
+        remaining = keys(workers)
+        return workers
+    }
+
     /// Android のレーン(Wipe Data → GPU 復帰 → 死んだレーンの起動 → 実機の準備 → 供給 → WebView →
     /// 凍結 triage → 実機の画面の観測 → インストール → ホーム)。**順序に意味がある**:
     /// Wipe Data と GPU 復帰は emulator を入れ替えて serial が変わりうるので供給より前、
@@ -25,87 +42,91 @@ enum ProfileSupplyLanes {
         wipeStatus: (@Sendable (String, String) -> Void)? = nil,
         log: @escaping @Sendable (String) -> Void
     ) async throws -> [RunWorker] {
-        let stateDir = (try? RepoRoot.find())?.appendingPathComponent(".fleetest")
-        var wipedAndroid: [String] = []
-        // Wipe Data・GPU 復帰・レーンの起動も lease の中で(消去・再起動の最中に他の操作へ台を渡さない)。
-        // 止まっていた台は起動するまで鍵が無いので、段の後に holdNewlyRunning で持ち足す
-        var workers = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
-            resolved: resolved, platforms: ["android"], leaseStateDir: stateDir, supplyLease: supplyLease
-        ) { holdNewlyRunning in
-            if resolved.wipeDataOnBloat {
-                wipedAndroid = await AndroidDataWiper.wipeBloatedAVDs(
-                    devices: resolved.androidDevices, thresholdGB: resolved.wipeDataThresholdGB,
-                    locale: resolved.locale, leaseStateDir: stateDir, status: wipeStatus, log: log)
-            }
-            if resolved.recoverCpuFallbackToGpu {
-                _ = await AndroidGpuRecovery.recoverCpuFallbackDevices(
-                    devices: resolved.androidDevices, locale: resolved.locale, log: log)
-            }
-            try holdNewlyRunning()
-            // 死んだレーンの復活。復活できなかった場合の扱いは performanceMode の有無で分岐する(呼び手の LaneGate)
-            if let running = try? AndroidDeviceCatalog.runningAVDs() {
-                let laneTargets = AndroidLaneRecovery.plan(
-                    devices: resolved.androidDevices, runningAVDIDs: Set(running.values))
-                if !laneTargets.isEmpty {
-                    let outcome = await AndroidLaneRecovery.bootMissingDevices(
-                        devices: laneTargets.map(\.device), locale: resolved.locale,
-                        supplyStage: supplyStage,
-                        // 1台約1分の直列なので、起動した台から占有する。取られていた台の拒否は全台の後の1行が投げる
-                        onBooted: { try? holdNewlyRunning() }, log: log)
-                    try holdNewlyRunning()
-                    // 起こせた分は、ブリッジが定着するまで待ってから先へ進む(awaitDurableAndroidBridges の宣言)
-                    await ProfileWorkerFactory.awaitDurableAndroidBridges(
-                        devices: laneTargets.map(\.device).filter { outcome.booted.contains($0.name) }, log: log)
+        try await releasingDroppedLeases(supplyLease) { noteBuilt in
+            let stateDir = (try? RepoRoot.find())?.appendingPathComponent(".fleetest")
+            var wipedAndroid: [String] = []
+            // Wipe Data・GPU 復帰・レーンの起動も lease の中で(消去・再起動の最中に他の操作へ台を渡さない)。
+            // 止まっていた台は起動するまで鍵が無いので、段の後に holdNewlyRunning で持ち足す
+            var workers = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
+                resolved: resolved, platforms: ["android"], leaseStateDir: stateDir, supplyLease: supplyLease
+            ) { holdNewlyRunning in
+                if resolved.wipeDataOnBloat {
+                    wipedAndroid = await AndroidDataWiper.wipeBloatedAVDs(
+                        devices: resolved.androidDevices, thresholdGB: resolved.wipeDataThresholdGB,
+                        locale: resolved.locale, leaseStateDir: stateDir, status: wipeStatus, log: log)
                 }
+                if resolved.recoverCpuFallbackToGpu {
+                    _ = await AndroidGpuRecovery.recoverCpuFallbackDevices(
+                        devices: resolved.androidDevices, locale: resolved.locale, log: log)
+                }
+                try holdNewlyRunning()
+                // 死んだレーンの復活。復活できなかった場合の扱いは performanceMode の有無で分岐する(呼び手の LaneGate)
+                if let running = try? AndroidDeviceCatalog.runningAVDs() {
+                    let laneTargets = AndroidLaneRecovery.plan(
+                        devices: resolved.androidDevices, runningAVDIDs: Set(running.values))
+                    if !laneTargets.isEmpty {
+                        let outcome = await AndroidLaneRecovery.bootMissingDevices(
+                            devices: laneTargets.map(\.device), locale: resolved.locale,
+                            supplyStage: supplyStage,
+                            // 1台約1分の直列なので、起動した台から占有する。取られていた台の拒否は全台の後の1行が投げる
+                            onBooted: { try? holdNewlyRunning() }, log: log)
+                        try holdNewlyRunning()
+                        // 起こせた分は、ブリッジが定着するまで待ってから先へ進む(awaitDurableAndroidBridges の宣言)
+                        await ProfileWorkerFactory.awaitDurableAndroidBridges(
+                            devices: laneTargets.map(\.device).filter { outcome.booted.contains($0.name) }, log: log)
+                    }
+                }
+                await ProfileWorkerFactory.preparePhysicalAndroidDevices(resolved: resolved, log: log)
+                return try ProfileWorkerFactory.buildAndroidWorkers(resolved: resolved, deviceTraits: deviceTraits, log: log)
             }
-            await ProfileWorkerFactory.preparePhysicalAndroidDevices(resolved: resolved, log: log)
-            return try ProfileWorkerFactory.buildAndroidWorkers(resolved: resolved, deviceTraits: deviceTraits, log: log)
+            noteBuilt(workers)
+            let serials = workers.compactMap { $0.connection.serial }
+            if resolved.updateWebView { updateWebViews(serials: serials, log: log) }
+            // **揃わなかった場合は混在を言う**(落とさない。AndroidWebViewVersions の宣言参照)
+            warnIfWebViewVersionsDiffer(serials: serials, log: log)
+            let beforeBlankCheck = workers.count
+            let blank = await ProfileWorkerFactory.excludeOrRepairBlankScreenWorkers(
+                workers, stateDir: stateDir, log: log)
+            triage.add(repaired: blank.repaired, excluded: blank.excluded, anomalies: blank.anomalies)
+            workers = blank.workers
+            // 描画の状態(白紙・文字消え)が公表されたまま残る Emulator は、使う前に1回だけ回復する(台帳を通す)
+            if let stateDir {
+                let screen = await ScreenRenderingRecoverer.prepareBeforeRun(
+                    workers, stateDir: stateDir, locale: resolved.locale, repoRoot: stateDir.deletingLastPathComponent(),
+                    recoverIOS: { _, _, _ in nil }, isStopped: isStopped, log: log)
+                triage.add(repaired: screen.repairedWorkers.map(\.label), excluded: screen.excludedWorkers.map(\.label),
+                           anomalies: screen.anomalies)
+                workers = screen.workers
+            }
+            // 中断後はインストールも home も撃たない(中断の応答を遅らせず、まだ何も決めていない端末を動かさない)
+            if isStopped() { throw RunInterruptedBeforeStartError(phase: "device supply") }
+            // **実機は上の triage の対象外**(閾値がエミュレータ較正で、誤判定すると健全な実機へ `adb reboot` を撃つ)。
+            // 観測と無害な修復(画面の sleep/wake)だけを通す
+            await BlankWorkerTriage.observePhysicalScreens(
+                workers, awake: PhysicalScreenProbes.awake, repair: PhysicalScreenProbes.cycleScreen, log: log)
+            if workers.isEmpty && beforeBlankCheck > 0 {
+                throw ProfileWorkerFactory.InstallError(
+                    message: "no usable devices (the pre-run check excluded every Android device — the reason for each is in the run log, on the ❌ lines printed during device supply)")
+            }
+            workers = try await ProfileWorkerFactory.installIfNeeded(
+                apps: resolved.apps, workers: workers,
+                forceAndroidInstall: !wipedAndroid.isEmpty, wipeOnInsufficientStorage: resolved.wipeDataOnBloat,
+                locale: resolved.locale, supplyStage: supplyStage, log: log)
+            // 一斉 launch 直後の黒画面を作らないための予防(ProfileWorkerFactory.pressHomeOnStart)
+            await ProfileWorkerFactory.prepareDevicesOnStart(workers, homeOnStart: resolved.homeOnStart, log: log)
+            return workers
         }
-        let serials = workers.compactMap { $0.connection.serial }
-        if resolved.updateWebView { updateWebViews(serials: serials, log: log) }
-        // **揃わなかった場合は混在を言う**(落とさない。AndroidWebViewVersions の宣言参照)
-        warnIfWebViewVersionsDiffer(serials: serials, log: log)
-        let beforeBlankCheck = workers.count
-        let blank = await ProfileWorkerFactory.excludeOrRepairBlankScreenWorkers(
-            workers, stateDir: stateDir, log: log)
-        triage.add(repaired: blank.repaired, excluded: blank.excluded, anomalies: blank.anomalies)
-        workers = blank.workers
-        // 描画の状態(白紙・文字消え)が公表されたまま残る Emulator は、使う前に1回だけ回復する(台帳を通す)
-        if let stateDir {
-            let screen = await ScreenRenderingRecoverer.prepareBeforeRun(
-                workers, stateDir: stateDir, locale: resolved.locale, repoRoot: stateDir.deletingLastPathComponent(),
-                recoverIOS: { _, _, _ in nil }, isStopped: isStopped, log: log)
-            triage.add(repaired: screen.repairedWorkers.map(\.label), excluded: screen.excludedWorkers.map(\.label),
-                       anomalies: screen.anomalies)
-            workers = screen.workers
-        }
-        // 中断後はインストールも home も撃たない(中断の応答を遅らせず、まだ何も決めていない端末を動かさない)
-        if isStopped() { throw RunInterruptedBeforeStartError(phase: "device supply") }
-        // **実機は上の triage の対象外**(閾値がエミュレータ較正で、誤判定すると健全な実機へ `adb reboot` を撃つ)。
-        // 観測と無害な修復(画面の sleep/wake)だけを通す
-        await BlankWorkerTriage.observePhysicalScreens(
-            workers, awake: PhysicalScreenProbes.awake, repair: PhysicalScreenProbes.cycleScreen, log: log)
-        if workers.isEmpty && beforeBlankCheck > 0 {
-            throw ProfileWorkerFactory.InstallError(
-                message: "no usable devices (the pre-run check excluded every Android device — the reason for each is in the run log, on the ❌ lines printed during device supply)")
-        }
-        workers = try await ProfileWorkerFactory.installIfNeeded(
-            apps: resolved.apps, workers: workers,
-            forceAndroidInstall: !wipedAndroid.isEmpty, wipeOnInsufficientStorage: resolved.wipeDataOnBloat,
-            locale: resolved.locale, supplyStage: supplyStage, log: log)
-        // 一斉 launch 直後の黒画面を作らないための予防(ProfileWorkerFactory.pressHomeOnStart)
-        await ProfileWorkerFactory.prepareDevicesOnStart(workers, homeOnStart: resolved.homeOnStart, log: log)
-        return workers
     }
 
-    /// **テスト開始時に WebView を揃える**(既定 ON。AndroidWebViewUpdate の宣言参照)。adb の出力を終了コードを見ずに
-    /// 渡すのは意図(install の失敗文言がそのまま利用者への理由になる。ToolOutputStatusScanTests の免除)
+    /// **テスト開始時に WebView を揃える**(既定 ON。AndroidWebViewUpdate の宣言参照)
     private static func updateWebViews(serials: [String], log: @escaping @Sendable (String) -> Void) {
         guard let adbPath = try? AndroidDriver.findADB() else { return }
         AndroidWebViewUpdate.run(
             targets: serials,
             allSerials: (try? AndroidDeviceCatalog.connectedSerials()) ?? serials,
-            adb: { args in try? Shell.run([adbPath] + args, timeout: 600).output },
+            adb: { args in
+                (try? Shell.run([adbPath] + args, timeout: 600)).map { (status: $0.status, output: $0.output) }
+            },
             log: log)
     }
 
@@ -119,87 +140,90 @@ enum ProfileSupplyLanes {
         supplyStage: SupplyStageReporter?,
         triage: BlankTriageBox, isStopped: @escaping @Sendable () -> Bool, log: @escaping @Sendable (String) -> Void
     ) async -> [RunWorker] {
-        do {
-            PhaseLog.mark("ios-workers-start")
-            let repoRoot = try RepoRoot.find()
-            let stateDir = repoRoot.appendingPathComponent(".fleetest")
-            // 供給(シミュレータ起動+ブリッジ供給で数十秒〜数分)より前に lease を前倒しして持つ。前倒ししないと
-            // 供給中は run-lease が無く、`stop-device` にデバイスを奪われてワーカーが離脱する(実測: シナリオが requeue された)。
-            // ここで投げると下の catch が拒否理由(デバイス+保持者 pid)をそのまま出す
-            var ws = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
-                resolved: resolved, platforms: ["ios"], leaseStateDir: stateDir, supplyLease: supplyLease
-            ) { _ in
-                let built = try await ProfileWorkerFactory.buildIOSWorkers(
-                    resolved: resolved, repoRoot: repoRoot, deviceTraits: deviceTraits, supplyStage: supplyStage,
-                    mayEraseSimulatorForRecovery: true, isStopped: isStopped, log: log)
-                PhaseLog.mark("ios-workers-built")
-                return built
-            }
-            // 中断・放棄の後は入れない(シナリオを配らないので、数分かかるインストールを出口が待つだけ)
-            if isStopped() {
-                log("⏹ stopping — skipping the rest of the device supply")
+        await releasingDroppedLeases(supplyLease) { noteBuilt in
+            do {
+                PhaseLog.mark("ios-workers-start")
+                let repoRoot = try RepoRoot.find()
+                let stateDir = repoRoot.appendingPathComponent(".fleetest")
+                // 供給(シミュレータ起動+ブリッジ供給で数十秒〜数分)より前に lease を前倒しして持つ。前倒ししないと
+                // 供給中は run-lease が無く、`stop-device` にデバイスを奪われてワーカーが離脱する(実測: シナリオが requeue された)。
+                // ここで投げると下の catch が拒否理由(デバイス+保持者 pid)をそのまま出す
+                var ws = try await ProfileRunner.buildWorkersWithFrontLoadedLease(
+                    resolved: resolved, platforms: ["ios"], leaseStateDir: stateDir, supplyLease: supplyLease
+                ) { _ in
+                    let built = try await ProfileWorkerFactory.buildIOSWorkers(
+                        resolved: resolved, repoRoot: repoRoot, deviceTraits: deviceTraits, supplyStage: supplyStage,
+                        mayEraseSimulatorForRecovery: true, isStopped: isStopped, log: log)
+                    PhaseLog.mark("ios-workers-built")
+                    return built
+                }
+                noteBuilt(ws)
+                // 中断・放棄の後は入れない(シナリオを配らないので、数分かかるインストールを出口が待つだけ)
+                if isStopped() {
+                    log("⏹ stopping — skipping the rest of the device supply")
+                    return ws
+                }
+                // install 全滅の throw は握りつぶさない —— `try?` で受けると失敗前(=古いアプリのまま)の ws へ
+                // 静かに戻る。投げれば下の catch がレーンを空にする
+                ws = try await ProfileWorkerFactory.installIfNeeded(
+                    apps: resolved.apps, workers: ws, forceAndroidInstall: false,
+                    wipeOnInsufficientStorage: resolved.wipeDataOnBloat, locale: resolved.locale,
+                    supplyStage: supplyStage, log: log)
+                PhaseLog.mark("ios-workers-installed")
+                // 画面だけ死んだシミュレータを投入前に回復させる(BlankWorkerTriage)。回復は backboardd の起こし直し(全面が黒いとき)か simctl shutdown→boot で
+                // ブリッジごと死ぬので、張り直し(buildIOSWorkers の呼び直し)までが1セット
+                let recovered = await BlankWorkerTriage.excludeBlankScreenWorkers(
+                    ws,
+                    recover: { @Sendable frozen, currentWorkers in
+                        await ProfileWorkerFactory.recoverFrozenIOSWorkers(
+                            labels: frozen, workers: currentWorkers, resolved: resolved,
+                            repoRoot: repoRoot, apps: resolved.apps, triesDisplayServer: true, log: log)
+                    },
+                    // 判定をモニターへ配る(DeviceFrozenStore)。run が知っている凍結をモニターが知らない状態を作らない
+                    stateDir: stateDir,
+                    nudge: { @Sendable [bundleID = ProfileWorkerFactory.iosBundleID(apps: resolved.apps)] in
+                        await ProfileWorkerFactory.nudgeIOSScreen(worker: $0, restoring: bundleID) },
+                    log: log)
+                triage.add(repaired: recovered.repaired, excluded: recovered.excluded,
+                           anomalies: WorkerAnomalyRecord.preRunTriage(
+                               excluded: recovered.excludedWorkers, repaired: recovered.repairedWorkers))
+                ws = recovered.workers
+                PhaseLog.mark("ios-workers-blank-triaged")
+                // 描画の状態(白紙・文字消え)が公表されたまま残る Simulator は、使う前に1回だけ回復する(台帳を通す。
+                // 再起動とブリッジの張り直しは凍結の回復と同じ関数)
+                let screen = await ScreenRenderingRecoverer.prepareBeforeRun(
+                    ws, stateDir: stateDir, locale: resolved.locale, repoRoot: repoRoot,
+                    recoverIOS: { @Sendable labels, current, restored in
+                        await ProfileWorkerFactory.recoverFrozenIOSWorkers(
+                            labels: labels, workers: current, resolved: resolved, repoRoot: repoRoot,
+                            apps: resolved.apps, triesDisplayServer: true, onRecovered: restored, log: log)
+                    }, isStopped: isStopped, log: log)
+                triage.add(repaired: screen.repairedWorkers.map(\.label), excluded: screen.excludedWorkers.map(\.label),
+                           anomalies: screen.anomalies)
+                ws = screen.workers
+                PhaseLog.mark("ios-workers-screen-checked")
+                // 中断後は録画の解消も home も撃たない(run は始まらない)
+                if isStopped() {
+                    log("⏹ stopping — skipping the rest of the device supply")
+                    return ws
+                }
+                // 録画ありの run では、端末側に録画セッションが残ったデバイスを再起動して解く(HostRecordingProbe)
+                ws = await ProfileWorkerFactory.recoverStaleRecordingIOSWorkers(
+                    workers: ws, resolved: resolved, repoRoot: repoRoot, apps: resolved.apps, log: log)
+                PhaseLog.mark("ios-workers-recording-checked")
+                await ProfileWorkerFactory.prepareDevicesOnStart(ws, homeOnStart: resolved.homeOnStart, log: log)
+                PhaseLog.mark("ios-workers-prepared")
+                log("🚀 \(ws.count) iOS worker(s) joined")
                 return ws
+            } catch {
+                // 止まった run の打ち切り(起動の待ちを切った・起動を撃たなかった)は供給の失敗と言わない
+                if isStopped() {
+                    log("⏹ stopping — skipping the rest of the device supply")
+                } else {
+                    log("❌ Failed to build iOS workers: \(error.localizedDescription)")
+                }
+                return []
             }
-            // install 全滅の throw は握りつぶさない —— `try?` で受けると失敗前(=古いアプリのまま)の ws へ
-            // 静かに戻る。投げれば下の catch がレーンを空にする
-            ws = try await ProfileWorkerFactory.installIfNeeded(
-                apps: resolved.apps, workers: ws, forceAndroidInstall: false,
-                wipeOnInsufficientStorage: resolved.wipeDataOnBloat, locale: resolved.locale,
-                supplyStage: supplyStage, log: log)
-            PhaseLog.mark("ios-workers-installed")
-            // 画面だけ死んだシミュレータを投入前に回復させる(BlankWorkerTriage)。回復は backboardd の起こし直し(全面が黒いとき)か simctl shutdown→boot で
-            // ブリッジごと死ぬので、張り直し(buildIOSWorkers の呼び直し)までが1セット
-            let recovered = await BlankWorkerTriage.excludeBlankScreenWorkers(
-                ws,
-                recover: { @Sendable frozen, currentWorkers in
-                    await ProfileWorkerFactory.recoverFrozenIOSWorkers(
-                        labels: frozen, workers: currentWorkers, resolved: resolved,
-                        repoRoot: repoRoot, apps: resolved.apps, triesDisplayServer: true, log: log)
-                },
-                // 判定をモニターへ配る(DeviceFrozenStore)。run が知っている凍結をモニターが知らない状態を作らない
-                stateDir: stateDir,
-                nudge: { @Sendable [bundleID = ProfileWorkerFactory.iosBundleID(apps: resolved.apps)] in
-                    await ProfileWorkerFactory.nudgeIOSScreen(worker: $0, restoring: bundleID) },
-                log: log)
-            triage.add(repaired: recovered.repaired, excluded: recovered.excluded,
-                       anomalies: WorkerAnomalyRecord.preRunTriage(
-                           excluded: recovered.excludedWorkers, repaired: recovered.repairedWorkers))
-            ws = recovered.workers
-            PhaseLog.mark("ios-workers-blank-triaged")
-            // 描画の状態(白紙・文字消え)が公表されたまま残る Simulator は、使う前に1回だけ回復する(台帳を通す。
-            // 再起動とブリッジの張り直しは凍結の回復と同じ関数)
-            let screen = await ScreenRenderingRecoverer.prepareBeforeRun(
-                ws, stateDir: stateDir, locale: resolved.locale, repoRoot: repoRoot,
-                recoverIOS: { @Sendable labels, current, restored in
-                    await ProfileWorkerFactory.recoverFrozenIOSWorkers(
-                        labels: labels, workers: current, resolved: resolved, repoRoot: repoRoot,
-                        apps: resolved.apps, triesDisplayServer: true, onRecovered: restored, log: log)
-                }, isStopped: isStopped, log: log)
-            triage.add(repaired: screen.repairedWorkers.map(\.label), excluded: screen.excludedWorkers.map(\.label),
-                       anomalies: screen.anomalies)
-            ws = screen.workers
-            PhaseLog.mark("ios-workers-screen-checked")
-            // 中断後は録画の解消も home も撃たない(run は始まらない)
-            if isStopped() {
-                log("⏹ stopping — skipping the rest of the device supply")
-                return ws
-            }
-            // 録画ありの run では、端末側に録画セッションが残ったデバイスを再起動して解く(HostRecordingProbe)
-            ws = await ProfileWorkerFactory.recoverStaleRecordingIOSWorkers(
-                workers: ws, resolved: resolved, repoRoot: repoRoot, apps: resolved.apps, log: log)
-            PhaseLog.mark("ios-workers-recording-checked")
-            await ProfileWorkerFactory.prepareDevicesOnStart(ws, homeOnStart: resolved.homeOnStart, log: log)
-            PhaseLog.mark("ios-workers-prepared")
-            log("🚀 \(ws.count) iOS worker(s) joined")
-            return ws
-        } catch {
-            // 止まった run の打ち切り(起動の待ちを切った・起動を撃たなかった)は供給の失敗と言わない
-            if isStopped() {
-                log("⏹ stopping — skipping the rest of the device supply")
-            } else {
-                log("❌ Failed to build iOS workers: \(error.localizedDescription)")
-            }
-            return []
         }
     }
 }

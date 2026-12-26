@@ -4,7 +4,7 @@
 // 「別のアプリが前面」としか言えないため、クラッシュを利用者の操作と誤解される。
 // adb が無い・失敗したときは nil で黙る(AndroidLogcat/AndroidForegroundWindows と同じ規律 —
 // 判定材料が無いのに「落ちていない」と断定しない)。**pidof 自体が「見つからない」で返す
-// 非 0 終了と、adb 自体の断(device offline 等)は別物**(負荷テストで
+// 非 0 終了(終了コード 1・出力なし)と、adb 自体の断(device offline 等)は別物**(負荷テストで
 // M1Ultra のエミュレータで実際に踏んだ: 一瞬の adb 断を「プロセスが居ない」と誤記録した。
 // logcat ではアプリもブリッジも生きていた)。区別は `processAbsence` の1箇所だけに置く。
 
@@ -35,9 +35,13 @@ public struct AndroidAppProcessEvidence: Equatable, Sendable {
     public let crashSummary: [String]
     /// crashSummary の種類。crashSummary が空なら nil
     public let crashKind: AndroidCrashKind?
+    /// 1回目の照会が「居ない」だった回の記録(終了コードと2回目の結果)。1回目で居れば nil
+    public let probeNote: String?
 
-    public init(running: Bool, crashSummary: [String], crashKind: AndroidCrashKind? = nil) {
+    public init(running: Bool, crashSummary: [String], crashKind: AndroidCrashKind? = nil,
+                probeNote: String? = nil) {
         self.running = running
+        self.probeNote = probeNote
         self.crashSummary = crashSummary
         self.crashKind = crashSummary.isEmpty ? nil : crashKind
     }
@@ -45,18 +49,17 @@ public struct AndroidAppProcessEvidence: Equatable, Sendable {
 
 public enum AndroidAppProcessEvidenceQuery {
 
-    /// 端末に問い合わせる(adb 2往復: pidof / logcat -d -b crash)
+    /// 端末に問い合わせる(adb 2往復: pidof / logcat -d -b crash。「居ない」の回は pidof をもう1回)
     public static func query(package: String, serial: String?) -> AndroidAppProcessEvidence? {
         guard AndroidPackageName.isShellSafe(package), let adb = try? AndroidDriver.findADB() else { return nil }
         var pidofArgs = [adb]
         if let serial { pidofArgs += ["-s", serial] }
         pidofArgs += ["shell", "pidof", package]
-        guard let pidofResult = try? Shell.run(pidofArgs, timeout: 5) else { return nil }
-        // adb 自体が失敗した回(device offline 等)は「判定できない」= 何も言わない。
-        // exit ≠ 0 を一律「プロセスが居ない」と読まない(processAbsence 参照)
-        guard let absent = processAbsence(status: pidofResult.status, output: pidofResult.output)
-        else { return nil }
-        let running = !absent
+        // 判定できない回(adb 自体の失敗等)は何も言わない
+        guard let probe = probeProcess({
+            (try? Shell.run(pidofArgs, timeout: 5)).map { (status: $0.status, output: $0.output) }
+        }) else { return nil }
+        let running = probe.running
 
         var logcatArgs = [adb]
         if let serial { logcatArgs += ["-s", serial] }
@@ -64,11 +67,28 @@ public enum AndroidAppProcessEvidenceQuery {
         // (AndroidLogcat.recent と同じ理由: FATAL EXCEPTION の行は package 名を含まない)
         logcatArgs += ["logcat", "-d", "-b", "crash"]
         guard let logcatResult = try? Shell.run(logcatArgs, timeout: 10), logcatResult.status == 0
-        else { return AndroidAppProcessEvidence(running: running, crashSummary: []) }
+        else { return AndroidAppProcessEvidence(running: running, crashSummary: [], probeNote: probe.note) }
 
         let block = crashBlock(fromCrashLog: logcatResult.output, package: package)
         return AndroidAppProcessEvidence(running: running, crashSummary: block?.lines ?? [],
-                                         crashKind: block?.kind)
+                                         crashKind: block?.kind, probeNote: probe.note)
+    }
+
+    /// pidof を撃って生死を決める。**「居ない」の回だけもう1回撃ち**、2回目に居れば居る。2回目が判定できなければ1回目のまま。
+    /// nil = 1回目が判定できない
+    static func probeProcess(_ pidof: () -> (status: Int32, output: String)?) -> (running: Bool, note: String?)? {
+        guard let first = pidof(), let absent = processAbsence(status: first.status, output: first.output)
+        else { return nil }
+        guard absent else { return (true, nil) }
+        let second = pidof()
+        let secondAbsent = second.flatMap { processAbsence(status: $0.status, output: $0.output) }
+        let answer = switch secondAbsent {
+        case true?: "not running"
+        case false?: "running"
+        case nil: "no verdict"
+        }
+        let exit = second.map { "exit \($0.status)" } ?? "no answer"
+        return (secondAbsent == false, "pidof exit \(first.status); asked again: \(answer), \(exit)")
     }
 
     /// `adb shell pm list packages <pkg>` で「入っていない」と確かめられたか(判定は `packageAbsence`)。
@@ -115,34 +135,23 @@ public enum AndroidAppProcessEvidenceQuery {
         let sinceSeconds = attributionWindowSeconds(since: start, now: now)
         guard let recent = try? AndroidLogcat.recent(serial: serial, packageName: nil, crashOnly: true,
                                                      sinceSeconds: sinceSeconds, maxLines: 5000)
-        else { return AndroidAppProcessEvidence(running: evidence.running, crashSummary: []) }
+        else { return AndroidAppProcessEvidence(running: evidence.running, crashSummary: [], probeNote: evidence.probeNote) }
         let block = crashBlock(fromCrashLog: recent.lines.joined(separator: "\n"), package: package)
         return AndroidAppProcessEvidence(running: evidence.running, crashSummary: block?.lines ?? [],
-                                         crashKind: block?.kind)
+                                         crashKind: block?.kind, probeNote: evidence.probeNote)
     }
 
     /// `adb shell pidof <pkg>` の生出力から「アプリのプロセスが居ないか」を判定する純粋関数。
-    /// - `true`: 居ない(pidof が空を返した = 本当に居ない)
-    /// - `false`: 居る(pidof が pid を1件以上返した)
-    /// - `nil`: **判定できない**(adb 自体が失敗した。device offline 等)。
-    ///   ここが唯一の判定点 —— exit ≠ 0 を一律「プロセスが居ない」と読むと、adb 自体の断
-    ///   (device offline / not found / unauthorized / daemon 起動失敗)を「クラッシュの疑い」と
-    ///   誤記録する(負荷テストで M1Ultra のエミュレータで実際に踏んだ:
-    ///   一瞬の `adb: device offline` が「プロセスが居ない」と記録された。logcat ではアプリも
-    ///   ブリッジも生きていた)。**言えないときは欄ごと省く**(失敗の記録の規律。呼び出し元は
-    ///   `query` 経由で nil を受け取り、`core.appProcessEvidence` は空配列を返す)
-    /// `status` は呼び出し元(`Shell.Result`)とシグネチャを揃えるために受け取るが、判定には
-    /// 使わない —— `adb shell pidof` の exit code は「pidof が見つけられなかった」(通常の
-    /// 非 0 終了)と「adb 自体が失敗した」を区別しない。区別できるのは出力の中身だけ
-    /// (adb は自分のエラーを `output` へ書く。`looksLikeADBFailure` 参照)
+    /// - `true`: 居ない(**終了コード 1 で出力が空**。pidof の「見つからない」はこの形だけ)
+    /// - `false`: 居る(終了コード 0 で pid を返した)
+    /// - `nil`: **判定できない**。ほかの空の出力(終了コード 0・1 以外の非 0)、adb 自体の失敗(device offline 等)。
+    ///   一律「居ない」と読むと adb の一瞬の断をクラッシュの疑いと誤記録する。呼び出し元は欄ごと省く
     static func processAbsence(status: Int32, output: String) -> Bool? {
         let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
-        if looksLikeADBFailure(trimmed) { return nil }
-        // **非 0 終了で何か書いている = adb 側の失敗**(pidof は「居ない」を非 0 + 空で返す)。
-        // 文言の一覧に無いエラー(`error: protocol fault` 等)をここで拾う ——
-        // 一覧だけに頼ると、知らない文言の失敗を「居る」と読んでしまう
-        if status != 0, !trimmed.isEmpty { return nil }
-        return trimmed.isEmpty
+        if trimmed.isEmpty { return status == 1 ? true : nil }
+        // 非 0 終了で何か書いている = adb 側の失敗(文言の一覧に無いエラーもここで拾う)
+        if looksLikeADBFailure(trimmed) || status != 0 { return nil }
+        return false
     }
 
     /// adb 自体の失敗を示す既知の接頭辞・部分文字列。**規則はここ1箇所だけに置く**

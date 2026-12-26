@@ -7,7 +7,7 @@ import FTCore
 import FTRemote
 import Foundation
 
-/// 1つの親(`DispatchPrelock.live`)が各宛先に置いたロックの控えと、**外せたか分からないもの**(解放の ssh が届かなかった・
+/// 1つの親(`DispatchPrelock.live`)か単発のディスパッチが各宛先に置いたロックの控えと、**外せたか分からないもの**(解放の ssh が届かなかった・
 /// 取得の ssh が途中で切れた)。控えないと、向こうに残った自分の生きた pid のロックに自分の取り直しが断られ続け、
 /// run の終わりにも外れない。外し直しは控えと同じ中身のときだけ(`releaseIfUnchangedCommand`)—— 届かなかったと見えた解放が
 /// 実は効いていて、別の run が取った後かもしれない
@@ -70,7 +70,7 @@ extension RemoteRunDispatcher {
     /// 生きた親の pid のロックに断られ、終了 1(シナリオの失敗)で終わり続ける。前からの控えで断られた回は撃ち直さない(二度待つだけ)
     func acquireDispatchLockReclaimingOnCut(layout: RemoteLayout, runGroup: String?,
                                             interruptFlag: DispatchInterruptFlag) throws {
-        let hadLeftover = lockLeftovers?.uncertain(target: host.sshTarget) != nil
+        let hadLeftover = lockLeftovers.uncertain(target: host.sshTarget) != nil
         do {
             try acquireDispatchLock(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)
         } catch {
@@ -150,7 +150,7 @@ extension RemoteRunDispatcher {
             issuer: LocalConfig.resolveIssuerId())
         try reclaimLeftoverLock()
         func noteLock(uncertain: Bool) {
-            lockLeftovers?.note(target: host.sshTarget, .init(
+            lockLeftovers.note(target: host.sshTarget, .init(
                 machine: hostLabel ?? host.sshTarget, home: layout.home, info: info, uncertain: uncertain))
         }
         let ticket = RemoteDispatchQueue.resolveTicket(
@@ -377,8 +377,8 @@ extension RemoteRunDispatcher {
     }
 
     /// 代行を待つ上限(秒)。終了スクリプトの所要は利用者しだいで上限を導けない。ロックを握ったまま待つので、他人の残骸の片付けに
-    /// 自分の run と後ろの待機列を付き合わせないための値(5分)。尽きたら知らせて先へ進む。
-    /// 向こうの代行は走り続けうる。**同じ発行者の孤児なら、続く run が `RunHookRunner.begin` でその終わりを上限なしに待つ**
+    /// 自分の run と後ろの待機列を付き合わせないための値(5分)。尽きたら知らせて先へ進む。中断したときはロックを外して抜ける。
+    /// どちらも向こうの代行は走り続けうる。**同じ発行者の孤児なら、続く run が `RunHookRunner.begin` でその終わりを上限なしに待つ**
     /// (同じ `data/` とポートを使うので重ねられない。待ちは 60 秒ごとに、止める相手の pid 付きで知らせる)
     static let reapOrphanedHooksTimeoutSeconds: Double = 300
 
@@ -389,25 +389,66 @@ extension RemoteRunDispatcher {
     /// 失敗も出力も run の成否には効かせない —— 片付けの失敗でディスパッチを止めない
     func reapOrphanedHooksAcrossIssuers(layout: RemoteLayout) {
         let command = RemoteHooksReap.commandAcrossIssuers(layout: layout, quiet: true)
-        // 非ゼロ(ssh 断など)の出力を「代行した」と言わない。掃除は次のディスパッチでも走るので黙って抜ける
-        let result: Shell.Result
+        // 非ゼロ(ssh 断など・中断で ssh を止めた回)の出力を「代行した」と言わない。掃除は次のディスパッチでも走るので黙って抜ける
+        let result: (status: Int32, output: String)
         do {
-            result = try Shell.run(sshBase + [host.sshTarget, command], timeout: Self.reapOrphanedHooksTimeoutSeconds)
+            result = try Self.runRelayingInterrupt(sshBase + [host.sshTarget, command],
+                                                   timeoutSeconds: Self.reapOrphanedHooksTimeoutSeconds)
         } catch {
             // 時限切れを無言にしない(向こうの終了スクリプトは走り続けていることがある)
             log("⚠️ gave up waiting for the teardown scripts left behind on \(host.sshTarget)"
                 + " (\(error.localizedDescription)); continuing with this run")
             return
         }
-        guard let output = result.outputIfSucceeded else { return }
-        let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard result.status == 0 else { return }
+        let trimmed = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             log("==> reaped teardown scripts left behind on \(host.sshTarget)\n\(trimmed)")
         }
     }
 
+    /// 中断をその子へ中継しながら出力を集める(`Shell.run` は中継できない)。期限切れは `ShellError.timedOut`。
+    /// 呼び手は戻った直後に中断を判定すること(中断で止めた子も非ゼロの終了として戻る)
+    static func runRelayingInterrupt(_ argv: [String],
+                                     timeoutSeconds: Double) throws -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = argv
+        process.standardInput = FileHandle.nullDevice
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        let waitExit = ProcessExitWait.prepareTimed(process)  // 契約: run() より前に設定
+        try process.run()
+        // catchUp: 起こすまでの間に来た中断も届ける
+        let relay = InterruptRelay.forwarding(to: process, catchUp: true)
+        defer { relay.stop() }
+        let collected = LockedValue(Data())
+        let readDone = DispatchSemaphore(value: 0)
+        let handle = pipe.fileHandleForReading
+        DedicatedThread.start(name: "fleetest.remote.reap") {
+            while autoreleasepool(invoking: { () -> Bool in
+                let chunk = handle.availableData
+                if chunk.isEmpty { return false }
+                collected.withLock { $0.append(chunk) }
+                return true
+            }) {}
+            readDone.signal()
+        }
+        if waitExit(.now() + timeoutSeconds) == .timedOut {
+            process.terminate()
+            if waitExit(.now() + Shell.killGraceSeconds) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+                _ = waitExit(.distantFuture)
+            }
+            throw ShellError.timedOut(args: argv, seconds: timeoutSeconds)
+        }
+        _ = readDone.wait(timeout: .now() + Shell.outputDrainGraceSeconds)
+        return (process.terminationStatus, String(decoding: collected.withLock { $0 }, as: UTF8.self))
+    }
+
     /// **正常終了(exit 0/1)以外(中断・timeout・ssh 断)は、回収へ入る前にこの判定を通してから
-    /// ロックを外す**(正常終了は呼び出し側の末尾の defer が無条件に外す)。
+    /// ロックを外す**(正常終了は呼び出し側の末尾の defer が run の生死を見ずに外す)。
     /// 中断の場合は回収(録画の rsync)が数十秒かかり、その間に中断の猶予が尽きて SIGKILL されると
     /// defer に届かずロックが残る(実測: 3 機とも `collecting recordings` の最中に刺されて
     /// 残った)。timeout・ssh 断の場合は向こうの run がまだ後始末中かもしれず、無条件に外すと
@@ -418,12 +459,21 @@ extension RemoteRunDispatcher {
     func releaseLockIfRunEnded(layout: RemoteLayout, reportDir: String) -> Bool {
         // 親が握っているロックはここでは外さない(解放の持ち主は親の1箇所だけ)
         guard !parentHoldsThisLock else { return false }
-        guard let output = try? sshCapture(RemoteDispatchLock.releaseIfRunEndedCommand(
-            home: layout.home, reportDir: reportDir)) else { return false }
-        let released = RemoteDispatchLock.releasedEarly(output)
-        if released { log("==> released the dispatch lock before collecting"
-                          + " (the run had already ended on \(host.sshTarget))") }
-        return released
+        guard let info = lockLeftovers.entry(target: host.sshTarget)?.info,
+              let observed = RemoteDispatchLock.encode(info),
+              let output = try? sshCapture(RemoteDispatchLock.releaseIfRunEndedCommand(
+                home: layout.home, reportDir: reportDir, observedInfo: observed)) else { return false }
+        if RemoteDispatchLock.releasedEarly(output) {
+            log("==> released the dispatch lock before collecting"
+                + " (the run had already ended on \(host.sshTarget))")
+        } else if RemoteDispatchLock.lockChanged(output) {
+            // 自分のロックはもう無い = 末尾の解放にも残す理由が無い
+            log(lockChangedHandsMessage)
+        } else {
+            return false
+        }
+        lockLeftovers.forget(target: host.sshTarget)
+        return true
     }
 
     /// ssh が終わった直後の、run 全体のロック(RR-8.5)の後始末。手元の発行元へ「この dispatch の ssh が終わった」と知らせ、
@@ -523,30 +573,38 @@ extension RemoteRunDispatcher {
     func releaseDispatchLock(layout: RemoteLayout) {
         // 取っていないロックは外さない(外すと親のロックが消え、後続の run が割り込む)
         guard !parentHoldsThisLock else { return }
+        // 控えと中身が同じときだけ消す(--force-lock / unlock の後や、届かなかったと見えた解放が遅れて効いた後に、別の run が
+        // 取ったロックを消さない)。控えが無い = 取っていないか、もう外した
+        guard let info = lockLeftovers.entry(target: host.sshTarget)?.info else { return }
+        guard let observed = RemoteDispatchLock.encode(info) else {
+            log("warning: left the dispatch lock on \(host.sshTarget) in place (its lock info could not be encoded)")
+            return
+        }
         do {
-            // 控えがあれば中身が同じときだけ消す。届かなかったと見えた解放が遅れて効いても、その後に取られたロックを消さない
-            if let info = lockLeftovers?.entry(target: host.sshTarget)?.info, let observed = RemoteDispatchLock.encode(info) {
-                _ = try sshCapture(RemoteDispatchLock.releaseIfUnchangedCommand(home: layout.home, observedInfo: observed))
-            } else {
-                _ = try sshCapture(RemoteDispatchLock.releaseCommand(home: layout.home))
-            }
-            lockLeftovers?.forget(target: host.sshTarget)
+            let output = try sshCapture(RemoteDispatchLock.releaseIfUnchangedCommand(home: layout.home, observedInfo: observed))
+            lockLeftovers.forget(target: host.sshTarget)
+            if !RemoteDispatchLock.releasedIfUnchanged(output) { log(lockChangedHandsMessage) }
         } catch {
-            lockLeftovers?.markUncertain(target: host.sshTarget)
+            lockLeftovers.markUncertain(target: host.sshTarget)
             log("warning: failed to release the dispatch lock on \(host.sshTarget)"
                 + " (\(error.localizedDescription)) — "
-                + (lockLeftovers == nil ? "" : "if this run is still going, it releases it again later; otherwise the next dispatch reclaims it; ")
+                + "this run or the next dispatch releases it later; "
                 + "clear it manually if the next dispatch is refused")
         }
     }
 
+    private var lockChangedHandsMessage: String {
+        "warning: did not remove the dispatch lock on \(host.sshTarget): it is no longer the one this run took"
+            + " (already removed, or another run holds it now)"
+    }
+
     /// 外せたか分からない自分のロックを、控えと同じ中身のときだけ外す。控えが無ければ何もしない。届かなければ控えを残して投げる
     func reclaimLeftoverLock() throws {
-        guard let left = lockLeftovers?.uncertain(target: host.sshTarget),
+        guard let left = lockLeftovers.uncertain(target: host.sshTarget),
               let observed = RemoteDispatchLock.encode(left.info) else { return }
         do {
             let output = try sshCapture(RemoteDispatchLock.releaseIfUnchangedCommand(home: left.home, observedInfo: observed))
-            lockLeftovers?.forget(target: host.sshTarget)
+            lockLeftovers.forget(target: host.sshTarget)
             if RemoteDispatchLock.releasedIfUnchanged(output) {
                 log("==> released the dispatch lock this run had left on \(host.sshTarget)")
             }

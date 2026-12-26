@@ -227,3 +227,51 @@ final class AndroidAppProcessEvidenceUnknownFailureTests: XCTestCase {
     }
 
 }
+
+/// 「居ない」は終了コード 1 で空の出力だけ・その回はもう1回聞く
+final class AndroidAppProcessProbeTests: XCTestCase {
+
+    func testEmptyOutputWithOtherExitCodesIsNoVerdict() {
+        for status: Int32 in [0, 2, 127, 255] {
+            XCTAssertNil(AndroidAppProcessEvidenceQuery.processAbsence(status: status, output: ""), "\(status)")
+        }
+    }
+
+    private func probe(_ answers: [(status: Int32, output: String)?])
+        -> (result: (running: Bool, note: String?)?, asked: Int) {
+        var asked = 0
+        let result = AndroidAppProcessEvidenceQuery.probeProcess {
+            defer { asked += 1 }
+            return asked < answers.count ? answers[asked] : nil
+        }
+        return (result, asked)
+    }
+
+    func testRunningOnTheFirstAskIsNotAskedAgain() {
+        let got = probe([(0, "123")])
+        XCTAssertEqual(got.result?.running, true)
+        XCTAssertNil(got.result?.note)
+        XCTAssertEqual(got.asked, 1)
+    }
+
+    func testFoundOnTheSecondAskIsRunning() {
+        let got = probe([(1, ""), (0, "123")])
+        XCTAssertEqual(got.result?.running, true)
+        XCTAssertEqual(got.result?.note, "pidof exit 1; asked again: running, exit 0")
+        XCTAssertEqual(got.asked, 2)
+    }
+
+    func testAbsentTwiceOrUnreadableSecondStaysAbsent() {
+        let twice = probe([(1, ""), (1, "")])
+        XCTAssertEqual(twice.result?.running, false)
+        XCTAssertEqual(twice.result?.note, "pidof exit 1; asked again: not running, exit 1")
+        let unreadable = probe([(1, ""), nil])
+        XCTAssertEqual(unreadable.result?.running, false)
+        XCTAssertEqual(unreadable.result?.note, "pidof exit 1; asked again: no verdict, no answer")
+    }
+
+    func testUnreadableFirstAskIsNoVerdict() {
+        XCTAssertNil(probe([(0, "")]).result)
+        XCTAssertNil(probe([nil]).result)
+    }
+}

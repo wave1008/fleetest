@@ -20,6 +20,7 @@ public enum ProfileResolver {
 
     /// 実行プロファイルに書いた `reportDir` がプロジェクトルートの下(ルートそのものは除く)を指すか。
     /// reportDir はサンドボックスの子が書ける場所になるので、外を通すとプロジェクトを書き換えられる相手が枠の外へ書ける(DR-383)。
+    /// プロジェクト直下の profiles・scenarios・workspace とその中も同じ理由で断る(次の run の入力を書き換えられる)。
     /// コマンド行の `--report-dir` / `--set reportDir=` には掛けない
     static func isReportDirInsideProject(_ raw: String, projectRoot: URL) -> Bool {
         let path = resolvePath(raw, base: projectRoot)
@@ -31,6 +32,14 @@ public enum ProfileResolver {
         // .git の中(フック等)へ書かせない。大文字小文字を区別しないボリュームでは .GIT も同じ場所
         guard !current.dropFirst(root.count).split(separator: "/").contains(where: { $0.lowercased() == ".git" })
         else { return false }
+        let layout = TestProject(name: "", rootURL: projectRoot)
+        let reserved = [layout.profilesDir, layout.scenariosDir,
+                        projectRoot.appendingPathComponent(WorkspaceScaffold.defaultRootName)]
+        let lowered = current.lowercased()
+        guard !reserved.contains(where: {
+            let dir = ScenarioSandbox.canonicalPath($0.path).lowercased()
+            return lowered == dir || lowered.hasPrefix(dir + "/")
+        }) else { return false }
         // 先の無い symlink は実体パスに名前のまま残る
         while current.count > root.count {
             if (try? FileManager.default.destinationOfSymbolicLink(atPath: current)) != nil { return false }
@@ -679,7 +688,8 @@ public enum ProfileResolver {
                     errors.append("\"reportDir\" must not be empty (omit it to use reports/)")
                 } else if let raw = doc.reportDir, let projectRoot,
                           !isReportDirInsideProject(raw, projectRoot: projectRoot) {
-                    errors.append("\"reportDir\" points outside the project folder or into its .git: \(raw)"
+                    errors.append("\"reportDir\" points outside the project folder, or into its .git, profiles,"
+                        + " scenarios or workspace folder: \(raw)"
                         + FailureTextLayout.remedyLine(ProfileError.reportDirRemedy))
                 }
                 if let kbps = doc.recordBitrateKbps, !(1...RunProfileDocument.maxRecordBitrateKbps).contains(kbps) {

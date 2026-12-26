@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { childEnv } from "./childEnv";
 import { t } from "./i18n";
-import { splitCommand } from "./residentProcesses";
+import { type ResidentProcess, splitCommand } from "./residentProcesses";
 
 const ORPHAN_PPID = 1;
 
@@ -81,6 +81,30 @@ export function parseOrphanPids(psOutput: string): number[] {
 export function orphanSignal(command: string, binaryDirs: readonly string[] = []): NodeJS.Signals | null {
   const { name, args } = splitCommand(command, binaryDirs);
   return name === "fleetest" && ORPHAN_RUN_RE.test(args) ? null : "SIGKILL";
+}
+
+/** 親を失って後始末に入っている run か(ParentDeathWatch が自分へ SIGTERM を送った後 = もう1回の SIGTERM は
+ * 2回目の中断になる)。印(FT_PARENT_PID)の無い孤児は自分では止まらないので当たらない。起動時の掃除と同じ見分け方で、
+ * 掃除が候補にしない `fleetest run`(MCP や fleetest が起こしたもの)も含める。 */
+export async function findStoppingOrphanRuns(
+  processes: readonly ResidentProcess[],
+  binaryDirs: readonly string[] = [],
+  readEnvironment: (pid: number) => Promise<string> = defaultDeps.readEnvironment,
+): Promise<Set<number>> {
+  const stopping = new Set<number>();
+  for (const p of processes) {
+    if (p.type !== "run" || p.ppid !== ORPHAN_PPID) {
+      continue;
+    }
+    const { args } = splitCommand(p.command, binaryDirs);
+    if (orphanSignal(p.command, binaryDirs) !== null && !/^run(?:\s|$)/.test(args)) {
+      continue;
+    }
+    if (isSpawnedByFleetest(await readEnvironment(p.pid))) {
+      stopping.add(p.pid);
+    }
+  }
+  return stopping;
 }
 
 /** 候補プロセスの環境(`ps -Eo command= -p <pid>` の出力)に、拡張 / fleetest が起こした印

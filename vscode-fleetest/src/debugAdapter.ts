@@ -37,6 +37,7 @@ import { t } from "./i18n";
 import { isRunEvent, type RunStepSection } from "./model";
 import { NdjsonParser } from "./ndjson";
 import { createRunReducerState, reduceRunEvent, type RunReducerState } from "./runReducer";
+import { terminateChildOnce } from "./signalledRuns";
 
 /** このアダプタが公開する唯一のスレッド ID。 */
 const THREAD_ID = 1;
@@ -502,7 +503,7 @@ export class FleetestDebugSession extends DebugSession {
       if (child.exitCode !== null || child.signalCode !== null) {
         return;
       }
-      child.kill("SIGTERM");
+      terminateChildOnce(child);
       this.killTimer = setTimeout(() => {
         this.killTimer = undefined;
         if (child.exitCode !== null || child.signalCode !== null) {

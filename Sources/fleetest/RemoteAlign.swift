@@ -235,9 +235,14 @@ func remoteReach(hostSpec: RemoteHostSpec)
 // 打たない」と同型)。align/setup に `--force-lock` は無いので
 // RemoteRunDispatcher.acquireDispatchLock と違い強制取得の分岐を持たない。
 
-/// 取得。成功なら nil、失敗ならそのまま表示できるメッセージ文字列を返す
-/// (255 = ssh 到達不能。それ以外は待機列の結果を `RemoteDispatchLock.alignRefusal` が文言にする)
-func acquireRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout) -> String? {
+/// `held` の info は解放の控え(`releaseRemoteDispatchLock` へ渡す)。`refused` はそのまま表示できる文言
+enum RemoteLockAcquisition {
+    case held(RemoteDispatchLockInfo)
+    case refused(String)
+}
+
+/// 取得(255 = ssh 到達不能。それ以外は待機列の結果を `RemoteDispatchLock.alignRefusal` が文言にする)
+func acquireRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout) -> RemoteLockAcquisition {
     let info = RemoteDispatchLockInfo.now(
         issuerHost: ProcessInfo.processInfo.hostName, pid: ProcessInfo.processInfo.processIdentifier,
         issuer: LocalConfig.resolveIssuerId())
@@ -248,10 +253,10 @@ func acquireRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout) -
         runGroup: nil, pid: ProcessInfo.processInfo.processIdentifier, now: Date())
     guard let result = try? Shell.run(setupSSHBase + [hostSpec.sshTarget,
         RemoteDispatchQueue.enqueueAndTryAcquireCommand(home: layout.home, ticket: ticket, info: info)]) else {
-        return "ssh failed to run"
+        return .refused("ssh failed to run")
     }
     guard result.status != 255 else {
-        return "cannot reach \(hostSpec.sshTarget) over ssh (status 255)\n\(result.tail)"
+        return .refused("cannot reach \(hostSpec.sshTarget) over ssh (status 255)\n\(result.tail)")
     }
     let outcome = RemoteDispatchQueue.parseOutcome(result.output, ticket: ticket)
     if outcome != .acquired {
@@ -259,17 +264,34 @@ func acquireRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout) -
                                            RemoteDispatchQueue.dequeueCommand(home: layout.home, ticket: ticket)])
     }
     guard let outcome else {
-        return "could not read the dispatch queue on \(hostSpec.sshTarget) (status \(result.status))\n\(result.tail)"
+        return .refused("could not read the dispatch queue on \(hostSpec.sshTarget) (status \(result.status))\n\(result.tail)")
     }
-    return RemoteDispatchLock.alignRefusal(outcome)
+    if let refusal = RemoteDispatchLock.alignRefusal(outcome) { return .refused(refusal) }
+    return .held(info)
 }
 
-/// 解放。失敗しても警告1行(run の成否を変えない。RemoteRunDispatcher.releaseDispatchLock と同じ規律)
-func releaseRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout, io: AlignIO = .stdout) {
-    let result = try? Shell.run(setupSSHBase + [hostSpec.sshTarget, RemoteDispatchLock.releaseCommand(home: layout.home)])
-    if result?.status != 0 {
-        io.say("warning: failed to release the dispatch lock on \(hostSpec.sshTarget)"
-            + " — clear it manually if the next align/setup is refused")
+/// 解放。**取得時の控えと同じときだけ消す**(途中で unlock されて次の run が取ったロックを消さない)。
+/// 失敗・入れ替わりは警告1行(run の成否を変えない)
+/// - run: テストの差し替え口
+func releaseRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout, info: RemoteDispatchLockInfo,
+                               io: AlignIO = .stdout,
+                               run: ([String]) throws -> Shell.Result = { try Shell.run($0) },
+                               report: ((String) -> Void)? = nil) {
+    let say = report ?? { io.say($0) }
+    let manual = " — clear it manually if the next align/setup is refused"
+    guard let observed = RemoteDispatchLock.encode(info) else {
+        say("warning: left the dispatch lock on \(hostSpec.sshTarget) in place (its lock info could not be encoded)" + manual)
+        return
+    }
+    let result = try? run(setupSSHBase + [hostSpec.sshTarget,
+        RemoteDispatchLock.releaseIfUnchangedCommand(home: layout.home, observedInfo: observed)])
+    let output = result?.status == 0 ? result?.output ?? "" : ""
+    if RemoteDispatchLock.releasedIfUnchanged(output) { return }
+    if RemoteDispatchLock.lockChanged(output) {
+        say("warning: did not remove the dispatch lock on \(hostSpec.sshTarget): it is no longer the one this command took"
+            + " (already removed, or another run holds it now)")
+    } else {
+        say("warning: failed to release the dispatch lock on \(hostSpec.sshTarget)" + manual)
     }
 }
 
@@ -333,11 +355,17 @@ enum RemoteAlign {
 
         // align は稼働中バイナリを差し替えるので、走っている dispatch と衝突しないことを
         // 先に確かめる(RR-18.3 規則2)。全製品のビルドもこのロックの中
-        if let failure = acquireRemoteDispatchLock(hostSpec: hostSpec, layout: layout) {
-            throw RemoteDispatchError.remoteSetupFailed(failure)
+        var heldLock: RemoteDispatchLockInfo?
+        switch acquireRemoteDispatchLock(hostSpec: hostSpec, layout: layout) {
+        case .refused(let failure): throw RemoteDispatchError.remoteSetupFailed(failure)
+        case .held(let info): heldLock = info
         }
-        var lockHeld = true
-        defer { if lockHeld { releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout, io: io) } }
+        func releaseHeldLock() {
+            guard let info = heldLock else { return }
+            heldLock = nil
+            releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout, info: info, io: io)
+        }
+        defer { releaseHeldLock() }
 
         io.say("==> align: sending \(toolRev == nil ? "the working tree" : "the revision"), building the remote clone, and safely retiring FM...")
         let alignStatus = try sendAndBuildAlignment(hostSpec: hostSpec, layout: layout, prepared: prepared, probe: state, io: io)
@@ -345,8 +373,7 @@ enum RemoteAlign {
             throw RemoteDispatchError.remoteSetupFailed(
                 "build or FM resident alignment failed (exit \(alignStatus); see output above)")
         }
-        releaseRemoteDispatchLock(hostSpec: hostSpec, layout: layout, io: io)
-        lockHeld = false
+        releaseHeldLock()
         io.say("✅ aligned to \(prepared.commit.prefix(7)) and built; FM maintenance completed")
         return .aligned(commit: prepared.commit)
     }

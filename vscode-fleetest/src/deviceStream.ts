@@ -216,7 +216,12 @@ export class StreamPipeline implements LiveStreamPipeline {
     this.process = proc;
     this.buffer = Buffer.alloc(0);
     proc.stdin.on("error", () => undefined);
-    proc.stdout.on("data", (chunk: Buffer) => this.ingest(chunk));
+    // 止めた(張り替えた)後に届く分は捨てる —— 通すと「届いた」扱いになり、古い絵の印(h264Stale)が解ける
+    proc.stdout.on("data", (chunk: Buffer) => {
+      if (this.process === proc) {
+        this.ingest(chunk);
+      }
+    });
 
     // stderr は行単位で outputChannel へ。チャンク境界が行の途中で切れても取りこぼさないよう
     // 未完の末尾行を持ち越し、close で flush する。

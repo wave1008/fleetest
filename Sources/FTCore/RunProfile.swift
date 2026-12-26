@@ -7,7 +7,8 @@
 // **デバイスの台帳は実行プロファイルの devices だけ**(同じデバイスが複数の実行プロファイルに載る。
 // 編集・削除は同じ (platform, machine, name) を持つ全ファイルへ伝播する = RunProfileDeviceEditor)。
 // JSON 形式は vscode-fleetest/schemas/{app,run}-profile.schema.json と同期を要する
-// (knownKeys・必須/任意フィールドを変更したらスキーマ側も更新する)。
+// (knownKeys・必須/任意フィールドを変更したらスキーマ側も更新する)。欄の型を変えたら拡張の
+// monitorProfileForms.ts の型の表も直す(型違いのファイルへの保存を断る判定)。
 
 import Foundation
 

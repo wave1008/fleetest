@@ -62,6 +62,28 @@ final class AndroidBridgeHeldByAnotherSessionMessageTests: XCTestCase {
         XCTAssertFalse(plain.contains("adb shell"), plain)
     }
 
+    func testTheReasonComesFromTheProcessCheck() {
+        func held(answered: Bool, _ process: Shell.Result?) -> AndroidBridgeHeldByAnotherSession {
+            .init(serial: "s", answered: answered, runningVersion: nil, process: process)
+        }
+        let silent = held(answered: false, nil)
+        XCTAssertTrue(silent.adbShellSilent); XCTAssertFalse(silent.processUnconfirmed)
+        let unread = held(answered: false, Shell.Result(status: 1, output: "error: device 's' not found"))
+        XCTAssertFalse(unread.adbShellSilent); XCTAssertTrue(unread.processUnconfirmed)
+        for clear in [held(answered: false, Shell.Result(status: 0, output: "1234\n")), held(answered: true, nil)] {
+            XCTAssertFalse(clear.adbShellSilent); XCTAssertFalse(clear.processUnconfirmed)
+        }
+    }
+
+    /// adb が答えた(端末が見つからない等)回を「adb shell が答えない・凍結かも」と言わない
+    func testAnUnreadableProcessCheckIsNotCalledFrozen() {
+        let text = AndroidBridgeHeldByAnotherSession(serial: "emulator-5562", runningVersion: nil,
+                                                     processUnconfirmed: true).localizedDescription
+        XCTAssertFalse(text.contains("frozen"), text)
+        XCTAssertFalse(text.contains("did not answer adb shell"), text)
+        XCTAssertTrue(text.hasPrefix("whether the bridge process is running on emulator-5562 could not be confirmed"), text)
+    }
+
     /// **答えた版違いを「応答しない」と言わない**(実機 Pixel 4a: 別のセッションの v109 が答えているのに "is not answering")
     func testARunningOlderBridgeIsNotCalledUnanswering() {
         let text = AndroidBridgeHeldByAnotherSession(serial: "14141JEC204922", runningVersion: 109).localizedDescription

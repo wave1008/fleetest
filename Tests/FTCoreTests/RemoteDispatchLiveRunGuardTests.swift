@@ -97,12 +97,14 @@ final class RemoteDispatchLiveRunGuardTests: XCTestCase {
     private func makeLock(home: String) throws {
         try FileManager.default.createDirectory(
             atPath: RemoteDispatchLock.lockDirPath(home: home), withIntermediateDirectories: true)
+        try "mine".write(toFile: RemoteDispatchLock.infoFilePath(home: home), atomically: true, encoding: .utf8)
     }
 
-    private func runEarlyRelease(home: String, reportDir: String) throws -> String {
+    private func runEarlyRelease(home: String, reportDir: String, observedInfo: String = "mine") throws -> String {
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/zsh")   // ランナーのログインシェルと同じ
-        shell.arguments = ["-c", RemoteDispatchLock.releaseIfRunEndedCommand(home: home, reportDir: reportDir)]
+        shell.arguments = ["-c", RemoteDispatchLock.releaseIfRunEndedCommand(
+            home: home, reportDir: reportDir, observedInfo: observedInfo)]
         let pipe = Pipe()
         shell.standardOutput = pipe
         try shell.run()
@@ -141,9 +143,25 @@ final class RemoteDispatchLiveRunGuardTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: RemoteDispatchLock.lockDirPath(home: base)))
     }
 
+    /// run が終わっていても、取ったときと違うロック(切れている間に取った別の run)は外さない
+    func testEarlyReleaseKeepsALockThatChangedHands() throws {
+        let base = "/tmp/ftearly-\(UUID().uuidString)"
+        try makeLock(home: base)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let output = try runEarlyRelease(
+            home: base, reportDir: "\(base)/users/alice/work/.fleetest/dispatch/s1/reports", observedInfo: "another")
+        XCTAssertTrue(RemoteDispatchLock.lockChanged(output), output)
+        XCTAssertFalse(RemoteDispatchLock.releasedEarly(output), output)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: RemoteDispatchLock.lockDirPath(home: base)))
+    }
+
     func testReleasedEarlyReadsOnlyTheReleasedWord() {
         XCTAssertTrue(RemoteDispatchLock.releasedEarly("released\n"))
         XCTAssertFalse(RemoteDispatchLock.releasedEarly("busy\n"))
+        XCTAssertTrue(RemoteDispatchLock.releasedEarly("Warning: added a host key\r\nreleased\n"), "ssh の警告が混じった回")
+        XCTAssertFalse(RemoteDispatchLock.releasedEarly("the lock was released earlier\nchanged\n"))
+        XCTAssertTrue(RemoteDispatchLock.lockChanged("Warning: x\nchanged\n"))
+        XCTAssertFalse(RemoteDispatchLock.lockChanged("released\n"))
         XCTAssertFalse(RemoteDispatchLock.releasedEarly(""))
     }
 

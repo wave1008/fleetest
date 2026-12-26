@@ -139,7 +139,7 @@ extension MCPServer {
                     .filter { !BridgeSelfApps.isBridgeItself($0.id) },
                 includeSystem: includeSystem, filter: appsFilter))
         }
-        let deviceName = try await appsDriver.status().device
+        let appsStatus = try await appsDriver.status()
         let appsKey = Self.sessionKey(args)
         // **実機判定をシミュレータへの素通し(bootedSimulatorUDID)より先にする**(欠陥①):
         // 実機の /status は device に機種名("iPhone")しか返さず SIMULATOR_UDID も持たないので、
@@ -161,10 +161,18 @@ extension MCPServer {
                     .map { DeviceInventory.AppRow(id: $0.id, name: $0.name, isUser: $0.isUser) },
                 includeSystem: includeSystem, filter: appsFilter, systemAppsCounted: true))
         }
-        let udid = try candidateUDID ?? SimulatorAppCatalog.bootedSimulatorUDID(named: deviceName)
+        let udid = try Self.simulatorUDID(candidate: candidateUDID, status: appsStatus,
+                                          byName: SimulatorAppCatalog.bootedSimulatorUDID(named:))
         return text(DeviceInventory.appsText(apps: try SimulatorAppCatalog.apps(udid: udid)
                                                 .filter { !BridgeSelfApps.isBridgeItself($0.id) },
                                              includeSystem: includeSystem, filter: appsFilter))
+    }
+
+    /// 呼び手が指した udid → ブリッジが申告した udid → 名前引き(同名が2台あると別の台を指すので最後)
+    static func simulatorUDID(candidate: String?, status: StatusResponse,
+                              byName: (String) throws -> String) rethrows -> String {
+        if let udid = candidate ?? status.udid { return udid }
+        return try byName(status.device)
     }
 
     /// ft_logs の実機判定(純粋関数)。`udid` を渡された回は**その udid の記録だけ**を実機の証拠にする ——

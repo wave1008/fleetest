@@ -122,15 +122,21 @@ public extension AndroidWebViewUpdate {
     /// 高い処理(265MB の pull)はキャッシュで1回きり。残るのは版の照会だけで、
     /// 実測 29ms(エミュレータ)/ 94ms(実機)。**間引くと、戻ってしまった端末に気付けない**
     /// **1台の失敗で run を落とさない**(揃わないままでも走れる。落とすのは版差より重い)
+    /// - adb: 終了コードと出力を返す(起こせなければ nil)。**終了コードを見ないと pull の失敗が成功に読める**
+    /// - cache: テストの差し替え口
     static func run(targets: [String], allSerials: [String],
-                    adb: (_ args: [String]) -> String?, log: (String) -> Void) {
+                    adb: (_ args: [String]) -> (status: Int32, output: String)?, log: (String) -> Void,
+                    cache: URL = cacheDirectory()) {
+        func adbSucceeded(_ args: [String]) -> String? {
+            guard let result = adb(args), result.status == 0 else { return nil }
+            return result.output
+        }
         var versions: [String: String] = [:]
         for serial in allSerials {
-            guard let text = adb(["-s", serial, "shell", "dumpsys", "package", "com.google.android.webview"]),
+            guard let text = adbSucceeded(["-s", serial, "shell", "dumpsys", "package", "com.google.android.webview"]),
                   let v = AndroidWebViewVersions.versionName(inDumpsys: text) else { continue }
             versions[serial] = v
         }
-        let cache = cacheDirectory()
         guard let plan = plan(candidates: versions, targets: targets,
                               cachedAPKs: cachedVersions(in: cache)) else {
             if let message = cannotUpdateMessage(candidates: versions, targets: targets) { log(message) }
@@ -143,7 +149,7 @@ public extension AndroidWebViewUpdate {
             local = URL(fileURLWithPath: path)
         case .device(let source):
             log("==> aligning WebView to \(plan.sourceVersion) (source: \(source), \(plan.targets.count) target device(s))")
-            guard let path = adb(["-s", source, "shell", "pm", "path", "com.google.android.webview"])?
+            guard let path = adbSucceeded(["-s", source, "shell", "pm", "path", "com.google.android.webview"])?
                 .split(separator: "\n").first.map({ $0.replacingOccurrences(of: "package:", with: "")
                     .trimmingCharacters(in: .whitespacesAndNewlines) }), !path.isEmpty else {
                 log("⚠️ could not read the WebView APK path — continuing without aligning")
@@ -152,7 +158,11 @@ public extension AndroidWebViewUpdate {
             try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
             local = cachedAPK(version: plan.sourceVersion, in: cache)
             if !FileManager.default.fileExists(atPath: local.path) {
-                guard adb(["-s", source, "pull", path, local.path]) != nil else {
+                // 一時名で受けて成功後に改名(途中の APK がキャッシュの版として読まれない)
+                let partial = local.appendingPathExtension("partial")
+                defer { try? FileManager.default.removeItem(at: partial) }
+                guard adbSucceeded(["-s", source, "pull", path, partial.path]) != nil,
+                      (try? FileManager.default.moveItem(at: partial, to: local)) != nil else {
                     log("⚠️ could not pull the WebView APK — continuing without aligning")
                     return
                 }
@@ -162,10 +172,9 @@ public extension AndroidWebViewUpdate {
             // adb 閉包を外から受けるので AndroidDriver.adb の門を通らない。ここで明示的に掛ける
             // (Google 署名の WebView なので照会は出ない想定だが、入れる経路は例外なく門の内側に置く)
             let result = AdbInstallVerifier.withVerificationOff(run: { args in
-                let out = adb(["-s", target] + args)
-                return (out == nil ? 1 : 0, out ?? "")
-            }) { adb(["-s", target, "install", "-r", local.path]) ?? "" }
-            if result.contains("Success") { log("✅ \(target): WebView \(plan.sourceVersion)") }
+                adb(["-s", target] + args) ?? (status: 1, output: "")
+            }) { adbSucceeded(["-s", target, "install", "-r", local.path]) }
+            if result?.contains("Success") == true { log("✅ \(target): WebView \(plan.sourceVersion)") }
             else { log("⚠️ \(target): could not update WebView — continuing without aligning") }
         }
         // **古い版は消す**(版ごとに 265MB 積み上がる)

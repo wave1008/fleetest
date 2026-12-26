@@ -246,6 +246,12 @@ final class RemoteDispatchQueueTests: XCTestCase {
         XCTAssertEqual(RemoteDispatchQueue.parseOutcome(out, ticket: ticket), .acquired)
     }
 
+    /// ssh 自身の警告は \r\n で終わる
+    func testParseIgnoresLeadingSSHWarning() {
+        let out = "Warning: x\r\n" + output(queue: ["1755000000000~ci~7"], verdict: "ACQUIRED", info: "")
+        XCTAssertEqual(RemoteDispatchQueue.parseOutcome(out, ticket: ticket), .acquired)
+    }
+
     func testParseHeldReportsFirstPositionAndHolder() {
         let out = output(queue: ["1755000000000~ci~7"], verdict: "HELD", info: holderJSON)
         XCTAssertEqual(RemoteDispatchQueue.parseOutcome(out, ticket: ticket),

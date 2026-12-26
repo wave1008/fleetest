@@ -81,7 +81,7 @@ import {
   type RemoteHostsCliDeps,
   type RemoteHostsCliOutcome,
 } from "./remoteHostsController";
-import { diffRemoteHostsForSync, mergeRemoteHostsSideFields, remoteHostsOrderToSync, splitRenamedRemoteHosts,
+import { diffRemoteHostsForSync, mergeRemoteHostsSideFields, remoteHostsOrderToSync, planRemoteHostWrites, applyRemoteHostWrites,
   type LocalMachineEntry, type MachineColor, type RemoteHostEntry } from "./remoteRunArgs";
 import {
   fetchRetention,
@@ -101,6 +101,7 @@ import {
   planResidentKill,
   type ResidentProcess,
 } from "./residentProcesses";
+import { findStoppingOrphanRuns } from "./orphanSweep";
 import type { RunBusMessage, RunEventBus } from "./runEventBus";
 import {
   clearRunLaneLines,
@@ -117,6 +118,7 @@ import {
   snapshotRunLaneState,
   type RunLaneToWebviewMessage,
 } from "./runLaneModel";
+import { findSignalledPids, noteSignalledPid, readStartTimes } from "./signalledRuns";
 
 const VIEW_TYPE = "fleetestMonitor";
 
@@ -743,45 +745,23 @@ export class MonitorPanelController implements vscode.Disposable {
 
   /**
    * 設定タブのリモートホスト行編集(追加・削除・machine/host/dir 変更)を CLI 登録簿へ反映する。
-   * lastKnownRemoteHosts との差分だけを送る(diffRemoteHostsForSync)。マシン名の変更は
-   * 旧名の削除と新名の追加を CLI の1回の書き込みにする(splitRenamedRemoteHosts)。
+   * lastKnownRemoteHosts との差分だけを送る(diffRemoteHostsForSync)。追加が断られたときに
+   * 旧登録が残る書き込みの組み方は planRemoteHostWrites。
    * CLI 呼び出しが失敗した行は lastKnownRemoteHosts に残らない(=書き込めなかったことが
    * 次に webview へ返す一覧に反映される)。失敗理由は remoteConfig.error に乗せて webview へ返す
    * (settingsTab.js が画面に出す。OUTPUT へのログだけにしない —— 行が黙って消えて見える)。
    */
   private async syncRemoteHostsFromWebview(hosts: readonly RemoteHostEntry[]): Promise<void> {
     const deps = this.remoteHostsDeps();
-    const { renames, removedNames, upserts } = splitRenamedRemoteHosts(
-      this.lastKnownRemoteHosts, diffRemoteHostsForSync(this.lastKnownRemoteHosts, hosts));
-    let finalHosts = this.lastKnownRemoteHosts;
-    let error: string | undefined;
-    for (const name of removedNames) {
-      const result = await removeRemoteHost(deps, name);
-      if (result.hosts !== undefined) {
-        finalHosts = result.hosts;
-      } else {
-        error = result.error;
-      }
-      this.noteRemoteHostsOutcome(result);
-    }
-    for (const { from, entry } of renames) {
-      const result = await importRemoteHosts(deps, [entry], from);
-      if (result.hosts !== undefined) {
-        finalHosts = result.hosts;
-      } else {
-        error = result.error;
-      }
-      this.noteRemoteHostsOutcome(result);
-    }
-    if (upserts.length > 0) {
-      const result = await importRemoteHosts(deps, upserts);
-      if (result.hosts !== undefined) {
-        finalHosts = result.hosts;
-      } else {
-        error = result.error;
-      }
-      this.noteRemoteHostsOutcome(result);
-    }
+    const applied = await applyRemoteHostWrites(
+      this.lastKnownRemoteHosts,
+      planRemoteHostWrites(this.lastKnownRemoteHosts, diffRemoteHostsForSync(this.lastKnownRemoteHosts, hosts)),
+      (write) => write.removing !== undefined && write.entries.length === 0
+        ? removeRemoteHost(deps, write.removing)
+        : importRemoteHosts(deps, write.entries, write.removing),
+      (result) => this.noteRemoteHostsOutcome(result));
+    let finalHosts = applied.hosts;
+    let error = applied.error;
     // 並べ替え(↑ボタン)と、rename で末尾へ回った行の位置戻しはここで届く
     const order = remoteHostsOrderToSync(finalHosts, hosts);
     if (order !== undefined) {
@@ -1894,16 +1874,36 @@ export class MonitorPanelController implements vscode.Disposable {
     //    (machine-wide の巻き込み・別 repo の同種プロセスへの誤爆を避ける)・断られたブリッジ型を除く・
     //    run 型は SIGTERM のみ(後始末を刺し殺さない。process-lifecycle.md)。
     const remaining = await this.listResidentProcesses();
+    const dirs = binaryDirs(this.getConfig().binaryPath);
+    const stoppingRunPids = await findStoppingOrphanRuns(remaining, dirs);
+    const runPids = remaining.filter((r) => r.type === "run").map((r) => r.pid);
+    for (const pid of await findSignalledPids(runPids)) {
+      stoppingRunPids.add(pid);
+    }
+    const leftRuns = remaining.filter((r) => stoppingRunPids.has(r.pid) && this.isWorkspaceOwned(r.command));
+    if (leftRuns.length > 0) {
+      const message = t("monitor.residentKillClose.runLeft", { pids: leftRuns.map((r) => r.pid).join(", ") });
+      this.outputChannel.appendLine(`[fleetest] ${message}`);
+      void vscode.window.showWarningMessage(message);
+    }
     const targets = planResidentKill(remaining, {
       ownPid: process.pid,
       isWorkspaceOwned: (command) => this.isWorkspaceOwned(command),
-      binaryDirs: binaryDirs(this.getConfig().binaryPath),
+      binaryDirs: dirs,
+      stoppingRunPids,
       bridgeDownRefused,
       androidDownRefused,
     });
+    // 起動時刻は送る前に読む(送った後は終わっていて読めないことがある)
+    const startTimes = await readStartTimes(
+      targets.filter((t) => t.signal === "SIGTERM" && runPids.includes(t.pid)).map((t) => t.pid));
     for (const target of targets) {
       try {
         process.kill(target.pid, target.signal);
+        const startedAt = startTimes.get(target.pid);
+        if (startedAt !== undefined) {
+          noteSignalledPid(target.pid, startedAt);
+        }
       } catch (e) {
         if ((e as NodeJS.ErrnoException)?.code !== "ESRCH") {
           this.outputChannel.appendLine(

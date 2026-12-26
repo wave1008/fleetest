@@ -131,6 +131,8 @@ final class RemoteAlignPlanTests: XCTestCase {
         let clean = try XCTUnwrap(RemoteAlignPlan.parseProbe(probeOutput()))
         let noisy = "Last login: Tue Nov  4 09:00:00\nwelcome to the runner\n" + probeOutput()
         XCTAssertEqual(RemoteAlignPlan.parseProbe(noisy), clean)
+        // ssh 自身の警告は \r\n で終わる
+        XCTAssertEqual(RemoteAlignPlan.parseProbe("Warning: x\r\n" + probeOutput()), clean)
         XCTAssertNil(RemoteAlignPlan.parseProbe("h1\nd1d1d1\n"), "too few lines is unreadable")
     }
 

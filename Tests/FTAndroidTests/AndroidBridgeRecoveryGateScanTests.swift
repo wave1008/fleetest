@@ -32,8 +32,8 @@ final class AndroidBridgeRecoveryGateScanTests: XCTestCase {
         guard let r = c.range(of: "hasForeignLeaseUnlessOwnRun(key: serial, stateDir: stateDir) {") else {
             return XCTFail("門が見当たらない")
         }
-        let cond = String(c[r.upperBound...].prefix(200))
-        XCTAssertTrue(cond.contains("probed != nil ? true : Self.isBridgeRunning("), cond)
-        XCTAssertTrue(cond.contains("!= false"), cond)
+        let cond = String(c[r.upperBound...].prefix(600))
+        XCTAssertTrue(cond.contains("probed != nil ? true : Self.bridgeRunningVerdict(process)"), cond)
+        XCTAssertTrue(cond.contains("if running != false"), cond)
     }
 }

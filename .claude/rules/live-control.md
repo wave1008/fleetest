@@ -110,6 +110,8 @@ paths:
   `FlowStep` → `ScenarioCodeGen` を通し、拡張(TS)に変換を書かない(同じ操作の行が MCP とライブ操作で割れる)
 - **serve は起こす直前に宛先(serial・port・udid)を取り直す**(`MonitorLiveController.startServeAfterRefresh` だけから起こす)。控えのまま
   起こすと、起動し直しで入れ替わった Emulator の serial の別の台を操作する。取れない・一覧に無い・Android で serial が無いときは起こさない
-  (次の操作で取り直す)。**serve が生きている間の入れ替わり**は serve 側が起動時の AVD 名と命令ごとに比べて断る(読めない台は断らない)
+  (次の操作で取り直す)。**serve が生きている間の入れ替わり**は serve 側が起動時の AVD 名と命令ごとに比べて断る(読めない台は断らない)。
+  例外は1つ = 手元の Emulator で AVD 名が読めず、adb の一覧からも serial が消えた回(`androidGoneMessage`)は断って終わる。他の機械の
+  serve では断らない(拡張の `swappedRemote` が同じ serial の間起こし直さず、戻ってきた Emulator を開けなくなる)
 - **宛先のデバイスでないと断った回は、乗り換えられたときだけ追従・観測する**(乗り換えられずに前のドライバで観測すると他人の画面を出す。
   `emitRefusal` は snapshot まで返す = 省くと拡張が時間切れで serve を起動し直す)

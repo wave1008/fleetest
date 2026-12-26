@@ -8,6 +8,8 @@
 // node:test で実行する。monitorModel.test.mjs から分割。
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import {
   addDevicesToRunProfile,
@@ -1651,4 +1653,94 @@ test("updateAppProfileInObject: ios/android が読めない形なら断る(保�
   const fields = { platform: "ios", autoInstall: "true", ios: { ...empty, appPathPhysical: "" }, android: empty };
   assert.equal(updateAppProfileInObject({ android: "com.example.app" }, fields).ok, false);
   assert.equal(updateAppProfileInObject({ android: null }, fields).ok, true);
+});
+
+test("updateRunProfileInObject: 既知のキーの型違いはキーを名指しして断る(既定値で書き戻さない)", () => {
+  const cases = [
+    [{ heal: "false" }, "heal"],
+    [{ record: 0 }, "record"],
+    [{ app: 1 }, "app"],
+    [{ scenarioTimeout: "900" }, "scenarioTimeout"],
+    [{ recordBitrateKbps: 1.5 }, "recordBitrateKbps"],
+    [{ defaultTimeout: "8" }, "defaultTimeout"],
+    [{ devices: [{ platform: "ios", name: "n", enabled: "false" }] }, "devices[0].enabled"],
+    [{ devices: [{ platform: "ios", name: "n", machine: 3 }] }, "devices[0].machine"],
+    [{ devices: [{ platform: "ios", name: "n", port: 70000 }] }, "devices[0].port"],
+    [{ devices: [{ platform: "ios", name: "n", kind: "real" }] }, "devices[0].kind"],
+    [{ remoteControl: { workspace: 123 } }, "remoteControl.workspace"],
+    [{ variants: {} }, "variants"],
+    [{ variants: [{ appearance: "dark" }] }, "variants[0].name"],
+  ];
+  for (const [source, key] of cases) {
+    const result = updateRunProfileInObject(source, parseRunProfileForForm(source));
+    assert.equal(result.ok, false, JSON.stringify(source));
+    assert.ok(result.error.includes(key), result.error);
+  }
+});
+
+test("updateRunProfileInObject: CLI が受ける形(null・整数値の小数・任意の iosMode)は断らない", () => {
+  const source = {
+    app: null, heal: null, remoteControl: { workspace: null }, variants: null, defaultTimeout: 8.5,
+    scenarioTimeout: 900.0, iosMode: "hybrid",
+    devices: [{ platform: "ios", name: "n", machine: null, enabled: null, port: 0, kind: "physical" }],
+  };
+  assert.equal(updateRunProfileInObject(source, parseRunProfileForForm(source)).ok, true);
+});
+
+test("updateRunProfileInObject: リポジトリの実行プロファイル全部を断らない", () => {
+  const projects = path.join(process.cwd(), "..", "TestProjects");
+  let count = 0;
+  for (const project of fs.readdirSync(projects)) {
+    const runs = path.join(projects, project, "profiles", "runs");
+    if (!fs.existsSync(runs)) continue;
+    for (const name of fs.readdirSync(runs).filter((n) => n.endsWith(".json"))) {
+      const source = JSON.parse(fs.readFileSync(path.join(runs, name), "utf8"));
+      const result = updateRunProfileInObject(source, parseRunProfileForForm(source));
+      assert.equal(result.ok, true, `${project}/${name}: ${result.error}`);
+      count += 1;
+    }
+  }
+  assert.ok(count > 0, "実行プロファイルが1つも読めていない");
+});
+
+test("updateAppProfileInObject: CLI が読めない型・値の既知キーは名指しで断る", () => {
+  for (const [source, key] of [
+    [{ platform: "iOS" }, "platform"],
+    [{ autoInstall: "false" }, "autoInstall"],
+    [{ healthCheckURL: 1 }, "healthCheckURL"],
+    [{ ios: { appName: 1 } }, "ios.appName"],
+    [{ ios: { app: true } }, "ios.app"],
+    [{ ios: { appPath: 3 } }, "ios.appPath"],
+    [{ ios: { appPathPhysical: [] } }, "ios.appPathPhysical"],
+    [{ android: { stableBeforeTouchSeconds: "1" } }, "android.stableBeforeTouchSeconds"],
+  ]) {
+    const result = updateAppProfileInObject(source, parseAppProfileForForm(source));
+    assert.equal(result.ok, false, key);
+    assert.ok(result.error.includes(key), result.error);
+    assert.ok(!result.error.includes("実行プロファイル"), result.error);
+  }
+});
+
+test("updateAppProfileInObject: CLI が受ける形(null・未知キー・数値)は断らない", () => {
+  const source = {
+    platform: null, autoInstall: null, healthCheckURL: null, android: null,
+    ios: { appName: null, stableBeforeTouchSeconds: 0.5, extra: 1 }, custom: 2,
+  };
+  assert.equal(updateAppProfileInObject(source, parseAppProfileForForm(source)).ok, true);
+});
+
+test("updateAppProfileInObject: リポジトリのアプリプロファイル全部を断らない", () => {
+  const projects = path.join(process.cwd(), "..", "TestProjects");
+  let count = 0;
+  for (const project of fs.readdirSync(projects)) {
+    const apps = path.join(projects, project, "profiles", "apps");
+    if (!fs.existsSync(apps)) continue;
+    for (const name of fs.readdirSync(apps).filter((n) => n.endsWith(".json"))) {
+      const source = JSON.parse(fs.readFileSync(path.join(apps, name), "utf8"));
+      const result = updateAppProfileInObject(source, parseAppProfileForForm(source));
+      assert.equal(result.ok, true, `${project}/${name}: ${result.error}`);
+      count += 1;
+    }
+  }
+  assert.ok(count > 0, "アプリプロファイルが1つも読めていない");
 });

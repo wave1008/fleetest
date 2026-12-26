@@ -198,7 +198,7 @@ public enum RemoteDispatchQueue {
     /// 通常のエラー経路へ倒す)。`acquired` は一覧を見ない —— ロックは既に取れており、
     /// 判定語のほうが一覧より新しい事実
     public static func parseOutcome(_ output: String, ticket: DispatchTicket) -> Outcome? {
-        let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = output.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let header = lines.firstIndex(of: queueHeader),
               let firstSeparator = lines[header...].firstIndex(of: sectionSeparator),

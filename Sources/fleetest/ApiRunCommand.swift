@@ -210,6 +210,8 @@ struct ApiRunCommand: AsyncParsableCommand {
         // 子プロセスを1本も起こす前に(供給の adb なども stdin を受け継ぐ)
         if common.linkedToParent { ParentLink.enable() }
         try common.rejectWorkQueueMeasurement(setOverrides: setOverrides)
+        // --debug の制御の行を供給の子(adb 等)に読ませない
+        if debug { _ = WorkQueueStdin.claim() }
         if common.fleetEntry { RunLockHost.markFleetEntry() }
         if let path = common.lockSocket { RunLockHost.markIssuerSocket(path) }
         try await RunExitGuard.run(log: { logStderr($0) }, jobRun: jobRunTarget) { try await runBody(runExit: $0) }
@@ -359,8 +361,10 @@ struct ApiRunCommand: AsyncParsableCommand {
         var debugOptions: ScenarioDebugOptions?
         if debug {
             let relay = DebugStdinRelay()
+            // 親とつながる run では移した fd は親の返事の読み手(ParentLink)のもの = fd 0(/dev/null。即 EOF)を読む
+            let lines = FDLineReader(fd: common.linkedToParent ? STDIN_FILENO : WorkQueueStdin.claim())
             let reader = Thread {
-                while let line = readLine(strippingNewline: true) {
+                while let line = lines.next() {
                     relay.receive(line)
                 }
                 // EOF = もう再開を送れる相手がいない。停止中のまま永久に待たせない

@@ -211,8 +211,8 @@ export function parseRemoteHostsResponse(json: unknown): RemoteHostEntry[] | und
  * - upserts: next のうち、同名の previous と内容(host/dir)が異なる、または新規の行
  *   (`--import` は upsert なので、変わっていない行を含めて送っても副作用は無いが、
  *   変更の無いホスト操作のたびに CLI を叩かないよう絞る)
- * rename(同じ行のマシン名を変える)は「旧名が消え新名が現れる」ので両方に現れる。呼び出し側が
- * remove→import の順で送れば正しく上書きされる。
+ * rename(同じ行のマシン名を変える)は「旧名が消え新名が現れる」ので両方に現れる。
+ * 書き込みの組み方は planRemoteHostWrites。
  */
 export function diffRemoteHostsForSync(
   previous: readonly RemoteHostEntry[],
@@ -239,39 +239,76 @@ export function diffRemoteHostsForSync(
   return { removedNames, upserts };
 }
 
+/** CLI への書き込み1回。`removing` と `entries` は1回の保存になる(検証に落ちれば何も変わらない)。
+ * `entries` が空なら削除だけ。 */
+export interface RemoteHostWrite {
+  readonly removing?: string;
+  readonly entries: readonly RemoteHostEntry[];
+}
+
 /**
- * 差分からマシン名の変更(旧名が消え、同じ host の新しい名前が現れた)を取り出す。呼び手は1件を
- * 「`--remove 旧名` 付きの `--import`」1回で書く —— 削除と追加の2回に分けると、追加が検証で落ちたとき
- * 登録が消える。developerDir は webview が持たないので、ここで旧登録から引き継ぐ。
+ * 差分を CLI の書き込みの列にする。順に送り、**1回でも失敗したら残りは送らない**(applyRemoteHostWrites)。
+ * 追加が断られても旧登録が残るように組む:
+ * - 消す行の host を使う行(改名・host の付け替え)は、その行の削除と同じ1回
+ * - それ以外の追加・編集は最初の削除と同じ1回(名前と host を同時に変えた行は、旧行との対応が分からない)
+ * - 残りの削除は後
+ * developerDir(webview は持たない)を旧登録から引き継ぐのは、同じ host の削除と追加が1対1のときだけ。
  */
-export function splitRenamedRemoteHosts(
+export function planRemoteHostWrites(
   previous: readonly RemoteHostEntry[],
   diff: { readonly removedNames: readonly string[]; readonly upserts: readonly RemoteHostEntry[] },
-): {
-  readonly renames: readonly { readonly from: string; readonly entry: RemoteHostEntry }[];
-  readonly removedNames: readonly string[];
-  readonly upserts: readonly RemoteHostEntry[];
-} {
+): RemoteHostWrite[] {
   const previousNames = new Set(previous.map((h) => h.machine));
-  const upserts = [...diff.upserts];
-  const removedNames: string[] = [];
-  const renames: { from: string; entry: RemoteHostEntry }[] = [];
-  for (const name of diff.removedNames) {
-    const old = previous.find((h) => h.machine === name);
-    const index = upserts.findIndex(
-      (h) => !previousNames.has(h.machine) && h.host.trim() === old?.host.trim());
-    const next = upserts[index];
-    if (!old || !next) {
-      removedNames.push(name);
+  const removed = previous.filter((h) => diff.removedNames.includes(h.machine));
+  // "local"(この機械の固定行)は登録簿の行ではないので、host が同じでも削除と対にしない
+  const isAddition = (h: RemoteHostEntry) => h.machine !== "local" && !previousNames.has(h.machine);
+  const sameHost = (a: RemoteHostEntry, b: RemoteHostEntry) => a.host.trim() === b.host.trim();
+  const dependents = new Map<string, RemoteHostEntry[]>();
+  const independent: RemoteHostEntry[] = [];
+  for (const entry of diff.upserts) {
+    const owners = entry.machine === "local" ? [] : removed.filter((r) => sameHost(r, entry));
+    const owner = owners[0];
+    if (!owner) {
+      independent.push(entry);
       continue;
     }
-    upserts.splice(index, 1);
-    renames.push({
-      from: name,
-      entry: old.developerDir ? { ...next, developerDir: old.developerDir } : next,
-    });
+    const oneToOne = owners.length === 1 && isAddition(entry)
+      && diff.upserts.filter((u) => isAddition(u) && sameHost(u, owner)).length === 1;
+    const list = dependents.get(owner.machine) ?? [];
+    list.push(oneToOne && owner.developerDir ? { ...entry, developerDir: owner.developerDir } : entry);
+    dependents.set(owner.machine, list);
   }
-  return { renames, removedNames, upserts };
+  // CLI は先頭から1件ずつ検査する。既存の行の編集を先にして、空いた host を追加が使えるようにする
+  const editsFirst = (entries: readonly RemoteHostEntry[]) =>
+    [...entries].sort((a, b) => Number(isAddition(a)) - Number(isAddition(b)));
+  const ordered = [...removed.filter((r) => dependents.has(r.machine)), ...removed.filter((r) => !dependents.has(r.machine))];
+  if (ordered.length === 0) {
+    return independent.length > 0 ? [{ entries: editsFirst(independent) }] : [];
+  }
+  return ordered.map((r, index) => ({
+    removing: r.machine,
+    entries: editsFirst([...(dependents.get(r.machine) ?? []), ...(index === 0 ? independent : [])]),
+  }));
+}
+
+/** planRemoteHostWrites の列を順に送る。失敗(hosts が返らない)したら残りは送らない。
+ * 返す hosts は最後に成功した書き込みの登録簿。 */
+export async function applyRemoteHostWrites<R extends { readonly hosts?: RemoteHostEntry[]; readonly error?: string }>(
+  current: RemoteHostEntry[],
+  writes: readonly RemoteHostWrite[],
+  send: (write: RemoteHostWrite) => Promise<R>,
+  note: (result: R) => void,
+): Promise<{ readonly hosts: RemoteHostEntry[]; readonly error?: string }> {
+  let hosts = current;
+  for (const write of writes) {
+    const result = await send(write);
+    note(result);
+    if (result.hosts === undefined) {
+      return { hosts, error: result.error };
+    }
+    hosts = result.hosts;
+  }
+  return { hosts };
 }
 
 /**

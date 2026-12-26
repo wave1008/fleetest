@@ -482,3 +482,33 @@ test("起動し直しは admitRestart が許すまで待ってから起こす", 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("stop() の後に届く data は捨てる(古い絵の印が解けない)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ft-stream-late-"));
+  const helper = path.join(dir, "helper.sh");
+  const done = path.join(dir, "done");
+  // ping を1件出し、stdin が閉じた(stop)後にもう1件出して終わる
+  const ping = "printf '\\003\\000\\000\\000\\000\\000\\000\\000\\000\\000'";
+  fs.writeFileSync(helper, `#!/bin/sh\ntrap '' TERM\n${ping}\ncat >/dev/null\n${ping}\necho x > "${done}"\n`);
+  fs.chmodSync(helper, 0o755);
+  let ok = 0;
+  const pipeline = new StreamPipeline({
+    command: helper, args: [], logPrefix: "t", outputChannel: { appendLine: () => {} }, codec: "h264",
+    onFrame: () => {}, onChunk: () => {}, onConnectionOk: () => { ok += 1; }, onFailure: () => {},
+  });
+  const waitFor = async (condition) => {
+    for (let i = 0; i < 200 && !condition(); i += 1) await new Promise((r) => setTimeout(r, 25));
+    return condition();
+  };
+  try {
+    pipeline.start();
+    assert.ok(await waitFor(() => ok === 1), "止める前の分は届く");
+    pipeline.stop();
+    assert.ok(await waitFor(() => fs.existsSync(done)), "止めた後の分を helper が書いた");
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(ok, 1);
+  } finally {
+    pipeline.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

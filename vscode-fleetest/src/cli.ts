@@ -25,6 +25,7 @@ import { childEnv } from "./childEnv";
 import { checkForDyldLaunchFailure } from "./dyldLaunchNotice";
 import { t } from "./i18n";
 import { NdjsonParser } from "./ndjson";
+import { terminateChildOnce } from "./signalledRuns";
 
 /** stdin=ignore, stdout/stderr=pipe で spawn したプロセスの型。 */
 type FleetestProcess = ChildProcessByStdio<null, Readable, Readable>;
@@ -140,7 +141,7 @@ export class FleetestCli {
     if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
       return;
     }
-    proc.kill("SIGTERM");
+    terminateChildOnce(proc);
     if (options?.escalateAfterMs !== undefined) {
       const escalateAfterMs = options.escalateAfterMs;
       setTimeout(() => {

@@ -71,6 +71,8 @@ struct ApiMonitorCommand: AsyncParsableCommand {
     var deviceMachine: String?
 
     func run() async throws {
+        // 子プロセス(simctl / adb 等)が制御の行を読まないよう、何も起こす前に移す
+        _ = WorkQueueStdin.claim()
         // ストリーミング読み取りが前提のため常に行バッファにする(ApiRunCommand.swift と同じ理由)
         setvbuf(stdout, nil, _IOLBF, 0)
         ResidentProcessGuard.startOrphanWatchdog(logLabel: "monitor")
@@ -968,12 +970,13 @@ struct ApiMonitorCommand: AsyncParsableCommand {
 
     // MARK: - 終了検知・制御コマンド受信(stdin / シグナル)
 
-    /// EOF検知で停止フラグを立てる。readLine はブロッキングなので別スレッドで読み続ける
+    /// EOF検知で停止フラグを立てる。読みはブロッキングなので別スレッドで読み続ける
     /// (ApiRunCommand.swift の --debug stdin 制御読み取りと同じ方式)
     private func startStdinWatcher(stop: StopFlag, control: MonitorControl,
                                   fanout: RemoteMonitorFanout?) {
+        let lines = FDLineReader(fd: WorkQueueStdin.claim())
         let thread = Thread {
-            while let line = readLine(strippingNewline: true) {
+            while let line = lines.next() {
                 guard let data = line.data(using: .utf8),
                       let command = try? JSONDecoder().decode(MonitorControlCommand.self, from: data)
                 else { continue }

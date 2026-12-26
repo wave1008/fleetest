@@ -366,6 +366,18 @@ final class LocalDispatchLockTests: XCTestCase {
         stolen.release()
     }
 
+    /// --force-lock で奪われた後に元の持ち主が解放しても、奪った側のロックは残る
+    func testReleaseKeepsALockThatChangedHandsAndSaysSo() throws {
+        let first = try XCTUnwrap(try lock(pid: 4242).acquire())
+        let stolen = try XCTUnwrap(try lock(pid: 7777, issuer: "bob", issuerHost: "mac-b",
+                                            forceLock: true).acquire())
+        first.release()
+        XCTAssertTrue(lockDirExists)
+        XCTAssertTrue(lines.contains { $0.contains("did not remove the dispatch lock") }, "\(lines)")
+        stolen.release()
+        XCTAssertFalse(lockDirExists)
+    }
+
     // MARK: - 補助
 
     /// 自分より前に並んでいる人のチケットを、本物の綴り(`RemoteDispatchQueue`)で置く

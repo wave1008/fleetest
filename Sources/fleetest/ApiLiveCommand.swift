@@ -162,6 +162,8 @@ struct ApiLiveServe: AsyncParsableCommand {
     static let commandWatchdogMaxSeconds: Double = 30
 
     func run() async throws {
+        // 子プロセス(simctl / adb / xcodebuild 等)が命令の行を読まないよう、何も起こす前に移す
+        let input = FDLineReader(fd: WorkQueueStdin.claim())
         // ストリーミング読み取りが前提のため常に行バッファにする(他の常駐 api コマンドと同じ理由)
         setvbuf(stdout, nil, _IOLBF, 0)
         ResidentProcessGuard.startOrphanWatchdog(logLabel: "live serve")
@@ -212,7 +214,7 @@ struct ApiLiveServe: AsyncParsableCommand {
 
         let (lines, continuation) = AsyncStream<String>.makeStream(of: String.self)
         let reader = Thread {
-            while let line = readLine(strippingNewline: true) {
+            while let line = input.next() {
                 continuation.yield(line)
             }
             continuation.finish()
@@ -259,9 +261,12 @@ struct ApiLiveServe: AsyncParsableCommand {
                         dslSelector: nil, dslCode: nil, dslNotes: nil, step: nil, bridgeStarting: false, deliveryUnknown: true))
                 }
             }
+            let currentAVD = androidSerial.flatMap { EmulatorControl.avdName(serial: $0) }
             if let androidSerial,
-               let refusal = Self.androidSwappedMessage(serial: androidSerial, startAVD: startAVD,
-                                                        currentAVD: EmulatorControl.avdName(serial: androidSerial)) {
+               let refusal = Self.androidSwappedMessage(serial: androidSerial, startAVD: startAVD, currentAVD: currentAVD)
+                ?? Self.androidGoneMessage(serial: androidSerial, startAVD: startAVD, currentAVD: currentAVD,
+                                           overSSH: ProcessInfo.processInfo.environment["SSH_CONNECTION"] != nil,
+                                           listedSerials: { (try? AndroidDeviceCatalog.listedSerialStates()).map { Set($0.keys) } }) {
                 logStderr(refusal)
                 emitRefusal(refusal, app: nil, bridgeStarting: false)
                 ResidentProcessGuard.noteCommandEnd()
@@ -664,6 +669,17 @@ struct ApiLiveServe: AsyncParsableCommand {
     static func androidSwappedMessage(serial: String, startAVD: String?, currentAVD: String?) -> String? {
         guard let startAVD, let currentAVD, startAVD != currentAVD else { return nil }
         return "\(serial) is now \(currentAVD), not \(startAVD) — this command was not sent."
+            + "\nThis connection was closed; send the command again once the device list shows where \(startAVD) runs now."
+    }
+
+    /// AVD 名が読めていた Emulator が読めなくなった回に、adb の一覧から serial が消えていれば断る文。**一覧が読めない(nil)は断らない**。
+    /// `overSSH`(他の機械の serve)では断らない: 拡張の `swappedRemote`(monitorLiveController.ts)が同じ serial の間
+    /// 起こし直さないので、同じ serial で戻る Emulator を開けなくなる
+    static func androidGoneMessage(serial: String, startAVD: String?, currentAVD: String?, overSSH: Bool,
+                                   listedSerials: () -> Set<String>?) -> String? {
+        guard !overSSH, let startAVD, currentAVD == nil,
+              let listed = listedSerials(), !listed.contains(serial) else { return nil }
+        return "\(serial) (\(startAVD)) is no longer listed by adb — this command was not sent."
             + "\nThis connection was closed; send the command again once the device list shows where \(startAVD) runs now."
     }
 

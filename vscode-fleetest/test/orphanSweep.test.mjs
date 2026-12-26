@@ -13,7 +13,9 @@ import {
   orphanSignal,
   isSpawnedByFleetest,
   sweepOrphans,
+  findStoppingOrphanRuns,
 } from "../src/orphanSweep";
+import { parseResidentProcesses } from "../src/residentProcesses";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -207,4 +209,21 @@ test("sweepOrphans: 空白入りの置き場の孤児も binaryDirs で見分け
   assert.deepEqual(killed, [[10, "SIGKILL"]]);
   const activate = fs.readFileSync(path.join(root, "src/extension.ts"), "utf8");
   assert.match(activate, /sweepOrphans\([\s\S]{0,120}binaryDirs\(readConfig\(workspaceRoot\)\.binaryPath\)/);
+});
+
+test("findStoppingOrphanRuns: PPID=1 で印のある run だけ(生きた親の run・手で起こした run・他の常駐は含めない)", async () => {
+  const bin = "/x/.build/debug";
+  const processes = parseResidentProcesses([
+    `10 1 S ${bin}/fleetest api run --project A`,
+    `11 1 S ${bin}/fleetest run --profile P`,
+    `12 4321 S ${bin}/fleetest api run --project A`,
+    `13 1 S ${bin}/fleetest api run --project B`, // 印なし
+    `14 1 S ${bin}/fleetest api monitor --project A`,
+  ].join("\n"), { binaryDir: bin });
+  const stopping = await findStoppingOrphanRuns(processes, [bin],
+    async (pid) => (pid === 13 ? "x HOME=/Users/x" : "x FT_PARENT_PID=9999 "));
+  assert.deepEqual([...stopping].sort(), [10, 11]);
+  const panel = fs.readFileSync(path.join(root, "src/monitorPanel.ts"), "utf8");
+  assert.match(panel, /findStoppingOrphanRuns\([\s\S]*?planResidentKill\([\s\S]{0,300}stoppingRunPids/);
+  assert.match(panel, /t\("monitor\.residentKillClose\.runLeft"[\s\S]{0,200}showWarningMessage\(message\)/);
 });

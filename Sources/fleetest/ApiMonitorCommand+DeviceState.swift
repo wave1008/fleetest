@@ -660,19 +660,21 @@ extension ApiMonitorCommand {
                                       iosPort: nil, androidSerial: nil, iosUdid: sim.udid,
                                       wired: sim.wired)
         }
-        // ブリッジの帰属はここではデバイス名で判定する(/status の udid は見ない)。
-        // inapp-boost モードは同一シミュレータに inapp+xcuitest の2ブリッジが並ぶため、複数一致でも
-        // 同名の起動中シミュレータが1台なら全ブリッジがそのシミュレータ帰属と確定できる。
-        // その場合は全画面スクショが取れる xcuitest を優先する(in-app はアプリ外を撮れず、
-        // アプリ終了で消える)。同名の起動中シミュレータが複数のときは特定不能 = connected にしない
+        // ブリッジの帰属は /status の udid で決め、udid を申告しないブリッジだけデバイス名で判定する。
+        // inapp-boost モードは同一シミュレータに inapp+xcuitest の2ブリッジが並ぶ。全画面スクショが取れる
+        // xcuitest を優先する(in-app はアプリ外を撮れず、アプリ終了で消える)。名前だけで合う複数のブリッジは、
+        // 同名の起動中シミュレータが複数のときは帰属を特定できないので数えない
         let matches = bridgeStatuses
-            .filter { $0.value.device == sim.name }
+            .filter { entry in
+                entry.value.udid.map { $0.caseInsensitiveCompare(sim.udid) == .orderedSame }
+                    ?? (entry.value.device == sim.name)
+            }
             .sorted { $0.key < $1.key }
         let port: UInt16? = {
             if matches.count == 1 { return matches[0].key }
-            guard !matches.isEmpty,
-                  catalog.filter({ $0.booted && $0.name == sim.name }).count == 1 else { return nil }
-            return (matches.first { ($0.value.bridge ?? "xcuitest") == "xcuitest" } ?? matches[0]).key
+            let nameIsUnique = catalog.filter({ $0.booted && $0.name == sim.name }).count == 1
+            let candidates = nameIsUnique ? matches : matches.filter { $0.value.udid != nil }
+            return (candidates.first { ($0.value.bridge ?? "xcuitest") == "xcuitest" } ?? candidates.first)?.key
         }()
         if let port {
             return DeviceRuntimeState(target: target, state: "connected",

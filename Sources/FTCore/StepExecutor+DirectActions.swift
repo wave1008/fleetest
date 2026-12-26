@@ -361,7 +361,7 @@ extension StepExecutor {
         var probeFlush = false
         // 既定の払いが何も動かさなかったので、唯一の scroll 容器の中で払い直した(`ContainerRedirect`。一覧の外に落ちる既定の始点の救済)。
         // 払い直しで中身が動いたら注記を残す(`redirectNoted`)
-        var redirectedTo: FTRect?
+        var redirectedTo: ElementInfo?
         var redirectNoted = false
         var movedSinceRedirect = false
         // 短いドラッグの始点にする「動いた中身」の #id(ref は撮るたびに振り直されるので id で控える。EdgeProbe.path)
@@ -391,6 +391,9 @@ extension StepExecutor {
         }
         var rounds = 0
         var redirectInAppOnly = false
+        // 払い直しを in-app の送りで始めた(断られて指へ回った後も枠を引き直すための印)/ その容器を今の木で言えない
+        var redirectStartedInApp = false
+        var redirectAreaLost = false
         while rounds < limit + graceRounds {
             rounds += 1
             let settled: (signature: String, snapshot: SnapshotResponse, settled: Bool, changed: Bool)
@@ -418,12 +421,16 @@ extension StepExecutor {
                     + " not known — take a fresh snapshot and scroll again"))
             }
             startScreen = startScreen ?? settled.snapshot.screen
-            // in-app は今の枠と重ならない枠を 501 で断る。払い直しで縮むヘッダが動くと一覧の枠も変わるので、周ごとに引き直す
-            if redirectInAppOnly, redirectedTo != nil,
-               let current = ContainerRedirect.soleAreaNow(in: settled.snapshot, step: step, vertical: vertical, finger: direction),
-               current != step.scrollFrameRect {
-                redirectedTo = current
-                step.scrollFrameRect = current
+            // in-app は今の枠と重ならない枠を 501 で断る。払い直しで縮むヘッダが動くと一覧の枠も変わるので、周ごとに引き直す。
+            // 断られて指へ回った後も引き直す(古い枠のままだと始点がヘッダに乗り、動かないのを端と読む)
+            if redirectStartedInApp, let area = redirectedTo {
+                let current = ContainerRedirect.sameAreaNow(as: area, in: settled.snapshot, step: step, vertical: vertical,
+                                                            finger: direction)
+                redirectAreaLost = current == nil
+                if let current {
+                    redirectedTo = current
+                    step.scrollFrameRect = current.frame
+                }
             }
             let region = edgeContentRegion(step: step, in: settled.snapshot)
             let contentSignature = Self.edgeSignature(settled.snapshot, contentRegion: region)
@@ -488,7 +495,8 @@ extension StepExecutor {
                                                          viaAccessibilityScroll: framedSwipeUsesInAppAccessibilityScroll(viaXCUITest: viaXCUITest),
                                                          in: settled.snapshot, vertical: vertical) {
                     redirectInAppOnly = framedSwipeUsesInAppAccessibilityScroll(viaXCUITest: viaXCUITest)
-                    redirectedTo = only.frame
+                    redirectStartedInApp = redirectInAppOnly
+                    redirectedTo = only
                     step.scrollFrameRect = only.frame
                     logSearchNote("e\(rounds) container-redirect in=\(StepTraceFormat.frame(only.frame))")
                     carried = settled
@@ -669,7 +677,11 @@ extension StepExecutor {
                 + (aimed ? "" : " (pass scrollFrame: to aim at the list)"))
         }
         // 申告でなく送って動かないことで端と確定した = 控えを外す
-        if sentSwipes > 0, reachedEdge, !edgeByDeclaration { declaredEdgeDeparture.confirm(direction) }
+        if sentSwipes > 0, reachedEdge, !edgeByDeclaration, !redirectAreaLost { declaredEdgeDeparture.confirm(direction) }
+        if reachedEdge, redirectAreaLost {
+            notes.append("the scroll area the swipes were sent into can no longer be identified on screen, so the end of the"
+                + " list is not confirmed (pass scrollFrame: to name the list)")
+        }
         if edgeReportStale {
             notes.append(DeclaredEdgeDeparture.staleNote(finger: direction))
         } else if edgeFromDeclarationOnly {
