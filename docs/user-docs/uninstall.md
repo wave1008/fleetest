@@ -44,6 +44,7 @@ If you used the services in `scripts/compose.yaml`, stop and remove them before 
 ```
 
 If a resident `services up` is still running, use `services reset --force`.
+If you have several projects, run both commands for each one with `--project <name>`.
 
 Images you built yourself and images that were pulled stay in the container runtime; remove them with
 `container image rm <name>` / `docker image rm <name>` if you no longer need them (for example `ghcr.io/wave1008/sut-ec-mobile-server:latest`, `postgres:16-alpine`).

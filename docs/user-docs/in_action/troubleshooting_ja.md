@@ -2,6 +2,8 @@
 
 [in English](troubleshooting.md)
 
+このページの `fleetest` は、作業フォルダで `../fleetest/.build/debug/fleetest` と読み替えてください([呼び方](../reference/tools/cli_ja.md#呼び方))。
+
 よくある問題と対処法です。次の領域は、それぞれのページにも「うまくいかないとき」があります。
 
 - サンドボックス(権限のエラー・`403`)→ [注意事項と制限事項](../security/limitations_ja.md)の「うまく動かないとき」

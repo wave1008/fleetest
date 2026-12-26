@@ -276,7 +276,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 - **Compose(iOS)の複数行は、別の欄を挟んで焦点を取り戻すとカーソルが先頭へ戻り、叩く位置を変えても動かない**(実測 2026-11-01 E2E-CMP・
   XCUITest: `type(欄,"L3"); type(別の欄,"p"); type(欄,"x")` が `xL3`・右端を2回叩いても `yL3`。読み返しは文字の集合しか見ず通っていた。
   clearInput は先頭への delete が空振りして4周で不発)。**XCUITest ランナーは、叩いて焦点を取り戻した値のある複数行の欄(型 `textView`)で、
-  焦点が立ってから Cmd+↓ を送ってカーソルを末尾へ送る**(`TypeReadback.needsCursorAtEndAfterRefocus`・v240。1行の欄は送らない)。iPad の clearInput だけは先に送らず、消え残ったときに送る(`CursorKeyPolicy`・v394。送ると以後の数字の欄が吹き出しになる = OI-982)。
+  焦点が立ってから Cmd+↓ を続けて2回送ってカーソルを末尾へ送る**(`TypeReadback.needsCursorAtEndAfterRefocus`・v240。1行の欄は送らない。2回送るのと、打った文字が末尾より前に入っていれば 422 で失敗にするのは v396 = 仮想のキーボードをつないだ直後の1回目はアプリへ届かないことがある)。iPad の clearInput だけは先に送らず、消え残ったときに送る(`CursorKeyPolicy`・v394。送ると以後の数字の欄が吹き出しになる = OI-982)。
   in-app の type / clear はこの形に手を入れていない(UIKit の受け口で別経路)
 - **Flutter(iOS in-app)の値入りの欄は、木で `other`・木の枠が欄の箱より小さくずれ、受け口は動かない 1x1**。`tap(A); tap(B); type("x")` の救済(ref 付き
   /type)が「焦点は別の欄」と断られていた。**直前の ref の tap が受け口を動かし、いま叩き直す要素がその tap の対象の中にあるときだけ着地と読む**
@@ -548,7 +548,9 @@ SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40
 
 | 版・コミット | 内容 |
 |---|---|
+| iOS v396 | 値のある複数行の欄(SwiftUI で観測)への打ち足しと消去で、カーソルを末尾へ送る Cmd+↓ を2回続けて送り、文字が末尾より前に入ったら 422 で失敗にする(1回だけではアプリへ届かず、途中の行に入って成功していた) |
 | iOS v393・Android v181 | iOS の両ブリッジは、`#id` の付いた `other` の面を枠が画面全体と同じときだけ木から落とす(無名の面は従来どおり面積の割合。割合で切ると帯の高さが固定の画面で iPad だけ閾値を超え、電話で指せた `#id` が消えた)/ Android のフローティングのキーボードは、画面の幅いっぱいの窓の枠でなく浮いた面の枠を `keyboardFrame` に載せる(API 33 以上。Pixel Tablet の Gboard で実測) |
+| iOS v392 | XCUITest ランナーが、直前のタッチから 0.35 秒空けてからダブルタップを送る(詰まると iOS が2・3打目と数え、SwiftUI の `TapGesture(count: 2)` が認めなかった) |
 | iOS v362 | XCUITest ランナーが大きさ0で出る文字(UILabel。Apple マップの経路一覧の運賃で実測)を木に入れず `framelessTexts`(文字と最寄りの残った祖先の ref・上限 20)で申告し、MCP が注記で名指す(見えているか確かめられないので `exist` / タップの相手にしない)。in-app ブリッジ・Android は申告しない |
 | — | Compose(iOS xcuitest モード)のボトムシートを開いたままの `scroll:` の探索で、払いの後にシートの暗幕(「シートを閉じる」の押せる要素)が木から消えたら押さずに止める(xcuitest の CMP の木はシートの裏の要素を外し sheet の型も無いので、払いがシートを閉じて裏を押す緑になっていた。暗幕は幾何だけで決める = `SheetScrim`・DR-331)。ダイアログの形は木に暗幕が無く残る(OI-786) |
 | Android v163・v164 | 木に `scrollAxis`(送れる容器の軸 = 向きつきの scroll 操作・CollectionInfo(行 1 は、見えている子が容器の上か下の縁に届き、かつ列の数 × 子の1列ぶんの最大幅が容器の幅を越えない = 縦に送れる1行の縦のグリッドの形のときだけ横と言わない。v164)・ScrollView の型)・`stateActions`(expand / collapse / dismiss)・`activeWindowFrame`(木の根の窓の枠)を載せる。ホストは `scrollFrame:` が申告で別の軸にしか動かない送り・探索を撃たずに断り(縦の払いが View・CMP・RN の横のカルーセルの項目を選んでいた。Flutter は touch slop で外れて選ばれない)、枠なしの払いの始点が状態を変える操作を申告する要素(CMP のシートの取っ手)の上なら注記し、「前面の小さな窓の外」の注記は木の要素を囲む矩形でなく申告の窓の枠で決める(横向きで全幅の要素が木から消える画面に誤って付いていた)。RN は `stateActions` を申告しない |

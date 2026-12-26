@@ -51,7 +51,7 @@ struct ApiRunCommand: AsyncParsableCommand {
                 + "<value> matches that key's type (e.g. --set heal=true --set reportDir=/tmp/out "
                 + "--set defaultTimeout=8). Keys that need a run profile's device list/supply pipeline "
                 + "(iosMode, updateWebView, wipeDataOnBloat, recoverCpuFallbackToGpu, app, slimSimulator, "
-                + "machine, locale, wipeDataThresholdGB, responseMeasurement) need --profile. The run profile keys "
+                + "machine, locale, wipeDataThresholdGB, responseMeasurement, responseRepeat) need --profile. The run profile keys "
                 + "\"app\"/\"machine\" (an app/machine *profile* name) are unrelated to this command's "
                 + "own --app-id/--runner flags (a bundle ID / package name and a dispatch target). "
                 + "Cannot combine reportDir/defaultTimeout/scenarioTimeout with the matching "

@@ -573,7 +573,7 @@ struct ServicesCommand: AsyncParsableCommand {
     struct Reset: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "reset",
-            abstract: "Remove this workspace's service containers, networks and volumes, and its leases and lock")
+            abstract: "Remove this workspace's service containers, networks and volumes, and its leases")
 
         @Option(name: .long, help: "Test project (defaults to the only one in TestProjects/, or the default project)")
         var project: String?

@@ -284,7 +284,7 @@ struct RunScenarios: AsyncParsableCommand {
                 + "<value> matches that key's type (e.g. --set fmTextVisibilityCheck=false "
                 + "--set reportDir=/tmp/out). Keys that need a run profile's device list/supply "
                 + "pipeline (iosMode, updateWebView, wipeDataOnBloat, recoverCpuFallbackToGpu, "
-                + "app, slimSimulator, machine, locale, wipeDataThresholdGB, responseMeasurement) need --profile. The run profile keys "
+                + "app, slimSimulator, machine, locale, wipeDataThresholdGB, responseMeasurement, responseRepeat) need --profile. The run profile keys "
                 + "\"app\"/\"machine\" (an app/machine *profile* name) are unrelated to this command's "
                 + "own --app-id/--runner flags. Cannot combine reportDir with --report-dir. "
                 + "devices/remoteControl are lists/objects and cannot be set this way; edit the run "

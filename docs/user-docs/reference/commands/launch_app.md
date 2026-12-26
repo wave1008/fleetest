@@ -43,11 +43,11 @@ terminateApp()
   Put the steps on another app (such as Settings) in a separate scenario under a run profile whose app profile names that app; that scenario is driven through the XCUITest bridge automatically.
 - **fleetest's own bridge cannot be the target.** Passing the bridge's ID (Android `com.example.ftbridge`, or the iOS runner whose ID ends in `.ftrunner`, `.ftrunner.uitests` or `.ftrunner.uitests.xctrunner`) to `launchApp` / `restartApp`
   fails without sending anything — launching it would stop the bridge the run drives the device through.
-- **Default app** (when `appID` is omitted, for `launchApp` / `restartApp` / `terminateApp` /
-  `removeApp` / `clearAppData` / `appIs`): resolved from the run profile's `app`, then the app profile, then the current platform's `ios.app` /
+- **Default app** (when `appID` is omitted, for `launchApp` / `restartApp` /
+  `removeApp` / `clearAppData`): resolved from the run profile's `app`, then the app profile, then the current platform's `ios.app` /
   `android.app`. `@TestClass` has no `app:` argument (writing one is a compile error), so the same
   scenario targets each platform's own app when run with `--profile ios-run` and
-  `--profile android-run`, without duplicating the class. Without a profile (`--port` / `--serial`),
+  `--profile android-run`, without duplicating the class. `terminateApp()` takes no `appID`: it stops the app launched last (or the target app entered with `openURL` after that), and the default app if nothing was launched. `appIs` always needs an ID. Without a profile (`--port` / `--serial`),
   pass the app with `--app-id <bundleID>`.
 
   A project that tests several apps keeps each app's scenarios under a run profile for that app, or

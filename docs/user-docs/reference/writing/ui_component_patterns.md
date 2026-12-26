@@ -332,7 +332,7 @@ Same across every framework (CMP `LazyVerticalGrid`, Flutter `GridView.builder`,
 ## Swipe to dismiss
 
 - Swipe horizontally on the row: `swipeBy("#swipe_row_3", dxRatio: -0.5, dyRatio: 0, durationSeconds: 0.3)`.
-  The ratio is capped at 0.9 per side. **A fast or wide swipe runs all the way to deleting the row** ("Partial swipes" below is the opposite case: slow down to stop partway)
+  The ratio is capped at 0.9 per side. **A fast or wide swipe can run all the way to deleting the row** (it depends on the screen width; "Partial swipes" below is the opposite case: slow down to stop partway)
 - You can also verify that a swipe in the disabled direction does nothing (the row stays)
 
 | Framework | Component / difference |
@@ -785,7 +785,7 @@ zoomed content so it does not spill outside the frame.
   screenshot with OCR (the step note says `located by tree` / `located by ocr`). SwiftUI links usually are not in the tree, but depending on the framework and version, links, dialog buttons and menu candidates can show up with an id or a link-type element (a Flutter dialog's `#btn_dialog_ok`, a SwiftUI `link`, etc.). **Do not assume either way; check the snapshot**
 - `tap("Terms")` only hits the whole paragraph and cannot press the link. Do not tap the paragraph centre to
   check that "nothing happens" — which word sits at the centre depends on the screen width
-- A link wrapped across two lines may not be found by OCR
+- A link spanning three or more lines is not found by OCR
 
 ```swift
 tap("#txt_terms", linkText: "Terms of Service")
@@ -828,7 +828,7 @@ tap("#fab_hiding", scroll: .up)
 ## Partial swipes (revealing buttons, swipe to reply)
 
 - Swipe **slowly** for a partial swipe (`swipeBy("#sw_row_3", dxRatio: -0.45, dyRatio: 0, durationSeconds: 2.0)`).
-  A fast release lets the component fling to the next stop (all the way to delete). **A fast or wide swipe may not stop partway and can run through to the delete** (it depends on the screen width: with `durationSeconds: 0.12` on an Android Emulator, and with MCP `ft_swipe` (`dx: -700`, 0.1 s) on an iPad, the row was deleted; on an iPhone it stopped partway). The `durationSeconds: 0.3` in "Swipe to dismiss" above is for when you want the delete, not for stopping partway
+  A fast release lets the component fling to the next stop (all the way to delete). **A fast or wide swipe may not stop partway and can run through to the delete** (it depends on the screen width: with `durationSeconds: 0.12` on an Android Emulator, and with a 700pt swipe in 0.1 s from MCP on an iPad, the row was deleted; on an iPhone it stopped partway). The `durationSeconds: 0.3` in "Swipe to dismiss" above is for when you want the delete, not for stopping partway
 - **Swipe steps such as `swipeBy` do not check what the swipe did and pass**. Confirm whether the row is still there with a count echo (e.g. `rows=5`)
 - `swipeBy` caps its ratio at 0.9 per side. To drag further than the element itself (for example pulling up a
   sheet) use `swipeElementToElement("#mini_player", "#txt_sheet_state")`
@@ -847,7 +847,7 @@ as any other section — target by `#id` or label, verify with the echo.
 | Android View | `Spinner` / `NumberPicker` / `MotionLayout` (a button-driven, one-way transition) |
 | SwiftUI (iOS) | `UICollectionView` (compositional layout) / `.popover` / `.confirmationDialog`. **`.popover` can render as a sheet on iPhone through adaptive presentation** (a standard iOS default behaviour) |
 
-**Current limitation**: **Flutter's `CupertinoPicker` (iOS) cannot be set with `setPickerValue`.** The wheel is not exposed as a `pickerWheel` in the tree, so the step is refused (the failure text says the tree has no `pickerWheel`). Turn it with `swipe` / `drag` on the wheel and check the chosen value through the app's echo.
+**Current limitation**: **Flutter's `CupertinoPicker` (iOS) cannot be set with `setPickerValue`.** The wheel is not exposed as a `pickerWheel` in the tree, so the step is refused (the failure text says the tree has no `pickerWheel`). Turn it with `swipeBy` or `gesture` on the wheel and check the chosen value through the app's echo.
 
 ### Link
 - [index](../../index.md)

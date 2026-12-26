@@ -26,6 +26,9 @@ any other command, and aborts the scenario the same way.
 friends. By default invisible characters (zero-width etc.) are ignored; `strict: true` normalizes
 nothing. No other function takes `strict:`.
 
+An empty or blank expected value (or pattern) in `thisContains`, `thisStartsWith`, `thisEndsWith`, `thisMatches` and their
+negatives fails before comparing, because it would match any text.
+
 ## Example
 
 ```swift

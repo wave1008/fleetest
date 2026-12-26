@@ -131,7 +131,7 @@ action {
   run because it is in a branch (`android { }` run on iOS, an `ifCanSelect` whose body does not run, and so on), the comment is
   shown before the steps of the next range (or at the end of the section (`action` and so on) when there is none). The same happens to an outer comment when
   every statement it covers has its own comment (no DSL command is covered by the outer comment directly). Separate statements
-  you want shown on their own with a blank line A comment at the end of a line covers only the steps on that line
+  you want shown on their own with a blank line. A comment at the end of a line covers only the steps on that line.
 
   ```swift
   // "a" and "b" are shown

@@ -2,6 +2,8 @@
 
 [in Japanese(日本語)](adding_mac_ja.md)
 
+On this page, run `fleetest` as `../fleetest/.build/debug/fleetest` from your work folder ([How to call it](../reference/tools/cli.md#how-to-call-it)).
+
 These steps add another Mac (a runner machine) to your fleet so it can run your tests. For the big picture, see
 [Fleet concepts](concepts.md); for what remote runs can do and how they work in detail, see [Remote runs](remote_runners.md).
 
@@ -44,7 +46,7 @@ person can do, such as typing an SSH password.
 | Xcode's license is accepted and its first-launch setup is done | `sudo xcodebuild -license accept`, then `sudo xcodebuild -runFirstLaunch` (`fleetest remote setup` stops if either is missing) |
 | Screen Sharing on (recommended: lets you log back in from your Mac after the runner restarts; `fleetest remote setup` does not require it) | System Settings → General → Sharing → Screen Sharing |
 | The iOS Simulator runtime you test with is downloaded (only when running iOS; runs are not stopped without it, but Step 5 warns) | `xcodebuild -downloadPlatform iOS` |
-| Android SDK and AVDs (only when running Android). Keep the SDK in its default location (`~/Library/Android/sdk`) | `fleetest doctor` |
+| Android SDK and AVDs (only when running Android). Keep the SDK in its default location (`~/Library/Android/sdk`) | `~/Library/Android/sdk/emulator/emulator -list-avds` |
 | Apple Container or Docker (only when running a project that has `scripts/compose.yaml`; the services start on the runner. Build your own images on the runner too, or load them with `fleetest services load <tar>`; nothing is transferred from your Mac. See [service declarations](../reference/writing/services.md)) | `container --version` or `docker --version` |
 
 If the runner has several Xcode versions installed side by side under `/Applications`, fleetest
@@ -210,7 +212,7 @@ fleetest remote machines        # check the registration
 - A destination that is already registered under another machine name is rejected.
 - To remove it, run `fleetest remote machines remove M1Max`.
 - If you keep the Xcode you want this runner to use somewhere other than `/Applications`, add
-  `--developer-dir <path to the .app>` (for example `--developer-dir /Applications/Xcode_27.app`)
+  `--developer-dir <path to the .app>` (for example `--developer-dir ~/Xcodes/Xcode_27.app`)
   to pin it. Omit it when the runner's `/Applications` has at most one Xcode matching each
   product version you run tests on it with.
 
@@ -376,7 +378,7 @@ user@mac2     yes        yes    ✅ 9655a21…  ✅ Xcode27…   ✅ iOS 27.0: 2
 When you open the Device Monitor, the runner's devices appear as tiles just like your local ones,
 with a badge showing the machine name.
 
-- If a tile stays "unknown", the runner's fleetest is on a different version from your Mac, or
+- If a tile stays "Unknown", the runner's fleetest is on a different version from your Mac, or
   the SSH connection is not working. Run Step 3 again, then press "Restart Monitor" in the toolbar.
 - The toolbar graphs (MEM/CPU and so on) get one row per machine.
 
@@ -386,7 +388,7 @@ with a badge showing the machine name.
 Expected result:
 
 - `REACHABLE` and `LOGIN` are `yes`, and `BINARY` is `yes`
-- If ⚠️ or ❌ appears, fix it by the table below
+- If ⚠️ or ❌ appears, fix it by the table under "If you do it manually" above
 
 ## Step 6: Run your first test (on your Mac)
 
@@ -489,7 +491,7 @@ Bring fleetest on the runner M1Max to the same version as my Mac.
 | `no runner workspace at …` | Your work area does not exist on the runner yet | Run `fleetest remote setup M1Max` once |
 | `no running emulator for AVD …` | The Android Emulator is not running (the run's automatic start before the run could not start it) | Try the `devices up` command from Step 6 and read its output |
 | `app package not found at …` | There is no app at `appPath` on your Mac | Build the app on your Mac, or fix `appPath` |
-| A tile stays "unknown" | The runner's fleetest is out of date, or SSH cannot connect | Run Step 3 again, then press "Restart Monitor" in the toolbar |
+| A tile stays "Unknown" | The runner's fleetest is out of date, or SSH cannot connect | Run Step 3 again, then press "Restart Monitor" in the toolbar |
 
 For a message not listed here, report it as described in "Reporting a problem" in
 [Troubleshooting](../in_action/troubleshooting.md), attaching the output of

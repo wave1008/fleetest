@@ -1042,8 +1042,8 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   **画面に1件も無い scrollFrame は全画面スワイプへ落とさず失敗させる**(
   `ScrollFrameResolution.scrollFrameUnresolved` の fail-fast。1本も振らないので `scrollFrameFailFastMessage`
   は「送られなかった」と言い、送信中に容器が消えた場合だけ文言を差し替える。黙って全画面スワイプへ
-  退化するとカード上のボタンを発火させる。`select` 系だけは空要素を返す契約が
-  優先し skipped)。**書き手が指定した容器は解決したが動かせる幅が残っていない回(画面の外・見えている部分が低すぎる・margin で潰れた)も
+  退化するとカード上のボタンを発火させる。`select` も探索していないので
+  空要素を返さず失敗する)。**書き手が指定した容器は解決したが動かせる幅が残っていない回(画面の外・見えている部分が低すぎる・margin で潰れた)も
   全画面スワイプへ落とさず失敗させる**(DR-386。`ScrollFrameNoRoom`。止めるのは払いの出口 `swipeWithFallback` の1か所で、flick は自分で止める。
   キーボードが隠している回は閉じて作り直し、探索の自己補正で縮めた刻みのせいなら縮めない刻みで作り直す)。
   ツールが内部で借りた枠(モーダル・見切れ・スコープからの推定)は従来どおり注記つきの全画面スワイプ。
@@ -1094,8 +1094,8 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   「content no longer moved」としか言わなかった)。未指定のときは `SheetGeometry.declaredSheetExists` が**申告のあるスクロール容器の高さ**で判定する —— 帯は画面の 15〜80%
   (下端はチップ行・横カルーセル ≒5% を落とし、上端は全画面リストを落とす)。実測でヒントが要った容器は 22%(`#TransitDirectionsListView`)と 37%(`#directions_group_list`)
 - **`scrollFrame` fail-fast の範囲と細部**(`ScrollSearchResult.scrollFrameMissing`。上の「画面に1件も無い scrollFrame は全画面スワイプへ落とさず失敗させる」の続き):
-  scrollTo 探索だけでなく `scrollDown` 等の単発スクロール・`scrollToBottom` 等の端送り・flick 系・`withScroll*` 配下の探索も同じ(全画面退化はどれでもボタン誤発火になり得る)。**`select` 系だけは例外**
-  (「掴めなければ空要素を返す」契約が優先し、fail-fast も skipped になる = 失敗はしないが探索もしない)。探索中に容器が消えた場合も失敗にするが文言は分ける
+  scrollTo 探索だけでなく `scrollDown` 等の単発スクロール・`scrollToBottom` 等の端送り・flick 系・`withScroll*` 配下の探索も同じ(全画面退化はどれでもボタン誤発火になり得る)。**`select` も失敗する**
+  (探索していないので、空要素を「無い」と読ませない)。探索中に容器が消えた場合も失敗にするが文言は分ける
   (スワイプ済みなら「disappeared after N swipe(s)」、0本のときだけ「実行していない」。動詞は呼び手ごと: search was not run / swipe was not sent / flick was not sent)。
   **判定はセレクタ照合そのもの**(`Self.match`)で行う —— `scrollContainer` の nil を流用しない(`FT_SCROLL_TARGET=legacy`(座標スクロールの殺しスイッチ)でも nil を返すので、殺しスイッチが全 scrollFrame シナリオ即死に化ける)。
   legacy 時は fail-fast ごとスキップして従来挙動へ落とす。scrollFrame 未指定の全画面スワイプは従来どおり(正当な既定)

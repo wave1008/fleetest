@@ -2,6 +2,8 @@
 
 [in English](adding_physical_devices.md)
 
+このページの `fleetest` は、作業フォルダで `../fleetest/.build/debug/fleetest` と読み替えてください([呼び方](../reference/tools/cli_ja.md#呼び方))。
+
 本物の iPhone / Android(実機)をフリートに入れて、テストに使えるようにする手順です。実機は、USB でつないだ
 Mac のデバイスとしてフリートに加わります。手元の Mac につなぐことも、ランナー機につなぐこともできます
 (全体像は[フリートの考え方](concepts_ja.md))。

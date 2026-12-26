@@ -168,7 +168,7 @@ polling (screenshots at a fixed interval); the choice is remembered per workspac
 - The **Profiles** tab lists, creates, copies, renames and deletes test projects themselves,
   and lists, creates, copies, renames, deletes and edits run/app profiles. A run profile's
   section shows the union of every run profile's devices with checkboxes (checked = this
-  profile runs it), and its own "Add device" button. Choosing an app profile's **Target OS**
+  profile runs it), and its own "Add devices" button. Choosing an app profile's **Target OS**
   (iOS / Android / Hybrid) hides the fields of the other OS. A run profile inherits the target OS
   of the app it references and shows only that OS's sections and devices. If devices of another
   OS are registered, it names them in a warning (they stay in the JSON and are ignored at run time).

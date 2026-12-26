@@ -2,6 +2,8 @@
 
 [in English](maintenance.md)
 
+このページの `fleetest` は、作業フォルダで `../fleetest/.build/debug/fleetest` と読み替えてください([呼び方](../reference/tools/cli_ja.md#呼び方))。
+
 fleetest を長く使っていると、ディスクに溜まるものや、macOS・Xcode の更新に合わせて必要になる作業が
 出てきます。多くは fleetest が自動で処理します。このページでは、自動で処理されるものと、手で行う
 必要がある作業をまとめます。
@@ -89,7 +91,7 @@ fleetest doctor --fm-only を実行して、この Mac の FM が使えるか確
   アプリを自動でインストールする設定が無い場合は、アプリを入れ直してください。仮想デバイスごとの使用量は、
   結果ダッシュボードの「デバイスの健全性」で「ストレージ使用を更新」を押すと表示されます。
 - **compose.yaml のサービスが使うもの**: fleetest がビルドしたイメージ・中継のイメージ・名前付きボリュームは自動では消えません。
-  `fleetest services status` が大きさを出し、`fleetest services reset` で消します。自分でビルドしたイメージと
+  `fleetest services status` が大きさを出し、`fleetest services reset` で消します(プロジェクトが複数あるときは `--project <名前>` を付けてプロジェクトごとに)。自分でビルドしたイメージと
   取得したイメージ(例 `ghcr.io/wave1008/sut-ec-mobile-server:latest`)はランタイム側に残るので、`container image rm` / `docker image rm` で消します。失敗した run のサービスのログは
   `results/runs/<月>/<runID>/services/<サービス>.log` に残ります。
 - **消えないもの**: 結果の記録(合否・所要時間の JSON)は削除されませんが、数千回の実行でも数十 MB 程度です。

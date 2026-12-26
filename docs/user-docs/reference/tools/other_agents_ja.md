@@ -114,7 +114,7 @@ approval_mode = "prompt"
 
 | 手順書 | 内容 |
 |---|---|
-| `fleetest-setup` | 初回導入(clone → build → テストパッケージの用意 → 検証。プロジェクトは作らない) |
+| `fleetest-setup` | 初回導入(clone → build → テストパッケージの用意 → 検証。プロジェクトもプロファイルも作らない) |
 | `fleetest-update` | 修正版の取り込み |
 | `fleetest-profiles` | アプリ/実行プロファイルの一括作成 |
 | `fleetest-scenario` | テストシナリオ(.swift)の作成 |

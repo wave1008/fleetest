@@ -2,6 +2,8 @@
 
 [in Japanese(日本語)](remote_runners_ja.md)
 
+On this page, run `fleetest` as `../fleetest/.build/debug/fleetest` from your work folder ([How to call it](../reference/tools/cli.md#how-to-call-it)).
+
 These steps run your tests on another Mac (a runner machine). Your Mac sends the run over SSH, the runner executes it
 just like a local run, and the output and artifacts (reports, recordings, logs) come back to your Mac.
 
@@ -32,7 +34,7 @@ Find the devices on M1Max and add them to the run profile ios-run.
 <details>
 <summary><b>If you do it manually (click to show details)</b></summary>
 
-In the VSCode extension, open "Select Devices" from the run profile's "Add device" button and switch "Machine:".
+In the VSCode extension, open "Select Devices" from the run profile's "Add devices" button and switch "Machine:".
 On the CLI, look up the runner's devices with `fleetest remote exec M1Max -- api installed-devices` and write them, with
 `machine`, into the run profile's `devices`. Both are described in Step 4 of [Adding a Mac](adding_mac.md).
 
@@ -101,7 +103,7 @@ The extension can do the following (for the steps, see
 
 - **Register machines**: in the "Machines" table of the Device Monitor's Settings tab. It reads
   and writes the same registry as the CLI's `fleetest remote machines`.
-- **Add devices to a run profile**: the run profile section's "Add device" button opens "Select
+- **Add devices to a run profile**: the run profile section's "Add devices" button opens "Select
   Devices"; switching "Machine:" there lists the devices on that machine. You can also create a
   new device right there. Each added device gets the chosen machine name written as its `machine`
   (`"local"` for your own Mac).
@@ -160,7 +162,7 @@ using it and since when. Your own Mac works the same way for the runs you start 
 - **Live video stops automatically during someone else's run**: when another person's run starts,
   that machine's tiles switch from live video to still images, and switch back when the run
   ends. Streaming interferes with test execution. The same applies to a machine whose state cannot
-  be observed. For your own run, streaming continues while the Device Monitor's "Live update"
+  be observed. For your own run, streaming continues while the Device Monitor's "Live Updates"
   (on by default) is on. Also, if
   two people watch the same device at once, the one who opened it later gets still images.
 - **Operations that would break someone else's run stop first**: `fleetest remote clean` stops
@@ -207,7 +209,7 @@ fairly stable even with network latency.
   `ssh -L 5900:localhost:5900 <destination>` and connect to `vnc://localhost:5900`.
 - **A slow link keeps working with reduced features instead of breaking.** When live video
   cannot be established, tiles switch to still images. While the connection is briefly down,
-  a tile shows `unknown`. This means "the state could not be checked", not "free". Collecting
+  a tile shows "Unknown". This means "the state could not be checked", not "free". Collecting
   recordings is what puts the heaviest load on the link.
 
 **When physical devices are attached to the runner**, the network route from your Mac does not

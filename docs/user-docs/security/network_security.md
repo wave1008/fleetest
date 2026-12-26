@@ -63,9 +63,9 @@ How the files and destinations that test code (scenarios) can reach are restrict
   on to that assistant's model provider (this is the AI assistant's traffic, not fleetest's; with a local LLM nothing leaves
   your machine).
 - Outbound traffic happens **only during setup, updates, the update check (once a day by the VSCode extension, with
-  `git ls-remote`), when Android system images are downloaded, and when the bridge for a physical iPhone is built (signing)**. **Nothing goes out while scenarios run** (except what a
+  `git ls-remote`), when Android system images or the iOS Simulator runtime are downloaded, and when the bridge for a physical iPhone is built (signing)**. **Nothing goes out while scenarios run** (except what a
   scenario sends to destinations listed in `sandbox.allowedDomains`, and the images a run of a project with compose.yaml pulls
-  from a container registry (docker.io etc.) when they are not on the Mac; the relay image is also built from alpine on docker.io.
+  from a container registry (docker.io, ghcr.io etc.) when they are not on the Mac; the relay image is also built from alpine on docker.io.
   An image you built yourself and wrote in `image:` is not pulled. On a closed network, load images first with
   `fleetest services pull` or `fleetest services load <tar>`. With nothing listed in `allowedDomains`, a scenario cannot reach
   anything outside the Mac. See [Sandbox defaults](../reference/running/sandbox_access.md)).
@@ -78,8 +78,9 @@ How the files and destinations that test code (scenarios) can reach are restrict
 | 8 VSCode extension dependencies | `registry.npmjs.org` | Building the extension |
 | `node@26` (to build the VSCode extension), `libimobiledevice` | Homebrew's distribution hosts | Setup |
 | Android system images and command-line tools | `dl.google.com` | Creating an Emulator, installing Android SDK tools |
+| iOS Simulator runtime (only if not installed yet) | Apple's download servers (contacted by Xcode) | Creating a Simulator |
 | Signing and provisioning profiles for physical iPhones | Apple's developer services (contacted by Xcode) | Building the bridge for a physical iPhone (including when a run restarts and builds it at its start) |
-| Container images (when you use compose.yaml) | A container image registry (docker.io) | Start of a run, `fleetest services pull` |
+| Container images (when you use compose.yaml) | The registries of the images named in `image:` (docker.io for the relay image; the sample app also uses `ghcr.io`) | Start of a run, `fleetest services pull` |
 
 **By volume the Swift dependencies dominate** — not the fleetest repository itself. The Android
 bridge APK ships inside the repository, so no Android build tooling is needed.
@@ -125,7 +126,7 @@ network is in "Closed networks (no internet access)" below.
 ### Option A (recommended): allow HTTPS to the destinations above
 
 Five destinations need to be reachable (`raw.githubusercontent.com`, `github.com`,
-`registry.npmjs.org`, Homebrew's distribution hosts, and `dl.google.com` if you use Android), plus Apple's developer services if you use a physical iPhone and a container image registry (docker.io) if you use compose.yaml. Since there is no telemetry and **nothing
+`registry.npmjs.org`, Homebrew's distribution hosts, and `dl.google.com` if you use Android), plus Apple's developer services if you use a physical iPhone, Apple's download servers if the iOS Simulator runtime has to be downloaded, and the registries of the images named in `image:` if you use compose.yaml (docker.io; the sample app also uses `ghcr.io`). Since there is no telemetry and **nothing
 goes out while tests run**, this is usually straightforward to justify in an exemption request.
 **No extra configuration is needed on the tool side.**
 

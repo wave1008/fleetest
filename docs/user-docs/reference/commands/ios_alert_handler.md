@@ -32,7 +32,7 @@ iosAlertHandler(alert: "*Notifications*", button: "Allow", times: 1)   // remove
 - **Answering the contacts permission alert with "Continue" makes iOS show a contacts sharing sheet next.** The sheet is not an alert, so `iosAlertHandler` cannot close it, and it covers the app so that touches do not reach it (a not-found failure names the sheet). Register the contacts alert with the deny button.
 - **Without a registration, a tap that had to wait for its target is not sent if an alert came up meanwhile.** When the tool waited for the target to become enabled or to appear, it checks once for a system alert right before tapping; if one is in front, the step fails (`system-ui-covered`) instead of reaching the app behind it, and the message names the alert so you can register it. Steps that did not wait are not checked.
 - **When a selector matches both an alert's button and an element in the app behind it, `tap` presses the alert's button while a
-  registration remains.** If a registration closes that alert, it is closed first and the app's element is tapped. Without a registration, only the first operation after a launch is checked; in any other step the app's element is chosen first and is
+  registration remains.** If a registration closes that alert, it is closed first and the app's element is tapped. Without a registration, only the first operation after a launch and the first one in each phase (`condition` / `action` / `expectation`) are checked; in any other step the app's element is chosen first and is
   tapped even though the alert covers it. To press an alert's button yourself, name it with text that is not on the app's screen.
 - **The permission alerts you saw while writing are not necessarily the ones the real run shows.** Each device remembers the answers, so an alert
   you answered on the device you wrote on does not appear again, while the run's device may show another permission first (location, contacts,
@@ -67,9 +67,9 @@ confirmation.
   When none are left, the check for alerts stops too. Register before the action that triggers
   the alert — `beforeEach()` works, registering it once per `@Test` (same lifetime as
   `irregularHandler`).
-- **Registrations are tried in order**, and only pressed when the scenario's own requested
-  element could not be resolved on either the app side or SpringBoard side — an alert the
-  scenario is operating directly (`tap("Allow")`, `ifCanSelect`) is never taken from it.
+- **Registrations are tried in order.** While the scenario is operating the alert's button itself
+  (`tap("Allow")`, `ifCanSelect`), a registered button is not pressed first. When the selector of a `tap` also
+  matches an element in the app behind the alert, it works as described in [Notes](#notes).
 - **A registration is also consulted when `ifCanSelect` does not resolve** — so a chain like
   the one below still gets past an alert sitting on top of it, instead of the whole chain
   reading "not met" and the alert being pressed too late:

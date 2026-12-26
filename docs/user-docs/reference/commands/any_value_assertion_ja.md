@@ -25,6 +25,9 @@
 既定では目に見えない文字(ゼロ幅など)を無視して比較し、`strict: true` で一切正規化しません。
 他の関数に `strict:` はありません。
 
+`thisContains` / `thisStartsWith` / `thisEndsWith` / `thisMatches` とその否定形は、期待値(パターン)が空か空白だけだと、
+どの文字列にも一致してしまうため、比べる前に失敗します。
+
 ## 例
 
 ```swift

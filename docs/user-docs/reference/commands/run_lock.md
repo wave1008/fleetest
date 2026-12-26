@@ -40,7 +40,7 @@ withRunLock("resource-a", "resource-b") {
 }
 ```
 
-`withRunLock` can be written in any of condition, action and expectation. To keep an assertion inside the exclusive section, put the lock where the assertion is (for example in expectation), wrapping both the operation and the check. It returns nothing: to take a value out, assign it to a local `var` inside the block, or read it with `readRunMemo`. Outside the lock `readRunMemo` returns the run memo as it was when the scenario started (except the scenario's own writes); inside it returns the latest value (see [Memo](memo.md#scope)).
+`withRunLock` can be written in any of condition, action and expectation. To keep an assertion inside the exclusive section, put the lock where the assertion is (for example in expectation), wrapping both the operation and the check. It returns nothing: to take a value out, assign it to a local `var` inside the block, or read it with `readRunMemo`. Outside the lock `readRunMemo` returns the run memo as it was when the scenario started, plus the scenario's own writes (after a `readRunMemo` inside a lock, the values read there stay visible); inside it returns the latest value (see [Memo](memo.md#scope)).
 
 ## Notes
 

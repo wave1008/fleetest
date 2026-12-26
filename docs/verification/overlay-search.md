@@ -22,9 +22,9 @@
 |---|---|---|---|
 | アプリのダイアログ | 縦 | replay:r-oi487-modal-outside-scroll-start(CMP)・replay:r60-imax-F5(入力つき)・OI-583(xcuitest モードの実機)・OI-786(xcuitest の CMP は木に暗幕も申告も無く払いが閉じる) | replay:r-dialog-scroll-search-android・replay:oi613(時刻ピッカーの文字盤の上の始点。CMP・Flutter)・OI-609(RN の画面いっぱいの窓は関所の外 = 払う。失敗文が窓を名指すだけ) |
 | アプリのダイアログ | 横 | OI-200(Flutter) | replay:r-landscape-dialog-and-sheet-android |
-| 背面を操作できる半分のシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/90_半分のシートの裏の行.swift(inapp-boost)・replay:oi170-cmp-sheet-ios | replay:r-oi195-half-sheet・e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift・OI-58 |
+| 背面を操作できる半分のシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/90_半分のシートの裏の行.swift(inapp-boost)・replay:oi170-cmp-sheet-ios・replay:r-oi979-cmp-sheet-undrawn-row-ipad(xcuitest・CMP)・OI-995(重なる要素が無い隙間) | replay:r-oi195-half-sheet・e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift・OI-58 |
 | 背面を操作できる半分のシート | 横 | OI-879(xcuitest は見つけられず赤。inapp-boost は Flutter が断る・CMP と RN は押せる・SwiftUI は横でシートが全面に広がる) | e2e:TestProjects/E2EY-Flutter/scenarios/_disabled/91_半分のシートの裏の行の名指し.swift(S0020)・OI-58 |
-| 暗幕つきのモーダルのシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/91_はみ出すシートの見切れた行.swift(inapp-boost)・replay:oi786-cmp-sheet-scrim-gone-ios(xcuitest・CMP・暗幕が消えたら止める) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(CMP・scroll:.up)・replay:oi582(CMP・戻しの払いが閉じた・畳んだ) |
+| 暗幕つきのモーダルのシート | 縦 | e2e:TestProjects/E2EY-iOS/scenarios/_disabled/91_はみ出すシートの見切れた行.swift(inapp-boost)・replay:oi786-cmp-sheet-scrim-gone-ios(xcuitest・CMP・暗幕が消えたら止める)・OI-983(幅の広い画面の CMP) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(CMP・scroll:.up)・replay:oi582(CMP・戻しの払いが閉じた・畳んだ) |
 | 暗幕つきのモーダルのシート | 横 | replay:oi786-cmp-sheet-scrim-gone-ios(xcuitest・CMP・暗幕が消えたら止める。inapp-boost は未確認) | replay:r-landscape-dialog-and-sheet-android(View)・replay:oi612(Flutter・scroll:.up) |
 | メニュー・ポップアップ | 縦 | 未確認 | replay:oi612(RN・暗幕つきのメニュー)・OI-434 |
 | メニュー・ポップアップ | 横 | 未確認 | replay:oi502 |

@@ -83,6 +83,7 @@
 ### マップ・キャンバス系のジェスチャ(doubleTap, pinchIn, pinchOut, gesture, hold)
 - [iOS の xcuitest モードでは Compose Multiplatform の `doubleTap` が効かない](../commands/gestures_ja.md#注意点) — 既定の inapp-boost モードでは動きます。
 - [Android のピンチの倍率は指定より 1〜2 割小さく出る](../commands/gestures_ja.md#注意点) — 一致でなく範囲で確認します。
+- [iOS の `gesture` では、指が1本も触れていない時間が保たれない](../commands/gestures_ja.md#注意点) — 次の指は前の指が離れた直後に置かれ、ステップは成功のままです。間隔が必要なら、コマンドを分けて間に `wait()` を入れます。
 - [iOS の `setPickerValue` は、値で合わなかったホイールを押して隣の行を確認する](../commands/gestures_ja.md#注意点) — 値の指定で動かないホイールで届くのは隣の行までです。遠い行は中心から1行ずれた所を押して1行ずつ回します。
 - [`setPickerValue` が回すのはホイール1本だけ](../commands/gestures_ja.md#注意点) — ピッカー全体ではなくホイール自体(`.pickerWheel[n]` か `#id`)を指してください。複数のホイールやホイールでない要素は、何も送る前に拒否します。
 - [Android の `setPickerValue` は他のホイールを戻すことがある](../commands/gestures_ja.md#注意点) — 回している間に1行だけ動いたホイール(分が 59 と 00 の境を越えたときの時、午前・午後)は、元の値へ戻して警告に残します。それ以外の変化は警告に出すだけです。
@@ -110,7 +111,7 @@
 - [キーチェーン / Keystore の値は clearAppData() で消えない](../commands/install_app_ja.md#注意点) — オンボーディング判定をそこに置くアプリでは初回起動が再現しません。
 - [fleetest 自身のブリッジは removeApp / clearAppData の対象にできない](../commands/install_app_ja.md#注意点) — ブリッジの ID を渡すと何も送らずに失敗します。消すとデバイスを操作できなくなるためです。
 - [自分のテスト対象アプリを removeApp() で消すと以降が壊れる](../commands/install_app_ja.md#注意点) — そこでシナリオを終える意図があるときだけ呼びます。
-- [Android のインストール中だけ Play Protect の検証を切る](../commands/install_app_ja.md#注意点) — アプリは Google へ送られず、終わると設定を元に戻します。有効のままだと `adb install` がダイアログで止まります。
+- [Android のインストール中だけ Play Protect の検証を切る](../commands/install_app_ja.md#注意点) — アプリは Google へ送られず、終わると設定を元に戻します。有効のままだと `adb install` がダイアログで止まります。この切り替えを止めるには `playProtectBypass` を false にします。
 
 ### iOS のシステムアラート(iosAlertHandler)
 - [1つの登録で既定2枚まで閉じ、残りはシナリオの終わりまで残る](../commands/ios_alert_handler_ja.md#注意点) — 残っている間に一致しないアラートが前に出ると、そのステップは失敗します。1枚だけなら `times: 1` を指定します。
@@ -241,8 +242,8 @@
 ### select, lastElement
 - [select は最初の要素が描かれていなければ後ろの描かれている要素を取得する](../commands/select_ja.md#注意点) — 注記 `visible-other-match-selected` が付きます。最初の要素が欲しいなら `[1]` か `visibility: .any` です。
 - [visibility: .hidden で取得できるのは描かれていないと確認できた要素だけ](../commands/select_ja.md#注意点) — ボタン・画像・説明だけのラベルは画面外のときだけです。MCP の `ft_batch` では画面外と Android の細すぎる要素だけです。
-- [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。
-- [Android でアプリが前面に無い間の select は拒否される](../commands/select_ja.md#注意点) — 空要素を「要素が無い」と取り違えないための失敗です。先に `launchApp()` か `tapAppIcon()` で戻します。
+- [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。ただし、画面を読めない・探索できないときは失敗します。
+- [Android と iOS の inapp-boost モードでは、アプリが前面に無い間の select は拒否される](../commands/select_ja.md#注意点) — 空要素を「要素が無い」と取り違えないための失敗です。先に `launchApp()` か `tapAppIcon()` で戻します。
 - [lastElement は各 scene の開始時に空になる](../commands/select_ja.md#注意点) — 一度も取得していなければ空(+警告)です。
 - [waitSeconds: を省くと defaultTimeout(既定 5 秒)まで探す](../commands/select_ja.md#注意点) — 今の画面を1回だけ見て分岐するなら `select(sel, waitSeconds: 0)` と書きます。
 
@@ -279,7 +280,7 @@
 - [対象の中心がタブバーや固定フッタの下にあると、見えている部分を押す](../commands/tap_ja.md#注意点) — まず一覧を送って外し、外せなければ見えている部分を押します。薄すぎる(8pt/8dp 未満)と失敗します。
 - [スクロールで隠れた対象がナビバーの下にあると scroll: が必要](../commands/tap_ja.md#注意点) — `scroll:` が無いと何も押さず失敗し、向きを案内します。`scroll: .up` 等を書きます。
 - [xcuitest モードでは、キーボードで縮んだメニューの台の外の項目に scroll: が必要](../commands/tap_ja.md#注意点) — 台の縁で一部だけ見える項目は見えている部分を押し、台の外の項目は押さずに失敗します。`scroll: .down` 等を書きます(inapp-boost では不要)。
-- [xcuitest モードでは、入れ物の縁で切れた対象は見えている部分を押す](../commands/tap_ja.md#注意点) — 中心が XCUITest の報告する見えている部分の外のときです(holdSeconds: なしの tap・holdStart・MCP の ft_tap だけ。ほかのタッチは中心)。ヘッダに重なっているだけの行はこの対象ではありません。
+- [xcuitest モードでは、入れ物の縁で切れた対象は見えている部分を押す](../commands/tap_ja.md#注意点) — 中心が XCUITest の報告する見えている部分の外のときです(holdSeconds: なしの tap・hold・MCP の ft_tap だけ。ほかのタッチは中心)。ヘッダに重なっているだけの行はこの対象ではありません。
 - [対象が見つからず手前の窓やモーダルがツリーから外しているときは失敗文が名前を挙げる](../commands/tap_ja.md#注意点) — 失敗文が窓やモーダルの名前を挙げても、`waitSeconds:` を伸ばして待つのは無駄です(閉じるまで対象は戻りません)。前のステップで閉じるか `irregularHandler` で宣言します。
 - [モーダルが開いたまま送りの探索を始めると、モーダルの中を送れなければ探索しない](../commands/tap_ja.md#注意点) — iOS の inapp-boost モードで、モーダルの中にスクロール領域が無い・`scrollFrame:` の枠がモーダルの外なら失敗します。送りでモーダルが閉じたときもそこで止めて失敗します。中の一覧は `scrollFrame:` で指定します。背面を操作できる折りたたんだシートで、背面の一覧に指が届くとアプリへの問い合わせで確認できたときは、その一覧の中で探索します(その一覧を送るだけで、シートの下・一覧の縁にまたがる対象は押しません)。
 - [アクションシート・確認ダイアログの外の対象は `scroll:` で探さない(XCUITest の要素の一覧)](../commands/tap_ja.md#注意点) — 一覧を送らずに失敗します。先にシートを閉じるか、`scrollFrame:` でシートの中の一覧を指定します。
@@ -303,6 +304,7 @@
 - [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり押せて覆われていないときだけ押し、注記が付きます。序数だけのセレクタは調べません。
 - [inapp-boost の実行ではタップの行に `activate did not fire -> synthetic touch` / `fell back to XCUITest` の注記が付くことがある](../commands/tap_ja.md#注意点) — どちらもステップは成功のままで、作成時の MCP では出ません。押した結果は後続の検証で確認します。
 - [iOS で XCUITest を使って押すときは、アプリが落ち着くのを待ってから押す(知らせが来なければ画面の要素が 0.65 秒変わらなくなるまで)](../commands/tap_ja.md#注意点) — 切り替えのアニメーションが長いアプリでタップが効かないときは、アプリプロファイルの `stableBeforeTouchSeconds` を上げます。
+- [Compose Multiplatform の半分のシートの裏で描かれていない行は、押せていないのに成功することがある(iOS の xcuitest モード・MCP)](../commands/tap_ja.md#注意点) — 行の中心がシートの要素の隙間に当たったときなどです。押した後に結果を確認します。
 
 ### テキストの検証(textIs, textContains, …)
 - [比べ方の約束は4つ](../commands/text_assertion_ja.md#注意点) — 見えているとおりに比較・半角と全角スペースと改行は区別(`ft_snapshot` の行は改行を空白で表示する)・空の期待値は不可・正規表現は書いたとおりです。
@@ -326,7 +328,7 @@
 - [1000 文字を超える type は入力する前に失敗する](../commands/type_ja.md#注意点) — 長い打鍵がランナーの見張りを超えてブリッジごと落ちるのを防ぐ上限です。何回かの `type` に分け、2回目以降に `replace: false` を付けます。
 - [値のある複数行の欄への打ち足しは、途中の行に入ると失敗する(iOS の XCUITest ブリッジ)](../commands/type_ja.md#注意点) — 文字は入力済みなので、入力し直す前に `clearInput` で空にします。最後の行の途中に入った場合や、元の値が改行で終わる場合などは検出できないので、位置が大事なときは `valueIs` で値全体を確認します。
 - [値の入っている欄への `type(replace: false)` は追記で、失敗しない](../commands/type_ja.md#注意点) — 置き換えるつもりなら `replace: false` を外します。Android のパスワード欄は例外で、中身があると追記は失敗します。
-- [改行(\n)は OS 既定の挙動になる](../commands/type_ja.md#注意点) — iOS は Return キーで、単一行なら確定アクションが発火します。Android は文中の改行を文字として書きます。
+- [改行(\n)は OS 既定の挙動になる](../commands/type_ja.md#注意点) — iOS は Return キーで、単一行なら確定アクションが発火します。Android は文中の改行を文字として書きます。確定には `pressEnter()` を使います。iOS では(どちらのモードでも)、文中に改行のある文は読み返して確認しません。
 - [次の操作がソフトキーボードの表示を待つ](../commands/type_ja.md#注意点) — `type` はキーボードが出る前に返ることがあるため、次の操作は最大 1.5 秒待ちます。
 - [tap(入力欄) → type("文字列") の書き方に対応している](../commands/type_ja.md#注意点) — Android でフォーカスが当たらなかったときだけ、`type` が入力欄を指定して入れ直します。
 - [Android のセレクタなし type は入力した先を確認し、フォーカスが出ないと注記が付く](../commands/type_ja.md#注意点) — 注記 `type-focus-not-reported` が出たら、文字がどこにも入っていない可能性があります。欄のセレクタを渡します。
@@ -404,7 +406,7 @@
 - [共有サーバーを初期化する beforeRun() は、同時に使う別の run を壊すことがある](../testclass/creating_testclass_ja.md#注意点) — MCP は `ft_run_scenario` の呼び出しごとに走ります。他の run が動いていても壊れない形で書きます。
 - [@RunOnSingleMachine はマシン間で負荷を分けられなくなる](../testclass/creating_testclass_ja.md#注意点) — beforeAll() やデータを1つにまとめたいときと、beforeAll() から run メモ経由で値を渡すクラスにだけ使います。
 - [@RequiresDevice / @ExcludesDevice はアプリを起動せずにデバイスの性質を読む](../testclass/creating_testclass_ja.md#注意点) — 接続していない iOS の物理端末は最後に見えた OS を返し、折りたためる Android の物理端末は `.foldable` ではなく、`avdmanager` が失敗すると Emulator の機種名は読めません。実行プロファイルの外のデバイスと `.tag(...)` はまだ使えません。
-- [`--serial` / `--port` の指定では @RequiresDevice は OS と物理端末・仮想デバイスの別だけを確認する](../testclass/creating_testclass_ja.md#注意点) — 接続から読めない条件(機種名・OS の版)は確認せずに実行し、⚠️ の1行で知らせます。ネットワーク越しの端末(`host:port`)は `ro.kernel.qemu` を問い合わせて見分け、これを申告しない仮想デバイスは物理端末として扱います。dry-run は何も飛ばしません。
+- [`--serial` / `--port` の指定では @RequiresDevice の条件の一部を確認できない](../testclass/creating_testclass_ja.md#注意点) — iOS Simulator では OS と物理端末・仮想デバイスの別だけを確認し、iOS のモードはどのデバイスでも確認しません。読めない条件は確認せずに実行し、⚠️ の1行で知らせます。ネットワーク越しの端末(`host:port`)は `ro.kernel.qemu` を問い合わせて見分け、これを申告しない仮想デバイスは物理端末として扱います。dry-run は何も飛ばしません。
 - [`.minOS(android:)` / `.minOS(ios:)` は自分の OS の台だけを制約する](../testclass/creating_testclass_ja.md#注意点) — `.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るなら `.os("Android *")` / `.os("iOS *")` を併せて書きます。
 - [@RunOnSingleDevice はそのクラスの並列が無くなり、順番も決まらない](../testclass/creating_testclass_ja.md#注意点) — 防げるのはそのクラスの中の同時実行だけです。
 - [ロックの中でロックを呼ぶとエラーになる](../commands/run_lock_ja.md#注意点) — 入れ子はキーが同じでも別でもエラーです。必要なキーは全部1回の呼び出しで渡します(ロックを取るヘルパー関数をロックの中から呼ぶのも入れ子です)。
@@ -470,7 +472,7 @@
 - [Compose Multiplatform の iOS で隠れた下部のバーは scroll: .up で出てこない](ui_component_patterns_ja.md#スクロールで隠れるバー) — 一覧の先頭まで戻してバーを出してから押します。
 
 ### フレームワーク固有部品
-- [Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられない](ui_component_patterns_ja.md#フレームワーク固有部品) — ホイールが `pickerWheel` としてツリーに出ません。`swipe` / `drag` で回し、値はアプリの echo で確認します。
+- [Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられない](ui_component_patterns_ja.md#フレームワーク固有部品) — ホイールが `pickerWheel` としてツリーに出ません。`swipeBy` か `gesture` で回し、値はアプリの echo で確認します。
 
 ### Link
 - [index](../../index_ja.md)

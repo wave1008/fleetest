@@ -57,8 +57,8 @@
 - **テストを作るときと、AIアシスタントにテストを実行させる・結果を読ませるとき**、MCP サーバーの応答(画面のツリー・スクリーンショット・アプリの文字)は AIアシスタントへ渡り、そのアシスタントの
   モデル提供元へ送られます(fleetest の通信ではなく AIアシスタントの通信です。ローカル LLM なら外へ出ません)。
 - 外へ出るのは、**導入・更新・更新の有無の確認(VSCode 拡張が1日1回、`git ls-remote` で)・Android の
-  システムイメージの取得・署名を伴う iOS 実機のブリッジのビルド**のときだけです。**シナリオの実行中は外へ出ません**(シナリオが
-  `sandbox.allowedDomains` に書いた宛先へ通信する分と、compose.yaml を持つプロジェクトの run が手元に無いイメージをコンテナレジストリ(docker.io 等)から取得する分を除きます。
+  システムイメージと iOS Simulator のランタイムの取得・署名を伴う iOS 実機のブリッジのビルド**のときだけです。**シナリオの実行中は外へ出ません**(シナリオが
+  `sandbox.allowedDomains` に書いた宛先へ通信する分と、compose.yaml を持つプロジェクトの run が手元に無いイメージをコンテナレジストリ(docker.io・ghcr.io 等)から取得する分を除きます。
   中継用のイメージも docker.io の alpine から作ります。自分でビルドしたイメージを `image:` に書けば取得は起きません。閉じたネットワークでは先に
   `fleetest services pull` か `fleetest services load <tar>` で載せます。何も書かなければシナリオは外へ一切出られません。
   [サンドボックスの既定](../reference/running/sandbox_access_ja.md))。
@@ -71,8 +71,9 @@
 | VSCode 拡張の依存 8 個 | `registry.npmjs.org` | 拡張のビルド |
 | `node@26`(VSCode 拡張のビルド用)・`libimobiledevice` | Homebrew の配信元 | 導入時 |
 | Android のシステムイメージ・コマンドラインツール | `dl.google.com` | Emulator を作るとき・Android SDK のツールを入れるとき |
+| iOS Simulator のランタイム(入っていない場合だけ) | Apple の配信元(Xcode が接続) | Simulator を作るとき |
 | iOS 実機用の署名とプロビジョニングプロファイル | Apple の開発者サービス(Xcode が接続) | iOS 実機のブリッジをビルドするとき(run の開始時に起動し直してビルドする場合を含む) |
-| コンテナイメージ(compose.yaml を使うとき) | コンテナイメージのレジストリ(docker.io) | run の開始時・`fleetest services pull` |
+| コンテナイメージ(compose.yaml を使うとき) | `image:` に書いたイメージのレジストリ(中継用に docker.io。サンプルアプリは `ghcr.io` も) | run の開始時・`fleetest services pull` |
 
 **量が一番大きいのは Swift の依存**で、fleetest 自身のリポジトリではありません。
 Android ブリッジの APK はリポジトリに同梱してあるため、Android のビルドツールは必要ありません。
@@ -114,7 +115,7 @@ macOS のファイアウォール(システム設定 → ネットワーク → 
 ### 方針 A(推奨): 上の行き先だけ HTTPS を通す
 
 許可する宛先は5つ(`raw.githubusercontent.com` / `github.com` / `registry.npmjs.org` /
-Homebrew の配信元 / Android を使うなら `dl.google.com`)と、iOS 実機を使うなら Apple の開発者サービス、compose.yaml を使うならコンテナイメージのレジストリ(docker.io)だけです。テレメトリが0件で、**テスト実行中は外へ出ない**ことを添えれば、
+Homebrew の配信元 / Android を使うなら `dl.google.com`)と、iOS 実機を使うなら Apple の開発者サービス、iOS Simulator のランタイムを取得するなら Apple の配信元、compose.yaml を使うなら `image:` に書いたイメージのレジストリ(docker.io。サンプルアプリは `ghcr.io` も)だけです。テレメトリが0件で、**テスト実行中は外へ出ない**ことを添えれば、
 例外申請の説明がつけやすい形です。**ツール側に追加の設定は必要ありません。**
 
 ### 方針 B: 社内ミラー(A が通らない場合)

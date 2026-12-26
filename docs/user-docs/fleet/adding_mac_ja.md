@@ -2,6 +2,8 @@
 
 [in English](adding_mac.md)
 
+このページの `fleetest` は、作業フォルダで `../fleetest/.build/debug/fleetest` と読み替えてください([呼び方](../reference/tools/cli_ja.md#呼び方))。
+
 フリートに別の Mac(ランナー機)を足して、そこでテストを実行できるようにする手順です。全体像は
 [フリートの考え方](concepts_ja.md)、リモート実行でできること・細かな仕組みは[リモート実行](remote_runners_ja.md)を見てください。
 
@@ -43,7 +45,7 @@ Claude Code では `/fleetest-remote-setup` スキルが、必要な値(ラン�
 | Homebrew がインストールされていて、その macOS に対応する版であること(ランナー機で実機の iPhone・`.apks`・Homebrew で入れる Apple Container を使うときだけ) | `brew --version` が動く |
 | 画面共有が ON であること(推奨。ランナー機の再起動後に手元からログインし直せます。`fleetest remote setup` の判定には使いません) | システム設定 → 一般 → 共有 → 画面共有 |
 | テストで使う iOS Simulator のランタイムをダウンロードしていること(iOS を回すときだけ。無くても実行は止まらず、ステップ5で警告が出ます) | `xcodebuild -downloadPlatform iOS` |
-| Android SDK と AVD があること(Android を回すときだけ)。SDK は既定の場所(`~/Library/Android/sdk`)に置く | `fleetest doctor` |
+| Android SDK と AVD があること(Android を回すときだけ)。SDK は既定の場所(`~/Library/Android/sdk`)に置く | `~/Library/Android/sdk/emulator/emulator -list-avds` |
 | Apple Container か Docker があること(`scripts/compose.yaml` を持つプロジェクトを回すときだけ。サービスはランナー機の上で起動します。自分でビルドしたイメージはランナー機でもビルドするか `fleetest services load <tar>` で載せます。手元から転送はされません。詳しくは[サービス宣言](../reference/writing/services_ja.md)) | `container --version` または `docker --version` |
 
 ランナー機の `/Applications` に複数の Xcode を並べて入れておけば、手元の Mac の Xcode の製品版に
@@ -204,7 +206,7 @@ fleetest remote machines        # 登録を確認する
 - 同じ名前でもう一度 `add` すると、登録を上書きします。
 - 登録を消すときは `fleetest remote machines remove <マシン名>` です。
 - このランナーに使わせたい Xcode が `/Applications` 以外の場所にあるときは、
-  `--developer-dir <.app へのパス>`(例: `--developer-dir /Applications/Xcode_27.app`)を付けて
+  `--developer-dir <.app へのパス>`(例: `--developer-dir ~/Xcodes/Xcode_27.app`)を付けて
   固定します。ランナーの `/Applications` に、使うそれぞれの製品版の Xcode が1つずつしか無いなら
   付けなくて構いません。
 
@@ -380,7 +382,7 @@ user@mac2     yes        yes    ✅ 9655a21…  ✅ Xcode27…   ✅ iOS 27.0: 2
 期待する結果:
 
 - `REACHABLE` と `LOGIN` が `yes`、`BINARY` が `yes` になる
-- ⚠️ や ❌ が出ていれば、下の表に従って直す
+- ⚠️ や ❌ が出ていれば、上の「手動で実行する場合」の表に従って直す
 
 ## ステップ6: 最初のテストを実行する(手元の Mac で)
 

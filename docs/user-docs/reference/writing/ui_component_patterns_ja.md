@@ -432,7 +432,7 @@ Android View のように開いた欄に id があるならそれを `type("#id"
 | フレームワーク | 部品・差分 |
 |---|---|
 | CMP | navigation-compose の `NavHost`。共通 |
-| Flutter | `go_router`。**iOS はエッジスワイプで戻らないことがある**(合成したエッジスワイプが `MaterialPage` の戻りが起きない。始点・時間を変えても再現)。回避策: iOS ではアプリの戻るボタン(`#btn_back`)を使い、Android だけ OS の `back()` を使う |
+| Flutter | `go_router`。**iOS はエッジスワイプで戻らないことがある**(合成したエッジスワイプでは `MaterialPage` の戻る動作が起きない。始点・時間を変えても再現)。回避策: iOS ではアプリの戻るボタン(`#btn_back`)を使い、Android だけ OS の `back()` を使う |
 | RN | `@react-navigation/native-stack`。共通(戻るは常にシステムの `back()` かネイティブの戻るボタン) |
 | Android View | Navigation コンポーネントの `NavHostFragment`。**現時点の制約**: 詳細画面を複数積んだ状態でツールバーの戻る(ラベル「戻る」)を押しても1つ戻らないことがある(調査中)。回避策: 複数階層を検証するシナリオでは、ツールバーのタップではなく OS の `back()` を使う |
 | SwiftUI(iOS) | `NavigationStack`。戻るボタンは固定 id `#BackButton` |
@@ -765,7 +765,7 @@ gesture-handler の `Gesture.Pinch()` / Android View `PinchZoomImageView`(`Scale
   など)。**断定せず、スナップショットで実物を確認して書く**
 - `tap("利用規約")` は段落全体に当たるだけで、リンクの位置は押せない。段落の中央を押して「何も起きない」を
   確認する書き方は、画面幅で中央に来る文字が変わるので書かない
-- 2行に折り返したリンクは OCR で見つからないことがある
+- 3行以上にまたがるリンクは OCR で見つからない
 
 ```swift
 tap("#txt_terms", linkText: "利用規約")
@@ -809,7 +809,7 @@ tap("#fab_hiding", scroll: .up)
 
 - 途中までスワイプするときは**ゆっくり**スワイプする(`swipeBy("#sw_row_3", dxRatio: -0.45, dyRatio: 0, durationSeconds: 2.0)`)。
   速く離すと部品の fling が次の段(削除まで)へ送る。**速い・幅の広いスワイプは途中で止まらず削除まで走りうる**(画面の幅で変わる。
-  `durationSeconds: 0.12` の Android Emulator と、MCP の `ft_swipe`(`dx: -700`・0.1 秒)の iPad で行が消えた。iPhone では途中で止まった)。
+  `durationSeconds: 0.12` の Android Emulator と、MCP から 0.1 秒で 700pt スワイプした iPad で行が消えた。iPhone では途中で止まった)。
   上の「スワイプで削除」の `durationSeconds: 0.3` は削除させたい書き方で、止めたい用途には使わない
 - **`swipeBy` などのスワイプ系のステップは、動いた結果を確認せずに緑になる**。行が残ったか・消えたかは、件数の echo
   (`rows=5` のような表示)で確認する
@@ -830,7 +830,7 @@ tap("#fab_hiding", scroll: .up)
 | Android View | `Spinner` / `NumberPicker` / `MotionLayout`(ボタン駆動の片道遷移) |
 | SwiftUI(iOS) | `UICollectionView`(compositional layout)/ `.popover` / `.confirmationDialog`。**`.popover` は iPhone では adaptive presentation によりシート状に表示されることがある**(iOS 標準の既定挙動) |
 
-**現時点の制約**: **Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられません。** ホイールが `pickerWheel` としてツリーに出ないため拒否します(失敗文は「ツリーに `pickerWheel` が無い」と言います)。ホイールを `swipe` / `drag` で回し、選ばれた値はアプリの echo で確認してください。
+**現時点の制約**: **Flutter の `CupertinoPicker`(iOS)は `setPickerValue` で値を合わせられません。** ホイールが `pickerWheel` としてツリーに出ないため拒否します(失敗文は「ツリーに `pickerWheel` が無い」と言います)。ホイールを `swipeBy` か `gesture` で回し、選ばれた値はアプリの echo で確認してください。
 
 ### Link
 - [index](../../index_ja.md)

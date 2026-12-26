@@ -2,6 +2,8 @@
 
 [in Japanese(日本語)](troubleshooting_ja.md)
 
+On this page, run `fleetest` as `../fleetest/.build/debug/fleetest` from your work folder ([How to call it](../reference/tools/cli.md#how-to-call-it)).
+
 Common problems and how to resolve them. Some areas also have their own troubleshooting section:
 
 - Sandbox (permission errors, `403`) → "When things do not work" in [Notes and limitations](../security/limitations.md)

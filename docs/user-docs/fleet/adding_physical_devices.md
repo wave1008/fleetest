@@ -2,6 +2,8 @@
 
 [in Japanese(日本語)](adding_physical_devices_ja.md)
 
+On this page, run `fleetest` as `../fleetest/.build/debug/fleetest` from your work folder ([How to call it](../reference/tools/cli.md#how-to-call-it)).
+
 These steps add a real iPhone or Android (a physical device) to your fleet so you can use it for tests. A physical
 device joins the fleet as a device of the Mac it is connected to over USB. You can connect it to your own Mac or to a
 runner machine (for the big picture, see [Fleet concepts](concepts.md)).

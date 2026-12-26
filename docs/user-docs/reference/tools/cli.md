@@ -65,7 +65,7 @@ The settings of a run profile are in [Run profile settings](../project/run_profi
 | `results insights` | Detect things worth attention: regressions, consecutive failures, failures with a non-assertion signature, and stale selectors | `--since`, `--json` | [Analyzing results (fleetest results, dashboard)](../running/results_analysis.md) |
 | `results log <runID>` | Print a run's per-scenario execution log (`events/*.ndjson`). The run ID can also be `latest` | `--scenario`, `--raw` | Same as above |
 | `results frames <runID>` | Cut frames out of a scenario's recording into one PNG contact sheet, each labelled with the recording time and the step running then (default: the first failed step and the 5 seconds before it) | `--scenario` (required), `--device`, `--steps`, `--seconds-before`, `--every`, `--out`, `--json` | Same as above |
-| `clean` | Delete old recordings, event logs, reports, logs, Simulator attachments and xcresult bundles. Any category above 90% of its limit is swept back down to 90% | `--dry-run`, `--recordings`, `--event-logs`, `--reports`, `--logs`, `--device-captures` (Simulator attachments), `--xcresult` | [Maintenance for long-term use](../../in_action/maintenance.md) |
+| `clean` | Delete old recordings, event logs, reports, logs, Simulator attachments and xcresult bundles. Any category above 90% of its limit is swept back down to 90% | `--dry-run`, `--recordings`, `--event-logs`, `--reports`, `--logs`, `--device-captures` (Simulator attachments), `--xcresult`, `--simulator-poster-cache` (wallpaper cache of stopped Simulators; purged only when you pass it) | [Maintenance for long-term use](../../in_action/maintenance.md) |
 
 ### Showing waiting runs with a job
 
@@ -195,7 +195,7 @@ here; `fleetest api --help` shows all of them.
 | `api validate-profile` | Validate the profile JSON (apps / runs) |
 | `api results` | Aggregate the run-results database (the machine-facing side of `fleetest results`) |
 | `api retention` | Read or update the retention policy |
-| `api install-ios-runtime --version <SDK version>` | Download and install the iOS Simulator runtime of the selected Xcode (NDJSON). Does nothing if it is installed; refuses a version other than the Xcode SDK's. The VSCode extension's "Add device" calls it once before creating a device |
+| `api install-ios-runtime --version <SDK version>` | Download and install the iOS Simulator runtime of the selected Xcode (NDJSON). Does nothing if it is installed; refuses a version other than the Xcode SDK's. The VSCode extension's "Add devices" calls it once before creating a device |
 
 For the extension see the [VSCode extension](./vscode_extension.md), and for MCP see the [MCP server](./mcp_server.md).
 

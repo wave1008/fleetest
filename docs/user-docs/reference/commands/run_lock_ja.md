@@ -40,7 +40,7 @@ withRunLock("resource-a", "resource-b") {
 }
 ```
 
-`withRunLock` は condition / action / expectation のどこにも書けます。検証をロックの中に入れたいときは、検証の書かれている所(たとえば expectation)に置き、操作と確認の両方を包みます。値は返さないので、取り出したいときはブロックの中でローカルの `var` へ代入するか、`readRunMemo` で読みます。ロックの外の `readRunMemo` は、シナリオの開始時点の run メモ(そのシナリオ自身の書き込みを除く)を返し、ロックの中は最新の値を返します([メモ](memo_ja.md#共有の範囲)参照)。
+`withRunLock` は condition / action / expectation のどこにも書けます。検証をロックの中に入れたいときは、検証の書かれている所(たとえば expectation)に置き、操作と確認の両方を包みます。値は返さないので、取り出したいときはブロックの中でローカルの `var` へ代入するか、`readRunMemo` で読みます。ロックの外の `readRunMemo` は、シナリオの開始時点の run メモに、そのシナリオ自身の書き込みを加えたものを返します(ロックの中で `readRunMemo` を呼んだ後は、そこで読んだ内容が残ります)。ロックの中は最新の値を返します([メモ](memo_ja.md#共有の範囲)参照)。
 
 ## 注意点
 

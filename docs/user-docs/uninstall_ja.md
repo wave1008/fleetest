@@ -44,6 +44,7 @@ VSCode の拡張ビューからアンインストールし、`Developer: Reload 
 ```
 
 常駐の `services up` が残っていれば `services reset --force` にします。
+プロジェクトが複数あるときは、`--project <名前>` を付けてプロジェクトごとに実行します。
 
 自分でビルドしたイメージと取得したイメージはコンテナランタイム側に残るので、不要なら `container image rm <名前>` /
 `docker image rm <名前>` で消します(例: `ghcr.io/wave1008/sut-ec-mobile-server:latest`・`postgres:16-alpine`)。

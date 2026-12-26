@@ -44,11 +44,11 @@ terminateApp()
   自動で XCUITest ブリッジ経由で動きます。
 - **fleetest 自身のブリッジは対象にできません。** ブリッジの ID(Android の `com.example.ftbridge`、iOS の ID が `.ftrunner`・`.ftrunner.uitests`・`.ftrunner.uitests.xctrunner` で終わるランナー)を `launchApp` / `restartApp` に渡すと、
   何も送らずに失敗します。起動するとブリッジ自身が止まり、デバイスを操作できなくなるためです。
-- **既定アプリ**(`appID` を省略したとき。`launchApp` / `restartApp` / `terminateApp` /
-  `removeApp` / `clearAppData` / `appIs` 共通)は実行プロファイルの
+- **既定アプリ**(`appID` を省略したとき。`launchApp` / `restartApp` /
+  `removeApp` / `clearAppData` 共通)は実行プロファイルの
   `app` → アプリプロファイル → 実行中 platform の `ios.app` / `android.app` の順で決まります。
   `@TestClass` に `app:` は書けない(書くとコンパイルエラー)ので、同じシナリオが `--profile ios-run` と
-  `--profile android-run` でそれぞれのアプリを対象に走り、クラスを複製する必要がありません。
+  `--profile android-run` でそれぞれのアプリを対象に走り、クラスを複製する必要がありません。`terminateApp()` は `appID` を取らず、最後に起動したアプリ(その後に `openURL` で対象アプリを開いていればそのアプリ)を止めます。何も起動していなければ既定アプリを止めます。`appIs` には ID が必須です。
   プロファイル無し(`--port` / `--serial`)のときは `--app-id <bundleID>` で渡します。
 
   複数のアプリをテストするプロジェクトは、アプリごとに実行プロファイルを分けてそのシナリオを置くか、

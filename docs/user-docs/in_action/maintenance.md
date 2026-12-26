@@ -2,6 +2,8 @@
 
 [in Japanese(日本語)](maintenance_ja.md)
 
+On this page, run `fleetest` as `../fleetest/.build/debug/fleetest` from your work folder ([How to call it](../reference/tools/cli.md#how-to-call-it)).
+
 As you keep using fleetest, some things pile up on disk and some tasks come up when you update macOS or
 Xcode. fleetest handles most of it automatically. This page lists what is handled for you and what you
 need to do yourself.
@@ -92,7 +94,7 @@ Run fleetest doctor --fm-only and check whether FM works on this Mac. If it does
   afterwards. To see how much space each virtual device uses, press "Refresh storage" under
   "Device health" in the Results Dashboard.
 - **What compose.yaml services use**: images fleetest built, the relay image and named volumes are not deleted
-  automatically. `fleetest services status` shows their sizes, and `fleetest services reset` removes them. Images you built
+  automatically. `fleetest services status` shows their sizes, and `fleetest services reset` removes them (with several projects, run it for each one with `--project <name>`). Images you built
   yourself and pulled images (for example `ghcr.io/wave1008/sut-ec-mobile-server:latest`) stay in the runtime, so remove them with
   `container image rm` / `docker image rm`. The service logs of a failed run are kept in
   `results/runs/<month>/<runID>/services/<service>.log`.

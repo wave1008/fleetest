@@ -26,7 +26,7 @@ the direction of the enclosing block (outside a block: the current screen only).
 `tapWithScrollDown` or `existWithoutScroll` (writing one gives a compile error that shows the `scroll:` form).
 
 When `maxSwipes:` is omitted on a command with `scroll:` (`tap` / `exist` / `select`, etc.), it
-swipes at most 8 times in that direction. It stops earlier once the list has reached its edge and
+swipes at most 8 times in that direction (iOS inapp-boost mode counts by the distance moved, so up to twice that). It stops earlier once the list has reached its edge and
 the content no longer moves (two swipes in a row leave the screen unchanged). Before giving up, if the
 content had moved in that direction, it steps back the other way in smaller steps; if nothing moved at
 all, it does not search the other side. If the element is still not found,
@@ -97,8 +97,8 @@ scrollTo("#row_40", scrollFrame: "#list_rows")
   `the sheet was expanded by a drag inside the scrollFrame first`).
 - **If the region does not resolve to anything on screen, the command fails without sending a
   single swipe** — this applies to `scrollTo`'s search, `scroll*` / `scrollTo*Edge`, `flick*`, and
-  anything inside `withScroll*`. `select`-family commands are the one exception: they still
-  return an empty element per their own contract rather than failing.
+  anything inside `withScroll*`. This includes `select` with `scroll:`: it fails
+  instead of returning an empty element, because nothing was searched.
 
 ## Notes left on the report
 
