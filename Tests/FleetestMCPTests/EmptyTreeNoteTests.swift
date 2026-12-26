@@ -33,6 +33,13 @@ final class EmptyTreeNoteTests: XCTestCase {
         XCTAssertEqual(MCPServer.emptyTreeNote(snapshot([only])), "")
     }
 
+    /// iPad のテンキーの吹き出しだけの木は、空の木と同じくアプリが読めていないと言う
+    func testNamesTheKeypadPopover() {
+        let popover = ElementInfo(ref: 1, type: "other", identifier: KeypadPopover.layoutIdentifier, label: nil, value: nil,
+                                  placeholder: nil, enabled: true, frame: FTRect(x: 8, y: 143, width: 320, height: 220), depth: 0)
+        XCTAssertTrue(MCPServer.emptyTreeNote(snapshot([popover])).contains(KeypadPopover.fact))
+    }
+
     /// 目録に載っていること(応答の組み立て側へ直に書かない規律)と、**scrollTo にも載る**こと
     /// —— ft_scroll_to が空の木を返す形は ft_snapshot と同じだけ起きる
     func testIsInTheCatalogForBothContexts() {

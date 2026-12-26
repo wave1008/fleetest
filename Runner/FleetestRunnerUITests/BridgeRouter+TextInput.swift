@@ -703,6 +703,9 @@ extension BridgeRouter {
         let focused: XCUIElement
         // この要求で欄を押した時刻(右端の押し直しとの間隔を空けるため。下の周回)
         var fieldTappedAt: Date?
+        // iPad ではキーを送らずに消し始め、消し残ったときだけ送る(`CursorKeyPolicy`)
+        var refocusKeyDeferred = false
+        var residualKeySent = false
         if let ref = req.ref {
             try requireExpectedRef(ref, expect: req.expect)
             let fresh = try requireRefStillOnScreen(app, ref: ref)
@@ -713,7 +716,13 @@ extension BridgeRouter {
                 let focusBefore = Self.focusMark(app)
                 Self.tapBeforeTyping(coordinate(app, point))
                 fieldTappedAt = Date()
-                moveCursorToEndAfterRefocus(app, ref: ref)
+                if Self.cursorKeySwitchesKeyboard {
+                    refocusKeyDeferred = refElements[ref].map(TypeReadback.needsCursorAtEndAfterRefocus) ?? false
+                    // キーは見送っても焦点の待ちは同じだけ払う(Flutter 等は遅れて立ち、下の待ちだけでは短い)
+                    if refocusKeyDeferred { _ = try? Self.requireKeyboardFocus(app) }
+                } else {
+                    moveCursorToEndAfterRefocus(app, ref: ref)
+                }
                 let refIsTextInput = refElements[ref].map(TypeReadback.isTextInput) ?? false
                 let focusWasOnRefField = focusIsRefField(focusBefore, ref: ref)
                 focused = try Self.awaitClearFocusTarget(app, tapped: point, focusBefore: focusBefore,
@@ -769,7 +778,7 @@ extension BridgeRouter {
             // **右端を押してカーソルを末尾へ寄せるのは2周目の1回だけ**(1周目で残った = カーソルが末尾に無かったときだけ)。
             // 焦点のある欄を短い間隔で2回押すと iOS の編集メニュー(Paste / Select All)が出て画面に残り、次の操作が
             // それに当たりうる(実機 SE3・CMP: 中心 → 右端の連打で再現)。この要求で中心を押していたら間隔を空けてから押す。
-            // 3周目以降は押さない(右端の連打も同じ2回押し。カーソルは2周目で末尾にある)
+            // 3周目以降は押さない(右端の連打も同じ2回押し。それでもカーソルより後ろが残れば下のキーで送る)
             if rounds == 2 {
                 if let tappedAt = fieldTappedAt {
                     let wait = Self.editMenuRetapGapSeconds - Date().timeIntervalSince(tappedAt)
@@ -777,8 +786,12 @@ extension BridgeRouter {
                 }
                 tapFieldEndIfHittable(app, focused)
                 try Self.requirePresent(focused)
-                moveCursorToEndOfResidual(app, focused,
-                                          values: [text, firstText ?? "", req.ref.flatMap { refElements[$0]?.value } ?? ""])
+            }
+            if CursorKeyPolicy.sendsOnResidual(
+                round: rounds, keySwitchesKeyboard: Self.cursorKeySwitchesKeyboard,
+                isTextView: focused.elementType == .textView, refocusKeyDeferred: refocusKeyDeferred,
+                alreadySent: residualKeySent, left: text, before: [firstText ?? "", req.ref.flatMap { refElements[$0]?.value } ?? ""]) {
+                residualKeySent = moveCursorToEndOfResidual(app)
             }
             // 打鍵は app 全体へ(要素へ向けると、叩いた後に焦点が動いたとき要素スコープの失敗でランナーを落とし得る。
             // 入力先は叩いた欄 = 最前のレスポンダ。下の木で読み返す経路と同じ)
@@ -911,17 +924,18 @@ extension BridgeRouter {
                                                   elements: Array(refElements.values))
     }
 
-    /// 消し残りのある複数行の欄で、カーソルを文書の末尾へ送る(欄の右端を押しても、その高さの行の行末までしか寄らない)。
-    /// 焦点のある欄は押し直していないので `moveCursorToEndAfterRefocus` を通っていない。ref なしの消去もあるので型は
-    /// ライブの欄で見る。焦点が無いまま送るとランナーごと落ちるので、立たなければ送らない
-    private func moveCursorToEndOfResidual(_ app: XCUIApplication, _ field: XCUIElement, values: [String]) {
-        // `values` = 消し残り・消す前の値。型が textField の複数行は改行で見分ける(`TypeReadback.holdsLineBreak`)。
-        // 折り返しただけの長文は改行を持たないので、消し残りが元の値の末尾と一致する(= カーソルより後ろが残った)ことで見分ける
-        guard field.elementType == .textView || TypeReadback.holdsLineBreak(values)
-                || TypeReadback.leftAfterCursor(values),
-              (try? Self.requireKeyboardFocus(app)) != nil else { return }
+    /// iPad では `typeKey` を1回送るだけで、以後の数字の欄がテンキーの吹き出しになり、アプリの要素が木から全部消える
+    /// (`KeypadPopover`。再起動まで続き、後のシナリオにも残る)。`typeText` で送る矢印・End はカーソルを動かさない
+    static var cursorKeySwitchesKeyboard: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    /// 消し残りのある欄で、カーソルを文書の末尾へ送る(欄の右端を押しても、その高さの行の行末までしか寄らない)。
+    /// 送るかは `CursorKeyPolicy.sendsOnResidual`。焦点が無いまま送るとランナーごと落ちるので、立たなければ送らない
+    /// 戻り値 = 送ったか
+    private func moveCursorToEndOfResidual(_ app: XCUIApplication) -> Bool {
+        guard (try? Self.requireKeyboardFocus(app)) != nil else { return false }
         ResponseMeasurement.noteInjection()
         app.typeKey(.downArrow, modifierFlags: .command)
+        return true
     }
 
     /// 叩いて焦点を取り戻した複数行の欄で、カーソルを文書の末尾へ送る(`TypeReadback.needsCursorAtEndAfterRefocus`・Cmd+↓)。

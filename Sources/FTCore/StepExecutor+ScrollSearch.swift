@@ -470,6 +470,7 @@ extension StepExecutor {
             // **明示した scrollFrame の部分木の外の一致は、その一覧の行として扱わない**(`matchInsideScrollFrame`)
             let searchMatch = ScrollFrameResolution.searchMatch(step, in: snapshot)
             var traced = searchMatch.match
+            keypadPopoverTreeThisStep = nil  // 下の照会をしない周に、前の周の控えを残さない
             // スコープの容器が in-app の木で空の形(CMP の ScrollableTabRow 等)は、探索の各周の解決を XCUITest の木で補う(DR-199)。
             // 撃つ操作の ref は後段(executeAction の解決)が引き直すので、ここは「見つかったか・どこか」だけに使う
             if traced == nil, !searchMatch.inTree,

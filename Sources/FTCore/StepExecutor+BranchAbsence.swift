@@ -27,6 +27,11 @@ extension StepExecutor {
 
     /// select が掴めなかった直後の1読み(select 自身の待ちは木が空の間の読み直しまで済んでいる)で上を答える。読めなければ何も言わない
     public func branchAbsenceReadingAfterSelect(step: FlowStep) async -> BranchAbsenceReading? {
+        // スコープの照会(DR-199)が吹き出しだけの XCUITest の木を読んだ select(送りの探索を含む)は、その木で答える:
+        // in-app の木を読み直すと吹き出しが出ず「無い」と結論する
+        if let popover = keypadPopoverTreeThisStep {
+            return await branchAbsenceReading(snapshot: popover, step: step, subject: Self.selectAbsenceSubject)
+        }
         guard let snapshot = try? await driver.snapshot() else { return nil }
         return await branchAbsenceReading(snapshot: snapshot, step: step, subject: Self.selectAbsenceSubject)
     }

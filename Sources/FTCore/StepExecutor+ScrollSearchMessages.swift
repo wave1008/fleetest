@@ -334,6 +334,9 @@ extension StepExecutor {
     /// 申告の無い Android の Flutter のダイアログだけ、最後にダンプへ聞く(`flutterDialogHint`。失敗の経路だけ)。
     /// `askFlutterDialog` = 呼び手が他の理由(前面を離れた・自分のダイアログの窓)をまだ言っていない(失敗の文に載る案内は1つ)
     func notFoundCoverOrScopeHint(_ step: FlowStep, _ snapshot: SnapshotResponse?, askFlutterDialog: Bool) async -> String {
+        if keypadPopoverTreeThisStep != nil || snapshot.map(KeypadPopover.hidesApp) == true {
+            return " (\(KeypadPopover.fact))" + FailureTextLayout.remedyLine(KeypadPopover.remedy)
+        }
         let scope = Self.scopeReasonHint(step, snapshot?.elements, isAndroid: isAndroid, framework: uiFramework)
         if !scope.isEmpty { return scope }
         if let inModal = Self.scopeIsTheModalHint(step, snapshot) { return inModal }

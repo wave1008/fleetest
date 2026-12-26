@@ -60,7 +60,8 @@ extension StepExecutor {
     /// 最後の木まで要素が0個だったときの失敗文の節(事実だけ。待ちの案内は添えない = 既に上限まで読み直している。
     /// 空の画面なのか木が組み上がっていないのかは言わない)。要素があれば nil
     static func emptyTreeActionHint(_ snapshot: SnapshotResponse) -> String? {
-        guard EmptyTreeAbsence.isEmpty(snapshot) else { return nil }
+        if KeypadPopover.hidesApp(snapshot) { return " — \(KeypadPopover.fact)" + FailureTextLayout.remedyLine(KeypadPopover.remedy) }
+        guard snapshot.elements.isEmpty else { return nil }
         return " — the screen tree had 0 elements at every read until the timeout, so nothing on the screen could be checked"
     }
 

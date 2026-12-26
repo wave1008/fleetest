@@ -52,7 +52,8 @@ public enum BridgeSourceSet: String, CaseIterable, Sendable {
                     "Sources/FTCore/SnapshotDedupe.swift",
                     "Sources/FTCore/TypeReadback.swift", "Sources/FTCore/AXFrameRescale.swift",
                     "Sources/FTCore/ResponseMeasurementWire.swift",
-                    "Sources/FTCore/IOSRendererMarkers.swift", "Sources/FTCore/StableBeforeTouch.swift"]
+                    "Sources/FTCore/IOSRendererMarkers.swift", "Sources/FTCore/StableBeforeTouch.swift",
+                    "Sources/FTCore/CursorKeyPolicy.swift"]
         case .android:
             return ["AndroidRunner/build.sh", "AndroidRunner/AndroidManifest.xml"]
         }

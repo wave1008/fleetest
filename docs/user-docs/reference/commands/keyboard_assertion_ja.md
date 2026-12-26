@@ -29,6 +29,7 @@ keyboardIsNotShown()
   「keyboard is still shown」で失敗します。iOS の xcuitest モードでは、ブリッジが非表示を確定できる答えを返さない
   ことがあり、その場合 `keyboardIsNotShown` は「cannot determine the keyboard state」で失敗します。
   キーボードが閉じたことを確認したいシナリオは、inapp-boost モード(または Android)で書いてください。
+  iPad の数字の欄がテンキーを吹き出しで出していて、画面から吹き出ししか読めないとき(xcuitest モード)も、表示と読みます。
 
 - **`keyboardIsNotShown` は `notExist` と同じ「無い」の検証です。** シナリオがテスト対象のアプリを止めた後(`terminateApp()`・`removeApp()`・`clearAppData()`)は、止めたアプリにキーボードは無いので、注記 `absence-on-stopped-app`(iOS)/ `absence-checked-on-another-app`(Android)付きで通ります。`home()` / `back()` / `appSwitcher()` でアプリを離れた後は、別の画面のキーボードをテスト対象のアプリの答えにしないため、アプリが前面に戻るまで失敗にします(`The app under test is not in the foreground …`。両 OS とも)。
 

@@ -18,29 +18,50 @@ final class ClearResidualCursorWiringTests: XCTestCase {
         return String(text[start.lowerBound..<end.lowerBound])
     }
 
-    /// 送るのは消し残りのある2周目だけ・右端を押した後(押すとカーソルがその行へ戻る)
-    func testResidualRoundSendsTheCursorToTheEndAfterTappingTheFieldEnd() throws {
+    /// 送るかは共有の規則(`CursorKeyPolicy`)だけで決め、右端を押した後・消す前に送る(押すとカーソルがその行へ戻る)
+    func testResidualKeyIsSentByThePolicyAfterTappingTheFieldEnd() throws {
         let clear = try slice(try source(), from: "private func clearFocusedInput(", to: "private func awaitFocusOnTappedField(")
-        XCTAssertEqual(clear.components(separatedBy: "moveCursorToEndOfResidual(").count - 1, 1,
-                       "消し残りの周回の外でも送ると、空にできる欄の順序と所要が変わる")
-        let round = try slice(clear, from: "if rounds == 2 {", to: "Self.typeDeletes(app, count: text.count")
-        let tap = try XCTUnwrap(round.range(of: "tapFieldEndIfHittable(app, focused)"))
-        let present = try XCTUnwrap(round.range(of: "try Self.requirePresent(focused)", range: tap.upperBound..<round.endIndex),
+        XCTAssertEqual(clear.components(separatedBy: "moveCursorToEndOfResidual(").count - 1, 1)
+        let tap = try XCTUnwrap(clear.range(of: "tapFieldEndIfHittable(app, focused)"))
+        let present = try XCTUnwrap(clear.range(of: "try Self.requirePresent(focused)", range: tap.upperBound..<clear.endIndex),
                                     "押した後に欄が在るかを確かめずに型を読む")
-        let move = try XCTUnwrap(round.range(of: "moveCursorToEndOfResidual(app, focused,"))
-        XCTAssertLessThan(present.lowerBound, move.lowerBound)
-        XCTAssertTrue(round.contains("values: [text, firstText ?? \"\","), "包みの ref・ref なしは控えに値が無い")
+        let gate = try XCTUnwrap(clear.range(of: "if CursorKeyPolicy.sendsOnResidual("))
+        let move = try XCTUnwrap(clear.range(of: "moveCursorToEndOfResidual(app)"))
+        let deletes = try XCTUnwrap(clear.range(of: "Self.typeDeletes(app, count: text.count"))
+        XCTAssertLessThan(present.lowerBound, gate.lowerBound)
+        XCTAssertLessThan(gate.lowerBound, move.lowerBound)
+        XCTAssertLessThan(move.lowerBound, deletes.lowerBound)
+        XCTAssertTrue(clear.contains("left: text, before: [firstText ?? \"\","), "包みの ref・ref なしは控えに値が無い")
         XCTAssertTrue(clear.contains("if firstText == nil { firstText = text }"))
     }
 
-    /// 単一行の欄には送らない・焦点が無いまま送らない(ランナーごと落ちる)
-    func testOnlyAFocusedMultilineFieldGetsTheKey() throws {
+    /// iPad では焦点を取り戻した直後の1回を見送り、見送ったことを規則へ渡す(渡さないと先頭にカーソルのある欄が消せない)
+    func testPadDefersTheRefocusKeyInClear() throws {
+        let clear = try slice(try source(), from: "private func clearFocusedInput(", to: "private func awaitFocusOnTappedField(")
+        XCTAssertTrue(clear.contains("""
+                        if Self.cursorKeySwitchesKeyboard {
+                            refocusKeyDeferred = refElements[ref].map(TypeReadback.needsCursorAtEndAfterRefocus) ?? false
+                            // キーは見送っても焦点の待ちは同じだけ払う(Flutter 等は遅れて立ち、下の待ちだけでは短い)
+                            if refocusKeyDeferred { _ = try? Self.requireKeyboardFocus(app) }
+                        } else {
+                            moveCursorToEndAfterRefocus(app, ref: ref)
+                        }
+        """))
+        XCTAssertTrue(clear.contains("refocusKeyDeferred: refocusKeyDeferred"))
+        // 規則の引数を定数にすると、規則のテストは緑のまま iPad で早く送る・複数行の欄へ送らない
+        XCTAssertTrue(clear.contains("round: rounds, keySwitchesKeyboard: Self.cursorKeySwitchesKeyboard,"))
+        XCTAssertTrue(clear.contains("isTextView: focused.elementType == .textView,"))
+        XCTAssertTrue(clear.contains("alreadySent: residualKeySent,"))
+        XCTAssertTrue(clear.contains("residualKeySent = moveCursorToEndOfResidual(app)"))
+        XCTAssertTrue(try source().contains(
+            "static var cursorKeySwitchesKeyboard: Bool { UIDevice.current.userInterfaceIdiom == .pad }"))
+    }
+
+    /// 焦点が無いまま送らない(ランナーごと落ちる)
+    func testTheKeyNeedsKeyboardFocus() throws {
         let move = try slice(try source(), from: "private func moveCursorToEndOfResidual(",
                              to: "private func moveCursorToEndAfterRefocus(")
-        let gate = try XCTUnwrap(move.range(
-            of: "guard field.elementType == .textView || TypeReadback.holdsLineBreak(values)\n"
-                + "                || TypeReadback.leftAfterCursor(values),\n"
-                + "              (try? Self.requireKeyboardFocus(app)) != nil else { return }"))
+        let gate = try XCTUnwrap(move.range(of: "guard (try? Self.requireKeyboardFocus(app)) != nil else { return false }"))
         let key = try XCTUnwrap(move.range(of: "app.typeKey(.downArrow, modifierFlags: .command)"))
         XCTAssertLessThan(gate.lowerBound, key.lowerBound)
     }

@@ -20,6 +20,18 @@ final class NoMatchKeyboardHintTests: XCTestCase {
         XCTAssertFalse(hint.contains("what sits below it leaves the tree"), hint)
     }
 
+    /// iPad のテンキーの吹き出しだけの木は、吹き出しを名指しする(スクロールを勧めない)
+    func testKeypadPopoverHidingTheAppIsNamed() {
+        let popover = ElementInfo(ref: 1, type: "other", identifier: KeypadPopover.layoutIdentifier, label: nil, value: nil,
+                                  placeholder: nil, enabled: true, frame: FTRect(x: 300, y: 300, width: 320, height: 300), depth: 0)
+        let snap = SnapshotResponse(sessionBundleID: "com.ftester.e2e", screen: FTRect(x: 0, y: 0, width: 834, height: 1210),
+                                    elements: [popover], truncatedCount: 0)
+        let hint = MCPServer.hiddenOrOffscreenHint(in: snap, isAndroid: false)
+        XCTAssertTrue(hint.contains(KeypadPopover.fact), hint)
+        XCTAssertTrue(hint.contains("ft_hide_keyboard"), hint)
+        XCTAssertFalse(hint.contains("ft_scroll_to"), hint)
+    }
+
     func testIOSWithKeyboardUpSaysCloseIt() {
         let hint = MCPServer.hiddenOrOffscreenHint(in: snapshot(keyboard: FTRect(x: 0, y: 399, width: 375, height: 268)),
                                                    isAndroid: false)

@@ -137,6 +137,8 @@ extension StepExecutor {
         case unanswered
         case absent
         case stillThere
+        /// XCUITest の木がテンキーの吹き出しだけ(`KeypadPopover`)= どちらの木も対象の有無を言えない
+        case hiddenByKeypad
     }
 
     /// 否定形が in-app の木で不在と見たとき、スコープの容器が空の形だけアプリの XCUITest の木を1回照会し、居れば `.stillThere`。
@@ -148,6 +150,7 @@ extension StepExecutor {
               LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements),
               let bundleID = consultBundleID() else { return .notApplicable }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return .unanswered }
+        guard !KeypadPopover.hidesApp(tree) else { return .hiddenByKeypad }
         guard LocatorResolver.resolve(step: step, in: tree, strictForAssert: true) != nil else {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
             return .absent
@@ -159,11 +162,15 @@ extension StepExecutor {
     /// 肯定形(countIs・select・送りの探索の各周)の解決用に、スコープの容器が in-app の木で空の形だけアプリの XCUITest の木を1回読んで返す(DR-199)。
     /// 否定形(`scopedAbsenceConsult`)と同じ条件・同じ読み口。**ref はその木を撮った XCUITest ドライバでだけ有効**なので、
     /// 撃つ操作に使うなら `appXCUITestTreeActionTarget` のようにドライバごと渡す。前面に無い・読めない = nil(従来どおり in-app の木で決める)
+    /// 吹き出しだけの木は `keypadPopoverTreeThisStep` に控える(呼び手は「解けなかった」としか見ない = 控えないと「無い」と結論する)
     func scopedPresenceTree(step: FlowStep, snapshot: SnapshotResponse, phase: inout PhaseAccumulator) async -> SnapshotResponse? {
+        keypadPopoverTreeThisStep = nil
         guard !isAndroid, let xcuitest = typeDriver,
               LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements),
               let bundleID = consultBundleID() else { return nil }
-        return await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase)
+        let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase)
+        keypadPopoverTreeThisStep = tree.flatMap { KeypadPopover.hidesApp($0) ? $0 : nil }
+        return tree
     }
 
     /// 肯定形の検証(exist・テキスト比較・enabled・checked)の各周で in-app の木では解けなかったとき、`scopedPresenceTree` の条件の形だけ

@@ -239,7 +239,8 @@ extension StepExecutor {
             try await Task.sleep(for: backoff.nextDelay())
             phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
         }
-        if let last = lastSnapshot, actual == expectedCount, EmptyTreeAbsence.isEmpty(last) {
+        // 吹き出しだけの木の 0 件は、期待が 1 以上でも「件数が違う」と言わない(アプリを1つも読んでいない)
+        if let last = lastSnapshot, actual == expectedCount ? EmptyTreeAbsence.isEmpty(last) : KeypadPopover.hidesApp(last) {
             return failedWithoutKind(Self.emptyTreeAbsenceMessage("the count", step: step, last: last,
                                                                       systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI),
                                                                       inFront: await xcuitestTreeInFrontOfEmptyTree(last)))

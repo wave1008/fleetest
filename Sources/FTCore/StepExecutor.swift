@@ -771,6 +771,8 @@ public final class StepExecutor {
     public internal(set) var hideKeyboardLeftStranded = false
     /// `closeStrandedKeyboard` がホームへ出てから戻し終えるまでの間に投げたエラーの文へ足す事実(型だけでは、背面に残ったかもしれないと伝わらない)
     var leavingAppForKeyboard: String?
+    /// スコープの照会(`scopedPresenceTree`)が最後に読んだ XCUITest の木が、テンキーの吹き出しだけだったときのその木(`KeypadPopover`)
+    var keypadPopoverTreeThisStep: SnapshotResponse?
     /// 直前のステップの hideKeyboard が「キーボードが出ていなかった = 何も撃たなかった」で通ったか(ステップの入口で毎回戻す。iOS は実行機の確認・Android は
     /// `AppDriver.hideKeyboardIfShown` の答え。MCP の ft_hide_keyboard が
     /// 「送った」と言わずに済ませるため。DSL のレポートには出さない = 冪等の無操作に注記を付けない)。

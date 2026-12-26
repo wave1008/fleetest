@@ -197,6 +197,7 @@
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
 - [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native と Flutter の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
 - [フォーカスの無いまま残ったキーボードは、ホームへ出て閉じる(iOS)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `hideKeyboard()` は、どの欄にもフォーカスが無く背景のタップでも閉じないとき、ホーム画面へ出てアプリを前面へ戻します。アプリは再起動しませんが、一瞬バックグラウンドになります。
+- [iPad のテンキーの吹き出しの裏は読めない(xcuitest モード・MCP)](../commands/press_enter_hide_keyboard_ja.md#注意点) — 数字の欄がテンキーを吹き出しで出している間、`notExist` などは理由を付けて失敗します。先に `hideKeyboard()` で閉じます。数字の欄への `type` が失敗するときは、iPad(シミュレータ)を再起動します。
 - [現時点の制約: inapp-boost の Flutter はリターンキーが既定(↵)の1行の欄にも Enter を送らない](../commands/press_enter_hide_keyboard_ja.md#注意点) — `TextInputAction.newline` の欄です(Enter なら閉じられます。`unspecified`・`none` の欄は Enter でも閉じません)。欄が複数行かを読めないためです。アプリの閉じるボタンなどで閉じます。
 - [キーボードの下にある対象は先にキーボードを閉じてから操作される](../commands/press_enter_hide_keyboard_ja.md#注意点) — `tap` / `type` / `clearInput` は先に副作用のない手段で閉じます。閉じられないと、上端が見えていれば見えている部分を押し(`type` / `clearInput` はフォーカスが当たったと確認してから入力する・消す)、見えていなければ触らず失敗します。リターンキーが必要なら先に `pressEnter()` を呼びます。探索の MCP `ft_tap` / `ft_type` も、対象がキーボードの下にあれば先にキーボードを閉じます。閉じられなければ、何も送らずに失敗にします。
 - [検証はキーボードを閉じない](../commands/press_enter_hide_keyboard_ja.md#注意点) — 閉じるのは `tap` / `type` / `clearInput` と、スクロールして探すときだけです。入力の後にキーボードより下の要素を検証するなら、先に `hideKeyboard()` を呼びます(探索の MCP の操作は手順によって閉じるので、作成中は再現しないことがあります)。キーボードの下のボタンやタブへの検証と、そこの文字を読めなかった文字の検証は、注記 `under-soft-keyboard-not-checked` 付きで通ります。
@@ -323,6 +324,7 @@
 - [Android で欄が候補一覧などの下にあると入力する前に失敗する](../commands/type_ja.md#注意点) — フォーカスを当てるタップが候補を選んでしまうので、先に一覧を閉じます。
 - [入力欄でない要素(ボタン等)を指すと入力する前に失敗する](../commands/type_ja.md#注意点) — 事前タップで送信・購入ボタンを押す事故を防ぐための失敗です。入力欄を指して書きます。
 - [1000 文字を超える type は入力する前に失敗する](../commands/type_ja.md#注意点) — 長い打鍵がランナーの見張りを超えてブリッジごと落ちるのを防ぐ上限です。何回かの `type` に分け、2回目以降に `replace: false` を付けます。
+- [SwiftUI の複数行の欄への打ち足しは、途中の行に入ることがある(iOS の xcuitest モード・MCP)](../commands/type_ja.md#注意点) — ステップは成功のままです。打ち足した後に `valueIs` で値全体を確認するか、全文を1回の `type` で入力します。
 - [値の入っている欄への `type(replace: false)` は追記で、失敗しない](../commands/type_ja.md#注意点) — 置き換えるつもりなら `replace: false` を外します。Android のパスワード欄は例外で、中身があると追記は失敗します。
 - [改行(\n)は OS 既定の挙動になる](../commands/type_ja.md#注意点) — iOS は Return キーで、単一行なら確定アクションが発火します。Android は文中の改行を文字として書きます。
 - [次の操作がソフトキーボードの表示を待つ](../commands/type_ja.md#注意点) — `type` はキーボードが出る前に返ることがあるため、次の操作は最大 1.5 秒待ちます。

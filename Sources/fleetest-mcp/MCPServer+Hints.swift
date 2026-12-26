@@ -1315,6 +1315,10 @@ extension MCPServer {
     /// 木だけで判る事実なので目録に載る(NoteCatalog)。**次の一手まで書く** ——
     /// ここで読み手が撃つべきは撮り直しではなく `waitFor` 付きの1回
     static func emptyTreeNote(_ snapshot: SnapshotResponse) -> String {
+        if KeypadPopover.hidesApp(snapshot) {
+            return "note: \(KeypadPopover.fact) — an element missing from this list is not evidence that it is absent."
+                + " Close the popover with ft_hide_keyboard, then take a fresh ft_snapshot.\n"
+        }
         guard snapshot.elements.isEmpty else { return "" }
         // 全画面のキーボードの下では木は本当に空 = 遷移中ではない(判定は KeyboardWait.fullScreenKeyboardHidingTree)。
         // 矩形が申告されない回は大きさを言えないので従来の文のまま

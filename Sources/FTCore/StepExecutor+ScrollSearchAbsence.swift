@@ -220,6 +220,10 @@ extension StepExecutor {
         if !scrollSearchTrace.isEmpty {
             base = FailureTextLayout.addingToFact(" [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]", to: base)
         }
+        if keypadPopoverTreeThisStep != nil || lastTreeThisStep.map(KeypadPopover.hidesApp) == true {
+            base = FailureTextLayout.addingToFact(" (\(KeypadPopover.fact))", to: base)
+            coverRemedy += FailureTextLayout.remedyLine(KeypadPopover.remedy)
+        }
         return base + coverRemedy
     }
 

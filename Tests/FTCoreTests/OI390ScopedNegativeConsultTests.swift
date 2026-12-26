@@ -78,6 +78,78 @@ final class OI390ScopedNegativeConsultTests: XCTestCase {
         XCTAssertEqual(snapshots, 1)
     }
 
+    /// XCUITest の木がテンキーの吹き出しだけ(iPad)= アプリが読めていない → 「無い」と結論しない
+    func testKeypadPopoverTreeCannotProveAbsence() async {
+        let popover = Self.element(1, id: KeypadPopover.layoutIdentifier, type: "other", depth: 0)
+        let (outcome, snapshots) = await run(inApp: Self.childlessInApp, xcuitest: [popover])
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.description.contains(KeypadPopover.fact), message.description)
+        XCTAssertGreaterThan(snapshots, 0)
+    }
+
+    /// 同じ形の select は in-app の木の読み直しで「無い」と結論しない。XCUITest の木が読めていれば従来どおり空要素
+    func testSelectDoesNotConcludeAbsenceBehindTheKeypadPopover() async {
+        let popover = Self.element(1, id: KeypadPopover.layoutIdentifier, type: "other", depth: 0)
+        let locator = FlowLocator(id: "stab_02", scope: [FlowLocator(id: "stab_row")])
+        let plain = FlowStep(action: "select", locator: locator, timeout: 0)
+        var searching = plain
+        searching.direction = "down"
+        searching.maxSwipes = 1
+        for (select, tree, undecidable) in [(plain, [popover], true), (plain, Self.xcuitestWithoutTarget, false),
+                                            (searching, [popover], true), (searching, Self.xcuitestWithoutTarget, false)] {
+            let xcuitestDriver = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [tree])
+            xcuitestDriver.appForeground = true
+            let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [Self.childlessInApp]),
+                                        typeDriver: xcuitestDriver, isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
+            executor.launchedBundleID = "com.example.cmp"
+            _ = await executor.execute(select)
+            let reading = await executor.branchAbsenceReadingAfterSelect(step: select)
+            XCTAssertEqual(reading?.undecidable != nil, undecidable, "\(String(describing: reading))")
+        }
+    }
+
+    /// 肯定形の赤も吹き出しを名指しする(in-app の木だけを見て「見つからない」と言わない)。送りの探索の赤も同じ
+    func testAMissingScopedElementNamesTheKeypadPopover() async {
+        let popover = Self.element(1, id: KeypadPopover.layoutIdentifier, type: "other", depth: 0)
+        let locator = FlowLocator(id: "stab_02", scope: [FlowLocator(id: "stab_row")])
+        let exists = FlowStep(assert: "exists", locator: locator, timeout: 0, occlusionGuard: false)
+        var searching = FlowStep(action: "scrollTo", locator: locator, timeout: 0)
+        searching.direction = "down"
+        searching.maxSwipes = 1
+        for step in [exists, searching] {
+            for (tree, named) in [([popover], 1), (Self.xcuitestWithoutTarget, 0)] {
+                let xcuitestDriver = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [tree])
+                xcuitestDriver.appForeground = true
+                let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [Self.childlessInApp]),
+                                            typeDriver: xcuitestDriver, isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
+                executor.launchedBundleID = "com.example.cmp"
+                let outcome = await executor.execute(step)
+                guard case .failed(let message) = outcome.status else { XCTFail("\(outcome.status)"); continue }
+                XCTAssertEqual(message.description.components(separatedBy: KeypadPopover.fact).count - 1, named, message.description)
+            }
+        }
+    }
+
+    /// 吹き出しの控えは、読めた照会・照会しない読み・次のステップで消える(残ると、読めている画面を「判定できない」と赤にする)
+    func testTheKeypadPopoverRecordDoesNotOutliveItsRead() async {
+        let popover = Self.element(1, id: KeypadPopover.layoutIdentifier, type: "other", depth: 0)
+        let xcuitestDriver = FakeAppDriver(name: "xcuitest", log: CallLog(),
+                                           snapshotElements: [[popover], Self.xcuitestWithoutTarget, [popover], [popover]])
+        xcuitestDriver.appForeground = true
+        let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [Self.childlessInApp]),
+                                    typeDriver: xcuitestDriver, isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
+        executor.launchedBundleID = "com.example.cmp"
+        var phase = StepExecutor.PhaseAccumulator()
+        for (tree, recorded) in [(Self.childlessInApp, true), (Self.childlessInApp, false), (Self.childlessInApp, true), (Self.healthyInApp, false)] {
+            _ = await executor.scopedPresenceTree(step: step, snapshot: Self.snapshot(tree), phase: &phase)
+            XCTAssertEqual(executor.keypadPopoverTreeThisStep != nil, recorded)
+        }
+        _ = await executor.scopedPresenceTree(step: step, snapshot: Self.snapshot(Self.childlessInApp), phase: &phase)
+        XCTAssertNotNil(executor.keypadPopoverTreeThisStep)
+        _ = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "stab_row"), timeout: 0, occlusionGuard: false))
+        XCTAssertNil(executor.keypadPopoverTreeThisStep)
+    }
+
     /// 照会する相手が分からない(home の後など)ときは従来どおり緑で、照会しなかったと注記する
     func testNoLaunchedAppIsNotedAndNotConsulted() async {
         let (outcome, snapshots) = await run(inApp: Self.childlessInApp, xcuitest: Self.xcuitestWithTarget, launched: nil)

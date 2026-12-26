@@ -52,6 +52,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   The exception is an Android password field: its value reads back masked, so appending to a filled one fails before anything is typed. Drop `replace: false` to replace it, or pass the whole value in one `type`.
   A multi-line field typed in two steps (`type("line 1\n")` then `type("line 2")`) loses line 1 unless the second step is
   `type("line 2", replace: false)`. See [clearInput](./clear_input.md).
+- **Appending to a multi-line SwiftUI field can land in the middle of the text (iOS xcuitest mode, MCP). The step still passes.** When the field already holds a value with line breaks and has lost focus, typing with `replace: false` may leave the cursor short of the end, so the text goes into an earlier line. After appending, check the whole value with `valueIs`. Typing the full text in one `type` avoids this.
 - **Line breaks (`\n`) follow the OS default.** On iOS this arrives as a Return key press: it
   inserts a newline in a multi-line field, or fires the field's commit action (search, done, …)
   in a single-line field — which one happens depends on the field, not on `type`. On Android, a

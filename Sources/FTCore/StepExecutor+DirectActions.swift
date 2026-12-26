@@ -1470,6 +1470,7 @@ extension StepExecutor {
         // 印はステップの入口(StepExecutor.executeStep)が戻し済み
         switch try await closeKeyboardByTappingOutside(step: step, phase: &phase) {
         case .notShown:
+            if let popover = try await closeKeypadPopoverIfShown(phase: &phase) { return popover }
             hideKeyboardFoundNoKeyboard = true
             return StepOutcome(status: .passed)
         case .closed(let note, _, _): return StepOutcome(status: .passed, driverFallback: note)

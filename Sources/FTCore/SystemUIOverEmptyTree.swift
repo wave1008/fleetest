@@ -7,7 +7,7 @@ public enum SystemUIOverEmptyTree {
     /// 言ってよい形か = 最後の読みの木が空で、このステップでシステムの UI を待った事実(注記 `waited-for-system-ui`)がある。
     /// 木が空なだけでは言わない(起動直後・メニューが閉じる間・全画面のキーボードも空の木)
     public static func applies(_ snapshot: SnapshotResponse?, waitedForSystemUI: Bool) -> Bool {
-        waitedForSystemUI && snapshot.map(EmptyTreeAbsence.isEmpty) == true
+        waitedForSystemUI && snapshot?.elements.isEmpty == true
     }
 
     /// 事実の節。待っても閉じる印は無い(「閉じている途中」と言わない)
@@ -21,8 +21,8 @@ public enum SystemUIOverEmptyTree {
     /// 登録の手がアラートを押したのが前のステップで、選択シートが出て木が空になったのが次のステップの形を拾う。
     /// 何が出ているか(アプリの外か・待てば閉じるか)は言わない: 写真の選択シートと閉じかけの SwiftUI の Menu はどちらも in-app の木を空にする
     public static func xcuitestReadsInFront(inApp: SnapshotResponse?, xcuitest: SnapshotResponse?) -> Bool {
-        guard let inApp, EmptyTreeAbsence.isEmpty(inApp), let xcuitest else { return false }
-        return !EmptyTreeAbsence.isEmpty(xcuitest)
+        guard let inApp, inApp.elements.isEmpty, let xcuitest else { return false }
+        return !xcuitest.elements.isEmpty
     }
 
     /// 上の形の事実の節(覆いとは言い切らない = 読み上げの仕組みにだけ出る描き方が画面を占めても同じ形になる)。名指すのは XCUITest の木の先頭の、呼び名(id・ラベル)を持つ要素2つまで

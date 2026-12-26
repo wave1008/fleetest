@@ -151,6 +151,12 @@ extension StepExecutor {
     /// "state=idle"・両方の比較が一致、なのに赤)。最後の観測を主に、途中で見えた値は事実として添える
     func vanishedAfterSeenFailure(_ step: FlowStep, subject: String, lastActual: String?,
                                   lastSnapshot: SnapshotResponse?) async -> StepResult.Status {
+        if keypadPopoverTreeThisStep != nil || lastSnapshot.map(KeypadPopover.hidesApp) == true {
+            return failed(.notFound, FailureTextLayout.composed(
+                "element not found on the last read: \(step.locatorSummary)"
+                    + " (it was in the tree earlier in the wait, with \(subject) \(Self.quotedActual(lastActual)); on the last read \(KeypadPopover.fact))"
+                    + FailureTextLayout.remedyLine(KeypadPopover.remedy)))
+        }
         if SystemUIOverEmptyTree.applies(lastSnapshot, waitedForSystemUI: noteCodesThisStep.contains(.waitedForSystemUI)) {
             return failed(.notFound, FailureTextLayout.composed(
                 "element not found on the last read: \(step.locatorSummary)"
@@ -366,6 +372,10 @@ extension StepExecutor {
     /// `inFront`: in-app の木が空の間にアプリの XCUITest の木に要素があった(`xcuitestTreeInFrontOfEmptyTree`)。照会しない呼び手は nil
     static func emptyTreeAbsenceMessage(_ what: String, step: FlowStep, last: SnapshotResponse, systemUIWaited: Bool = false,
                                         inFront: SnapshotResponse?) -> String {
+        if KeypadPopover.hidesApp(last) {
+            return "cannot decide \(what): \(step.locatorSummary) — \(KeypadPopover.fact)."
+                + FailureTextLayout.remedyLine(KeypadPopover.remedy)
+        }
         if let keyboard = KeyboardWait.fullScreenKeyboardHidingTree(last) {
             return "cannot decide \(what): \(step.locatorSummary) — the screen tree had 0 elements at every read until the timeout,"
                 + " and the soft keyboard covers most of the screen (\(Int(saturating: keyboard.width))x\(Int(saturating: keyboard.height))"
@@ -1245,8 +1255,14 @@ extension StepExecutor {
                 }
                 // スコープの容器が in-app の木で空の形だけ、XCUITest の木にも居ないことを確かめる(DR-199)。
                 // 居れば不在を結論せず、他の「まだ在る」と同じく締め切りまで待つ。答えられなければ従来どおり(注記だけ残る)
-                if await scopedAbsenceConsult(step: step, snapshot: snapshot, phase: &phase) == .stillThere {
+                let consulted = await scopedAbsenceConsult(step: step, snapshot: snapshot, phase: &phase)
+                if consulted == .stillThere || consulted == .hiddenByKeypad {
                     if Date() >= deadline {
+                        if consulted == .hiddenByKeypad {
+                            return failedWithoutKind("cannot decide absence: \(step.locatorSummary) — the in-app tree shows nothing under"
+                                + " its scope container, and in XCUITest \(KeypadPopover.fact)."
+                                + FailureTextLayout.remedyLine(KeypadPopover.remedy))
+                        }
                         return .failed("element still exists (in the app's XCUITest tree; the in-app tree shows nothing under its scope container): "
                                        + "\(step.locatorSummary) (timeout \(FTSeconds.format(step.timeout ?? tunables.defaultTimeout))s)")
                     }
@@ -1537,7 +1553,8 @@ extension StepExecutor {
             }
             try await dismissInterruption(in: &snapshot, phase: &phase)
             // 画面の外の矩形(隠れた・最小化したキーボード)を「出ている」と読まない(KeyboardWait.shownState)
-            lastShown = KeyboardWait.shownState(snapshot)
+            // テンキーの吹き出しは `.keyboard` を申告しないが、キーは画面に出ている(`KeypadPopover`)
+            lastShown = KeypadPopover.hidesApp(snapshot) ? true : KeyboardWait.shownState(snapshot)
             if lastShown == wantShown {
                 // **否定側(keyboardIsNotShown)だけ**通す前に確かめる。閉じたと読めた木が
                 // 古いと、開いたままのキーボードを「閉じている」と通す。肯定側は
