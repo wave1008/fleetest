@@ -880,4 +880,23 @@ class 部品カタログを同じ書き方で操作できること {
             }
         }
     }
+
+    @Test("押してから遅れて焦点が移る欄")
+    func S0130() {
+        scenario {
+            scene(1, "続けて打っても、前の欄の値は残る") {
+                condition {
+                    launchApp(url: "fte2ezcmp://open?path=/catalog/inputs")
+                    exist("1行の欄", waitSeconds: 15)
+                }.action {
+                    type("招待コード:belowInput", "ONSEN", scroll: .down)
+                    type("合言葉:belowInput", "ゆけむり", scroll: .down)
+                    hideKeyboard()
+                }.expectation {
+                    select("合言葉:belowInput").valueIs("ゆけむり")
+                    select("招待コード:belowInput").valueIs("ONSEN")
+                }
+            }
+        }
+    }
 }

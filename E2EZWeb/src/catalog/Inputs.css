@@ -48,3 +48,4 @@
 .in-page .in-field > input { width: 100%; }
 .in-page input[type=file].sr-only { width: 1px; }
 .in-page .in-field > input.sr-only { width: 1px; }
+.in-ready input { box-shadow: 0 0 0 3px rgba(31, 78, 140, .18); transition: box-shadow .3s; }

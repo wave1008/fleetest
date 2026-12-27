@@ -57,6 +57,21 @@ function Basic({ report }) {
   );
 }
 
+/** 罠: 2つ目の欄は、押すと枠が光ってから少し遅れて焦点が移る(それまで前の欄に焦点が残る) */
+function Late({ report }) {
+  const [ready, setReady] = useState(false);
+  const late = {
+    onMouseDown: (e) => { if (document.activeElement !== e.currentTarget) e.preventDefault(); },
+    onClick: (e) => { const field = e.currentTarget; setReady(true); setTimeout(() => field.focus(), 500); },
+  };
+  return (
+    <Section title="少し遅れて入力できる欄">
+      <Line id="in_late_code" text="招待コード" report={report} />
+      <div className={ready ? "in-ready" : ""}><Line id="in_late_word" text="合言葉" report={report} {...late} /></div>
+    </Section>
+  );
+}
+
 function Search({ report }) {
   const [text, setText] = useState("");
   const [word, setWord] = useState("");
@@ -327,7 +342,7 @@ function Files({ report }) {
 export function Inputs({ report }) {
   return (
     <div className="in-page">
-      {[Basic, Search, Password, Text, Floating, Units, Codes, Format, Suggest, States, Coupon, Files].map((Part, i) => <Part key={i} report={report} />)}
+      {[Basic, Search, Password, Text, Floating, Units, Codes, Format, Suggest, States, Coupon, Files, Late].map((Part, i) => <Part key={i} report={report} />)}
     </div>
   );
 }

@@ -4,6 +4,7 @@
 
 | #id | 見た目 | 操作と結果 | 罠 |
 |---|---|---|---|
+| in_late_code / in_late_word | 招待コード・合言葉 | `<id>:<値>` | 罠: 合言葉は押して 0.5 秒後に焦点が移る(それまで前の欄に残る) |
 | in_name / in_sei / in_mei / in_tel / in_mail / in_url / in_num | 1行・姓名の横並び・電話・メール・URL・数 | `<id>:<値>` | 姓と名は横に2欄 |
 | in_search / btn_search_clear | 検索と × | `search:<値>` / `search:cleared` | × は入力がある時だけ出る |
 | in_keyword / txt_keyword | 改行キーで検索 | `enter:<値>`、下に「…」の検索結果 | |
