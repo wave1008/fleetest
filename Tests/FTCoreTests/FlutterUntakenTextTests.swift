@@ -34,15 +34,18 @@ final class FlutterUntakenTextTests: XCTestCase {
                                nodes: [.init(ref: 1, semanticsId: 136, cx: 50, cy: cy)], reason: nil)
     }
 
-    private func judge(_ answers: [SemanticsOrderResponse?], echo: String = "number=",
+    private func judge(_ answers: [SemanticsOrderResponse?], echo: String = "number=", lateEcho: String? = nil,
                        typed: String = "abc") async -> (FlutterUntakenText.Verdict, Int) {
         let driver = FakeAppDriver(name: "android", log: CallLog())
         driver.semanticsOrderQueue = answers
         driver.semanticsOrderAnswer = answers.last ?? nil
         let before = [element(1, "textField", value: nil, y: 100), element(2, "staticText", label: "number=", y: 0)]
-        let after = SnapshotResponse(sessionBundleID: "app", screen: FTRect(x: 0, y: 0, width: 400, height: 800), elements: [
-            element(1, "textField", value: "abc", focused: true, y: 100), element(2, "staticText", label: echo, y: 0),
-        ], truncatedCount: 0)
+        func tree(_ echo: String) -> [ElementInfo] {
+            [element(1, "textField", value: "abc", focused: true, y: 100), element(2, "staticText", label: echo, y: 0)]
+        }
+        let after = SnapshotResponse(sessionBundleID: "app", screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                     elements: tree(echo), truncatedCount: 0)
+        driver.snapshotElements = [tree(lateEcho ?? echo)]
         let verdict = await FlutterUntakenText.judge(driver: driver, before: before, after: after, value: typed, grace: .milliseconds(1))
         return (verdict, driver.semanticsOrderCalls)
     }
@@ -71,6 +74,9 @@ final class FlutterUntakenTextTests: XCTestCase {
     func testAFieldTheAppEmptiedAfterTakingTheTextIsNotUntaken() async {
         let reacted = await judge([answer(value: nil, length: 0)], echo: "tag: abc")
         XCTAssertEqual(reacted.0, .emptyButAppReacted)
+        // 遅い台: 受け取った表示が、打った直後の木より後に出る(E2EY-Flutter の確認コード・M4Max)
+        let late = await judge([answer(value: nil, length: 0)], lateEcho: "otp=abc")
+        XCTAssertEqual(late.0, .emptyButAppReacted)
     }
 
     /// 欄が空のままというアプリの答えは type を赤にする(OCR が off の回)

@@ -942,9 +942,9 @@ public enum WebViewDOM {
             if (field) {
               var ph = el.getAttribute("placeholder") || el.getAttribute("aria-placeholder");
               if (ph) node.placeholder = ph;
-              // パスワード欄は値を出さない(a11y 経路も伏せる。DOM 経路だけ平文で漏らさない)
+              // パスワード欄は画面と同じ伏せ字(文字数ぶん)だけを出す。平文は漏らさない・黙って省くと「空」と読む
               var typed = typeof el.value === "string" ? el.value : squash(written(el));
-              if (typed && role !== "secureTextField") node.value = typed;
+              if (typed) node.value = role === "secureTextField" ? "\\u2022".repeat(Array.from(typed).length) : typed;
             } else if (role === "checkBox" || role === "switch") {
               setChecked(node, el);
             } else if (role === "picker") {
@@ -1152,8 +1152,9 @@ public enum WebViewDOM {
         return """
         (function () {
           var v = window.visualViewport, s = v && v.scale > 0 ? v.scale : 1;
-          var x = (\(x) - ((v ? v.pageLeft : window.scrollX) * \(zoom) - \(contentOffsetX))) / s + (v ? v.offsetLeft : 0);
-          var y = (\(y) - ((v ? v.pageTop : window.scrollY) * \(zoom) - \(contentOffsetY))) / s + (v ? v.offsetTop : 0);
+          var left = v ? v.pageLeft : window.scrollX, top = v ? v.pageTop : window.scrollY;   // offsetLeft/Top は使わない(読み取りの viewport と同じ理由)
+          var x = (\(x) - (left * \(zoom) - \(contentOffsetX))) / s + left - window.scrollX;
+          var y = (\(y) - (top * \(zoom) - \(contentOffsetY))) / s + top - window.scrollY;
           var target = document.elementFromPoint(x, y);
           while (target) {
             var inner = null;
@@ -1165,24 +1166,27 @@ public enum WebViewDOM {
             if (!inner || inner === target) break;
             target = inner;
           }
-          var prior = \(deepActiveElement), r = prior && prior.getBoundingClientRect();
-          window.__fleetestFocus = { target: target, prior: prior, priorIsThere: !!(r && target && prior.ownerDocument === target.ownerDocument
-            && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) };
+          var prior = \(deepActiveElement), r = prior && prior.getBoundingClientRect(), last = window.__fleetestFocus;
+          // 前に同じ所を押して着いた欄(隠れた欄へ焦点を回す部品の2手目)
+          var landed = last && last.target === target ? last.landed : null;
+          window.__fleetestFocus = { target: target, prior: prior, landed: landed, priorIsThere: !!prior && (prior === landed
+            || !!target && prior.ownerDocument === target.ownerDocument && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) };
           return target ? 'marked' : 'unknown';
         })()
         """
     }
 
-    /// 押した欄へ焦点が移ったか: 'moved' / 'elsewhere'(まだ前の欄か、どこにも無い)/ 'unknown'(覚えた要素が無い・ページから消えた)。
-    /// 焦点が前と別の要素になったら移ったと読む(押した欄が中の隠れた欄へ焦点を回す部品がある)
+    /// 押した欄へ焦点が移ったか: 'moved' / 'elsewhere'(まだ前の欄・どこにも無い・打てない要素にある)/ 'unknown'(覚えていない = ページが変わった)。
+    /// 焦点が前と別の打てる要素になったら移ったと読む(押した欄が中の隠れた欄へ焦点を回す部品・押すと欄を作り直す部品がある)
     public static let focusMovedJavaScript = """
         (function () {
           var m = window.__fleetestFocus, a = \(deepActiveElement);
-          if (!m || !m.target || !m.target.isConnected) return 'unknown';
-          if (!a) return 'elsewhere';
-          if (a !== m.prior || m.priorIsThere || a.contains(m.target)) return 'moved';
+          if (!m || !m.target) return 'unknown';
+          if (!a || a !== m.target && !a.isContentEditable && a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA') return 'elsewhere';
           var label = m.target.closest('label');
-          return label && label.control === a ? 'moved' : 'elsewhere';
+          if (a === m.prior && !m.priorIsThere && !a.contains(m.target) && !(label && label.control === a)) return 'elsewhere';
+          m.landed = a;
+          return 'moved';
         })()
         """
 

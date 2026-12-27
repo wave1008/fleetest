@@ -124,17 +124,18 @@ enum InAppWebViewDOM {
         return first
     }
 
-    /// 欄を押す直前: 押す点(窓の座標)の要素と今の焦点をページに覚えさせる。覚えられなければ false(焦点は確かめない)
-    static func markFocusTarget(webView: WKWebView, at point: CGPoint) -> Bool {
-        evaluate(webView) {
+    /// 欄を押す直前: 押す点(窓の座標)の要素と今の焦点をページに覚えさせる。false = 押す点に要素が無い(焦点は確かめない)/ nil = 答えが返らない
+    static func markFocusTarget(webView: WKWebView, at point: CGPoint) -> Bool? {
+        guard !disabled else { return false }
+        return evaluate(webView) {
             let local = webView.convert(point, from: nil), scroller = webView.scrollView
             return WebViewDOM.markFocusTargetJavaScript(
                 x: Double(local.x), y: Double(local.y), zoomScale: Double(scroller.zoomScale),
                 contentOffsetX: Double(scroller.contentOffset.x), contentOffsetY: Double(scroller.contentOffset.y))
-        } == "marked"
+        }.map { $0 == "marked" }
     }
 
-    /// 押した欄へページの焦点が移ったか。答えが無い・分からないは nil
+    /// 押した欄へページの焦点が移ったか。答えが無い・ページが変わったは nil
     static func focusMoved(webView: WKWebView) -> Bool? {
         switch evaluate(webView, { WebViewDOM.focusMovedJavaScript }) {
         case "moved": return true
@@ -146,7 +147,6 @@ enum InAppWebViewDOM {
     /// 1往復で文字列を受け取る(スレッド契約は capture と同じ)
     private static func evaluate(_ webView: WKWebView, _ script: @escaping () -> String) -> String? {
         precondition(!Thread.isMainThread, "must not be called on main (deadlocks waiting for evaluateJavaScript)")
-        guard !disabled else { return nil }
         let semaphore = DispatchSemaphore(value: 0), box = AnswerBox()
         DispatchQueue.main.async {
             webView.evaluateJavaScript(script(), in: nil, in: WKContentWorld.defaultClient) { result in

@@ -33,7 +33,7 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             XCTAssertNotNil(tap)
             if let gate, let tap { XCTAssertLessThan(gate.lowerBound, tap.lowerBound, "\(name) の合成タップは判定の後ろ") }
             // Web の欄: 押す前に相手を覚え、焦点がページの中で移ってから書く(受け口はページに1つ = 前の欄を消した)
-            let mark = body.range(of: "let page = markPageFocus(ref: ref)"), wait = body.range(of: "try requirePageFocusMoved(page,")
+            let mark = body.range(of: "let page = try markPageFocus(ref: ref,"), wait = body.range(of: "try requirePageFocusMoved(page,")
             let write = body.range(of: name.contains("Clear") ? "FTClearTextInFirstResponder()" : "FTInsertTextIntoFirstResponder(")
             if let mark, let tap, let wait, let write {
                 XCTAssertTrue(mark.lowerBound < tap.lowerBound && tap.lowerBound < wait.lowerBound && wait.lowerBound < write.lowerBound, name)

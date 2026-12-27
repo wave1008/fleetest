@@ -55,7 +55,7 @@ public enum FlutterUntakenText {
     }
 
     /// 打つ前に無かった文字が、欄以外に現れたか。受け取ってすぐ欄を空にする作り(チップ・確認コード)を「入らなかった」と言わないため
-    static func appReacted(before: [ElementInfo], after: [ElementInfo], fieldRef: Int) -> Bool {
+    static func appReacted(before: [ElementInfo], after: [ElementInfo], fieldRef: Int?) -> Bool {
         func texts(_ element: ElementInfo) -> [String] {
             [element.label, TypeReadback.isTextInput(element) ? nil : element.value].compactMap { $0 }.filter { !$0.isEmpty }
         }
@@ -78,7 +78,13 @@ public enum FlutterUntakenText {
                 return .unknown(reason: response?.reason ?? "unusable-answer")
             }
             guard empty else { return .taken }
-            guard ContinuousClock.now < deadline else { return reacted ? .emptyButAppReacted : .untaken }
+            guard ContinuousClock.now < deadline else {
+                if reacted { return .emptyButAppReacted }
+                // `after` は打った直後の1枚で、遅い台では受け取った表示がその後に出る(欄が空になった今の木で見直してから言う)
+                guard let now = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) else { return .unknown(reason: "no-tree") }
+                let focused = now.elements.first { $0.focused == true && TypeReadback.isTextInput($0) }
+                return appReacted(before: before, after: now.elements, fieldRef: focused?.ref) ? .emptyButAppReacted : .untaken
+            }
             try? await Task.sleep(for: pollInterval)
         }
     }

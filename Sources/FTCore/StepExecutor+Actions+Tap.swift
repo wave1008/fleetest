@@ -219,7 +219,7 @@ extension StepExecutor {
         preparing: while true {
             // **出てきたばかりのダイアログ・シートの中を、本物の指と同じ経路で押す前だけ待つ**(切り替えの最中の tap は
             // UIKit に捨てられる。判定と根拠は PresentedOverlayTapWait)。打ち直さない・画素を撮らない
-            if PresentedOverlayTapWait.shouldWait(framework: uiFramework, tapsWithSystemTouch: actingDriver.tapsWithSystemTouch,
+            if !noteCodesThisStep.contains(.waitedForPresentedOverlay), PresentedOverlayTapWait.shouldWait(framework: uiFramework, tapsWithSystemTouch: actingDriver.tapsWithSystemTouch,
                                                   target: element, previousTapTree: previousTapTree, current: snapshot) {
                 try await Task.sleep(nanoseconds: UInt64(PresentedOverlayTapWait.transitionSeconds * 1_000_000_000))
                 noteCodesThisStep.insert(.waitedForPresentedOverlay)

@@ -205,9 +205,10 @@ final class WebViewDOMRealPageTests: XCTestCase {
         }
         func js(_ script: String) async throws -> String? { try await web.evaluateJavaScript(script) as? String }
         /// `before` の後に y を押す所として覚え、`after` の後の答え
-        func answer(y: Double, before: String, after: String) async throws -> String? {
-            _ = try await js("document.activeElement && document.activeElement.blur(); scrollTo(0, 0); \(before); ''")
-            let marked = try await js(WebViewDOM.markFocusTargetJavaScript(x: 20, y: y, zoomScale: 1, contentOffsetX: 0, contentOffsetY: 0))
+        func answer(y: Double, before: String, after: String, scrolled: Double = 0, inset: Double = 0) async throws -> String? {
+            _ = try await js("document.activeElement && document.activeElement.blur(); \(before); scrollTo(0, \(scrolled)); ''")
+            // 送った後・上に覆いのある WebView でも同じ欄を指す(localRect + contentOrigin の逆)
+            let marked = try await js(WebViewDOM.markFocusTargetJavaScript(x: 20, y: y - scrolled + inset, zoomScale: 1, contentOffsetX: 0, contentOffsetY: scrolled - inset))
             XCTAssertEqual(marked, "marked")
             _ = try await js("\(after); ''")
             return try await js(WebViewDOM.focusMovedJavaScript)
@@ -223,9 +224,27 @@ final class WebViewDOMRealPageTests: XCTestCase {
             ("shadow の中・前の欄のまま", 170, "a.focus()", "", "elsewhere"),
             ("iframe の中", 220, "a.focus()", "f.contentDocument.getElementById('c').focus()", "moved"),
             ("iframe の中・前の欄のまま", 220, "a.focus()", "", "elsewhere"),
-            ("ページから消えた", 70, "a.focus()", "window.kept = b; b.remove(); setTimeout(() => {}, 0)", "unknown")] {
+            ("打てない枠にある", 70, "a.focus()", "document.body.tabIndex = -1; host.tabIndex = -1; host.focus()", "elsewhere"),
+            ("押すと作り直す欄・まだ前の欄", 70, "a.focus()", "window.b2 = b.cloneNode(); b.replaceWith(b2)", "elsewhere"),
+            ("作り直した欄へ移った", 70, "a.focus()", "window.b3 = b2.cloneNode(); b2.replaceWith(b3); b3.focus()", "moved")] {
             let got = try await answer(y: y, before: before, after: after)
             XCTAssertEqual(got, expected, name)
         }
+        for (scrolled, inset) in [(40.0, 0.0), (0, 62), (40, 62)] {
+            let kept = try await answer(y: 70, before: "a.focus()", after: "", scrolled: scrolled, inset: inset)
+            XCTAssertEqual(kept, "elsewhere", "\(scrolled) \(inset)")
+            let there = try await answer(y: 70, before: "b3.focus()", after: "", scrolled: scrolled, inset: inset)
+            XCTAssertEqual(there, "moved", "\(scrolled) \(inset)")
+        }
+        // 隠れた欄へ回す部品の2手目: 焦点は動かないが、前に同じ所を押して着いた欄
+        let hidden = "document.getElementById('hidden').focus()"
+        let first = try await answer(y: 70, before: "a.focus()", after: hidden)
+        let second = try await js(WebViewDOM.markFocusTargetJavaScript(x: 20, y: 70, zoomScale: 1, contentOffsetX: 0, contentOffsetY: 0))
+        let third = try await js(WebViewDOM.focusMovedJavaScript)
+        XCTAssertEqual([first, second, third], ["moved", "marked", "moved"])
+        // 覚えた後にページが変わった
+        _ = try await js("delete window.__fleetestFocus; ''")
+        let lost = try await js(WebViewDOM.focusMovedJavaScript)
+        XCTAssertEqual(lost, "unknown")
     }
 }

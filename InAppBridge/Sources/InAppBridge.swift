@@ -1294,8 +1294,8 @@ final class FTInAppBridge {
 
     /// **Web の欄の受け口(WKContentView)はページ全体に1つ**なので、`requireFocusMoved` は焦点がページの中の前の欄に残っていても通る
     /// (混んだ台で、パスワードを空にする手が前の会員IDの欄を空にした)。押す前に相手を覚え、移ったのをページに聞いてから進める。
-    /// nil = Web の入力欄でない・覚えられなかった(従来どおり)
-    private func markPageFocus(ref: Int) -> WKWebView? {
+    /// nil = Web の入力欄でない(従来どおり)。ページが答えなければ押す前に断る(混んだ台 = 焦点が遅れる条件そのもの)
+    private func markPageFocus(ref: Int, action: String) throws -> WKWebView? {
         let target: (web: WKWebView, point: CGPoint)? = mainSync {
             guard self.textInputRefs.contains(ref), let point = try? self.resolvePoint(ref: ref, x: nil, y: nil),
                   let hit = Self.topmostHitView(at: point)?.view, self.isOnNativePage(hit) else { return nil }
@@ -1303,15 +1303,18 @@ final class FTInAppBridge {
             while let current = view, !(current is WKWebView) { view = current.superview }
             return (view as? WKWebView).map { ($0, point) }
         }
-        guard let target, InAppWebViewDOM.markFocusTarget(webView: target.web, at: target.point) else { return nil }
-        return target.web
+        guard let target else { return nil }
+        guard let marked = InAppWebViewDOM.markFocusTarget(webView: target.web, at: target.point) else {
+            throw InAppError(409, "the web page did not answer which field has the focus, so \(action) could act on another field")
+        }
+        return marked ? target.web : nil
     }
 
-    /// 上限まで移らなければ断る(まだ何も書いていない。ホストは XCUITest で行う)。答えが無ければ通す
+    /// 上限まで「移った」と答えなければ断る(まだ何も書いていない。ホストは XCUITest で行う)
     private func requirePageFocusMoved(_ page: WKWebView?, action: String) throws {
         guard let page else { return }
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
-        while InAppWebViewDOM.focusMoved(webView: page) == false {
+        while InAppWebViewDOM.focusMoved(webView: page) != true {
             guard Date() < deadline else {
                 throw InAppError(409, "the web page's focus did not move to the tapped field, so \(action) would act on another field")
             }
@@ -1392,7 +1395,7 @@ final class FTInAppBridge {
             var point = CGPoint.zero
             var before: ReceiverMark?
             var landedByPriorTap = false
-            let page = markPageFocus(ref: ref)
+            let page = try markPageFocus(ref: ref, action: "type")
             try performWithSettle(operation: "the tap before typing") { window in
                 point = try self.pointFollowingMove(ref: ref)
                 before = Self.receiverMark()
@@ -1479,7 +1482,7 @@ final class FTInAppBridge {
             var point = CGPoint.zero
             var before: ReceiverMark?
             var landedByPriorTap = false
-            let page = markPageFocus(ref: ref)
+            let page = try markPageFocus(ref: ref, action: "clear")
             var focusedFrom: ReceiverMark?
             var targetID: String?
             try performWithSettle { window in

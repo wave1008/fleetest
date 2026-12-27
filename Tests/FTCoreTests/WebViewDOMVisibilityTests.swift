@@ -237,7 +237,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
 
     // MARK: - パスワード欄・ズーム
 
-    /// パスワード欄の値は平文で出さない(a11y 経路は伏せる。DOM 経路だけ漏れていた)。通常の欄は出す
+    /// パスワード欄の値は平文で出さず、文字数ぶんの伏せ字で出す(省くと、打った欄を「空」と読む)。通常の欄は出す
     func testSecureTextFieldValueIsNotEmitted() throws {
         let payload = try scan(body: """
         { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
@@ -249,7 +249,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         """)
         let pw = try XCTUnwrap(node(payload, id: "pw"))
         XCTAssertEqual(pw.role, "secureTextField")
-        XCTAssertNil(pw.value, "パスワード欄の値が平文で出ている")
+        XCTAssertEqual(pw.value, "••••••", "画面と同じ伏せ字。平文も「空」も出さない")
         XCTAssertEqual(node(payload, id: "plain")?.value, "visible")
     }
 
