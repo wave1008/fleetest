@@ -115,5 +115,9 @@ final class SearchClipContainerTests: XCTestCase {
                         e(3, "staticText", 700, 40, 7, kept: kept ? 2 : nil, web: true)]
             XCTAssertEqual(ContainerGeometry.searchClipContainer(of: tree[2], in: tree, inferring: true), page)
         }
+        // 本物の親の一覧(下端 420)から WebView が 20 だけ見えている: 高さ 40 の部品は見切れ = 一覧を送る
+        let list = FTRect(x: 0, y: 0, width: 400, height: 420)
+        let peek = [e(1, "other", 0, 420, 5, kept: 1, scrollable: true), e(2, "webView", 400, 400, 6, kept: 2), e(3, "staticText", 410, 40, 7, kept: 3, web: true)]
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: peek[2], in: peek, inferring: true), list)
     }
 }
