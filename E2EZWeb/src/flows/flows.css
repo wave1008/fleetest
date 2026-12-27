@@ -1,0 +1,44 @@
+.fpart { margin: 0 0 16px; padding: 16px 16px 10px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.fpart > :last-child { margin-bottom: 6px; }
+.fpart .fpart { box-shadow: none; }
+.note { color: var(--sub); font-size: .9rem; }
+.big { font-family: var(--mincho); font-size: 1.3rem; font-weight: 700; margin: 8px 0; }
+#list_flows .card-name { margin-top: 14px; }
+.flow-state { display: table; margin: 0 0 14px; padding: 3px 12px; font-family: ui-monospace, Menlo, monospace; font-size: .8rem; color: var(--ai-deep); background: var(--tint); border-radius: 99px; }
+.hash { display: inline-block; min-height: 44px; padding: 10px 0; margin-right: 18px; font-weight: 600; }
+.flink { margin: 0; }
+.flink a, .flink .anchor { display: inline-block; min-height: 44px; padding: 10px 0; }
+.panel { padding: 12px 14px; background: var(--tint); border-radius: var(--round); }
+.tall { height: 100vh; color: var(--sub); }
+.rows { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.rows .btn { display: block; width: 100%; margin: 0; text-align: left; box-sizing: border-box; }
+.crumbs { color: var(--sub); font-size: .9rem; }
+.split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: start; }
+.pair { margin-bottom: 4px; }
+.autosave { display: block; margin: 8px 0; color: var(--sub); }
+.plain-list { margin: 8px 0; padding-left: 1.2em; }
+.result { min-height: 92px; margin: 0 0 16px; padding: 4px 16px 10px; background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); }
+.spinner { display: flex; gap: 10px; align-items: center; color: var(--sub); }
+.ring { width: 20px; height: 20px; border: 3px solid var(--line); border-top-color: var(--ai); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.meter { height: 12px; margin: 8px 0; overflow: hidden; background: var(--tint); border-radius: 99px; }
+.meter span { display: block; height: 100%; background: linear-gradient(90deg, var(--ai), var(--koji)); transition: width .25s linear; }
+.info-frame { height: 220px; }
+.stepper { display: flex; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; font-size: .85rem; }
+.stepper li { flex: 1; padding-top: 8px; text-align: center; color: var(--sub); border-top: 4px solid var(--line); }
+.stepper li span { display: block; font-weight: 700; }
+.stepper li.past { border-color: var(--matsu); }
+.stepper li.now { color: var(--ai); font-weight: 700; border-color: var(--ai); }
+
+/* 横に滑る切り替え。2枚を同じ升目に重ね、枠の外は切る */
+.stage { display: grid; overflow: hidden; margin: 0 0 16px; border-radius: var(--radius); }
+.slide { grid-area: 1 / 1; padding: 16px 16px 10px; background: var(--surface); animation-timing-function: ease-in-out; animation-fill-mode: both; }
+.out-left { animation-name: out-left; }
+.out-right { animation-name: out-right; }
+.in-left { animation-name: in-left; }
+.in-right { animation-name: in-right; }
+@keyframes out-left { to { transform: translateX(-100%); } }
+@keyframes out-right { to { transform: translateX(100%); } }
+@keyframes in-left { from { transform: translateX(-100%); } }
+@keyframes in-right { from { transform: translateX(100%); } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--vt-ms, 300ms); }

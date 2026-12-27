@@ -1,0 +1,50 @@
+.in-page { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
+.in-page > .part { margin: 0; min-width: 0; }
+.in-page input, .in-page textarea { min-width: 0; }
+.in-field { padding: 6px 0; }
+.in-name { display: block; margin: 0 0 4px; padding: 0; font-size: .88rem; font-weight: 600; color: var(--sub); }
+.in-note { display: block; margin-top: 4px; font-size: .8rem; color: var(--sub); }
+.in-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.in-page textarea { resize: vertical; }
+.in-box { display: flex; align-items: center; gap: 8px; min-height: 48px; padding-left: 12px; color: var(--sub); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--round); }
+.in-box:focus-within { outline: 3px solid #2f6fd0; outline-offset: 1px; }
+.in-box input { flex: 1; width: 100%; border: 0; background: transparent; padding-left: 0; }
+.in-box input:focus-visible { outline: none; }
+.in-box svg { flex: none; }
+.in-inner { flex: none; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; padding: 0; font: inherit; font-size: 1.3rem; color: var(--sub); background: none; border: 0; border-radius: var(--round); cursor: pointer; }
+.in-inner:active { background: var(--tint); }
+.in-unit { flex: none; padding-right: 14px; font-weight: 600; }
+.in-box input[inputmode=numeric] { text-align: right; }
+.in-outside { display: flex; align-items: center; gap: 10px; }
+.in-outside input { width: 8em; text-align: right; }
+
+.in-editable { min-height: 60px; margin-bottom: 8px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--round); }
+.in-float { position: relative; margin: 8px 0 14px; }
+.in-float input { width: 100%; min-height: 58px; padding: 22px 14px 6px; }
+.in-float .in-float-name { position: absolute; left: 15px; top: 50%; padding: 0; color: var(--sub); transform: translateY(-50%); pointer-events: none; }
+.in-float.filled .in-float-name, .in-float:focus-within .in-float-name { top: 16px; font-size: .75rem; color: var(--ai); }
+
+.in-code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 340px; margin-bottom: 14px; }
+.in-page .in-code input { width: 100%; height: 52px; padding: 0; text-align: center; font-size: 1.3rem; font-weight: 700; }
+.in-cells { position: relative; display: flex; gap: 10px; width: fit-content; }
+.in-page .in-cells input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.in-cell { display: flex; align-items: center; justify-content: center; width: 48px; height: 56px; font-size: 1.4rem; font-weight: 700; border-bottom: 3px solid var(--edge); }
+.in-cells:focus-within .in-cell.next { border-bottom-color: var(--ai); background: var(--tint); }
+
+.in-suggest { margin: 0 0 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(16 30 56 / 18%); }
+.in-option { min-height: 44px; padding: 9px 12px; border-radius: 8px; cursor: pointer; }
+.in-option:active { background: var(--tint); }
+.in-page input[readonly] { background: var(--paper); border-style: dashed; }
+.in-page input:disabled { color: #687286; background: #e9ecf2; border-color: var(--line); }
+.in-field.bad input { border-color: var(--shu); background: var(--shu-tint); }
+.in-with-button { display: flex; gap: 8px; }
+.in-with-button input { flex: 1; }
+.in-with-button .btn { flex: none; margin: 0; }
+.in-result { margin: 6px 0; padding: 8px 12px; color: var(--matsu); background: var(--matsu-tint); border-radius: var(--round); }
+.in-page input[type=file] { width: 100%; max-width: 100%; padding: 8px; font-size: .9rem; }
+.in-drop { display: flex; align-items: center; justify-content: center; min-height: 72px; padding: 0; font-weight: 700; color: var(--ai); background: var(--tint); border: 2px dashed var(--edge); border-radius: var(--radius); cursor: pointer; }
+.in-none { display: none; }
+.in-page input.sr-only { width: 1px; height: 1px; min-height: 1px; margin: 0; padding: 0; border: 0; }
+.in-page .in-field > input { width: 100%; }
+.in-page input[type=file].sr-only { width: 1px; }
+.in-page .in-field > input.sr-only { width: 1px; }

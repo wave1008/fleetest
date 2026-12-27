@@ -1,0 +1,4 @@
+.card .card-name { margin-top: 14px; }
+.card .photo ~ .card-name { margin-top: 0; }
+.part { margin: 0 0 16px; padding: 18px 16px 12px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.part > :last-child { margin-bottom: 8px; }

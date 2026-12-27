@@ -1,51 +1,89 @@
 /* 幅の境界は Layout.jsx の tierNow と同じ条件(片方だけ変えない) */
+:root {
+  color-scheme: light;
+  --ink: #1b2433; --sub: #566074; --line: #d5dbe5; --edge: #7b8598;   /* edge = 部品の枠(白地で 3:1 以上) */
+  --paper: #f4f6fa; --surface: #fff; --tint: #e8eef8;
+  --ai: #1f4478; --ai-deep: #163157; --koji: #e39a4a; --shu: #ab3522; --shu-tint: #fcefeb; --matsu: #1f6a4d; --matsu-tint: #e6f3ec;
+  --radius: 14px; --round: 10px; --shadow: 0 1px 2px rgb(27 36 51 / 6%), 0 6px 20px rgb(27 36 51 / 7%);
+  --mincho: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
+}
 * { box-sizing: border-box; }
 /* iOS の WebView は px の文字を端末の文字サイズで拡大しない → 基準をシステムの本文にし、大きさは rem / em で書く(Android は殻の textZoom) */
 @supports (font: -apple-system-body) { html { font: -apple-system-body; } }
-/* 貼り付く #txt_last の下にフォーカスが隠れないようにする */
-html { scroll-padding-top: 4rem; }
+/* 貼り付く帯の下・上にフォーカスした物が隠れないようにする */
+html { scroll-padding: 4rem 0 5.5rem; -webkit-text-size-adjust: 100%; }
 /* 設定していない版は px 固定 = iOS では端末の文字サイズに追随しない(Android の textZoom は px にも効く) */
 html.plain { font: 17px -apple-system, system-ui, sans-serif; }
-body { font-family: -apple-system, system-ui, sans-serif; font-size: 1rem; margin: 0; }
-.main { padding: 16px; }
-.title:focus { outline: none; }
-.title { font-size: 1.3rem; font-weight: bold; margin: 0.67em 0; }
-.header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; background: #eef; }
-.link { display: inline-block; padding: 12px; }
-.link, .anchor { color: #00e; text-decoration: underline; cursor: pointer; }
-.btn, input, select, textarea { font-size: 1rem; min-height: 44px; padding: 8px; }
-/* button と div を同じ見た目にする(2つの版の差をマークアップだけにする) */
-.btn { display: inline-block; font-family: inherit; line-height: 1.5; color: #111; background: #eee; border: 1px solid #555; border-radius: 6px; cursor: pointer; }
-.btn:disabled, .btn.off { color: #666; }
-.icon { min-width: 44px; vertical-align: bottom; }
-.field, .row { padding: 6px 0; }
-.option { padding: 10px; border: 1px solid #999; cursor: pointer; }
-.row { cursor: pointer; }
-.row .box { display: inline-block; width: 24px; height: 24px; margin-right: 6px; vertical-align: middle; border: 2px solid #555; border-radius: 4px; }
-.row .round { border-radius: 50%; }
-.row .on { background: #246; }
-input[type=checkbox], input[type=radio] { width: 24px; min-height: 24px; }
-label { display: block; padding: 6px 0; }
-.custom { position: relative; }
-.custom input { position: absolute; left: 0; top: 6px; width: 44px; height: 44px; margin: 0; opacity: 0; z-index: 1; }
-.custom .box { display: inline-block; width: 44px; height: 44px; vertical-align: middle; border: 2px solid #555; border-radius: 8px; }
-.custom input:checked + .box { background: #246; }
-.custom input:focus-visible + .box { outline: 3px solid #06c; }
-.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tab.on { border-bottom: 4px solid #246; }
-textarea, input[type=text], input[type=tel], input[type=email], input[type=number], input[type=password], input[type=range] { width: 100%; }
-.sticky { display: block; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 1; margin: 0; }
-.grid { display: grid; grid-template-columns: 1fr; gap: 0 24px; }
-.inner { height: 200px; overflow-y: scroll; border: 1px solid #999; }
-.inner .btn { display: block; width: 100%; height: 56px; text-align: left; }
-iframe { width: 100%; height: 130px; border: 1px solid #999; }
-.drawer { position: fixed; z-index: 10; top: 0; bottom: 0; left: 0; width: 240px; background: #fff; box-shadow: 0 0 8px #999; transform: translateX(-260px); }
-.drawer.open { transform: none; }
-.drawer .link { display: block; }
-.not-narrow { display: none; }
-@media (min-width: 600px) { .not-narrow { display: block; } .btn.only-narrow, .drawer { display: none; } .grid { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 1024px) { .grid { grid-template-columns: 1fr 1fr 1fr; } }
+body { font-family: -apple-system, system-ui, sans-serif; font-size: 1rem; line-height: 1.6; margin: 0; color: var(--ink); background: var(--paper); -webkit-tap-highlight-color: rgb(31 68 120 / 12%); }
+p { margin: 12px 0; }
+:focus-visible { outline: 3px solid #2f6fd0; outline-offset: 2px; }
 
+/* 枠組み */
+.main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+.title { font-family: var(--mincho); font-size: 1.75rem; font-weight: 700; line-height: 1.35; letter-spacing: .02em; margin: 8px 0 16px; }
+.title:focus { outline: none; }
+.heading { font-family: var(--mincho); font-size: 1.25rem; font-weight: 700; line-height: 1.45; margin: 0 0 12px; }
+.header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 10px 16px; color: #d6e0f0; background: linear-gradient(100deg, var(--ai-deep), var(--ai)); border-bottom: 3px solid var(--koji); }
+/* テストのための表示。本文と見分けられるように等幅で小さく */
+.header > span, .sticky, #txt_room, #txt_bookings, #txt_rooms, #txt_payment, #txt_last { font-family: ui-monospace, Menlo, monospace; font-size: .8rem; }
+.header .btn { color: #fff; background: rgb(255 255 255 / 14%); border-color: rgb(255 255 255 / 60%); }
+.header .link { color: #fff; border-radius: 8px; text-decoration: none; }
+.header .link.active { background: rgb(255 255 255 / 18%); }
+.sticky { display: block; position: sticky; top: 0; z-index: 2; margin: 0 -16px 14px; padding: 9px 16px; color: var(--sub); background: var(--paper); border-bottom: 1px solid var(--line); }
+.link { display: inline-block; padding: 11px 12px; font-weight: 600; }
+a { color: var(--ai); text-underline-offset: 3px; }
+a.btn { text-decoration: none; }
+a.primary { color: #fff; }
+.link, .anchor { color: var(--ai); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.drawer { position: fixed; z-index: 10; top: 0; bottom: 0; left: 0; width: 240px; padding: 16px; overflow-y: auto; background: var(--surface); box-shadow: 0 0 40px rgb(27 36 51 / 35%); transform: translateX(-300px); }
+.drawer.open { transform: none; }
+.drawer .link { display: block; text-decoration: none; border-bottom: 1px solid var(--line); }
+.drawer .btn { margin-bottom: 8px; }
+.not-narrow { display: none; }
+
+/* 部品。button と div を同じ見た目にする(2つの版の差をマークアップだけにする) */
+.btn, input, select, textarea { font-size: 1rem; min-height: 46px; padding: 10px 14px; }
+.btn { display: inline-block; font-family: inherit; font-weight: 600; line-height: 1.5; color: var(--ai); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--round); cursor: pointer; margin: 0 8px 8px 0; }
+.btn:active { background: var(--tint); }
+.btn:disabled, .btn.off { color: #687286; background: #e9ecf2; border-color: var(--line); cursor: default; }
+.btn.primary { color: #fff; background: var(--ai); border-color: var(--ai); }
+.btn.primary:disabled, .btn.primary.off { color: #fff; background: #66758d; border-color: #66758d; }
+.icon { min-width: 46px; vertical-align: bottom; }
+.icon svg { display: block; margin: auto; }
+input, select, textarea { font-family: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--round); margin: 0; }
+textarea { display: block; line-height: 1.6; }
+input[type=search] { -webkit-appearance: none; appearance: none; }
+input[type=checkbox], input[type=radio] { width: 24px; height: 24px; min-height: 24px; margin: 0 10px 0 0; vertical-align: middle; accent-color: var(--ai); }
+input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--ai); }
+textarea, input[type=text], input[type=search], input[type=tel], input[type=email], input[type=number], input[type=password], input[type=range] { width: 100%; }
+label { display: block; padding: 8px 0; }
+.field { padding: 8px 0; }
+label > select, label > input[type=date], .field > .btn, .field > input[type=date] { margin-left: 12px; margin-bottom: 0; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 28px; padding: 10px 16px; margin: 0 0 16px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+fieldset { min-width: 0; margin: 8px 0; padding: 4px 14px 8px; border: 1px solid var(--line); border-radius: var(--round); }
+legend { padding: 0 6px; color: var(--sub); }
+.row { padding: 8px 0; cursor: pointer; }
+.row .box { display: inline-block; width: 24px; height: 24px; margin-right: 10px; vertical-align: middle; background: var(--surface); border: 2px solid var(--edge); border-radius: 6px; }
+.row .round { border-radius: 50%; }
+.row .on { background: var(--ai); border-color: var(--ai); box-shadow: inset 0 0 0 4px var(--surface); }
+.option { padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); cursor: pointer; }
+.custom { position: relative; }
+.custom input { position: absolute; left: 0; top: 8px; width: 44px; height: 44px; margin: 0; opacity: 0; z-index: 1; }
+.custom .box { display: inline-block; width: 44px; height: 44px; margin-right: 10px; vertical-align: middle; border: 2px solid var(--edge); border-radius: 12px; }
+.custom input:checked + .box { background: var(--ai); border-color: var(--ai); box-shadow: inset 0 0 0 7px var(--surface); }
+.custom input:focus-visible + .box { outline: 3px solid #2f6fd0; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tab { margin: 0; color: var(--sub); background: none; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; }
+.tab.on { color: var(--ai); border-bottom-color: var(--ai); }
+#tab_panel { padding: 14px 2px; }
+.inner { height: 216px; overflow-y: scroll; background: var(--surface); border: 1px solid var(--line); border-radius: var(--round); }
+.inner .btn { display: block; width: 100%; height: 56px; margin: 0; text-align: left; color: var(--ink); font-weight: 400; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+iframe { display: block; width: 100%; height: 140px; margin: 12px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--round); }
+.error { display: block; margin: 4px 0; color: var(--shu); font-size: .9rem; }
+p.error { padding: 0; }
+.badge { display: inline-block; padding: 2px 10px; font-size: .78rem; font-weight: 700; color: #fff; background: var(--shu); border-radius: 99px; }
+
+/* 隠し方 */
 .way { position: relative; min-height: 20px; }
 .way-display-none .target { display: none; }
 .way-visibility-hidden .target { visibility: hidden; }
@@ -55,5 +93,63 @@ iframe { width: 100%; height: 130px; border: 1px solid #999; }
 .way-height-zero .target { height: 0; overflow: hidden; }
 .way-clip-path .target { clip-path: inset(50%); }
 .way-scale-zero .target { transform: scale(0); }
-.way-covered .cover { position: absolute; inset: 0; background: #fff; }
+.way-covered .cover { position: absolute; inset: 0; background: var(--paper); }
 .way-low-contrast .btn { color: #999; background: #fff; }
+
+/* ホーム */
+.hero { margin: -20px -16px 20px; padding: 28px 16px 24px; color: #fff; background: linear-gradient(180deg, rgb(16 30 56 / 55%), rgb(16 30 56 / 82%)), url("/area-kyoto.svg") 60% 40% / cover; }
+.hero .title { margin: 0 0 8px; font-size: 2rem; }
+.hero p { margin: 0 0 18px; max-width: 32em; }
+.hero .btn { margin: 0; color: var(--ai-deep); background: #ffd9a6; border-color: #ffd9a6; }
+
+/* 予約の画面 */
+.cards { list-style: none; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.card { position: relative; display: block; overflow: hidden; padding: 0 16px 14px; color: var(--ink); text-decoration: none; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; }
+.cards .card { height: 100%; overflow-wrap: anywhere; }
+.card .photo { display: block; width: calc(100% + 32px); max-width: none; height: auto; aspect-ratio: 2 / 1; margin: 0 -16px 12px; object-fit: cover; }
+.card-name { display: block; font-family: var(--mincho); font-size: 1.2rem; line-height: 1.45; }
+.card-meta, .card .price { display: block; margin: 2px 0; }
+.card-meta { color: var(--sub); }
+.card .badge { position: absolute; top: 12px; left: 12px; }
+.price { color: var(--ai-deep); }
+.price .num { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.price .yen { font-size: .8rem; }
+/* 予約一覧の行は押せない(押せるのは中のボタンだけ) */
+#list_bookings .card { padding: 16px; cursor: auto; border-left: 4px solid var(--koji); }
+#list_bookings .btn { margin: 10px 0 0; color: var(--shu); border-color: var(--shu); }
+#txt_count { color: var(--sub); }
+#txt_empty, #txt_loading { padding: 32px 16px; text-align: center; color: var(--sub); background: var(--surface); border-radius: var(--radius); }
+.photos { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 0 16px; }
+.photos figure { flex: 0 0 82%; margin: 0; scroll-snap-align: start; }
+.photos img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+.photos figcaption { margin: 6px 2px; font-size: .9rem; color: var(--sub); }
+#txt_notice { padding: 14px 16px; background: #fff6e9; border-left: 4px solid var(--koji); border-radius: 0 var(--round) var(--round) 0; }
+table, .table { width: 100%; border-collapse: collapse; margin: 16px 0; background: var(--surface); font-variant-numeric: tabular-nums; }
+caption, .caption { padding: 6px 0; text-align: left; font-weight: 700; background: var(--paper); }
+th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+thead th { color: var(--sub); font-size: .9rem; border-bottom: 2px solid var(--edge); }
+.tr { display: grid; grid-template-columns: 1fr 1fr; }
+.tr span { padding: 11px 12px; border-bottom: 1px solid var(--line); }
+.bottom-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px; padding: 12px 16px; background: var(--paper); border-top: 1px solid var(--line); }
+.bottom-bar .btn { width: 100%; margin: 0; text-align: center; }
+.modal { width: min(90vw, 440px); max-height: 80vh; overflow-y: auto; padding: 22px 20px 12px; color: var(--ink); background: var(--surface); border: 0; border-radius: 18px; box-shadow: 0 20px 60px rgb(16 30 56 / 40%); }
+dialog.modal::backdrop { background: rgb(16 30 56 / 55%); }
+.cover-all { position: fixed; z-index: 20; inset: 0; display: flex; align-items: center; justify-content: center; background: rgb(16 30 56 / 55%); }
+.toast { position: fixed; z-index: 5; left: 16px; right: 16px; bottom: 16px; padding: 14px 16px; color: #fff; background: var(--ink); border-radius: var(--round); box-shadow: 0 8px 30px rgb(16 30 56 / 35%); }
+.toast:empty { padding: 0; }
+
+@media (min-width: 600px) {
+  .main { padding: 28px 24px 56px; }
+  .sticky, .bottom-bar { margin-inline: -24px; padding-inline: 24px; }
+  .hero { margin: -28px -24px 24px; padding: 48px 24px 40px; }
+  .not-narrow { display: block; }
+  .btn.only-narrow, .drawer { display: none; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .photos figure { flex-basis: 45%; }
+}
+@media (min-width: 1024px) {
+  .grid, .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .photos figure { flex-basis: 32%; }
+}
+@media (prefers-reduced-motion: no-preference) { .btn, .card { transition: background-color .12s, box-shadow .12s; } }

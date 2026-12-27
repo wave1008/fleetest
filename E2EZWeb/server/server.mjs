@@ -7,8 +7,11 @@ import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HOTELS, bookingErrors, detailOf, searchHotels } from "./hotels.mjs";
+import { flows } from "./flows.mjs";
 
-const DIST = join(fileURLToPath(new URL(".", import.meta.url)), "..", "dist");
+// DIST は確かめ用の別ビルドを配るとき(scripts/read-dom.sh)だけ渡す
+const DIST = process.env.DIST ?? join(fileURLToPath(new URL(".", import.meta.url)), "..", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
 // 遅延の上限(ms)。DSL の既定の待ち5秒を超える形も作れるようにする
@@ -38,6 +41,26 @@ async function readForm(req) {
   return new URLSearchParams(text);
 }
 
+async function readJson(req) {
+  let text = "";
+  for await (const chunk of req) {
+    text += chunk;
+    if (text.length > 100_000) throw new Error("too large");
+  }
+  const value = JSON.parse(text);
+  if (!value || typeof value !== "object") throw new Error("not an object");
+  return value;
+}
+
+// 遅延とエラーはシナリオが指定したときだけ起こす(乱数にしない)
+async function delayed(url) {
+  const delay = Math.min(Math.max(Number(url.searchParams.get("delay")) || 0, 0), MAX_DELAY);
+  if (delay) await new Promise((r) => setTimeout(r, delay));
+  return url.searchParams.get("fail") === "1";
+}
+
+const freshState = () => ({ payment: "none", bookings: [], lastBooking: 0 });
+
 export function makeServers({ framePort }) {
   const sessions = new Map();
 
@@ -46,7 +69,7 @@ export function makeServers({ framePort }) {
     if (id && sessions.has(id)) return sessions.get(id);
     // Max-Age を付ける: 無いと、アプリの再起動で iOS は消え Android は残る
     const fresh = randomUUID();
-    const state = { payment: "none" };
+    const state = freshState();
     sessions.set(fresh, state);
     res.setHeader("set-cookie", `sid=${fresh}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax`);
     return state;
@@ -69,14 +92,51 @@ export function makeServers({ framePort }) {
     if (url.pathname === "/health") return json(res, 200, { status: "ok" });
     if (url.pathname === "/api/config") return json(res, 200, { framePort });
     if (url.pathname === "/api/rooms") {
-      // 遅延とエラーはシナリオが指定したときだけ起こす(乱数にしない)
-      const delay = Math.min(Math.max(Number(url.searchParams.get("delay")) || 0, 0), MAX_DELAY);
-      await new Promise((r) => setTimeout(r, delay));
-      if (url.searchParams.get("fail") === "1") return json(res, 500, { error: "空室を取得できませんでした" });
+      if (await delayed(url)) return json(res, 500, { error: "空室を取得できませんでした" });
       return json(res, 200, { rooms: Array.from({ length: 20 }, (_, i) => ({ id: i + 1, name: `部屋 ${String(i + 1).padStart(2, "0")}` })) });
     }
+    if (url.pathname === "/api/hotels") {
+      if (await delayed(url)) return json(res, 500, { error: "宿を取得できませんでした" });
+      return json(res, 200, searchHotels(url.searchParams));
+    }
+    const hotelId = /^\/api\/hotels\/(\d+)$/.exec(url.pathname)?.[1];
+    if (hotelId) {
+      if (await delayed(url)) return json(res, 500, { error: "宿を取得できませんでした" });
+      const hotel = HOTELS.find((h) => h.id === Number(hotelId));
+      return hotel ? json(res, 200, detailOf(hotel)) : json(res, 404, { error: "宿が見つかりません" });
+    }
     const session = sessionOf(req, res);
-    if (url.pathname === "/api/session") return json(res, 200, session);
+    if (await flows({ req, res, url, session, send, json, readJson, readForm, delayed })) return;
+    if (url.pathname === "/api/session") return json(res, 200, { payment: session.payment });
+    if (url.pathname === "/api/reset" && req.method === "POST") {
+      Object.assign(session, freshState());   // 呼んだセッションだけ(並列の端末の状態は残る)
+      return json(res, 200, { status: "ok" });
+    }
+    if (url.pathname === "/api/bookings" && req.method === "GET") {
+      if (await delayed(url)) return json(res, 500, { error: "予約の一覧を取得できませんでした" });
+      return json(res, 200, { bookings: session.bookings });
+    }
+    if (url.pathname === "/api/bookings" && req.method === "POST") {
+      const input = await readJson(req);
+      const errors = bookingErrors(input);
+      const check = url.searchParams.get("check") === "1";   // 検査だけ(保存しない・遅延と失敗を起こさない)
+      if (!check && await delayed(url)) return json(res, 500, { error: "予約を送れませんでした" });
+      if (Object.keys(errors).length) return json(res, 422, { errors });
+      if (check) return json(res, 200, { errors });
+      const hotel = HOTELS.find((h) => h.id === Number(input.hotelId));
+      const booking = { id: ++session.lastBooking, hotelId: hotel.id, hotel: hotel.name, name: String(input.name).trim(),
+                        date: String(input.date), guests: Number(input.guests) };
+      session.bookings.push(booking);
+      return json(res, 201, booking);
+    }
+    const bookingId = /^\/api\/bookings\/(\d+)$/.exec(url.pathname)?.[1];
+    if (bookingId && req.method === "DELETE") {
+      if (await delayed(url)) return json(res, 500, { error: "予約を取り消せませんでした" });
+      const index = session.bookings.findIndex((b) => b.id === Number(bookingId));
+      if (index < 0) return json(res, 404, { error: "予約がありません" });
+      session.bookings.splice(index, 1);
+      return json(res, 200, { status: "ok" });
+    }
     if (url.pathname === `${PLAIN}/payment` && req.method === "GET") {
       return send(res, 200, TYPES[".html"], html(`<div id="page_title">決済</div><form method="post" action="${PLAIN}/payment">
 <p><input id="pay_name" name="name" placeholder="カード名義"></p>

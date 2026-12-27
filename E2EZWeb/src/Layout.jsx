@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { PLAIN, UI } from "./ui.js";
 
 // 幅の3段階。app.css の @media と同じ条件で決める(innerWidth の比較にすると端数の幅で CSS と食い違いうる)
 const tierNow = () => (matchMedia("(min-width: 1024px)").matches ? "wide" : matchMedia("(min-width: 600px)").matches ? "medium" : "narrow");
-const LINKS = [["/", "ホーム"], ["/parts", "部品"], ["/hidden", "隠し方"]];
+const LINKS = [["/", "ホーム"], ["/parts", "部品"], ["/catalog", "カタログ"], ["/flows", "遷移"], ["/hidden", "隠し方"], ["/search", "宿を探す"], ["/bookings", "予約一覧"]];
 
 export function Layout() {
   const [size, setSize] = useState({ tier: tierNow(), width: window.innerWidth });
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const navigationType = useNavigationType();
   const menuButton = useRef(null), closeButton = useRef(null), main = useRef(null);
   // 開いたまま幅が広がると、CSS が引き出しを消した後も背面が inert のまま残る → 狭い幅のときだけ開いているとみなす
   const shown = open && size.tier === "narrow";
@@ -26,6 +27,9 @@ export function Layout() {
 
   // key は同じ画面のリンクを押したときも変わる(pathname だと閉じない)
   useEffect(() => setOpen(false), [location.key]);
+
+  // 画面を移ったら先頭から見せる(「戻る」はブラウザの復元に任せる)
+  useEffect(() => { if (navigationType !== "POP") window.scrollTo(0, 0); }, [location.pathname]);
 
   // 設定していない版は、題名・フォーカス・Esc・inert のどれも扱わない(以下の PLAIN)。
   // 画面を移ったら題名を変え、見出しへフォーカスを移す(最初の表示では奪わない)
