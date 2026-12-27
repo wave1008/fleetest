@@ -119,5 +119,8 @@ final class SearchClipContainerTests: XCTestCase {
         let list = FTRect(x: 0, y: 0, width: 400, height: 420)
         let peek = [e(1, "other", 0, 420, 5, kept: 1, scrollable: true), e(2, "webView", 400, 400, 6, kept: 2), e(3, "staticText", 410, 40, 7, kept: 3, web: true)]
         XCTAssertEqual(ContainerGeometry.searchClipContainer(of: peek[2], in: peek, inferring: true), list)
+        // 部品より低い WebView: 部品は一覧の中に丸ごと入るが、切っているのは WebView
+        let low = [e(1, "other", 0, 800, 5, kept: 1, scrollable: true), e(2, "webView", 100, 60, 6, kept: 2), e(3, "staticText", 150, 80, 7, kept: 3, web: true)]
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: low[2], in: low, inferring: true), low[1].frame)
     }
 }

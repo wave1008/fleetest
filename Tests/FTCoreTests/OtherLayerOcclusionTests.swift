@@ -316,6 +316,32 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertEqual(driver.queries.first?.identifier, "row_main_07")
     }
 
+    /// 断る直前の読み直し: 画面の切り替わりの途中の木に残った前の画面の部品は、読み直すと無い = 中心を座標で押す。
+    /// 覆いが残る・対象が動いた・まだ当たらない・対象が消えたときは断るまま
+    func testACoverGoneOnRereadIsNotRefused() async {
+        func run(after: [ElementInfo], then: HitTestAnswer) async -> (FakeQueryDriver, StepOutcome) {
+            let driver = FakeQueryDriver(elements: sheetTree(), screen: screen, answer: .hittable(false))
+            driver.afterFirstHitTest = (after, then)
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+            return (driver, outcome)
+        }
+        let gone = Array(sheetTree().prefix(2))
+        let (fired, outcome) = await run(after: gone, then: .hittable(true))
+        XCTAssertEqual(fired.taps, ["xy:201.0,430.0"], "\(outcome.status)")
+        XCTAssertTrue(outcome.driverFallback?.contains("was gone when it was read again") == true, "\(outcome.driverFallback ?? "nil")")
+        var moved = gone
+        moved[1] = element(2, "button", "row_main_07", "本文 07", FTRect(x: 0, y: 200, width: 402, height: 60), depth: 2)
+        for (name, after, then) in [("覆いが残る", sheetTree(), HitTestAnswer.hittable(true)), ("動いた", moved, .hittable(true)),
+                                    ("まだ当たらない", gone, .hittable(false)), ("答えなし", gone, .unavailable),
+                                    ("対象が消えた", Array(gone.prefix(1)), .hittable(true))] {
+            let (driver, refused) = await run(after: after, then: then)
+            XCTAssertTrue(driver.taps.isEmpty, "\(name): 撃った \(driver.taps)")
+            guard case .failed(let message) = refused.status else { XCTFail("\(name): \(refused.status)"); continue }
+            XCTAssertTrue(message.contains("cannot be hit"), "\(name): \(message)")
+        }
+    }
+
     func testTrueAndUnavailableAndUnresolvableStillFire() async {
         for answer in [HitTestAnswer.hittable(true), .unavailable, .unresolvable] {
             let (driver, outcome) = await run(sheetTree(), answer: answer)
@@ -1128,6 +1154,10 @@ private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
     var delivery: TapDelivery?
     var lastTapDelivery: TapDelivery? { delivery }
 
+    /// 最初の当たり判定の後に変わる画面(木と、次からの答え)
+    var afterFirstHitTest: (elements: [ElementInfo], answer: HitTestAnswer)?
+    private var switched: Bool { afterFirstHitTest != nil && !queries.isEmpty }
+
     init(elements: [ElementInfo], screen: FTRect, answer: HitTestAnswer, lands: TouchLandsResponse? = nil) {
         self.elements = elements
         self.screen = screen
@@ -1136,13 +1166,15 @@ private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
     }
 
     func hitTest(query: HitTestQuery) async -> HitTestAnswer {
+        let now = switched ? afterFirstHitTest!.answer : answer
         queries.append(query)
-        return answer
+        return now
     }
 
     func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        let now = switched ? afterFirstHitTest!.answer : answer
         queries.append(query)
-        return HitTestDetail(answer: answer, pointX: hitPoint?.x, pointY: hitPoint?.y)
+        return HitTestDetail(answer: now, pointX: hitPoint?.x, pointY: hitPoint?.y)
     }
 
     /// 点ごとの届く先(nil = どの点でも `lands`)
@@ -1168,7 +1200,7 @@ private final class FakeQueryDriver: AppDriver, @unchecked Sendable {
     func press(ref: Int, duration: Double) async throws {}
     func swipe(_ direction: FTSwipeDirection) async throws {}
     func snapshot() async throws -> SnapshotResponse {
-        SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)
+        SnapshotResponse(sessionBundleID: nil, screen: screen, elements: switched ? afterFirstHitTest!.elements : elements, truncatedCount: 0)
     }
 }
 

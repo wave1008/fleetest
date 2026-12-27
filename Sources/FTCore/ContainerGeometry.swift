@@ -323,8 +323,9 @@ public enum ContainerGeometry {
         guard var window = page ?? frames.popLast()?.frame else { return nil }
         for (frame, holds) in frames.reversed() {
             guard let cut = ScrollGeometry.intersection(window, frame), canHold(cut, element.frame) || !canHold(frame, element.frame) else {
-                // WebView を載せたアプリの一覧(本物の親)の縁から少しだけ見えている、または外へ出ている = その一覧を送れば見える
-                if holds { return frame }
+                // WebView を載せたアプリの一覧(本物の親)の縁から部品がはみ出している = その一覧を送れば見える。一覧に丸ごと入っているなら、
+                // 切っているのは WebView の側(低い・送られて縁だけ残った)= 一覧の枠を返すと「見えている」と読む
+                if holds, !TapTargetGeometry.contains(frame, element.frame) { return frame }
                 continue
             }
             window = cut
