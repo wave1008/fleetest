@@ -173,9 +173,8 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         func tree(_ y: Double) -> SnapshotResponse {
             SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [button(1, x: 16, y: y, h: 60)], truncatedCount: 0)
         }
-        let signature: (SnapshotResponse) -> String = { "\($0.elements.map(\.frame.y))" }
         func moved(_ everMoved: Bool, _ previous: SnapshotResponse?, _ current: SnapshotResponse) -> Bool {
-            ScrollSearchVerdict.contentMoved(everMoved: everMoved, previous: previous, current: current, signature: signature)
+            ScrollSearchVerdict.contentMoved(everMoved: everMoved, previous: previous, current: current, same: { $0.elements.map(\.frame.y) == $1.elements.map(\.frame.y) })
         }
         XCTAssertTrue(moved(false, tree(100), tree(50)))
         XCTAssertFalse(moved(false, tree(100), tree(100)))

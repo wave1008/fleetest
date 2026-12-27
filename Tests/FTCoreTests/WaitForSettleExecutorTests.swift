@@ -97,7 +97,54 @@ final class WaitForSettleExecutorTests: XCTestCase {
             FlowStep(action: "waitForSettle", locator: FlowLocator(id: "list"), timeout: 5))
         XCTAssertTrue(isPassed(outcome.status), "\(outcome.status)")
         XCTAssertEqual(driver.waitForSettleRequests.count, 1)
-        XCTAssertEqual(driver.waitForSettleRequests.first?.request.region, listFrame)
+        // 文字だけの要素は、ブリッジが縁を削った後がちょうど枠になるよう広げて送る(最後の桁は枠の右端にしか無い)
+        let sent = try XCTUnwrap(driver.waitForSettleRequests.first?.request.region)
+        let compared = BridgeAPI.waitForSettleCompareRect(sent)
+        XCTAssertEqual(compared.x, listFrame.x, accuracy: 0.001)
+        XCTAssertEqual(compared.y, listFrame.y, accuracy: 0.001)
+        XCTAssertEqual(compared.width, listFrame.width, accuracy: 0.001)
+        XCTAssertEqual(compared.height, listFrame.height, accuracy: 0.001)
+        // 容器は枠のまま(縁のインジケータのフェードを拾わない)
+        var container = element(1, id: "list", frame: listFrame)
+        container.type = "scrollView"
+        XCTAssertEqual(BridgeAPI.waitForSettleRegion(for: container), listFrame)
+    }
+
+    /// 画素を比べられない端末(画面が2枚)では、木が静止の窓の間ずっと同じでなければ静止と言わない(2枚の一致では足りない)
+    func testWithoutPixelsTheTreeMustStayTheSameForTheWholeWindow() async {
+        func driver(_ trees: [[ElementInfo]]) -> FakeAppDriver {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: trees)
+            driver.waitForSettleResponses = [WaitForSettleResponse(settled: true, elapsedMs: 0, frames: 0, comparedPixels: false)]
+            return driver
+        }
+        // 2回ずつ同じ木が続いてから変わる
+        let pairs = (0..<200).map { [element(1, id: "ticker", label: "n\($0 / 2)", frame: listFrame)] }
+        let failed = await makeExecutor(driver(pairs)).execute(FlowStep(action: "waitForSettle", timeout: 1.5, quietSeconds: 0.5))
+        XCTAssertTrue((message(failed.status) ?? "").hasPrefix("the accessibility tree kept changing"), "\(failed.status)")
+        let start = ContinuousClock.now
+        let passed = await makeExecutor(driver([[element(1, id: "list", frame: listFrame)]])).execute(
+            FlowStep(action: "waitForSettle", timeout: 3, quietSeconds: 0.5))
+        XCTAssertTrue(isPassed(passed.status), "\(passed.status)")
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - start, .milliseconds(500))
+    }
+
+    /// 見ている間に要素が伸びた・動いたら、今の枠で確かめ直す。同じ枠に落ち着けば通り、時間が足りなければ赤
+    func testAnElementThatResizedIsWatchedAgainAtItsNewFrame() async throws {
+        let grown = FTRect(x: 10, y: 20, width: 340, height: 400)
+        func driver() -> FakeAppDriver {
+            FakeAppDriver(name: "primary", log: CallLog(), snapshotElements:
+                [[element(1, id: "list", frame: listFrame)]] + (0..<80).map { _ in [element(1, id: "list", frame: grown)] })
+        }
+        let settling = driver()
+        let passed = await makeExecutor(settling).execute(
+            FlowStep(action: "waitForSettle", locator: FlowLocator(id: "list"), timeout: 5))
+        XCTAssertTrue(isPassed(passed.status), "\(passed.status)")
+        XCTAssertEqual(settling.waitForSettleRequests.count, 2)
+        let last = try XCTUnwrap(settling.waitForSettleRequests.last?.request.region)
+        XCTAssertEqual(BridgeAPI.waitForSettleCompareRect(last).width, grown.width, accuracy: 0.001)
+        let short = await makeExecutor(driver()).execute(
+            FlowStep(action: "waitForSettle", locator: FlowLocator(id: "list"), timeout: 0.8))
+        XCTAssertTrue((message(short.status) ?? "").contains("moved or resized"), "\(short.status)")
     }
 
     /// iOS は常に XCUITest 側で撮る。inapp-boost モードで in-app(driver)へ先に送ると、画面全体を撮れず主スレッドも塞ぐ。
@@ -448,5 +495,37 @@ final class WaitForSettleExecutorTests: XCTestCase {
         XCTAssertTrue(isPassed(outcome.status), "\(outcome.status)")
         XCTAssertEqual(executor.lastInteraction?.description, before)
         XCTAssertNotNil(executor.lastTapTarget)
+    }
+
+    /// id の無い要素が伸びた回も、手のロケータで引き直して新しい枠で確かめ直す。消えていたら事実を残す
+    func testAResizedElementWithoutAnIdIsFoundAgainByItsLocator() async throws {
+        let grown = FTRect(x: 10, y: 20, width: 340, height: 400)
+        let first = [element(1, id: "", label: "合計", frame: listFrame)]
+        let settling = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements:
+            [first] + (0..<80).map { _ in [element(1, id: "", label: "合計", frame: grown)] })
+        let step = FlowStep(action: "waitForSettle", locator: FlowLocator(label: "合計"), timeout: 5)
+        let passed = await makeExecutor(settling).execute(step)
+        XCTAssertTrue(isPassed(passed.status), "\(passed.status)")
+        XCTAssertEqual(settling.waitForSettleRequests.count, 2)
+        let vanishing = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements:
+            [first] + (0..<80).map { _ in [element(2, id: "", label: "別", frame: grown)] })
+        let gone = await makeExecutor(vanishing).execute(step)
+        XCTAssertTrue(isPassed(gone.status), "\(gone.status)")
+        XCTAssertTrue(gone.driverFallback?.contains("was gone") == true, gone.driverFallback ?? "nil")
+    }
+
+    /// 画素を比べない回は、値だけの変化も動きに数える(画素を比べた回は段1が見ているので数えない)
+    func testValueOnlyChangesCountOnlyWithoutPixels() {
+        func tree(_ value: String) -> SnapshotResponse {
+            var bar = element(1, id: "bar", frame: listFrame)
+            bar.value = value
+            return SnapshotResponse(sessionBundleID: nil, screen: listFrame, elements: [bar], truncatedCount: 0)
+        }
+        func same(_ includingState: Bool) -> Bool {
+            TreeSyncSignature.entries(tree("10%"), region: nil, includingState: includingState)
+                == TreeSyncSignature.entries(tree("11%"), region: nil, includingState: includingState)
+        }
+        XCTAssertFalse(same(true))
+        XCTAssertTrue(same(false))
     }
 }

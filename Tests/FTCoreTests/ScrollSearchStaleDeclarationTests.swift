@@ -37,6 +37,8 @@ private final class StaleDeclarationDriver: AppDriver {
     func press(ref: Int, duration: Double) async throws {}
     func swipe(_ direction: FTSwipeDirection) async throws { move(direction) }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { move(direction) }
+    func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
+              pressSeconds: Double, durationSeconds: Double) async throws { move(toY < fromY ? .up : .down) }
     private func move(_ direction: FTSwipeDirection) {
         swipes += 1
         if onlyTextChanges || relayout > 0 { return }
@@ -180,6 +182,18 @@ final class ScrollSearchStaleDeclarationTests: XCTestCase {
         _ = await executor.execute(down)
         let outcome = await executor.execute(toTop)
         XCTAssertFalse(note(outcome).contains("stale report"), note(outcome))
+    }
+
+    /// `swipe` / `flick` で離れた後の「上に無い」も、古い上端の申告で緑にしない
+    func testAbsenceAboveAfterASwipeOrFlickIsNotPassedOnAStaleReport() async {
+        for step in [FlowStep(action: "swipe", direction: "up"), FlowStep(action: "flick", direction: "bottomToTop")] {
+            let driver = StaleDeclarationDriver()
+            let executor = executor(driver)
+            guard case .passed = await executor.execute(step).status else { XCTFail("\(step.action ?? "")"); continue }
+            guard driver.swipes == 1 else { XCTFail("\(step.action ?? ""): \(driver.swipes)"); continue }
+            guard case .failed(let message) = await executor.execute(absentAbove).status else { XCTFail("\(step.action ?? "")"); continue }
+            XCTAssertTrue(message.contains("what is above was not searched"), message)
+        }
     }
 
     func testDepartureBySearchIsSeenToo() async {

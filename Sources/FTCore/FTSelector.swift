@@ -1154,12 +1154,18 @@ public struct FTSelector {
             return "missing a condition before or after `&&`: \"\(text)\""
         }
         var seen: Set<String> = []
+        var cutPattern = ""
         for token in tokens {
-            if let error = tokenError(token) { return error }
+            if let error = tokenError(token) { return error + cutPattern }
             if let attribute = attributeName(token) {
                 if !seen.insert(attribute).inserted {
-                    return "the same condition is written twice (\(attribute)): \"\(text)\""
+                    return "the same condition is written twice (\(attribute)): \"\(text)\"" + cutPattern
                 }
+            }
+            if cutPattern.isEmpty, let name = token.split(separator: "=").first,
+               isRegexFilterName(name.trimmingCharacters(in: CharacterSet(charactersIn: "! "))) {
+                cutPattern = " (a pattern ends at `&&`, so this one was read as \"\(token)\";"
+                    + " to match a literal `&&`, write `&{2}` in the pattern)"
             }
         }
         // 絞り込み条件が1つも無い節(`[2]` だけ等)はスコープの中でしか意味を持たない

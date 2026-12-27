@@ -178,4 +178,10 @@ final class WebViewShotCompositeTests: XCTestCase {
             hasWebViewNode: false, reason: .appNotRunning),
             "アプリが起きていない形は devtools 以外の理由なので案内するはず")
     }
+
+    /// ブラウザ自身の画面にはアプリの WebView の補いも警告も当てない
+    func testTheBrowserItselfIsNotTreatedAsAnAppWebView() {
+        XCTAssertFalse(WebViewShotComposite.canFillFromApp(packageID: "com.android.chrome"))
+        XCTAssertTrue(WebViewShotComposite.canFillFromApp(packageID: "com.example.app"))
+    }
 }

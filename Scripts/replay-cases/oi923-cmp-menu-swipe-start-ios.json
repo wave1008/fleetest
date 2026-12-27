@@ -1,0 +1,36 @@
+{
+  "id": "oi923-cmp-menu-swipe-start-ios",
+  "finding": "OI-923: iOS の CMP の DropdownMenu(xcuitest の木は画面いっぱいの入れ物と項目だけ)を開いたまま裏の対象を scroll: で探すと、画面の中央からの払いがメニューを閉じて裏を押し ✅",
+  "platform": "ios",
+  "setup": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch): メニューを開いたまま裏の欄を探して押す",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_menu' scroll: .down waitSeconds: 5; tap '#btn_open_menu'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#field_fruit' scroll: .down maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "expect": ["menu_item_copy"],
+      "reject": ["id=field_fruit"]
+    },
+    {
+      "name": "MCP 形(ft_scroll_to): 逆向きに探す",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2ex", "steps": "tap '#nav_menu' scroll: .down waitSeconds: 5; tap '#btn_open_menu'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_scroll_to", { "selector": "#field_fruit", "direction": "up" }]
+      ],
+      "allowErrors": true,
+      "expect": ["menu_item_copy"],
+      "reject": ["id=field_fruit"]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "端のメニューの判定(`SheetScrim.edgeMenuItems`)だけ外した版の MCP で2形とも 3/3 赤(メニューが閉じて裏の欄が見える)・直した版は 0/3(2026-12-27・手元 iPhone 18 Pro(iOS 27.3)-01・xcuitest)"
+}

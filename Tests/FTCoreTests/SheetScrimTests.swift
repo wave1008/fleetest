@@ -1,6 +1,6 @@
 // 申告の無い iOS の木(XCUITest)で、探索の始めにあったシートの暗幕が払いの後に消えたら、裏で見つけた要素を押さずに止める(DR-331)。
 // 枠は xcuitest モードの E2EX-CMP のボトムシートで採った実物(縦: 暗幕 0,0 402x437・横: 0,0 874x402)。
-// 破ると: 探索の払いがシートを閉じ、裏の対象を押して注記なしの緑(OI-786 の CMP の形)
+// 破ると: 探索の払いがシートを閉じ、裏の対象を押して注記なしの緑(CMP の形)
 import XCTest
 @testable import FTCore
 
@@ -81,12 +81,120 @@ final class SheetScrimTests: XCTestCase {
         XCTAssertNil(SheetScrim.find(in: snap([page, handle, row(12, y: 323, width: 300), row(13, y: 379), cover], portrait)), "幅が違う")
     }
 
+    // MARK: - 払いの始点
+
+    private let tablet = FTRect(x: 0, y: 0, width: 1032, height: 1376)
+    /// iPad Pro 13 の E2EX-CMP のシート(in-app・xcuitest とも同じ枠)
+    private var tabletSheet: [ElementInfo] {
+        [el(1, "scrollView", nil, tablet, scrollable: true),
+         el(2, "button", nil, FTRect(x: 492, y: 884, width: 48, height: 48)),
+         el(3, "staticText", "txt_sheet_title", FTRect(x: 212, y: 948, width: 108, height: 24)),
+         el(4, "button", "row_sheet_00", FTRect(x: 212, y: 1020, width: 608, height: 56)),
+         el(5, "button", "row_sheet_06", FTRect(x: 212, y: 1356, width: 608, height: 56)),
+         el(30, "button", nil, tablet)]
+    }
+    /// 同じくドロワー
+    private var tabletDrawer: [ElementInfo] {
+        [el(1, "scrollView", nil, tablet, scrollable: true),
+         el(2, "button", "btn_back", FTRect(x: 4, y: 40, width: 48, height: 48)),
+         el(3, "button", nil, FTRect(x: 360, y: 96, width: 672, height: 1260)),
+         el(4, "button", "drawer_item_inbox", FTRect(x: 0, y: 152, width: 360, height: 56))]
+    }
+
+    func testTheSwipeStartsInsideThePanelWhenTheDefaultStartIsOnItsScrim() {
+        XCTAssertEqual(SheetScrim.openPanelRegion(in: snap(tabletSheet, tablet), finger: .up), FTRect(x: 212, y: 884, width: 608, height: 492))
+        XCTAssertEqual(SheetScrim.openPanelRegion(in: snap(tabletDrawer, tablet), finger: .up), FTRect(x: 0, y: 96, width: 360, height: 1260))
+        XCTAssertNil(SheetScrim.openPanelRegion(in: snap(tabletSheet, tablet), finger: .left), "横の払い")
+    }
+
+    func testTheDefaultSwipeStaysWhenItAlreadyStartsOnThePanelOrThereIsNoRoom() {
+        XCTAssertNil(SheetScrim.openPanelRegion(in: snap([page] + sheetRows + [el(30, "button", nil, FTRect(x: 0, y: 0, width: 402, height: 368)),
+                                                                               el(31, "button", "row_x", FTRect(x: 16, y: 380, width: 370, height: 480))], portrait), finger: .up),
+                     "電話の幅のシートは画面の中心が面の上")
+        let phoneDrawer = [el(3, "button", nil, FTRect(x: 360, y: 96, width: 42, height: 744)),
+                           el(4, "button", "drawer_item_inbox", FTRect(x: 0, y: 152, width: 360, height: 56))]
+        XCTAssertNil(SheetScrim.openPanelRegion(in: snap(phoneDrawer, portrait), finger: .up), "電話のドロワー")
+        let canvas = [el(1, "button", nil, FTRect(x: 0, y: 0, width: 402, height: 790)), el(2, "button", "tab", FTRect(x: 0, y: 790, width: 402, height: 84))]
+        XCTAssertNil(SheetScrim.openPanelRegion(in: snap(canvas, portrait), finger: .up), "全面のキャンバスと下のタブバー")
+    }
+
+    /// 画面全体の暗幕はシートの行の手前と数えない(空打ちを省くと、慣性の残る一覧がタップを吸って行が選ばれない)。別の手前の要素は数える
+    func testTheScrimDoesNotSuppressTheEmptyDragOnASheetRow() {
+        let row = tabletSheet[3]
+        XCTAssertTrue(EmptyDragGeometry.emptyDragIsSafe(x: 516, y: 1048, of: row, in: tabletSheet, screen: tablet))
+        let floating = el(20, "button", "fab", FTRect(x: 490, y: 1020, width: 56, height: 56))
+        XCTAssertFalse(EmptyDragGeometry.emptyDragIsSafe(x: 516, y: 1048, of: row, in: Array(tabletSheet.dropLast()) + [floating, tabletSheet[5]], screen: tablet))
+        func suppressed(_ elements: [ElementInfo]) -> Bool {
+            EmptyDragGeometry.endsInSamePressable(from: (516, 1048), to: (824, 1048), of: row, vertical: true, alongAxisMinTravel: 22,
+                                                  in: elements, screen: tablet)
+        }
+        XCTAssertFalse(suppressed(tabletSheet), "行の外で離す空打ちは暗幕のクリックにならない")
+        let bar = el(21, "button", "bar", FTRect(x: 0, y: 1020, width: 1032, height: 56))
+        XCTAssertTrue(suppressed(Array(tabletSheet.dropLast()) + [bar, tabletSheet[5]]), "手前の全幅のボタン")
+    }
+
+    func testAStripWithContentOnBothSidesIsNotASideScrim() {
+        let header = el(9, "staticText", "title", FTRect(x: 400, y: 50, width: 200, height: 28))
+        XCTAssertNil(SheetScrim.sideScrim(in: snap(tabletDrawer + [header], tablet)), "帯の上に別の要素")
+        XCTAssertNotNil(SheetScrim.sideScrim(in: snap(tabletDrawer, tablet)))
+    }
+
+    /// 動かないドロワーの中を払った後、画面いっぱいの入れ物の中央(= 外の幕)で払い直さない。電話の幅では従来どおり払い直す
+    func testTheRedirectDoesNotStartOnTheScrimOfAnOpenPanel() {
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "x"), direction: "up")
+        func target(_ snapshot: SnapshotResponse) -> ElementInfo? {
+            ContainerRedirect.target(in: snapshot, step: step, vertical: true, alreadyTried: false, contentEverMoved: false,
+                                     finger: .up, liftedModal: false)
+        }
+        XCTAssertNil(target(snap(tabletDrawer, tablet)))
+        let phone = [page, el(3, "button", nil, FTRect(x: 360, y: 96, width: 42, height: 744)),
+                     el(4, "button", "drawer_item_inbox", FTRect(x: 0, y: 152, width: 360, height: 56))]
+        XCTAssertEqual(target(snap(phone, portrait))?.ref, 1)
+    }
+
+    /// 配線: 端送りの払いも面の中の座標で撃たれる
+    func testTheEdgeSendSwipesInsideTheSheet() async {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tabletSheet])
+        driver.screenOverride = tablet
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .compose)
+        _ = await executor.execute(FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 2))
+        let paths = driver.swipePaths
+        XCTAssertFalse(paths.isEmpty)
+        XCTAssertTrue(paths.allSatisfy { ($0?.fromY ?? 0) > 884 }, "\(paths)")
+    }
+
+    /// 配線: 下端に少しだけ出た対象の寄せも面の中から掴む(xcuitest の E2EX-CMP で採った形: 画面いっぱいの枠の中央付近 y816 から掴み、シートが閉じた)
+    func testTheLeadingEdgeNudgeStartsInsideTheSheet() async {
+        // 高さ 56 = 画面の下へはみ出す(見切れの寄せ)/ 20 = 見えている部分へ切り詰められる(縁の寄せ)。寄せの経路が別
+        for height in [56.0, 20.0] {
+            let moved = tabletSheet.filter { $0.ref != 5 && $0.ref != 4 }
+                + [el(4, "button", "row_sheet_00", FTRect(x: 212, y: 990, width: 608, height: 56)),
+                   el(25, "button", "row_sheet_25", FTRect(x: 212, y: 1356, width: 608, height: height))]
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tabletSheet, moved.sorted { $0.ref < $1.ref }])
+            driver.screenOverride = tablet
+            _ = await run(driver, target: "row_sheet_25", direction: "up")
+            XCTAssertFalse(driver.dragCalls.isEmpty, "\(height): \(driver.log.entries)")
+            XCTAssertTrue(driver.dragCalls.allSatisfy { $0.fromY > 884 && $0.toY > 884 }, "\(height): \(driver.dragCalls)")
+        }
+    }
+
+    /// 配線: 探索の払いが面の中の座標で撃たれる
+    func testTheSearchSwipesInsideTheSheet() async {
+        let found = tabletSheet + [el(25, "button", "row_sheet_25", FTRect(x: 212, y: 1100, width: 608, height: 56))]
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [tabletSheet, found.sorted { $0.ref < $1.ref }])
+        driver.screenOverride = tablet
+        _ = await run(driver, target: "row_sheet_25")
+        let paths = driver.swipePaths.compactMap { $0 }
+        XCTAssertFalse(paths.isEmpty)
+        XCTAssertTrue(paths.allSatisfy { $0.fromY > 884 && $0.fromX > 212 && $0.fromX < 820 }, "\(paths)")
+    }
+
     // MARK: - 探索
 
-    private func run(_ driver: FakeAppDriver, target: String) async -> StepOutcome {
+    private func run(_ driver: FakeAppDriver, target: String, direction: String = "down") async -> StepOutcome {
         driver.advancesOnSends = true
         let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .compose)
-        return await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: target), direction: "down", maxSwipes: 3,
+        return await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: target), direction: direction, maxSwipes: 3,
                                                occlusionGuard: false))
     }
 
@@ -111,5 +219,73 @@ final class SheetScrimTests: XCTestCase {
         let outcome = await run(driver, target: "row_sheet_25")
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertTrue(driver.log.entries.contains { $0.hasPrefix("primary.tap") })
+    }
+
+    // MARK: - 幕の無い島(CMP のダイアログ・xcuitest の木)
+
+    /// 実測の木(iPhone 18 Pro・E2E-CMP のダイアログ)
+    private var dialog: [ElementInfo] {
+        [el(0, "scrollView", nil, FTRect(x: 0, y: 0, width: 402, height: 874), scrollable: true),
+         el(1, "staticText", "txt_dialog_title", FTRect(x: 85, y: 403, width: 232, height: 24)),
+         el(2, "button", "btn_dialog_cancel", FTRect(x: 126, y: 451, width: 114, height: 48)),
+         el(3, "button", "btn_dialog_ok", FTRect(x: 248, y: 451, width: 68, height: 48))]
+    }
+
+    func testTheSearchSwipesStartInsideADialogWithoutAScrim() async {
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [dialog])
+        driver.screenOverride = FTRect(x: 0, y: 0, width: 402, height: 874)
+        _ = await run(driver, target: "tab_about")
+        XCTAssertFalse(driver.swipePaths.isEmpty)
+        XCTAssertTrue(driver.swipePaths.allSatisfy { $0?.fromX == 201 && $0?.fromY == 437 }, "\(driver.swipePaths)")
+    }
+
+    /// in-app の払いは要素への送り。軌跡を渡すと本物の指の払いに替わり、中身の少ない画面の引っ張って更新が走る
+    func testTheInAppSwipeKeepsItsOwnFormOnAnIsland() {
+        let tree = snap(dialog, FTRect(x: 0, y: 0, width: 402, height: 874))
+        for inApp in [false, true] {
+            let executor = StepExecutor(driver: FakeAppDriver(name: "primary", log: CallLog()), primaryCaptureOmitsSystemUI: inApp,
+                                        isAndroid: false, tunables: RunTunables())
+            let path = executor.unframedSwipeInsideOpenPanel(step: FlowStep(action: "scrollToTop", direction: "down"), intent: .edge, in: tree)
+            XCTAssertEqual(path == nil, inApp)
+        }
+    }
+
+    func testAnIslandKeepsTheDefaultSwipeWhenItReachesAnEdgeOrCouldBeReleasedOn() {
+        let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertNil(SheetScrim.contentIsland(in: snap(dialog + [el(4, "other", "tabbar", FTRect(x: 0, y: 800, width: 402, height: 74))], screen)))
+        let full = FTSwipePath(fromX: 201, fromY: 700, toX: 201, toY: 200)
+        XCTAssertNotNil(SheetScrim.startingInsideIsland(full, island: FTRect(x: 85, y: 403, width: 232, height: 96), screen: screen))
+        XCTAssertNil(SheetScrim.startingInsideIsland(full, island: FTRect(x: 16, y: 162, width: 250, height: 146), screen: screen), "端のメニュー")
+        XCTAssertNil(SheetScrim.startingInsideIsland(full, island: FTRect(x: 85, y: 150, width: 232, height: 400), screen: screen), "項目の上で離す")
+        XCTAssertNil(SheetScrim.startingInsideIsland(full, island: FTRect(x: 16, y: 300, width: 370, height: 500), screen: screen), "大きな島")
+    }
+
+    // MARK: - 端に付くメニュー(CMP の DropdownMenu・xcuitest の木)
+
+    /// 実測の木(iPhone 18 Pro・E2EX-CMP のメニュー)
+    private var edgeMenu: [ElementInfo] {
+        [el(0, "scrollView", nil, FTRect(x: 0, y: 0, width: 402, height: 874), scrollable: true)]
+            + (0..<3).map { el($0 + 1, "button", "menu_\($0)", FTRect(x: 16, y: 198 + Double($0) * 52, width: 112, height: 48)) }
+    }
+
+    func testTheSearchSwipesStartOnAnItemOfAMenuAttachedToAnEdge() async {
+        for finger in ["up", "down"] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [edgeMenu])
+            driver.screenOverride = FTRect(x: 0, y: 0, width: 402, height: 874)
+            _ = await run(driver, target: "field_fruit", direction: finger)
+            XCTAssertFalse(driver.swipePaths.isEmpty)
+            XCTAssertTrue(driver.swipePaths.allSatisfy { p in
+                guard let p else { return false }
+                let onItem = edgeMenu.dropFirst().contains { $0.frame.containsClosed(x: p.fromX, y: p.fromY) }
+                return onItem && (finger == "up" ? p.toY < 198 : p.toY > 350)
+            }, "\(finger): \(driver.swipePaths)")
+        }
+    }
+
+    func testAScreenWithTextThatIsNotAnItemIsNotAnEdgeMenu() {
+        let screen = FTRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertNotNil(SheetScrim.edgeMenuItems(in: snap(edgeMenu, screen)))
+        XCTAssertNil(SheetScrim.edgeMenuItems(in: snap(edgeMenu + [el(9, "staticText", "title", FTRect(x: 16, y: 120, width: 90, height: 24))], screen)))
+        XCTAssertNil(SheetScrim.edgeMenuItems(in: snap(dialog, screen)), "中央のダイアログは別の判定")
     }
 }

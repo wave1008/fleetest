@@ -1,0 +1,36 @@
+{
+  "id": "oi583-cmp-dialog-swipe-start-ios",
+  "finding": "OI-583 / OI-786: 塗り順もモーダルの申告も無い iOS の木(xcuitest・CMP)で、ダイアログを開いたまま裏の対象を scroll: で探すと、ブリッジ既定の払いがダイアログを閉じて裏のタブを押し ✅。払いを画面の中央(ダイアログの中)からの軌跡で送り、閉じない",
+  "platform": "ios",
+  "setup": [
+    ["ft_rotate", { "orientation": "portrait" }]
+  ],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch): ダイアログを開いたまま裏のタブを探して押す",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2e", "steps": "tap '#nav_dialog' scroll: .down waitSeconds: 5; tap '#btn_show_dialog'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_batch", { "steps": "tap '#tab_about' scroll: .down maxSwipes: 3" }]
+      ],
+      "allowErrors": true,
+      "expect": ["txt_dialog_title"],
+      "reject": ["txt_about_marker"]
+    },
+    {
+      "name": "MCP 形(ft_scroll_to): 逆向きに探す",
+      "steps": [
+        ["ft_batch", { "launch": "com.ftester.e2e", "steps": "tap '#nav_dialog' scroll: .down waitSeconds: 5; tap '#btn_show_dialog'" }],
+        ["$wait", { "seconds": 1 }],
+        ["ft_scroll_to", { "selector": "#btn_show_dialog", "direction": "up" }]
+      ],
+      "allowErrors": true,
+      "expect": ["txt_dialog_title"],
+      "reject": ["btn_show_dialog"]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で2形とも 3/3 赤(DSL 形は裏のタブを押して情報の画面へ、MCP 形はダイアログが閉じて裏が見える)・直した版は 0/3(2026-12-26・手元 iPhone 18 Pro(iOS 27.3)-03 / -04・xcuitest)"
+}

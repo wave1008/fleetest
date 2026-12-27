@@ -1,0 +1,202 @@
+{
+  "id": "chrome-page-scroller-edges-and",
+  "finding": "本文が body 自身や内側の一覧で送られるページで、別の小さな枠やページ自体の動きだけを見て「もう端」と読み、本文を送らずに ✅",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "body 自身が送れるページ: 末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/body-scroller.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 59\""
+      ],
+      "reject": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "body 自身が送れるページ: 末尾から先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/body-scroller.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ],
+      "reject": [
+        "\"row 59\""
+      ]
+    },
+    {
+      "name": "少しだけ動くページの内側の一覧: 末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/page-with-inner-list.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 59\""
+      ],
+      "reject": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "少しだけ動くページの内側の一覧: 末尾から先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/page-with-inner-list.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ],
+      "reject": [
+        "\"row 59\""
+      ]
+    },
+    {
+      "name": "地図の下の一覧(画面の中央にかからない): 末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/map-and-list.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 59\""
+      ],
+      "reject": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "地図の下の一覧(画面の中央にかからない): 末尾から先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/map-and-list.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ],
+      "reject": [
+        "\"row 59\""
+      ]
+    },
+    {
+      "name": "横へはみ出すページ: 末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/wide-table.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "\"last line\""
+      ],
+      "reject": [
+        "\"row 00\""
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で「末尾へ」が2形とも 3/3 赤・直した版は 0/3。「末尾から先頭へ」は対照(2026-12-27・手元 Pixel 4a・Chrome)"
+}

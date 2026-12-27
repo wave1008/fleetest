@@ -15,6 +15,7 @@ extension AndroidDriver {
         // ref 無し = 焦点の欄を消す。解除画面(PIN)が焦点を持つと、その欄(空の PIN)を「消した」と読み返して成功を返し、
         // アプリの欄は残っていた。覆いが焦点を持つなら撃たない(ft_type と同じ理由・同じ文言)
         if ref == nil, shadeHoldsInputFocus() { throw Self.coveredFieldError() }
+        if try await typedIntoBrowserPage(ref: ref, text: nil) { return }
         do {
             try await withoutStepExpectation { try await withBridge { try await $0.clearInput(ref: target) } }
         } catch let error as DriverError {
@@ -132,6 +133,12 @@ extension AndroidDriver {
         let target = bridgeRef(ref)
         let (main, hasTrailingNewline) = Self.splitTrailingNewline(text)
         do {
+            if try await typedIntoBrowserPage(ref: ref, text: main) {
+                noteInnerNewline(main)
+                typedSinceLastTap = true
+                if hasTrailingNewline { try await sendEnter() }
+                return
+            }
             guard hasTrailingNewline else {
                 pendingTypeNote = try await withoutStepExpectation { try await withBridge {
                     try await $0.type(ref: target, text: text)

@@ -97,7 +97,7 @@ test("failPendingServeRequest: 時間切れ・自分で止めたのでない終�
   assert.match(body, /error: deliveryUnknown \? message \+ t\("live\.deliveryUnknownHint"\) : message, bridgeStarting: false,\s*deliveryUnknown,/,
     "届いたか分からないときだけ案内を付ける(それ以外は接続系の文言のまま = 復帰で消える)");
   assert.match(source, /this\.failPendingServeRequest\(serveTimeoutMessage\(\), true\);/, "時間切れは届いたか分からない");
-  assert.match(source, /this\.failPendingServeRequest\(serveClosedMessage\(\), !selfInitiated\);/,
-    "終了は自分で止めたとき以外すべて(応答前の終了も、命令を読んだ後に落ちたのと見分けられない)");
+  assert.match(source, /this\.failPendingServeRequest\(serveClosedMessage\(\), !selfInitiated && !endedByItself\);/,
+    "終了は、自分で止めたとき・断って自分で終わったとき以外すべて(応答前の終了も、命令を読んだ後に落ちたのと見分けられない)");
   assert.equal((source.match(/this\.failPendingServeRequest\(/g) ?? []).length, 2, "呼び手は時間切れと終了の2つ");
 });

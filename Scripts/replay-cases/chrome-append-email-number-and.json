@@ -1,0 +1,23 @@
+{
+  "id": "chrome-append-email-number-and",
+  "finding": "email / number の欄はページの側からカーソルを置けず、継ぎ足しの type が押した位置(値の途中)へ入ったまま ✅",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "MCP 形(ft_type replace: false)",
+      "steps": [
+        ["ft_open_url", { "url": "http://127.0.0.1:18799/email-append.html", "bundleId": "com.android.chrome", "snapshotAfter": true, "waitFor": "end=-", "waitSeconds": 10 }],
+        ["ft_type", { "selector": "#mail", "text": "X", "replace": false, "snapshotAfter": true }],
+        ["ft_type", { "selector": "#price", "text": "7", "replace": false, "snapshotAfter": true }]
+      ],
+      "expect": ["\"end=e.comX/1234567897\""],
+      "reject": []
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "End キーを送らない版の MCP で 3/3 赤(途中へ入る。number は 1234576789)・直した版は 0/3(2026-12-27・手元 Pixel 4a・Chrome)"
+}

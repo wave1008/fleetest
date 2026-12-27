@@ -163,6 +163,12 @@ enum WebViewShotComposite {
         blankCaptureWarnedSerials.withLock { $0.contains(serial) }
     }
 
+    /// ブラウザ自身の画面は補わない・警告もしない。補う口はアプリの WebView のソケットだけで、ブラウザには当たらない
+    /// (余白の大きい短いページを「WebView が写っていない」と言っていた)
+    static func canFillFromApp(packageID: String) -> Bool {
+        AndroidWebViewDOM.browserSocketName(packageID: packageID) == nil
+    }
+
     /// 警告を出したと印を付ける(以後 `hasWarnedBlankCapture` が true を返す)
     static func markBlankCaptureWarned(serial: String) {
         blankCaptureWarnedSerials.withLock { _ = $0.insert(serial) }

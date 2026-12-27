@@ -1,0 +1,86 @@
+{
+  "id": "chrome-select-list-and",
+  "finding": "別の窓(`<select>` の一覧)やアドレス欄の候補がページを覆っているとき、裏のページの要素が木に入り、端送りが裏のページだけを動かして ✅",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [
+    [
+      "ft_navigate",
+      {
+        "target": "back"
+      }
+    ]
+  ],
+  "forms": [
+    {
+      "name": "項目の多い選択肢を末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/long-select.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#pref'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom"
+          }
+        ]
+      ],
+      "expect": [
+        "\"option 46\""
+      ],
+      "reject": [
+        "\"row ",
+        "\"page behind\""
+      ]
+    },
+    {
+      "name": "アドレス欄の候補を開いた画面",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/long-select.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#url_bar'"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "omnibox_suggestions"
+      ],
+      "reject": [
+        "\"row ",
+        "\"page behind\""
+      ]
+    }
+  ],
+  "rounds": 3,
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で2形とも 3/3 赤・直した版は 0/20(2026-12-27・手元 Pixel 4a・Chrome)"
+}

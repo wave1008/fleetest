@@ -1258,7 +1258,7 @@ final class BridgeRouter {
         _ = QuiescenceWait.takeCapNote()
         try inputQuiescence(skipPostEvent: false) {   // 上限は handleType と同じ理由
             ResponseMeasurement.noteInjection()
-            app.typeText("\n")
+            try Self.requireSent("Enter") { app.typeText("\n") }
         }
         return .json(OKResponse(note: QuiescenceWait.takeCapNote()))
     }
@@ -1988,6 +1988,10 @@ final class BridgeRouter {
         let quietSeconds = Double(Self.clamped(req.quietMs, to: BridgeAPI.waitForSettleQuietRangeMs)) / 1000
         let timeoutSeconds = Double(Self.clamped(req.timeoutMs, to: BridgeAPI.waitForSettleTimeoutRangeMs)) / 1000
 
+        // どちらの画面が表示中かランナーには言えない(`settleFrame`)。撮れたふりをせず、窓の間の静止はホストの木に任せる
+        if DisplayRouting.isMultiDisplay {
+            return .json(WaitForSettleResponse(settled: true, elapsedMs: 0, frames: 0, comparedPixels: false))
+        }
         // 向きの申告が落ちた絵を弾く材料。読めない(セッション無し・前面にいない)なら nil。要求ごとに1回だけ・XCTest の待ちは掛けない
         let windowIsLandscape = app == nil ? nil
             : QuiescenceWait.around(skip: true) { appOrientation() }.map { $0 == .landscape }

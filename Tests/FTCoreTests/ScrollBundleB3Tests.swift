@@ -130,7 +130,7 @@ final class ScrollBundleB3Tests: XCTestCase {
         XCTAssertTrue(StepExecutor.shelfSearchHint(r, headline: ScrollSearchVerdict.notFoundHeadline, targetStayedCovered: false).contains("#shelf_8"))
     }
 
-    /// 前向きの読みに居なかった対象を払い戻しで見つけたときは「行き過ぎ」と言わない
+    /// 前向きの読みに居なかった対象を払い戻しで見つけたときは「行き過ぎ」とも「行き過ぎではない」とも言い切らない
     func testReverseSweepNoteDoesNotClaimOvershootWhenNeverSeenForward() {
         var r = result()
         r.found = true
@@ -139,10 +139,12 @@ final class ScrollBundleB3Tests: XCTestCase {
         r.targetNeverSeenForward = true
         let note = StepExecutor.scrollSearchNote(r, scrollFrameNote: nil) ?? ""
         XCTAssertFalse(note.contains("overshooting"), note)
+        XCTAssertFalse(note.contains("not overshot"), note)
+        XCTAssertTrue(note.contains("carried it past"), note)
         XCTAssertTrue(note.contains("scroll: .up"), note)
     }
 
-    /// 「行き過ぎではない」注記の対処は探索の向きの逆の `scroll:` を名指す(down→up・up→down・right→left・left→right)
+    /// 前向きの読みに居なかった注記の対処は探索の向きの逆の `scroll:` を名指す(down→up・up→down・right→left・left→right)
     func testNeverSeenForwardNoteNamesTheOppositeOfTheSearchDirection() {
         for (finger, named) in [(FTSwipeDirection.up, "up"), (.down, "down"), (.left, "left"), (.right, "right")] {
             var r = result()

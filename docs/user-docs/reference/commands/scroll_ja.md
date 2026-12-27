@@ -110,7 +110,7 @@ scrollTo("#row_40", scrollFrame: "#list_rows")
 
 `scrollToBottom` 等は「1回送る → 画面の動きが止まったか見る」の繰り返しです。Android と、iOS の xcuitest モード・
 Compose / Flutter では1回の送りが約1ページぶんなので、長い画面では `maxSwipes` を上げてください
-(既定の `maxSwipes: 50` では届かない文書もあります)。iOS の in-app ブリッジの UIKit / SwiftUI・WebView と Android の WebView は
+(既定の `maxSwipes: 50` では届かない文書もあります)。iOS の in-app ブリッジの UIKit / SwiftUI・WebView と Android の WebView・Chrome(Chrome は `scrollFrame:` を指定しないとき)は
 端へ一度に寄せるので、文書の長さに依存しません。`flick*` を並べて速くしようとするのは代用になりません ——
 flick は端に着いたかどうかを判定しないため([flick](./flick_ja.md) 参照)。
 

@@ -220,4 +220,11 @@ final class ValueAssertionOptionalTests: XCTestCase {
             XCTAssertEqual(isFailed(steps[0]), shouldFail, "\(name): \(steps[0].status)")
         }
     }
+
+    func testLineBreaksInTheValueStayOnOneLineOfTheDescription() {
+        let steps = run { "a\nb".thisIs("a\r\nc") }
+        guard case .failed(let reason)? = steps.first?.status else { return XCTFail("the values differ") }
+        XCTAssertTrue(steps[0].description.contains(#""a\nb" == "a\nc""#), steps[0].description)
+        XCTAssertFalse((steps[0].description + reason).contains { $0.isNewline }, reason)
+    }
 }

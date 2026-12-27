@@ -548,11 +548,15 @@ SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40
 
 | 版・コミット | 内容 |
 |---|---|
+| iOS v402 | XCUITest ランナーは、打鍵の間に XCTest が失敗(キーボードのフォーカスが無い等)を記録した入力・Enter を失敗にする(Flutter の横向きで、欄が画面の外へ出た後の打鍵が成功で返っていた)。末尾へ置くためのタップは、キーボードの上の予測変換の帯を避けた欄の見えている部分に当てる(`CursorKeyPolicy.coveredTop`) |
+| iOS v398・Android v184 | XCUITest ランナーは、空と読めた伏せ字の欄へ当て推量の削除キー8本を送らない(打鍵はアプリの入力先へ届くので、Flutter で入力先がまだ前の欄のときに前の欄の8文字が消えたと見られる。伏せ字の欄は空白も `•` で値に出ると4つの UI フレームワークで実測。プレースホルダ自体が伏せ字の並びの欄だけ従来どおり送る)/ Android の `doubleTap` は `tap` と同じく、注入の直前に相手がまだその点に居るかを確かめ、居なければ押さずに引き直す |
+| — | React Native(iOS・inapp-boost)で、in-app の合成タップから約 0.54 秒以内に XCUITest の長押しを送ると、iPad・iPhone Duo でアプリの `onLongPress` が呼ばれない。ホストが前のタップから 0.75 秒空けてから送る(全フレームワーク共通・足りない分だけ待つ) |
 | iOS v396 | 値のある複数行の欄(SwiftUI で観測)への打ち足しと消去で、カーソルを末尾へ送る Cmd+↓ を2回続けて送り、文字が末尾より前に入ったら 422 で失敗にする(1回だけではアプリへ届かず、途中の行に入って成功していた) |
 | iOS v393・Android v181 | iOS の両ブリッジは、`#id` の付いた `other` の面を枠が画面全体と同じときだけ木から落とす(無名の面は従来どおり面積の割合。割合で切ると帯の高さが固定の画面で iPad だけ閾値を超え、電話で指せた `#id` が消えた)/ Android のフローティングのキーボードは、画面の幅いっぱいの窓の枠でなく浮いた面の枠を `keyboardFrame` に載せる(API 33 以上。Pixel Tablet の Gboard で実測) |
 | iOS v392 | XCUITest ランナーが、直前のタッチから 0.35 秒空けてからダブルタップを送る(詰まると iOS が2・3打目と数え、SwiftUI の `TapGesture(count: 2)` が認めなかった) |
 | iOS v362 | XCUITest ランナーが大きさ0で出る文字(UILabel。Apple マップの経路一覧の運賃で実測)を木に入れず `framelessTexts`(文字と最寄りの残った祖先の ref・上限 20)で申告し、MCP が注記で名指す(見えているか確かめられないので `exist` / タップの相手にしない)。in-app ブリッジ・Android は申告しない |
-| — | Compose(iOS xcuitest モード)のボトムシートを開いたままの `scroll:` の探索で、払いの後にシートの暗幕(「シートを閉じる」の押せる要素)が木から消えたら押さずに止める(xcuitest の CMP の木はシートの裏の要素を外し sheet の型も無いので、払いがシートを閉じて裏を押す緑になっていた。暗幕は幾何だけで決める = `SheetScrim`・DR-331)。ダイアログの形は木に暗幕が無く残る(OI-786) |
+| — | Compose(iOS・幅の広い画面)のシート・ドロワーを開いたままの枠なしの縦の探索は、払いの始点を面の側へ移す(既定の始点 = 画面の中心が暗幕に乗り、最初の払いが面を閉じていた。iPad Pro 13 で観測。電話の幅では始点がもともとシートの上なので変わらない。`SheetScrim.openPanelRegion`・DR-331) |
+| — | Compose(iOS xcuitest モード)のボトムシートを開いたままの `scroll:` の探索で、払いの後にシートの暗幕(「シートを閉じる」の押せる要素)が木から消えたら押さずに止める(xcuitest の CMP の木はシートの裏の要素を外し sheet の型も無いので、払いがシートを閉じて裏を押す緑になっていた。暗幕は幾何だけで決める = `SheetScrim`・DR-331)。ダイアログ・メニューの形は木に暗幕が無いので、縦の払いの始点を中身の上へ移して閉じない(`SheetScrim.contentIsland` / `edgeMenuItems`・`PopupMenuSwipe`) |
 | Android v163・v164 | 木に `scrollAxis`(送れる容器の軸 = 向きつきの scroll 操作・CollectionInfo(行 1 は、見えている子が容器の上か下の縁に届き、かつ列の数 × 子の1列ぶんの最大幅が容器の幅を越えない = 縦に送れる1行の縦のグリッドの形のときだけ横と言わない。v164)・ScrollView の型)・`stateActions`(expand / collapse / dismiss)・`activeWindowFrame`(木の根の窓の枠)を載せる。ホストは `scrollFrame:` が申告で別の軸にしか動かない送り・探索を撃たずに断り(縦の払いが View・CMP・RN の横のカルーセルの項目を選んでいた。Flutter は touch slop で外れて選ばれない)、枠なしの払いの始点が状態を変える操作を申告する要素(CMP のシートの取っ手)の上なら注記し、「前面の小さな窓の外」の注記は木の要素を囲む矩形でなく申告の窓の枠で決める(横向きで全幅の要素が木から消える画面に誤って付いていた)。RN は `stateActions` を申告しない |
 | Android v155 | `POST /semanticsorder` の HTTP に締め切り 1.5 秒(最悪は約 2.5 秒 + shell。ブリッジは要求を1本ずつ処理する = 長引くと次の tap が待つ)・isolate は main だけを試す(DR-235) |
 | Android v154 | `POST /semanticsorder`: Android の Flutter のアプリ(debug / profile のビルド)の VM サービスからセマンティクスのダンプを読み、直近の木の仮想の要素の id と中心を添えて返す。DR-230 で名指しを止めた組だけ、ホストがダンプの前順で前後を決める(覆いが手前なら名指し・奥なら名指さない注意も出さない。DR-235)。DSL と MCP の両方。E2EX-Flutter の FAB の tap に出ていた外れた注意が消えた。release のビルド・答えの無い回は DR-230 のまま(注記 `semantics-order-unavailable`)。検証の側にも注記だけ: 覆いが手前なら `covered-by-front-element-from-semantics`、ダイアログの役割の間の否定の検証に `absence-behind-flutter-dialog`(FD-2.1 の Flutter の Android のダイアログ) |

@@ -306,6 +306,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 打った後に対象が木から居なくなり、読み返せなかった(読み取り専用の欄の候補一覧・打ち終えて自動送信した画面)。赤にしない
     case typeTargetLeftTree = "type-target-left-tree"
 
+    /// type の間に、指定していない別の入力欄の中身が空になった(`OtherFieldLoss`)。アプリが自分で消す画面もあるので赤にしない
+    case otherFieldEmptied = "other-field-emptied"
+
     /// `swipeBy` の比率が片側 `ScrollGeometry.maxPanRatio` を超えていたので丸めた(比率は対象の大きさに対する
     /// 割合)。**新しい検知なので警告から**。対象より遠くへ払いたい指定の書き誤り
     case swipeByRatioCapped = "swipe-by-ratio-capped"
@@ -908,6 +911,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .typeReadbackUnchanged:
             return "the field's value did not reflect the input, but the typed text was seen in the"
                 + " field on screen (OCR), so it was not sent again"
+        case .otherFieldEmptied:
+            return "another input field that held text before this step reads as empty after it — if the app does not clear"
+                + " that field by itself, the text there was lost; check it"
         case .typeTargetLeftTree:
             return TypeReadback.targetLeftTreeNote
         case .typeConsumedByApp:

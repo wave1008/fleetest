@@ -186,6 +186,21 @@ extension StepExecutor {
                      : ", and no XCUITest bridge is available to retry")
     }
 
+    /// どちらのブリッジでも打てなかった後の木に欄が無いとき、その事実と `scroll:` の案内(失敗経路だけ・木を1枚読む)。在る・読めないときは空
+    func inputGoneFromTreeHint(_ step: FlowStep) async -> String {
+        guard let now = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) else { return "" }
+        return Self.inputGoneFromTreeHint(step, in: now)
+    }
+
+    static func inputGoneFromTreeHint(_ step: FlowStep, in now: SnapshotResponse) -> String {
+        guard !now.elements.isEmpty, LocatorResolver.resolveDetailed(step: step, in: now) == nil else { return "" }
+        let gone = ". The field is not on the screen now: it was there when this step looked it up, and the screen has moved since"
+        guard step.direction == nil, SnapshotContent.hasScrollContainer(now) else { return gone }
+        return gone + FailureTextLayout.remedyLine(StepActionTraits.acceptsScrollArgument(step.action)
+            ? "Add scroll: to this step (scroll: .down, or .up if the field is above) so the list is scrolled until the field appears"
+            : "Bring the field on screen first with scrollTo()")
+    }
+
     static func typeFocusMissMessage(_ step: FlowStep, tried: Bool, isAndroid: Bool) -> String {
         inputFocusMissMessage(step, verb: "type into", tried: tried, isAndroid: isAndroid)
     }

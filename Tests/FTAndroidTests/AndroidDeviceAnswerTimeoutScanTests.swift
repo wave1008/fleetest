@@ -6,6 +6,7 @@
 // `requireDeviceAnswers()` を通す。ブリッジのコールド起動は最初の問い合わせが期限つきの門。
 
 import XCTest
+@testable import FTAndroid
 
 final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
 
@@ -86,6 +87,17 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
         for sample in ["func adb(_ args: [String])", "try adbAnswering([\"x\"])", "rawAdb(args)"] {
             XCTAssertEqual(regex.numberOfMatches(in: sample, range: NSRange(location: 0, length: (sample as NSString).length)), 0, sample)
         }
+    }
+
+    /// 長さの読めない adb と bundletool にも、詰まりを終わらせる上限がある(門は撃つ前の応答しか見ない)
+    func testLongCommandsHaveAHangCeiling() throws {
+        let driver = try Self.source("AndroidDriver.swift")
+        let raw = try XCTUnwrap(driver.range(of: "func rawAdb("))
+        XCTAssertTrue(driver[raw.upperBound...].prefix(220).contains("timeout: Self.adbHangCeilingSeconds"))
+        let lifecycle = try Self.source("AndroidDriver+Lifecycle.swift")
+        let bundle = try XCTUnwrap(lifecycle.range(of: "ApksBundle.installArgs("))
+        XCTAssertTrue(lifecycle[bundle.upperBound...].prefix(160).contains("timeout: Self.adbHangCeilingSeconds"))
+        XCTAssertEqual(AndroidDriver.adbHangCeilingSeconds, 600)
     }
 
     /// openURL は `am start -W`(遷移完了まで待つ = 長さが読めない)ので入口で門を通す

@@ -218,8 +218,7 @@ extension StepExecutor {
         // キーボード上端 y=509)。**container の式は変えない** —— viewport 側だけを実効
         // キーボード矩形(chrome 込み)で削る。キーボードが無ければ excludingKeyboard: nil で
         // screen がそのまま返るので、無キーボード時は1バイトも変わらない
-        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
-                                                 in: snapshot.elements, screen: snapshot.screen).frame
+        let keyboard = KeyboardOcclusion.swipeBlockedFrame(in: snapshot)
         let screen = snapshot.screen
         let viewport = ScrollGeometry.viewport(screen, excludingKeyboard: keyboard)
         // **キーボードで実際に削られたときだけ**キーボード側のマージンを詰める(iPhone 13
@@ -331,8 +330,7 @@ extension StepExecutor {
     func keyboardSafePath(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse,
                           step: FlowStep, phase: inout PhaseAccumulator) async throws -> FTSwipePath? {
         guard KeyboardWait.isShown(snapshot) else { return path }
-        let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
-                                                 screen: snapshot.screen).frame
+        let keyboard = KeyboardOcclusion.swipeBlockedFrame(in: snapshot)
         guard let keyboard else { return path }
         // iOS のブリッジ既定の払い(path なし)は画面中央から撃つ = 中央がキーボードの外なら乗らないので変えない(縦向きの払いを既定のまま残す)
         if path == nil, !isAndroid, !keyboard.containsClosed(x: snapshot.screen.centerX, y: snapshot.screen.centerY) { return nil }
@@ -358,6 +356,7 @@ extension StepExecutor {
         }
         if let band, let container, var made = keyboardBandPath(in: container, band: band, direction: scrollDirection) {
             made.region = path?.region
+            made.onlyAvoidsKeyboard = path == nil
             // 呼び手の下端のジェスチャ帯の寄せは作り直す前の軌跡に掛かっている(キーボードの下の空きは画面の下端まで続く)
             made = try await clearingBottomGestureBand(made, frame: band, screen: screen)
             scrollSearchTrace.append("keyboard on screen: swipe kept inside \(StepTraceFormat.rect(band))")
@@ -571,5 +570,60 @@ extension StepExecutor {
         guard let path = scrollPath(step: redirected, intent: intent, in: snapshot),
               !other.frame.containsClosed(x: path.fromX, y: path.fromY), path.fromY < band.y + band.height else { return nil }
         return path
+    }
+
+    /// 先頭に居る Web のページの内側の枠の中の払い(`WebPageTopSwipe`)
+    func unframedSwipeInsideWebArea(step: FlowStep, intent: FTSwipeIntent, in snapshot: SnapshotResponse) -> FTSwipePath? {
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        guard step.scrollFrame == nil, step.scrollFrameRect == nil, !KeyboardWait.isShown(snapshot),
+              let area = WebPageTopSwipe.innerArea(in: snapshot, isAndroid: isAndroid, finger: finger, intent: intent, pageReportIsStale: {
+                  declaredEdgeDeparture.contradicts(step: step, in: snapshot, finger: finger)
+              }) else { return nil }
+        var redirected = step
+        redirected.scrollFrameRect = area
+        let note = pendingScrollFrameNote  // 借りた枠の注記を残さない(`unframedSwipeAvoidingOtherScrollable` と同じ)
+        defer { pendingScrollFrameNote = note }
+        return scrollPath(step: redirected, intent: intent, in: snapshot)
+    }
+
+    /// 逆走査の相手(`WebPageTopSwipe.sweepArea`)。`searching` = 探索の指の向き(逆走査はその逆)
+    func sweepAreaKeepingWebPage(_ chosen: FTRect, searching: FTSwipeDirection, step: FlowStep, in snapshot: SnapshotResponse) -> FTRect {
+        guard searching == .up, step.scrollFrame == nil, step.scrollFrameRect == nil else { return chosen }
+        return WebPageTopSwipe.sweepArea(chosen, in: snapshot, isAndroid: isAndroid, intent: .search, pageReportIsStale: {
+            declaredEdgeDeparture.contradicts(step: step, in: snapshot, finger: .down)
+        })
+    }
+
+    /// 寄せのドラッグの領域を、開いた面の側へ狭めたもの(面が無い・重ならないなら `area` のまま)。始点が外の幕に乗ると面が閉じる
+    func insideOpenPanel(_ area: FTRect, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> FTRect {
+        guard !isAndroid, let panel = SheetScrim.openPanelRegion(in: snapshot, finger: finger) else { return area }
+        return ScrollGeometry.intersection(area, panel) ?? area
+    }
+
+    /// 開いた面(シート・ドロワー)の外の幕から始まる枠なしの払いを、面の上へ移した軌跡(`SheetScrim.openPanelRegion`)。iOS だけ。
+    /// 幕が木に無いダイアログ(`SheetScrim.contentIsland`)と OS のメニュー(`PopupMenuSwipe`)も同じ口で移す
+    /// キーボード表示中は既定の払いがキーボードを避けた帯へ移るので当てない
+    func unframedSwipeInsideOpenPanel(step: FlowStep, intent: FTSwipeIntent, in snapshot: SnapshotResponse) -> FTSwipePath? {
+        guard !isAndroid, step.scrollFrame == nil, step.scrollFrameRect == nil, !KeyboardWait.isShown(snapshot) else { return nil }
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        let panel = SheetScrim.openPanelRegion(in: snapshot, finger: finger)
+        let menu = panel == nil ? PopupMenuSwipe.rows(in: snapshot) : nil
+        // in-app の払いは要素への送りで、始点では選ばない。軌跡を渡すと本物の指の払いに替わり、中身の少ない画面の引っ張って更新が走る
+        let island = !primaryCaptureOmitsSystemUI && panel == nil && menu == nil && (finger == .up || finger == .down)
+            ? SheetScrim.contentIsland(in: snapshot) : nil
+        guard panel != nil || menu != nil || island != nil else { return nil }
+        var redirected = step
+        redirected.scrollFrameRect = panel ?? snapshot.screen
+        let note = pendingScrollFrameNote  // 借りた枠の注記を残さない(`unframedSwipeAvoidingOtherScrollable` と同じ)
+        defer { pendingScrollFrameNote = note }
+        let path = scrollPath(step: redirected, intent: intent, in: snapshot)
+        if let menu {
+            return path.flatMap { PopupMenuSwipe.path($0, area: menu.area, rowHeight: menu.rowHeight, screen: snapshot.screen, finger: finger) }
+        }
+        guard let island else { return path }
+        if let edge = SheetScrim.edgeMenuItems(in: snapshot) {
+            return path.flatMap { SheetScrim.startingOnMenuItem($0, menu: edge) }
+        }
+        return path.flatMap { SheetScrim.startingInsideIsland($0, island: island, screen: snapshot.screen) }
     }
 }

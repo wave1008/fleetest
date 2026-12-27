@@ -1110,7 +1110,11 @@ func machineScopedDeviceFilter(
             "profile \"\(profile)\" assigns no devices to machine \"\(targetMachine)\""
             + " (its devices are pinned to: \(machines.joined(separator: ", ")))"
             + " — add devices for \(targetMachine) to the run profile,"
-            + " or pass --device/--device-machine explicitly")
+            + " or pass --device/--device-machine explicitly"
+            // ランナー機の登録簿は自分(local)しか持たないので、自分の名前へ --device-machine を付けても ssh できない
+            + (targetMachine == DeviceMachineGrouping.localDisplayName
+                ? " (if this Mac is itself one of those machines, start the run from the Mac that registered it,"
+                    + " with --runner <machine>)" : ""))
     }
 }
 

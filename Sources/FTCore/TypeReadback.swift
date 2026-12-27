@@ -466,17 +466,25 @@ public enum TypeReadback {
         return element.frame == target.frame
     }
 
+    /// identifier の無い欄どうしが同じ欄か(型 + frame)。**placeholder が食い違えば別の欄** —— 焦点のタップで画面が送られると、
+    /// 前の欄の居た枠に次の欄が来る(実測 E2EX-Flutter「入力の種類」: 「姓」の枠に空の「名」が来て「別の欄まで消えた」と言った)
+    public static func sameUnidentifiedInput(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
+        guard (b.identifier ?? "").isEmpty, a.type == b.type, a.frame == b.frame else { return false }
+        if let was = a.placeholder, let now = b.placeholder, was != now { return false }
+        return true
+    }
+
     /// 打った後の欄が**打つ前の値のまま**(全文が欠けた)とき、**別の入力欄の値が変わったか**(変わった欄を返す)。
     /// 変わっていれば打鍵は別の欄へ入った(打つ前のタップが別の欄に当たった)ので、`screenChangedOutsideField` より先に見る ——
     /// 入力欄の変化を「アプリが消費した」と読むと、別の欄へ入った文字を受理して緑にする(実測 E2E-CMP S0040 の xcuitest:
-    /// replace の "xyz" がパスワード欄へ入り、置き換えは成功と返った)。突き合わせは identifier、無ければ型 + frame。
+    /// replace の "xyz" がパスワード欄へ入り、置き換えは成功と返った)。突き合わせは identifier、無ければ `sameUnidentifiedInput`。
     /// 打つ前の木に無い欄は比べない(新しく出た欄を「変わった」と言わない)
     public static func otherInputThatChanged(_ field: ElementInfo, before: [ElementInfo],
                                              after: [ElementInfo]) -> ElementInfo? {
         func isField(_ element: ElementInfo) -> Bool { isTargetField(element, target: field) }
         func same(_ a: ElementInfo, _ b: ElementInfo) -> Bool {
             if let identifier = a.identifier, !identifier.isEmpty { return b.identifier == identifier }
-            return (b.identifier ?? "").isEmpty && a.type == b.type && a.frame == b.frame
+            return sameUnidentifiedInput(a, b)
         }
         let inputsBefore = before.filter { isTextInput($0) && !isField($0) }
         return after.first { now in

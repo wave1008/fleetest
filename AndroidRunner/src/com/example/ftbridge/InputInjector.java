@@ -292,7 +292,8 @@ final class InputInjector {
      * 期限内に確認できなければ 500(他フィールドへは決して書かない)。
      */
     static String setTextAppendingAt(UiAutomation ua, double x, double y, String shortId, AccessibilityNodeInfo held,
-                                   int windowBeforePress, String text, long timeoutMs, AccessibilityNodeInfo focusBeforePress) {
+                                   int windowBeforePress, String text, long timeoutMs, AccessibilityNodeInfo focusBeforePress,
+                                   boolean replaceAll) {
         long start = SystemClock.uptimeMillis();
         long deadline = start + timeoutMs;
         long focusGraceUntil = start + timeoutMs / 2;
@@ -349,7 +350,7 @@ final class InputInjector {
                     // 押せるだけで editable でない要素(Compose の OTP の箱)を押すと、IME は木に出ない欄へつながる。
                     // 人が押してから打つのと同じに、焦点の接続へ打つ(ref なしの type と同じ経路)。**焦点が移る猶予(focusGraceUntil)を
                     // 待ってから** —— 押した直後は前の欄が焦点のままで、そこへ打つと別の欄を汚す
-                    String truncated = setTextAppending(ua, text);
+                    String truncated = setTextAppending(ua, text, SET_TEXT_APPENDING_DEADLINE_MS, replaceAll);
                     return truncated == null ? FOCUSED_CONNECTION_NOTE : FOCUSED_CONNECTION_NOTE + "; " + truncated;
                 }
                 if (fresh) {
@@ -380,10 +381,14 @@ final class InputInjector {
                     if (focused || (SystemClock.uptimeMillis() >= focusGraceUntil && !blindFired)) {
                         if (combined == null) {
                             masked = target.isPassword();
-                            rejectMaskedAppend(masked, current);
                             before = current;
-                            combined = appendOrReplaceSelection(target, current, text);
-                            decorated = decorationNote(target, current);
+                            if (replaceAll) {
+                                combined = text;
+                            } else {
+                                rejectMaskedAppend(masked, current);
+                                combined = appendOrReplaceSelection(target, current, text);
+                                decorated = decorationNote(target, current);
+                            }
                         }
                         Bundle args = new Bundle();
                         args.putCharSequence(
@@ -1145,11 +1150,12 @@ final class InputInjector {
      * (そちらのコメント参照。読みから作り直すとマスク文字列の書き込み・二重追記になる)。
      */
     static String setTextAppending(UiAutomation ua, String text) {
-        return setTextAppending(ua, text, SET_TEXT_APPENDING_DEADLINE_MS);
+        return setTextAppending(ua, text, SET_TEXT_APPENDING_DEADLINE_MS, false);
     }
 
-    /** focusWaitMs = 焦点の欄が一度も見つからないまま待つ上限(TypeRequest.focusWaitMs)。欄を見つけた後の期限は変えない */
-    static String setTextAppending(UiAutomation ua, String text, long focusWaitMs) {
+    /** focusWaitMs = 焦点の欄が一度も見つからないまま待つ上限(TypeRequest.focusWaitMs)。欄を見つけた後の期限は変えない。
+     *  replaceAll = 読めた中身へ継ぎ足さず全体を書き換える(TypeRequest.replaceLateContent) */
+    static String setTextAppending(UiAutomation ua, String text, long focusWaitMs, boolean replaceAll) {
         long start = SystemClock.uptimeMillis();
         long deadline = start + SET_TEXT_APPENDING_DEADLINE_MS;
         long focusDeadline = Math.min(deadline, start + focusWaitMs);
@@ -1190,10 +1196,14 @@ final class InputInjector {
                     }
                     if (combined == null) {
                         masked = focus.isPassword();
-                        rejectMaskedAppend(masked, current);
                         before = current;
-                        combined = appendOrReplaceSelection(focus, current, text);
-                        decorated = decorationNote(focus, current);
+                        if (replaceAll) {
+                            combined = text;
+                        } else {
+                            rejectMaskedAppend(masked, current);
+                            combined = appendOrReplaceSelection(focus, current, text);
+                            decorated = decorationNote(focus, current);
+                        }
                     }
                     Bundle args = new Bundle();
                     args.putCharSequence(

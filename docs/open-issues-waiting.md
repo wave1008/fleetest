@@ -30,21 +30,6 @@
 - 検証の所要(2026-12-14): 結果 JSON・レポートの絵の読みと MCP で XCUITest の全体の木を1回採る・約15分
 - 関係: OI-422(同じ画面の xcuitest の上部バー)。戻す処理の元の形は E2EX-CMP の無限スクロール
 
-### OI-583 実機 iPhone SE3(xcuitest モード)の CMP で、ダイアログを開いたまま `tap(scroll: .down)` が探索の払いでダイアログを閉じ、裏のタブを押して注記なしの ✅
-- 状態: 再現済み
-- 確認: 7069b8bbf(2026-12-07)
-- 属性: 木に材料なし
-- 運用: 要注意 — xcuitest モードだけ(実機でも Simulator でも出る = OI-786。inapp-boost では断る)。払った後にダイアログが残っているかを確かめれば赤になる
-- 優先度: 高 — 注記も無い誤った成功(xcuitest モードに限る)
-- 費用: 重 — 見込み・不確か: xcuitest モードには in-app ブリッジの `modalScope` の申告が無く、関所の材料が木に無い。OI-197 は「xcuitest モードは警告だけの設計」で据え置き
-
-出典: 探索的テスト(2026-12-07・版 7069b8bbf・`_work/explore-20261207/`)の phys F3(iPhone SE3 実機 00008110-000260242EEB801E・iOS 26.6.2・縦向き・E2E-CMP のダイアログ画面)
-- 観測: DSL 2/2(`Phys7_ios.S0020`: `tap("#btn_show_dialog")` → `exist("#txt_dialog_title")` ✅ → `tap("#tab_about", scroll: .down, maxSwipes: 3)` ✅(events: actions=3・notes なし)→ `exist("#txt_about_marker")` ✅ = 情報の画面へ移った。`exist("#tab_about", scroll: .down, maxSwipes: 3)` も 1/1 ✅)。MCP 9/9(`ft_snapshot` で `確認`/`キャンセル`/`OK` だけの木を確かめてから `ft_batch tap "#tab_about" scroll: .down` → ok 約 2.9 秒・直後の木は情報の画面。`.up` の `tap "#btn_back"` も ok・ホームへ戻った。ダイアログを開いたまま裏のスイッチ `#sw_auto_dialog` を押すと `auto=off` ↔ `auto=on` が毎回切り替わった)。同じ端末の SwiftUI・RN・Flutter の同じ手は「nothing moved at all」で赤・ダイアログは残る(CMP だけが誤った成功)。横向きは `exist(scroll: .down)` が「nothing moved」で赤・ダイアログ残る(MCP 1/1・DSL 1/1)。続く `exist("#txt_dialog_title")` の失敗文は前の tap を「全く変えなかった」と帰属する誤り(撃った後の観測で直した = 2026-12-09。この形での再確認は未)
-- 原因の観測: 観測済み(対照): 同じ SE3・同じシナリオを `--set iosMode=inapp-boost` で回すと(run の Modes: inapp-boost)`tap("#tab_about")` が「scroll search not started: nothing inside the open modal is reported as a scroll area … (nothing was swiped) — a modal view or popup layer at (71,295 232x96) is open」で払わずに赤。関所(replay r-oi487-modal-outside-scroll-start が守る直し)は in-app ブリッジのモーダルの申告を材料にするので、in-app の無い xcuitest モードの実機では立たない。xcuitest の木はダイアログの要素だけ(`確認`/`キャンセル`/`OK`)で、裏の対象は木に無い
-- 関係: OI-786(同じ CMP のダイアログの形。Simulator の測定と、ボトムシートの形の直し = DR-331)
-- 直し方: 原因を測る — xcuitest の木だけで言える材料(ダイアログだけの木で、探す対象が木に無いこと・前面の窓の申告)を、既存の SUT 全数で誤検知 0 まで確かめる。材料が無ければ、払った後に前面がダイアログから別の画面へ変わったことの注記(Android の `ScrollSearchVerdict.androidCoverGone` と同じ考え方)。docs/verification/overlay-search.md の「アプリのダイアログ × 縦 × iOS」に xcuitest モード・実機の行を足す
-- 追記(2026-12-11・探索 r3 iultra F3 の所見を統合): 探索でない素の送り(`scrollDown()` / `scrollToBottom()`)も CMP のダイアログを閉じる(M1Ultra の Simulator・inapp-boost 4/4・xcuitest 6/6)。DR-311 で、閉じたことを注記 `modal-gone-after-scroll` で言うようにした(inapp-boost のモーダルの申告・Android の浮いた窓・xcuitest の木の alert とアクションシート。デバイスで確かめた: E2E-CMP の iOS inapp-boost で `scrollDown()` / `scrollToBottom()`・Android で `scrollDown()`・E2EX-iOS の xcuitest のアクションシートで `scrollDown()`)。xcuitest モードの CMP のダイアログは木に材料が無く、素の送りでも言えないまま = この項目と同じ穴
-
 ### OI-570 Flutter の iOS(inapp-boost)で、シートを開いたまま横向きにしてから選択肢を押すと、画面には出ている結果の文字が `textIs` の可視性検証で「見えない」と赤になる
 - 状態: 再現済み
 - 確認: 986cb4e20(2026-12-06)

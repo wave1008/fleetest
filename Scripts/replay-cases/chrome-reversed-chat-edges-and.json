@@ -1,0 +1,121 @@
+{
+  "id": "chrome-reversed-chat-edges-and",
+  "finding": "下から積む枠(column-reverse)の最下端で scrollToTop が、もう端だと読んで1本も払わずに ✅",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch): 先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/reversed-chat.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 39",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToTop scrollFrame: '#chat'"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ],
+      "reject": [
+        "\"row 39\""
+      ]
+    },
+    {
+      "name": "DSL 形(ft_batch): 先頭から末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/reversed-chat.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 39",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToTop scrollFrame: '#chat'; scrollToBottom scrollFrame: '#chat'"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 39\""
+      ],
+      "reject": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "上下を裏返した一覧(scaleY(-1)): 先頭 = 番号の大きい側へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inverted-list.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToTop scrollFrame: '#list'"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 39\""
+      ],
+      "reject": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "上下を裏返した一覧: 先頭から末尾へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inverted-list.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToTop scrollFrame: '#list'; scrollToBottom scrollFrame: '#list'"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ],
+      "reject": [
+        "\"row 39\""
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直す前の版の MCP で「先頭へ」が 3/3 赤(1本も払わず ✅)・直した版は 0/3。裏返した一覧の「先頭」は、逆順の行の申告を信じない版で 3/3 赤(端で余分に払い、ページが再読み込みされて最初の位置へ戻る)。「先頭から末尾へ」は対照(2026-12-27・手元 Pixel 4a・Chrome)"
+}

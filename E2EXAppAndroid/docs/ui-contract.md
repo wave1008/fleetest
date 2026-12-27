@@ -16,7 +16,7 @@
 | シェル | `MaterialToolbar` の帯に重ねた `TextView`(`#txt_screen_title`。下記の逸脱参照)。戻るは Toolbar の navigationIcon |
 | ホーム | `RecyclerView`(行に `nav_*` を動的割り当て) |
 | ページャ | `ViewPager2`(`RecyclerView.Adapter` で5ページ) |
-| ボトムシート | `BottomSheetDialogFragment`(選択肢3 + `RecyclerView` 30行) |
+| ボトムシート | `BottomSheetDialogFragment`(選択肢3 + `RecyclerView` 30行。縦向きは半分開きから・横向きは開いた時点で全展開) |
 | メニュー | `PopupMenu` + `TextInputLayout`(ExposedDropdownMenu)+ `MaterialAutoCompleteTextView` |
 | 日付ピッカー | `MaterialDatePicker`(選択 2026-01-15 UTC) |
 | ドロワー | `DrawerLayout` + `NavigationView` |

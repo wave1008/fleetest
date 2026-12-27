@@ -87,11 +87,11 @@ final class AndroidInputConnectionGuardSourceTests: XCTestCase {
         guard let fb = typeAt.range(of: "SystemClock.uptimeMillis() >= focusGraceUntil\n                        && hasNodeWithId(root, shortId)") else {
             return XCTFail("焦点の猶予を待ってから回す条件が見つからない(前の欄へ打つ事故の砦)")
         }
-        let tail = String(typeAt[fb.lowerBound...].prefix(700))
+        let tail = String(typeAt[fb.lowerBound...].prefix(800))
         XCTAssertTrue(tail.contains("focusMovedSincePress(focusedEditable(root), focusBeforePress)"))
         XCTAssertTrue(tail.contains("Boolean.TRUE.equals(servedInputConnection(ua))"))
         // 焦点の接続へ打つ(切られた末尾の注記があれば焦点の接続の注記に続ける)
-        XCTAssertTrue(tail.contains("String truncated = setTextAppending(ua, text);")
+        XCTAssertTrue(tail.contains("String truncated = setTextAppending(ua, text, SET_TEXT_APPENDING_DEADLINE_MS, replaceAll);")
                       && tail.contains("return truncated == null ? FOCUSED_CONNECTION_NOTE : FOCUSED_CONNECTION_NOTE + \"; \" + truncated;"), tail)
     }
 

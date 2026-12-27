@@ -15,7 +15,7 @@ final class ClearFirstWireTests: XCTestCase {
         let client = BridgeClient(port: stub.port, timeoutSeconds: 5, token: "")
         var thrown: Error?
         do {
-            try await TypeClearFirstScope.typing(clearFirst: clearFirst, with: client) { try await client.type(ref: 1, text: "x") }
+            try await TypeClearFirstScope.typing(clearFirst: clearFirst, replacing: false, with: client) { try await client.type(ref: 1, text: "x") }
         } catch { thrown = error }
         let body = try XCTUnwrap(stub.body(for: "POST /type"))
         return (stub.paths, try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]), thrown)
@@ -36,7 +36,7 @@ final class ClearFirstWireTests: XCTestCase {
         stub.setResponse(status: 422, body: #"{"error":"refused","reason":"\#(BridgeAPI.clearFirstRefusedReason)"}"#, for: "POST /type")
         let client = BridgeClient(port: stub.port, timeoutSeconds: 5, token: "")
         do {
-            try await TypeClearFirstScope.typing(clearFirst: true, with: client) { try await client.type(ref: 1, text: "x") }
+            try await TypeClearFirstScope.typing(clearFirst: true, replacing: false, with: client) { try await client.type(ref: 1, text: "x") }
             XCTFail("the refusal must be thrown")
         } catch is ClearFirstRefused {}
         XCTAssertEqual(stub.paths, ["POST /type"])
@@ -65,7 +65,7 @@ final class ClearFirstWireTests: XCTestCase {
             var thrown: Error?
             do {
                 try await TypeClearFirstScope.$leftoverSeen.withValue(seen) {
-                    try await TypeClearFirstScope.typing(clearFirst: true, returnFollows: returnFollows, with: client) {
+                    try await TypeClearFirstScope.typing(clearFirst: true, returnFollows: returnFollows, replacing: false, with: client) {
                         try await client.type(ref: 1, text: text)
                     }
                 }
@@ -79,5 +79,20 @@ final class ClearFirstWireTests: XCTestCase {
     func testOnlyTheXCUITestClientTakesTheClear() {
         let client = BridgeClient(port: 1, timeoutSeconds: 1, token: "")
         XCTAssertTrue(client.clearsEmptyFieldWhileTyping)
+    }
+}
+
+extension ClearFirstWireTests {
+    /// 置き換えの印は包んだ回だけ載る(載らないと、消した後にアプリが入れた中身へ継ぎ足す)
+    func testTheRequestSaysWhenItReplacesTheContent() async throws {
+        for replacing in [true, false] {
+            let stub = try RecordingStubServer()
+            defer { stub.stop() }
+            let client = BridgeClient(port: stub.port, timeoutSeconds: 5, token: "")
+            try await TypeClearFirstScope.typing(clearFirst: false, replacing: replacing, with: client) { try await client.type(ref: 1, text: "x") }
+            let body = try XCTUnwrap(stub.body(for: "POST /type"))
+            let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+            XCTAssertEqual(sent["replaceLateContent"] as? Bool, replacing ? true : nil)
+        }
     }
 }

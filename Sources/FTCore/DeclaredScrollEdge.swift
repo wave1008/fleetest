@@ -84,8 +84,9 @@ public enum DeclaredScrollEdge {
         // **行が読みの逆順(preorder で y / x が降順)に並ぶ容器の申告は信じない** = 撃って確かめる側へ戻す。
         // RN の反転一覧(FlatList inverted)は申告が上下鏡映で、最新の端を「上端」と読んで scrollToTop が1本も払わずに ✅ だった
         // (60周目 amax F2・12/12)。CMP の reverseLayout も降順だが申告は正しい = 木で見分けられない(OI-163)ので、
-        // 両方とも近道を使わない(代償は端の確かめの1本)
-        if rowsRunAgainstAxis(of: element, in: snapshot, vertical: vertical) { return false }
+        // 両方とも近道を使わない(代償は端の確かめの1本)。DOM から作った枠(`web`)は逆並び・裏返しも読んで画面の向きで申告するので信じる
+        // (信じずに端で払うと、Chrome がページを引っ張って再読み込みし、最初の位置へ戻る)
+        if element.web != true, rowsRunAgainstAxis(of: element, in: snapshot, vertical: vertical) { return false }
         guard ScrollActionAvailability.atEdge(
             container: element,
             enclosing: enclosingScrollables(of: element, step: step, in: snapshot),
@@ -190,7 +191,7 @@ public struct DeclaredEdgeDeparture {
         let rows: [String: Double]
     }
 
-    mutating func record(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse, finger: FTSwipeDirection) {
+    public mutating func record(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse, finger: FTSwipeDirection) {
         let opposite: FTSwipeDirection
         switch finger {
         case .up: opposite = .down
@@ -200,7 +201,12 @@ public struct DeclaredEdgeDeparture {
         guard let old = Self.screen(step: step, before), let new = Self.screen(step: step, after) else { return }
         let moved = Self.contentMoved(step: step, before: before, after: after)
         if Self.same(left[finger], step: step, before) {
-            if moved && !Self.same(origin[finger], step: step, after) { remember(new, finger, step: step, after) } else { confirm(finger) }
+            if moved && !Self.same(origin[finger], step: step, after) {
+                remember(new, finger, step: step, after)
+            } else if moved || Self.innerSignature(step: step, before) == Self.innerSignature(step: step, after) {
+                // 内側の枠の中が変わった回は、指が枠に落ちたかもしれずページが端に着いたとは言えないので控えを残す
+                confirm(finger)
+            }
         }
         if moved {
             // 控えの続きでない画面から離れた(別の頁)なら、戻り先も取り直す
@@ -268,7 +274,28 @@ public struct DeclaredEdgeDeparture {
 
     private static func signature(step: FlowStep, _ snapshot: SnapshotResponse) -> String? {
         guard let container = container(step: step, snapshot) else { return nil }
-        return ContentSignature.of(SearchContentRegion.contentElements(container.frame, snapshot.elements))
+        return ContentSignature.of(pageContent(container, snapshot))
+    }
+
+    /// ページ自身の動きを言う要素。ページの内側の縦に送れる枠の中身は外す = 枠の中だけを送った回を、ページが端から離れたと控えない。
+    /// 外すと何も残らないページ(中身が全部1つの枠の中)は外さない
+    private static func pageContent(_ container: ElementInfo, _ snapshot: SnapshotResponse) -> [ElementInfo] {
+        let all = SearchContentRegion.contentElements(container.frame, snapshot.elements)
+        var inner: Set<Int> = []
+        for area in LocatorResolver.descendants(of: container, in: snapshot.elements)
+        where area.scrollable == true && area.scrollAxis != "horizontal" && !inner.contains(area.ref) {
+            inner.formUnion(LocatorResolver.descendants(of: area, in: snapshot.elements).map(\.ref))
+        }
+        guard !inner.isEmpty else { return all }
+        let own = all.filter { !inner.contains($0.ref) }
+        return own.contains { $0.ref != container.ref && !($0.label ?? "").isEmpty } ? own : all
+    }
+
+    /// `pageContent` が外した、内側の枠の中身
+    private static func innerSignature(step: FlowStep, _ snapshot: SnapshotResponse) -> String? {
+        guard let container = container(step: step, snapshot) else { return nil }
+        let page = Set(pageContent(container, snapshot).map(\.ref))
+        return ContentSignature.of(SearchContentRegion.contentElements(container.frame, snapshot.elements).filter { !page.contains($0.ref) })
     }
 
     /// 容器の中の、名前(id・ラベル)がその木で1つの要素
@@ -278,7 +305,7 @@ public struct DeclaredEdgeDeparture {
 
     private static func namedRows(_ container: ElementInfo, _ snapshot: SnapshotResponse) -> [String: [(type: String, y: Double)]] {
         var found: [String: [(type: String, y: Double)]] = [:]
-        for element in SearchContentRegion.contentElements(container.frame, snapshot.elements) where element.ref != container.ref {
+        for element in pageContent(container, snapshot) where element.ref != container.ref {
             let name = (element.identifier ?? "") + "\u{1}" + (element.label ?? "")
             guard name != "\u{1}" else { continue }
             found[element.type + "\u{1}" + name, default: []].append((element.type, element.frame.y))

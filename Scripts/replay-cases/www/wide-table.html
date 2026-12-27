@@ -1,0 +1,3 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>wide table</title>
+<style>body { margin: 0 } p { margin: 0; height: 50px }</style><div id="rows"></div><div style="width:600px;height:50px;background:#ccc">wide</div><p>last line</p>
+<script>rows.innerHTML = Array.from({ length: 60 }, (_, i) => `<p>row ${String(i).padStart(2, "0")}</p>`).join("");</script>

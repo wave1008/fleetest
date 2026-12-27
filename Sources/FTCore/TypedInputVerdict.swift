@@ -98,7 +98,7 @@ public enum TypedInputVerdict {
         // 撃つ前に値があったか(otherInputThatChanged は「変わった」までしか言わない)
         let was = before.filter { candidate in
             if let id = other.identifier, !id.isEmpty { return candidate.identifier == id }
-            return (candidate.identifier ?? "").isEmpty && candidate.type == other.type && candidate.frame == other.frame
+            return TypeReadback.sameUnidentifiedInput(other, candidate)
         }
         guard was.count == 1, !TypeReadback.normalizedValue(of: was[0]).isEmpty else { return nil }
         return other

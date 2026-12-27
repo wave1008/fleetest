@@ -118,7 +118,7 @@ extension StepExecutor {
     /// 覆われた要素を押す形(塗り順の無い iOS の木 = in-app の activate は覆いに依らず要素へ届く = 人には押せない物を押す)を言う
     func preTapDrawnCover(_ element: ElementInfo, in snapshot: SnapshotResponse,
                           phase: inout PhaseAccumulator) async -> (element: ElementInfo, text: String)? {
-        guard !paintOrderIsReal(snapshot.elements), let own = Self.drawnText(of: element) else { return nil }
+        guard !paintOrderIsReal(snapshot.elements), let own = VerificationCover.drawnText(of: element) else { return nil }
         return await coverDrawnOver(element, ownText: own, elements: snapshot.elements, screen: snapshot.screen,
                                     keyboardShown: KeyboardWait.isShown(snapshot), phase: &phase)
     }

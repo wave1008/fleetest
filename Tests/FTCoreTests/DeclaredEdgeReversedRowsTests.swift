@@ -33,6 +33,13 @@ final class DeclaredEdgeReversedRowsTests: XCTestCase {
                        "行が逆順の容器の申告だけで上端と確定した(RN の反転一覧は申告が鏡映)")
     }
 
+    /// ページの枠(DOM から作る)は逆並びも読んで申告するので、逆順でも信じる
+    func testReversedRowsOfAPageScrollerTrustTheDeclaration() {
+        var page = tree(descending: true)
+        page.elements[0].web = true
+        XCTAssertTrue(DeclaredScrollEdge.declaredAtEdge(step: step, in: page, finger: .down))
+    }
+
     /// 探索の上端の近道(上端で払うと引っ張って更新が走る)は Android・先頭側・行が読みの順に増える容器だけ
     func testSearchStopsAtTheDeclaredTopOnlyForAscendingRowsOnAndroid() {
         let search = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "down")

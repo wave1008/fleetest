@@ -147,6 +147,163 @@ public enum WebViewDOM {
           return hit === el || el.contains(hit) || hit.contains(el);
         }
 
+        // 枠は中央だけを小さなボタンが覆うことがあり、そこで落とすと残りの向きの申告が消える。5点のどれかで見えていればよい
+        function frameShows(el, rect) {
+          var left = Math.max(rect.left, viewport.offsetLeft), right = Math.min(rect.right, visRight);
+          var top = Math.max(rect.top, viewport.offsetTop), bottom = Math.min(rect.bottom, visBottom);
+          return [[.5, .5], [.25, .25], [.75, .25], [.25, .75], [.75, .75]].some(function(at) {
+            var hit = document.elementFromPoint(left + (right - left) * at[0], top + (bottom - top) * at[1]);
+            return !!hit && (hit === el || el.contains(hit));
+          });
+        }
+
+        // まだ送れる向き(中身の動く向き。画面の軸)。2px 未満の余地は丸め(拡大率の端数)として数えない
+        function directions(top, height, viewHeight, left, width, viewWidth, movesY, movesX) {
+          var out = [];
+          if (movesY && top >= 2) out.push("up");
+          if (movesY && height - viewHeight - top >= 2) out.push("down");
+          if (movesX && left >= 2) out.push("left");
+          if (movesX && width - viewWidth - left >= 2) out.push("right");
+          return out;
+        }
+        // 中身が逆向きに積まれる枠か(終わりの側が位置 0 で、始まりへ送ると負へ動く)。横書きは CSS の値だけで決まる。
+        // 中身の矩形では見ない: 枠の外へ少し出る飾り・画面外に置いた文字・枠に重ねた入力欄で逆に読む
+        function reversed(el, style, vertical, page) {
+          var rtl = style.direction === "rtl";
+          if (style.writingMode && style.writingMode !== "horizontal-tb") {
+            // 位置が 0 でない回の矩形は、送った分だけ前へはみ出す = 向きの材料にならない
+            return Math.abs(vertical ? el.scrollTop : el.scrollLeft) < 2 && overflowsBefore(el, vertical, page);
+          }
+          if (page || !/flex$/.test(style.display)) return !vertical && rtl;   // 文書へ引き継がれるのは書字の向きだけ
+          var column = /^column/.test(style.flexDirection);
+          var back = column === vertical ? /reverse$/.test(style.flexDirection) : style.flexWrap === "wrap-reverse";
+          return vertical ? back : back !== rtl;
+        }
+        // 縦書きは組み合わせが多いので、位置 0 で中身がどちら側へはみ出しているかで見る
+        function overflowsBefore(el, vertical, page) {
+          var box = page ? { top: 0, left: 0, bottom: el.clientHeight, right: el.clientWidth } : el.getBoundingClientRect();
+          var range = document.createRange();
+          range.selectNodeContents(page ? document.body : el);
+          var inner = range.getBoundingClientRect();
+          return vertical ? box.top - inner.top > inner.bottom - box.bottom : box.left - inner.left > inner.right - box.right;
+        }
+        // 0 始まりへ直したスクロール位置
+        function offsetFromStart(el, style, vertical, page) {
+          var offset = vertical ? el.scrollTop : el.scrollLeft;
+          var room = vertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+          if (room < 2) return offset;
+          // 逆向きの枠の終わりは端数の丸めで 1 などの正の値にもなる
+          return offset < 0 || reversed(el, style, vertical, page) ? offset + room : offset;
+        }
+        // 枠が裏返しに描かれているか。祖先の裏返しも重なる(下から積む一覧を scaleY(-1) で作る部品がある)。画面での向きが逆になる
+        function mirrored(el, vertical) {
+          var flipped = false;
+          for (var p = el; p; p = p.assignedSlot || p.parentElement || (p.getRootNode && p.getRootNode().host)) {
+            var n = (window.getComputedStyle(p).transform || "").replace(/^[^(]*\\(/, "").split(",").map(parseFloat);
+            if ((n.length === 16 ? n[vertical ? 5 : 0] : n[vertical ? 3 : 0]) < 0) flipped = !flipped;
+          }
+          return flipped;
+        }
+        function fingerScrolls(overflow) { return overflow === "auto" || overflow === "scroll" || overflow === "overlay"; }
+        // ページの内側の、指で送れる枠なら送れる向き(端に居れば片方だけ)。枠でなければ null
+        var scrollers = [];
+        // body の overflow は、html が visible なら文書へ引き継がれる。そうでなければ body 自身が1つの枠
+        function bodyScrollsItself() {
+          var html = window.getComputedStyle(document.documentElement);
+          return document.scrollingElement !== document.body && (html.overflowY !== "visible" || html.overflowX !== "visible");
+        }
+        function innerScroll(el, style) {
+          if (el === document.documentElement || (el === document.body && !bodyScrollsItself()) || roleOf(el) !== "") return null;
+          var y = fingerScrolls(style.overflowY) && el.scrollHeight - el.clientHeight >= 2;
+          var x = fingerScrolls(style.overflowX) && el.scrollWidth - el.clientWidth >= 2;
+          if (!y && !x) return null;
+          var left = directions(offsetFromStart(el, style, true, false), el.scrollHeight, el.clientHeight,
+                                offsetFromStart(el, style, false, false), el.scrollWidth, el.clientWidth, y, x);
+          var swaps = {};
+          if (mirrored(el, true)) { swaps.up = "down"; swaps.down = "up"; }
+          if (mirrored(el, false)) { swaps.left = "right"; swaps.right = "left"; }
+          return left.map(function(name) { return swaps[name] || name; });
+        }
+        // absolute / fixed の基準の箱になる祖先か(位置指定は absolute だけに効く)
+        function bases(style, position) {
+          function set(value) { return !!value && value !== "none"; }
+          if (style.display === "contents") return false;
+          if (position === "absolute" && !!style.position && style.position !== "static") return true;
+          if (position === "absolute" && /(^|[\\s,])position/.test(style.willChange || "")) return true;
+          if (set(style.filter) || set(style.backdropFilter) || /filter/.test(style.willChange || "")) return true;
+          if (style.display === "inline") return false;   // 行内の箱に transform / contain は効かない
+          if (style.transformStyle === "preserve-3d" || style.contentVisibility === "auto") return true;
+          return set(style.transform) || set(style.translate) || set(style.rotate) || set(style.scale)
+            || set(style.perspective)
+            || /transform|translate|rotate|scale|perspective/.test(style.willChange || "")
+            || /paint|layout|strict|content/.test(style.contain || "");
+        }
+        // 祖先の枠でも transform でも切られない層に出ているか(showModal・popover・全画面)。未対応の擬似クラスは例外になる
+        function inTopLayer(el) {
+          return [":modal", ":popover-open", ":fullscreen"].some(function(s) { try { return el.matches(s); } catch (e) { return false; } });
+        }
+        // node に、属する(一緒に送られ・切られる)いちばん内側の枠の番号 within を付ける。absolute / fixed は基準の箱に着くまでの枠に
+        // 属さない。el 自身が枠なら、その文字は枠の中身で、id は文字の側だけに付ける(両方に付けると `#id` が文字の無い枠に当たる)
+        function placed(node, el) {
+          if (scrollers.length === 0) return node;
+          if (node.role !== "scroller" && scrollers[scrollers.length - 1] === el) {
+            node.within = scrollers.length - 1;
+            if (node.identifier) delete nodes[nodes.length - 1].identifier;
+            return node;
+          }
+          if (inTopLayer(el)) return node;
+          var out = window.getComputedStyle(el).position;
+          for (var p = el.parentElement; p; p = p.parentElement) {
+            var ps = window.getComputedStyle(p);
+            if (out !== "absolute" && out !== "fixed") out = "";
+            if (out && bases(ps, out)) out = "";
+            var i = scrollers.indexOf(p);
+            if (i >= 0 && !out) { node.within = i; break; }
+            if (inTopLayer(p)) break;
+            if (!out) out = ps.position;
+          }
+          return node;
+        }
+        function underFinger(){
+          var x = window.innerWidth / 2, y = window.innerHeight / 2, found = [], e = document.elementFromPoint(x, y);
+          while (e && e.shadowRoot) { var i = e.shadowRoot.elementFromPoint(x, y); if (!i || i === e) break; e = i; }
+          for (; e; e = e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host)) found.push(e);
+          return found;
+        }
+        function unreadable(e){
+          if (/^I?FRAME$/.test(e.tagName)) return true;
+          if (e.tagName.indexOf("-") < 0 || e.shadowRoot) return false;
+          var r = document.createRange(); r.selectNodeContents(e);
+          return !Array.prototype.some.call(r.getClientRects(), function(b){ return b.width * b.height > 0; });
+        }
+        function mainIsFrame(chain){
+          var e = chain[0]; if (!e || !unreadable(e)) return false;
+          var r = e.getBoundingClientRect(); return r.width * r.height >= window.innerWidth * window.innerHeight / 2;
+        }
+        function pageDirections() {
+          var root = document.scrollingElement || document.documentElement;
+          var html = window.getComputedStyle(document.documentElement), body = window.getComputedStyle(document.body);
+          // 文書の overflow は html が visible なら body から引き継ぐ。hidden / clip は指で送れない
+          function moves(h, b) { var v = h === "visible" ? b : h; return v !== "hidden" && v !== "clip"; }
+          var own = directions(offsetFromStart(root, body, true, true), root.scrollHeight, root.clientHeight,
+                            offsetFromStart(root, body, false, true), root.scrollWidth, root.clientWidth,
+                            moves(html.overflowY, body.overflowY), moves(html.overflowX, body.overflowX));
+          // 拡大中(とキーボードの表示中)は、指の払いがページより先に見えている窓を動かす
+          // 中身が横へはみ出すページは、拡大しなくてもレイアウトの窓(innerWidth / innerHeight)が見えている窓より大きい
+          own = own.concat(directions(viewport.offsetTop, Math.max(root.clientHeight, window.innerHeight || 0), viewport.height,
+                                      viewport.offsetLeft, Math.max(root.clientWidth, window.innerWidth || 0), viewport.width, true, true));
+          // 指の乗る所の、木に載らない枠の分も足す(ページだけが端でも、そこはまだ送れる)。本体が iframe なら中の残りを読めない = 端と言わない
+          var chain = underFinger(), extra = [];
+          if (mainIsFrame(chain)) {
+            if (own.indexOf("up") >= 0 || own.indexOf("down") >= 0) extra = extra.concat(["up", "down"]);
+            if (own.indexOf("left") >= 0 || own.indexOf("right") >= 0) extra = extra.concat(["left", "right"]);
+          }
+          chain.forEach(function(e) {
+            if (e.getRootNode && e.getRootNode() !== document) extra = extra.concat(innerScroll(e, window.getComputedStyle(e)) || []);
+          });
+          return ["up", "down", "left", "right"].filter(function(d) { return own.indexOf(d) >= 0 || extra.indexOf(d) >= 0; });
+        }
+
         var nodes = [];
         var MAX_NODES = 400;   // ホスト側の上限(120)より多めに採り、絞り込みはホストへ任せる
         var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, null);
@@ -172,6 +329,20 @@ public enum WebViewDOM {
             continue;
           }
 
+          var scroll = innerScroll(el, style);
+          if (scroll) {
+            var sr = el.getBoundingClientRect();
+            if (sr.width >= 2 && sr.height >= 2
+                && sr.bottom > viewport.offsetTop && sr.right > viewport.offsetLeft
+                && sr.top < visBottom && sr.left < visRight && frameShows(el, sr)) {
+              var area = { role: "scroller", label: "", x: sr.left, y: sr.top, width: sr.width, height: sr.height,
+                           enabled: true, scroll: scroll };
+              if (el.id) area.identifier = el.id;
+              nodes.push(placed(area, el));
+              scrollers.push(el);
+            }
+          }
+
           // **テキスト塊は1件に畳んで部分木を飛ばす**(a11y と粒度を揃える。宣言は isInlineTextBlock)。
           // **飛ばすのは実際に出せたときだけ** —— 可視判定で落ちた容器の中身まで捨てない
           if (roleOf(el) === "" && isInlineTextBlock(el)) {
@@ -186,7 +357,7 @@ public enum WebViewDOM {
               // 畳んでも塊自身の id は残す(下の通常経路と同じ。`<p id="msg">Hello <b>world</b></p>` を
               // `#msg` で指せるように = 子を持たない `<p id="msg">` と書き方を揃える)
               if (el.id) block.identifier = el.id;
-              nodes.push(block);
+              nodes.push(placed(block, el));
               var after = null;
               var up = el;
               while (up && up !== document.body && !after) {
@@ -242,12 +413,13 @@ public enum WebViewDOM {
                     && (el.getAttribute("aria-selected") || "").toLowerCase() === "true") {
                   node.checked = true;
                 }
-                nodes.push(node);
+                nodes.push(placed(node, el));
                 // リンクは a11y 経路が link + staticText の2要素で出す。ブリッジ間で見え方を
                 // 変えないため同じ形にする(片方だけにすると `.staticText&&…` が ブリッジ依存になる)
                 if (role === "link" && text !== "") {
                   nodes.push({ role: "staticText", label: text,
-                               x: r.left, y: r.top, width: r.width, height: r.height, enabled: true });
+                               x: r.left, y: r.top, width: r.width, height: r.height, enabled: true,
+                               within: node.within });
                 }
               }
             }
@@ -258,7 +430,7 @@ public enum WebViewDOM {
 
         // 上限で打ち切った = まだ歩いていない要素が残っている(黙ると切り詰めた木を「これが全部」と読まれる)
         return emit({ readyState: state, viewport: viewport,
-                      crossOriginFrames: crossOriginFrames, truncated: el !== null, nodes: nodes });
+                      crossOriginFrames: crossOriginFrames, truncated: el !== null, pageScroll: pageDirections(), nodes: nodes });
       } catch (e) {
         return emit({ error: String(e) });
       }
@@ -287,6 +459,8 @@ public enum WebViewDOM {
         /// JS が `MAX_NODES` で走査を打ち切ったとき true(読み手は木を切り詰めたと名乗る = truncatedCount を立てる)
         public var truncated: Bool?
         public var nodes: [Node]?
+        /// ページ自身がまだ送れる向き(up / down / left / right = 中身の動く向き)
+        public var pageScroll: [String]?
         /// JS 側で例外になったときだけ入る(この場合は XCUITest 経路へ落とす)
         public var error: String?
     }
@@ -318,6 +492,11 @@ public enum WebViewDOM {
         public var height: Double
         public var enabled: Bool?
         public var checked: Bool?
+        /// role "scroller"(ページの内側の、指で送れる枠)だけが持つ、まだ送れる向き。`typeName` はこの role を落とす =
+        /// 木へ載せるのは `WebViewDOM.elements(..., scrollAreas: true)` の呼び手(Android のブラウザ)だけ
+        public var scroll: [String]?
+        /// 属するいちばん内側の "scroller" の、"scroller" の中での番号(出てきた順・0 始まり)。無ければ枠の外
+        public var within: Int?
     }
 
     public static func decode(_ json: String) throws -> Payload {

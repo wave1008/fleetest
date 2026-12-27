@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  findMarkedStoppingPids,
   findSignalledPids,
   noteSignalledChild,
   noteSignalledPid,
@@ -84,5 +86,21 @@ test("配線: 拡張が run へ SIGTERM を送る口は控え、「すべて終�
   }
   const panel = read("monitorPanel.ts");
   assert.match(panel, /findSignalledPids\([\s\S]*?stoppingRunPids\.add\([\s\S]*?planResidentKill\(/);
+  assert.match(panel, /findMarkedStoppingPids\(await readStartTimes\(runPids\)\)[\s\S]*?planResidentKill\(/);
   assert.match(panel, /process\.kill\(target\.pid, target\.signal\);[\s\S]{0,300}noteSignalledPid\(target\.pid/);
+});
+
+test("findMarkedStoppingPids: 印がプロセスの起動より後のときだけ(前の run の残り・印なしは含めない)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-stopping-"));
+  try {
+    const at = new Date("2026-12-26T10:00:05");
+    for (const pid of ["12", "13"]) {
+      fs.writeFileSync(path.join(dir, pid), "");
+      fs.utimesSync(path.join(dir, pid), at, at);
+    }
+    const starts = new Map([[12, "Sat Dec 26 10:00:00 2026"], [13, "Sat Dec 26 10:01:00 2026"], [14, "Sat Dec 26 10:00:00 2026"]]);
+    assert.deepEqual([...findMarkedStoppingPids(starts, dir)], [12]);
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
 });

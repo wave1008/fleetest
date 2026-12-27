@@ -59,6 +59,7 @@ final class MCPNestedSwitchTests: XCTestCase {
         let text = try await run(server, "ft_double_tap", ["ref": 1])
         XCTAssertTrue(fake.calls.contains("doubleTap(x:336.5,y:634.0)"), "\(fake.calls)")
         XCTAssertTrue(text.contains("touched the switch control inside [1]"), text)
+        XCTAssertEqual(fake.doubleTapScopeRef, 2, "注入の直前の確かめに使う ref(押す相手)")
         let (android, androidFake) = make()
         _ = try await run(android, "ft_double_tap", ["ref": 1, "platform": "android"])
         XCTAssertTrue(androidFake.calls.contains("doubleTap(x:201.0,y:635.0)"), "\(androidFake.calls)")

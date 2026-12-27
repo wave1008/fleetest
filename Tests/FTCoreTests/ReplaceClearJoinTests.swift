@@ -304,10 +304,10 @@ final class ReplaceClearJoinTests: XCTestCase {
     func testTheScopeRefusesADriverThatDoesNotReadIt() async throws {
         let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
         do {
-            try await TypeClearFirstScope.typing(clearFirst: true, with: driver) { XCTFail("must not type") }
+            try await TypeClearFirstScope.typing(clearFirst: true, replacing: true, with: driver) { XCTFail("must not type") }
             XCTFail("must refuse")
         } catch is ClearFirstRefused {}
-        try await TypeClearFirstScope.typing(clearFirst: false, with: driver) {}
+        try await TypeClearFirstScope.typing(clearFirst: false, replacing: false, with: driver) {}
     }
 
     func testOnlyTextWhoseLeftoverCanBeReadBackIsTypedFirst() {

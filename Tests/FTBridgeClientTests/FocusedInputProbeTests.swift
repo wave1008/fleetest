@@ -83,7 +83,7 @@ final class FocusedInputProbeTests: FTBridgeClientSourceScanCase {
         XCTAssertEqual(router.components(separatedBy: "focusWaitMs(body)").count - 1, 2)
         let injector = try Self.readSource("AndroidRunner/src/com/example/ftbridge/InputInjector.java")
         XCTAssertEqual(injector.components(separatedBy: "BridgeRouter.INPUT_NOT_SENT_REASON").count - 1, 3, "付ける場所が増減した")
-        for signature in ["static String setTextAppending(UiAutomation ua, String text, long focusWaitMs) {",
+        for signature in ["static String setTextAppending(UiAutomation ua, String text, long focusWaitMs, boolean replaceAll) {",
                           "static void clearFocused(UiAutomation ua, long timeoutMs, long focusWaitMs) {"] {
             let start = try XCTUnwrap(injector.range(of: signature), signature)
             let end = try XCTUnwrap(injector.range(of: "\n    }\n", range: start.upperBound..<injector.endIndex))

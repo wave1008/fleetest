@@ -677,4 +677,12 @@ final class FTSelectorTests: XCTestCase {
         XCTAssertEqual(FTSelector.parse(serialized).primary, labelled)
         XCTAssertNotEqual(FTSelector.parse(FTSelector.serialize(FlowLocator(label: "OK", type: "button"))).primary.index, 0)
     }
+
+    /// 正規表現の値は最初の `&&` で切れる。切れたことと書き換え方を言う
+    func testErrorAfterAPatternCutByAndNamesTheCut() {
+        let cut = FTSelector.validationError("textMatches=^a&&textMatches=b$")
+        XCTAssertTrue(cut?.contains(#"read as "textMatches=^a""#) == true && cut?.contains("&{2}") == true, cut ?? "nil")
+        XCTAssertFalse(FTSelector.validationError("text=a&&text=b")?.contains("&{2}") ?? true)
+        XCTAssertNil(FTSelector.validationError("textMatches=^a&{2}b$"))
+    }
 }

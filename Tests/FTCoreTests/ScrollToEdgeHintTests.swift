@@ -18,6 +18,8 @@ private final class EdgeDriver: AppDriver {
     let elements: [ElementInfo]
     var offscreen: [ElementInfo]?
     private(set) var swipeCount = 0
+    var keyboardFrame: FTRect?
+    private(set) var dragStarts: [Double] = []
 
     init(elements: [ElementInfo], offscreen: [ElementInfo]?) {
         self.elements = elements
@@ -39,10 +41,14 @@ private final class EdgeDriver: AppDriver {
     func press(ref: Int, duration: Double) async throws {}
     func swipe(_ direction: FTSwipeDirection) async throws { swipeCount += 1 }
 
+    func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
+              pressSeconds: Double, durationSeconds: Double) async throws { dragStarts.append(fromY) }
+
     func snapshot() async throws -> SnapshotResponse {
         SnapshotResponse(sessionBundleID: nil,
                          screen: FTRect(x: 0, y: 0, width: 402, height: 874),
-                         elements: elements, truncatedCount: 0, offscreen: offscreen)
+                         elements: elements, truncatedCount: 0, offscreen: offscreen,
+                         keyboardShown: keyboardFrame != nil, keyboardFrame: keyboardFrame)
     }
 }
 
@@ -123,5 +129,19 @@ final class ScrollToEdgeHintTests: XCTestCase {
             XCTFail("上限で抜けても scrollToEdge は成功扱い(注記だけ付く)"); return
         }
         XCTAssertEqual(driver.swipeCount, 3, "まだ先があるなら不変2回を待つ(+ 猶予の後の1本)")
+    }
+
+    /// キーボードを出したままの端送り: 残り距離のドラッグもキーボードの上から始める(キーの上では動かず「動かない = 端」になる)
+    func testHintJumpStartsAboveTheKeyboard() async throws {
+        let page = ElementInfo(ref: 2, type: "webView", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                               frame: FTRect(x: 0, y: 60, width: 402, height: 814), depth: 0)
+        for keyboard in [FTRect(x: 0, y: 538, width: 402, height: 336), nil] {
+            let driver = EdgeDriver(elements: [page] + Self.visible, offscreen: Self.hintsBelow())
+            driver.keyboardFrame = keyboard
+            _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(action: "scrollToEdge", direction: "up"))
+            let first = try XCTUnwrap(driver.dragStarts.first)
+            if let keyboard { XCTAssertLessThan(first, keyboard.y) } else { XCTAssertGreaterThan(first, 538) }
+        }
     }
 }

@@ -99,6 +99,9 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// (`removed` / `added` = 消えた・増えた要素の先頭5件を ` | ` で繋いだ `<型> <id> "<ラベル先頭20字>"`・`removedCount` / `addedCount` = 総数・
     /// `keyboardBefore` / `keyboardAfter` = true / false(分からなければ欄ごと省く))。外の変化が何だったか(キーボードの閉じ・別の欄・描き替え)を測る口。別の欄が打った文字を含んで変わったときは失敗の判定にも使う
     case typeOutsideChange = "type-outside-change"
+    /// type の間に、指定していない別の入力欄が空になった回(`after` = clear / type = どちらの後の木で見たか・`target`・`field` = 空になった最初の欄・
+    /// `priorCount` = 前の文字数・`n` = 欄の数・`focused` = その木で焦点を持つ要素)。消去と打鍵のどちらで消えたかを測る口。値は載せない
+    case otherFieldEmptied = "other-field-emptied"
     /// pressEnter が届いた回の、in-app ブリッジが撃つ前に読んだ焦点の受け口(`note` = `in-app pressEnter: focused receiver <クラス> keyboardType=<値>`)。
     /// Return キーの無いキーボードを見分けられるかを測る口。判定には使わない
     case pressEnterFocus = "press-enter-focus"

@@ -1,0 +1,8 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>email append</title>
+<input id="mail" type="email" value="someone.with.a.long.name@example.com" style="width:90%;font-size:20px">
+<p><input id="price" type="number" value="123456789" style="width:90%;font-size:20px;text-align:center"></p>
+<p id="out">end=-</p>
+<script>
+const show = () => out.textContent = "end=" + mail.value.slice(-6) + "/" + price.value;
+mail.oninput = price.oninput = show;
+</script>

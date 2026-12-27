@@ -11,7 +11,7 @@
 #   リモートはアライン済みが前提(Scripts/align.sh <機>)。食い違っていれば始めずに案内して終わる。
 # 終了コード: 0 = 全部通った / 1 = 通らない形がある / 2 = 回せなかった(宛先・ケース・MCP・アラインの問題。1つでもあれば 2)
 # 宛先は明示だけ(自動選択しない = 他の run の端末へ向かわせない)。MCP はこのプロセスの子で、終わるときに必ず止める(使用中の印を残さない)。
-import argparse, glob, json, os, re, select, shlex, subprocess, sys, threading, time
+import argparse, functools, glob, http.server, json, os, re, select, shlex, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import remote_fleet  # noqa: E402
 
@@ -20,6 +20,8 @@ CASES = os.path.join(ROOT, "Scripts", "replay-cases")
 DEFAULT_MCP = os.path.join(ROOT, ".build", "out", "Products", "Debug", "fleetest-mcp")
 REMOTE_MCP = remote_fleet.REMOTE_CLONE + "/.build/out/Products/Debug/fleetest-mcp"
 PERSONAL_DEVICES = ("iPhone wave", "iPhone snb")   # 個人の端末の登録名。操作しない(ft_status の device は実機だと機種名だけなので ft_list_devices で引く)
+WEB_ROOT = os.path.join(CASES, "www")
+WEB_DEVICE_PORT = 18799   # 端末の側から見る口(ケースの URL に書く)。手元の口は空いている番号(複数の宛先が同時に出しても重ならない)
 CALL_TIMEOUT = 180   # 秒。ft_launch の起こし直しの上限より長く。尽きたら「回せなかった」
 REF = re.compile(r"^\$ref:(.+)$")
 
@@ -215,7 +217,40 @@ def round_problems(mcp, target, form):
     return problems
 
 
-def run_case(mcp, target, case, rounds_override, emit, record=None, tag=""):
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def serve_web(target):
+    """`"serveWeb": true` のケース: replay-cases/www を、端末から http://127.0.0.1:18799/ で読めるようにする。止める関数を返す"""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=WEB_ROOT))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    adb = ["adb", "-s", target.ident, "reverse"]
+
+    def stop():
+        subprocess.run([*adb, "--remove", f"tcp:{WEB_DEVICE_PORT}"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+        server.shutdown()
+        server.server_close()
+    done = subprocess.run([*adb, f"tcp:{WEB_DEVICE_PORT}", f"tcp:{server.server_address[1]}"], capture_output=True, text=True,
+                          timeout=60, stdin=subprocess.DEVNULL)
+    if done.returncode != 0:
+        stop()
+        raise CannotRun(f"端末から手元の頁を読む口を開けません: {done.stderr.strip()[-200:]}")
+    return stop
+
+
+def run_case(mcp, target, case, *args, **kwargs):
+    if not case.get("serveWeb"):
+        return run_forms(mcp, target, case, *args, **kwargs)
+    stop = serve_web(target)
+    try:
+        return run_forms(mcp, target, case, *args, **kwargs)
+    finally:
+        stop()
+
+
+def run_forms(mcp, target, case, rounds_override, emit, record=None, tag=""):
     """tag = 複数宛先のときの " @<宛先>"(行の見分け)。emit = 1行ずつ出す関数"""
     failed_forms = 0
     for name, arguments in case.get("setup", []):
@@ -289,10 +324,11 @@ class CaseQueue:
         self.cases = list(cases)
         self.lock = threading.Lock()
 
-    def take(self, platform):
+    def take(self, target):
+        """serveWeb のケースは手元の Android の宛先だけが取る(頁を出すのは手元の口)"""
         with self.lock:
             for i, case in enumerate(self.cases):
-                if case["platform"] == platform:
+                if case["platform"] == target.platform and not (case.get("serveWeb") and (target.host or target.key != "serial")):
                     return self.cases.pop(i)
         return None
 
@@ -347,7 +383,7 @@ def serve(target, mcp_path, queue, options, record, multi, emit_block, stop):
             raise CannotRun(f"宛先に届きません: {status[:240]}")
         write = record.writer(target, multi) if record else None
         while not stop.is_set():
-            case = queue.take(target.platform)
+            case = queue.take(target)
             if case is None:
                 break
             if multi:
@@ -431,7 +467,7 @@ def main():
         failed = sum(failures)
         left = queue.cases
         if left:   # 宛先が無い OS のケースが残った(例: --case で選んだ Android のケースに --serial が無い)
-            print(f"⚠️ 回せませんでした: 取る宛先が無いケース {[c['id'] for c in left]}")
+            print(f"⚠️ 回せませんでした: 取る宛先が無いケース {[c['id'] for c in left]}(serveWeb のケースは手元の宛先だけ)")
             return 2
     except (CannotRun, OSError, ValueError) as error:
         print(f"⚠️ 回せませんでした: {error}")

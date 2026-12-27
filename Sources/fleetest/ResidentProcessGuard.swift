@@ -48,9 +48,9 @@ enum ResidentProcessGuard {
     }
 
     /// EOF/シグナル検知後、afterSeconds(既定2秒。拡張側の SIGTERM→SIGKILL の猶予と同じ意図)
-    /// 後に stderr に1行ログして exit(0) する安全弁。通常はコマンドループが先に自然終了するため
+    /// 後に stderr に1行ログして終わる安全弁(既定は非0 = 処理中の命令は届いたか分からない。live serve の 0 は、拡張が「断って終わった = 届いていない」と読む)。通常はコマンドループが先に自然終了するため
     /// 発火しない。EOF・シグナルの両経路から呼ばれうるので多重呼び出しは1回に潰す。
-    static func scheduleForcedExit(afterSeconds: Double = 2.0, logLabel: String) {
+    static func scheduleForcedExit(afterSeconds: Double = 2.0, exitCode: Int32 = EXIT_FAILURE, logLabel: String) {
         let alreadyScheduled = state.withLock { state in
             defer { state.forcedExitScheduled = true }
             return state.forcedExitScheduled
@@ -60,12 +60,12 @@ enum ResidentProcessGuard {
         let queue = DispatchQueue(label: "fleetest-resident-process-guard-forced-exit")
         queue.asyncAfter(deadline: .now() + afterSeconds) {
             logStderr(logLabel, "Still running \(Int(afterSeconds))s after the stop request — force-quitting")
-            exit(0)
+            exit(exitCode)
         }
     }
 
     /// live serve のようなコマンド駆動の常駐コマンド向けの安全弁。1コマンドの処理が maxSeconds を
-    /// 超えて停止(協調スレッドプールが CPU spin で埋まる等)したら exit(0) する。専用キューの
+    /// 超えて停止(協調スレッドプールが CPU spin で埋まる等)したら exit(1) する。専用キューの
     /// タイマーで動くため、メインループ/協調プールがブロックしても確実に発火する(startOrphanWatchdog
     /// と同じ思想)。コマンド境界は noteCommandStart()/noteCommandEnd() で知らせること。
     /// maxSeconds は拡張側の1リクエストタイムアウト(monitorLiveController.ts の

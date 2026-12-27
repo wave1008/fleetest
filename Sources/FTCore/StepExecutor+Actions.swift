@@ -186,7 +186,7 @@ extension StepExecutor {
         // 範囲の指定が無い waitForSettle は画面全体。指定があるときは下の通常の解決(スクロールはしない)を通り、
         // 解決できなければ throwsException に関わらず失敗する(`case "waitForSettle"`)
         if action == "waitForSettle", step.locator == nil, step.fallbacks?.isEmpty ?? true {
-            let waited = try await executeWaitForSettle(step: step, region: nil, startedAt: actionStart, phase: &phase)
+            let waited = try await executeWaitForSettle(step: step, target: nil, startedAt: actionStart, phase: &phase)
             return StepOutcome(status: waited.status, driverFallback: waited.note)
         }
 
@@ -1142,7 +1142,7 @@ extension StepExecutor {
             if let outcome { return outcome }
         case "waitForSettle":
             // 範囲 = 解決した要素の frame(解決できなかった失敗は上で確定済み)。待つだけで何も送らない
-            let waited = try await executeWaitForSettle(step: step, region: element.frame,
+            let waited = try await executeWaitForSettle(step: step, target: element,
                                                         startedAt: actionStart, phase: &phase)
             driverFallback = Self.joinNotes(driverFallback, waited.note)
             guard case .passed = waited.status else {
@@ -1274,10 +1274,10 @@ extension StepExecutor {
                     coverPartNote = note
                 }
             }
-            let outcome = try await performGesture(action, step: step, target: gestureTarget,
-                                                   identifier: element.identifier,
-                                                   viewport: snapshot.screen, safeAreaTop: snapshot.safeAreaTop,
-                                                   phase: &phase)
+            let outcome = try await DoubleTapTargetScope.$ref.withValue(action == "doubleTap" ? touched.ref : nil) {
+                try await performGesture(action, step: step, target: gestureTarget, identifier: element.identifier,
+                                         viewport: snapshot.screen, safeAreaTop: snapshot.safeAreaTop, phase: &phase)
+            }
             guard case .passed = outcome.status else { return outcome }
             driverFallback = Self.joinNotes(driverFallback, gestureAdvisory, pinchTapNote, coverPartNote,
                                             outcome.driverFallback)

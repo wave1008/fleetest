@@ -46,4 +46,39 @@ final class CursorKeyPolicyTests: XCTestCase {
         XCTAssertFalse(sends(3, pad: true, left: "検索候補は次のとおりです", before: ["ap", "ap"]), "中身は消えて、読み上げの文に変わった")
         XCTAssertTrue(sends(3, pad: true, deferred: true, left: "L3", before: ["L3", "L3"]), "見送った1回がある")
     }
+
+    /// キーが効かなかった周に押す最後の行の点。欄の見えている部分を押し、別のボタンの下なら押さない
+    func testLastLineTapPointAvoidsTheKeyboardAndOtherControls() {
+        func element(_ type: String, _ frame: FTRect) -> ElementInfo {
+            ElementInfo(ref: 1, type: type, identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true, frame: frame, depth: 1)
+        }
+        let field = FTRect(x: 20, y: 100, width: 300, height: 120)
+        let input = element("textView", field), list = element("cell", FTRect(x: 0, y: 80, width: 400, height: 400))
+        let point = CursorKeyPolicy.lastLineTapPoint(field: field, keyboard: FTRect(x: 0, y: 500, width: 400, height: 300), elements: [list, input])
+        XCTAssertEqual(point?.x, 316)
+        XCTAssertEqual(point?.y, 216)
+        XCTAssertEqual(CursorKeyPolicy.lastLineTapPoint(field: field, keyboard: FTRect(x: 0, y: 200, width: 400, height: 300), elements: [input])?.y, 196)
+        XCTAssertNil(CursorKeyPolicy.lastLineTapPoint(field: field, keyboard: FTRect(x: 0, y: 90, width: 400, height: 300), elements: [input]))
+        let bar = element("button", FTRect(x: 200, y: 190, width: 200, height: 60))
+        XCTAssertNil(CursorKeyPolicy.lastLineTapPoint(field: field, keyboard: nil, elements: [input, bar]))
+    }
+
+    /// 申告のキーボードの枠は予測変換の帯を含まない。中央・下の端が帯の裏なら、見えている部分を押す(実測の枠)
+    func testTapPointsStayAboveTheSuggestionBar() {
+        func chrome(_ id: String, _ frame: FTRect) -> ElementInfo {
+            ElementInfo(ref: 1, type: "other", identifier: id, label: nil, value: nil, placeholder: nil, enabled: true, frame: frame, depth: 1)
+        }
+        let field = FTRect(x: 16, y: 494, width: 370, height: 88), keys = FTRect(x: 0, y: 583, width: 402, height: 233)
+        let parts = [chrome("SystemInputAssistantView", FTRect(x: 0, y: 538, width: 402, height: 45)),
+                     chrome("Toolbar", FTRect(x: 0, y: 60, width: 402, height: 44))]
+        XCTAssertEqual(CursorKeyPolicy.lastLineTapPoint(field: field, keyboard: keys, elements: parts)?.y, 534)
+        XCTAssertEqual(CursorKeyPolicy.rightEdgeTapPoint(field: field, keyboard: keys, elements: parts)?.y, 534)
+        XCTAssertEqual(CursorKeyPolicy.rightEdgeTapPoint(field: field, keyboard: keys, elements: [])?.y, 538)
+        XCTAssertNil(CursorKeyPolicy.rightEdgeTapPoint(field: FTRect(x: 16, y: 540, width: 370, height: 40), keyboard: keys, elements: parts))
+        // 横向き(844x390)に縦の座標系のまま混ざる帯の枠(実測)で、見えている欄を裏と読まない
+        let landscape = CursorKeyPolicy.rightEdgeTapPoint(
+            field: FTRect(x: 75, y: 100, width: 600, height: 50), keyboard: FTRect(x: 75, y: 182, width: 694, height: 208),
+            elements: [chrome("SystemInputAssistantView", FTRect(x: 164, y: 75, width: 44, height: 694))])
+        XCTAssertEqual(landscape?.y, 125)
+    }
 }

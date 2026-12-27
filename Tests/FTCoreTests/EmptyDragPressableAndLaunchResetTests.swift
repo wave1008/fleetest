@@ -9,26 +9,28 @@ final class EmptyDragPressableAndLaunchResetTests: XCTestCase {
                     enabled: true, frame: frame, depth: 1, scrollable: scrollable)
     }
 
+    private let phone = FTRect(x: 0, y: 0, width: 402, height: 874)
+
     func testBothPointsInsideOnePressableIsRefused() {
         let row = el("cell", FTRect(x: 0, y: 795, width: 402, height: 48))
-        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94.7, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94.7, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row], screen: phone))
     }
 
     /// 軸に沿って遊び以上動く空打ちは同じ行の中でも撃つ(E2EX-CMP の xcuitest の `#nav_dialogs` の形: 201,825 → 201,803)
     func testAlongAxisDragBeyondTouchSlopIsAllowedInsideOnePressable() {
         let row = el("cell", FTRect(x: 0, y: 778, width: 402, height: 96))
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
-        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 815), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
-        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), of: nil, vertical: false, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row], screen: phone))
+        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 815), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row], screen: phone))
+        XCTAssertTrue(EmptyDragGeometry.endsInSamePressable(from: (201, 825), to: (201, 803), of: nil, vertical: false, alongAxisMinTravel: 22, in: [row], screen: phone))
     }
 
     func testEndOutsideThePressableOrNonPressableOrScrollerIsAllowed() {
         let row = el("cell", FTRect(x: 0, y: 795, width: 100, height: 48))
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (104, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (104, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [row], screen: phone))
         let plain = el("staticText", FTRect(x: 0, y: 795, width: 402, height: 48))
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [plain]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [plain], screen: phone))
         let scroller = el("cell", FTRect(x: 0, y: 0, width: 402, height: 874), scrollable: true)
-        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [scroller]))
+        XCTAssertFalse(EmptyDragGeometry.endsInSamePressable(from: (53, 825), to: (94, 825), of: nil, vertical: true, alongAxisMinTravel: 22, in: [scroller], screen: phone))
     }
 
     /// 画面より狭いシートの行から横へ抜く空打ちを、裏の全幅の行・暗幕が両端を含むだけで止めない(iPad の CMP: 止めると直後のタップが慣性に吸われる)。
@@ -43,7 +45,8 @@ final class EmptyDragPressableAndLaunchResetTests: XCTestCase {
         let text = at(81, "staticText", FTRect(x: 212, y: 1047, width: 600, height: 24))
         func ends(_ target: ElementInfo, _ elements: [ElementInfo]) -> Bool {
             EmptyDragGeometry.endsInSamePressable(from: (516, 1059), to: (840, 1059), of: target, vertical: true,
-                                                  alongAxisMinTravel: 22, in: elements)
+                                                  alongAxisMinTravel: 22, in: elements,
+                                                  screen: FTRect(x: 0, y: 0, width: 1032, height: 1376))
         }
         XCTAssertFalse(ends(row, [behind, row]))
         XCTAssertTrue(ends(row, [behind, row, front]))

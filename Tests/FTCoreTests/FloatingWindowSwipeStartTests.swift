@@ -114,7 +114,7 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
     }
 
     /// 状態を変える操作を申告する要素(E2EX-CMP のシートの取っ手の実測 = 568,1428 144x144・[expand, dismiss])の上の始点。
-    /// 端送り(画面中央 640,1428)は取っ手の上端に乗る。面の大きい要素より小さい方を名指す
+    /// 画面中央(640,1428)は取っ手の上端に乗る。面の大きい要素より小さい方を名指す
     func testStateChangingElementUnderTheStart() {
         func info(_ ref: Int, _ frame: FTRect, _ actions: [String]?) -> ElementInfo {
             ElementInfo(ref: ref, type: "other", identifier: nil, label: nil, value: nil, placeholder: nil,
@@ -122,7 +122,7 @@ final class FloatingWindowSwipeStartTests: XCTestCase {
         }
         let surface = info(1, FTRect(x: 0, y: 1488, width: 1280, height: 1368), ["dismiss"])
         let handle = info(2, FTRect(x: 568, y: 1428, width: 144, height: 144), ["expand", "dismiss"])
-        let centre = ScrollStartCover.androidDefaultSwipeStart(finger: .down, intent: .edge, screen: screen)
+        let centre = (x: screen.centerX, y: screen.centerY)
         XCTAssertEqual(ScrollStartCover.stateChangingElement(in: snap([surface, handle], window: screen), at: centre)?.ref, 2)
         XCTAssertEqual(ScrollStartCover.stateChangingElement(in: snap([surface, handle], window: screen), at: (x: 640, y: 2000))?.ref, 1,
                        "取っ手の外は面")
@@ -296,5 +296,16 @@ final class OwnDialogSearchGateTests: XCTestCase {
             }
         }
         XCTAssertEqual(fired, [], fired.joined(separator: "\n"))
+    }
+
+    /// 端送りの始点は、実際に送るストロークの始点と同じ定義から採る(端の側ではなく画面中央)
+    func testTheEdgeStartIsWhereTheStrokeBegins() throws {
+        for finger in [FTSwipeDirection.up, .down, .left, .right] {
+            let path = try XCTUnwrap(ScrollStartCover.androidDefaultSwipePath(finger: finger, intent: .edge, screen: screen))
+            let start = ScrollStartCover.androidDefaultSwipeStart(finger: finger, intent: .edge, screen: screen)
+            XCTAssertEqual(start.x, path.fromX)
+            XCTAssertEqual(start.y, path.fromY)
+        }
+        XCTAssertEqual(ScrollStartCover.androidDefaultSwipeStart(finger: .up, intent: .edge, screen: screen).y, screen.centerY)
     }
 }

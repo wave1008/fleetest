@@ -107,6 +107,40 @@ final class CoverReadOnScreenNoteTests: XCTestCase {
                       "文言がステップの説明に出ない: \(outcome.driverFallback ?? "nil")")
     }
 
+    /// 覆いの文字が行の中心を外れる形(実測: Flutter の貼り付く見出し・下部バーの左右のボタン)。同じ画素でも、木の子・結合ラベルの一部は覆いと言わない
+    func testACoverWhoseTextMissesTheCentreIsNoted() async {
+        func small(_ label: String, depth: Int = 3) -> ElementInfo {
+            ElementInfo(ref: 2, type: "staticText", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 16, y: 320, width: 60, height: 20), depth: depth)
+        }
+        let header = await exist(read: ["セクション E"], tree: [row, small("セクション E")])
+        XCTAssertTrue(header.notes.contains(.coveredByFrontElementReadOnScreen), "\(header.notes)")
+        let child = await exist(read: ["セクション E"], tree: [row, small("セクション E", depth: 4)])
+        XCTAssertFalse(child.notes.contains(.coveredByFrontElementReadOnScreen), "行の子は覆いではない: \(child.notes)")
+        let part = await exist(read: ["本文"], tree: [row, small("本文")])
+        XCTAssertFalse(part.notes.contains(.coveredByFrontElementReadOnScreen), "自分のラベルの一部: \(part.notes)")
+    }
+
+    /// 塗り順が本物の木(RN・View)でも、幾何で言えない覆いは画素で読む。奥に描かれる要素は覆いと言わない
+    func testRealPaintOrderReadsOnlyFrontElements() async {
+        func noted(coverZ: Int) async -> Bool {
+            var back = row; back.z = 1
+            var cover = sheetRow; cover.z = coverZ; cover.type = "staticText"
+            RegionText.readRecognizeOverrideForTesting = { _ in ["キュー02"] }
+            RegionText.modelReadyOverrideForTesting = true
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[back, cover]],
+                                       screenshots: [StepExecutorTests.inkedPNG])
+            let executor = StepExecutor(driver: driver, occlusionOCRMode: .on, isAndroid: true, tunables: RunTunables(),
+                                        uiFramework: .reactNative)
+            return await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "row_main_10"), timeout: 0,
+                                                   occlusionGuard: true)).notes.contains(.coveredByFrontElementReadOnScreen)
+        }
+        let front = await noted(coverZ: 2)
+        XCTAssertTrue(front)
+        let behind = await noted(coverZ: 0)
+        XCTAssertFalse(behind)
+    }
+
     func testOwnTextDrawnIsNotNoted() async {
         let outcome = await exist(read: ["本文 10"])
         XCTAssertFalse(outcome.notes.contains(.coveredByFrontElementReadOnScreen), "\(outcome.notes)")

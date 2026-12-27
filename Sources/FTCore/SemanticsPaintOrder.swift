@@ -1,6 +1,7 @@
 // Android の Flutter のアプリ(debug / profile)の VM サービスから取った「塗り順」(DR-235)。
 // 同期相手: AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java(POST /semanticsorder)。
-// **使うのは名指しの出口(`OccluderNaming`)・合否を変えない注記・撃つ前の断り(DR-262 の `semanticsConfirmedCover`)だけ**。
+// **使うのは名指しの出口(`OccluderNaming`)・合否を変えない注記・撃つ前の断り(DR-262 の `semanticsConfirmedCover`)と、
+// 打った文字が欄に入ったかの確かめ(DR-315 の `FlutterUntakenText`。塗り順でなく欄の値を読む)だけ**。
 // 共有の幾何(`PaintOrder` ほか DR-230 の列挙)には使わない。覆いを外す判定(同じ段落の片)を変えると DR-262 の断り(= 合否)も変わる
 // BridgeDTO.swift に置かない: あちらは iOS のブリッジの入力(`BridgeSourceSet`)で、触ると iOS の版まで上がる
 

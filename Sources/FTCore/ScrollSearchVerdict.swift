@@ -430,8 +430,8 @@ enum AndroidSearchCover: Equatable {
 extension ScrollSearchVerdict {
     /// 中身が動いたか: 前の周までの印か、直前の読みと今の読みの署名の違い。直前の読みが無ければ印だけ
     static func contentMoved(everMoved: Bool, previous: SnapshotResponse?, current: SnapshotResponse,
-                             signature: (SnapshotResponse) -> String) -> Bool {
-        everMoved || previous.map { signature($0) != signature(current) } == true
+                             same: (SnapshotResponse, SnapshotResponse) -> Bool) -> Bool {
+        everMoved || previous.map { !same($0, current) } == true
     }
 
     /// 横の払いで画面ごと入れ替わったか(指の払いが「前の画面へ戻る」身振りになった形)。ナビゲーションバーの題・名前が1つも残らず、

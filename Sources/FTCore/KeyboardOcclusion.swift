@@ -78,6 +78,16 @@ public struct KeyboardOcclusion: Sendable {
                                     frame: expanded, excluded: excluded, in: elements))
     }
 
+    /// 払いの指を置けない矩形 = 実効矩形に、その直上に接する Chromium の自動入力の帯(`keyboard_accessory`。Android のブラウザ)を足したもの。
+    /// 帯の上から払うとページが動かない。**実効矩形には足さない**(帯の中のボタンを「キーボードの下」・縮んだ窓を「縮んでいない」と読む)
+    static func swipeBlockedFrame(in snapshot: SnapshotResponse) -> FTRect? {
+        guard let frame = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame else { return nil }
+        guard let bar = snapshot.elements.first(where: {
+            $0.identifier == "keyboard_accessory" && abs($0.frame.y + $0.frame.height - frame.y) <= 1
+        })?.frame else { return frame }
+        return FTRect(x: frame.x, y: bar.y, width: frame.width, height: frame.y + frame.height - bar.y)
+    }
+
     /// 実効矩形が要素の中心を覆っているか(chrome 自身・その部分木は覆われる側に数えない)。
     /// 枠は同じ木の `elements` と同じ単位(iOS=pt / Android=px)で来るので、呼び手は同じスナップショットの値を渡す
     public func coversCentre(of element: ElementInfo) -> Bool {

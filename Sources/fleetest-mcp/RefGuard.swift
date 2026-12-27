@@ -401,6 +401,9 @@ enum RefGuard {
             // **容器の外**: これが真なら frame そのものが今の描画位置ではないので、
             // 以下の遮蔽・中身外しはその古い frame を前提にした話になり、名指しが嘘になる
             return scrolledOutWarning(found, in: elements, screen: screen)
+        case .overlayCovering(let over) where !naming.knowsFront(over, found, in: elements):
+            return " (warning: the center of \(describe(found)) is inside the frame of \(describe(over)), and this screen does not"
+                + " tell which of the two is drawn in front, so this may have hit \(describe(over)) instead — verify with ft_screenshot)"
         case .overlayCovering(let over):
             return " (warning: \(describe(over)) is drawn over the center of \(describe(found)),"
                 + " so this may have hit \(describe(over)) instead — verify with ft_screenshot,"

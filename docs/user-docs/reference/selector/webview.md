@@ -53,13 +53,20 @@ one of id/placeholder is exposed — the two-clause form above is for when you n
 *both* possibilities because the configuration can vary at runtime (e.g. across Android
 WebView versions).
 
-## Android physical devices: Chrome page content does not appear in the element list
+## Chrome on Android
 
-**Current limitation**: on a physical Android device, Chrome may put none of the page's content (headings, text, links) into the
-element list — only Chrome's own parts such as the address bar (`#url_bar`) and the tab count appear (seen on a Pixel 4a with Android 13
-and a Pixel 3a with Android 12, both with Chrome 158). fleetest then notes "the browser published no page content", and reading again does
-not change it. Chrome is not your app, so the DOM path below cannot read it either. To check page content, run on an Emulator (some Chrome
-versions there do expose it), or check the address bar value (`select("#url_bar").textContains(...)`) and compare the screen (`screenLooksLike`).
+This applies to Chrome (`com.android.chrome`) only.
+
+- **Page content**: Chrome may leave the page's content (headings, text, links) out of the element list (this happens on
+  physical devices). fleetest then reads it directly from the page.
+- **Typing**: text typed into a field that was read from the page is sent to the page directly. The page's input events and
+  input checks run as they do when a person types.
+- **Scroll areas inside a page**: at the top of a page, a search back toward the top (`scroll: .up`) without
+  `scrollFrame:` swipes inside the page's scroll area when there is exactly one (so that the swipe does not pull the page to
+  reload it).
+- **Current limitation**: a downward search without `scrollFrame:` makes a large first swipe, so it can skip rows in a small
+  scroll area inside a page. With a small area, the default 8 swipes may also not reach the row. Name the area with
+  `scrollFrame:` (use the area's `id`) or raise `maxSwipes:`.
 
 ## Android: the WebView layer can be missing from screenshots
 

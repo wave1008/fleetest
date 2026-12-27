@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // バッチB(ScrollScreen 等)も直接呼ぶ共有 API。シグネチャ変更は他バッチに波及する。
@@ -49,12 +50,13 @@ fun SectionTitle(text: String) {
 @Composable
 fun ScreenColumn(
     scrollable: Boolean = true,
+    spacing: Dp = 8.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val base = Modifier.fillMaxSize().padding(16.dp)
     Column(
         modifier = if (scrollable) base.verticalScroll(rememberScrollState()) else base,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing),
         content = content
     )
 }

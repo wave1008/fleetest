@@ -1607,12 +1607,12 @@ extension MCPServer {
                                        beforeLastStep: [ElementInfo]? = nil) -> String {
         guard let before = beforeBatch else { return "" }
         func alerts(_ snapshot: SnapshotResponse) -> [ElementInfo] {
-            snapshot.elements.filter { ElementInfo.normalizedType($0.type) == "alert" }
+            AlertTreeScope.drawnAlerts(in: snapshot.elements, screen: snapshot.screen)
         }
         var earlier = Set(alerts(before).map { $0.label ?? "" })
         if let beforeLastStep {
             // 最後の手の前に居なかったアラートは「元からあった」と同じ扱いで外す
-            let upBeforeLast = Set(beforeLastStep.filter { ElementInfo.normalizedType($0.type) == "alert" }.map { $0.label ?? "" })
+            let upBeforeLast = Set(AlertTreeScope.drawnAlerts(in: beforeLastStep, screen: final.screen).map { $0.label ?? "" })
             earlier.formUnion(alerts(final).map { $0.label ?? "" }.filter { !upBeforeLast.contains($0) })
         }
         guard let appeared = alerts(final).first(where: { !earlier.contains($0.label ?? "") })

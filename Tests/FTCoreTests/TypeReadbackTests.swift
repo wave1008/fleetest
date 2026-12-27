@@ -350,6 +350,21 @@ final class TypeReadbackTests: XCTestCase {
         XCTAssertFalse(TypeReadback.screenChangedOutsideField(field, before: before, after: after))
     }
 
+    /// 焦点のタップで画面が送られ、前の欄の居た枠に別の空の欄が来た形は「別の欄が変わった」ではない
+    func testAnotherFieldScrolledIntoTheSameFrameIsNotAChange() {
+        func input(_ placeholder: String?, _ value: String?, y: Double) -> ElementInfo {
+            ElementInfo(ref: 1, type: "textField", identifier: nil, label: nil, value: value, placeholder: placeholder, enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 300, height: 56), depth: 1)
+        }
+        let target = input("国", nil, y: 700)
+        let before = [input("姓", "abc", y: 500), target]
+        XCTAssertNil(TypeReadback.otherInputThatChanged(target, before: before, after: [input("名", nil, y: 500)]))
+        XCTAssertNil(TypedInputVerdict.otherInputCleared(target: target, before: before, after: [input("名", nil, y: 500)]))
+        XCTAssertNotNil(TypedInputVerdict.otherInputCleared(target: target, before: before, after: [input("姓", nil, y: 500)]))
+        XCTAssertNotNil(TypedInputVerdict.otherInputCleared(target: target, before: before, after: [input(nil, nil, y: 500)]),
+                        "placeholder を申告しない側があれば、これまでどおり枠で同じ欄とみなす")
+    }
+
     // MARK: - otherInputThatChanged(全文が欠けたとき、文字が別の欄へ入ったか)
 
     /// 実測 E2E-CMP S0040: replace の "xyz" がパスワード欄へ入った。欄の外も変わっているが「消費」ではない

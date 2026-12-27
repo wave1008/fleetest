@@ -29,9 +29,12 @@ public enum SearchContentRegion {
         return shaped
     }
 
-    /// 2つの木が探索の比べる領域(`region`)の中で同じ内容か。ft_swipe の「慣性が収まったか」の判定が共有する
-    public static func sameContent(_ step: FlowStep, _ a: SnapshotResponse, _ b: SnapshotResponse) -> Bool {
-        return ContentSignature.same(contentElements(region(step, in: a), a.elements), contentElements(region(step, in: b), b.elements))
+    /// 2つの木(`a` が先に読んだ方)が探索の比べる領域(`region`)の中で同じ内容か。ft_swipe の「慣性が収まったか」と探索の「動いたか」が共有する。
+    /// **領域は先の木で1回だけ採る** —— 木ごとに採ると、領域の外の表示が出入りして片方だけ別の容器(か木全体)に決まった回に、止まっている一覧を「動いた」と読む
+    public static func sameContent(_ step: FlowStep, _ a: SnapshotResponse, _ b: SnapshotResponse,
+                                   comparable: (SnapshotResponse) -> [ElementInfo] = { $0.elements }) -> Bool {
+        let area = region(step, in: a)
+        return ContentSignature.same(contentElements(area, comparable(a)), contentElements(area, comparable(b)))
     }
 
     /// 「動いたか」を比べる要素。中心が `region` の中の要素。**中身(枠を丸ごと含む容器以外)が1つも無ければ、枠と重なる要素**。

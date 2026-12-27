@@ -235,6 +235,7 @@ public final class AppAttachDriver: AppDriver {
         }
     }
     public func press(ref: Int, duration: Double) async throws {
+        await InAppTouchClock.separate()
         try await fresh { try await client.press(ref: ref, duration: duration) }
     }
     /// 座標も ref を使わないので撃つ前に対象へ揃える(揃えないと前に attach した別アプリを指したまま
@@ -325,6 +326,7 @@ public final class AppAttachDriver: AppDriver {
     /// (MCP のブリッジ追従で実際に踏んだ)
     public func press(x: Double, y: Double, duration: Double) async throws {
         try await ensureAttached()
+        await InAppTouchClock.separate()
         do {
             try await fresh { try await client.press(x: x, y: y, duration: duration) }
         } catch {
@@ -338,6 +340,7 @@ public final class AppAttachDriver: AppDriver {
     /// 必ずここを経由する
     public func hold(x: Double, y: Double, duration: Double) async throws {
         try await ensureAttached()
+        await InAppTouchClock.separate()
         do {
             try await client.hold(x: x, y: y, duration: duration)
         } catch {
@@ -350,6 +353,7 @@ public final class AppAttachDriver: AppDriver {
     /// in-app が 501 を返す組み合わせ(UIKit/SwiftUI)の inapp-boost モードのピンチはここへ回ってくる
     public func doubleTap(x: Double, y: Double) async throws {
         try await ensureAttached()
+        await InAppTouchClock.separate()
         do {
             try await fresh { try await client.doubleTap(x: x, y: y) }
         } catch {

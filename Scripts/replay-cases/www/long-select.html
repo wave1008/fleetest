@@ -1,0 +1,7 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>long select</title>
+<p id="behind" style="margin:0;height:50px">page behind</p>
+<select id="pref" style="height:50px;width:200px"></select>
+<p><input id="day" type="date" style="height:50px;width:200px"></p>
+<div id="rows"></div>
+<script>pref.innerHTML = Array.from({ length: 47 }, (_, i) => `<option>option ${String(i).padStart(2, "0")}</option>`).join("");
+rows.innerHTML = Array.from({ length: 60 }, (_, i) => `<p style="margin:0;height:50px">row ${String(i).padStart(2, "0")}</p>`).join("");</script>

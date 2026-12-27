@@ -484,6 +484,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             throw new BridgeException(400, "text is required");
         }
         String text = body.optString("text");
+        boolean replaceAll = body.optBoolean("replaceLateContent", false);
         if (body.has("ref")) {
             rejectWhileHolding();   // ref 経路は欄を実タップする
             int ref = body.optInt("ref");
@@ -494,7 +495,8 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             tapUnlessAlreadyFocused(center, refIds.get(ref));
             // 確認と注入を統合した経路(InputInjector.setTextAppendingAt のコメント参照)。
             // resource-id を渡す: キーボードの開閉で座標がズレても同じ要素を追跡し直すため
-            String note = InputInjector.setTextAppendingAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, text, TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress);
+            String note = InputInjector.setTextAppendingAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, text, TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress,
+                    replaceAll);
             note = withSingleLineNote(note, text);
             if (note != null) {   // 焦点の接続へ回した(OKResponse.note。ホストが lastActionNote で拾う)
                 settle();
@@ -502,7 +504,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             }
         } else {
             if (shouldTapFocusedWhenImeHidden(body)) InputInjector.tapFocusedEditableIfImeHidden(ua());
-            String note = InputInjector.setTextAppending(ua(), text, focusWaitMs(body));
+            String note = InputInjector.setTextAppending(ua(), text, focusWaitMs(body), replaceAll);
             note = withSingleLineNote(note, text);
             if (note != null) {   // 書いた文字列の末尾が欄に残らなかった(InputInjector.truncationNote)
                 settle();
@@ -1348,6 +1350,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     private BridgeHttpServer.Response handleDoubleTap(JSONObject body) {
         rejectWhileHolding();
         double[] point = resolvePoint(body);
+        requireStillThere(body, point);
         InputInjector.doubleTap(ua(), point[0], point[1]);
         settle();
         return ok();

@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 397
+    public static let bridgeProtocolVersion = 403
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -462,6 +462,15 @@ public enum BridgeAPI {
         let dx = region.width * waitForSettleRegionInsetRatio
         let dy = region.height * waitForSettleRegionInsetRatio
         return FTRect(x: region.x + dx, y: region.y + dy, width: region.width - 2 * dx, height: region.height - 2 * dy)
+    }
+    /// 要素を範囲にした waitForSettle で送る範囲。文字だけの要素は、削った後がちょうど枠になるよう先に広げる ——
+    /// 縁のインジケータを持たず、最後の桁は枠の右端の数 pt にしか無い(実測: `ticker=85` の比較範囲に入る桁は幅 2pt)
+    public static func waitForSettleRegion(for element: ElementInfo) -> FTRect {
+        let f = element.frame
+        guard ElementInfo.normalizedType(element.type) == "staticText" else { return f }
+        let grow = waitForSettleRegionInsetRatio / (1 - 2 * waitForSettleRegionInsetRatio)
+        return FTRect(x: f.x - f.width * grow, y: f.y - f.height * grow,
+                      width: f.width * (1 + 2 * grow), height: f.height * (1 + 2 * grow))
     }
     /// waitForSettle の静止の窓の受け付け範囲(ms)。ホストの門(DSL・ft_batch)とブリッジの両方がこの範囲で断る/丸める。
     /// 下限 = 撮影の間隔(Simulator 約 100ms)より短い窓は判定にならない・上限 = 窓は「止まった」の基準で待ちの上限ではない

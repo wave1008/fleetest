@@ -114,7 +114,7 @@ extension BridgeRouter {
             // 本文を入れ切ってから発火する(app 全体へ送るのは従来どおり。要素への typeText は
             // ランナーごと落ちうる)。前の中身を消せずに残した回は送らない(焦点が離れた・欄が動いた後の Return は、別の欄か残った値を送信する。
             // ホストが `OKResponse.leftoverNotCleared` で失敗にする)
-            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); app.typeText("\n") }
+            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); try Self.requireSent("Enter") { app.typeText("\n") } }
             return note
         }
         // **この分岐だけ焦点の有無を確かめる**(ライブクエリ = 上のコメントで避けている
@@ -147,7 +147,7 @@ extension BridgeRouter {
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements,
                                                replacesContent: req.clearFirst == true, nodeLink: captured.nodeLinks[target.ref],
                                                cursorSentToEnd: cursorSentToEnd)
-            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); app.typeText("\n") }
+            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); try Self.requireSent("Enter") { app.typeText("\n") } }
             return note
         }
         // 伏せ字の欄は読み返さずに撃つので、打鍵がどこへ行ったかを後から分けられない。打鍵の前後の欄の文字数と焦点の識別だけ注記に残す
@@ -157,7 +157,7 @@ extension BridgeRouter {
         if req.clearFirst == true { throw Self.clearFirstRefused }
         refusedClear = nil
         ResponseMeasurement.noteInjection()
-        app.typeText(req.text)
+        try Self.requireSent("the text") { app.typeText(req.text) }
         if secureProbe {
             let probe = secureTypeProbeNote(app, ref: req.ref.flatMap { refElements[$0] }, valueBefore: valueBefore,
                                             typed: main.count, focus: focusAfter)
@@ -177,6 +177,16 @@ extension BridgeRouter {
         // 改行ごとに区切って読み返す形にしない: Return ごとの待ち・焦点の読み直しが /type の時間切れ(20s)を超え、
         // 複数行の欄・焦点が移るフォームで誤った赤と遅さを生む。確かめたい書き手は改行を pressEnter() で分ける
         return main.contains("\n") ? Self.multilineUnverifiedNote : nil
+    }
+
+    /// 打鍵の間に XCTest が失敗を言ったら成功を返さない。途中まで入ったかは言えないので、届いていないとは申告しない(`reason` を付けない)
+    static func requireSent(_ what: String, _ send: () -> Void) throws {
+        if let failure = UnrecordedIssues.during(send) { throw notSent(what, failure) }
+    }
+
+    private static func notSent(_ what: String, _ failure: String) -> BridgeError {
+        BridgeError(422, "XCTest could not type \(what): \(failure). The field may have lost keyboard focus or left the screen"
+            + " when the keyboard came up — read the field before typing again")
     }
 
     /// `clearFirst` を引き受けられない断り。**何も送っていない**(ホストが読み直しからやり直す)
@@ -254,6 +264,8 @@ extension BridgeRouter {
         var whitespaceReadable: Bool?
         // 直前の追送を撃った時点の値。追送の後も同じ値なら、それ以上撃っても重複するだけ(ホストの verifyTypedText と同じ規律)
         var valueAtLastResend: String?
+        // 直前の打鍵で XCTest が言った失敗。値を読めた回は値で決め、読めない回だけ赤にする
+        var sendFailure: String?
         // 打ち直しの delete は末尾から消す前提。複数行の欄はカーソルが先頭寄りに残ることがある(TypeReadback.plan の位置違い)ので、先に末尾へ送る
         var moveToEndBeforeTyping = false
         var deadline = Date().addingTimeInterval(Self.typeBudgetSeconds)
@@ -264,12 +276,13 @@ extension BridgeRouter {
                     Self.sendCursorToDocumentEnd(app)
                     moveToEndBeforeTyping = false
                 }
-                app.typeText(pending)
+                sendFailure = UnrecordedIssues.during { app.typeText(pending) }
             }
             rounds += 1
             // 読めない・曖昧 = 検証不能なので受理する(TypeReadback.value 参照)
             guard let actual = try awaitCommit(app, target: target,
                                                expected: expected, deadline: deadline) else {
+                if let sendFailure { throw Self.notSent("the text", sendFailure) }
                 let after = try captureOnce(app).elements
                 targetLeftTree = TypeReadback.leftTheTree(target, in: after)
                 if targetLeftTree, let other = TypeReadback.priorFocusedInputThatReceived(
@@ -766,7 +779,7 @@ extension BridgeRouter {
             }
             focused = f
         }
-        if try Self.presentRemainingText(of: focused) == nil {
+        if try Self.presentRemainingText(of: focused) == nil, !Self.readsAsEmptyMaskedField(focused) {
             // 空白のみの内容は a11y から読めない(value が nil か placeholder と同値に見える。
             // TypeReadback のコメント参照)ので、この欄が本当に空か「見えない空白が残っている」かは
             // 区別できない。長さも分からないので固定本数の当て推量で消す——空欄への delete は
@@ -804,7 +817,7 @@ extension BridgeRouter {
                     let wait = Self.editMenuRetapGapSeconds - Date().timeIntervalSince(tappedAt)
                     if wait > 0 { Thread.sleep(forTimeInterval: wait) }
                 }
-                tapFieldEndIfHittable(app, focused)
+                try tapFieldEndIfHittable(app, focused)
                 try Self.requirePresent(focused)
             }
             if CursorKeyPolicy.sendsOnResidual(
@@ -812,6 +825,11 @@ extension BridgeRouter {
                 isTextView: focused.elementType == .textView, refocusKeyDeferred: refocusKeyDeferred,
                 alreadySent: residualKeySent, left: text, before: [firstText ?? "", req.ref.flatMap { refElements[$0]?.value } ?? ""]) {
                 residualKeySent = moveCursorToEndOfResidual(app)
+            } else if residualKeySent, stagnantRounds > 0 {
+                // キーが届いていない。右端を押してから編集メニューが出ない間を空けて、最後の行を押す
+                Thread.sleep(forTimeInterval: Self.editMenuRetapGapSeconds)
+                try tapLastLine(app, focused)
+                try Self.requirePresent(focused)
             }
             // 打鍵は app 全体へ(要素へ向けると、叩いた後に焦点が動いたとき要素スコープの失敗でランナーを落とし得る。
             // 入力先は叩いた欄 = 最前のレスポンダ。下の木で読み返す経路と同じ)
@@ -837,7 +855,7 @@ extension BridgeRouter {
         // 伏せ字の欄は読み返しの材料にしない(TypeReadback.isMaskedInput)
         if let ref = req.ref, let target = refElements[ref], !TypeReadback.isMaskedInput(target) {
             while true {
-                let elements = try captureOnce(app).elements
+                let tree = try captureOnce(app), elements = tree.elements
                 guard let left = TypeReadback.value(of: target, in: elements), !left.isEmpty else { break }
                 guard Date() < deadline else {
                     refusedClear = (left, target.identifier, sessionBundleID)
@@ -854,7 +872,9 @@ extension BridgeRouter {
                     }
                     return current.frame == target.frame
                 }?.frame ?? target.frame
-                Self.tapBeforeTyping(coordinate(app, CGPoint(x: now.x + now.width - 4, y: now.y + now.height / 2)))
+                if let point = CursorKeyPolicy.rightEdgeTapPoint(field: now, keyboard: tree.keyboardFrame.map(Self.ftRect), elements: elements) {
+                    Self.tapBeforeTyping(coordinate(app, CGPoint(x: point.x, y: point.y)))
+                }
                 ResponseMeasurement.noteInjection()
                 Self.typeDeletes(app, count: left.count, deadline: deadline)
                 // 待ちを飛ばす経路(DR-344)では、反映前に読み直すと次の周回が右端をすぐ押し直す = 焦点のある欄への短い間隔の
@@ -982,10 +1002,28 @@ extension BridgeRouter {
     /// 叩くと手前の部品を押す(実機 iPhone SE3 の CMP: キーボード表示中にパスワード欄が下のタブバーの裏へ回り、
     /// 枠の右端は「情報」タブの上だった)。叩かなくても削除キーは焦点の欄(最前のレスポンダ)へ届き、
     /// カーソルが末尾でなければ消し残りは読み返しのループが拾う(消せなければ 422)。isHittable は要素ごとに往復する(数十 ms)
-    private func tapFieldEndIfHittable(_ app: XCUIApplication, _ field: XCUIElement) {
+    /// 縦の中央がキーボードの裏なら見えている部分を押す(裏を押すと予測変換やキーを押す)
+    private func tapFieldEndIfHittable(_ app: XCUIApplication, _ field: XCUIElement) throws {
         guard field.isHittable else { return }
         let frame = field.frame
-        Self.tapBeforeTyping(coordinate(app, CGPoint(x: frame.maxX - 4, y: frame.midY)))
+        let tree = try captureOnce(app)
+        guard let point = CursorKeyPolicy.rightEdgeTapPoint(
+            field: Self.ftRect(frame), keyboard: tree.keyboardFrame.map(Self.ftRect), elements: tree.elements) else { return }
+        Self.tapBeforeTyping(coordinate(app, CGPoint(x: point.x, y: point.y)))
+    }
+
+    private static func ftRect(_ r: CGRect) -> FTRect {
+        FTRect(x: r.minX, y: r.minY, width: r.width, height: r.height)
+    }
+
+    /// 焦点の欄の最後の行を押してカーソルをそこへ置く(`CursorKeyPolicy.lastLineTapPoint`。押せない位置なら何もしない)
+    private func tapLastLine(_ app: XCUIApplication, _ field: XCUIElement) throws {
+        guard field.isHittable else { return }
+        let frame = field.frame
+        let tree = try captureOnce(app)
+        guard let point = CursorKeyPolicy.lastLineTapPoint(
+            field: Self.ftRect(frame), keyboard: tree.keyboardFrame.map(Self.ftRect), elements: tree.elements) else { return }
+        Self.tapBeforeTyping(coordinate(app, CGPoint(x: point.x, y: point.y)))
     }
 
     /// ref を渡された clear の焦点待ち(FocusWait.waitSeconds が上限・FocusWait.pollSeconds が刻み。
@@ -1068,6 +1106,12 @@ extension BridgeRouter {
                 + " under it — for example a web view reloaded its content, or the app removed an empty row when it received"
                 + " the delete keys). Take a fresh snapshot and try again; for a field that is already empty, type with replace: false")
         }
+    }
+
+    /// 伏せ字の欄が空と読めたか(`BlindDeletePolicy`)。打鍵はアプリの入力先へ届くので、消す物の無い削除を送らない
+    private static func readsAsEmptyMaskedField(_ element: XCUIElement) -> Bool {
+        BlindDeletePolicy.isKnownEmpty(isMasked: element.elementType == .secureTextField,
+                                       value: element.value as? String, placeholder: element.placeholderValue)
     }
 
     /// `requirePresent` を通してから `remainingText` を読む(handleClear の読み取りはすべてここを通す)

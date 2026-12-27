@@ -138,11 +138,14 @@ public enum ScrollStartCover {
     }
 
     /// Android ブリッジが path なしの `/swipe` を撃つ始点(距離を送らない = ブリッジ既定。縦 0.7→0.3・横 0.8→0.2。
-    /// 同期相手: `AndroidRunner/…/BridgeRouter.java` の swipe の from/to)。端送り(`.edge`)ではここは画面中央を返す(path なしで実際に撃つ軌跡は `androidDefaultSwipePath` = `AndroidDriver.edgeStroke`)。
+    /// 同期相手: `AndroidRunner/…/BridgeRouter.java` の swipe の from/to)。端送り(`.edge`)は実際のストローク(`androidDefaultSwipePath`)の始点。
     /// 画面中央で判定すると、シートの中の一覧へ届く探索の払い(始点 0.7)まで暗幕の上と読んだ
     public static func androidDefaultSwipeStart(finger: FTSwipeDirection, intent: FTSwipeIntent,
                                                 screen: FTRect) -> (x: Double, y: Double) {
-        if intent == .edge { return (screen.centerX, screen.centerY) }
+        if intent == .edge {
+            return androidDefaultSwipePath(finger: finger, intent: intent, screen: screen).map { ($0.fromX, $0.fromY) }
+                ?? (screen.centerX, screen.centerY)
+        }
         switch finger {
         case .up: return (screen.centerX, screen.y + screen.height * 0.7)
         case .down: return (screen.centerX, screen.y + screen.height * 0.3)

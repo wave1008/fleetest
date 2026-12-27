@@ -160,4 +160,23 @@ final class RunInterruptStateTests: XCTestCase {
         XCTAssertEqual(readInterrupted(recorder, root: root, scenarioID: "Foo.killed"), true,
                        "登録前に既に中断済みなら、その場で markInterrupted されるはず")
     }
+
+    /// 印は pid の名前のファイルで、終わった pid の印は次の書き込みが片付ける
+    func testTheStoppingMarkReplacesThoseOfDeadProcesses() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("run-stopping-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data().write(to: dir.appendingPathComponent("999999"))
+        RunStoppingMark.write(pid: 4242, directory: dir)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["4242"])
+    }
+
+    /// 入口(複数の機械へ配る経路と手元の経路が分かれるより前)で登録する = 配る親にも印が付く
+    func testBothRunCommandsRegisterTheStoppingMarkAtTheEntry() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["Fleetest.swift", "ApiRunCommand.swift"] {
+            let source = try String(contentsOf: root.appendingPathComponent("Sources/fleetest/\(file)"), encoding: .utf8)
+            XCTAssertTrue(source.contains("{ RunLockHost.markIssuerSocket(path) }\n        InterruptRelay.onFirstInterrupt { RunStoppingMark.write() }\n"), file)
+        }
+    }
 }

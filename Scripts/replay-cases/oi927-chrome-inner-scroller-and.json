@@ -1,0 +1,100 @@
+{
+  "id": "oi927-chrome-inner-scroller-and",
+  "finding": "OI-927: Android の Chrome で、ページの下側に送れる枠が開いているとき、枠なしの探索がページを引っ張って再読み込みし、開いた枠と結果が消える(上向き = 先頭のページの上で払う / 下向き = 枠の中で飛び越した後の逆走査がページをなぞる)",
+  "redConfirmed": true,
+  "redNote": "直しを外した版(`WebPageTopSwipe` の2つの判定だけ常に既定へ)の Pixel 4a で両形とも 3/3 赤 = ページが再読み込みされて枠が消える。直した版は Pixel 4a / 3a とも両形 0/3。Chrome の起動直後の下端の知らせ(スナックバー)が枠に重なっている間は、形1の準備の払いがその上に乗って動かない。形3(画面ちょうどの高さ)は、`page.scrollable == false` の条件だけ外した版の Pixel 4a で 2/2 赤 = 地図の上で払って再読み込み。直した版は 0/2。html / body に overflow: hidden を付けると Chrome が引っ張り更新をしないので、この形にならない",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [
+    [
+      "ft_open_url",
+      {
+        "url": "http://127.0.0.1:18799/inner-scroller.html?reset",
+        "bundleId": "com.android.chrome"
+      }
+    ],
+    [
+      "$wait",
+      {
+        "seconds": 1
+      }
+    ]
+  ],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "枠の中を下へ送ってから上へ探す",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inner-scroller.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "開く",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#open'; scrollTo '窓12' direction: .down scrollFrame: '#w'; scrollTo '窓03' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open"
+      ]
+    },
+    {
+      "name": "枠の中の行を飛び越しても枠を閉じない",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inner-scroller.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "開く",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#open'; scrollTo '窓30' direction: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "\"窓30\"",
+        "id=w scroll"
+      ]
+    },
+    {
+      "name": "画面ちょうどの高さのページで、一覧を下へ送ってから上へ探す",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/exact-height-app.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "開く",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#open'; scrollTo '行14' direction: .down scrollFrame: '#list'; scrollTo '行03' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open"
+      ]
+    }
+  ]
+}

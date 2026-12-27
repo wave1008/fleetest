@@ -127,7 +127,7 @@ extension StepExecutor {
         let path = make(snapshot.screen)
         guard namedScrollFrameThisStep != nil, let path else { return path }
         let slop = isAndroid ? ScrollGeometry.androidTouchSlopDp * driver.pointScale : 0
-        guard let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame,
+        guard let keyboard = KeyboardOcclusion.swipeBlockedFrame(in: snapshot),
               keyboard.containsClosed(x: path.fromX, y: path.fromY) else { return path.distance > slop ? path : nil }
         guard let made = namedFrameViewport(in: snapshot).flatMap(make), !keyboard.containsClosed(x: made.fromX, y: made.fromY),
               made.distance >= Self.keyboardBandMinSlops * slop else { return nil }
@@ -136,7 +136,7 @@ extension StepExecutor {
 
     /// 名指しの枠に指を置ける範囲(画面からキーボードを除いた帯)。キーボードがあって帯が残らなければ nil
     func namedFrameViewport(in snapshot: SnapshotResponse) -> FTRect? {
-        guard let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame
+        guard let keyboard = KeyboardOcclusion.swipeBlockedFrame(in: snapshot)
         else { return snapshot.screen }
         return keyboardFreeSwipeBand(keyboard, in: snapshot)
     }

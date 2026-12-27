@@ -86,6 +86,11 @@ public enum TypedEchoOCRCheck {
         + " but none of the typed characters is drawn in the field (the app may filter the input, e.g. a digits-only field)."
         + " The text was typed in full and the field shows nothing of it"
 
+    /// アプリの VM サービスが欄は空だと答えたときの赤の文言
+    public static let nothingTakenFailure = "the field did not take the typed text: the screen tree reports it as the field's value,"
+        + " but the app itself says the field is still empty (the app may filter the input, e.g. a digits-only field)."
+        + " The text was typed in full and the field kept nothing of it"
+
     /// 判定にかける要素。対象が入力欄の型でなければ(Flutter は id を外側の other に載せる)同じ枠の入力欄、無ければ対象のまま
     public static func judgedElement(_ target: ElementInfo, in elements: [ElementInfo]) -> ElementInfo {
         if TypeReadback.isTextInput(target) { return target }

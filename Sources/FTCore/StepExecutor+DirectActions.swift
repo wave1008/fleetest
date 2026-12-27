@@ -25,6 +25,7 @@ extension StepExecutor {
         noteScrimStart(path: path, step: step, in: snapshot, finger: direction, intent: .gesture)
         let viaXCUITest = try await swipeWithFallback(direction, path: path, guardingKeyboardIn: snapshot, step: step,
                                                       phase: &phase)
+        let beforeSwipe = keyboardClosedBeforeSwipe ?? snapshot
         // 慣性が止まるまで待つ。ランナー側は /swipe を整定対象から外している(そこで待っても
         // budget 内に収束しないため)ので、直後に tap する書き方をここで支える
         let settledAfter = skippingSettle(step) ? nil : try await settledSignature(phase: &phase)
@@ -34,6 +35,9 @@ extension StepExecutor {
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if !settled { note(.settleCapped, into: &notes) }
         noteModalGoneAfterPlainSend(before: snapshot, after: settledAfter?.snapshot, into: &notes)
+        if let after = settledAfter?.snapshot {
+            declaredEdgeDeparture.record(step: step, before: beforeSwipe, after: after, finger: direction)
+        }
         // MCP の keyboardSwipeAreaNote と同じ判定(KeyboardSwipeCoverage)。払いは変えず、打鍵になりうることだけ言う
         if hasKeyboard, let keyboard = KeyboardSwipeCoverage.coveringFrame(snapshot) {
             notes.append(KeyboardSwipeCoverage.note(keyboard))
@@ -213,7 +217,7 @@ extension StepExecutor {
                     typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest)))
             }
             keyboardClosedBeforeSwipe = nil
-            let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) }
+            let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) ?? unframedSwipeInsideOpenPanel(step: step, intent: .search, in: $0) }
             if let latest { noteScrimStart(path: path, step: step, in: latest, finger: direction, intent: .search) }
             if try await swipeWithFallback(direction, intent: .search, path: path,
                                            guardingKeyboardIn: latest, step: step,
@@ -536,7 +540,9 @@ extension StepExecutor {
             }
             if let jump, let container = hintDragArea(step: step, in: settled.snapshot),
                await hintDrag(jump: jump, container: container,
-                              viewport: settled.snapshot.screen, screen: settled.snapshot.screen, phase: &phase) {
+                              viewport: keyboardAvoidingViewport(settled.snapshot.screen, screen: settled.snapshot.screen,
+                                                                 keyboard: KeyboardOcclusion.swipeBlockedFrame(in: settled.snapshot)),
+                              screen: settled.snapshot.screen, phase: &phase) {
                 hintJumps += 1
                 sentSwipes += 1
                 continue
@@ -554,6 +560,7 @@ extension StepExecutor {
             }
             keyboardClosedBeforeSwipe = nil
             let path = scrollPath(step: step, intent: .edge, in: settled.snapshot)
+                ?? unframedSwipeInsideOpenPanel(step: step, intent: .edge, in: settled.snapshot)
             noteScrimStart(path: path, step: step, in: settled.snapshot, finger: direction, intent: .edge)
             // **行が逆順の容器(RN の反転一覧)へは Android の a11y の scroll 操作を使わず、容器の中のストロークで払う**:
             // 端送りの Android は a11y の操作で先に送るが、反転一覧はその向きも鏡映で、最新の端から scrollToTop が
@@ -818,6 +825,9 @@ extension StepExecutor {
         var notes: [String] = []
         if let note = pendingScrollFrameNote { notes.append(note) }
         noteModalGoneAfterPlainSend(before: flickBefore, after: settledAfter?.snapshot, into: &notes)
+        if let before = keyboardClosedBeforeSwipe ?? flickBefore, let after = settledAfter?.snapshot {
+            declaredEdgeDeparture.record(step: step, before: before, after: after, finger: kind.fingerDirection)
+        }
         if viaXCUITest { notes.append("fell back to XCUITest") }
         if !settled { note(.settleCapped, into: &notes) }
         return StepOutcome(status: .passed,
@@ -1202,7 +1212,7 @@ extension StepExecutor {
             let keyboardBefore = retypeRescueKeyboardFrame
             let start = clock.now
             do {
-                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: driver) {
+                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, replacing: step.replace == true, with: driver) {
                     try await driver.type(ref: recovered.ref, text: text)
                 }
             } catch where typeDriver != nil && DriverError.isTextInputFallback(error) {
@@ -1314,7 +1324,7 @@ extension StepExecutor {
             try await td.type(ref: nil, text: text)
             bridgeNote = td.lastActionNote
         } else {
-            try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: driver) { try await driver.type(ref: nil, text: text) }
+            try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, replacing: step.replace == true, with: driver) { try await driver.type(ref: nil, text: text) }
             bridgeNote = driver.lastActionNote
         }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)

@@ -63,6 +63,16 @@ final class MCPEdgeDepartureCarryoverTests: XCTestCase {
         XCTAssertTrue(reply.contains("品0"), reply)
     }
 
+    /// 枠なしの ft_swipe は、前後の木(直前の ft_snapshot と snapshotAfter)がある回に控える
+    func testPlainSwipeRemembersTheDeparture() async throws {
+        let driver = StaleTopDriver()
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        _ = try await server.call(tool: "ft_snapshot", args: ["platform": "android"])
+        _ = try await server.call(tool: "ft_swipe", args: ["finger": "up", "snapshotAfter": true, "platform": "android"])
+        let reply = text(try await server.call(tool: "ft_scroll_to", args: ["selector": "品0", "direction": "up", "maxSwipes": 6, "platform": "android"]))
+        XCTAssertTrue(reply.contains("品0"), reply)
+    }
+
     func testSwipeInAContainerRemembersTheDeparture() async throws {
         let reply = try await goBackUp(after: ("ft_swipe", ["finger": "up", "scrollFrame": "#page"]))
         XCTAssertTrue(reply.contains("品0"), reply)

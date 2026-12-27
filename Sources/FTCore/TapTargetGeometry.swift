@@ -659,7 +659,7 @@ public enum TapTargetGeometry {
                                         paintOrderIsReal: PaintOrder.isReal(in: elements, isAndroid: naming.isAndroid,
                                                                             framework: naming.framework))
         let named = result.kind.flatMap { occlusionAdvisoryText(kind: $0, for: element, in: elements, screen: screen,
-                                                                isAndroid: naming.isAndroid, paintRanks: naming.paintRanks) }
+                                                                naming: naming) }
         return OcclusionAdvisory(
             text: named ?? (result.namingSuppressed ? unnamedCoverCaution : nil),
             namingSuppressed: result.namingSuppressed)
@@ -686,7 +686,8 @@ public enum TapTargetGeometry {
 
     private static func occlusionAdvisoryText(kind: TapAdvisoryKind, for element: ElementInfo,
                                               in elements: [ElementInfo], screen: FTRect,
-                                              isAndroid: Bool, paintRanks: PaintRankAnswer?) -> String? {
+                                              naming: OccluderNamingContext) -> String? {
+        let isAndroid = naming.isAndroid
         switch kind {
         case .zeroFrame:
             return "its reported frame has zero width/height — the tap may land on whatever"
@@ -700,12 +701,16 @@ public enum TapTargetGeometry {
             return "the target is reported entirely outside \(describe(scroller)), the scroll"
                 + " container it belongs to — it is a leftover from scrolling, not what is"
                 + " currently drawn there"
+        case .overlayCovering(let over) where !naming.knowsFront(over, element, in: elements):
+            return "the target's centre is inside the frame of \(describe(over)), and this screen does not tell which of the two is"
+                + " drawn in front, so this may have hit \(describe(over)) instead"
+                + (naming.paintRanks?.answeredDifferentTextRuns(over, element) == true ? "" : wrappedTextCaveat(over: over, target: element))
         case .overlayCovering(let over):
             return "the target's centre is covered by \(describe(over)), so this may have hit"
                 + " \(describe(over)) instead"
                 // アプリの答え(DR-235)が別々の段落と決めた組は折り返しの可能性を言わない。順番を答えただけ(片の形を認めなかった・
                 // 片の対応づけが欠けた)組では言う
-                + (paintRanks?.answeredDifferentTextRuns(over, element) == true ? "" : wrappedTextCaveat(over: over, target: element))
+                + (naming.paintRanks?.answeredDifferentTextRuns(over, element) == true ? "" : wrappedTextCaveat(over: over, target: element))
         case .missedContent:
             return missedContentAdvisory(for: element, in: elements, screen: screen)
         case .nestedAction(let nested):

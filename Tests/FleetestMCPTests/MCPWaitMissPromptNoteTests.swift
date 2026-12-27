@@ -491,4 +491,20 @@ final class MCPWaitMissPromptNoteTests: XCTestCase {
         XCTAssertNil(duplicated.locator)
         XCTAssertNotNil(duplicated.rect)
     }
+
+    /// 前の木に残った描かれていないアラート(0x0・画面の外)は「元からあった」に数えない。描かれている裏のアラートは数える
+    func testOnlyDrawnAlertsCountAsAlreadyThere() {
+        func alert(_ ref: Int, _ frame: FTRect, _ label: String = "確認") -> ElementInfo {
+            ElementInfo(ref: ref, type: "alert", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true, frame: frame, depth: 1)
+        }
+        let shown = FTRect(x: 41, y: 355, width: 320, height: 192)
+        let zero = FTRect(x: 0, y: 0, width: 0, height: 0), outside = FTRect(x: 0, y: 2000, width: 320, height: 192)
+        let now = tree([alert(5, shown)])
+        for hidden in [zero, outside] {
+            XCTAssertTrue(MCPServer.appearedPromptNote(before: tree([alert(1, hidden)]), now: now).contains("has come up"))
+            XCTAssertFalse(MCPServer.batchAlertAppearedNote(beforeBatch: tree([alert(1, hidden)]), final: now).isEmpty)
+            XCTAssertEqual(MCPServer.batchAlertAppearedNote(beforeBatch: tree([]), final: tree([alert(1, hidden)])), "")
+        }
+        XCTAssertEqual(MCPServer.appearedPromptNote(before: tree([alert(1, shown), alert(2, shown, "手前")]), now: now), "")
+    }
 }

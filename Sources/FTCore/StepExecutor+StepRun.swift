@@ -42,6 +42,7 @@ extension StepExecutor {
         gestureDeliveredThisStep = false
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []
+        otherFieldWatch = OtherFieldLoss.Watch()
         nestedSwitchRefThisStep = nil
         undeliveredRetryThisStep = nil
         scrollFrameViaXCUITestTreeThisStep = nil

@@ -1,0 +1,4 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>exact height app</title>
+<style>html,body{margin:0;height:100%;font-size:18px}#map{height:55%;box-sizing:border-box;padding-top:1px;background:#cde}#list{height:45%;box-sizing:border-box;overflow:auto}.row{height:64px;border-bottom:1px solid #ccc}button{font-size:18px;height:40px}</style></head>
+<body><div id="map"><p id="out">out=-</p><button id="open" onclick="out.textContent='out=open'">開く</button></div><div id="list"></div>
+<script>let h='';for(let i=1;i<=40;i++)h+='<div class="row">行'+String(i).padStart(2,'0')+'</div>';list.innerHTML=h</script></body></html>

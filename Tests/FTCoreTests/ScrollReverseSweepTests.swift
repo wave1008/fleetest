@@ -60,6 +60,9 @@ private final class JumpScreenDriver: AppDriver {
     func snapshot() async throws -> SnapshotResponse {
         let container = FTRect(x: 16, y: Self.containerY, width: 370, height: Self.containerHeight)
         var elements = [
+            // 画面の縁に付く要素。一覧だけの木はダイアログの形(`SheetScrim.contentIsland`)と読まれ、払いが一覧の中の短い軌跡になる
+            ElementInfo(ref: 2, type: "other", identifier: "app_bar", label: nil, value: nil,
+                        placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 0, width: 402, height: 100), depth: 1),
             ElementInfo(ref: 1, type: "other", identifier: "list_jump", label: nil, value: nil,
                         placeholder: nil, enabled: true, frame: container, depth: 1,
                         scrollable: declaresScrollable ? true : nil)

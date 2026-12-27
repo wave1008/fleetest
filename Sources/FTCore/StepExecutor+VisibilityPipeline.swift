@@ -323,7 +323,7 @@ extension StepExecutor {
     }
 
     /// V3 塗り順が本物の木で、tap なら撃つ前に断る覆いの下にある要素(合否は変えない = StepNote.coveredByFrontElement)。
-    /// 塗り順の分からない木では、重なる要素のラベルが対象の枠に描かれているかを画素で読む(`coverReadOnScreen`。合否は変えない)
+    /// 幾何で言えない重なりは、重なる要素のラベルが対象の枠に描かれているかを画素で読む(`coverReadOnScreen`。合否は変えない)
     private func stageCoveredByFront(_ e: inout VisibilityEvidence, phase: inout PhaseAccumulator) async -> VisibilityStageOutcome {
         if paintOrderIsReal(e.elements) {
             if case .tooThin(_, _, let over)? = TapTargetGeometry.coveredTouch(
@@ -332,10 +332,10 @@ extension StepExecutor {
                 e.coveredThisRead = true
                 trace(.coveredByFront, ["cover": TapTargetGeometry.describe(over), "coverFrame": StepTraceFormat.rect(over.frame),
                                         "target": StepTraceFormat.rect(e.element.frame)])
+                return .next
             }
-            return .next
-        }
-        if await coveredInPaintRanks(e) { noteCodesThisStep.insert(.coveredByFrontElementFromSemantics); e.coveredThisRead = true }
+            // 押せる帯が残る覆い・押せない面の覆いは幾何では言えない(実測 RN: 下部バーの面・行の文字の上だけを覆うボタン)= 画素で読む
+        } else if await coveredInPaintRanks(e) { noteCodesThisStep.insert(.coveredByFrontElementFromSemantics); e.coveredThisRead = true }
         let clock = ContinuousClock()
         let start = clock.now
         if await coverReadOnScreen(e, phase: &phase) != nil { noteCodesThisStep.insert(.coveredByFrontElementReadOnScreen); e.coveredThisRead = true }
@@ -366,33 +366,34 @@ extension StepExecutor {
     /// (拡大の段 ×1〜×3 と、等倍で0行のときの領域からの読み直し。上限は `RegionText.occlusionBudget`)
     func coverReadOnScreen(_ e: VisibilityEvidence, phase: inout PhaseAccumulator) async -> ElementInfo? {
         await coverDrawnOver(e.element, ownText: e.expectedText, elements: e.elements, screen: e.screen,
-                             keyboardShown: e.keyboardShown, phase: &phase)?.element
-    }
-
-    /// 重なる要素の文字(ラベル、無ければ値)。オートコンプリートの候補に重なる欄はラベルを持たず値だけを持つ(Flutter の Android)
-    static func drawnText(of element: ElementInfo) -> String? {
-        if let label = element.label, !label.isEmpty { return label }
-        if let value = element.value, !value.isEmpty { return value }
-        return nil
+                             keyboardShown: e.keyboardShown, forVerification: true, phase: &phase)?.element
     }
 
     /// `coverReadOnScreen` の本体(検証の V3 と、撃つ前の確かめ = `StepExecutor+Actions` の tap が共有する)。返すのは手前と読めた要素と、読めたその文字
+    /// `forVerification`(合否を変えない注記だけに使う)は、文字を読まずに通す押せる行の候補を `VerificationCover.candidates` まで広げ、
+    /// 読む範囲を容器の窓の中に限る(窓の外の帯の文字は対象の上に描かれていない。撃つ前の確かめは窓の外を押す形を作りうるので限らない)
     func coverDrawnOver(_ target: ElementInfo, ownText: String, elements: [ElementInfo], screen: FTRect,
-                        keyboardShown: Bool, phase: inout PhaseAccumulator) async -> (element: ElementInfo, text: String)? {
+                        keyboardShown: Bool, forVerification: Bool = false, phase: inout PhaseAccumulator) async -> (element: ElementInfo, text: String)? {
         guard !ownText.isEmpty else { return nil }
         // 利用者が切った OCR の段は試みない(候補を作る前に返す・足跡も残さない = 切った段を試みたように見せない)
         guard occlusionOCRMode != .off else { return nil }
         let centre = (x: target.frame.x + target.frame.width / 2, y: target.frame.y + target.frame.height / 2)
         let expected = TranscriptMatch.normalize(ownText)
-        let candidates: [(element: ElementInfo, text: String)] = elements.compactMap { other in
+        var candidates: [(element: ElementInfo, text: String)] = elements.compactMap { other in
             // 画面の遷移の途中で重なる同じ要素の2つの実体(どちらが対象でも)は覆いではない(OI-387)。id の一致だけで除かない = 使い回しの id の本物の覆いがある
             guard other.ref != target.ref, !ElementCorrespondence.isTransitionTwin(other, of: target, screen: screen),
-                  let text = Self.drawnText(of: other),
+                  let text = VerificationCover.drawnText(of: other),
                   TranscriptMatch.normalize(text) != expected,
                   other.frame.containsClosed(x: centre.x, y: centre.y),
                   !ElementCorrespondence.encloses(other.frame, contains: target.frame), !ElementCorrespondence.encloses(target.frame, contains: other.frame)
             else { return nil }
             return (other, text)
+        }
+        if forVerification {
+            candidates += VerificationCover.candidates(for: target, ownText: ownText, in: elements, screen: screen)
+                .filter { extra in !candidates.contains { $0.element.ref == extra.element.ref } }
+            // 塗り順が本物の木では、奥に描かれる要素を覆いと言わない
+            if paintOrderIsReal(elements) { candidates.removeAll { !PaintOrder.drawnAbove($0.element, target) } }
         }
         // V15(コンパイル待ち)より前の段なので、近道と同じ門(ready・詰まった読みが無い)と予算を通す。素の read はコンパイル中・
         // ANE の詰まりの後ろで上限なしに待ち、締め切りからも差し引かれない
@@ -406,8 +407,11 @@ extension StepExecutor {
             trace(.coverDrawnCheck, ["reason": "no-screenshot"])
             return nil
         }
+        // 枠と容器の窓は、化けた行が窓の外の帯から来たのかを記録で見分ける材料でもある(OI-839)
+        let window = ContainerGeometry.clippingContainer(of: target, in: elements, inferring: true)
+        let region = forVerification ? window.flatMap { ScrollGeometry.intersection($0, target.frame) } ?? target.frame : target.frame
         let outcome = await RegionText.resolveWithinBudget(
-            expected: ownText, pngData: shot, frame: target.frame, screen: screen,
+            expected: ownText, pngData: shot, frame: region, screen: screen,
             languages: RegionText.languages(forAny: [ownText] + candidates.map(\.text)))
         switch outcome {
         case .budgetExhausted:
@@ -423,14 +427,12 @@ extension StepExecutor {
             // **枠に重なるどの要素の文字とも合わない行が読めた回は手前を決めない**(読み違いが混じっている = 対象自身の文字が
             // 化けた可能性を消せない)。iPad Pro の横の E2EY A13 で覆うボタンの枠が「行 Q03 | 覆写¥ダン」(自分の「覆うボタン」の読み違い)と読め、
             // 自分が読めない側に倒れて押せるボタンを断った。シートの別の行など木にある文字の行は説明がつくので従来どおり
-            let overlapping = elements.filter { ScrollGeometry.intersection($0.frame, target.frame) != nil }.compactMap(Self.drawnText)
+            let overlapping = elements.filter { ScrollGeometry.intersection($0.frame, target.frame) != nil }.compactMap(VerificationCover.drawnText(of:))
             let unexplained = reading.lines.filter { line in
                 !RegionText.readable(expected: ownText, lines: [line])
                     && !overlapping.contains { RegionText.readable(expected: $0, lines: [line]) }
             }
             guard unexplained.isEmpty else {
-                // 枠と容器の窓は判定に使わない = 化けた行が窓の外の帯から来たのかを記録で見分ける材料(OI-839)
-                let window = ContainerGeometry.clippingContainer(of: target, in: elements, inferring: true)
                 trace(.coverDrawnCheck, ["reason": "unexplained-line", "lines": reading.lines.joined(separator: " | "),
                                          "target": StepTraceFormat.rect(target.frame),
                                          "window": window.map(StepTraceFormat.rect) ?? "none"])
@@ -508,7 +510,8 @@ extension StepExecutor {
                                             value: e.element.value, placeholder: e.element.placeholder,
                                             web: e.element.web).ok
         else {
-            if !e.rowCheckByOCR, !titleDrawn,
+            // 覆いの文字を読めた回は `coveredByFrontElementReadOnScreen` が言う(「描画は確かめていない」と重ねて言わない)
+            if !e.rowCheckByOCR, !titleDrawn, !e.coveredThisRead,
                OcclusionEligibility.isClippedAtEdgeUnread(e.element, expectedText: e.expectedText, isUserText: e.expectedIsUserText,
                                                           in: e.elements, screen: e.screen) {
                 noteCodesThisStep.insert(.edgeCutLabelNotChecked)

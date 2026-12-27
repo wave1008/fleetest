@@ -145,6 +145,8 @@ public enum TypeClearFirstScope {
     @TaskLocal public static var returnFollows = false
     /// 前の中身が残ったまま消せなかった(`OKResponse.leftoverNotCleared`)と、打ったドライバが呼び手へ知らせる箱。`StepExecutor.execute` と ft_type が渡す
     @TaskLocal public static var leftoverSeen: LockedValue<Bool>?
+    /// 置き換えの入力(`TypeRequest.replaceLateContent`)。消した・空と読めた後、打つまでの間にアプリが入れた中身(自動入力・下書きの復元)へ継ぎ足さない
+    @TaskLocal public static var replacesLateContent = false
 
     /// 印が立った後の Enter を断る文(DSL と ft_type が同じ事実を言う。対処は呼び手が足す)
     public static let enterAfterLeftover = "an earlier type entered its text, but its field holds more than that text (spaces or its placeholder"
@@ -159,9 +161,13 @@ public enum TypeClearFirstScope {
         action == "hideKeyboard" || action == "pressEnter" || (action == "type" && !hasLocator && replace != true)
     }
 
-    public static func typing<T>(clearFirst: Bool, returnFollows: Bool? = nil, with driver: AppDriver,
+    public static func typing<T>(clearFirst: Bool, returnFollows: Bool? = nil, replacing: Bool, with driver: AppDriver,
                                  _ body: () async throws -> T) async throws -> T {
         if clearFirst, !driver.clearsEmptyFieldWhileTyping { throw ClearFirstRefused() }
-        return try await $isOn.withValue(clearFirst) { try await $returnFollows.withValue(returnFollows ?? Self.returnFollows) { try await body() } }
+        return try await $isOn.withValue(clearFirst) {
+            try await $replacesLateContent.withValue(replacing) {
+                try await $returnFollows.withValue(returnFollows ?? Self.returnFollows) { try await body() }
+            }
+        }
     }
 }

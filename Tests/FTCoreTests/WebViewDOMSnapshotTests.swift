@@ -208,7 +208,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         // 変異が生き残った —— 片方が 0 の座標テストは、その軸を1つも守っていない
         let frame = FTRect(x: 24, y: 142, width: 1080, height: 1500)
         let els = WebViewDOM.elements(payload: nodePayload(x: 16, y: 595),
-                                      webViewFrame: frame, density: 3, startingRef: 7)
+                                      webViewFrame: frame, density: 3, startingRef: 7, scrollAreas: false)
         XCTAssertEqual(els.count, 1)
         let e = els[0]
         XCTAssertEqual(e.ref, 7)
@@ -224,7 +224,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         // 原点を両軸とも 0 にしない: どちらかの軸だけ足し忘れる変異を検出するため
         let frame = FTRect(x: 12, y: 88, width: 390, height: 700)
         let els = WebViewDOM.elements(payload: nodePayload(x: 16, y: 60),
-                                      webViewFrame: frame, density: 1, startingRef: 5)
+                                      webViewFrame: frame, density: 1, startingRef: 5, scrollAreas: false)
         XCTAssertEqual(els.count, 1)
         let e = els[0]
         XCTAssertEqual(e.ref, 5)
@@ -238,7 +238,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         let els = WebViewDOM.elements(
             payload: nodePayload(x: 20, y: 100, scale: 2, offsetLeft: 10, offsetTop: 50),
             webViewFrame: FTRect(x: 0, y: 0, width: 1080, height: 1500),
-            density: 1, startingRef: 1)
+            density: 1, startingRef: 1, scrollAreas: false)
         XCTAssertEqual(els[0].frame.x, 20, accuracy: 0.001)   // (20-10)*2
         XCTAssertEqual(els[0].frame.y, 100, accuracy: 0.001)  // (100-50)*2
     }
@@ -251,7 +251,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         """
         let els = WebViewDOM.elements(payload: try! WebViewDOM.decode(json),
                                       webViewFrame: FTRect(x: 0, y: 0, width: 10, height: 10),
-                                      density: 1, startingRef: 1)
+                                      density: 1, startingRef: 1, scrollAreas: false)
         XCTAssertTrue(els.isEmpty)
     }
 
@@ -379,6 +379,86 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         XCTAssertNil(WebViewDOM.browserContentFrame(in: [], screen: screen))
     }
 
+    /// 送ってツールバーが隠れた Chrome: 進捗バーの入れ物だけが元の位置に残る。頁の見えている高さと下端の突き合わせで上端を選び直す
+    /// (Pixel 4a・3a の実測の枠と高さ。直さないと 160px 下の座標になり、固定された帯のボタンを押した)
+    func testTheContentFrameMovesUpWhenTheToolbarIsHidden() {
+        func chrome(_ id: String, _ y: Double, _ h: Double) -> ElementInfo {
+            ElementInfo(ref: 0, type: "other", identifier: id, label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 1080, height: h), depth: 1)
+        }
+        func top(_ elements: [ElementInfo], height: Double, page: Double, safeArea: Double) -> Double? {
+            let screen = FTRect(x: 0, y: 0, width: 1080, height: height)
+            return WebViewDOM.browserContentFrame(in: elements, screen: screen).map {
+                WebViewDOM.alignedContentFrame($0, contentHeight: page * 2.75, safeAreaTop: safeArea, in: elements, screen: screen, density: 2.75).y
+            }
+        }
+        let progress = chrome("toolbar_progress_bar_container", 290, 6), chin = chrome("edge_to_edge_bottom_chin", 2274, 66)
+        XCTAssertEqual(top([progress, chin], height: 2340, page: 801.45, safeArea: 136), 136)
+        let shown = [chrome("toolbar_container", 136, 157), progress, chrome("bottom_container_slot", 2120, 154), chin]
+        XCTAssertEqual(top(shown, height: 2340, page: 665.45, safeArea: 136), 296, "出ている回は動かさない")
+        let old = [chrome("toolbar_container", 77, 157), chrome("toolbar_progress_bar_container", 231, 6), chrome("edge_to_edge_bottom_chin", 2176, 44)]
+        XCTAssertEqual(top(old, height: 2220, page: 707.27, safeArea: 77), 237)
+        XCTAssertEqual(top(shown, height: 2340, page: 400, safeArea: 136), 296, "どちらにも合わない(キーボード)なら動かさない")
+        // 翻訳の案内の帯(ページに重なる)。下のバーがある回・無い回とも、ツールバーの下が上端
+        let banner = chrome("message_container", 227, 285)
+        XCTAssertEqual(top(shown + [banner], height: 2340, page: 663.45, safeArea: 136), 296)
+        XCTAssertEqual(top([chrome("toolbar_container", 136, 157), progress, banner, chin], height: 2340, page: 721.45, safeArea: 136), 296)
+    }
+
+    /// 帯に覆われたページの要素は帯より奥。帯の入れ物(透明)とツールバーは手前に数えない(Pixel 4a の実測の形)
+    func testThePageIsPaintedBelowTheMessageBanner() throws {
+        func native(_ ref: Int, _ id: String, _ frame: FTRect, depth: Int, z: Int?) -> ElementInfo {
+            var e = ElementInfo(ref: ref, type: "other", identifier: id, label: nil, value: nil, placeholder: nil, enabled: true, frame: frame, depth: depth)
+            e.z = z
+            return e
+        }
+        func tree(bannerZ: Int?) -> [ElementInfo] {
+            let page = ElementInfo(ref: 28, type: "webView", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                   frame: FTRect(x: 0, y: 296, width: 1080, height: 1800), depth: 1)
+            let behind = ElementInfo(ref: 29, type: "button", identifier: "behind", label: "B", value: nil, placeholder: nil, enabled: true,
+                                     frame: FTRect(x: 22, y: 318, width: 1036, height: 137), depth: 2)
+            // 見た目の箱に透明な input を全面に重ねたチェックボックス(帯の外)
+            let box = ElementInfo(ref: 30, type: "checkBox", identifier: "box", label: nil, value: nil, placeholder: nil, enabled: true,
+                                  frame: FTRect(x: 22, y: 900, width: 110, height: 110), depth: 2)
+            let input = ElementInfo(ref: 31, type: "checkBox", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                    frame: box.frame, depth: 2)
+            return WebViewDOM.placingBelowMessageBanner(
+                [native(17, "message_container", FTRect(x: 0, y: 227, width: 1080, height: 285), depth: 1, z: 17),
+                 native(18, "message_banner", FTRect(x: 33, y: 268, width: 1014, height: 200), depth: 2, z: bannerZ),
+                 native(25, "message_primary_button", FTRect(x: 805, y: 268, width: 242, height: 200), depth: 3, z: 25), page, behind, box, input],
+                web: [29, 30, 31])
+        }
+        let placed = tree(bannerZ: 18)
+        let at = Dictionary(uniqueKeysWithValues: placed.map { ($0.ref, $0) })
+        let behind = try XCTUnwrap(at[29])
+        XCTAssertTrue(PaintOrder.drawnAbove(try XCTUnwrap(at[18]), behind))
+        XCTAssertTrue(PaintOrder.drawnAbove(try XCTUnwrap(at[25]), behind))
+        XCTAssertFalse(PaintOrder.drawnAbove(try XCTUnwrap(at[17]), behind), "透明の入れ物を覆いと数えた")
+        XCTAssertTrue(PaintOrder.drawnAbove(behind, try XCTUnwrap(at[28])), "ページより奥になった")
+        XCTAssertNil(tree(bannerZ: nil).first { $0.ref == 29 }?.z)
+        let screen = FTRect(x: 0, y: 0, width: 1080, height: 2340)
+        XCTAssertNil(TapTargetGeometry.coveredTouch(for: try XCTUnwrap(at[30]), in: placed, screen: screen, inferring: true, scale: 2.75,
+                                                    zIsPaintOrder: true), "帯の外のチェックボックスを、重ねた input に覆われたと読んだ")
+        XCTAssertEqual(OcclusionGeometry.overlayCovering(behind, in: placed, screen: FTRect(x: 0, y: 0, width: 1080, height: 2340))?.identifier,
+                       "message_banner")
+    }
+
+    /// 別の窓(`<select>` の一覧・メニュー)とアドレス欄の候補の裏のページは差し込まない(Pixel 4a の実測の形)
+    func testThePageBehindAPopupOrTheAddressSuggestionsIsNotShown() {
+        let toolbar = [chrome("control_container", 136, 157), chrome("toolbar_container", 136, 157)]
+        XCTAssertTrue(WebViewDOM.chromeShowsThePage(in: toolbar))
+        XCTAssertTrue(WebViewDOM.chromeShowsThePage(in: [chrome("toolbar_progress_bar_container", 290, 6)]), "送ってツールバーが隠れた")
+        XCTAssertFalse(WebViewDOM.chromeShowsThePage(in: (0..<12).map { chrome("text1", 136 + Double($0) * 179, 176) }))
+        XCTAssertFalse(WebViewDOM.chromeShowsThePage(in: [chrome("app_menu_list", 465, 1655)]))
+        XCTAssertFalse(WebViewDOM.chromeShowsThePage(in: toolbar + [chrome("omnibox_suggestions_container", 290, 1140)]))
+    }
+
+    /// Safari の部品だけでも内容領域を導く(Chrome の窓の判定を領域の計算に混ぜない)
+    func testTheContentBandDoesNotNeedChromeIDs() {
+        XCTAssertNotNil(WebViewDOM.browserContentFrame(in: [chrome("BackButton", 792, 44), chrome("MoreMenuButton", 792, 44)],
+                                                       screen: FTRect(x: 0, y: 0, width: 402, height: 874)))
+    }
+
     /// 上下のどちらか片方しか無くても成立する(下端の chrome を持たない端末がある)
     func testOneSidedChromeStillYieldsABand() throws {
         let screen = FTRect(x: 0, y: 0, width: 1080, height: 2424)
@@ -479,7 +559,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         {"readyState":"complete",\(oneNode.replacingOccurrences(of: "\"label\":\"a\"", with: "\"label\":\"\",\"identifier\":\"\",\"value\":\"\",\"placeholder\":\"\""))}
         """)
         let els = WebViewDOM.elements(payload: p, webViewFrame: FTRect(x: 0, y: 0, width: 100, height: 100),
-                                      density: 1, startingRef: 1)
+                                      density: 1, startingRef: 1, scrollAreas: false)
         XCTAssertEqual(els.count, 1)
         XCTAssertNil(els[0].label)
         XCTAssertNil(els[0].identifier)

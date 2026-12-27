@@ -176,4 +176,21 @@ final class KeyboardInputPathsTests: XCTestCase {
         let ios = StepExecutor.inputFocusMissMessage(step, verb: "clear", tried: false, isAndroid: false)
         XCTAssertTrue(ios.contains("no XCUITest bridge"), ios)
     }
+
+    /// 打てなかった後の木に欄が無いときだけ、その事実と scroll: の案内を足す
+    func testAFieldGoneFromTheTreeIsNamedWithTheScrollHint() {
+        func el(_ ref: Int, _ type: String, _ id: String, y: Double, h: Double, scrollable: Bool? = nil) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: y, width: 400, height: h), depth: ref == 1 ? 0 : 1, scrollable: scrollable)
+        }
+        func tree(_ extra: [ElementInfo]) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                             elements: [el(1, "scrollView", "list", y: 60, h: 740, scrollable: true),
+                                        el(2, "cell", "a", y: 20, h: 100), el(3, "cell", "b", y: 700, h: 200)] + extra, truncatedCount: 0)
+        }
+        let step = FlowStep(action: "type", locator: FlowLocator(id: "f"))
+        let gone = StepExecutor.inputGoneFromTreeHint(step, in: tree([]))
+        XCTAssertTrue(gone.contains("not on the screen now") && gone.contains("scroll: .down"), gone)
+        XCTAssertEqual(StepExecutor.inputGoneFromTreeHint(step, in: tree([el(4, "textField", "f", y: 300, h: 40)])), "")
+    }
 }

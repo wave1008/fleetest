@@ -118,7 +118,7 @@ import {
   snapshotRunLaneState,
   type RunLaneToWebviewMessage,
 } from "./runLaneModel";
-import { findSignalledPids, noteSignalledPid, readStartTimes } from "./signalledRuns";
+import { findMarkedStoppingPids, findSignalledPids, noteSignalledPid, readStartTimes } from "./signalledRuns";
 
 const VIEW_TYPE = "fleetestMonitor";
 
@@ -1878,6 +1878,9 @@ export class MonitorPanelController implements vscode.Disposable {
     const stoppingRunPids = await findStoppingOrphanRuns(remaining, dirs);
     const runPids = remaining.filter((r) => r.type === "run").map((r) => r.pid);
     for (const pid of await findSignalledPids(runPids)) {
+      stoppingRunPids.add(pid);
+    }
+    for (const pid of findMarkedStoppingPids(await readStartTimes(runPids))) {
       stoppingRunPids.add(pid);
     }
     const leftRuns = remaining.filter((r) => stoppingRunPids.has(r.pid) && this.isWorkspaceOwned(r.command));

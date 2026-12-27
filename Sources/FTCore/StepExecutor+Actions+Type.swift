@@ -171,6 +171,7 @@ extension StepExecutor {
             return StepOutcome(status: .failed(refusal))
         }
         var typesIntoFocusAfterClear = false
+        var focusSetByClear = false
         var typesViaTypeDriverAfterClear = false
         // 打つドライバが消去も引き受ける回(`ReplaceClearSkip.joinsClear`)は、消去の往復と消えたかの読み直しを撃たない
         let joinsReplaceClear = step.replace == true && !skipsReplaceClear && !clearsBeforeTyping
@@ -209,6 +210,7 @@ extension StepExecutor {
             case .cleared(let fallback, let actingSnapshot):
                 replaceFallbackNote = fallback
                 clearedContent = !priorValue.isEmpty
+                focusSetByClear = true
                 // **消去の後は撮り直した木で引き直してから撃つ**(ClearOutcome の doc)。最後の撮影が別のドライバなら
                 // actingDriver で撮る。引けなければ撃たない(撃つ前の ref で打つと別の欄へ入って成功を報告した)
                 let current: SnapshotResponse
@@ -223,6 +225,8 @@ extension StepExecutor {
                     current = try await actingDriver.snapshot()
                     phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
                 }
+                otherFieldWatch.beforeClear = snapshot.elements
+                noteOtherFieldLoss(target: element, before: snapshot.elements, after: current.elements, stage: "clear")
                 var relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: current)
                 var relocatedSnapshot = current
                 // 閉じる手の失敗は握る: 投げると「消した・打っていない」の失敗文(clearLostTargetMessage)が生のエラーに化ける。
@@ -256,6 +260,13 @@ extension StepExecutor {
                         replaceFallbackNote = Self.joinNotes(replaceFallbackNote,
                             "closed the keyboard — the field was not on the screen while it was up")
                     }
+                }
+                if relocated == nil, !keyboardClosed, KeyboardWait.isShown(current),
+                   let still = try? await actingDriver.snapshot(), ClearedFieldRelocation.keepsFocusOffTree(still, driver: actingDriver) {
+                    typesIntoFocusAfterClear = true
+                    snapshot = still
+                    replaceFallbackNote = Self.joinNotes(replaceFallbackNote, ClearedFieldRelocation.typedOffTreeNote)
+                    break
                 }
                 guard let refound = relocated else {
                     clearedContent = false   // 文言が自分で言う
@@ -353,8 +364,20 @@ extension StepExecutor {
             let firingElement = TapTargetGeometry.typeRefElement(element, in: snapshot.elements, isAndroid: isAndroid,
                                                                  bridgeRetapsFocused: actingDriver.retapsFocusedFieldWithoutPriorTap)
             try await RefExpectationScope.firing(firingElement) {
-                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: actingDriver) {
-                    try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : firingElement.ref, text: step.text ?? "")
+                try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, replacing: step.replace == true, with: actingDriver) {
+                    do {
+                        try await actingDriver.type(ref: typesIntoFocusAfterClear ? nil : firingElement.ref, text: step.text ?? "")
+                    } catch DriverError.staleRef(let detail) where focusSetByClear && !typesIntoFocusAfterClear {
+                        // 消去の直後はまだ木にあった欄が、せり上がるキーボードで木から消えた形(上の `typesIntoFocusAfterClear` と同じ。MCP の ft_type にも同じ手がある)。
+                        // stale-ref は届いていないと確定している断り。この形でなければ従来どおりステップのやり直しへ渡す
+                        guard let still = try? await actingDriver.snapshot(),
+                              ClearedFieldRelocation.relocateAfterClear(element, step: step, in: still) == nil,
+                              ClearedFieldRelocation.keepsFocusOffTree(still, driver: actingDriver) else {
+                            throw DriverError.staleRef(detail: detail)
+                        }
+                        try await actingDriver.type(ref: nil, text: step.text ?? "")
+                        replaceFallbackNote = Self.joinNotes(replaceFallbackNote, ClearedFieldRelocation.typedOffTreeNote)
+                    }
                 }
             }
             // ランナーの打ち直しの申告(TypeReadback.Plan.retype → OKResponse.note)。tap と同じく合流
@@ -415,11 +438,12 @@ extension StepExecutor {
                     element, in: snapshot.elements, action: "type")))
             }
             // 消去を任せた回は同じ指定で打つ(付けないと前の中身を見ずに追記する。引き受けなければ断られ、消去からやり直す)
-            let routed = try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, with: td) {
+            let routed = try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, replacing: step.replace == true, with: td) {
                 try await typeViaTypeDriver(td, step: step, keyboardWitness: snapshot.keyboardFrame, phase: &phase)
             }
             guard routed.typed else {
-                return StepOutcome(status: failed(.driverError, Self.typeFocusMissMessage(step, tried: true, isAndroid: isAndroid)))
+                return StepOutcome(status: failed(.driverError, Self.typeFocusMissMessage(step, tried: true, isAndroid: isAndroid)
+                    + (await inputGoneFromTreeHint(step))))
             }
             // セレクタは正しくドライバが変わっただけ = .passedViaFallback(ロケータ用)は立てない
             // (typeDriver = xcuitest が自前で読み返し済みなので、ここでも読み返さない)

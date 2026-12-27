@@ -65,4 +65,13 @@ final class ClearResidualCursorWiringTests: XCTestCase {
         let key = try XCTUnwrap(move.range(of: "Self.sendCursorToDocumentEnd(app)"))
         XCTAssertLessThan(gate.lowerBound, key.lowerBound)
     }
+
+    /// キーを送っても減らなかった周は、編集メニューが出ない間を空けて最後の行を押してから消す(アプリがキーの受け口を登録しない起動がある)
+    func testAStagnantRoundAfterTheKeyTapsTheLastLine() throws {
+        let clear = try slice(try source(), from: "private func clearFocusedInput(", to: "private func awaitFocusOnTappedField(")
+        let gate = try XCTUnwrap(clear.range(of: "} else if residualKeySent, stagnantRounds > 0 {"))
+        let gap = try XCTUnwrap(clear.range(of: "Thread.sleep(forTimeInterval: Self.editMenuRetapGapSeconds)", range: gate.upperBound..<clear.endIndex))
+        let tap = try XCTUnwrap(clear.range(of: "try tapLastLine(app, focused)", range: gap.upperBound..<clear.endIndex))
+        XCTAssertLessThan(tap.lowerBound, try XCTUnwrap(clear.range(of: "Self.typeDeletes(app, count: text.count")).lowerBound)
+    }
 }

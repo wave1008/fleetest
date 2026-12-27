@@ -45,6 +45,9 @@ existImage("[Share Icon]", scroll: .down).tap()
   apart. `findImage` / `existImage` try every sample in the label folder, so adding a sample for each version to the
   same folder finds the element on both devices (you can keep `threshold` tight). The same goes for `findImages`: for
   parts whose look changes with their state (on / off), put a sample for each state and both are returned.
+- **On a device whose screen width differs, the distance can exceed `threshold` and nothing is found.** Parts that stretch
+  across the screen, for example, change size and shape between a phone and a tablet, portrait and landscape, or a
+  foldable device opened and closed. Add a sample image for each device and orientation you test on to the same label folder.
 - **In a variant run, add sample images taken for that variant to the same label folder.** Appearance and text size change how the same part looks. The file name of the sample image that was used (the nearest one when nothing was found) appears in the run log and in the result's notes.
   When `existImage` fails in a variant run, the failure message says whether the label folder has an image taken for that variant (a file whose name carries `-variant-<name>`); `findImage` / `findImages` do not say it, so look at the file name of the sample image used in the record's note (`nearest template …`).
   If it has none, an AI assistant can add one with the MCP tool `ft_capture_element` and `variant` (it puts the device in that variant's display settings, captures, and returns the device to what it was).

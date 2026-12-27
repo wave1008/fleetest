@@ -21,7 +21,7 @@ final class AndroidTypeFocusOwnerChangeSourceTests: XCTestCase {
             return XCTFail("押す前の焦点の控えか押す行が見つからない")
         }
         XCTAssertLessThan(capture.lowerBound, press.lowerBound, "控えは押す前")
-        XCTAssertTrue(body.contains("TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress)"), "控えを setTextAppendingAt へ渡す")
+        XCTAssertTrue(body.contains("TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress,"), "控えを setTextAppendingAt へ渡す")
     }
 
     func testFallbackRequiresTheFocusOwnerToDifferFromBeforeThePress() throws {

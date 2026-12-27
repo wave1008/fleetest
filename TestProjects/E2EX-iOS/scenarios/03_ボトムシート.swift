@@ -74,7 +74,8 @@ class ボトムシートを操作できること {
             // 対象より遠くへ払うのは swipeElementToElement
             scene(2, "見出しをシートの下の行まで払う") {
                 action {
-                    swipeElementToElement("#txt_sheet_title", "#row_sheet_04", durationSeconds: 0.3)
+                    // iPad のシートは背が高いので、払う距離だけでなく速さでも閉じるように速く払う
+                    swipeElementToElement("#txt_sheet_title", "#row_sheet_04", durationSeconds: 0.15)
                 }.expectation {
                     select("#txt_sheet_result").textIs("sheet=dismissed")
                     notExist("#txt_sheet_title")

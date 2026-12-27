@@ -32,3 +32,9 @@ public enum RefExpectationScope {
             + "the step resolved"
     }
 }
+
+/// 点へ畳んで撃つダブルタップの相手の ref。`AppDriver.doubleTap(x:y:)` は点しか取らないので、Android のドライバが
+/// 注入の直前の確かめ(`guardRef`)に使う分だけをここで運ぶ。点と ref の中心が合わなければ確かめない
+public enum DoubleTapTargetScope {
+    @TaskLocal public static var ref: Int?
+}

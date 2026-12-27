@@ -27,7 +27,7 @@ final class WaitForSettleDSLTests: XCTestCase {
                 sessionBundleID: nil,
                 screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                 elements: [
-                    ElementInfo(ref: 1, type: "staticText", identifier: "list", label: "一覧", value: nil,
+                    ElementInfo(ref: 1, type: "scrollView", identifier: "list", label: "一覧", value: nil,
                                 placeholder: nil, enabled: true, frame: WaitForSettleDSLTests.listFrame, depth: 0),
                     ElementInfo(ref: 2, type: "button", identifier: "other", label: "別", value: nil,
                                 placeholder: nil, enabled: true,

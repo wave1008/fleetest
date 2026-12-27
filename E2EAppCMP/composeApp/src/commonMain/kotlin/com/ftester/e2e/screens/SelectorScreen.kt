@@ -18,7 +18,8 @@ import com.ftester.e2e.ui.TaggedText
 fun SelectorScreen() {
     var result by remember { mutableStateOf("-") }
 
-    ScreenColumn(scrollable = true) {
+    // 間を詰める: #btn_selector_reset が背の低い画面で欠けると、押す前の寄せで #txt_selector_result が画面の外へ出る
+    ScreenColumn(scrollable = true, spacing = 2.dp) {
         TaggedText(Tags.SELECTOR_RESULT, "result=$result")
 
         // 「許可」⊂「通知を許可」の部分一致衝突は契約で意図的に作られた検証材料。

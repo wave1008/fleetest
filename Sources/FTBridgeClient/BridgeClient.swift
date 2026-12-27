@@ -411,7 +411,7 @@ public final class BridgeClient: AppDriver, Sendable {
         let nextRef = (response.elements.map(\.ref).max() ?? 0) + 1
         // **density: 1**(iOS の a11y frame は既に pt。Android は物理 px なので density を掛ける)
         let added = WebViewDOM.elements(payload: payload, webViewFrame: frame,
-                                        density: 1, startingRef: nextRef)
+                                        density: 1, startingRef: nextRef, scrollAreas: false)
         let kept = webView.map { WebViewDOM.droppingWebViewSubtree(response.elements, webView: $0) }
             ?? response.elements
         response.elements = WebViewDOM.insertingDOM(added, after: webView, into: kept)

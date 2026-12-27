@@ -59,6 +59,20 @@ final class AndroidTouchGuardTests: XCTestCase {
         }
     }
 
+    /// ダブルタップは点で撃つので、相手の ref は `DoubleTapTargetScope` で受ける。点が ref の中心でなければ添えない(見えている部分・帯を避けた点)
+    func testDoubleTapSendsTheRefOnlyAtItsCentre() async throws {
+        let stub = try GuardStubBridge()
+        defer { stub.stop() }
+        let driver = driver(stub)
+        try await DoubleTapTargetScope.$ref.withValue(1) {
+            try await driver.doubleTap(x: 60, y: 40)
+            try await driver.doubleTap(x: 60, y: 30)
+        }
+        try await driver.doubleTap(x: 60, y: 40)
+        XCTAssertEqual(stub.requests.map(\.line), Array(repeating: "POST /doubletap", count: 3))
+        XCTAssertEqual(try stub.requests.map { try body($0)["guardRef"] as? Int }, [1, nil, nil])
+    }
+
     /// 座標の手は確かめない
     func testCoordinateTouchSendsNoGuard() async throws {
         let stub = try GuardStubBridge()
@@ -112,6 +126,7 @@ final class AndroidTouchGuardTests: XCTestCase {
     func testBridgeChecksBeforeInjecting() throws {
         let router = try source("AndroidRunner/src/com/example/ftbridge/BridgeRouter.java")
         for (handler, inject) in [("handleTap(JSONObject body)", "InputInjector.tap("),
+                                  ("handleDoubleTap(JSONObject body)", "InputInjector.doubleTap("),
                                   ("handlePress(JSONObject body)", "InputInjector.press(")] {
             let start = try XCTUnwrap(router.range(of: "BridgeHttpServer.Response \(handler)"), handler)
             let rest = router[start.upperBound...]

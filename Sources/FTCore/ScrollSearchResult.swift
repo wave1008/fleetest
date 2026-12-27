@@ -60,9 +60,9 @@ struct ScrollSearchResult {
     var reverseSweepReachedStart: Bool = false
     /// 端まで来ても見つからず、**逆向きの細刻みで拾い直した**回数(0 か 1。注記に載せる)
     var reverseSweeps: Int = 0
-    /// 逆走査で見つけた対象が、前向きの読みには一度も居なかった(行き過ぎではなく、逆向きの送りで現れる形 = 隠れるバー)
+    /// 逆走査で見つけた対象が、前向きの読みには一度も居なかった(読みの間に通り過ぎたか、逆向きの送りで現れる形 = 隠れるバーか、言い切れない)
     var targetNeverSeenForward = false
-    /// 探索の払いの指の向き(`step.direction`)。「行き過ぎではない」注記が名指す逆の `scroll:` は、探索の `scroll:` の逆 = この指の向きの名前(指が上 = `scroll: .down` で探す → 逆は `scroll: .up`)。nil = 既定の探索(指が上)
+    /// 探索の払いの指の向き(`step.direction`)。`targetNeverSeenForward` の注記が名指す逆の `scroll:` は、探索の `scroll:` の逆 = この指の向きの名前(指が上 = `scroll: .down` で探す → 逆は `scroll: .up`)。nil = 既定の探索(指が上)
     var searchFinger: FTSwipeDirection?
     /// 拾い直しに使った容器を**そのまま書けるセレクタ**にしたもの(nil = 名指しできない)。
     /// 注記で `scrollFrame:` を勧めるときに実物の名前を出すために持つ

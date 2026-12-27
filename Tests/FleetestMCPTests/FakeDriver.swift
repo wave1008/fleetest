@@ -347,6 +347,7 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         if leavesLeftover, TypeClearFirstScope.isOn { TypeClearFirstScope.leftoverSeen?.value = true }
         if let typeError { throw typeError }
         if let scriptedTypeNote { lastActionNote = scriptedTypeNote }
+        onType?()
     }
 
     func swipe(_ direction: FTSwipeDirection) async throws {
@@ -372,7 +373,13 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         try record("press(x:\(x),y:\(y),duration:\(duration))", "press")
     }
 
+    /// doubleTap を受けた時の `DoubleTapTargetScope.ref`
+    private(set) var doubleTapScopeRef: Int?
+    /// type を受けた後に呼ぶ(打った結果を次の木に表す)
+    var onType: (() -> Void)?
+
     func doubleTap(x: Double, y: Double) async throws {
+        doubleTapScopeRef = DoubleTapTargetScope.ref
         try record("doubleTap(x:\(x),y:\(y))", "doubleTap")
     }
 

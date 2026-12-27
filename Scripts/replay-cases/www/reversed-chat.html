@@ -1,0 +1,5 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>reversed chat</title>
+<div id="chat" style="height:500px;overflow-y:auto;display:flex;flex-direction:column-reverse;border:1px solid"><div id="rows"></div></div>
+<script>
+rows.innerHTML = Array.from({ length: 40 }, (_, i) => `<p style="margin:0;height:50px">row ${String(i).padStart(2, "0")}</p>`).join("");
+</script>

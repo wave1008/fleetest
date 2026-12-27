@@ -13,7 +13,7 @@ public enum EmptyDragGeometry {
     /// クリックにはならない。数えると、画面より狭いシートの行(iPad)は裏の全幅の行・暗幕が両端を含むので空打ちが毎回止まり、
     /// 直後のタップが慣性に吸われて ✅ のまま押せていなかった(E2EY-CMP の xcuitest・iPad Pro 13 で 5/6)
     public static func endsInSamePressable(from: (x: Double, y: Double), to: (x: Double, y: Double), of target: ElementInfo?,
-                                           vertical: Bool, alongAxisMinTravel: Double, in elements: [ElementInfo]) -> Bool {
+                                           vertical: Bool, alongAxisMinTravel: Double, in elements: [ElementInfo], screen: FTRect) -> Bool {
         guard abs(vertical ? to.y - from.y : to.x - from.x) < alongAxisMinTravel else { return false }
         func isPressable(_ element: ElementInfo) -> Bool {
             BridgeSnapshotThinning.operableTypes.contains(element.type) && element.scrollable != true
@@ -22,7 +22,9 @@ public enum EmptyDragGeometry {
             isPressable(target) && target.frame.containsClosed(x: from.x, y: from.y)
                 && !target.frame.containsClosed(x: to.x, y: to.y) ? target : nil
         }
-        return elements.contains { element in
+        // 対象が押し始めを受けない形(receiver なし)では、暗幕がクリックを受けうるので残す
+        let candidates = receiver == nil ? elements : withoutSheetScrim(elements, screen: screen, keeping: target)
+        return candidates.contains { element in
             isPressable(element)
                 && (receiver.map { PaintOrder.drawnAbove(element, $0) } ?? true)
                 && element.frame.containsClosed(x: from.x, y: from.y)
@@ -32,6 +34,12 @@ public enum EmptyDragGeometry {
 }
 
 extension EmptyDragGeometry {
+    /// シートの暗幕(形B = 画面全体・木の順で最後)はシートの中の要素の後ろにある。手前と数えると空打ちが省かれ、慣性の残る一覧がタップを吸う
+    private static func withoutSheetScrim(_ elements: [ElementInfo], screen: FTRect, keeping target: ElementInfo?) -> [ElementInfo] {
+        guard let scrim = SheetScrim.find(in: elements, screen: screen), scrim.ref != target?.ref else { return elements }
+        return elements.filter { $0.ref != scrim.ref }
+    }
+
     /// スクロール探索終端の空打ちドラッグを (x,y) に打ってよいか。打たない条件は2つ
     /// (どちらも「空打ちが別の UI に渡って画面が変わる」実害の再発防止):
     /// 1. 対象より手前の要素が点を取る(タブバー等。FrontElementAtPoint.pointIsTakenByFrontElement)
@@ -41,7 +49,8 @@ extension EmptyDragGeometry {
     ///    #tab_home が反応しホームへ遷移。E2E-iOS 07/16 の間欠フレークの根因)
     static func emptyDragIsSafe(x: Double, y: Double, of element: ElementInfo,
                                 in elements: [ElementInfo], screen: FTRect) -> Bool {
-        if FrontElementAtPoint.pointIsTakenByFrontElement(x: x, y: y, of: element, in: elements) { return false }
+        let candidates = withoutSheetScrim(elements, screen: screen, keeping: element)
+        if FrontElementAtPoint.pointIsTakenByFrontElement(x: x, y: y, of: element, in: candidates) { return false }
         if y >= screen.y + screen.height - ScrollGeometry.bottomUncoveredBand { return false }
         return true
     }

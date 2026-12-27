@@ -260,7 +260,10 @@ public final class InAppDriver: AppDriver {
     public var clearsEmptyFieldWhileTyping: Bool { false }
     /// **client.tapsWithSystemTouch を転送しない**(in-app は合成タッチを窓へ直接送る = システムの経路を通らない)
     public var tapsWithSystemTouch: Bool { false }
-    public func tap(ref: Int) async throws { try await withCrashContext { try await client.tap(ref: ref) } }
+    public func tap(ref: Int) async throws {
+        try await withCrashContext { try await client.tap(ref: ref) }
+        InAppTouchClock.noteTap()
+    }
     /// **撃つ前に木を1回読む**: in-app ブリッジの座標の tap は、その点を含む最小の要素を**直近の /snapshot の表**から選んで
     /// activate する(SwiftUI は合成タッチを受けない)。画面が遷移した後に読まずに撃つと前の画面の表から選び、当たらず合成タッチへ
     /// 落ちて ✅ のまま何も押さない(E2EY-iOS の隠れるバーの FAB で 2/2・読んでから撃てば押せた)
@@ -270,6 +273,7 @@ public final class InAppDriver: AppDriver {
             try await client.tap(x: x, y: y)
             client.appendActionNote(tree.note)   // tap の beginAction が消した、読んだ木の取りこぼしの申告を戻す
         }
+        InAppTouchClock.noteTap()
     }
     public func type(ref: Int?, text: String) async throws {
         try await withCrashContext { try await client.type(ref: ref, text: text) }
@@ -299,6 +303,7 @@ public final class InAppDriver: AppDriver {
     /// (受理しない実装では黙って無反応 = 呼び出し側の検証で気付く)
     public func doubleTap(x: Double, y: Double) async throws {
         try await withCrashContext { try await client.doubleTap(x: x, y: y) }
+        InAppTouchClock.noteTap()
     }
     /// in-app には「対象アプリ全体」を掴む要素ピンチの縮退先が無い(XCUITest の
     /// `XCUIElement.pinch` はプロセス外の合成ジェスチャで、in-app の合成タッチは自プロセス内の

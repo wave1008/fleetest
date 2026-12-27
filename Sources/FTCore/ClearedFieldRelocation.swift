@@ -44,6 +44,16 @@ public enum ClearedFieldRelocation {
         return only(elements.filter { $0.type == element.type }).flatMap { sameColumn($0) ? $0 : nil }
     }
 
+    /// 消した欄が木から消え、キーボードを閉じて出すこともできなかったときに、欄を指定せず焦点のある欄へそのまま打ってよいか。
+    /// 焦点は消去が欄に立てたばかりで、キーボードが出たまま・木の入力欄のどれも焦点を申告しない = 焦点は木から消えた欄に残っている
+    /// (実測: iPhone SE3 の横向きの Compose。キーボードの上に残る中身が 24pt で、欄はその外へ送られて木から落ちる)。
+    /// 打った文字を自分で読み返すか断るドライバだけ(焦点が無ければブリッジが何も送らずに断る)
+    public static func keepsFocusOffTree(_ tree: SnapshotResponse, driver: AppDriver) -> Bool {
+        driver.verifiesTypedText && KeyboardWait.isShown(tree) && !tree.elements.contains { $0.focused == true }
+    }
+    public static let typedOffTreeNote = "typed into the field that still had focus — it was not on the screen while the keyboard was up,"
+        + " so the text was not read back"
+
     /// ロケータ無しの消去で覚えた欄を、確かめの木で identifier 優先・無ければ frame 一致で引き直す。
     /// **空の identifier は「無い」扱い**(空どうしで一致させると、id を持たない最初の要素を欄と取り違える)
     public static func matchFocused(_ before: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {

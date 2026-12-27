@@ -12,6 +12,7 @@ final class InterruptRelayTests: XCTestCase {
 
     override func tearDown() {
         InterruptRelay.resetReceivedInterruptForTesting()
+        InterruptRelay.onFirstInterrupt(nil)
         super.tearDown()
     }
 
@@ -29,6 +30,21 @@ final class InterruptRelayTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.2)   // trap を張り終えるまで
         return (p, { Int((try? String(contentsOf: file, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0 })
+    }
+
+    /// 後始末中の印を書く口。子へ配るだけの親(購読が `forwarding` だけ)でも、1回目の中断で1度だけ呼ぶ
+    func testTheFirstInterruptCallsTheRunHookOnceEvenWhenOnlyForwarding() throws {
+        let calls = LockedValue(0)
+        InterruptRelay.onFirstInterrupt { calls.withLock { $0 += 1 } }
+        let child = try termCounter()
+        let relay = InterruptRelay.forwarding(to: child.process, escalateAfter: nil, catchUp: true)
+        defer { relay.stop() }
+        for _ in 0..<2 {
+            kill(getpid(), SIGINT)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertEqual(calls.withLock { $0 }, 1)
+        XCTAssertEqual(child.count(), 2, "中継は従来どおり毎回")
     }
 
     /// 登録より前に届いた中断は、catchUp の子へ登録の直後に1回だけ伝える
@@ -108,6 +124,8 @@ final class InterruptRelayTests: XCTestCase {
             .contains("InterruptRelay.observing(catchUp: true) { dispatcher.interrupt() }"))
         let api = try read("Sources/fleetest/ApiRunMachineFanout.swift")
         XCTAssertTrue(api.contains("InterruptRelay.observing(catchUp: true) {"))
+        XCTAssertTrue(try read("Sources/fleetest/RemoteRunDispatcher.swift")
+            .contains("InterruptRelay.observing(catchUp: true) { interruptFlag.mark() }"))
         XCTAssertFalse(api.contains("makeSignalSource"), "api run が過去の中断を知らない自前のシグナルソースを持っている")
     }
 

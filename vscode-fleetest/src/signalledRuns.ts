@@ -2,6 +2,9 @@
 // forceExit)ので、「すべて終了」はここに在る run へ送らない。run を止める口(cli.ts / debugAdapter.ts)は terminateChildOnce を通す。
 // pid の使い回しで別のプロセスを除外しないこと: 起こした子は exit で控えを消し、それ以外は起動時刻の一致を見る。
 import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const liveChildren = new Set<number>();
 const startTimeByPid = new Map<number, string>();
@@ -43,6 +46,28 @@ export function readStartTimes(pids: readonly number[]): Promise<Map<number, str
       { env: { ...process.env, LC_ALL: "C" }, timeout: 5000 },
       (_err, out) => resolve(parseStartTimes(String(out ?? ""))));
   });
+}
+
+/** 端末の Ctrl+C や別のウィンドウが止め始めた run(印は Sources/fleetest/RunStoppingMark.swift)。
+ * 印の時刻がプロセスの起動より前なら、前に同じ pid を使った run の残り。ps の時刻は秒までなので秒に揃える。 */
+export function findMarkedStoppingPids(
+  startTimes: ReadonlyMap<number, string>,
+  directory: string = path.join(os.homedir(), ".fleetest", "run-stopping"),
+): Set<number> {
+  const out = new Set<number>();
+  for (const [pid, startedAt] of startTimes) {
+    const started = Date.parse(startedAt);
+    let marked: number;
+    try {
+      marked = fs.statSync(path.join(directory, String(pid))).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (Number.isFinite(started) && marked >= started) {
+      out.add(pid);
+    }
+  }
+  return out;
 }
 
 /** pids のうち、SIGTERM を送ってまだ同じプロセスのもの。 */

@@ -66,6 +66,10 @@ extension MCPServer {
                     ? Self.modalGoneAfterSwipeNote(before: modalBaseline, after: lastSnapshots[Self.sessionKey(args)],
                                                    isAndroid: bridges[Self.sessionKey(args)] == "android" || swipeDriver is AndroidDriver)
                     : ""
+                if after.succeeded, let before = modalBaseline, let now = lastSnapshots[key] {
+                    sessions[key, default: DeviceSession()].declaredEdgeDeparture.record(
+                        step: FlowStep(action: "swipe", direction: direction.rawValue), before: before, after: now, finger: direction)
+                }
                 return text("swipe \(direction.rawValue) sent." + frontWarning + coastingNote + modalNote
                     + Self.changedHint(args, otherwise: " If anything moved, the old refs are stale"
                         + " — take a fresh ft_snapshot before using any ref")
@@ -77,9 +81,11 @@ extension MCPServer {
                                         uiFramework: uiFrameworkHint, containerInference: executionDefaults(args).containerInference,
                                         fastSwipe: executionDefaults(args).fastSwipe, fastReplace: executionDefaults(args).fastReplace)
             executor.notesLandscapeWithoutRotate = false
+            executor.declaredEdgeDeparture = sessions[Self.sessionKey(args)]?.declaredEdgeDeparture ?? DeclaredEdgeDeparture()
             SlowCallWatchdog.mark("swiping")
             let outcome = await executor.execute(step)
             Self.splitSwipePhase(outcome)
+            sessions[Self.sessionKey(args), default: DeviceSession()].declaredEdgeDeparture = executor.declaredEdgeDeparture
             guard outcome.status.isSuccess else {
                 noteMayHaveArrived(outcome.thrownDriverError, "swipe \(direction.rawValue)", args: args)
                 throw Self.executorFailure(outcome)
@@ -599,6 +605,7 @@ extension MCPServer {
         var doubleTapWholeBandNote = ""
         var doubleTapSelector = ""
         var doubleTapResolvedRef: Int?
+        var doubleTapTouchedRef: Int?
         if let ref = try Self.intArgument(args, "ref") {
             let (named, labelNote) = try await verifiedElement(ref, driver: doubleTapDriver, args: args)
             var bandPoint: (x: Double, y: Double, note: String)?
@@ -635,6 +642,7 @@ extension MCPServer {
             doubleTapPoint = coverPart.map { ($0.x, $0.y) } ?? bandPoint.map { ($0.x, $0.y) } ?? (element.frame.centerX, element.frame.centerY)
             doubleTapWhat = "[\(ref)]"
             doubleTapResolvedRef = named.ref
+            doubleTapTouchedRef = nativeRef(element.ref, args: args)
             doubleTapNote = try await refGestureGuard(element, driver: doubleTapDriver, isAndroid: doubleTapDriver is AndroidDriver,
                                                        operation: "double tap", args: args)
                 + labelNote + (element.ref == named.ref ? "" : " (touched the switch control inside [\(ref)])") + (bandPoint?.note ?? "") + (coverPart?.note ?? "")
@@ -655,7 +663,9 @@ extension MCPServer {
             throw MCPError("selector, ref or x/y is required")
         }
         try await sendingStep("double tap \(doubleTapResolvedRef.map { sentTargetName(ref: $0, args: args) } ?? doubleTapWhat)", args: args) {
-            try await doubleTapDriver.doubleTap(x: doubleTapPoint.x, y: doubleTapPoint.y)
+            try await DoubleTapTargetScope.$ref.withValue(doubleTapTouchedRef) {
+                try await doubleTapDriver.doubleTap(x: doubleTapPoint.x, y: doubleTapPoint.y)
+            }
         }
         // ブリッジの注記(XCUITest の押す前の待ちが上限で切れた等)は撃った直後に読む。DSL は driverFallback へ運ぶ
         let doubleTapBridgeNote = Self.driverFallbackNote(doubleTapDriver)

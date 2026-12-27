@@ -366,7 +366,7 @@ extension StepExecutor {
     /// 読みは撃つ前の確かめと同じ `coverDrawnOver`。帯の写しで木の要素を置き換えて渡す(文字の枠だけでは対象の中心を含まず候補にならない)
     func pinnedBandIsDrawnOver(_ target: ElementInfo, band: ElementInfo, in snapshot: SnapshotResponse,
                                phase: inout PhaseAccumulator) async -> Bool {
-        guard let own = Self.drawnText(of: target) else { return false }
+        guard let own = VerificationCover.drawnText(of: target) else { return false }
         let elements = snapshot.elements.map { $0.ref == band.ref ? band : $0 }
         guard let drawn = await coverDrawnOver(target, ownText: own, elements: elements, screen: snapshot.screen,
                                                keyboardShown: KeyboardWait.isShown(snapshot), phase: &phase) else { return false }

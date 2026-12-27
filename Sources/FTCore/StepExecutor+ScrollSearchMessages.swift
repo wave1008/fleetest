@@ -59,8 +59,10 @@ extension StepExecutor {
             let how = result.suggestedScrollFrame.map { "specify scrollFrame: \($0)" }
                 ?? "specify scrollFrame:"
             if result.targetNeverSeenForward {
-                parts.append("found by sweeping back, but it was not in the tree during any forward swipe, so it was not overshot — it appears only"
-                    + " when the list is scrolled the other way (for example a bar that hides while the list scrolls: scroll: .\((result.searchFinger ?? .up).rawValue))")
+                // 逆走査は「通り過ぎていない」と言えない探索だけが撃つ(`reverseSweepWarranted`)= どちらかは言い切れない
+                parts.append("found by sweeping back; it was not in the tree at any read between the forward swipes, so either a swipe carried it past"
+                    + " between two reads (\(how) to step within the container), or it appears only when the list is scrolled the other way"
+                    + " (for example a bar that hides while the list scrolls: scroll: .\((result.searchFinger ?? .up).rawValue))")
             } else {
                 parts.append("found by sweeping back after overshooting it"
                     + " (\(how) to step within the container instead)")

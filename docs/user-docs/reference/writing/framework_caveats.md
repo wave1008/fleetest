@@ -172,7 +172,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On Android, a WebView screen may be missing from a screenshot](../commands/screenshot.md#notes) — check the screen with `exist` / `notExist`.
 - [In a WebView field, `type` generally clears the field itself first, even when it is empty](../commands/type.md#notes)
 - [On Android, `type` without a selector may get the note `type-focus-not-reported`](../commands/type.md#notes) — check that the text was entered.
-- [On a physical Android device, Chrome may put none of the page's content in the element list](../selector/webview.md#android-physical-devices-chrome-page-content-does-not-appear-in-the-element-list)
+- [A small scroll area in a Chrome page on Android can be skipped over or not reached](../selector/webview.md#chrome-on-android) — name the area with `scrollFrame:` or raise `maxSwipes:`.
 
 ### Components: WebView and browsers
 

@@ -58,15 +58,17 @@ enum TreeSyncSignature {
 
     /// 範囲(nil = 画面)と交差する要素の署名。**範囲の外を見ない**: 画面外の行はラベルが取得のたびに揺れる
     /// (`StepExecutor.settledSignature` の doc)ので、全体の木を比べると静止した画面でも一致しない。
-    /// value・enabled は入れない(見えるものの変化は段1が見ている。ここは枠と名前が追いついたかだけ)。
+    /// value・enabled は、見えるものの変化を段1(画素)が見た回には入れない(ここは枠と名前が追いついたかだけ)。
+    /// 画素を比べていない回は `includingState` で入れる(値だけが動き続ける部品を静止と読まない)。
     /// 枠は誤差の丸めをしない(`settledSignature` と同じ完全一致)。順序に依らない(key で並べる)
-    static func entries(_ snapshot: SnapshotResponse, region: FTRect?) -> [Entry] {
+    static func entries(_ snapshot: SnapshotResponse, region: FTRect?, includingState: Bool = false) -> [Entry] {
         let area = region ?? snapshot.screen
         return snapshot.elements.compactMap { element -> Entry? in
             guard ScrollGeometry.intersection(element.frame, area) != nil else { return nil }
             let frame = element.frame
             let key = "\(element.type)|\(element.identifier ?? "")|\(element.label ?? "")"
                 + "|\(frame.x),\(frame.y),\(frame.width),\(frame.height)"
+                + (includingState ? "|\(element.value ?? "")|\(element.enabled)|\(element.checked.map { String($0) } ?? "")" : "")
             return Entry(key: key, name: name(of: element))
         }
         .sorted { $0.key < $1.key }

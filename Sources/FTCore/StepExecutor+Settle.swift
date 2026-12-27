@@ -329,7 +329,7 @@ extension StepExecutor {
            let end = EmptyDragGeometry.emptyDragEnd(of: element, x: x, y: y, searching: step.direction,
                                        screen: snapshot.screen) {
             if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, of: element, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
-                                                  alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: snapshot.elements) {
+                                                  alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: snapshot.elements, screen: snapshot.screen) {
                 traceEmptyDrag(sent: false, from: (x, y), to: end, pass: 1)
             } else {
                 await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
@@ -414,7 +414,7 @@ extension StepExecutor {
                                                screen: fresh.screen)
         else { return !settled.rested }
         if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, of: stopped, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
-                                                 alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: fresh.elements) {
+                                                 alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: fresh.elements, screen: fresh.screen) {
             traceEmptyDrag(sent: false, from: (againX, againY), to: againEnd, pass: 2)
             return !settled.rested
         }

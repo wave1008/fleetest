@@ -1,0 +1,6 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>inner scroller</title>
+<style>body{margin:0;font-size:18px}.row{height:64px;border-bottom:1px solid #ccc}#w{position:fixed;left:0;right:0;top:60vh;bottom:0;background:#eee;z-index:5;overflow:auto;border-top:3px solid #333}button{font-size:18px;height:40px}</style></head>
+<body><p id="out">out=-</p><button id="open" onclick="w.style.display='block';out.textContent='out=open'">開く</button><div id="rows"></div>
+<div id="w" style="display:none"></div>
+<script>let h='';for(let i=1;i<=40;i++)h+='<div class="row">頁'+String(i).padStart(2,'0')+'</div>';rows.innerHTML=h;
+h='';for(let i=1;i<=40;i++)h+='<div class="row">窓'+String(i).padStart(2,'0')+'</div>';w.innerHTML=h</script></body></html>

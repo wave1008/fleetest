@@ -198,4 +198,28 @@ final class KeyboardSafePathLandscapeTests: XCTestCase {
         let note = try XCTUnwrap(exec.pendingScrollFrameNote)
         XCTAssertTrue(note.contains("closed the keyboard"), note)
     }
+
+    /// Android の Chrome は、キーボードの直上に接する自動入力の帯の上から払うとページが動かない(Pixel 3a / 4a)。帯の上端より上で払う
+    func testSwipeStartsAboveTheBrowserAccessoryBar() async throws {
+        let portrait = FTRect(x: 0, y: 0, width: 1080, height: 2220)
+        func made(barBottom: Double) async throws -> FTSwipePath {
+            let bar = ElementInfo(ref: 1, type: "other", identifier: "keyboard_accessory", label: nil, value: nil, placeholder: nil,
+                                  enabled: true, frame: FTRect(x: 0, y: barBottom - 198, width: 1080, height: 198), depth: 1)
+            let snap = SnapshotResponse(sessionBundleID: nil, screen: portrait, elements: [bar], truncatedCount: 0,
+                                        keyboardShown: true, keyboardFrame: FTRect(x: 0, y: 1284, width: 1080, height: 936))
+            var phase = StepExecutor.PhaseAccumulator()
+            let path = try await executor(android: true).keyboardSafePath(nil, direction: .up, in: snap, step: FlowStep(), phase: &phase)
+            return try XCTUnwrap(path)
+        }
+        let path = try await made(barBottom: 1284)
+        XCTAssertLessThan(max(path.fromY, path.toY), 1086, "\(path)")
+        XCTAssertTrue(path.onlyAvoidsKeyboard, "呼び手の軌跡が無い回の印")
+        // 覆いの矩形には足さない(帯の中のボタンを「キーボードの下」と読む)
+        let bar = ElementInfo(ref: 1, type: "other", identifier: "keyboard_accessory", label: nil, value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 0, y: 1086, width: 1080, height: 198), depth: 1)
+        let keys = FTRect(x: 0, y: 1284, width: 1080, height: 936)
+        XCTAssertEqual(KeyboardOcclusion.resolve(reported: keys, in: [bar], screen: portrait).frame, keys)
+        let apart = try await made(barBottom: 700)
+        XCTAssertGreaterThan(max(apart.fromY, apart.toY), 1086, "キーボードに接しない帯では縮めない: \(apart)")
+    }
 }

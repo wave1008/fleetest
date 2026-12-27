@@ -35,4 +35,22 @@ final class ThinScrollFrameMovementTests: XCTestCase {
         XCTAssertTrue(SearchContentRegion.sameContent(step, snapshot(firstCardX: 44), snapshot(firstCardX: 44)),
                       "動いていなければ同じ(端に着いた)")
     }
+
+    /// 領域は先の木で採って両方に使う。後の木で一覧の申告が落ちても、一覧の外の時計だけの変化を「動いた」と読まない
+    func testTheRegionIsTakenFromTheEarlierTreeOnly() {
+        func tree(clock: String, declares: Bool) -> SnapshotResponse {
+            var time = el(9, "clock", FTRect(x: 0, y: 40, width: 200, height: 40))
+            time.label = clock
+            var list = el(1, "list", FTRect(x: 0, y: 200, width: 1080, height: 1800))
+            list.scrollable = declares ? true : nil
+            return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1080, height: 2220), elements: [
+                time, list,
+                el(2, "row", FTRect(x: 0, y: 1000, width: 1080, height: 200)),
+            ], truncatedCount: 0)
+        }
+        let unframed = FlowStep(action: "swipe", direction: "up")
+        XCTAssertTrue(SearchContentRegion.sameContent(unframed, tree(clock: "10:00", declares: true), tree(clock: "10:01", declares: false)))
+        XCTAssertFalse(SearchContentRegion.sameContent(unframed, tree(clock: "10:00", declares: false), tree(clock: "10:01", declares: false)),
+                       "領域の無い画面は木全体")
+    }
 }

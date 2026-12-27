@@ -96,6 +96,7 @@ class FtScaffold extends StatelessWidget {
           : null,
       title: tagged(Tags.screenTitle, Text(title)),
     ),
-    body: body,
+    // 左右だけ避ける(画面の右端に時刻や Wi-Fi の表示が縦に並ぶ端末で、右端のボタンが押せなくなる)
+    body: SafeArea(top: false, bottom: false, child: body),
   );
 }

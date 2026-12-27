@@ -46,6 +46,8 @@ final class FakeAppDriver: AppDriver {
     private(set) var bypassedSnapshotCount = 0
     /// 非 nil なら type(ref:text:) がこのエラーを throw する(409 リアクティブ切替の検証用)
     var typeError: Error?
+    /// 先頭から順に、その回の type だけが throw する
+    var typeErrors: [Error] = []
     /// 非 nil なら swipe/press がこのエラーを throw する(501 ジェスチャ切替の検証用)
     var swipeError: Error?
     var pressError: Error?
@@ -312,7 +314,12 @@ final class FakeAppDriver: AppDriver {
     /// semanticsOrder の答え(nil = 答えられない = 既定のドライバと同じ)と、聞かれた回数
     var semanticsOrderAnswer: SemanticsOrderResponse?
     private(set) var semanticsOrderCalls = 0
-    func semanticsOrder() async -> SemanticsOrderResponse? { semanticsOrderCalls += 1; return semanticsOrderAnswer }
+    /// 聞かれるたびに前から使う答え(尽きたら `semanticsOrderAnswer`)
+    var semanticsOrderQueue: [SemanticsOrderResponse?] = []
+    func semanticsOrder() async -> SemanticsOrderResponse? {
+        semanticsOrderCalls += 1
+        return semanticsOrderQueue.isEmpty ? semanticsOrderAnswer : semanticsOrderQueue.removeFirst()
+    }
     /// 座標タップの後に呼ぶ(キーボードが閉じる形を表すのに使う)
     var afterCoordinateTap: (() -> Void)?
     func tap(x: Double, y: Double) async throws {
@@ -332,6 +339,11 @@ final class FakeAppDriver: AppDriver {
         if let typeError {
             log.entries.append("\(name).type(throws)")
             throw typeError
+        }
+        if !typeErrors.isEmpty {
+            log.entries.append("\(name).type(throws)")
+            onMutatingCall?()
+            throw typeErrors.removeFirst()
         }
         log.entries.append("\(name).type(ref:\(ref.map(String.init) ?? "nil"))")
         typedClearFirst.append(TypeClearFirstScope.isOn)
@@ -470,8 +482,12 @@ final class FakeAppDriver: AppDriver {
     private(set) var lastPinch: (frame: FTRect?, identifier: String?,
                                  scale: Double, durationSeconds: Double)?
 
+    /// doubleTap を受けた時の `DoubleTapTargetScope.ref`
+    private(set) var lastDoubleTapScopeRef: Int?
+
     func doubleTap(x: Double, y: Double) async throws {
         lastDoubleTap = (x, y)
+        lastDoubleTapScopeRef = DoubleTapTargetScope.ref
         if let doubleTapError {
             log.entries.append("\(name).doubleTap(throws)")
             throw doubleTapError

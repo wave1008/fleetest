@@ -323,7 +323,7 @@ extension MCPServer {
     /// 待ちの打ち切り(`waitBlockingAlert`)が共有する = 名指すアラートと止めたアラートを同じにする
     static func newFrontAlert(before: SnapshotResponse, now: SnapshotResponse) -> ElementInfo? {
         guard let alert = AlertTreeScope.frontInAppAlert(in: now) else { return nil }
-        let earlier = Set(before.elements.filter { ElementInfo.normalizedType($0.type) == "alert" }.map { $0.label ?? "" })
+        let earlier = Set(AlertTreeScope.drawnAlerts(in: before.elements, screen: before.screen).map { $0.label ?? "" })
         return earlier.contains(alert.label ?? "") ? nil : alert
     }
 

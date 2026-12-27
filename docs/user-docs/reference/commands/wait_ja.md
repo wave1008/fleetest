@@ -41,6 +41,8 @@ findImage("[Camera Icon]").tap()   // 静止した画面から画像を読む
 - `waitForDisplay` / `waitForClose` はどちらもスクロールして探しません。画面外にある可能性が
   あるなら、先にスクロールするか `scrollTo` を使ってください。
 - **iOS では、`waitForSettle` でホーム画面やアプリスイッチャーの静止は待てません。** テスト対象のアプリが前面に無いので失敗します。
+- **画面が2枚以上ある iOS の端末(iPhone Duo)では、ピクセルを比べません。** アクセシビリティツリーが `quietSeconds` のあいだ
+  変わらなければ「止まった」とみなすので、**ツリーに現れない動き(アニメーション・地図・動画など)は検出できません**。
 
 ## waitForSettle
 
@@ -72,11 +74,14 @@ waitForSettle(_ selector: String? = nil, quietSeconds: Double? = nil,
 
 次の2段を、`waitSeconds` の上限の中で順に待ちます。
 
-1. **画像** —— 比べる範囲のピクセルが `quietSeconds` のあいだ1つも変わらないこと。
+1. **画像** —— 比べる範囲のピクセルが `quietSeconds` のあいだ1つも変わらないこと(画面が2枚以上ある iOS の端末ではピクセルを比べません。[注意点](#注意点)を参照してください)。
 2. **ツリー** —— 描画が止まったあと、アクセシビリティツリーが追いつくこと(範囲に入る要素だけを比べたツリーのスナップショットが
    2回連続で同一)。ツリーは描画より遅れることがあり、そのままだと次のステップが古いツリーで要素を解決してしまうためです。
 
 両方が上限内に済むと `true` を返します。
+
+`selector` の要素が待つ間に動いた・大きさが変わった場合(桁が増えて文字が伸びるなど)は、新しい枠で確認し直します。
+`quietSeconds` ぶんの時間が残っていなければ、時間切れと同じ扱いになります(`throwsException` に従います)。
 
 ### 引数
 
@@ -89,13 +94,14 @@ waitForSettle(_ selector: String? = nil, quietSeconds: Double? = nil,
 
 ### 注意点
 
-- **比べる範囲は、常に各辺を 10% ずつ除いた内側です。** スクロールバーやインジケータのフェード、ステータスバー、
+- **比べる範囲は、各辺を 10% ずつ除いた内側です。** スクロールバーやインジケータのフェード、ステータスバー、
   ホームインジケータは、本体の動きが止まったあとも変わり続けるためです(画面全体でも要素の枠でも同じ)。
+  `selector` に文字だけの要素を渡したときは、枠全体を比べます。
 - **`throwsException: false` が通すのは時間切れだけです。** `selector` の要素が見つからないときは、どちらの値でも
   必ず失敗します。fleetest には、存在しない要素を通せる引数はありません。これは文書化された唯一の例外で、
   このコマンドの時間切れに限ります。
 - **失敗文言は事実だけを述べます。** 画像の段は `the screen kept changing for N s (last change at x, y, w×h)`、
-  ツリーの段は `the screen was still but the accessibility tree kept changing for N s (changing: …)` です。要素を探すのに
+  ツリーの段は `the screen was still but the accessibility tree kept changing for N s (changing: …)`(ピクセルを比べない端末では先頭の `the screen was still but` がありません)です。要素が動いて確認し直す時間が無いときは `the element moved or resized while it was being watched, …` と出ます。要素を探すのに
   上限の大半を使い、残りが `quietSeconds` より短かったときは、`only N s of waitSeconds was left after finding the element, …`
   (止まったと確認する時間が残っていなかった)と出ます。止まらない物が
   原因で失敗するなら、それを含まない `selector` を渡すか、`quietSeconds` / `waitSeconds` を調整してください。

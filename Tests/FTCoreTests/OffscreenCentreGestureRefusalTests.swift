@@ -84,4 +84,15 @@ final class OffscreenCentreGestureRefusalTests: XCTestCase {
         XCTAssertTrue(outcome.driverFallback?.contains("pinched the whole screen instead") == true,
                       "\(outcome.status): \(outcome.driverFallback ?? "nil")")
     }
+
+    /// doubleTap は撃つ間だけ相手の ref を `DoubleTapTargetScope` に立てる(Android の注入の直前の確かめ)
+    func testDoubleTapCarriesTheTargetRef() async {
+        let button = ElementInfo(ref: 7, type: "button", identifier: "in", label: nil, value: nil, placeholder: nil, enabled: true,
+                                 frame: FTRect(x: 20, y: 300, width: 100, height: 40), depth: 1)
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[button]])
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(defaultTimeout: 0.2))
+        let outcome = await executor.execute(FlowStep(action: "doubleTap", locator: FlowLocator(id: "in"), occlusionGuard: false))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.lastDoubleTapScopeRef, 7)
+    }
 }

@@ -1,0 +1,6 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>遅れて入る初期値</title>
+<style>body{margin:0;padding:16px;font-size:18px}input{font-size:18px;height:40px}</style></head>
+<body><!-- 焦点を受けた 300ms 後に下書きを入れる欄(自動入力・下書きの復元の形)。?reset は何もしない -->
+<p id="out">value=-</p>
+<p><label for="draft">下書き</label><input id="draft" onfocus="if(!this.d){this.d=1;setTimeout(()=>{this.value='auto'},300)}" oninput="document.getElementById('out').textContent='value='+this.value"></p>
+</body></html>

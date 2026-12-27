@@ -139,7 +139,9 @@ extension StepExecutor {
         }
         start = clock.now
         do {
-            try await reader.type(ref: field.ref, text: text)
+            try await TypeClearFirstScope.typing(clearFirst: false, replacing: true, with: reader) {
+                try await reader.type(ref: field.ref, text: text)
+            }
         } catch let error as DriverError {
             if let refused = Self.readbackRefusal(error, action: "retyping the field") { return refused }
             throw error

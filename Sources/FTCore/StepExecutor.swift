@@ -815,6 +815,7 @@ public final class StepExecutor {
     /// (scrollSearchNote / observedCheckedThisStep と同じ受け渡し形)。
     /// StepExecutor+Assert.swift からも書くため internal
     var noteCodesThisStep: Set<StepNote> = []
+    var otherFieldWatch = OtherFieldLoss.Watch()
     /// この手で行の代わりに押した中のスイッチ(`NestedSwitch`)の ref。`lastInteraction.target` は名指した行のままなので、覆いの控えの照合に使う
     var nestedSwitchRefThisStep: Int?
     /// このステップの明示 scrollFrame を XCUITest の木で解いたときの元のセレクタ(DR-241)。step の側は `scrollFrameRect` に置き換わるので、

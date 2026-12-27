@@ -32,9 +32,9 @@ extension StepExecutor {
     static let waitForSettleNeedsScreenCapture = "waitForSettle needs a whole-screen capture; the in-app bridge only"
         + " sees the app itself (no keyboard or system alerts), and no XCUITest bridge is attached to hand it to"
 
-    /// waitForSettle 本体。`region` = 比べる範囲(nil = 画面全体)。`startedAt` = ステップの開始(範囲の要素の解決も
+    /// waitForSettle 本体。`target` = 範囲の要素(nil = 画面全体)。`startedAt` = ステップの開始(範囲の要素の解決も
     /// waitSeconds の中に数える)。戻り値の note は driverFallback に載る(throwsException: false で諦めた事実)
-    func executeWaitForSettle(step: FlowStep, region: FTRect?, startedAt: ContinuousClock.Instant,
+    func executeWaitForSettle(step: FlowStep, target: ElementInfo?, startedAt: ContinuousClock.Instant,
                               phase: inout PhaseAccumulator) async throws
         -> (status: StepResult.Status, note: String?) {
         let seconds = waitForSettleSeconds(for: step)
@@ -48,10 +48,45 @@ extension StepExecutor {
         defer { nextResolveBypassesCache = true }
         let clock = ContinuousClock()
         let deadline = startedAt.advanced(by: .milliseconds(plan.timeoutMs))
+        var target = target
+        while true {
+            let round = try await waitForSettleRound(step: step, target: target, plan: plan, deadline: deadline, phase: &phase)
+            let tree: SnapshotResponse
+            switch round {
+            case .ended(let status, let note): return (status, note)
+            case .still(let last): tree = last
+            }
+            // 見ていたのは始めに読んだ枠なので、その間に要素が動いた・伸びたら(桁上がり等)今の枠では確かめていない。
+            // id の無い要素は動くと `sameElement` で引けないので、手のロケータで引き直す
+            guard let watched = target else { return (.passed, nil) }
+            guard let now = ElementCorrespondence.sameElement(watched, in: tree.elements)
+                    ?? LocatorResolver.resolve(step: step, in: tree)?.0 else {
+                return (.passed, "the element was gone when the watch ended; the area it had is what was confirmed still")
+            }
+            guard !watched.frame.coversSameArea(as: now.frame, tolerance: driver.pointScale) else { return (.passed, nil) }
+            guard DurationConversion.milliseconds(deadline - clock.now) >= plan.quietMs else {
+                return gaveUpWaitingForSettle(step: step, message: "the element moved or resized while it was being watched,"
+                    + " and too little of waitSeconds was left to confirm it still at its new frame")
+            }
+            target = now
+        }
+    }
+
+    private enum SettleRound {
+        /// 画素も木も止まった。最後に読んだ木
+        case still(SnapshotResponse)
+        case ended(status: StepResult.Status, note: String?)
+    }
+
+    /// 段1と段2を1回ずつ
+    private func waitForSettleRound(step: FlowStep, target: ElementInfo?, plan: WaitForSettleArguments.Plan,
+                                    deadline: ContinuousClock.Instant, phase: inout PhaseAccumulator) async throws -> SettleRound {
+        let clock = ContinuousClock()
+        func ended(_ outcome: (status: StepResult.Status, note: String?)) -> SettleRound { .ended(status: outcome.status, note: outcome.note) }
         let timeoutMs = min(plan.timeoutMs, max(0, DurationConversion.milliseconds(deadline - clock.now)))
 
         // 段1。iOS は常に XCUITest 側で撮る(in-app はアプリ自身の描画しか撮れず、メインスレッドも塞ぐ)
-        let request = WaitForSettleRequest(region: region, quietMs: plan.quietMs, timeoutMs: timeoutMs)
+        let request = WaitForSettleRequest(region: target.map(BridgeAPI.waitForSettleRegion), quietMs: plan.quietMs, timeoutMs: timeoutMs)
         let stageOneStart = clock.now
         let response: WaitForSettleResponse
         do {
@@ -59,10 +94,11 @@ extension StepExecutor {
                 request, timeoutSeconds: Double(timeoutMs) / 1000 + Self.waitForSettleTransportMarginSeconds)
         } catch {
             guard DriverError.isBridgeIncapable(error), typeDriver == nil, !isAndroid else { throw error }
-            return (.failed(Self.waitForSettleNeedsScreenCapture), nil)
+            return .ended(status: .failed(Self.waitForSettleNeedsScreenCapture), note: nil)
         }
         phase.waitMs += DurationConversion.milliseconds(clock.now - stageOneStart)
-        if !response.settled {
+        let pixelsCompared = response.comparedPixels != false
+        if !response.settled || !pixelsCompared {
             // 窓より短い時間しか見られなかった(要素を探すのに上限の大半を使った・waitSeconds < quietSeconds)なら、
             // 「変わり続けた」とは言えない = 見られた時間が窓に足りなかった事実を書く
             if timeoutMs < plan.quietMs {
@@ -72,8 +108,10 @@ extension StepExecutor {
                     ? "waitSeconds is shorter than quietSeconds (\(quiet)s), so the screen can never count as still"
                     : "only \(left)s of waitSeconds was left after finding the element, shorter than quietSeconds"
                         + " (\(quiet)s), so the screen could not be confirmed still"
-                return gaveUpWaitingForSettle(step: step, message: message)
+                return ended(gaveUpWaitingForSettle(step: step, message: message))
             }
+        }
+        if !response.settled {
             // **変わり続けたのが焦点のある入力欄のカーソルの点滅だけなら、画面は止まっている**: ブリッジの比較は画素の完全一致で、
             // 点滅は窓の間ずっと続く(CMP の iOS で「last change … 2×24」が欄の中のカーソル)。最後の変化の矩形がカーソルの細さで
             // 焦点の欄の中に収まるときだけ段2へ進む(他の動きが同じ組の差に入れば矩形はそれを含んで広がる)。読みは失敗しかけた回だけ
@@ -87,23 +125,27 @@ extension StepExecutor {
                     message += " (last change at x=\(Self.coordinateText(change.x)), y=\(Self.coordinateText(change.y)),"
                         + " \(Self.coordinateText(change.width))×\(Self.coordinateText(change.height)))"
                 }
-                return gaveUpWaitingForSettle(step: step, message: message)
+                return ended(gaveUpWaitingForSettle(step: step, message: message))
             }
         }
 
         // 段2。ここから先は driver(次のステップのロケータを解決するほう)の木
         let stageTwoStart = clock.now
-        switch try await syncTree(region: region, deadline: deadline, phase: &phase) {
-        case .synced:
-            return (.passed, nil)
+        switch try await syncTree(region: target?.frame, stillForMs: pixelsCompared ? 0 : plan.quietMs, deadline: deadline, phase: &phase) {
+        case .synced(let tree):
+            return .still(tree)
         case .gaveUp(let changing):
-            var message = "the screen was still but the accessibility tree kept changing for"
+            if !pixelsCompared, changing.isEmpty {
+                return ended(gaveUpWaitingForSettle(step: step, message: "the accessibility tree did not change, but too little of"
+                    + " waitSeconds was left to confirm it still for quietSeconds"))
+            }
+            var message = (pixelsCompared ? "the screen was still but the accessibility tree" : "the accessibility tree") + " kept changing for"
                 + " \(Self.settleSecondsText(Double(DurationConversion.milliseconds(clock.now - stageTwoStart)) / 1000))s"
             if !changing.isEmpty {
                 let shown = changing.prefix(TreeSyncSignature.namesInMessage).joined(separator: ", ")
                 message += " (changing: \(shown)\(changing.count > TreeSyncSignature.namesInMessage ? ", …" : ""))"
             }
-            return gaveUpWaitingForSettle(step: step, message: message)
+            return ended(gaveUpWaitingForSettle(step: step, message: message))
         }
     }
 
@@ -130,8 +172,9 @@ extension StepExecutor {
 
     // MARK: - 段2: 木が追いつくまで
 
-    enum TreeSyncResult: Equatable {
-        case synced
+    enum TreeSyncResult {
+        /// 最後に読んだ木
+        case synced(SnapshotResponse)
         /// 上限まで連続2枚が一致しなかった。changing = 最後の2枚の差に出た要素名(空もありうる)
         case gaveUp(changing: [String])
     }
@@ -139,22 +182,30 @@ extension StepExecutor {
     /// 範囲内の要素の署名が**連続2枚同じ**になるまで撮り直す。周期は整定ポーリングと同じ規則(`settleSleepMs`)、
     /// キャッシュ迂回も同じ(`.afterOwnMove`)。**上限を過ぎても最低1組は比べる**(木を1枚しか撮らずに
     /// 「追いつかなかった」とは言えない。超過は撮影1枚ぶんまで)
-    func syncTree(region: FTRect?, deadline: ContinuousClock.Instant,
+    ///
+    /// `stillForMs` = 画素の段が無かったとき、同じ木が続くべき長さ(2枚の一致だけでは、読む間隔より遅く変わる中身を静止と読む)
+    func syncTree(region: FTRect?, stillForMs: Int, deadline: ContinuousClock.Instant,
                   phase: inout PhaseAccumulator) async throws -> TreeSyncResult {
         let clock = ContinuousClock()
         var previous: [TreeSyncSignature.Entry]?
+        var stillSince = clock.now
+        var lastDifference: [String] = []
         while true {
             let start = clock.now
             let snapshot = try await freshSnapshot(.afterOwnMove)
             let snapshotMs = DurationConversion.milliseconds(clock.now - start)
             phase.snapshotMs += snapshotMs
-            let current = TreeSyncSignature.entries(snapshot, region: region)
+            let current = TreeSyncSignature.entries(snapshot, region: region, includingState: stillForMs > 0)
             if let previous {
-                if previous == current { return .synced }
-                if clock.now >= deadline {
-                    return .gaveUp(changing: TreeSyncSignature.difference(previous, current))
+                if previous == current {
+                    if DurationConversion.milliseconds(start - stillSince) >= stillForMs { return .synced(snapshot) }
+                } else {
+                    stillSince = start
+                    lastDifference = TreeSyncSignature.difference(previous, current)
                 }
+                if clock.now >= deadline { return .gaveUp(changing: lastDifference) }
             }
+            if previous == nil { stillSince = start }
             previous = current
             let period = SettlePolling.settleSleepMs(afterSnapshotMs: snapshotMs, bypassing: bypassesCache(.afterOwnMove),
                                             treeLags: driver.treeLagsBehindMotion)
@@ -166,6 +217,9 @@ extension StepExecutor {
     }
 }
 
-extension StepExecutor {
-
+private extension FTRect {
+    func coversSameArea(as other: FTRect, tolerance: Double) -> Bool {
+        abs(x - other.x) <= tolerance && abs(y - other.y) <= tolerance
+            && abs(width - other.width) <= tolerance && abs(height - other.height) <= tolerance
+    }
 }

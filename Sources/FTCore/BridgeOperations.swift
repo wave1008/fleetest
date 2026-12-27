@@ -120,14 +120,18 @@ public struct TypeRequest: Codable {
     /// **Android のブリッジだけが読む**(ref なしのとき)。焦点の欄が一度も見つからないまま待つ上限 ms。nil = ブリッジの期限まで。
     /// 無視されても待ちが延びるだけ(`FocusedInputProbe`)
     public var focusWaitMs: Int?
+    /// **Android のブリッジだけが読む**。true = 置き換えの入力なので、打つ瞬間に欄に中身があっても継ぎ足さず全体を書き換える
+    /// (ほかのブリッジは欄の値を書かずキーを送る = 読まない)
+    public var replaceLateContent: Bool?
     public init(ref: Int? = nil, text: String, expect: RefExpectation? = nil, focusTapWhenImeHidden: Bool? = nil,
-                clearFirst: Bool? = nil, focusWaitMs: Int? = nil) {
+                clearFirst: Bool? = nil, focusWaitMs: Int? = nil, replaceLateContent: Bool? = nil) {
         self.ref = ref
         self.text = text
         self.expect = expect
         self.focusTapWhenImeHidden = focusTapWhenImeHidden
         self.clearFirst = clearFirst
         self.focusWaitMs = focusWaitMs
+        self.replaceLateContent = replaceLateContent
     }
 }
 
@@ -284,6 +288,11 @@ public struct FTSwipePath: Codable, Equatable, Sendable {
     /// 画面のどこかまでしか絞れず、固定ヘッダを指定してもリストが動いた)ので、枠がこれと一致する
     /// スクロール可能な AX 要素だけを動かす。nil = 領域の指定なし(in-app の自前描画は 501 で XCUITest へ)
     public var region: FTRect?
+    /// 枠の指定の無い払いを、キーボードを避けて置き直しただけの軌跡(`keyboardSafePath`)。名指しの枠ではないので、Chrome の端送りは
+    /// 軌跡の無い払いと同じ手(`AndroidWebViewDOM.edgeJumpRoute`)を使ってよい。ホストの中だけの印でワイヤに載せない
+    public var onlyAvoidsKeyboard = false
+
+    private enum CodingKeys: String, CodingKey { case fromX, fromY, toX, toY, region }
 
     public init(fromX: Double, fromY: Double, toX: Double, toY: Double, region: FTRect? = nil) {
         self.fromX = fromX
@@ -422,7 +431,11 @@ public struct WaitForSettleResponse: Codable, Sendable, Equatable {
     public var frames: Int
     /// settled == false のときだけ: 最後に変わった2枚の差の外接矩形(比べた範囲の中・snapshot の座標系)。求められなければ nil
     public var lastChangeRegion: FTRect?
-    public init(settled: Bool, elapsedMs: Int, frames: Int, lastChangeRegion: FTRect? = nil) {
+    /// false = 画素を比べられない端末(画面が2枚以上の iOS)なので `settled` は画素の答えではない。静止の窓はホストが木で数える。
+    /// nil = 比べた
+    public var comparedPixels: Bool?
+    public init(settled: Bool, elapsedMs: Int, frames: Int, lastChangeRegion: FTRect? = nil, comparedPixels: Bool? = nil) {
+        self.comparedPixels = comparedPixels
         self.settled = settled
         self.elapsedMs = elapsedMs
         self.frames = frames

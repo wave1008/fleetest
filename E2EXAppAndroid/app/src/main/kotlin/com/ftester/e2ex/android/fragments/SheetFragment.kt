@@ -1,6 +1,7 @@
 package com.ftester.e2ex.android.fragments
 
 import android.content.DialogInterface
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -13,6 +14,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.ftester.e2ex.android.DynamicIds
 import com.ftester.e2ex.android.R
 import com.ftester.e2ex.android.paddedName
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 
 private const val REQUEST_KEY = "sheet_result"
@@ -43,6 +46,16 @@ class SheetDialogFragment : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View = inflater.inflate(R.layout.dialog_sheet_content, container, false)
+
+    override fun onStart() {
+        super.onStart()
+        // 縦向きは既定の半分開きのまま(一覧を送るとシートが先に伸びる形を確かめる)。横向きは半分開きが低すぎて一覧がほとんど見えない
+        if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return
+        (dialog as BottomSheetDialog).behavior.apply {
+            skipCollapsed = true
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         fun selectAndClose(value: String) {

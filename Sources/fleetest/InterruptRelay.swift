@@ -46,6 +46,7 @@ final class InterruptRelay {
         var targets: [ObjectIdentifier: Target] = [:]
         var sources: [DispatchSourceSignal] = []
         var received = false
+        var onFirstInterrupt: (@Sendable () -> Void)?
         /// 横取りしているシグナル(`uninstallSources` が既定へ戻す相手)
         var captured: [Int32] = []
     }
@@ -119,6 +120,12 @@ final class InterruptRelay {
         }
     }
 
+    /// 1回目の中断で、配る相手より先に1度だけ呼ぶ。run / api run が入口で `RunStoppingMark.write` を渡す = 手元で実行する run だけでなく、
+    /// 複数の機械へ配る親にも印が付く(親への2回目の中断は子へ中継され、子の後始末を打ち切る)
+    static func onFirstInterrupt(_ action: (@Sendable () -> Void)?) {
+        state.withLock { $0.onFirstInterrupt = action }
+    }
+
     /// テスト用: 自分へ SIGINT を撃つテストの後片付け(同じプロセスで後に走るテストの子を、起こした直後に止めさせない)
     static func resetReceivedInterruptForTesting() {
         state.withLock { $0.received = false }
@@ -176,10 +183,12 @@ final class InterruptRelay {
     }
 
     private static func forwardToAll() {
-        let snapshot = state.withLock { s -> [Target] in
+        let (snapshot, first) = state.withLock { s -> ([Target], (@Sendable () -> Void)?) in
+            let first = s.received ? nil : s.onFirstInterrupt
             s.received = true
-            return Array(s.targets.values)
+            return (Array(s.targets.values), first)
         }
+        first?()
         for target in snapshot {
             switch target {
             case .process(let process, let escalateAfter):

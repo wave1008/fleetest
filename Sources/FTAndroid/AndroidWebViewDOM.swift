@@ -363,7 +363,7 @@ public extension AndroidWebViewDOM {
     /// ソケット解決 → port forward → タブ一覧 → 順位付け までを1箇所に置き、
     /// **繋いだ状態のまま** body へ候補の WebSocket URL を渡す(forward は body の間だけ張る)。
     /// DOM 読みとページ画像の取得が同じ経路を通るための土台
-    private static func withRankedTabs<T>(
+    internal static func withRankedTabs<T>(
         serial: String, packageID: String, route: Route,
         webViewLabel: String?, urlBarValue: String?,
         adb: (_ args: [String]) throws -> String,
@@ -403,6 +403,9 @@ public extension AndroidWebViewDOM {
         await withRankedTabs(serial: serial, packageID: packageID, route: route,
                              webViewLabel: webViewLabel, urlBarValue: urlBarValue, adb: adb) { tabs in
             for webSocket in tabs {
+                if case .browser = route {
+                    guard await evaluate(webSocket: webSocket, javaScript: livenessJavaScript, timeout: livenessTimeout) != nil else { continue }
+                }
                 guard let result = await call(webSocket: webSocket, method: "Page.captureScreenshot",
                                               params: ["format": "png"]),
                       let base64 = result["data"] as? String,
@@ -427,49 +430,166 @@ public extension AndroidWebViewDOM {
     /// **面積が最大でスクロール余地のある要素**(独自のスクロール容器を持つページ用)。
     /// どちらも見つからなければ false を返して**呼び手はジェスチャへ落ちる**
     static func scrollToEdge(serial: String, packageID: String, route: Route,
-                             finger: FTSwipeDirection,
+                             finger: FTSwipeDirection, urlBarValue: String?,
                              adb: (_ args: [String]) throws -> String) async -> ScrollJump {
         let axis = (finger == .up || finger == .down) ? "v" : "h"
         // 指の向きとコンテンツの向きは逆(指を上へ = 末尾へ送る)
         let toEnd = (finger == .up || finger == .left)
-        let javaScript = """
-        (function(){
-          var axis = "\(axis)", toEnd = \(toEnd);
-          function room(e){
-            return axis === "v" ? e.scrollHeight - e.clientHeight : e.scrollWidth - e.clientWidth;
-          }
-          var target = document.scrollingElement || document.documentElement;
-          if (!target || room(target) <= 4) {
-            var best = null, bestArea = 0, nodes = document.querySelectorAll("*");
-            var limit = Math.min(nodes.length, 2000);
-            for (var i = 0; i < limit; i++) {
-              var e = nodes[i];
-              if (room(e) <= 4) continue;
-              var area = e.clientWidth * e.clientHeight;
-              if (area > bestArea) { best = e; bestArea = area; }
-            }
-            target = best;
-          }
-          if (!target) return "none";
-          var before = axis === "v" ? target.scrollTop : target.scrollLeft;
-          var end = toEnd ? room(target) : 0;
-          if (axis === "v") { target.scrollTop = end; } else { target.scrollLeft = end; }
-          var after = axis === "v" ? target.scrollTop : target.scrollLeft;
-          return before + "|" + after;
-        })()
-        """
+        // ブラウザは裏のタブも一覧に出る。裏を動かして「もう端」と答えると、表のページを送らずに ✅ になる
+        let visibleTabOnly: Bool
+        if case .browser = route { visibleTabOnly = true } else { visibleTabOnly = false }
+        let javaScript = edgeJavaScript(axis: axis, toEnd: toEnd, visibleTabOnly: visibleTabOnly)
         let reply = await withRankedTabs(serial: serial, packageID: packageID, route: route,
-                                         webViewLabel: nil, urlBarValue: nil, adb: adb) { tabs in
+                                         webViewLabel: nil, urlBarValue: urlBarValue, adb: adb) { tabs in
             var sawNone = false
             for webSocket in tabs {
+                // 答えない裏のタブに評価の締切(3秒)を払わない(`readFromTabs` と同じ)
+                if visibleTabOnly {
+                    guard await evaluate(webSocket: webSocket, javaScript: livenessJavaScript, timeout: livenessTimeout) != nil else { continue }
+                }
                 guard let value = await evaluate(webSocket: webSocket, javaScript: javaScript) else { continue }
+                if value == "hidden" { continue }
                 if value == "none" { sawNone = true; continue }
                 return value
             }
-            return sawNone ? "none" : nil
+            // ブラウザのタブは、読み込み中で一度答えないことがある。使えないと控えさせず、この回だけ通常の払いへ落とす
+            return sawNone || visibleTabOnly ? "none" : nil
         }
         guard let reply else { return .unavailable }
         return reply == "none" ? .noRoom : .jumped(moved: scrollMoved(reply))
+    }
+
+    /// 端送りの式。答え = hidden / none / `<前>|<後>`(`scrollMoved` が読む)
+    /// 指で送れない箱(overflow: hidden)も代入では動くので除く。動かすとページの配置がずれ、送りたい一覧は動かないまま「端」になる
+    /// ページ → 画面の中央(= 指が乗る所。shadow DOM の中も見る)を含む枠 → 同じ列に見えている枠の順に、動くものが出るまで送る。ページに
+    /// 少しだけ余地があり本体が内側の一覧の形で、一覧の途中を「もう端」と答えないため。覆われた枠と、指の送りを外へ渡さない枠が浮いた層
+    /// (fixed・ダイアログ)にあるときの層の外は動かさない(人の指では動かず、閉じた後の位置が変わる)。
+    /// 指の下の枠が層の中かは祖先の並び(`under`)で見る = `contains` は shadow DOM の境界を越えない。
+    /// 本体が iframe(中を読めない)・見えている窓に余地がある(拡大中・横へはみ出すページ)回は、端と言わずに none(= 従来の送りへ)
+    /// 先頭へ送る回で、縦に動きうる物が1つも無いと言えるブラウザのページ(短いページ)は「もう先頭」と答える(`nothingMoves`)。none にすると
+    /// 通常の払いが引っ張って更新になり、押した結果・入力が消える(Pixel 3a で確認)。画面に収まらない要素・はみ出す箱・canvas・iframe・
+    /// touch-action の指定が1つでもあれば、ページのスクリプトが指で動かす作りかもしれないので言い切らない(中身を上へずらすと scrollHeight には
+    /// 出ないので、余地だけでは分からない)
+    /// 先頭へは負の値を入れる(逆向きに積む枠は終わりの側が 0 で先頭が負。普通の枠は 0 で止まる)。
+    /// 枠か祖先が裏返し(scaleY(-1) 等)なら、画面での向きと逆へ動くので始まりと終わりを入れ替える
+    static func edgeJavaScript(axis: String, toEnd: Bool, visibleTabOnly: Bool) -> String {
+        """
+        (function(){
+          var axis = "\(axis)", toEnd = \(toEnd);
+          if (\(visibleTabOnly) && document.visibilityState === "hidden") return "hidden";
+          function room(e){
+            return axis === "v" ? e.scrollHeight - e.clientHeight : e.scrollWidth - e.clientWidth;
+          }
+          function overflowOf(e){
+            var style = window.getComputedStyle(e);
+            return axis === "v" ? style.overflowY : style.overflowX;
+          }
+          function fingerScrolls(e){ return /^(auto|scroll|overlay)$/.test(overflowOf(e)); }
+          function bodyScrollsItself(){
+            var html = window.getComputedStyle(document.documentElement);
+            return document.scrollingElement !== document.body && (html.overflowY !== "visible" || html.overflowX !== "visible");
+          }
+          function pageScrolls(){
+            var o = overflowOf(document.documentElement);
+            if (o === "visible" && document.body) o = overflowOf(document.body);
+            return o !== "hidden" && o !== "clip";
+          }
+          function underFinger(){
+            var x = window.innerWidth / 2, y = window.innerHeight / 2, found = [], e = document.elementFromPoint(x, y);
+            while (e && e.shadowRoot) { var i = e.shadowRoot.elementFromPoint(x, y); if (!i || i === e) break; e = i; }
+            for (; e; e = e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host)) found.push(e);
+            return found;
+          }
+          function unreadable(e){
+            if (/^I?FRAME$/.test(e.tagName)) return true;
+            if (e.tagName.indexOf("-") < 0 || e.shadowRoot) return false;
+            var r = document.createRange(); r.selectNodeContents(e);
+            return !Array.prototype.some.call(r.getClientRects(), function(b){ return b.width * b.height > 0; });
+          }
+          function mainIsFrame(chain){
+            var e = chain[0]; if (!e || !unreadable(e)) return false;
+            var r = e.getBoundingClientRect(); return r.width * r.height >= window.innerWidth * window.innerHeight / 2;
+          }
+          function isFrame(e){
+            return e !== document.documentElement && (e !== document.body || bodyScrollsItself()) && room(e) > 4 && fingerScrolls(e);
+          }
+          var under = underFinger();
+          var frames = Array.prototype.slice.call(document.querySelectorAll("*"), 0, 2000)
+            .concat(under.filter(function(e){ return e.getRootNode && e.getRootNode() !== document; })).filter(isFrame);
+          frames.sort(function(a, b){ return b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight; });
+          function shows(e){
+            var r = e.getBoundingClientRect();
+            var l = Math.max(r.left, 0), t = Math.max(r.top, 0);
+            var w = Math.min(r.right, window.innerWidth) - l, h = Math.min(r.bottom, window.innerHeight) - t;
+            return w > 0 && h > 0 && [[.5, .5], [.25, .25], [.75, .25], [.25, .75], [.75, .75]].some(function(at){
+              var hit = document.elementFromPoint(l + w * at[0], t + h * at[1]);
+              return !!hit && (hit === e || e.contains(hit));
+            });
+          }
+          function floats(e){
+            if (window.getComputedStyle(e).position === "fixed") return true;
+            return [":modal", ":popover-open"].some(function(s){ try { return e.matches(s); } catch (x) { return false; } });
+          }
+          function keepsScroll(e){
+            var style = window.getComputedStyle(e);
+            return /contain|none/.test((axis === "v" ? style.overscrollBehaviorY : style.overscrollBehaviorX) || "");
+          }
+          function pans(){
+            var v = window.visualViewport, d = document.documentElement; if (!v) return false;
+            var at = axis === "v" ? v.offsetTop : v.offsetLeft;
+            var end = axis === "v" ? Math.max(d.clientHeight, window.innerHeight) - v.height : Math.max(d.clientWidth, window.innerWidth) - v.width;
+            return (toEnd ? end - at : at) >= 2;
+          }
+          var shown = frames.filter(shows), chain = under.filter(isFrame), page = document.scrollingElement || document.documentElement;
+          var column = shown.filter(function(e){
+            var r = e.getBoundingClientRect();
+            return axis === "v" ? r.left <= window.innerWidth / 2 && r.right > window.innerWidth / 2
+                                : r.top <= window.innerHeight / 2 && r.bottom > window.innerHeight / 2;
+          });
+          var stop = under.findIndex(function(e){
+            return e !== document.documentElement && e !== document.body && fingerScrolls(e) && keepsScroll(e);
+          });
+          var layer = stop < 0 ? undefined : under.slice(stop).find(floats), targets;
+          if (layer) {
+            var depth = under.indexOf(layer);
+            targets = chain.filter(function(e){ return under.indexOf(e) <= depth; }).concat(column.filter(function(e){ return layer.contains(e); }));
+          } else if (page && room(page) > 4 && pageScrolls()) {
+            targets = [page].concat(chain, column);
+          } else {
+            targets = chain.concat(shown.slice(0, 1), column);
+          }
+          function nothingMoves(){
+            var all = document.querySelectorAll("*"), at = under[0];
+            if (all.length > 2000 || !at || /^(CANVAS|EMBED|OBJECT|VIDEO)$/.test(at.tagName) || unreadable(at) || pans()) return false;
+            if (under.some(function(e){ return !/^(auto|manipulation)?$/.test(window.getComputedStyle(e).touchAction || ""); })) return false;
+            return !Array.prototype.slice.call(all).concat(under).some(function(e){
+              var r = e.getBoundingClientRect();
+              return room(e) > 4 || (r.width > 0 && r.height > 0 && (r.top < -1 || r.bottom > window.innerHeight + 1));
+            });
+          }
+          if (\(visibleTabOnly) && axis === "v" && !toEnd && nothingMoves()) return "0|0";
+          if (targets.length === 0) return "none";
+          function offset(e){ return axis === "v" ? e.scrollTop : e.scrollLeft; }
+          function jump(e){
+            var before = offset(e), end = toEnd;
+            for (var p = e; p; p = p.assignedSlot || p.parentElement || (p.getRootNode && p.getRootNode().host)) {
+              var m = (window.getComputedStyle(p).transform || "").replace(/^[^(]*\\(/, "").split(",").map(parseFloat);
+              if ((m.length === 16 ? m[axis === "v" ? 5 : 0] : m[axis === "v" ? 3 : 0]) < 0) end = !end;
+            }
+            var to = end ? room(e) : -room(e);
+            if (axis === "v") { e.scrollTop = to; } else { e.scrollLeft = to; }
+            return { moved: Math.abs(offset(e) - before) > 1, reply: before + "|" + offset(e) };
+          }
+          var first = null;
+          for (var k = 0; k < targets.length; k++) {
+            var result = jump(targets[k]);
+            if (result.moved) return result.reply;
+            first = first || result;
+          }
+          if (mainIsFrame(under) || pans()) return "none";
+          return first.reply;
+        })()
+        """
     }
 
     /// CDP で端へ飛ばした結果。`.jumped(moved: false)` = **もう端に着いていた**
@@ -485,6 +605,15 @@ public extension AndroidWebViewDOM {
     /// `unavailableFor` は使えないと分かったパッケージ
     static func shouldJumpToEdge(treeHasWebView: Bool, unavailableFor: String?, package: String) -> Bool {
         treeHasWebView && unavailableFor != package
+    }
+
+    /// 端送りを撃つ経路(純粋)。nil = CDP を使わない。ブラウザは木の読みと違い a11y が足りていても使う —— 申告は送った後も古いまま残り、
+    /// 先頭に着いた後の確かめの払いがページを再読み込みする(状態が消える)。`path` 付き(名指しの枠)はページの中の別の容器かもしれないので使わない
+    static func edgeJumpRoute(package: String, hasPath: Bool, browserDOMEnabled: Bool, appWebViewDOMEnabled: Bool) -> Route? {
+        if let socket = browserSocketName(packageID: package) {
+            return browserDOMEnabled && !hasPath ? .browser(socket: socket) : nil
+        }
+        return appWebViewDOMEnabled ? .appWebView : nil
     }
 
     /// `"<before>|<after>"` を読んで動いたかを返す(純粋)。**読めない形は「動いた」に倒す** ——
@@ -517,10 +646,9 @@ public extension AndroidWebViewDOM {
             // **生死の事前確認はブラウザだけ**。これは凍った背面タブを安く見切る
             // ための仕掛けで、`livenessTimeout` は「答えないタブ」を諦める締切として 0.4s に
             // 詰めてある。**アプリ内 WebView はページが1枚しかなく飛ばす相手が居ない**うえ、
-            // 初回 attach はこの締切に収まらないので、掛けると**生きているのに落とす**
-            // (実測: E2E の 36/36 が liveness で false → 木が丸ごと a11y へ落ちていた)
+            // 初回 attach がこの締切に収まらないおそれがある
             if case .browser = route {
-                guard await evaluate(webSocket: webSocket, javaScript: "1+1",
+                guard await evaluate(webSocket: webSocket, javaScript: livenessJavaScript,
                                      timeout: livenessTimeout) != nil else { continue }
             }
             guard let json = await evaluate(webSocket: webSocket, javaScript: WebViewDOM.javaScript),
@@ -545,7 +673,10 @@ public extension AndroidWebViewDOM {
     /// **凍ったタブは待っても絶対に答えない**(実測: 19 タブ中 18 が 3005ms で無応答、
     /// 生きている1つは 11ms)。ここを評価と同じ 3 秒にしていたため、外すたびに 3 秒を捨てて
     /// **snapshot の中央値が 9.5 秒**になっていた(DOM オフは 126ms)。
-    /// 生死の判定に大きな JS は要らないので `1+1` を撃つ
+    /// 生死の判定に大きな JS は要らない。**文字列を返す式にする** —— `evaluate` は文字列の値しか返さず、数値(`1+1`)は生きていても nil になる
+    /// (ブラウザの DOM が一度も読まれなかった)
+    /// **裏に回ったばかりのタブはまだ答える**ので、描かれていないページは答えない側に入れる(採ると、見えていないページの本文が木に入る)
+    static let livenessJavaScript = "document.visibilityState === 'hidden' ? null : 'alive'"
     static let livenessTimeout: Double = 0.4
 
     /// 試すタブ数の上限。**外した候補1つにつき締切ぶん待つ**ので、上限が無いと
@@ -553,7 +684,7 @@ public extension AndroidWebViewDOM {
     static let maxTabAttempts = 3
 
     /// `Runtime.evaluate` を1回だけ撃つ(戻り値は評価結果の文字列)
-    private static func evaluate(webSocket: String, javaScript: String,
+    internal static func evaluate(webSocket: String, javaScript: String,
                                  timeout: Double = evaluateTimeout) async -> String? {
         let result = await call(webSocket: webSocket, method: "Runtime.evaluate",
                                 params: ["expression": javaScript, "returnByValue": true,
@@ -564,7 +695,7 @@ public extension AndroidWebViewDOM {
 
     /// CDP を1往復。**WebSocket は Foundation 標準**を使う
     /// (依存を足さない。CDP に要るのは送信1件・受信1件だけ)。戻り値は `result` の中身
-    private static func call(webSocket: String, method: String, params: [String: Any],
+    internal static func call(webSocket: String, method: String, params: [String: Any],
                              timeout: Double = evaluateTimeout) async -> [String: Any]? {
         guard let url = URL(string: webSocket) else { return nil }
         let task = URLSession.shared.webSocketTask(with: url)

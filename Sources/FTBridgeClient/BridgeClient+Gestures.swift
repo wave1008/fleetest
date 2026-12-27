@@ -101,7 +101,8 @@ extension BridgeClient {
             let request = TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
                                       focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
                                       clearFirst: clearFirst ? true : nil,
-                                      focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil)
+                                      focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil,
+                                      replaceLateContent: TypeClearFirstScope.replacesLateContent ? true : nil)
             return try await FocusedInputProbe.track(.text, ref: ref) {
                 try await post("/type", body: request, timeout: timeout(forTypedText: text))
             }

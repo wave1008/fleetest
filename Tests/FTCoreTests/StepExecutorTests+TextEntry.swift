@@ -1516,6 +1516,71 @@ extension StepExecutorTests {
                       "見えている部分へ寄せた: \(primary.coordinateTaps) \(log.entries)")
     }
 
+    /// 消去の後、欄が木から消えたままキーボードも閉じられないとき: 焦点を申告する入力欄が木に無ければ、欄を指定せず焦点へ打つ。
+    /// 別の欄が焦点を持っていれば打たない
+    func testReplaceTypesIntoTheFocusLeftOffTheTreeUnlessAnotherFieldHasIt() async throws {
+        func run(focusElsewhere: Bool) async -> (CallLog, StepResult.Status, String?) {
+            let log = CallLog()
+            let field = ElementInfo(ref: 1, type: "textField", identifier: "field_city", label: nil, value: "old",
+                                    placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 400, width: 360, height: 50), depth: 1)
+            var other = ElementInfo(ref: 2, type: "textField", identifier: "field_other", label: nil, value: nil,
+                                    placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 100, width: 360, height: 50), depth: 1)
+            other.focused = focusElsewhere ? true : nil
+            let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field]])
+            primary.onMutatingCall = {
+                primary.snapshotElements = [[other]]
+                primary.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+            }
+            primary.verifiesTypedText = true
+            let outcome = await StepExecutor(driver: primary, isAndroid: true, tunables: RunTunables())
+                .execute(FlowStep(action: "type", locator: FlowLocator(id: "field_city"), text: "new", replace: true))
+            return (log, outcome.status, outcome.driverFallback)
+        }
+        let (log, status, note) = await run(focusElsewhere: false)
+        guard case .passed = status else { XCTFail("\(status) \(log.entries)"); return }
+        XCTAssertTrue(log.entries.contains { $0.hasPrefix("primary.type(ref:nil") }, log.entries.description)
+        XCTAssertTrue(note?.contains(ClearedFieldRelocation.typedOffTreeNote) == true, note ?? "nil")
+        let (otherLog, refused, _) = await run(focusElsewhere: true)
+        guard case .failed(let message) = refused else { XCTFail("\(refused)"); return }
+        XCTAssertTrue(message.contains("the field was cleared for replace:"), message)
+        XCTAssertFalse(otherLog.entries.contains { $0.hasPrefix("primary.type(") }, otherLog.entries.description)
+    }
+
+    /// 消去の直後はまだ木にあった欄が、打つ瞬間に木から消えた形(ブリッジは送らずに stale-ref で断る)も、焦点へ打つ。別の欄が焦点を持てば打たない
+    func testReplaceTypesIntoTheFocusWhenTheFieldLeavesTheTreeAtTheMomentOfTyping() async throws {
+        func run(focusElsewhere: Bool) async -> (CallLog, StepResult.Status, String?) {
+            let log = CallLog()
+            let field = ElementInfo(ref: 1, type: "textField", identifier: "field_city", label: nil, value: "old",
+                                    placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 400, width: 360, height: 50), depth: 1)
+            var other = ElementInfo(ref: 2, type: "textField", identifier: "field_other", label: nil, value: nil,
+                                    placeholder: nil, enabled: true, frame: FTRect(x: 20, y: 100, width: 360, height: 50), depth: 1)
+            other.focused = focusElsewhere ? true : nil
+            let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[field]])
+            primary.typeErrors = [DriverError.staleRef(detail: "moved")]
+            primary.onMutatingCall = {
+                guard log.entries.last == "primary.type(throws)" else {
+                    var cleared = field
+                    cleared.value = ""
+                    primary.snapshotElements = [[cleared]]
+                    return
+                }
+                primary.snapshotElements = [[other]]
+                primary.keyboardFrame = FTRect(x: 0, y: 500, width: 400, height: 300)
+            }
+            primary.verifiesTypedText = true
+            let outcome = await StepExecutor(driver: primary, isAndroid: true, tunables: RunTunables())
+                .execute(FlowStep(action: "type", locator: FlowLocator(id: "field_city"), text: "new", timeout: 0.5, replace: true))
+            return (log, outcome.status, outcome.driverFallback)
+        }
+        let (log, status, note) = await run(focusElsewhere: false)
+        guard case .passed = status else { XCTFail("\(status) \(log.entries)"); return }
+        XCTAssertTrue(log.entries.contains("primary.type(ref:nil)"), log.entries.description)
+        XCTAssertTrue(note?.contains(ClearedFieldRelocation.typedOffTreeNote) == true, note ?? "nil")
+        let (otherLog, refused, _) = await run(focusElsewhere: true)
+        guard case .failed = refused else { XCTFail("\(refused)"); return }
+        XCTAssertFalse(otherLog.entries.contains { $0.hasPrefix("primary.type(ref") }, otherLog.entries.description)
+    }
+
     /// replace の消去でキーボードが欄を木から押し出す形: 閉じた確認の木(`.closed` が持つ)をそのまま使い、
     /// 同じドライバのまま読み直さない(閉じてから打つまでの間の snapshot は 1 回 = 閉じた確認の読みだけ)
     func testReplaceAfterClearReusesTheClosedKeyboardTreeWithoutAnotherRead() async throws {

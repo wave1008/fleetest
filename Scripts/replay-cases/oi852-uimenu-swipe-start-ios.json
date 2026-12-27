@@ -1,0 +1,144 @@
+{
+  "id": "oi852-uimenu-swipe-start-ios",
+  "finding": "OI-852: xcuitest の木で OS のメニュー(長押しメニュー・Menu)を開いたまま送る・送って探すと、払いが項目の上で指を離して「編集」を選ぶ / メニューを閉じて裏を押す。項目の上から始めてメニューの外で離し、何も選ばず閉じない",
+  "platform": "ios",
+  "setup": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ]
+  ],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch): 裏のボタンを送って探す",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.ios",
+            "steps": "tap '#nav_context' scroll: .down; tap '長押し行 3' holdSeconds: 1"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_ctx_menu' scroll: .down maxSwipes: 3"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "編集",
+        "複製"
+      ],
+      "reject": [
+        "context="
+      ]
+    },
+    {
+      "name": "DSL 形(ft_batch): 素の送りと端送り",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.ios",
+            "steps": "tap '#nav_context' scroll: .down; tap '長押し行 3' holdSeconds: 1"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollDown; scrollToBottom; scrollUp"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "編集",
+        "複製"
+      ],
+      "reject": [
+        "context="
+      ]
+    },
+    {
+      "name": "MCP 形(ft_scroll_to): 逆向きに探す",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.ios",
+            "steps": "tap '#nav_context' scroll: .down; tap '長押し行 3' holdSeconds: 1"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#txt_context_result",
+            "direction": "up"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "編集",
+        "複製"
+      ],
+      "reject": [
+        "context="
+      ]
+    },
+    {
+      "name": "反例: 画面より長いメニューは送れて、下の項目を押せる",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.ios",
+            "steps": "tap '#nav_context' scroll: .down; tap '#btn_ctx_menu'"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '項目 14' scroll: .down"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "context=menu:14"
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で1・2形目が 3/3 赤(払いがメニューを閉じて裏を押す・端送りが「編集」を選び context=row3:edit)・3形目(逆向き)と反例は直しの有無で変わらず緑・直した版は4形とも 0/3(2026-12-26・手元 iPhone 18 Pro(iOS 27.3)-03 / -04・xcuitest)"
+}

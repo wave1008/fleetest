@@ -5,6 +5,22 @@
 import Foundation
 import XCTest
 
+/// 記録しない XCTest の失敗の控え。`typeText` は失敗しても何も返さないので、控えを見ないと届いていない打鍵が成功になる
+/// (実測: Flutter の横向きでキーボードが欄を画面の外へ出し、焦点の無い打鍵が3回失敗して 200 を返した)
+enum UnrecordedIssues {
+    private static let lock = NSLock()
+    private static var latest: String?
+
+    static func note(_ description: String) { lock.withLock { latest = description } }
+
+    /// `body` の間に出た失敗の先頭の1文(後ろに画面の全要素が続くので切る)。無ければ nil
+    static func during(_ body: () -> Void) -> String? {
+        lock.withLock { latest = nil }
+        body()
+        return lock.withLock { latest }.map { String($0.components(separatedBy: ". ")[0].prefix(200)) }
+    }
+}
+
 final class FleetestBridgeTests: XCTestCase {
 
     /// **XCUI の操作の失敗をテストの失敗として記録しない**(ログにだけ残す)。記録すると1件でも Tear Down して
@@ -13,6 +29,7 @@ final class FleetestBridgeTests: XCTestCase {
     /// 各ハンドラが HTTP のエラーとしてホストへ返す。`continueAfterFailure` だけでは止まらない
     override func record(_ issue: XCTIssue) {
         NSLog("[fleetest] XCTest issue not recorded (the bridge keeps running): %@", issue.compactDescription)
+        UnrecordedIssues.note(issue.compactDescription)
     }
 
     func testRunBridgeServer() throws {

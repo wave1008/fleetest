@@ -218,6 +218,25 @@ extension MCPServer {
         return OccluderNamingContext(isAndroid: base.isAndroid, framework: base.framework, paintRanks: answer)
     }
 
+    /// Android の Flutter の欄が打った文字を1文字も受け取らなかった回の判定(中身は DSL と共有 = `FlutterUntakenText`。MCP は OCR を使わないので
+    /// アプリの VM サービスだけで決める)。木は生で撮る(検証の読み直しの木は ref が MCP の番号に替わっていて、答えの番号と合わない)
+    func untakenTextVerdict(_ driver: AppDriver, text: String, args: [String: Any]) async -> FlutterUntakenText.Verdict {
+        let skipped = FlutterUntakenText.Verdict.unknown(reason: "not-applicable")
+        guard Self.platformName(args) == "android" else { return skipped }
+        let hints = await resolveExecutorHints(driver, args: args)
+        let key = Self.sessionKey(args)
+        guard hints.uiFrameworkHint == .flutter, let before = lastSnapshots[key]?.elements,
+              let tree = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass),
+              let field = FlutterUntakenText.field(in: tree, value: text),
+              TypedEchoOCRCheck.shouldJudgeNothingDrawn(framework: .flutter, isAndroid: true, text: text, element: field) else { return skipped }
+        if let app = tree.sessionBundleID, semanticsOrderUnavailableApps[key] == app { return skipped }
+        let verdict = await FlutterUntakenText.judge(driver: driver, before: before, after: tree, value: text)
+        if verdict == .unknown(reason: SemanticsOrderReason.noVMService), let app = tree.sessionBundleID {
+            semanticsOrderUnavailableApps[key] = app
+        }
+        return verdict
+    }
+
     /// ブリッジの答えの ref(ブリッジの木の番号)を MCP の番号(`nativeRef` の逆 = 直近の世代の基点を足す)へ写す。
     /// 世代が違えば中心が合わず `PaintRankAnswer.make` が捨てる
     static func inSessionRefs(_ response: SemanticsOrderResponse?, base: Int) -> SemanticsOrderResponse? {
@@ -725,6 +744,8 @@ extension MCPServer {
         let skipsReplaceClear = wantsReplace
             && ReplaceClearSkip.skipsClear(profile: executionDefaults(args).fastReplace, step: args["fastReplace"] as? Bool,
                                            text: content ?? "", field: priorElement)
+        // 消した欄が木から消えたまま、焦点のある欄へ打つ回(`ClearedFieldRelocation.keepsFocusOffTree`。DSL と同じ判定)
+        var typesIntoFocusOffTree = false
         // 消去が「値が残った」で断られ、追記として1回打つ回(`UnemptiedFieldAppend`。DSL と同じ判定)
         var unemptied: (before: ElementInfo, failure: Error)?
         // 打つドライバが消去も引き受ける回は、消去の往復と消えたかの読み直しを撃たない(DSL と同じ判定)
@@ -814,15 +835,22 @@ extension MCPServer {
                    let other = TypedInputVerdict.otherInputCleared(target: priorElement, before: treeBeforeType, after: after.elements) {
                     note += " — warning: " + TypedInputVerdict.clearedOtherInputMessage(other)
                 }
-                guard let refound = refoundField else {
-                    recordClearIfClearOnly()
-                    throw MCPError("the field was cleared for replace:\(note), but it could not be found on the screen afterwards"
-                        + " (\(notTyped)) — \(clearOnly ? nextStep : "ft_snapshot, then ft_type the new text")")
+                if refoundField == nil, !clearOnly,
+                   ClearedFieldRelocation.keepsFocusOffTree(try await readAfterClear(), driver: typeDriver) {
+                    typesIntoFocusOffTree = true
+                    note += " (\(ClearedFieldRelocation.typedOffTreeNote))"
                 }
-                relocatedNativeRef = refound.ref
-                relocatedTree = afterClear?.elements
-                // この木を後段の確かめの控えにする(別の生読みを挟むとブリッジの ref の表が作り直され、`relocatedNativeRef` が古くなる)
-                if clearOnly { verificationCache = .some(afterClear) }
+                if !typesIntoFocusOffTree {
+                    guard let refound = refoundField else {
+                        recordClearIfClearOnly()
+                        throw MCPError("the field was cleared for replace:\(note), but it could not be found on the screen afterwards"
+                            + " (\(notTyped)) — \(clearOnly ? nextStep : "ft_snapshot, then ft_type the new text")")
+                    }
+                    relocatedNativeRef = refound.ref
+                    relocatedTree = afterClear?.elements
+                    // この木を後段の確かめの控えにする(別の生読みを挟むとブリッジの ref の表が作り直され、`relocatedNativeRef` が古くなる)
+                    if clearOnly { verificationCache = .some(afterClear) }
+                }
             }
         }
         // 空にできなかった回(`unemptied`)は、後の失敗文で「消した」と言わない
@@ -886,7 +914,7 @@ extension MCPServer {
         }
         if let content, !content.isEmpty {
             // targetRef はセッション ref。ブリッジへ渡す直前にだけ native へ戻す
-            var resolvedTypeRef = rescuedNativeRef ?? relocatedTypeRef ?? nativeTypeTargetRef
+            var resolvedTypeRef = typesIntoFocusOffTree ? nil : rescuedNativeRef ?? relocatedTypeRef ?? nativeTypeTargetRef
             let keyboardBeforeType = lastSnapshots[Self.sessionKey(args)]
             // 事後の照合の「打つ前」(`TypedInputCheck`。DSL と同じ入口)。ref なしは前の数が要る形だけ打つ直前に木を読む
             let typedPrior: TypedInputCheck.Prior
@@ -934,7 +962,7 @@ extension MCPServer {
             do {
                 do {
                     try await TypeClearFirstScope.$leftoverSeen.withValue(leftLeftover) {
-                        try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, returnFollows: wantsEnter, with: typeDriver) {
+                        try await TypeClearFirstScope.typing(clearFirst: joinsReplaceClear, returnFollows: wantsEnter, replacing: wantsReplace, with: typeDriver) {
                             try await typeDriver.type(ref: resolvedTypeRef, text: content)
                         }
                     }
@@ -943,12 +971,18 @@ extension MCPServer {
                     // 消去の後に引いた欄が撃つ瞬間にまた動いた(キーボードの出入りで y が往復するアラートの欄)。
                     // stale-ref は「撃つ前に断った = 届いていない」と確定している断りなので、読み直して一度だけ撃ち直してよい
                     // 救済の欄(対象なし)も同じ: 欄をタップして上がったキーボードで動く
-                    guard let field = priorElement ?? rescuedField,
-                          let reread = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass),
-                          let again = Self.relocateAfterClear(field, in: reread.elements) else {
+                    let reread = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
+                    let again = (priorElement ?? rescuedField).flatMap { field in reread.flatMap { Self.relocateAfterClear(field, in: $0.elements) } }
+                    // 消去の直後はまだ木にあった欄が、せり上がるキーボードで木から消えた形(上の `typesIntoFocusOffTree` と同じ)
+                    let offTree = again == nil && relocatedTypeRef != nil
+                        && reread.map { ClearedFieldRelocation.keepsFocusOffTree($0, driver: typeDriver) } == true
+                    guard let reread, again != nil || offTree else {
                         throw DriverError.staleRef(detail: wantsReplace ? "the field moved again after it was cleared" : detail)
                     }
-                    try await typeDriver.type(ref: typeFieldRef(again, in: reread.elements), text: content)
+                    if offTree { note += " (\(ClearedFieldRelocation.typedOffTreeNote))" }
+                    try await TypeClearFirstScope.typing(clearFirst: false, replacing: wantsReplace, with: typeDriver) {
+                        try await typeDriver.type(ref: again.map { typeFieldRef($0, in: reread.elements) }, text: content)
+                    }
                 }
                 // XCUITest ランナーが打ち直した事実(OKResponse.note)を返答に載せる
                 let bridgeTypeNote = Self.driverFallbackNote(typeDriver)
@@ -1061,6 +1095,16 @@ extension MCPServer {
                     + " (the app or the OS replaced it, e.g. the focusing tap selected a word). The text was already sent;"
                     + " ft_snapshot shows the field — do not type it again blindly")
             }
+            switch await untakenTextVerdict(typeDriver, text: content, args: args) {
+            case .emptyButAppReacted:
+                note += " (warning: the app itself says this field is empty now, although the screen tree reports the typed text as its value —"
+                    + " the app either filtered the input (e.g. a digits-only field) or took it and emptied the field; check the rest of the screen)"
+            case .taken, .unknown: break
+            case .untaken:
+                recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
+                                  replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
+                throw MCPError(TypedEchoOCRCheck.nothingTakenFailure)
+            }
             if skipsReplaceClear, let priorElement {
                 // **安全網(失敗経路だけ)**: 空と読んで消去を省いたが、打った後に打った文字列のほかの中身があった = 判定が誤っていた。
                 // 消してから全文を打ち直す(1回まで。DSL の `retypeAfterSkippedClear` と同じ)。
@@ -1101,7 +1145,11 @@ extension MCPServer {
                                 + " clearing it left \"\(TypeReadback.normalizedValue(of: refound))\" in the field, so nothing was typed again —"
                                 + " ft_snapshot shows the field (use fastReplace: false to always clear first)")
                         }
-                        do { try await typeDriver.type(ref: refound.ref, text: content) } catch { throw failSafetyNet(error) }
+                        do {
+                            try await TypeClearFirstScope.typing(clearFirst: false, replacing: true, with: typeDriver) {
+                                try await typeDriver.type(ref: refound.ref, text: content)
+                            }
+                        } catch { throw failSafetyNet(error) }
                         verificationCache = nil
                         note += " (replace: the field read as empty so clearing was skipped, but it held other content after typing — cleared it and typed again)"
                         if let again = await cachedVerification(),

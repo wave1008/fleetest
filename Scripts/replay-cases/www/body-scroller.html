@@ -1,0 +1,4 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>body scroller</title>
+<style>html, body { height: 100%; margin: 0; overflow-x: hidden }</style>
+<div style="height:80px;overflow:auto;border:1px solid"><p style="height:400px">note</p></div><div id="rows"></div>
+<script>rows.innerHTML = Array.from({ length: 60 }, (_, i) => `<p style="margin:0;height:50px">row ${String(i).padStart(2, "0")}</p>`).join("");</script>

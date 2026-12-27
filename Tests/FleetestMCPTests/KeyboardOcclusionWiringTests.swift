@@ -66,7 +66,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/StepExecutor+Hold.swift": "hold",
         "FTCore/StepExecutor+KeyboardCover.swift": "liftCoveredTarget(覆いの下から送り出す)",
         "FTCore/StepExecutor+PreTouch.swift": "撃つ前の確かめ",
-        "FTCore/StepExecutor+ScrollFrame.swift": "スクロール枠",
+        "FTCore/KeyboardOcclusion.swift": "swipeBlockedFrame(スクロール枠の払いが通る入口 = +ScrollFrame.swift・ScrollFrameNoRoom.swift)",
         "FTCore/ScrollFrameNoRoom.swift": "名指しの枠を隠すキーボードを閉じた後の画面の変化の確かめ",
         "FTCore/StepExecutor+ScrollSearch.swift": "スクロール探索",
         "FTCore/StepExecutor+Settle.swift": "見切れを戻すドラッグの範囲(探索の見切れの寄せと同じ)",
@@ -90,6 +90,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/StepExecutor+RenderCollapse.swift": "アプリの領域から除くだけ(画面外の矩形は何も除かない)",
         "FTCore/StepExecutor+XCUITestTreeConsult.swift": "KeyboardWait.isShown と組で渡す(出ていないときは枠を見ない)",
         "FTCore/StepExecutor+VisibilitySelection.swift": "occlusionFlip へ KeyboardWait.isShown と組で渡すだけ(判定は occlusionFlip の中の resolve)",
+        "FTCore/PopupMenuSwipe.swift": "メニューの行の候補からキーボードの中の要素を除くだけ(隠れたキーボードの画面外の矩形は何も除かない)",
         "fleetest-mcp/MCPServer+Batch.swift": "carryPendingTypeKeyboardCheck へ控えを渡すだけ",
     ]
 

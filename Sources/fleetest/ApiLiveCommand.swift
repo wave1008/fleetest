@@ -271,7 +271,7 @@ struct ApiLiveServe: AsyncParsableCommand {
                 emitRefusal(refusal, app: nil, bridgeStarting: false)
                 ResidentProcessGuard.noteCommandEnd()
                 // 残ると毎回断り続ける。終了コード 0 で終われば、拡張が宛先(serial)を取り直して起こす(monitorLiveController.ts の endedByItself)
-                ResidentProcessGuard.scheduleForcedExit(logLabel: "live serve")
+                ResidentProcessGuard.scheduleForcedExit(exitCode: EXIT_SUCCESS, logLabel: "live serve")
                 break
             }
             // 自動起動が成功した直後は宛先を引き直す(実機 LAN: 起動前の loopback から告知アドレスへ。

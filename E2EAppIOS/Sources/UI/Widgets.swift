@@ -39,10 +39,11 @@ struct TaggedText: View {
 /// 画面本体の共通コンテナ。scrollable=false はソフトキーボード対策(入力画面)。
 struct ScreenColumn<Content: View>: View {
     var scrollable: Bool = true
+    var spacing: CGFloat = 8
     @ViewBuilder let content: Content
 
     var body: some View {
-        let column = VStack(alignment: .leading, spacing: 8) { content }
+        let column = VStack(alignment: .leading, spacing: spacing) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
         if scrollable {

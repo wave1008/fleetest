@@ -1,0 +1,31 @@
+{
+  "id": "oi917-chrome-late-fill-replace-and",
+  "finding": "OI-917: 焦点を受けてから少し後に中身を入れる欄(下書きの復元)へ置き換えの type をすると、消した後に入った中身へ継ぎ足して `autoNEW` になったまま ✅",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch)",
+      "steps": [
+        ["ft_open_url", { "url": "http://127.0.0.1:18799/late-fill-field.html", "bundleId": "com.android.chrome", "snapshotAfter": true, "waitFor": "value=-", "waitSeconds": 10 }],
+        ["ft_batch", { "steps": "type '#draft' 'NEW'" }]
+      ],
+      "expect": ["\"value=NEW\""],
+      "reject": ["autoNEW"]
+    },
+    {
+      "name": "MCP 形(ft_type)",
+      "steps": [
+        ["ft_open_url", { "url": "http://127.0.0.1:18799/late-fill-field.html?b", "bundleId": "com.android.chrome", "snapshotAfter": true, "waitFor": "value=-", "waitSeconds": 10 }],
+        ["ft_type", { "selector": "#draft", "text": "NEW", "snapshotAfter": true }]
+      ],
+      "expect": ["\"value=NEW\""],
+      "reject": ["autoNEW"]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で2形とも 3/3 赤(value=autoNEW)・直した版は 0/3(2026-12-27・手元 Emulator Pixel 10 Pro・Chrome)"
+}

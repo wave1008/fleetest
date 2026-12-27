@@ -853,15 +853,16 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       // 意図した停止(dispose/再バインド)かどうかはフラグだけで判定する(monitorProcessManager.ts と同じ理由)。
       const selfInitiated = this.stoppingServe.has(proc);
-      // 自分で止めた(デバイスの切り替え・破棄)ときは「もう一度押さない」の案内を次の画面へ持ち越さない。それ以外の終了は、
-      // 起動の失敗に見えても命令を読んだ後に落ちたのと見分けられない = 届いたか分からない側(二重に押させない)
-      this.failPendingServeRequest(serveClosedMessage(), !selfInitiated);
+      // 止めていないのに終了コード 0 = 宛先が別の台に替わった・居なくなったと断って自分で終わった(ApiLiveCommand.swift の androidSwappedMessage / androidGoneMessage)
+      const endedByItself = code === 0 && !this.wedgedServes.has(proc);
+      // 自分で止めた(デバイスの切り替え・破棄)ときは「もう一度押さない」の案内を次の画面へ持ち越さない。断って終わった serve は
+      // その後の命令を読まない = 届いていない。それ以外の終了は、起動の失敗に見えても命令を読んだ後に落ちたのと見分けられない =
+      // 届いたか分からない側(二重に押させない)
+      this.failPendingServeRequest(serveClosedMessage(), !selfInitiated && !endedByItself);
       this.stoppingServe.delete(proc);
       if (selfInitiated) {
         return;
       }
-      // 止めていないのに終了コード 0 = 宛先が別の台に替わった・居なくなったと断って自分で終わった(ApiLiveCommand.swift の androidSwappedMessage / androidGoneMessage)
-      const endedByItself = code === 0 && !this.wedgedServes.has(proc);
       if (endedByItself && device.machine !== undefined && this.selectedDeviceId !== undefined) {
         this.swappedRemote = { id: this.selectedDeviceId, serial: device.serial };
       }

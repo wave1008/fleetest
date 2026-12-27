@@ -13,7 +13,9 @@ extension Optional where Wrapped == Any {
     fileprivate func record(_ verb: String, _ detail: String, _ passed: Bool, failureReason: String? = nil,
                             file: StaticString, line: UInt) {
         let core = FTRuntime.requireCore(command: verb)
-        let description = "\(verb) \(detail)"
+        // 1ステップ = 1行(実行ログ・失敗の文が値の改行で割れると、続きが別の行として読まれる)
+        let description = "\(verb) \(detail)".replacingOccurrences(of: "\r\n", with: "\\n")
+            .replacingOccurrences(of: "\n", with: "\\n")
         // verify() のブロック内アサーション数を数える(perform() 側の同種フックと対になる)
         core.noteAssertion()
         core.debugCheckpoint(description: description, file: core.relativePath("\(file)"), line: Int(line))

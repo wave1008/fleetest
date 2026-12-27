@@ -1,0 +1,40 @@
+{
+  "id": "chrome-scroll-under-accessory-bar-and",
+  "finding": "Android の Chrome で欄へ入力した直後に scrollDown() を呼ぶと、キーボードの直上に接する自動入力の帯(keyboard_accessory)の上から払ってページが 1px も動かない",
+  "redConfirmed": true,
+  "redNote": "直しを外した版(keyboard_accessory をキーボードの覆いに入れない)は Pixel 4a / 3a の両方で赤 = 「nothing on the screen moved」。直した版は両機とも 0/2",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "欄へ入力してキーボードと候補の帯が出たまま下へ送る",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/type-then-scroll.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "行01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "type '#name' 'abc'; scrollDown"
+          }
+        ]
+      ],
+      "expect": [
+        "行06"
+      ],
+      "reject": [
+        "nothing on the screen moved"
+      ]
+    }
+  ]
+}

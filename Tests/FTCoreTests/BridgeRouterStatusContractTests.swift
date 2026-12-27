@@ -208,6 +208,21 @@ final class BridgeRouterStatusContractTests: XCTestCase {
         XCTAssertFalse(body[..<end].contains("super.record"), "super を呼ぶと失敗が記録され Tear Down する")
     }
 
+    /// 記録しない失敗は控え、打鍵の経路は控えを見てから成功を返す(見ないと焦点の無い打鍵が 200 になる)
+    func testTypingReportsXCTestFailures() throws {
+        let sources = try allRunnerSources()
+        let record = try XCTUnwrap(sources.range(of: "override func record(_ issue: XCTIssue)"))
+        XCTAssertTrue(sources[record.upperBound...].prefix(400).contains("UnrecordedIssues.note(issue.compactDescription)"))
+        // 削除キーは値の読み返しの周回が拾うので対象外
+        let bare = sources.components(separatedBy: "\n").filter {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return !line.hasPrefix("//") && line.contains("app.typeText(") && !line.contains("requireSent(")
+                && !line.contains("UnrecordedIssues.during") && !line.contains("String(repeating: XCUIKeyboardKey.delete")
+        }
+        XCTAssertEqual(bare, [])
+        XCTAssertTrue(sources.contains("if let sendFailure { throw Self.notSent("), "読み返せない回に失敗を捨てている")
+    }
+
     /// `func <名>` から次の `private func` の手前まで。**`private ` は付けずに探す** ——
     /// ファイル分割で handleType/handleClear は internal(ルート表から別ファイルの
     /// BridgeRouter.swift へ呼ばれるため)になったので、`private func` 固定では見つからない

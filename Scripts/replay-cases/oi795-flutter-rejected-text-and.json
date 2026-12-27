@@ -1,0 +1,67 @@
+{
+  "id": "oi795-flutter-rejected-text-and",
+  "finding": "OI-795: Android の Flutter の数字だけの欄(空)へ英字を入力すると、1文字も入らないのに ✅ になる(木は書いた値を持ち続ける)",
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で1・2形目が 3/3 赤(入力が ok と返る)・反例は緑。直した版は3形とも 0/3(2026-12-26・Emulator Pixel 10 Pro(Android 17)-01)",
+  "platform": "android",
+  "setup": [],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ex.flutter",
+        "steps": "tap '#nav_inputs' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "ft_batch: 空の欄への英字は失敗になる",
+      "allowErrors": true,
+      "replyOnly": true,
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_number' 'abc'"
+          }
+        ]
+      ],
+      "replyExpect": [
+        "the field did not take the typed text"
+      ]
+    },
+    {
+      "name": "ft_type: 空の欄への英字は失敗になる",
+      "allowErrors": true,
+      "replyOnly": true,
+      "steps": [
+        [
+          "ft_type",
+          {
+            "selector": "#field_number",
+            "text": "abc"
+          }
+        ]
+      ],
+      "replyExpect": [
+        "the field did not take the typed text"
+      ]
+    },
+    {
+      "name": "反例: 受け取った欄は通る",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_number' '77'; type '#field_first' 'abc'"
+          }
+        ]
+      ],
+      "expect": [
+        "number=77"
+      ]
+    }
+  ]
+}

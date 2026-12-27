@@ -238,7 +238,7 @@ struct RemoteRunDispatcher {
         // (release の実行中もまだ観測が生きているように)。同じ observer で「自分から中断した」
         // 印も立てる(interruptFlag。collectReports の missingNote が「失敗」と断定しないため)
         let interruptFlag = DispatchInterruptFlag()
-        let lockHeldRelay = InterruptRelay.observing { interruptFlag.mark() }
+        let lockHeldRelay = InterruptRelay.observing(catchUp: true) { interruptFlag.mark() }
         defer { lockHeldRelay.stop() }
         // 他の run の待機列で待つ間は「確認中」と言わない(取得後は下の checkingRunner が置き換える。親が握っていれば取得は即座 = 一瞬で置き換わる)
         preparing?.enter(.waitingForRunner)

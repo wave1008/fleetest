@@ -1,0 +1,128 @@
+{
+  "id": "oi983-cmp-panel-swipe-start-ios",
+  "finding": "OI-983: 幅の広い画面(iPad Pro 13)で、CMP のシート・ドロワーを開いたまま送って探すと、最初の払いが外の幕の上から始まり面が閉じる(ドロワーは閉じた後の画面で「無い」が緑になる)",
+  "platform": "ios",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex"
+      }
+    ]
+  ],
+  "resetSeconds": 1.5,
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "DSL 形(ft_batch): シートの折り返しの下の行を押す",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_sheet'; tap '#btn_open_sheet' waitSeconds: 5"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.0
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_sheet_25' scroll: .down"
+          }
+        ]
+      ],
+      "settleSeconds": 1,
+      "allowErrors": true,
+      "expect": [
+        "sheet=row25"
+      ],
+      "reject": []
+    },
+    {
+      "name": "MCP 形(ft_scroll_to): シートの折り返しの下の行を探す",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#nav_sheet"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#btn_open_sheet"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.5
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#row_sheet_25"
+          }
+        ]
+      ],
+      "settleSeconds": 1,
+      "allowErrors": true,
+      "expect": [
+        "row_sheet_25"
+      ],
+      "reject": [
+        "btn_open_sheet"
+      ]
+    },
+    {
+      "name": "MCP 形(ft_scroll_to): ドロワーを開いたまま無い要素を探しても閉じない",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#nav_drawer"
+          }
+        ],
+        [
+          "ft_tap",
+          {
+            "selector": "#btn_open_drawer"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1.5
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#oi983_absent"
+          }
+        ]
+      ],
+      "settleSeconds": 1,
+      "allowErrors": true,
+      "expect": [
+        "drawer_item_inbox"
+      ],
+      "reject": []
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直しを外した版の MCP で3形とも 3/3 赤(シート・ドロワーが閉じる)・直した版は 0/3(2026-12-26・手元 iPad Pro 13-inch (M5)・xcuitest)"
+}

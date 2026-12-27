@@ -20,6 +20,31 @@ final class OccluderNamingMCPTests: XCTestCase {
         XCTAssertFalse(compose.contains("may be covered by another element"), compose)
     }
 
+    /// 塗り順の無い木(iOS の XCUITest の木・CMP)では、木の順で後ろにある要素を「上に描かれている」と断定しない。塗り順があれば言う。
+    /// DSL の注記も同じ分け方
+    func testTheCoverIsStatedAsAFactOnlyWhenThePaintOrderIsKnown() {
+        func button(_ ref: Int, _ id: String, _ frame: FTRect, z: Int?) -> ElementInfo {
+            var e = ElementInfo(ref: ref, type: "button", identifier: id, label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: frame, depth: 1)
+            e.z = z
+            return e
+        }
+        let screen = FTRect(x: 0, y: 0, width: 400, height: 800)
+        for known in [false, true] {
+            let row = button(1, "row", FTRect(x: 0, y: 600, width: 400, height: 60), z: known ? 1 : nil)
+            let scrim = button(2, "scrim", screen, z: known ? 2 : nil)
+            let mcp = RefGuard.overlapWarning(found: row, in: [row, scrim], screen: screen, isAndroid: false,
+                                              framework: .uikit, operation: "tap")
+            let dsl = TapTargetGeometry.occlusionAdvisory(for: row, in: [row, scrim], screen: screen, isAndroid: false,
+                                                          framework: .uikit) ?? ""
+            for text in [mcp, dsl] {
+                XCTAssertTrue(text.contains("#scrim"), text)
+                XCTAssertEqual(text.contains("does not tell which of the two"), !known, text)
+                XCTAssertEqual(text.contains("drawn over") || text.contains("covered by"), known, text)
+            }
+        }
+    }
+
     /// DR-235: 塗り順の答えがあれば、覆いが手前なら名指し・奥なら注意を出さない。見本の断りも奥なら出さない
     func testPaintRanksDecideTheFlutterPair() throws {
         let target = ElementInfo(ref: 1, type: "button", identifier: "fab_extended", label: "追加", value: nil,
@@ -96,6 +121,34 @@ final class OccluderNamingMCPTests: XCTestCase {
         server.semanticsOrderUnavailableApps[key] = nil
         _ = await server.refOccluderNaming(second, driver: driver, args: args, askingFor: target)
         XCTAssertEqual(driver.semanticsOrderCalls, 2, "控えを捨てたら聞く")
+    }
+
+    /// ft_type: 打った文字が欄に無いというアプリの答えは失敗にする
+    func testAnUntakenTextFailsFtType() async throws {
+        let driver = FakeDriver()
+        let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
+        server.androidUIFrameworkLookup = { _, _ in .flutter }
+        let args: [String: Any] = ["platform": "android", "serial": "emulator-5554"]
+        server.bridges[MCPServer.sessionKey(args)] = "android"
+        driver.answers = .android
+        func tree(value: String?, focused: Bool?) -> SnapshotResponse {
+            let field = ElementInfo(ref: 1, type: "textField", identifier: "qty", label: nil, value: value, placeholder: nil,
+                                    enabled: true, frame: FTRect(x: 0, y: 100, width: 100, height: 40), depth: 1, focused: focused)
+            return SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                    elements: [field], truncatedCount: 0)
+        }
+        driver.snapshotResponse = tree(value: nil, focused: nil)
+        driver.onType = { driver.snapshotResponse = tree(value: "abc", focused: true) }
+        driver.semanticsOrderAnswer = SemanticsOrderResponse(
+            dump: "SemanticsNode#0\n └─SemanticsNode#136\n       flags: isTextField\n       currentValueLength: 0\n",
+            nodes: [.init(ref: 1, semanticsId: 136, cx: 50, cy: 120)], reason: nil)
+        _ = try await server.call(tool: "ft_snapshot", args: args)
+        do {
+            let reply = try await server.call(tool: "ft_type", args: args.merging(["ref": 1, "text": "abc"]) { a, _ in a })
+            XCTFail("\(reply)")
+        } catch {
+            XCTAssertTrue("\(error) \(error.localizedDescription)".contains(TypedEchoOCRCheck.nothingTakenFailure), "\(error)")
+        }
     }
 
     /// 名指しを控えた覆いが無くても、押せる要素が中心に重なれば聞く(木で先に並び対象を丸ごと包む要素は、覆いの判定が奥とみなして数えない)

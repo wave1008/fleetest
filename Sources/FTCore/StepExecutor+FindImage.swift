@@ -71,6 +71,8 @@ extension StepExecutor {
                         typeAdvice: Self.scrollFrameTypeAdvice(step, in: snapshot)))
                 }
                 let path = scrollPath(step: step, intent: .search, in: snapshot)
+                    ?? unframedSwipeInsideOpenPanel(step: step, intent: .search, in: snapshot)
+                    ?? unframedSwipeInsideWebArea(step: step, intent: .search, in: snapshot)
                 // 名指しの枠をキーボードが隠していて払えない回は、閉じて照合し直してから払う(閉じて見えた画像を通り過ぎない。`runScrollSearch` と同じ)
                 if path == nil, let noRoom = scrollFrameNoRoomThisStep, !keyboardClosed, KeyboardWait.isShown(snapshot) {
                     keyboardClosed = true

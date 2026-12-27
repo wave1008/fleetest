@@ -86,7 +86,11 @@ extension StepExecutor {
                                  baselineKeyboardShown: Bool? = nil,
                                  phase: inout PhaseAccumulator) async throws -> String? {
         // secure 欄は伏せ字しか読めず、`expected` の既存値も伏せ字。ここで比べると `•` を本文として打ち直す(isMaskedInput)
-        guard !TypeReadback.isMaskedInput(element) else { return nil }
+        let otherFieldBaseline = otherFieldWatch.beforeClear ?? consumptionBaseline
+        guard !TypeReadback.isMaskedInput(element) else {
+            await watchOtherFieldsAfterMaskedType(driver, element: element, before: otherFieldBaseline, phase: &phase)
+            return nil
+        }
         let clock = ContinuousClock()
         // var: OCR のコンパイルを待った分だけ後ろへずらす(アプリの応答ではない待ちを予算から引かない)
         var deadline = Date().addingTimeInterval(Self.typeVerifyBudgetSeconds)
@@ -118,7 +122,7 @@ extension StepExecutor {
         while true {
             rounds += 1
             guard let (actual, liveRef) = try await awaitTypeCommit(driver, element: element, expected: expected,
-                                                                     typedOnly: typedOnly,
+                                                                     typedOnly: typedOnly, otherFieldBaseline: otherFieldBaseline,
                                                                      deadline: deadline, phase: &phase) else {
                 return nil   // 読めない/曖昧 = 検証不能なので受理する(TypeReadback.value 参照)
             }
@@ -473,7 +477,7 @@ extension StepExecutor {
     /// (0.3〜0.6s)なのでポーリング間隔は typePollSeconds(0.05s)より粗い typeVerifyPollSeconds を使う。
     /// 戻り値 nil = 読めない/複数候補(検証不能。TypeReadback.value 参照)
     private func awaitTypeCommit(_ driver: AppDriver, element: ElementInfo, expected: String,
-                                 typedOnly: String,
+                                 typedOnly: String, otherFieldBaseline: [ElementInfo],
                                  deadline: Date, phase: inout PhaseAccumulator) async throws
         -> (value: String, liveRef: Int)? {
         let clock = ContinuousClock()
@@ -494,6 +498,7 @@ extension StepExecutor {
             let snap = try await driver.snapshot()
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             if TypeReadback.leftTheTree(element, in: snap.elements) { noteCodesThisStep.insert(.typeTargetLeftTree) }
+            noteOtherFieldLoss(target: element, before: otherFieldBaseline, after: snap.elements, stage: "type")
             // 焦点で secure に変わった欄(Flutter)は読み返しの材料にしない(isMaskedInput)
             guard let field = TypeReadback.match(of: element, in: snap.elements),
                   !TypeReadback.isMaskedInput(field) else { return nil }
@@ -1283,7 +1288,7 @@ extension StepExecutor {
             guard viaTypeDriver else {
                 if DriverError.isTextInputFallback(error) {
                     return .failed(Self.inputFocusMissMessage(step, verb: "clear", tried: true, isAndroid: isAndroid,
-                                                               refusal: error))
+                                                               refusal: error) + (await inputGoneFromTreeHint(step)))
                 }
                 throw error
             }

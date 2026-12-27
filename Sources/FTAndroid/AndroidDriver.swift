@@ -33,6 +33,8 @@ public final class AndroidDriver: AppDriver {
     /// (未知の ref は 404)ので、これが無いと WebView 内の入力だけが落ちる
     /// (規則と根拠は `AndroidWebViewDOM.bridgeRefMap`)
     var domBridgeRefs: [Int: Int] = [:]
+    /// 直近の木に差し込んだブラウザのページ(`AndroidPageInput`)
+    var browserPage: AndroidBrowserPage?
     var screen: FTRect = FTRect(x: 0, y: 0, width: 0, height: 0)
     var currentPackage: String?
     /// 対象アプリの UI フレームワーク(呼び手が AppUIFrameworkQuery で決めて渡す。nil = 不明)。
@@ -49,6 +51,8 @@ public final class AndroidDriver: AppDriver {
     /// 直近の木に `webView` ノードがあったか(端送りの CDP の門。木を見ずに撃つと、WebView を保持したまま
     /// 別の画面に居るとき裏のページを動かしてネイティブのリストが送られない)。snapshot 前は false
     private var lastTreeHasWebView = false
+    /// 直近の木のアドレス欄の値(端送りの CDP が表のタブを先に試すため)
+    private var lastURLBarValue: String?
     /// 直近の木の前面パッケージ(`sessionBundleID ?? currentPackage`。帳簿が nil の MCP でも撃てるように)
     var lastTreeForegroundPackage: String?
     /// 木の前面が別のパッケージへ移ったとき、離れた側(離れた先の木を読んでも残る = 焦点なしの文が名指す「撃った相手」)。
@@ -313,8 +317,13 @@ public final class AndroidDriver: AppDriver {
     func rawAdb(_ args: [String]) throws -> Shell.Result {
         var full = [adbPath]
         if let serial { full += ["-s", serial] }
-        return try Shell.run(full + args)
+        return try Shell.run(full + args, timeout: Self.adbHangCeilingSeconds)
     }
+
+    /// 長さの読めない adb(install・pm clear・am start -W)と bundletool の導入の上限(秒)。所要はファイルの大きさと混雑で伸び、
+    /// 実測で決められないので、詰まりを終わらせるためだけの値(iOS の `SimctlTimeout.copy` と同じ 600 秒)。
+    /// 尽きると `ShellError.timedOut`(コマンド名と秒数入り)。短い命令は `adbAnswering` の短い期限を使う
+    static let adbHangCeilingSeconds: Double = 600
 
     // MARK: - AppDriver
 
@@ -434,6 +443,9 @@ public final class AndroidDriver: AppDriver {
         snapshot.elements = SnapshotDedupe.dropLabelTwinsInsideButtons(snapshot.elements)
         // 対応表は snapshot ごとに作り直す(前の画面のものを持ち越すと別の欄へ注入する)
         domBridgeRefs = [:]
+        browserPage = nil
+        // ブラウザの DOM を差し込めた回(`webView` ノードを出さない Chrome でも、Web の頁が前面にある)
+        var readBrowserDOM = false
         // **web コンテンツを DOM で置き換える**。対象はブラウザ本体と
         // **テスト対象アプリ自身の WebView**(a11y が版で属性を入れ替えるため)。
         // **どちらの門も `AndroidWebViewDOM.route` の1箇所**(ここに2つ目の判定を書かない)。
@@ -451,8 +463,8 @@ public final class AndroidDriver: AppDriver {
             // 上下の chrome から内容領域を割り出す(`browserContentFrame`)。
             // 自作アプリ側は `route` が `webView` ノードの存在を門にしているので必ず frame がある
             let webView = WebViewDOM.webViewElement(in: snapshot.elements)
-            let frame = webView?.frame ?? WebViewDOM.browserContentFrame(in: snapshot.elements,
-                                                                        screen: snapshot.screen)
+            let frame = webView?.frame ?? (WebViewDOM.chromeShowsThePage(in: snapshot.elements)
+                ? WebViewDOM.browserContentFrame(in: snapshot.elements, screen: snapshot.screen) : nil)
             var route = AndroidWebViewDOM.route(
                 packageID: package, hasWebViewNode: webView != nil,
                 a11yLooksSufficient: WebViewDOM.browserA11yLooksSufficient(elements: snapshot.elements),
@@ -464,29 +476,46 @@ public final class AndroidDriver: AppDriver {
                 warnMultipleWebViewsOnce(package: package)
                 route = .a11y
             }
-            if route != .a11y, let frame {
+            if route != .a11y, var frame {
                 if let payload = await AndroidWebViewDOM.read(
                     serial: serial ?? "", packageID: package, route: route, webViewLabel: webView?.label,
                     urlBarValue: AndroidWebViewDOM.urlBarValue(in: snapshot.elements),
                     adb: { try self.adbForDOM($0) }),
                    WebViewDOM.isUsable(payload) {
+                    readBrowserDOM = route != .appWebView
+                    if webView == nil, let page = payload.viewport, case .measured(let safeAreaTop) = snapshot.safeAreaTop {
+                        frame = WebViewDOM.alignedContentFrame(
+                            frame, contentHeight: page.height * page.scale * pointScale,
+                            safeAreaTop: safeAreaTop, in: snapshot.elements, screen: snapshot.screen, density: pointScale)
+                    }
                     // nextRef は差し込み前の全要素から採る(落とす内側の要素も含めて衝突を避ける)
                     let nextRef = (snapshot.elements.map(\.ref).max() ?? 0) + 1
+                    let isBrowser = route != .appWebView
                     let added = WebViewDOM.elements(payload: payload, webViewFrame: frame,
-                                                    density: pointScale, startingRef: nextRef)
+                                                    density: pointScale, startingRef: nextRef + 1, scrollAreas: isBrowser)
                     var kept = snapshot.elements
                     if let webView {
-                        // **自作アプリだけ、注入用の ref 対応表を作る**(理由は bridgeRefMap。
-                        // ブリッジは自分の ref しか受けないので、無いと type/clearInput が 404)。
-                        // **ブラウザ経路は今日の挙動のまま**にする(今回の変更の対象外)
-                        if route == .appWebView {
-                            domBridgeRefs = AndroidWebViewDOM.bridgeRefMap(
-                                dom: added,
-                                droppedA11y: LocatorResolver.descendants(of: webView, in: snapshot.elements))
-                        }
+                        // 注入用の ref 対応表(理由は bridgeRefMap。ブリッジは自分の ref しか受けないので、無いと type/clearInput が 404)
+                        domBridgeRefs = AndroidWebViewDOM.bridgeRefMap(
+                            dom: added, droppedA11y: LocatorResolver.descendants(of: webView, in: snapshot.elements))
                         kept = WebViewDOM.droppingWebViewSubtree(snapshot.elements, webView: webView)
                     }
-                    snapshot.elements = WebViewDOM.insertingDOM(added, after: webView, into: kept)
+                    if route != .appWebView, let viewport = payload.viewport {
+                        browserPage = AndroidBrowserPage(
+                            packageID: package, route: route, urlBarValue: AndroidWebViewDOM.urlBarValue(in: snapshot.elements),
+                            fields: Set(added.filter { SnapshotRenderer.textInputTypes.contains($0.type) && domBridgeRefs[$0.ref] == nil }.map(\.ref)),
+                            inAccessibilityTree: webView != nil, frame: frame, density: pointScale, viewport: viewport)
+                    }
+                    var page = webView
+                    if isBrowser {
+                        let declared = WebViewDOM.pageElement(payload: payload, existing: webView, frame: frame, ref: nextRef)
+                        if let at = kept.firstIndex(where: { $0.ref == declared.ref }) { kept[at] = declared } else { kept.append(declared) }
+                        page = declared
+                    }
+                    snapshot.elements = WebViewDOM.insertingDOM(added, after: page, into: kept)
+                    if isBrowser {
+                        snapshot.elements = WebViewDOM.placingBelowMessageBanner(snapshot.elements, web: Set(added.map(\.ref)))
+                    }
                     (snapshot.note, snapshot.truncatedCount) = WebViewDOM.disclosing(
                         payload, note: snapshot.note, truncatedCount: snapshot.truncatedCount)
                 } else if route == .appWebView {
@@ -507,7 +536,8 @@ public final class AndroidDriver: AppDriver {
         }
         (lastTreeForegroundPackage, departedTreePackage) = Self.treeForegroundUpdate(
             previous: lastTreeForegroundPackage, departed: departedTreePackage, new: snapshot.sessionBundleID ?? currentPackage)
-        lastTreeHasWebView = WebViewDOM.webViewElement(in: snapshot.elements) != nil
+        lastTreeHasWebView = readBrowserDOM || WebViewDOM.webViewElement(in: snapshot.elements) != nil
+        lastURLBarValue = AndroidWebViewDOM.urlBarValue(in: snapshot.elements)
         syncLocalState(from: snapshot)
         // IME は別プロセスの window でアプリの a11y ツリーに出ないため、オンデバイスのブリッジでは
         // 判定できずホスト側で dumpsys を引いて補う(AndroidForegroundWindows.keyboardVisible)。
@@ -599,7 +629,7 @@ public final class AndroidDriver: AppDriver {
                       path: FTSwipePath?) async throws {
         beginAction()
         atEdgeOnLastSwipe = nil
-        if intent == .edge, await webViewJumpToEdge(direction) { return }
+        if intent == .edge, await webViewJumpToEdge(direction, hasPath: path.map { !$0.onlyAvoidsKeyboard } ?? false) { return }
         // **ドラッグより先に a11y のスクロール操作で送る**: ドラッグは端を越えた余りが入れ子の親
         // (SwipeRefreshLayout 等)へ渡り、上端へ戻す最後の1本が引っ張って更新になる。
         // 「もう端」は atEdge で受ける(撃つとその1本が更新を引く)。**動かしたことは申告しない**
@@ -664,15 +694,17 @@ public final class AndroidDriver: AppDriver {
 
     /// CDP でページを端まで飛ばせたか。**使えないと分かったら以後は試さない**
     /// (ネイティブ画面で毎回 adb のソケット探索を払わないため。アプリが変わればやり直す)
-    private func webViewJumpToEdge(_ direction: FTSwipeDirection) async -> Bool {
-        guard AndroidWebViewDOM.isAppWebViewDOMEnabled,
-              let package = lastTreeForegroundPackage ?? currentPackage,
+    private func webViewJumpToEdge(_ direction: FTSwipeDirection, hasPath: Bool) async -> Bool {
+        guard let package = lastTreeForegroundPackage ?? currentPackage,
+              let route = AndroidWebViewDOM.edgeJumpRoute(package: package, hasPath: hasPath,
+                                                          browserDOMEnabled: AndroidWebViewDOM.isBrowserDOMEnabled,
+                                                          appWebViewDOMEnabled: AndroidWebViewDOM.isAppWebViewDOMEnabled),
               AndroidWebViewDOM.shouldJumpToEdge(treeHasWebView: lastTreeHasWebView,
                                                  unavailableFor: webViewEdgeJumpUnavailableFor,
                                                  package: package) else { return false }
         let outcome = await AndroidWebViewDOM.scrollToEdge(
-            serial: serial ?? "", packageID: package, route: .appWebView,
-            finger: direction, adb: { try self.adbForDOM($0) })
+            serial: serial ?? "", packageID: package, route: route,
+            finger: direction, urlBarValue: lastURLBarValue, adb: { try self.adbForDOM($0) })
         switch outcome {
         case .unavailable:
             webViewEdgeJumpUnavailableFor = package
@@ -707,7 +739,11 @@ public final class AndroidDriver: AppDriver {
     /// 多点の同期が要るので、実装を2本持つと差が出るところでもある
     public func doubleTap(x: Double, y: Double) async throws {
         beginAction()
-        try await withBridge { try await $0.doubleTap(x: x, y: y) }
+        guard let ref = DoubleTapTargetScope.ref, let center = refCenters[ref],
+              abs(center.x - x) <= 1, abs(center.y - y) <= 1 else {
+            return try await withBridge { try await $0.doubleTap(x: x, y: y) }
+        }
+        try await guardedTouch { try await $0.doubleTap(x: x, y: y, guardRef: ref) }
     }
 
     /// 指の置き方は `FTCore.PinchGesture.android` が決める(ブリッジは経路を再生するだけ)。`frame == nil`(対象未指定)は画面全体を対象にする —— Android は identifier を
@@ -981,7 +1017,8 @@ public final class AndroidDriver: AppDriver {
               let base = WebViewShotComposite.cgImage(fromPNG: devicePNG),
               let band = WebViewShotComposite.largestUniformBand(base) else { return nil }
         let snapshot = try? await snapshot()
-        guard let package = snapshot?.sessionBundleID ?? currentPackage else { return nil }
+        guard let package = snapshot?.sessionBundleID ?? currentPackage,
+              WebViewShotComposite.canFillFromApp(packageID: package) else { return nil }
         // 木の webView ノード(あれば正確な矩形)。無ければ帯で代用する
         let nodeRect = snapshot.flatMap { tree -> CGRect? in
             guard let node = WebViewDOM.webViewElement(in: tree.elements) else { return nil }

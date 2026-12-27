@@ -1,0 +1,4 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>inner list</title>
+<style>body { margin: 0 } #app { height: calc(100vh + 56px); display: flex; flex-direction: column } #l { flex: 1; overflow: auto }</style>
+<div id="app"><div id="l"></div></div>
+<script>l.innerHTML = Array.from({ length: 60 }, (_, i) => `<p style="margin:0;height:50px">row ${String(i).padStart(2, "0")}</p>`).join("");</script>

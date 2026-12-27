@@ -257,8 +257,10 @@ struct RunScenarios: AsyncParsableCommand {
     /// 親が送ったビルド済みのシナリオ実行バイナリを受ける内部フラグ(同上。ヘルプに出ない)
     @OptionGroup var prebuilt: ChildPrebuiltScenariosOption
 
+    /// 合成形へ直す: Foundation の `Process` は引数を分解形で子(ssh)へ渡すので、リモートの出力の名前がソースとバイト列で一致しなくなる
     @Option(name: .customLong("scenario"), parsing: .upToNextOption,
-            help: "Scenario IDs to run (Class.method; a class name alone runs all of its scenarios). Repeatable; defaults to all. @Deleted / @Draft scenarios run only on an exact match")
+            help: "Scenario IDs to run (Class.method; a class name alone runs all of its scenarios). Repeatable; defaults to all. @Deleted / @Draft scenarios run only on an exact match",
+            transform: { $0.precomposedStringWithCanonicalMapping })
     var scenarios: [String] = []
 
     @Option(name: .customLong("folder"), parsing: .upToNextOption,
@@ -516,6 +518,7 @@ struct RunScenarios: AsyncParsableCommand {
         try common.rejectWorkQueueMeasurement(setOverrides: setOverrides)
         if common.fleetEntry { RunLockHost.markFleetEntry() }
         if let path = common.lockSocket { RunLockHost.markIssuerSocket(path) }
+        InterruptRelay.onFirstInterrupt { RunStoppingMark.write() }
         let targets = try multiTargets()
         if targets.count >= 2 {
             let exitCode = try await MultiTargetRunner.run(

@@ -44,6 +44,9 @@ findImage("[Camera Icon]").tap()   // now the image is read from a still screen
   scroll first or use `scrollTo`.
 - **On iOS, `waitForSettle` cannot wait for the home screen or the app switcher to settle.** The app under test is not
   in front, so the step fails.
+- **On an iOS device with two or more screens (iPhone Duo), pixels are not compared.** The screen counts as still when the
+  accessibility tree has not changed for `quietSeconds`, so **motion that does not show in the tree (animations, maps,
+  video) is not detected**.
 
 ## waitForSettle
 
@@ -77,12 +80,15 @@ once). After `home()` on Android you can still wait for the home screen to settl
 
 Two stages, both inside the limit `waitSeconds`:
 
-1. **Image** — the pixels of the compared region have not changed at all for `quietSeconds`.
+1. **Image** — the pixels of the compared region have not changed at all for `quietSeconds` (pixels are not compared on an iOS device with two or more screens; see [Notes](#notes)).
 2. **Tree** — once the picture is still, the accessibility tree has caught up: two consecutive snapshots of the
    elements in the region are identical. (The tree can lag behind the picture, so the next step could
    otherwise resolve against an old tree.)
 
 It returns `true` when both stages finish in time.
+
+If the `selector` element moves or changes size while being watched (for example a number gains a digit), it is checked
+again at its new frame. If less than `quietSeconds` is left for that, it counts as a timeout (see `throwsException`).
 
 ### Arguments
 
@@ -95,14 +101,14 @@ It returns `true` when both stages finish in time.
 
 ### Notes
 
-- **The compared region is always trimmed by 10% on each edge.** Scroll bars and indicators that fade out, the
+- **The compared region is trimmed by 10% on each edge.** Scroll bars and indicators that fade out, the
   status bar, and the home indicator keep changing after the content has stopped. This applies to both the
-  whole screen and an element's frame.
+  whole screen and an element's frame. When `selector` is an element that is only text, its whole frame is compared.
 - **`throwsException: false` covers only the timeout.** If the `selector` element cannot be found, the step
   fails whichever value you pass. No argument in fleetest lets a missing element pass; this is the one documented
   exception, and it is limited to the timeout of this command.
 - **Failure messages state facts.** In the image stage: `the screen kept changing for N s (last change at x, y, w×h)`.
-  In the tree stage: `the screen was still but the accessibility tree kept changing for N s (changing: …)`. If finding
+  In the tree stage: `the screen was still but the accessibility tree kept changing for N s (changing: …)` (without the leading `the screen was still but` where pixels are not compared). If the element moved and there is no time to check it again: `the element moved or resized while it was being watched, …`. If finding
   the element used up most of the limit and less than `quietSeconds` was left, the message is
   `only N s of waitSeconds was left after finding the element, …` (there was no time left to confirm stillness). If
   something that never stops keeps failing it, pass a `selector` that excludes it, or adjust `quietSeconds` /

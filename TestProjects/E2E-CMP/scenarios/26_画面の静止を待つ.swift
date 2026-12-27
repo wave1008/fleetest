@@ -66,8 +66,11 @@ class 画面の静止を待てること {
                     tap("#btn_ticker_toggle")
                     // 窓 0.5 秒・上限 1.5 秒 = 窓 3 回ぶん。ティッカーは 100ms ごとに変わるので静止は成立しない
                     writeMemo("early", waitForSettle(quietSeconds: 0.5, throwsException: false, waitSeconds: 1.5) ? "yes" : "no")
+                    // 動く文字そのものを範囲にしても同じ(変わる桁は枠の右端の数 pt にしか無い)
+                    writeMemo("earlyText", waitForSettle("#txt_ticker", quietSeconds: 0.5, throwsException: false, waitSeconds: 1.5) ? "yes" : "no")
                 }.expectation {
                     readMemo("early").thisIs("no")
+                    readMemo("earlyText").thisIs("no")
                 }
             }
             scene(3, "止めれば静止する") {

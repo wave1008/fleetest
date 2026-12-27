@@ -63,6 +63,7 @@
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
 - [文字だけが違う同じ形の部品は別の行を取得することがある](../commands/find_image_ja.md#注意点) — 距離が既定の `threshold`(0.15)を下回るためです。記録の距離を見て `threshold: 0.03` などに絞ります。
 - [学習用画像は OS の版・画面の倍率ごとに採る](../commands/find_image_ja.md#注意点) — 版が違うと距離が離れます。版ごとの学習用画像を同じラベルのフォルダへ足せば、両方の端末で取得できます。
+- [画面の幅が違う機種では見つからないことがある](../commands/find_image_ja.md#注意点) — タブレット・横向き・折りたたみ端末では部品の大きさや形が変わります。回す機種や向きごとの学習用画像を同じラベルのフォルダへ足します。
 - [バリアントの run ではそのバリアントで撮った学習用画像を同じフォルダへ足す](../commands/find_image_ja.md#注意点) — `existImage` / `imageIs` が失敗したとき、そのバリアントの画像が無ければ失敗文が `ft_capture_element` の `variant` で足せると言います。既にあって合わないときは追加で撮らず、画面の崩れを確認します。`findImage` / `findImages` は言わないので、記録の注記(`nearest template …`)の使った学習用画像のファイル名を見ます。
 - [findImage の waitSeconds の既定は 0(今の画面を1回だけ見る)](../commands/find_image_ja.md#注意点) — `findImages` は待ちません。`existImage` は実行プロファイルの既定の待ちに従います。画面切り替え直後は `findImage` に `waitSeconds: 3` のように秒数を渡して待ちます。
 - [existImage の失敗時は最も近かった距離と使った画像が出る](../commands/find_image_ja.md#注意点) — 失敗文言に距離と `threshold` が出て、判定に使ったスクリーンショットがレポートに添えられます。
@@ -197,7 +198,7 @@
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
 - [欄にほかの中身が残った `type` の直後の `pressEnter()` は失敗する(iOS・xcuitest モード)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `type` の注記にそう出たときは Enter を送りません。欄をタップして入力し直します。
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
-- [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native と Flutter の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。
+- [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native と Flutter の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。シナリオ作成中の MCP の `ft_hide_keyboard` は Enter を送らないので、MCP で失敗した画面でもシナリオの `hideKeyboard()` は閉じることがあります。
 - [フォーカスの無いまま残ったキーボードは、ホームへ出て閉じる(iOS)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `hideKeyboard()` は、どの欄にもフォーカスが無く背景のタップでも閉じないとき、ホーム画面へ出てアプリを前面へ戻します。アプリは再起動しませんが、一瞬バックグラウンドになります。
 - [iPad のテンキーの吹き出しの裏は読めない(xcuitest モード・MCP)](../commands/press_enter_hide_keyboard_ja.md#注意点) — 数字の欄がテンキーを吹き出しで出している間、`notExist` などは理由を付けて失敗します。先に `hideKeyboard()` で閉じます。数字の欄への `type` が失敗するときは、iPad(シミュレータ)を再起動します。
 - [現時点の制約: inapp-boost の Flutter はリターンキーが既定(↵)の1行の欄にも Enter を送らない](../commands/press_enter_hide_keyboard_ja.md#注意点) — `TextInputAction.newline` の欄です(Enter なら閉じられます。`unspecified`・`none` の欄は Enter でも閉じません)。欄が複数行かを読めないためです。アプリの閉じるボタンなどで閉じます。
@@ -321,7 +322,7 @@
 
 ### type
 - [Android で欄が入力を加工した形は注記だけ](../commands/type_ja.md#注意点) — 読み返しが先頭の短縮でない(英字を捨てた・整形した)ときは「the field read back …」が付いて緑のままです。
-- [Android の Flutter で1文字も描かれない入力は失敗](../commands/type_ja.md#注意点) — 入力した文字がどれも欄に描かれていなければ失敗します(macOS 27+ の OCR で確認します。OCR がオフのときは注記 `typed-text-drawn-not-checked` だけ)。
+- [Android の Flutter で1文字も描かれない入力は失敗](../commands/type_ja.md#注意点) — 入力した文字がどれも欄に描かれていなければ失敗します(macOS 27+ の OCR で確認します。画面から判断できないときはアプリに問い合わせますが、答えるのは debug / profile ビルドだけです。どちらでも判断できないと緑のままになり、OCR がオフなら注記 `typed-text-drawn-not-checked` が付きます)。
 - [数字キーボードの欄に入力した英字は注記が付くだけ](../commands/type_ja.md#注意点) — 人がそこで入力できない文字でも、ステップは成功します(iOS は inapp-boost モードの数字パッド、Android は入力タイプが数字・電話の欄)。欄が受け付ける文字は自分で確認してください。iOS の `xcuitest` モード、Android の Compose Multiplatform と Flutter の欄では注記が付きません。
 - [type("", replace: false) は入力する前に失敗する](../commands/type_ja.md#注意点) — 欄を空にするなら `clearInput()` か `type("")` を使います(既定は置き換えなので空の欄になります。失敗するのは追記の `replace: false` の空の文字列だけです)。dry-run では画面から読んだ値と run メモが空になるので、失敗にせず注記を付けて通します。
 - [Android で欄が候補一覧などの下にあると入力する前に失敗する](../commands/type_ja.md#注意点) — フォーカスを当てるタップが候補を選んでしまうので、先に一覧を閉じます。
@@ -357,6 +358,7 @@
 - [waitForDisplay の判定は exist と同じ可視性込み](../commands/wait_ja.md#注意点) — 可視性の判定を外して待ちたいなら `exist(sel, visibility: .any, waitSeconds: 15)` を使います。
 - [waitForDisplay / waitForClose はスクロールして探さない](../commands/wait_ja.md#注意点) — 画面外にありうるなら、先にスクロールするか `scrollTo` を使います。
 - [iOS ではホーム画面やアプリスイッチャーの静止は待てない](../commands/wait_ja.md#注意点) — `waitForSettle` はテスト対象のアプリが前面に無いと失敗します。
+- [画面が2枚ある iOS の端末の waitForSettle はツリーに現れない動きを検出できない](../commands/wait_ja.md#注意点) — iPhone Duo ではピクセルを比べないので、アニメーション・地図・動画が動いていても通ることがあります。
 
 ### メモ(writeMemo, readMemo, memoTextAs, writeRunMemo, readRunMemo, …)
 - [入力欄への memoTextAs は placeholder を控えることがある](../commands/memo_ja.md#注意点) — `textIs` と同じ読み方になるためです。入力欄の中身は `.value` を `writeMemo` で控えます。
@@ -394,7 +396,7 @@
 - [生成されるコードは既定で文字列版](../selector/typed_selector_ja.md#注意点) — `Sel` は手書きで型指定を好む人の選択肢です。詳細はセレクタ式のページを参照します。
 
 ### WebView
-- [Android 実機の Chrome はページの中身を要素の一覧に出さないことがある](../selector/webview_ja.md#android-実機の-chrome-ページの中身が要素の一覧に出ない) — アドレスバーなど Chrome 自身の部品だけが出ます。中身はアドレスバーの値と画面の比較で確認するか、Emulator で回します。
+- [Android の Chrome の小さいスクロール領域は、枠を指定しないと行を飛び越す・届かないことがある](../selector/webview_ja.md#android-の-chrome) — ページの中の領域は `scrollFrame:` で指定するか、`maxSwipes:` を増やします。
 
 ## テストデータとクラスを1か所で・順番に流す指定
 

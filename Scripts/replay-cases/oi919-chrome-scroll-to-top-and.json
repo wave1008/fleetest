@@ -1,0 +1,103 @@
+{
+  "id": "oi919-chrome-scroll-to-top-and",
+  "finding": "OI-919 / OI-480: Android の Chrome で、scrollToTop() が先頭に着いた後にもう1本払ってページを再読み込みし、押した結果が消えたまま ✅ になる / 送ってツールバーが隠れた後、木の座標が 160px 下へずれ、行を押したつもりで下端に固定された帯のボタンを押して ✅ になる",
+  "redConfirmed": true,
+  "redNote": "直しを外した版: Emulator(Android 16・Chrome 149)は形1が 3/3 赤(先頭送りの後に再読み込みされ n=0 へ戻る)・形2は緑。Pixel 4a / 3a は両形とも 3/3 赤だが理由は別で、本文が読めず手が解決できない(生死確認の式が数値を返し DOM 補完が働かない)。形2の押し違い(「商品25」で下端の帯のボタンを押す)は、生死確認だけ直して原点の選び直しを外した版の Pixel 4a で 3/3 赤。直した版は3台とも両形 0/3。形3(短いページ)は、`nothingMoves` の判定だけ外した版の Pixel 3a で赤 = 先頭送りの払いで再読み込みされて out=- へ戻る。直した版は 0/2",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [
+    [
+      "ft_open_url",
+      {
+        "url": "http://127.0.0.1:18799/fixed-footer-list.html?reset",
+        "bundleId": "com.android.chrome"
+      }
+    ],
+    [
+      "$wait",
+      {
+        "seconds": 1
+      }
+    ]
+  ],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "押した結果を残したまま先頭へ戻る",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/fixed-footer-list.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "有効にする",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '有効にする'; scrollDown; scrollDown; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "n=1 last=en"
+      ]
+    },
+    {
+      "name": "末尾の行を押す(ツールバーは隠れている)",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/fixed-footer-list.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "有効にする",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToBottom; tap '商品25'"
+          }
+        ]
+      ],
+      "expect": [
+        "n=1 last=商品25"
+      ],
+      "reject": [
+        "last=拒否",
+        "last=同意"
+      ]
+    },
+    {
+      "name": "送れない短いページで、押した結果を残したまま先頭へ戻る",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/short-page.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "開く",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#open'; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open"
+      ]
+    }
+  ]
+}

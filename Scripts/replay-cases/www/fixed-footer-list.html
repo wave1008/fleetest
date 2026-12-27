@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>fixed-footer-list</title>
+<style>body{margin:0;font-size:18px;padding:0 0 100px}button{height:52px;font-size:18px;display:block;width:100%}#ck{position:fixed;left:0;right:0;bottom:0;background:#ffd;padding:10px}#ck button{display:inline-block;width:48%}
+.acc{max-height:0;overflow:hidden;transition:max-height .6s}.acc.o{max-height:200px}#dr{position:fixed;top:0;bottom:0;left:0;width:260px;background:#fff;transform:translateX(-100%);transition:transform .5s;z-index:9;border-right:1px solid}#dr.o{transform:none}</style>
+<div id=dr><button onclick="E('設定');dr.className=''">設定</button><button onclick="E('ログアウト');dr.className=''">ログアウト</button></div>
+<p id=echo style="position:sticky;top:0;background:#fff;margin:0">n=0</p>
+<button onclick="dr.className='o';E('menu')">メニュー</button>
+<button onclick="this.nextElementSibling.classList.toggle('o');E('acc')">配送について</button><div class=acc><button onclick="E('追跡')">追跡する</button></div>
+<button onclick="E('late');setTimeout(()=>{const b=document.createElement('button');b.textContent='広告';b.onclick=()=>E('広告');document.body.prepend(b)},600)">読み込む</button>
+<button id=dis disabled onclick="E('送信')">送信</button><button onclick="E('en');setTimeout(()=>dis.disabled=false,1500)">有効にする</button>
+<div id=ls></div>
+<div id=ck>Cookie を使います<br><button onclick="E('同意');ck.remove()">同意する</button><button onclick="E('拒否');ck.remove()">拒否</button></div>
+<script>let n=0;function E(t){n++;echo.textContent='n='+n+' last='+t}for(let i=1;i<=25;i++){const b=document.createElement('button');b.textContent='商品'+String(i).padStart(2,'0');b.onclick=()=>E(b.textContent);ls.append(b)}</script>

@@ -22,10 +22,18 @@ public enum AlertTreeScope {
     }
 
     private static func front(of types: Set<String>, in snapshot: SnapshotResponse) -> ElementInfo? {
-        snapshot.elements.last {
-            types.contains(ElementInfo.normalizedType($0.type)) && $0.frame.width > 0 && $0.frame.height > 0
-                && ScrollGeometry.intersection($0.frame, snapshot.screen) != nil
-        }
+        snapshot.elements.last { isDrawn($0, of: types, screen: snapshot.screen) }
+    }
+
+    /// 描かれている alert 全部(「前から在ったか」を比べる側。いちばん手前に絞らない = 2枚重なったアラートの手前を閉じて
+    /// 裏の1枚が見えた形を「新しく出た」と読まない)
+    public static func drawnAlerts(in elements: [ElementInfo], screen: FTRect) -> [ElementInfo] {
+        elements.filter { isDrawn($0, of: ["alert"], screen: screen) }
+    }
+
+    private static func isDrawn(_ element: ElementInfo, of types: Set<String>, screen: FTRect) -> Bool {
+        types.contains(ElementInfo.normalizedType(element.type)) && element.frame.width > 0 && element.frame.height > 0
+            && ScrollGeometry.intersection(element.frame, screen) != nil
     }
 
     /// アラートとその子孫だけの木(ref・枠はそのまま = 一覧の ref でそのまま押せる)

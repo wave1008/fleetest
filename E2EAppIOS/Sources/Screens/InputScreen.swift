@@ -13,7 +13,8 @@ struct InputScreen: View {
     @State private var imeCount = 0
 
     var body: some View {
-        ScreenColumn(scrollable: false) {
+        // 行間 3: 縮んだシェルからはみ出した高さの半分だけ上へずれるので、広げると iPhone Duo でキーボードの間 echo が画面の上へ出る
+        ScreenColumn(scrollable: false, spacing: 3) {
             TaggedText(tag: Tags.echoSingle, text: "single=\(single)")
             TaggedText(tag: Tags.echoPassword, text: "password=\(password)")
             TaggedText(tag: Tags.echoLength, text: "len=\(single.count)")

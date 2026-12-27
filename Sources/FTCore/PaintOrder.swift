@@ -38,9 +38,9 @@ public enum PaintOrder {
     /// `candidate` が `element` より手前に描かれているか。
     ///
     /// **両方が `z` を持つときだけ z を信じる** —— 片方だけ nil の木(打ち切りや別ブリッジの混在)で
-    /// 大小を比べても意味が無い。落ちる先はツリー順(`ref` は木の並びに沿って 1 から振られる)。
+    /// 大小を比べても意味が無い。同じ値の組(`WebViewDOM.placingBelowMessageBanner`)も順序を言わない。落ちる先はツリー順(`ref` は木の並びに沿って 1 から振られる)。
     public static func drawnAbove(_ candidate: ElementInfo, _ element: ElementInfo) -> Bool {
-        if let candidateZ = candidate.z, let elementZ = element.z { return candidateZ > elementZ }
+        if let candidateZ = candidate.z, let elementZ = element.z, candidateZ != elementZ { return candidateZ > elementZ }
         return candidate.ref > element.ref
     }
 }
