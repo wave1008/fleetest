@@ -141,7 +141,7 @@ final class BridgeContractTests: XCTestCase {
         .inApp: [
 "InAppBridge/Sources/Bridging.h": "08799e6d190f958eed7c6bb4406f1cbbfea1bed1d252ce4572636273c65a5aad",
             "InAppBridge/Sources/DisplayHeartbeat.swift": "845b796af6d9a176780a96c852f9a2ccace5923d672ca947404adf2ba156b0de",
-            "InAppBridge/Sources/InAppBridge.swift": "85cd4dacaadf653818da8c7e090340575a9e18c348ac20467e02439cafe2b1d0",
+            "InAppBridge/Sources/InAppBridge.swift": "10a63873021121161719cb139fde9e3cf3c18f4add5d057725efdb72f6ad5bd0",
             "InAppBridge/Sources/InAppHTTPServer.swift": "d48cbe3699bc3fcf1de6558e033ea8812816207efc3aaf3f9210d4aee58e174c",
             "InAppBridge/Sources/InAppInput.h": "205c19d99ee4836d55c1b198069cb45d7aaf6bdafa2ad9a7e68581a37fc0ffed",
             "InAppBridge/Sources/InAppInput.m": "bd23c9a6ffae0928dad454aff6dd56f7fd4e3c3db9df0c329de81c6696d8e6f9",
@@ -149,7 +149,7 @@ final class BridgeContractTests: XCTestCase {
             "InAppBridge/Sources/InAppSnapshot.swift": "34b148f93a6f39663f9554810a6cbbcf2b7852b3aeea959eccb62967f9cfafe1",
             "InAppBridge/Sources/InAppTapProbe.swift": "77759ead8249a1b775b882f7e7f1f08ecd29d6e7ec40292faf21a8542ff39a5d",
             "InAppBridge/Sources/InAppTouchLands.swift": "e6af2d8d1e7316658c123f8ede820899e9264280656027e997fe534c30631dec",
-            "InAppBridge/Sources/InAppWebViewDOM.swift": "7a82bbbf11cf5b083aa6217a1431393576daeaa6d726cc17245ae22718a82d03",
+            "InAppBridge/Sources/InAppWebViewDOM.swift": "6f14b4b1f713a91de78b5acf403cdf25d6d638fcf1d6ba0bb2d68197034a5550",
             "InAppBridge/Sources/boot.m": "b23fc93fbc99ce2579c9fd8ae75a6f9bbfd0ec6122bec60eb6cd00775dd635ef",
             "InAppBridge/build.sh": "3cfcf5e59d4581e891b71392f88ea167e2c5d48bd0b0f9d044df488bf79640e9",
             "Sources/FTCore/AXFrameRescale.swift": "eef63f86079f246da9f30f7543f4efb7e912eb70f6a01c721dde6789a1ebe7e7",
@@ -159,7 +159,7 @@ final class BridgeContractTests: XCTestCase {
             "Sources/FTCore/BridgeSnapshotThinning.swift": "8c44a5c1a843ff1414101979414660f3819ebab7a7e631595519e48ef3f95be6",
             "Sources/FTCore/TypeReadback.swift": "3edc85e449ab8d466a9c1ad18a8d6860910b778d2507f89f621cd8be19115896",
             "Sources/FTCore/UIFrameworkMarkers.swift": "38b917870776acbec08f9dfb732586dd61d746de98b1a1ec99cb32f4c3e6ca7b",
-            "Sources/FTCore/WebViewDOMSnapshot.swift": "863b7005faf83e1eb951ff16fb2835d0d87f298ca36675e33a9660656f701630",
+            "Sources/FTCore/WebViewDOMSnapshot.swift": "2d1feba0468a39149b578823bd998de3797761c8174303c914af362337bd9ec0",
         ],
         .xcuitest: [
             "Runner/FleetestRunnerUITests/BridgeHTTPServer.swift": "c0d791e233b8e548fad39937bd52edffb7e08f4070b727d098a9d3e4163a94c5",

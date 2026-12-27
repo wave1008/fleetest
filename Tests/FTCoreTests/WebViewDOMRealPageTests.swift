@@ -200,6 +200,12 @@ final class WebViewDOMRealPageTests: XCTestCase {
                 <div id=host style='position:absolute;left:0;top:150px'></div>
                 <iframe id=f style='position:absolute;left:0;top:200px;width:300px;height:60px;border:0'
                   srcdoc="<body style='margin:0'><input id=c style='\(field);top:0'>"></iframe>
+                <input id=over style='\(field);top:0;z-index:1;display:none'>
+                <div style='position:absolute;left:0;top:300px'><div id=box role=textbox tabindex=0 style='width:200px;height:40px'></div>
+                  <input id=inside style='opacity:0;width:200px;height:20px'></div>
+                <iframe id=g style='position:absolute;left:0;top:400px;width:400px;height:200px;border:0;padding:80px 0 0 0;transform:scale(0.5);transform-origin:0 0'
+                  srcdoc="<body style='margin:0'><input id=p style='\(field);top:0'><input id=q style='\(field);top:50px'>"></iframe>
+                <iframe id=e style='position:absolute;left:0;top:520px;width:300px;height:60px;border:0' srcdoc="<body contenteditable style='margin:0;height:60px'>本文"></iframe>
                 <script>host.attachShadow({mode:'open'}).innerHTML = "<input id=d style='width:200px;height:40px'>"</script>
                 """, baseURL: nil)
         }
@@ -224,6 +230,15 @@ final class WebViewDOMRealPageTests: XCTestCase {
             ("shadow の中・前の欄のまま", 170, "a.focus()", "", "elsewhere"),
             ("iframe の中", 220, "a.focus()", "f.contentDocument.getElementById('c').focus()", "moved"),
             ("iframe の中・前の欄のまま", 220, "a.focus()", "", "elsewhere"),
+            // 前の欄に重なって開いた別の欄(検索を押すと同じ所に開く検索の欄)
+            ("重なって開いた欄・まだ前の欄", 20, "a.focus(); over.style.display = 'block'", "", "elsewhere"),
+            ("重なって開いた欄へ移った", 20, "a.focus()", "over.focus()", "moved"),
+            ("見えている別の欄へ移った", 70, "over.style.display = 'none'; ''", "a.focus()", "elsewhere"),
+            ("div の欄を先に押してある", 320, "inside.focus()", "", "moved"),
+            ("div の欄・まだ前の欄", 320, "a.focus()", "", "elsewhere"),
+            // 縮めて描いた、余白のある iframe: 下の欄の中心は 400 + (80 + 70) / 2
+            ("縮めた iframe・まだ中の前の欄", 475, "g.contentDocument.getElementById('p').focus()", "", "elsewhere"),
+            ("縮めた iframe・もともとその欄", 475, "g.contentDocument.getElementById('q').focus()", "", "moved"),
             ("打てない枠にある", 70, "a.focus()", "document.body.tabIndex = -1; host.tabIndex = -1; host.focus()", "elsewhere"),
             ("押すと作り直す欄・まだ前の欄", 70, "a.focus()", "window.b2 = b.cloneNode(); b.replaceWith(b2)", "elsewhere"),
             ("作り直した欄へ移った", 70, "a.focus()", "window.b3 = b2.cloneNode(); b2.replaceWith(b3); b3.focus()", "moved")] {

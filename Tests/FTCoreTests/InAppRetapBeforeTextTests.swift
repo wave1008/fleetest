@@ -81,6 +81,8 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let bridge = try String(contentsOf: root.appendingPathComponent("InAppBridge/Sources/InAppBridge.swift"),
                                 encoding: .utf8)
+        // 答えが無い回(nil)も「移っていない」と同じに待つ(== false だと、混んだ台でページが答えない回を素通りさせる)
+        XCTAssertEqual(bridge.components(separatedBy: "while InAppWebViewDOM.focusMoved(webView: page, by: deadline) != true {").count - 1, 1)
         XCTAssertTrue(bridge.contains("if !FocusLanding.keepsPriorTapRecord(method: req.method, path: req.path) { lastRefTap = nil }"))
         XCTAssertEqual(bridge.components(separatedBy: "if req.ref == nil { lastRefTap = nil }").count - 1, 2)
     }

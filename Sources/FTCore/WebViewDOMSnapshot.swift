@@ -942,9 +942,9 @@ public enum WebViewDOM {
             if (field) {
               var ph = el.getAttribute("placeholder") || el.getAttribute("aria-placeholder");
               if (ph) node.placeholder = ph;
-              // パスワード欄は画面と同じ伏せ字(文字数ぶん)だけを出す。平文は漏らさない・黙って省くと「空」と読む
+              // パスワード欄は画面と同じ伏せ字(iOS と同じく UTF-16 の単位ごとに1つ)だけを出す。平文は漏らさない・黙って省くと「空」と読む
               var typed = typeof el.value === "string" ? el.value : squash(written(el));
-              if (typed) node.value = role === "secureTextField" ? "\\u2022".repeat(Array.from(typed).length) : typed;
+              if (typed) node.value = role === "secureTextField" ? "\\u2022".repeat(typed.length) : typed;
             } else if (role === "checkBox" || role === "switch") {
               setChecked(node, el);
             } else if (role === "picker") {
@@ -1161,36 +1161,53 @@ public enum WebViewDOM {
             if (target.tagName === 'IFRAME') {
               var frame = target.getBoundingClientRect(), page = null;
               try { page = target.contentDocument; } catch (e) {}
-              if (page) { x -= frame.left + target.clientLeft; y -= frame.top + target.clientTop; inner = page.elementFromPoint(x, y); }
+              // 中の座標は、枠・余白の内側から、縮めて描いた iframe では縮める前の大きさ(読み取りの addFrame と同じ)
+              var pad = getComputedStyle(target), zx = frame.width / target.offsetWidth, zy = frame.height / target.offsetHeight;
+              if (page && zx > 0 && zy > 0) {
+                x = (x - frame.left) / zx - target.clientLeft - (parseFloat(pad.paddingLeft) || 0);
+                y = (y - frame.top) / zy - target.clientTop - (parseFloat(pad.paddingTop) || 0);
+                inner = page.elementFromPoint(x, y);
+              }
             } else if (target.shadowRoot) { inner = target.shadowRoot.elementFromPoint(x, y); }
             if (!inner || inner === target) break;
             target = inner;
           }
           var prior = \(deepActiveElement), r = prior && prior.getBoundingClientRect(), last = window.__fleetestFocus;
+          // 押した欄そのもの(名前を押したときはその欄)。無ければ null = 欄に重なる飾り・div で作った欄
+          var label = target && target.closest('label'), own = label && label.control ? label.control : target;
+          var host = own && own.isContentEditable ? own : null;
+          while (host && host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
+          own = host || (own && (own.tagName === 'INPUT' || own.tagName === 'TEXTAREA') ? own : null);
           // 前に同じ所を押して着いた欄(隠れた欄へ焦点を回す部品の2手目)
           var landed = last && last.target === target ? last.landed : null;
-          window.__fleetestFocus = { target: target, prior: prior, landed: landed, priorIsThere: !!prior && (prior === landed
-            || !!target && prior.ownerDocument === target.ownerDocument && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) };
+          window.__fleetestFocus = { target: target, own: own, prior: prior, landed: landed,
+            // 枠で見るのは飾りを押したときだけ(前の欄に重なって開いた別の欄を、前の欄と取り違えない)
+            priorIsThere: !!prior && (prior === landed || !own && !!target && prior.ownerDocument === target.ownerDocument
+              && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) };
           return target ? 'marked' : 'unknown';
         })()
         """
     }
 
     /// 押した欄へ焦点が移ったか: 'moved' / 'elsewhere'(まだ前の欄・どこにも無い・打てない要素にある)/ 'unknown'(覚えていない = ページが変わった)。
-    /// 焦点が前と別の打てる要素になったら移ったと読む(押した欄が中の隠れた欄へ焦点を回す部品・押すと欄を作り直す部品がある)
+    /// 押した欄自身のほかに移ったと読むのは、見えない欄(中の隠れた欄へ焦点を回す部品)・押すと作り直された欄だけ。
+    /// 見えている別の欄に着いた回は待つ(前の手が遅れて別の欄へ焦点を移すページがある)
     public static let focusMovedJavaScript = """
         (function () {
           var m = window.__fleetestFocus, a = \(deepActiveElement);
           if (!m || !m.target) return 'unknown';
           if (!a || a !== m.target && !a.isContentEditable && a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA') return 'elsewhere';
-          var label = m.target.closest('label');
-          if (a === m.prior && !m.priorIsThere && !a.contains(m.target) && !(label && label.control === a)) return 'elsewhere';
+          var r = a.getBoundingClientRect(), hidden = r.width < 2 || r.height < 2 || getComputedStyle(a).opacity === '0';
+          var box = a.parentElement, together = hidden && box && box !== a.ownerDocument.body && box.contains(m.target);
+          var there = a === m.own || a.contains(m.target) || a === m.prior && (m.priorIsThere || together)
+            || a !== m.prior && (hidden || !m.own || !m.own.isConnected);
+          if (!there) return 'elsewhere';
           m.landed = a;
           return 'moved';
         })()
         """
 
-    /// 焦点のある要素(同じオリジンの iframe と shadow root の中まで。body だけなら null)
+    /// 焦点のある要素(同じオリジンの iframe と shadow root の中まで。body は、body 自体が編集できるページのときだけ)
     private static let deepActiveElement = """
         (function () {
           var a = document.activeElement;
@@ -1200,7 +1217,9 @@ public enum WebViewDOM {
             if (!inner || inner === a) break;
             a = inner;
           }
-          return !a || a === a.ownerDocument.body || a === a.ownerDocument.documentElement ? null : a;
+          if (!a || a === a.ownerDocument.documentElement) return null;
+          // 焦点がどこにも無いときも activeElement は body
+          return a === a.ownerDocument.body && !(a.isContentEditable && a.ownerDocument.hasFocus()) ? null : a;
         })()
         """
 

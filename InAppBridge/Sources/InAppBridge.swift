@@ -1314,7 +1314,7 @@ final class FTInAppBridge {
     private func requirePageFocusMoved(_ page: WKWebView?, action: String) throws {
         guard let page else { return }
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
-        while InAppWebViewDOM.focusMoved(webView: page) != true {
+        while InAppWebViewDOM.focusMoved(webView: page, by: deadline) != true {
             guard Date() < deadline else {
                 throw InAppError(409, "the web page's focus did not move to the tapped field, so \(action) would act on another field")
             }

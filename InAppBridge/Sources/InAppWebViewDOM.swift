@@ -135,9 +135,9 @@ enum InAppWebViewDOM {
         }.map { $0 == "marked" }
     }
 
-    /// 押した欄へページの焦点が移ったか。答えが無い・ページが変わったは nil
-    static func focusMoved(webView: WKWebView) -> Bool? {
-        switch evaluate(webView, { WebViewDOM.focusMovedJavaScript }) {
+    /// 押した欄へページの焦点が移ったか。答えが無い・ページが変わったは nil。`deadline` を過ぎて待たない
+    static func focusMoved(webView: WKWebView, by deadline: Date) -> Bool? {
+        switch evaluate(webView, by: min(.now() + evaluationTimeout, .now() + max(0.1, deadline.timeIntervalSinceNow)), { WebViewDOM.focusMovedJavaScript }) {
         case "moved": return true
         case "elsewhere": return false
         default: return nil
@@ -145,7 +145,7 @@ enum InAppWebViewDOM {
     }
 
     /// 1往復で文字列を受け取る(スレッド契約は capture と同じ)
-    private static func evaluate(_ webView: WKWebView, _ script: @escaping () -> String) -> String? {
+    private static func evaluate(_ webView: WKWebView, by limit: DispatchTime? = nil, _ script: @escaping () -> String) -> String? {
         precondition(!Thread.isMainThread, "must not be called on main (deadlocks waiting for evaluateJavaScript)")
         let semaphore = DispatchSemaphore(value: 0), box = AnswerBox()
         DispatchQueue.main.async {
@@ -154,7 +154,7 @@ enum InAppWebViewDOM {
                 semaphore.signal()
             }
         }
-        guard semaphore.wait(timeout: .now() + evaluationTimeout) == .success else { return nil }
+        guard semaphore.wait(timeout: limit ?? .now() + evaluationTimeout) == .success else { return nil }
         return box.get()
     }
 

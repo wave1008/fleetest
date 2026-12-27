@@ -242,14 +242,14 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         let payload = try scan(body: """
         { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
           { tag: "input", id: "pw", rect: { left: 16, top: 40, width: 300, height: 44 },
-            attrs: { type: "password" }, value: "s3cret" },
+            attrs: { type: "password" }, value: "s3cre😀" },
           { tag: "input", id: "plain", rect: { left: 16, top: 100, width: 300, height: 44 },
             attrs: { type: "text" }, value: "visible" }
         ] }
         """)
         let pw = try XCTUnwrap(node(payload, id: "pw"))
         XCTAssertEqual(pw.role, "secureTextField")
-        XCTAssertEqual(pw.value, "••••••", "画面と同じ伏せ字。平文も「空」も出さない")
+        XCTAssertEqual(pw.value, "•••••••", "画面と同じ伏せ字(絵文字は2つ = TypedInputVerdict.maskedShortfall の数え方)。平文も「空」も出さない")
         XCTAssertEqual(node(payload, id: "plain")?.value, "visible")
     }
 
