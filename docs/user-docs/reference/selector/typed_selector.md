@@ -35,7 +35,7 @@ execution, reporting, and self-healing behave identically either way.
 - Relative: `.right(_)`, `.left(_)`, `.above(_)`, `.below(_)` — take an optional `matching:`
   filter and `nth:` (nearest-first ordinal), mirroring the string form's relative selector.
 - Type names: `.button`, `.staticText`, `.textField`, `.secureTextField`, `.switch`, plus
-  the aliases `.input` (textField or secureTextField) and `.widget` (the five above). `.cell`,
+  the aliases `.input` (text fields, search fields and multi-line fields on a web page) and `.widget` (`.input` plus button, staticText, switch and checkBox). `.cell`,
   `.image` and `.clickable` also exist, but they are real type names rather than aliases, and some
   OSes never report them. Anything outside this vocabulary is `.custom("...")`.
 

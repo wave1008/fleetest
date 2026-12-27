@@ -595,16 +595,24 @@ public enum FlowDirection: String, Codable, Equatable, Sendable {
 /// 実型の綴りは ElementInfo.normalizedType(先頭小文字)と揃える。
 public enum FlowTypeAlias {
     /// OS を跨いで保証される役割型(E2EAppCMP/docs/ui-contract.md の契約)。`.widget` と
-    /// 相対セレクタの既定フィルタがこれを使う(役割不明の `clickable` 容器は**入れない**)
-    public static let widget = ["button", "staticText", "textField", "secureTextField", "switch"]
+    /// 相対セレクタの既定フィルタがこれを使う(役割不明の `clickable` 容器は**入れない**)。`checkBox` は OS を跨いで保証されないが入れる ——
+    /// 同じチェックボックスが iOS では `button` / `switch`、Android と Web では `checkBox` になり、外すと `鈴木 様:left` が片方の OS でだけ飛ばす
+    public static let widget = ["button", "staticText", "textField", "secureTextField", "searchField", "switch", "checkBox"]
     private static let table: [String: [String]] = [
-        "input": ["textField", "secureTextField"],
+        "input": ["textField", "secureTextField", "searchField"],
         "widget": widget,
     ]
 
     /// 型名を実型の集合へ。エイリアスでなければ自分自身1件
     public static func expand(_ type: String) -> [String] {
         table[type] ?? [type]
+    }
+
+    /// 要素がこの型名に当たるか。**Web の複数行の欄(`textView`)は `input` / `widget` に含める** —— 外すと `ご要望:belowInput` が
+    /// すぐ下の欄を飛ばして次の欄へ打つ。Web の `textView` は必ず打てる欄(`WebViewDOM.typeName`)。ネイティブの `textView` は
+    /// 読むだけの文字(`UITextView`。iOS のマップの場所の画面)と見分ける材料が木に無いので含めない
+    public static func matches(_ type: String, _ element: ElementInfo) -> Bool {
+        expand(type).contains(element.type) || (table[type] != nil && element.web == true && element.type == "textView")
     }
 }
 

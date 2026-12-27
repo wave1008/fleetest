@@ -1535,6 +1535,15 @@ final class BridgeRouter {
         let display = DisplayRouting.target(for: app)
         if CoordinatePinch.isAvailable || display != nil {
             CoordinatePinch.waitForSeparateTapRun()
+            if display == nil, isOnWebPage(CGRect(origin: point, size: .zero), app: app) {
+                // WebKit は 2ms に詰まった2本を click 1回にする(二度の click を数えるページが動かない)。休みを保って送る
+                let touch = Self.tapTouchDuration, second = touch + Self.webDoubleTapGap
+                try CoordinatePinch.synthesizeKeepingIdleGaps(
+                    fingers: [[(point: point, offset: 0), (point: point, offset: touch)],
+                              [(point: point, offset: second), (point: point, offset: second + touch)]],
+                    name: "fleetest doubletap", orientation: synthesisOrientation(), display: nil)
+                return touchResponse()
+            }
             try CoordinatePinch.synthesize(
                 fingers: [
                     [(point: point, offset: 0), (point: point, offset: Self.doubleTapTouchDuration)],
@@ -1564,6 +1573,9 @@ final class BridgeRouter {
     /// アプリには2本目が1本目の離れた直後に届く = iOS 27.3 で観測。
     /// `handleGesture` は休みごとに分けて送る)
     private static let doubleTapSecondTouchDelay: TimeInterval = 0.25
+    /// Web の上の二度押しで、1本目を離してから2本目が触れるまでの休み[秒]。送信の往復のぶん延びるので短く置く
+    /// (iOS 27.3 で休み 0.01〜0.25 のどれも click 2回 = 二度押しになった)
+    private static let webDoubleTapGap: TimeInterval = 0.05
 
     /// gesture / pinch が共有する指の検査(本数・点数・時刻の単調性・全体の秒数)。上限は
     /// `BridgeAPI.gestureMaxFingers` / `.gestureMaxPointsPerFinger`(BridgeDTO.swift はこのターゲットの
@@ -1857,10 +1869,21 @@ final class BridgeRouter {
         }
         let app = try requireForegroundAppForGesture()
         let want = CGRect(x: req.frame.x, y: req.frame.y, width: req.frame.width, height: req.frame.height)
-        let sliders = app.sliders.allElementsBoundByIndex.filter {
+        let shown = app.sliders.allElementsBoundByIndex.map { (slider: $0, frame: $0.frame) }
+        var sliders = shown.filter {
             let f = $0.frame
             return abs(f.origin.x - want.origin.x) <= 1 && abs(f.origin.y - want.origin.y) <= 1
                 && abs(f.width - want.width) <= 1 && abs(f.height - want.height) <= 1
+        }.map(\.slider)
+        // Web の枠は DOM から来て XCUITest の枠と 1〜2pt ずれる。つまみだけが見えている部品(role="slider" の丸)は帯の枠と合わない。
+        // どちらも、帯の中に中心があるものがちょうど1つならそれ(ネイティブの帯は 501 = ホストが帯の上を押して合わせる)。帯の半分より狭ければつまみ = その真ん中を掴む
+        var webThumb: CGRect?
+        if sliders.isEmpty, isOnWebPage(want, app: app) {
+            let inside = shown.filter { !$0.frame.isEmpty && want.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+            if inside.count == 1 {
+                sliders = [inside[0].slider]
+                if inside[0].frame.width < want.width / 2 { webThumb = inside[0].frame }
+            }
         }
         // 見つからないのは 501(XCTest では動かせない = ホストの実行器・MCP が帯の上のタップで合わせる。BridgeRouterStatusContractTests の
         // 例外の2つ目)。2つ以上は 422(どれか決まらない)
@@ -1874,15 +1897,62 @@ final class BridgeRouter {
         }
         if let position = req.position {
             ResponseMeasurement.noteInjection()
-            // 動かした後の値を読むので、アプリが落ち着くまで待つ(上限つきの既定の待ち)
-            if let exception = QuiescenceWait.around(skip: skipSettle, {
-                FTCatchObjCException({ slider.adjust(toNormalizedSliderPosition: CGFloat(position)) })
-            }) {
-                throw BridgeError(422, "adjust(toNormalizedSliderPosition:) failed: \(exception)")
+            let before = slider.value as? String
+            let grabbed = webThumb?.midX ?? webSliderGrab.flatMap { $0.track == want && $0.value == before ? $0.x : nil }
+            if grabbed == nil {
+                // 動かした後の値を読むので、アプリが落ち着くまで待つ(上限つきの既定の待ち)
+                if let exception = QuiescenceWait.around(skip: skipSettle, {
+                    FTCatchObjCException({ slider.adjust(toNormalizedSliderPosition: CGFloat(position)) })
+                }) {
+                    throw BridgeError(422, "adjust(toNormalizedSliderPosition:) failed: \(exception)")
+                }
+            }
+            if grabbed != nil || ((slider.value as? String) == before && isOnWebPage(want, app: app)) {
+                dragWebSlider(app, slider: slider, track: want, grabbed: grabbed, to: CGFloat(position))
             }
         }
         return .json(SliderPositionResponse(position: Double(slider.normalizedSliderPosition), value: slider.value as? String))
     }
+
+    func isOnWebPage(_ frame: CGRect, app: XCUIApplication) -> Bool {
+        app.webViews.allElementsBoundByIndex.contains { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }
+    }
+
+    /// Web の range は adjust で動かない: WebKit は位置の割合を答えず(常に 0)、adjust は左端から引く = つまみを掴んでいない。
+    /// つまみを引く。居場所が分からない回は、値から見当を付けた所 → 帯を刻んだ所の順に、反対の端へ引いて値が変わった所で掴めたとみなす。
+    /// 掴んでいない所からの引きはページの値を変えない。どこも掴めなければ何も変わらず、呼び手が「動かない」と言う
+    private func dragWebSlider(_ app: XCUIApplication, slider: XCUIElement, track: CGRect, grabbed: CGFloat?, to position: CGFloat) {
+        func x(_ p: CGFloat) -> CGFloat { min(max(track.minX + p * track.width, track.minX + 1), track.maxX - 1) }
+        func drag(from: CGFloat, to: CGFloat) {
+            QuiescenceWait.around(skip: skipSettle) {
+                // 終点で短く留める = 最後の位置がページに届いてから離す
+                coordinate(app, CGPoint(x: from, y: track.midY)).press(
+                    forDuration: 0.05, thenDragTo: coordinate(app, CGPoint(x: to, y: track.midY)),
+                    withVelocity: .default, thenHoldForDuration: 0.1)
+            }
+            CoordinatePinch.noteTouchEnded()
+        }
+        let before = slider.value as? String
+        var thumb = grabbed
+        if thumb == nil {
+            var starts = stride(from: track.minX + Self.webThumbStep / 2, to: track.maxX, by: Self.webThumbStep).map { $0 }
+            if let number = before.flatMap(Double.init), (0...100).contains(number) { starts.insert(x(CGFloat(number) / 100), at: 0) }
+            for start in starts {
+                let end = start < track.midX ? x(1) : x(0)
+                drag(from: start, to: end)
+                if (slider.value as? String) != before { thumb = end; break }
+            }
+        }
+        guard let thumb else { return }
+        let target = x(position)
+        if thumb != target { drag(from: thumb, to: target) }
+        webSliderGrab = (track, slider.value as? String, target)
+    }
+
+    /// つまみを探す刻み(pt)。Apple の指で押せる最小の大きさ 44pt より細かい = 刻みの間につまみが落ちない
+    private static let webThumbStep: CGFloat = 40
+    /// 直前に引いた Web のつまみの居場所。帯の枠と値が変わらない間だけ使う
+    private var webSliderGrab: (track: CGRect, value: String?, x: CGFloat)?
 
     private func handlePress(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(PressRequest.self, body)

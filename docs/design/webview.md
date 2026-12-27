@@ -155,14 +155,60 @@ scrollY=11・pageTop=10.66・offsetTop=10.66 で枠が 11pt 上へずれた。�
 
 同じ画面を a11y と DOM で読んで**セレクタの書き方が変わらない**ようにする。
 
-- **子孫が全部インラインのテキストなら1ノードへ畳む**。Chromium の accname は
+- **1つに読める文字は1ノードにする**(DR-390)。Chromium の accname は
   `<td><span>19</span> / <span>24</span></td>` を「19 / 24」1件で出すが、素の DOM 走査は
-  葉ごとに3件出す。役割を持つ子孫(link/button/input/img)が1つでもあれば畳まない
+  葉ごとに3件出す。直に書いた文字のある塊は**文**として全体を1件にし、中の部品(リンク・`#id`・押せる印)も
+  その子として載せる(`addSentences`)。包まれた文字だけの塊は、書式・囲み・改行・0.25em 以上の余白で
+  分かれて見えれば部品ごと、そうでなければ1件(`addWriting`・`looksApart`)
+- **親子は `Node.host` で運ぶ**(DOM の親子ではなく「どの載せた要素の中か」)。ホスト側が木の深さにし、
+  数える・押す側(DR-389)が使う。送れる枠を跨ぐ親子は作らない
+- **押せて囲みのある物は `button`** として出す(`div` に onClick を付けただけのボタンやカードも `.button` で指せる)。文字が無くアイコンだけの
+  押せる物は、名前の無い `button`(`addPressable`)。押せるカードの上に置いたアイコンは指の形をカードから受け継ぐので、`position: absolute` と大きさで見分ける(`isFloatingIcon`)
+- **見えている物だけを載せる**: 窓と祖先の枠で切った残り(`placed`)・透明(`isFaded`。透明な枠の中は、触れる欄だけ残す = `isInFaded`)・大きさ 0 の文字・閉じた `details` を外す。逆に、透明な面の下や
+  `pointer-events: none` の文字は見えているので載せる(`showsThrough`)。中心だけを覆われた部品は、見えている側を枠にする(`uncovered`)
+- **CSS が足した文字と大文字化は、見えているとおりに読む**(`addedText`)。記号だけの飾りとふりがなは含めない。地の文字と見た目が違う物(「必須」の札)は、
+  続きの文にせず別の `staticText` にする(`addBadges`)
+- **役割だけを付けた枠は入れ物として読む**: `role=progressbar` / `img` の中に書いた文字は子の `staticText`、本物の欄を包む `role=searchbox` / `textbox` は載せず中の欄を載せる(`roleOf`)
+- **1つの部品が読めなくても、残りは読む**(`visit`)。読めなかった数は申告に載せる(`unread`)。`id` は属性で読む(`<form>` の `el.id` は、`name="id"` の欄を中に持つと欄を返す)
+- **部品の名前**(`labelOf`): `aria-labelledby` → `aria-label` → ボタンの `value` → `<label>` → 見えている文字 → 読み上げ専用の文字 → 中の絵の名前 → `title`。
+  欄の名前は隣の文字と同じになるので、数えるとき・相対セレクタの基準は文字のほう、押す・打つ・値を見るときは欄のほうを選ぶ
+  (`LocatorResolver.droppingUnwrittenNames`・`controlNamed`)。**名前の文字が送られた・貼り付く帯に隠れたせいで見えない間は、欄に名前を付けない**(`isPutAway`。付けると
+  `名前:belowInput` の基準が欄になり、次の欄へ打つ)。見るのは文字の枠だけ: `<label>` が欄を包む作りでは、label 全体の枠に欄の枠も入る
+- **隠した `input` の代わりに `<label>` を描いたチェック**は、`<label>` の枠で `checkBox` / `switch` として出す(`hiddenControl`。読み上げ専用に縮めた input は iOS で 2×2px になるので、6px 未満を隠した物とみなす)
+- **同じ生成元の iframe・開いた shadow DOM は中まで読む**(`addFrame`・`nodesOf`)。iframe は見えている範囲だけを読み、縮めて描いた物は描かれた大きさで出す。別の生成元の iframe と閉じた shadow DOM は読めず、数だけを申告に載せる
+- **ページの内側の送れる枠は、id を持つ `other` として載せる**(中身はその子。`scrollFrame:` で指せる)。名指した枠が「その向きへはもう送れない」と答えたら、探索は払わずに引き返す(`DeclaredScrollEdge.namedWebAreaAtEnd`。払うと送りが外側へ伝わり、枠のほうが画面の外へ出る)。アプリの WebView・Chrome・Safari で同じ。
+  Android では、ページ自身の「まだ送れる向き」も `webView` の申告に写す(a11y の申告は送った後に古くなる)
+- **真ん中からの払いを部品に取られたら、ページの縁から払い直す**(`WebPageLane`)。指で運ぶ札・手書きの欄・地図は払いを自分で受け取り、
+  ページが動かないのを端と読んでいた。払い直すのは、ページが「まだ送れる」と答えているときだけ。**ページの内側の一覧に取られ続けて本数を使い切ったとき**も、縁から払い直す
+  (`tookByInnerArea`。答えの無い iOS でも下へ探す回は払う)。見切れた部品を寄せる短いドラッグも、ページの余白から引く(`margin`)
+- **動いている途中の部品を読まない**(`moving`・`rereadDelay`)。文字を持つ部品に終わりのある動き(開く小窓・滑る札)が残っていて、500ms 以内に終わるなら、
+  終わってから1回だけ読み直す。途中の枠を押すと外れる。終わらない動き(読み込み中の印)と長い動きは待たない
+- **iOS では、ページがスクロールに追いついてから読む**(`isBehindScroll`)。送った直後の JavaScript は1つ前の位置で答えることがあり、
+  貼り付く帯の下に入ったボタンを「見えている」と読んでいた。ネイティブの位置と合うまで 1/60 秒おきに最大 12 回読み直す
+- **名前と違う文字が見えていれば、その文字も子の `staticText` で載せる**。`aria-label` が「貸切風呂プランを削除」のボタンを、見えている「削除」でも押せる
+- **Web の相対セレクタは、基準を囲むカードを最後に回す**(`directionalCandidates`)。押せるカードの中の名前から `:aboveButton` を引くと、カード自身でなく中のハートに当たる
+- **窓の外の塊は中を調べずに飛ばす**(`isOutside`)。in-app の評価には 1500ms の期限があり、長い記事で効く(3000 段落で 98ms → 8ms。2026-12-27)
+- **折り返したリンクの枠**は、囲む矩形の中心が自分の文字に当たらないときだけ、一番大きい行の枠にする(`frameOf`)
 - **`alt` の無い画像は `src` のファイル名を名前にする**(`logo_small.svg` → `logo_small`)。
   Chromium がそうしており、揃えないと置き換えた瞬間に名前が消える
 
 **揃えた副作用**: ラベルだけでは a11y と DOM を見分けられない。**検証は木の構造で行う**
 (ブラウザ chrome の後に id 無しノードが続くか。ラベルで見ると a11y の木を「DOM が効いている」と誤読する)。
+
+### 部品ごとの操作の経路
+
+- **空の contenteditable は、XCUITest の値が改行1つになる**(詰め物の `<br>`。削除で消えない)。欄の右端を押してから消しても減らなければ空とみなす(`BlindDeletePolicy.isWebFillerBreak`。Flutter の iOS で実測)
+- **書式の付く欄(contenteditable)**: Android のアプリ内 WebView は、ここだけ CDP の `Input.insertText` で打つ(`AndroidPageInput`)。`SET_TEXT` は
+  画面の文字を変えるがページに input イベントが届かない。`role="textbox"` だけの欄も `textView` として出すのは、この経路を選ぶため
+- **二度押し(iOS)**: XCUITest の合成は1本目と2本目の間が 2ms しか無く、WebKit が click 1回にする。ネイティブの WebView の上では in-app の合成を使い、
+  ランナーが押すとき(Compose・Flutter・React Native の WebView と xcuitest モード)は、間の休みを保って2本を送る(`synthesizeKeepingIdleGaps`)
+- **続けて別の場所を押す(iOS の in-app)**: 直前のタップから 0.4 秒以内・60pt 以内だと、WebKit が二度押しの2本目と見なして click を出さない。間を空けてから押す(`synthTap`)
+- **払いの慣性を止める空のドラッグは、Web の部品には撃たない**(`hostsOwnTouches`)。WebKit が click にするので、直後のタップと合わせて2回押すことになる
+- **スクロール(Compose・Flutter・React Native の WebView)**: in-app が WebView の中の UIScrollView を直接送る。指の下に内側の送れる枠があり、その向きに余地があればそちらを選ぶ(`webContentScrollView`)
+- **置き換えの入力(iOS)**: 消去の間にページが自分で送られて欄が画面の外へ出たら、送られた向きを両方の木から読み、戻してから打つ(`ClearedFieldRelocation.fingerBack`)
+- **つまみ(iOS の `input type=range`)**: XCUITest の `adjust` は帯の左端から引き、つまみを掴まない(WebKit は位置の割合を常に 0 と答える)。ランナーがつまみを引く。
+  つまみの枠は DOM と XCUITest で 1〜2pt ずれるので、帯の中に中心がある物を探し、帯の半分より狭ければ「つまみだけの枠」とみなす。
+  居場所は、値から見当を付けた所 → 帯を 40pt ごとに刻んだ所の順に、引いて値が変わるかで探す(`dragWebSlider`)。同じ枠のつまみが2つ重なる物は 422 で断る
 
 ### 実機(iOS)は口が違う
 

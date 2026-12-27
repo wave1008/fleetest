@@ -400,7 +400,10 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
     または `Scripts/regress.py --dry-run` で撃つコマンドを確かめる。
     `--build-only` はデバイスとランタイムを確かめないので、`fleetest remote status` の RUNTIME 欄と、そのマシンのデバイスで1シナリオ回して
     合流するか(`fleetest run --project E2E-CMP --profile android --scenario <1本> --runner <マシン>`)も見る
-- **`e2e.sh` / `e2ex.sh` / `e2ey.sh` は引数に関係なく「スイート全体」として `Scripts/test-scope-guard.py` が断る**(全実施を頼まれたときだけ
+- **E2EZ(WebView の中の Web アプリ)は `Scripts/e2ez.sh`**(`--on <機械>` も同じ)。`regress.py` には入っていない —— Web アプリのサーバーを
+  デバイスを回す機械で起こす必要があり、起こして止めるのは `e2ez.sh` だけがする。回帰の締めでは `regress.py` の後に回す。
+  1本だけ `fleetest run` で回すときは、先に `Scripts/e2ez.sh --serve` を別に起こしておく
+- **`e2e.sh` / `e2ex.sh` / `e2ey.sh` / `e2ez.sh` は引数に関係なく「スイート全体」として `Scripts/test-scope-guard.py` が断る**(全実施を頼まれたときだけ
   `FT_FULL_TEST=1`)。絞った確認は `fleetest run --project <P> --profile <prof> --scenario <クラス>` で通るシナリオを名指しする
 - **回帰の分担(DR-127。`Scripts/regress.py` を使わないときの形)**: E2E はこの Mac(M2Ultra)で `Scripts/e2e.sh --local`、
   E2EX は `Scripts/e2ex.sh --on M1Ultra`(ssh でランナーのクローン `~/fleetest-runner/fleetest` に入り、

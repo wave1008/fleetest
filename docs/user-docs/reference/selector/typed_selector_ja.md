@@ -34,7 +34,7 @@ tap(.type(.button).not(.text("キャンセル")))         // .button&&text!=キ�
 - 相対: `.right(_)`、`.left(_)`、`.above(_)`、`.below(_)`。文字列版の相対セレクタと同じく、
   任意の `matching:` フィルタと `nth:`(近い順の序数)を取れます。
 - 型名: `.button`、`.staticText`、`.textField`、`.secureTextField`、`.switch`、それに
-  エイリアス `.input`(textField か secureTextField)と `.widget`(上の5つ)。ほかに、
+  エイリアス `.input`(入力欄・検索欄と、Web ページの複数行の欄)と `.widget`(`.input` に button・staticText・switch・checkBox を加えたもの)。ほかに、
   OS によっては出ない `.cell`、`.image`、`.clickable` もあります(エイリアスではなく実際の型名です)。
   この語彙に無い型は `.custom("...")` で書きます。
 

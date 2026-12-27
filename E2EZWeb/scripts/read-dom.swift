@@ -2,7 +2,6 @@
 import AppKit
 import WebKit
 
-public struct FTRect: Equatable, Sendable { var x, y, width, height: Double }   // WebViewDOMSnapshot.swift が使う分だけ
 
 @main struct ReadDOM {
     @MainActor static func main() async throws {

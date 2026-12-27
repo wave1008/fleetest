@@ -72,7 +72,7 @@ final class LocalDispatchLock {
     init(runGroup: String? = nil, waitLock: Int? = nil, forceLock: Bool = false,
          home: String = NSHomeDirectory(),
          issuer: String = LocalConfig.resolveIssuerId(),
-         issuerHost: String = ProcessInfo.processInfo.hostName,
+         issuerHost: String = LocalHostName.current,
          pid: Int32 = ProcessInfo.processInfo.processIdentifier,
          environment: [String: String] = ProcessInfo.processInfo.environment,
          pidAlive: @escaping (Int32) -> Bool = ProcessLiveness.isAlive,

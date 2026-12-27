@@ -651,11 +651,18 @@ public extension AndroidWebViewDOM {
                 guard await evaluate(webSocket: webSocket, javaScript: livenessJavaScript,
                                      timeout: livenessTimeout) != nil else { continue }
             }
-            guard let json = await evaluate(webSocket: webSocket, javaScript: WebViewDOM.javaScript),
-                  let payload = try? WebViewDOM.decode(json), payload.error == nil else { continue }
-            return payload
+            guard let payload = await readPage(webSocket) else { continue }
+            guard let delay = WebViewDOM.rereadDelay(payload) else { return payload }
+            try? await Task.sleep(for: .seconds(delay))
+            return await readPage(webSocket) ?? payload
         }
         return nil
+    }
+
+    private static func readPage(_ webSocket: String) async -> WebViewDOM.Payload? {
+        guard let json = await evaluate(webSocket: webSocket, javaScript: WebViewDOM.javaScript),
+              let payload = try? WebViewDOM.decode(json), payload.error == nil else { return nil }
+        return payload
     }
 
     private static func getJSON(port: Int) async -> [[String: Any]]? {

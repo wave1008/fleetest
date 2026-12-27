@@ -798,11 +798,17 @@ extension BridgeRouter {
         var firstText: String?   // 1周目に読んだ値(包みの ref は控えに値が無い)
         var stagnantRounds = 0
         var rounds = 0
+        var webFillerLeft = false
         while let text = try Self.presentRemainingText(of: focused), !text.isEmpty {
             deadline = max(deadline, startedAt.addingTimeInterval(
                 ClearChunking.budgetSeconds(floor: Self.clearBudgetSeconds, characters: text.count)))
             // 「打っても減らない」が続いたら delete では消せない欄。deadline まで叩かず抜ける
             stagnantRounds = (text == previous) ? stagnantRounds + 1 : 0
+            if BlindDeletePolicy.isWebFillerBreak(text, isTextView: focused.elementType == .textView, rounds: rounds, stagnantRounds: stagnantRounds,
+                                                  onWebPage: { isWebField(app, focused) }) {
+                webFillerLeft = true
+                break
+            }
             if stagnantRounds >= Self.clearMaxStagnantRounds || Date() >= deadline { break }
             previous = text
             if firstText == nil { firstText = text }
@@ -844,7 +850,7 @@ extension BridgeRouter {
                 }
             }
         }
-        if let residual = try Self.presentRemainingText(of: focused) {
+        if !webFillerLeft, let residual = try Self.presentRemainingText(of: focused) {
             refusedClear = (residual, req.ref.flatMap { refElements[$0]?.identifier }, sessionBundleID)
             // 残った値そのものは出さない(パスワード欄も通る経路)。長さと周回数だけ出す
             throw BridgeError(422, "could not empty the field"
@@ -856,7 +862,7 @@ extension BridgeRouter {
         if let ref = req.ref, let target = refElements[ref], !TypeReadback.isMaskedInput(target) {
             while true {
                 let tree = try captureOnce(app), elements = tree.elements
-                guard let left = TypeReadback.value(of: target, in: elements), !left.isEmpty else { break }
+                guard let left = TypeReadback.value(of: target, in: elements), !left.isEmpty, !(webFillerLeft && left == "\n") else { break }
                 guard Date() < deadline else {
                     refusedClear = (left, target.identifier, sessionBundleID)
                     throw BridgeError(422, "could not empty the field (\(left.count) character(s)"
@@ -1118,6 +1124,11 @@ extension BridgeRouter {
     private static func presentRemainingText(of element: XCUIElement) throws -> String? {
         try requirePresent(element)
         return remainingText(of: element)
+    }
+
+    private func isWebField(_ app: XCUIApplication, _ field: XCUIElement) -> Bool {
+        guard field.exists else { return false }   // 無い欄の枠を読むと XCTest が失敗を記録する(`requirePresent`)
+        return isOnWebPage(field.frame, app: app)
     }
 
     /// value が placeholder と一致/空なら nil(クリア済み扱い)を返す

@@ -363,7 +363,7 @@ public enum RemoteDispatchUnlock {
                     + " — only the owner can unlock it; `fleetest remote unlock --force` takes it anyway"
                     + " and may break their run")
             }
-            // ホスト名は大文字小文字を区別しない(ProcessInfo.hostName は小文字・`hostname` は
+            // ホスト名は大文字小文字を区別しない(LocalHostName.current は小文字・`hostname` は
             // 大文字で返すことがある。同じ機械を別物と見ると、生きている自分の run のロックを外す)
             guard info.issuerHost.caseInsensitiveCompare(myHost) == .orderedSame else {
                 return .refuse(reason: "the lock was taken from another machine by \(holderPhrase(info));"

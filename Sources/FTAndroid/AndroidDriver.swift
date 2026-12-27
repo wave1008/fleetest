@@ -492,7 +492,7 @@ public final class AndroidDriver: AppDriver {
                     let nextRef = (snapshot.elements.map(\.ref).max() ?? 0) + 1
                     let isBrowser = route != .appWebView
                     let added = WebViewDOM.elements(payload: payload, webViewFrame: frame,
-                                                    density: pointScale, startingRef: nextRef + 1, scrollAreas: isBrowser)
+                                                    density: pointScale, startingRef: nextRef + 1)
                     var kept = snapshot.elements
                     if let webView {
                         // 注入用の ref 対応表(理由は bridgeRefMap。ブリッジは自分の ref しか受けないので、無いと type/clearInput が 404)
@@ -500,19 +500,17 @@ public final class AndroidDriver: AppDriver {
                             dom: added, droppedA11y: LocatorResolver.descendants(of: webView, in: snapshot.elements))
                         kept = WebViewDOM.droppingWebViewSubtree(snapshot.elements, webView: webView)
                     }
-                    if route != .appWebView, let viewport = payload.viewport {
+                    if let viewport = payload.viewport {
                         browserPage = AndroidBrowserPage(
                             packageID: package, route: route, urlBarValue: AndroidWebViewDOM.urlBarValue(in: snapshot.elements),
-                            fields: Set(added.filter { SnapshotRenderer.textInputTypes.contains($0.type) && domBridgeRefs[$0.ref] == nil }.map(\.ref)),
+                            fields: Set(added.filter {
+                                isBrowser ? SnapshotRenderer.textInputTypes.contains($0.type) && domBridgeRefs[$0.ref] == nil : $0.type == "textView"
+                            }.map(\.ref)),
                             inAccessibilityTree: webView != nil, frame: frame, density: pointScale, viewport: viewport)
                     }
-                    var page = webView
-                    if isBrowser {
-                        let declared = WebViewDOM.pageElement(payload: payload, existing: webView, frame: frame, ref: nextRef)
-                        if let at = kept.firstIndex(where: { $0.ref == declared.ref }) { kept[at] = declared } else { kept.append(declared) }
-                        page = declared
-                    }
-                    snapshot.elements = WebViewDOM.insertingDOM(added, after: page, into: kept)
+                    let declared = WebViewDOM.pageElement(payload: payload, existing: webView, frame: frame, ref: nextRef)
+                    if let at = kept.firstIndex(where: { $0.ref == declared.ref }) { kept[at] = declared } else { kept.append(declared) }
+                    snapshot.elements = WebViewDOM.insertingDOM(added, after: declared, into: kept)
                     if isBrowser {
                         snapshot.elements = WebViewDOM.placingBelowMessageBanner(snapshot.elements, web: Set(added.map(\.ref)))
                     }

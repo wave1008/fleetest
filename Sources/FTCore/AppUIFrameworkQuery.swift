@@ -120,6 +120,8 @@ public enum AppUIFrameworkQuery {
     /// (AccessibilityClassHint。UIKit の自前の要素 = 地図のピン等も `UIAccessibilityElement` なので取り違える。要素単位でしか使わない)、
     /// それも無ければ nil(不明。呼び手は撃たない側へ倒す)。**`renderer` に既定値を置かない**(渡し忘れをコンパイルで止める)
     public static func hostsOwnTouches(_ element: ElementInfo, app: AppUIFramework?, renderer: String?) -> Bool? {
+        // Web の部品の指は WebKit が受ける。中で撃った空のドラッグは click になる(Compose の iOS で、直後のタップと合わせて2回押した)
+        if element.web == true { return false }
         if let app { return app.isSelfRendered }
         if let renderer, knownRenderers.contains(renderer) { return renderer == "flutter" || renderer == "compose" }
         return AccessibilityClassHint.hostsOwnTouches(element)

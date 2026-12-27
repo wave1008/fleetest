@@ -16,13 +16,18 @@ Unlike a plain directional description, the **anchor is written first**, then a 
 the direction (`right` / `left` / `above` / `below`) plus an optional type suffix
 (`Button` / `Image` / `Input` / `Label` / `Switch` / `Widget`). This resolves to: the
 nearest `.switch` that is in the band extending from `Notification` in the `right`
-direction (the "band" is the set of candidates whose center falls within the anchor's height for left/right, or its width for above/below). **If no candidate matches, the selector fails** — it does not fall back to
+direction (the "band" holds the candidates you see straight beside the anchor for left/right, or straight above/below it: the candidate's center lies within the anchor's height or width, or the anchor's center lies within the candidate's. A full-width field under a short caption is "below"). **If no candidate matches, the selector fails** — it does not fall back to
 "closest thing available," since that would silently grab a different element once the
 layout changes.
 
-Leaving off the type suffix (`Notification:right`) defaults to `.widget` (one of five types:
-`button`, `staticText`, `textField`, `secureTextField` or `switch` — it includes plain text, so it is not limited to
+Leaving off the type suffix (`Notification:right`) defaults to `.widget` (one of these types:
+`button`, `staticText`, `textField`, `secureTextField`, `searchField`, `switch` or `checkBox` — it includes plain text, so it is not limited to
 operable elements; the point is that it avoids matching layout containers).
+
+When there are several candidates, the nearest one is chosen. On an app screen, candidates whose center lies within the anchor's height
+(width) come first. On a page in a WebView or a browser, an element that encloses the whole anchor (a tappable card, when the anchor is a text inside it) is chosen only when there is no
+other candidate. With a hotel name inside a card as the anchor, `Hanagasumi:aboveButton` means the button above the name,
+not the card.
 
 ## Ordinal
 

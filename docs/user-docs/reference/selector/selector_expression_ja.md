@@ -21,7 +21,7 @@
 | `#save&&.button&&enabled=true` | **`&&` で AND 合成**。属性は `text` `value` `placeholder` `id` `type` `pos` `checked` `enabled`。一致方法(`Contains`/`StartsWith`/`EndsWith`/`Matches`)を持つのは `text`/`value`/`placeholder`/`id` の4属性のみで、`type`/`pos`/`checked`/`enabled` は完全一致のみ |
 | `(保存\|OK)` / `text=(保存\|OK)` | **フィルタ内 OR**。`保存\|\|OK` と等価(相対セレクタの引数では括弧を自分で書く: `:right((保存\|OK))`) |
 | `.button&&text!=キャンセル` / `.button&&!キャンセル` | **否定フィルタ**(`!値` は短縮形)。`textContains!=` `!#id` `!.button` も可。**否定だけの節・序数の否定は書けない** |
-| `.input` / `.widget` | 型エイリアス(`.input` = textField\|secureTextField / `.widget` = button・staticText・textField・secureTextField・switch の5つ。このほかのエイリアスは無い) |
+| `.input` / `.widget` | 型エイリアス(`.input` = textField\|secureTextField\|searchField と、Web ページの複数行の欄 / `.widget` = `.input` に button・staticText・switch・checkBox を加えたもの。このほかのエイリアスは無い) |
 | `#list >> .clickable[2]` | **スコープ**(祖先 >> 子孫)。序数はスコープ内で数えるので画面クロムやスクロール位置でずれない。**祖先がアプリの a11y ツリーに公開されている必要**があり、まとめられたコンテナ(Flutter の `MergeSemantics` 等)は子孫が消えるためスコープに使えない |
 | `通知:rightSwitch` | **相対セレクタ**(**基準が先**)。基準の帯に入り、その方向にある最も近い候補。該当が無ければ失敗する。詳細は[相対セレクタ](./relative_selector_ja.md) |
 | `数量:right(2)` / `#a:below(.button&&項目)` / `見出し:right:belowButton` | 序数 / 任意フィルタ / 連鎖 |

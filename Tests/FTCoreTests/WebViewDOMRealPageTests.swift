@@ -1,0 +1,166 @@
+// 読み取り JS(`WebViewDOM.javaScript`)を本物の WebKit(macOS の WKWebView)で評価する。偽の DOM(`WebViewDOMVisibilityTests`)では
+// 作れない形 = 影の木の当たり判定・display: contents・CSS で足した箱・縮めた iframe・独自の部品の値
+
+import WebKit
+import XCTest
+@testable import FTCore
+
+@MainActor
+final class WebViewDOMRealPageTests: XCTestCase {
+    private final class Loaded: NSObject, WKNavigationDelegate {
+        var done: (() -> Void)?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?(); done = nil }
+    }
+
+    /// 載った要素を「型 名前 #id =値」で。中に入る物は字下げ
+    private func outline(_ body: String, script: String = "") async throws -> [String] {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 800)), loaded = Loaded()
+        web.navigationDelegate = loaded
+        await withCheckedContinuation { next in
+            loaded.done = { next.resume() }
+            web.loadHTMLString("<!doctype html><meta charset=utf-8><style>body{margin:16px;font:16px sans-serif}</style>" + body, baseURL: nil)
+        }
+        if !script.isEmpty { _ = try await web.evaluateJavaScript(script + "; 1") }
+        let raw = try await web.evaluateJavaScript(WebViewDOM.javaScript) as? String
+        let payload = try WebViewDOM.decode(XCTUnwrap(raw))
+        XCTAssertNil(payload.error)
+        XCTAssertEqual(payload.unread, 0)
+        let nodes = payload.nodes ?? []
+        func depth(_ i: Int) -> Int { nodes[i].host.map { depth($0) + 1 } ?? 0 }
+        return nodes.enumerated().map { i, n in
+            String(repeating: "  ", count: depth(i)) + n.role + " " + (n.label ?? "") + (n.identifier.map { " #\($0)" } ?? "")
+                + (n.value.map { $0.isEmpty ? "" : " =\($0)" } ?? "")
+        }
+    }
+
+    private func shadow(_ name: String, _ html: String) -> String {
+        """
+        <script>customElements.define("\(name)", class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = `\(html)`; } })</script>
+        """
+    }
+
+    /// 1つの部品が文字でない物を答えても、ページの残りは読む
+    func testAPartAnsweringSomethingOddDoesNotHideThePage() async throws {
+        var read = try await outline("<form><input type=hidden name=id value=5>残り3室</form>")
+        XCTAssertEqual(read, ["staticText 残り3室"])
+        read = try await outline("<div role=slider id=s style='width:200px;height:20px'></div><p>本文</p>", script: "s.value = 5")
+        XCTAssertEqual(read, ["slider  #s =5", "staticText 本文"])
+        read = try await outline("<div role=textbox id=s>書いた</div><p>本文</p>", script: "s.value = { a: 1 }")
+        XCTAssertEqual(read, ["textField  #s =書いた", "staticText 本文"])
+    }
+
+    /// 透明な枠の中は見えていない。触れる欄だけは残す
+    func testATransparentDialogIsNotOnTheScreen() async throws {
+        let dialog = "<h2>ログイン画面</h2><input id=name><button>ログインする</button></div>"
+        var read = try await outline("<p>本文</p><div style='position:fixed;inset:0;opacity:0;pointer-events:none'>" + dialog)
+        XCTAssertEqual(read, ["staticText 本文"])
+        read = try await outline("<div style='position:relative;width:200px;height:40px'><span style='position:absolute;inset:0'>写真を選ぶ</span>"
+            + "<div style='position:absolute;inset:0;opacity:0'><input type=file id=f style='width:200px;height:40px'><b>隠れ</b></div></div>")
+        XCTAssertEqual(read, ["staticText 写真を選ぶ", "button  #f"])
+        read = try await outline("<ul style='visibility:hidden'><li>見えない</li><li style='visibility:visible'>見える</li></ul>")
+        XCTAssertEqual(read, ["staticText 見える"])
+    }
+
+    func testPagesBuiltFromWebComponentsReadAsDrawn() async throws {
+        var read = try await outline("<my-app></my-app>" + shadow("my-app", """
+        <p>裏の文章</p><button>裏</button><div style="position:fixed;inset:0;background:#fff"><p style="margin-top:300px">手前</p></div>
+        """))
+        XCTAssertEqual(read, ["staticText 手前"])
+        read = try await outline("<my-chip>朝食付き</my-chip>" + shadow("my-chip", """
+        <div style="display:flex"><svg width=20 height=20><circle r=9 cx=10 cy=10 /></svg><slot></slot></div>
+        """))
+        XCTAssertEqual(read, ["staticText 朝食付き"])
+        read = try await outline("<my-pair>設定</my-pair>" + shadow("my-pair", "<div style=\"display:flex;gap:20px\"><slot></slot><b>右</b></div>"))
+        XCTAssertEqual(read, ["staticText 設定", "staticText 右"])
+        read = try await outline("<div style='display:flex'><div style='display:contents'>合計金額</div><button>押す</button></div>")
+        XCTAssertEqual(read, ["staticText 合計金額", "button 押す"])
+    }
+
+    /// 役割だけを付けた枠の中に見えている文字・本物の欄
+    func testTextInsideAnAriaPartIsStillThere() async throws {
+        var read = try await outline("<div role=progressbar aria-valuenow=25>12件中3件完了</div><div role=img aria-label=評価><span>4.5点</span></div>")
+        XCTAssertEqual(read, ["progress  =25%", "  staticText 12件中3件完了", "image 評価", "  staticText 4.5点"])
+        read = try await outline("<div role=searchbox aria-label=検索><input id=q></div>")
+        XCTAssertEqual(read, ["textField  #q"])
+        read = try await outline("<button aria-label=お気に入りに追加><svg width=20 height=20></svg> 保存</button><button><svg width=20 height=20></svg> 普通</button>")
+        XCTAssertEqual(read, ["button お気に入りに追加", "  staticText 保存", "button 普通"])
+        read = try await outline("<video controls width=200 height=100>対応していません</video><canvas width=100 height=50>代わり</canvas><p>本文</p>")
+        XCTAssertEqual(read, ["staticText 本文"])
+    }
+
+    /// CSS で足した札は、どの部品に付いていても1つの文字として出す
+    func testABadgeDrawnByCSSIsReadOnAnyPart() async throws {
+        let read = try await outline("<style>.r::after{content:'必須';color:#fff;background:red}</style><label class=r>氏名 <input></label><br>"
+            + "<button class=r>送信</button><br><span class=r></span><h3 class=r><a href=#>詳細</a></h3>")
+        XCTAssertEqual(read.filter { $0.hasSuffix("staticText 必須") }.count, 4, "\(read)")
+        XCTAssertTrue(read.contains("textField 氏名") && read.contains("button 送信"), "\(read)")
+    }
+
+    /// 触れたときだけ出る吹き出しは見えていない
+    func testAHiddenTooltipDrawnByCSSIsNotRead() async throws {
+        for hidden in ["opacity:0", "transform:scale(0);position:absolute", "font-size:0", "visibility:hidden"] {
+            let read = try await outline("<style>.t::after{content:'満室です';color:#fff;background:red;\(hidden)}</style><button class=t>空室</button>")
+            XCTAssertEqual(read, ["button 空室"], hidden)
+        }
+    }
+
+    /// 背景の透明な欄の下に描いた名前は見えている
+    func testANameUnderATransparentFieldIsRead() async throws {
+        func field(_ background: String) async throws -> [String] {
+            try await outline("<div style='position:relative;height:40px'><label for=n style='position:absolute;left:8px;top:8px'>氏名</label>"
+                + "<input id=n style='position:relative;width:200px;height:40px;background:\(background)'></div>")
+        }
+        var read = try await field("transparent")
+        XCTAssertEqual(read, ["staticText 氏名", "textField 氏名 #n"])
+        read = try await field("#fff")
+        XCTAssertFalse(read.contains("staticText 氏名"))
+    }
+
+    /// 自分で押せる文字と同じ名前の欄が別にあれば、文字はボタン(欄の名前と読むと、離れた欄を押す)。欄に結び付けた名前は文字のまま
+    func testAPressableTextIsNotTheNameOfAnUnrelatedField() async throws {
+        let select = "<select aria-label=並び順><option>安い</select>"
+        var read = try await outline("<p><span style='cursor:pointer'>並び順</span></p>" + select)
+        XCTAssertEqual(read, ["button 並び順", "picker 並び順 =安い"])
+        read = try await outline("<p><span style='cursor:pointer'>絞り込み</span></p>" + select)
+        XCTAssertEqual(read.first, "staticText 絞り込み")
+        read = try await outline("<p><span id=s style='cursor:pointer'>並び順</span></p><select aria-labelledby=s><option>安い</select>")
+        XCTAssertEqual(read.first, "staticText 並び順 #s")
+    }
+
+    /// 隠したチェックに label が2つあっても、部品は1つ
+    func testAHiddenCheckBoxWithTwoLabelsIsOnePart() async throws {
+        let read = try await outline("<style>#a{position:absolute;width:2px;height:2px;clip:rect(0,0,0,0)}</style><input type=checkbox id=a>"
+            + "<label for=a><svg width=24 height=24><rect width=24 height=24 /></svg></label><label for=a>朝食付き</label>")
+        XCTAssertEqual(read, ["checkBox 朝食付き #a =0", "staticText 朝食付き"])
+    }
+
+    /// 背景を `::before` で塗った、貼り付く帯の裏
+    func testABandPaintedByAPseudoElementHidesWhatIsBehind() async throws {
+        let read = try await outline("<style>.h{position:sticky;top:0;z-index:5;height:60px} .h::before{content:'';position:absolute;inset:0;background:#fff;z-index:-1}</style>"
+            + "<div class=h>帯</div>" + (0..<60).map { "<p style='margin:0;height:30px'>行\($0)</p>" }.joined(), script: "scrollTo(0, 300)")
+        XCTAssertEqual(Array(read.prefix(2)), ["staticText 帯", "staticText 行9"])
+    }
+
+    /// 縮めた iframe は、描かれている大きさと位置で出す
+    func testAScaledFrameReportsWhatIsDrawn() async throws {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 800)), loaded = Loaded()
+        web.navigationDelegate = loaded
+        await withCheckedContinuation { next in
+            loaded.done = { next.resume() }
+            web.loadHTMLString("<!doctype html><body style='margin:0'><iframe style='border:0;width:300px;height:200px;transform:scale(.5);transform-origin:0 0'"
+                + " srcdoc=\"<body style='margin:0'><button style='width:120px;height:40px;margin:20px'>中</button>\"></iframe>", baseURL: nil)
+        }
+        let raw = try await web.evaluateJavaScript(WebViewDOM.javaScript) as? String
+        let payload = try WebViewDOM.decode(XCTUnwrap(raw))
+        let button = try XCTUnwrap(payload.nodes?.first { $0.role == "button" })
+        XCTAssertEqual([button.x, button.y, button.width, button.height], [10, 10, 60, 20])
+    }
+
+    /// 中身の高さまで伸ばした iframe は、今見えている所を読む(先頭から数えて上限で打ち切らない)
+    func testATallFrameIsReadWhereItIsSeen() async throws {
+        let rows = (0..<600).map { "<p style='margin:0;height:40px'>行\($0)</p>" }.joined()
+        let read = try await outline("<iframe style='width:100%;border:0;height:24100px' srcdoc=\"\(rows)\"></iframe>", script: "scrollTo(0, 20000)")
+        XCTAssertTrue(read.contains("staticText 行505"), "\(read.prefix(3))")
+        XCTAssertLessThan(read.count, 30)
+    }
+}

@@ -94,6 +94,15 @@ public enum DeclaredScrollEdge {
         return !nestedScrollableMoves(inside: element, in: snapshot, finger: finger, vertical: vertical)
     }
 
+    /// 名指しの枠が Web ページの中の枠で、`finger` へはもう送れないと DOM が答えたか。ここで払うとブラウザは送りを外側へ伝え、
+    /// 名指した枠のほうが画面の外へ出る(E2EZ の枠の中の枠。Flutter の iOS で毎回)。ページ全体(`webView`)は外側が無いので従来どおり払う
+    static func namedWebAreaAtEnd(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {
+        guard step.scrollFrame != nil || step.scrollFrameRect != nil,
+              let area = scrollContainerElement(step: step, in: snapshot, vertical: finger == .up || finger == .down),
+              area.web == true, area.type != "webView" else { return false }
+        return declaredAtEdge(step: step, in: snapshot, finger: finger)
+    }
+
     /// **探索を1本も払わずに上端で止めてよいか**(上端で払うと引っ張って更新が走る): Android で先頭側へ探す(指が下 = `scroll: .up`)最初の読みで、容器が端と申告し
     /// (`declaredAtEdge`)、行が読みの順に軸に沿って並ぶ(`ContainerGeometry.rowOrigins` が狭義に増える3行以上)とき。上端で払うと引っ張って更新が走る
     /// (Android の 4 SUT で 14/14)。反転チャット(申告が上下鏡映・行は降順)は `declaredAtEdge` が外す。昇順の検査が外すのは順の分からない容器(行が2つ以下・

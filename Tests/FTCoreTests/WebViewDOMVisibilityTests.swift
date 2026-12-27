@@ -25,6 +25,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
                       offset: (left: Double, top: Double) = (0, 0),
                       scrollY: Double = 0,
                       reportedOffsetTop: Double? = nil,
+                      animations: String = "",
                       file: StaticString = #filePath, line: UInt = #line) throws -> WebViewDOM.Payload {
         let context = try XCTUnwrap(JSContext(), file: file, line: line)
         var failure: String?
@@ -43,12 +44,14 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         window.scrollY = \(scrollY);
         window.visualViewport.pageTop = window.scrollY + \(offset.top);
         \(reportedOffsetTop.map { "window.visualViewport.offsetTop = \($0);" } ?? "")
+        \(animations)
         """)
         let value = context.evaluateScript(WebViewDOM.javaScript)
         if let failure { XCTFail("JS 例外: \(failure)", file: file, line: line) }
         let json = try XCTUnwrap(value?.toString(), file: file, line: line)
         let payload = try WebViewDOM.decode(json)
         XCTAssertNil(payload.error, "JS が error を返した: \(payload.error ?? "")", file: file, line: line)
+        XCTAssertEqual(payload.unread, 0, "読んでいる途中で例外になった部品がある", file: file, line: line)
         return payload
     }
 
@@ -170,7 +173,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         XCTAssertEqual([covered.x, covered.y, covered.width], [300, 40, 100])
     }
 
-    /// OI-1001: 全面を覆われた一覧の、枠の外へ流れた行は載せない(枠の中の行は手前の物に当たって落ちる)
+    /// 全面を覆われた一覧の、枠の外へ流れた行は載せない(枠の中の行は手前の物に当たって落ちる)
     func testRowsScrolledOutOfACoveredListAreDropped() throws {
         let payload = try scan(body: """
         { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
@@ -402,6 +405,42 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         XCTAssertNil(node(payload, id: "outside")?.within)
     }
 
+    /// 枠の中の枠は、外側の枠に切られた残りだけを載せる(指を置ける所)
+    func testAnInnerScrollerIsReportedAsItsVisiblePart() throws {
+        let payload = try scan(body: """
+        { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
+          { tag: "div", id: "outer", overflowY: "auto", scroll: { height: 900 }, rect: { left: 0, top: 100, width: 402, height: 200 },
+            children: [ { tag: "div", id: "inner", overflowY: "auto", scroll: { height: 900 }, rect: { left: 20, top: 60, width: 300, height: 180 } } ] } ] }
+        """)
+        let inner = try XCTUnwrap(node(payload, id: "inner"))
+        XCTAssertEqual([inner.x, inner.y, inner.width, inner.height], [20, 100, 300, 140])
+    }
+
+    /// 終わりのある位置の動きの残り時間だけを答える。繰り返す動き・色だけの動き・文字の無い飾りは数えない
+    func testTheTimeLeftOfAMovingPartIsReported() throws {
+        func moving(_ list: String) throws -> Double? {
+            try scan(body: "{ tag: \"body\", rect: { left: 0, top: 0, width: 402, height: 650 } }", animations: """
+            function anim(end, now, prop, text, state) { var k = {}; k[prop] = "x"; return { playState: state || "running", playbackRate: 1, currentTime: now,
+              effect: { target: { textContent: text }, getComputedTiming: function() { return { endTime: end }; }, getKeyframes: function() { return [k]; } } }; }
+            document.getAnimations = function() { return [\(list)]; };
+            """).moving
+        }
+        XCTAssertEqual(try moving("anim(300, 100, 'transform', '朝食つき')"), 200)
+        XCTAssertEqual(try moving("anim(300, 100, 'transform', 'a'), anim(400, 100, 'top', 'b')"), 300)
+        XCTAssertEqual(try moving("anim(Infinity, 100, 'transform', 'a'), anim(300, 0, 'backgroundColor', 'a'), anim(300, 0, 'width', ''), anim(300, 0, 'top', 'a', 'paused')"), 0)
+    }
+
+    func testOnlyAShortMovementIsWaitedFor() throws {
+        func delay(_ ms: Double?) throws -> Double? {
+            WebViewDOM.rereadDelay(try WebViewDOM.decode("{\"nodes\":[]\(ms.map { ",\"moving\":\($0)" } ?? "")}"))
+        }
+        XCTAssertEqual(try delay(200), 0.2)
+        XCTAssertEqual(try delay(500), 0.5)
+        XCTAssertNil(try delay(501))
+        XCTAssertNil(try delay(0))
+        XCTAssertNil(try delay(nil))
+    }
+
     /// 枠の中に書かれていても position: fixed の要素は枠と一緒に送られず、枠で切られもしない
     func testFixedElementInsideAScrollerIsNotNested() throws {
         let payload = try scan(body: """
@@ -468,7 +507,11 @@ final class WebViewDOMVisibilityTests: XCTestCase {
                       fontSize: spec.fontSize || (parent ? parent._style.fontSize : "16px"),
                       fontWeight: spec.fontWeight || (parent ? parent._style.fontWeight : "400"),
                       fontStyle: "normal", fontFamily: "serif", color: spec.color || (parent ? parent._style.color : "rgb(0, 0, 0)"),
-                      overflowX: spec.overflowX || "visible", overflowY: spec.overflowY || "visible" };
+                      overflowX: spec.overflowX || "visible", overflowY: spec.overflowY || "visible",
+                      opacity: spec.opacity || "1", pointerEvents: spec.pointerEvents || "auto", zIndex: spec.zIndex || "auto",
+                      textTransform: "none", clipPath: "none" };
+      this.offsetWidth = this._rect.width;
+      this.offsetHeight = this._rect.height;
       var scroll = spec.scroll || {};
       this.scrollTop = scroll.top || 0;
       this.scrollLeft = scroll.left || 0;
@@ -477,7 +520,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       this.scrollHeight = scroll.height || this.clientHeight;
       this.scrollWidth = scroll.width || this.clientWidth;
       this.parentElement = parent || null;
-      this.matches = function(s) { return s === spec.topLayer; };
+      this.matches = function(s) { return s === spec.topLayer || s.split(",").indexOf(this.tagName.toLowerCase()) >= 0; };
       this.children = [];
       this.nextElementSibling = null;
       if (spec.value !== undefined) this.value = spec.value;
@@ -497,6 +540,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       }
     }
     El.prototype.getAttribute = function (n) {
+      if (n === "id") return this.id || null;
       return this._attrs[n] !== undefined ? this._attrs[n] : null;
     };
     El.prototype.hasAttribute = function (n) { return this._attrs[n] !== undefined; };
@@ -515,6 +559,16 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         out = out.concat(this.children[i].descendants());
       }
       return out;
+    };
+    // 選択子はタグ名の並びと "*" だけ分かる(属性の形は「無い」と答える)
+    El.prototype.querySelectorAll = function (s) { return this.descendants().filter(function (e) { return s === "*" || e.matches(s); }); };
+    El.prototype.querySelector = function (s) { return this.querySelectorAll(s)[0] || null; };
+    El.prototype.closest = function () {
+      for (var e = this; e; e = e.parentElement) if (e.getAttribute("aria-disabled") === "true") return e;
+      return null;
+    };
+    El.prototype.getRootNode = function () {
+      return { host: null, getElementById: function (id) { return document.body.descendants().filter(function (e) { return e.id === id; })[0] || null; } };
     };
     El.prototype.getElementsByTagName = function () { return this.descendants(); };
     El.prototype.contains = function (other) {
@@ -551,19 +605,16 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       // 文書順の後勝ち = 後に書いた要素が手前。display:none / visibility:hidden は当たらない。
       // **viewport の外の点には null**(仕様どおり)—— これを省くと「寄せていない点」でも
       // 当たってしまい、寄せを外す変異をテストが素通しする(2026-08-25 に実際に素通しした)
-      elementFromPoint: function (x, y) {
+      elementFromPoint: function (x, y) { return document.elementsFromPoint(x, y)[0] || null; },
+      elementsFromPoint: function (x, y) {
         var vv = window.visualViewport;
         var ol = vv.pageLeft - window.scrollX, ot = vv.pageTop - window.scrollY;
-        if (x < ol || y < ot || x > ol + vv.width || y > ot + vv.height) return null;
-        var all = [document.body].concat(document.body.descendants());
-        var hit = null;
-        for (var i = 0; i < all.length; i++) {
-          var s = all[i]._style;
-          if (s.display === "none" || s.visibility === "hidden") continue;
-          var r = all[i].getBoundingClientRect();
-          if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) hit = all[i];
-        }
-        return hit;
+        if (x < ol || y < ot || x > ol + vv.width || y > ot + vv.height) return [];
+        return [document.body].concat(document.body.descendants()).filter(function (e) {
+          var r = e.getBoundingClientRect();
+          return e._style.display !== "none" && e._style.visibility !== "hidden" && e._style.pointerEvents !== "none"
+            && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        }).reverse();
       }
     };
 
@@ -571,7 +622,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       visualViewport: { offsetLeft: 0, offsetTop: 0, scale: 1, width: 402, height: 650, pageLeft: 0, pageTop: 0 },
       scrollX: 0,
       scrollY: 0,
-      getComputedStyle: function (el) { return el._style; }
+      getComputedStyle: function (el, side) { return side ? { content: "none" } : el._style; }
     };
     """#
 
@@ -586,7 +637,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
                         { tag: "button", id: "main", text: "本文", rect: { left: 150, top: 100, width: 80, height: 40 } } ] } ] }
         """)
         let tree = WebViewDOM.elements(payload: payload, webViewFrame: FTRect(x: 0, y: 0, width: 402, height: 650),
-                                       density: 1, startingRef: 1, scrollAreas: true)
+                                       density: 1, startingRef: 1)
         let ids = tree.compactMap(\.identifier)
         XCTAssertEqual(ids, ["app", "main", "nav", "item"])
         let main = try XCTUnwrap(tree.first { $0.identifier == "main" })
@@ -608,7 +659,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
                             { tag: "button", id: "row", text: "行", rect: { left: 0, top: 20, width: 200, height: 40 } } ] } ] }
             """)
             return WebViewDOM.elements(payload: payload, webViewFrame: FTRect(x: 0, y: 0, width: 402, height: 650),
-                                       density: 1, startingRef: 1, scrollAreas: true).compactMap(\.identifier)
+                                       density: 1, startingRef: 1).compactMap(\.identifier)
         }
         XCTAssertEqual(try ids(scrollerPosition: "static"), ["list", "row", "item"])
         XCTAssertEqual(try ids(scrollerPosition: "relative"), ["list", "row"])
@@ -616,7 +667,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
 
     private func tree(_ body: String) throws -> [ElementInfo] {
         WebViewDOM.elements(payload: try scan(body: body), webViewFrame: FTRect(x: 0, y: 0, width: 402, height: 650),
-                            density: 1, startingRef: 1, scrollAreas: true)
+                            density: 1, startingRef: 1)
     }
 
     private func ids(under id: String, in tree: [ElementInfo]) throws -> [String] {
@@ -792,7 +843,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
             { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
               { tag: "div", id: "list", overflowY: "auto", scroll: { height: 2000 }, rect: { left: 0, top: 0, width: 402, height: 200 }, children: [
                 { tag: "span", \(wrapper), rect: { left: 0, top: 0, width: 402, height: 20 }, children: [
-                  { tag: "button", id: "out", position: "\(position)", text: "A", rect: { left: 0, top: 300, width: 80, height: 40 } } ] } ] } ] }
+                  { tag: "button", id: "out", position: "\(position)", text: "A", rect: { left: 0, top: 100, width: 80, height: 40 } } ] } ] } ] }
             """), id: "out")).within
         }
         XCTAssertNil(try within("display: \"contents\", position: \"relative\"", "absolute"))
@@ -814,7 +865,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         window.visualViewport.width = window.innerWidth = 402; window.visualViewport.height = window.innerHeight = 650;
         var inner = new El({ tag: "div", overflowY: "auto", scroll: { top: 300, height: 950 }, rect: { left: 0, top: 0, width: 402, height: 650 } }, null);
         inner.getRootNode = function () { return { host: document.body }; };
-        document.body.shadowRoot = { elementFromPoint: function () { return inner; } };
+        document.body.shadowRoot = { childNodes: [], elementFromPoint: function () { return inner; } };
         """)
         let payload = try WebViewDOM.decode(XCTUnwrap(context.evaluateScript(WebViewDOM.javaScript)?.toString()))
         XCTAssertNil(payload.error)

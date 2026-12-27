@@ -37,7 +37,7 @@ class 宿を予約して取り消せること_設定あり {
                 action {
                     tap("設備", scroll: .down)
                 }.expectation {
-                    select("#txt_room").textIs("room=loaded")
+                    select("#txt_room", scroll: .up).textIs("room=loaded")
                 }
             }
             scene(4, "文の途中のリンクを押す") {

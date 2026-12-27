@@ -816,7 +816,7 @@ extension MCPServer {
         var tappedAlong: (identifier: String?, area: FTRect)?
         do {
             outcome = try await sendingStep("set slider value \(wantedText) on \(sentTargetName(ref: element.ref, args: args))", args: args) {
-                try await sliderDriver.setSliderValue(ref: nativeRef(target.ref, args: args), frame: target.frame,
+                try await sliderDriver.setSliderValue(ref: target.web == true ? nil : nativeRef(target.ref, args: args), frame: target.frame,
                                                       area: element.frame,
                                                       identifier: target.identifier,
                                                       currentValue: SliderTarget.currentValue(target), value: wanted)

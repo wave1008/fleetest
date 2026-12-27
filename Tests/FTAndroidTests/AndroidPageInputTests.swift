@@ -13,7 +13,7 @@ final class AndroidPageInputTests: XCTestCase {
          "nodes":[{"role":"textField","x":30,"y":100,"width":40,"height":20}]}
         """)
         let frame = FTRect(x: 24, y: 142, width: 1080, height: 1500)
-        let field = try XCTUnwrap(WebViewDOM.elements(payload: payload, webViewFrame: frame, density: 3, startingRef: 1, scrollAreas: true).first)
+        let field = try XCTUnwrap(WebViewDOM.elements(payload: payload, webViewFrame: frame, density: 3, startingRef: 1).first)
         let page = AndroidBrowserPage(packageID: "p", route: .browser(socket: "s"), urlBarValue: nil, fields: [1], inAccessibilityTree: false,
                                       frame: frame, density: 3, viewport: try XCTUnwrap(payload.viewport))
         let point = page.pagePoint(x: field.frame.centerX, y: field.frame.centerY)
@@ -22,7 +22,7 @@ final class AndroidPageInputTests: XCTestCase {
     }
 
     /// `active` = 押した後の焦点、`hit` = 押した点の要素。押す前の焦点は `before`
-    private func answer(before: String, hit: String, active: String, visibility: String = "visible") throws -> String {
+    private func answer(before: String, hit: String, active: String, visibility: String = "visible", richOnly: Bool = false) throws -> String {
         let context = try XCTUnwrap(JSContext())
         var failure: String?
         context.exceptionHandler = { _, exception in failure = exception?.toString() }
@@ -30,13 +30,15 @@ final class AndroidPageInputTests: XCTestCase {
         function El(tag, type, label) { this.tagName = tag; this.type = type; this._label = label || null; }
         El.prototype.contains = function (o) { return o === this; };
         El.prototype.closest = function () { return this._label; };
-        var a = new El("INPUT", "text"), b = new El("INPUT", "text"), check = new El("INPUT", "checkbox"), body = new El("BODY");
+        var a = new El("INPUT", "text"), b = new El("INPUT", "text"), check = new El("INPUT", "checkbox"), rich = new El("DIV"), body = new El("BODY");
+        rich.isContentEditable = true;
         var caption = new El("SPAN", undefined, { control: b });
         var window = {};
         var document = { visibilityState: "\(visibility)", activeElement: \(before), hasFocus: function () { return true; },
                          elementFromPoint: function () { return \(hit); } };
         """)
-        context.evaluateScript(AndroidPageInput.focusJavaScript(armAt: (1, 2)))
+        let armed = context.evaluateScript(AndroidPageInput.focusJavaScript(armAt: (1, 2), richOnly: richOnly))?.toString()
+        if richOnly, armed == "none" { return "none" }
         context.evaluateScript("document.activeElement = \(active);")
         let value = context.evaluateScript(AndroidPageInput.focusJavaScript(armAt: nil, usesArmed: true))?.toString()
         XCTAssertNil(failure)
@@ -51,6 +53,26 @@ final class AndroidPageInputTests: XCTestCase {
         XCTAssertEqual(try answer(before: "b", hit: "caption", active: "b"), "field", "label を押した")
         XCTAssertEqual(try answer(before: "body", hit: "check", active: "check"), "none", "文字を打てない欄")
         XCTAssertEqual(try answer(before: "body", hit: "a", active: "a", visibility: "hidden"), "hidden", "裏のタブ")
+    }
+
+    /// アプリの中の WebView は書式の付く欄だけを相手にする(それ以外はブリッジの SET_TEXT)
+    func testOnlyRichFieldsAreTakenInAnAppWebView() throws {
+        XCTAssertEqual(try answer(before: "body", hit: "rich", active: "rich", richOnly: true), "field")
+        XCTAssertEqual(try answer(before: "body", hit: "a", active: "a", richOnly: true), "none")
+        XCTAssertEqual(try answer(before: "body", hit: "rich", active: "rich"), "field")
+        // 押さずに焦点の欄へ打つ回(armAt なし)も、普通の欄は相手にしない
+        XCTAssertEqual(try focused("a", richOnly: true), "none")
+        XCTAssertEqual(try focused("rich", richOnly: true), "field")
+        XCTAssertEqual(try focused("a", richOnly: false), "field")
+    }
+
+    private func focused(_ active: String, richOnly: Bool) throws -> String {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+        var a = { tagName: "INPUT", type: "text" }, rich = { tagName: "DIV", isContentEditable: true }, window = {};
+        var document = { visibilityState: "visible", activeElement: \(active), hasFocus: function () { return true; } };
+        """)
+        return try XCTUnwrap(context.evaluateScript(AndroidPageInput.focusJavaScript(armAt: nil, richOnly: richOnly))?.toString())
     }
 
     /// 偽の入力欄で `caretJavaScript` を評価し、答えと呼ばれた操作を返す

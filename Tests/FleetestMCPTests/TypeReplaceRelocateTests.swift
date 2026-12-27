@@ -18,25 +18,25 @@ final class TypeReplaceRelocateTests: XCTestCase {
     func testRelocatesByIdentifierAfterTheFieldMoved() {
         let before = field(1298, id: "date", y: 310)
         let after = [field(1311, id: "date", y: 457), field(1312, id: "other", y: 100)]
-        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: after)?.ref, 1311)
+        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: after, before: [before])?.ref, 1311)
     }
 
     func testRelocatesByFrameWhenThereIsNoIdentifier() {
         let before = field(5, id: nil, y: 310)
-        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: [field(9, id: nil, y: 310)])?.ref, 9)
+        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: [field(9, id: nil, y: 310)], before: [before])?.ref, 9)
     }
 
     /// 焦点のある同じ型の欄では引かない(縦に並んだフォームで焦点が次の欄へ移った画面で別の欄に打った。`ClearedFieldRelocation.relocate` の doc)
     func testDoesNotFallBackToTheFocusedFieldOfTheSameType() {
         let before = field(5, id: nil, y: 310)
         let after = [field(9, id: nil, y: 450, focused: true), field(10, id: nil, y: 100)]
-        XCTAssertNil(MCPServer.relocateAfterClear(before, in: after))
+        XCTAssertNil(MCPServer.relocateAfterClear(before, in: after, before: [before]))
     }
 
     func testRefusesWhenAmbiguousOrMissing() {
         let before = field(5, id: "a", y: 310)
-        XCTAssertNil(MCPServer.relocateAfterClear(before, in: []))
-        XCTAssertNil(MCPServer.relocateAfterClear(before, in: [field(1, id: "a", y: 1), field(2, id: "a", y: 2)]))
+        XCTAssertNil(MCPServer.relocateAfterClear(before, in: [], before: [before]))
+        XCTAssertNil(MCPServer.relocateAfterClear(before, in: [field(1, id: "a", y: 1), field(2, id: "a", y: 2)], before: [before]))
     }
 
     /// 本番の入口(server.call)で: 消去の後の木で欄の番号が変わったら、新しい番号へ打つ(撃つ前の番号のままだと
@@ -83,6 +83,6 @@ final class TypeReplaceRelocateTests: XCTestCase {
         before.placeholder = "入力"
         var moved = field(311, id: nil, y: 250)
         moved.placeholder = "入力"
-        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: [moved, field(312, id: nil, y: 600)])?.ref, 311)
+        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: [moved, field(312, id: nil, y: 600)], before: [before])?.ref, 311)
     }
 }

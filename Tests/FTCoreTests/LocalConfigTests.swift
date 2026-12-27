@@ -16,7 +16,7 @@ final class LocalConfigIssuerIdTests: XCTestCase {
         return dir.appendingPathComponent("config.json")
     }
 
-    private var fallback: String { "\(NSUserName())@\(ProcessInfo.processInfo.hostName)" }
+    private var fallback: String { "\(NSUserName())@\(LocalHostName.current)" }
 
     // MARK: - redactAccountValues
 

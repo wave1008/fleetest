@@ -552,8 +552,7 @@ extension ScrollGeometry {
         // 可動域の床は撃つ距離の床と同じ値(`minimumDragDistance`)。別の床(旧: usable > 100)を持つと、
         // 高さ 104px の一覧(usable 72.8)で距離が足りるのに黙って撃たれなかった
         guard usable > minimumDragDistance else { return nil }
-        // 0.9 掛け: フリング分の過走を抑える(過走しても次周回の再計算で戻るが、往復は遅い)
-        let distance = min(abs(jump) * 0.9, usable)
+        let distance = min(abs(jump) * dragGestureTravelRatio, usable)
         guard distance > minimumDragDistance else { return nil }
         if vertical {
             let x = container.x + container.width / 2
@@ -573,6 +572,9 @@ extension ScrollGeometry {
         let fromX = container.x + margin
         return (fromX, y, fromX + distance, y)
     }
+
+    /// 頼まれた距離のうち実際に引く割合。フリング分の過走を抑える(過走しても次周回の再計算で戻るが、往復は遅い)
+    static let dragGestureTravelRatio = 0.9
 
     /// 画面下端の a11y 空白帯の高さ(pt)。実測の空白(874-840=34)+整定位置のブレの余裕
     static let bottomUncoveredBand: Double = 48

@@ -146,7 +146,7 @@ extension RemoteRunDispatcher {
         }
         log("==> acquiring dispatch lock on \(host.sshTarget)")
         let info = RemoteDispatchLockInfo.now(
-            issuerHost: ProcessInfo.processInfo.hostName, pid: ProcessInfo.processInfo.processIdentifier,
+            issuerHost: LocalHostName.current, pid: ProcessInfo.processInfo.processIdentifier,
             issuer: LocalConfig.resolveIssuerId())
         try reclaimLeftoverLock()
         func noteLock(uncertain: Bool) {
@@ -311,7 +311,7 @@ extension RemoteRunDispatcher {
         let existing = try? sshCapture(RemoteDispatchLock.readCommand(home: layout.home))
         let sweep = Self.staleLockAutoRelease(
             lockRead: existing, myIssuer: LocalConfig.resolveIssuerId(),
-            myHost: ProcessInfo.processInfo.hostName, pidAlive: ProcessLiveness.isAlive,
+            myHost: LocalHostName.current, pidAlive: ProcessLiveness.isAlive,
             startTime: ProcessLiveness.startTime)
         guard case .release = sweep else { return .notOurs }
         switch RemoteDispatchUnlock.guardingLiveRemoteRun(

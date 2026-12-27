@@ -396,6 +396,11 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [Generated code uses the string form](../selector/typed_selector.md#notes) — `Sel` is for people who prefer to write selectors by hand.
 
 ### WebView
+- [`aria-hidden` text does not appear in the list](../selector/webview.md#what-does-not-appear) — pointing at the field under a hidden heading with `:belowInput` lands on the next field. Name the field directly.
+- [The inside of an `iframe` from another site, or of a closed shadow DOM, cannot be read](../selector/webview.md#what-does-not-appear) — a same-site `iframe` and an open shadow DOM are addressed as usual.
+- [`Caption:belowInput` is not found while the caption is out of view](../selector/webview.md#what-does-not-appear) — add `scroll:`.
+- [Icon-only buttons with no accessibility settings appear as a `button` with no name](../selector/webview.md#what-does-not-appear) — point at them from the text beside them with `:rightButton` and the like.
+- [In a release-build WebView on Android, the page does not notice text typed into a field that accepts formatting](../selector/webview.md#fields-that-accept-formatting) — the text on the screen does change, so also check how the page responds.
 - [A small scroll area in a Chrome page on Android can be skipped over or not reached](../selector/webview.md#chrome-on-android) — name the area with `scrollFrame:` or raise `maxSwipes:`.
 
 ## Test data and running a class in one place

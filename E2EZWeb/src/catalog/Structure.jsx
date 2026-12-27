@@ -226,7 +226,7 @@ const Odd = ({ report }) => (
       <Btn id="dup_target" onClick={() => report("dup:first")}>前の控え</Btn>
       <Btn id="dup_target" onClick={() => report("dup:second")}>後の控え</Btn>
     </div>
-    <div id="box_long" className="st-long">{"注意事項: 館内は全室禁煙です。ペットの同伴は事前の連絡が必要です。深夜0時から朝5時までは玄関を施錠します。チェックアウトの後のお荷物は当日中のお引き取りをお願いします。"}</div>
+    <div id="box_long" className="st-long" {...(PLAIN ? {} : { role: "group", "aria-label": "注意事項", tabIndex: 0 })}>{"注意事項: 館内は全室禁煙です。ペットの同伴は事前の連絡が必要です。深夜0時から朝5時までは玄関を施錠します。チェックアウトの後のお荷物は当日中のお引き取りをお願いします。"}</div>
   </>
 );
 

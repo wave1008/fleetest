@@ -4,12 +4,9 @@
 import AppKit
 import WebKit
 
-public struct FTRect: Equatable, Sendable { var x, y, width, height: Double }   // WebViewDOMSnapshot.swift が使う分だけ(本物は BridgeDTO.swift)
 
 /// 今のツールの既知の食い違い(docs/ui-contract.md「読み取りの既知の食い違い」)。直ったら赤になるので、表から外す
-let known = Set(["opacity-zero", "parent-opacity-zero", "clip-path", "select の値", "range の値", "<label> の名前",
-                          "aria-labelledby の名前", "覆われていない背面", "設定なし: アイコンの枠が載る", "設定なし: 誤って隠したボタンが載る"]
-    + stacked.map { "設定なし: 欄を隣の文字から指せる \($0.0)" })
+let known = Set(["覆われていない背面", "設定なし: 誤って隠したボタンが載る"] + stacked.map { "設定なし: 欄を隣の文字から指せる \($0.0)" })
 /// 設定していない版で、横に並ぶ文字 / 文字の下に広い欄がある形
 let sideBySide = ["1名", "警告を出す", "確認を出す", "新しい窓で開く", "空室を読む", "遅い空室を読む", "失敗する空室を読む", "決済へ進む", "プラン", "アクセス", "口コミ",
                   "rooms=idle", "payment=none"]   // 最後の2つは結果の表示
@@ -17,6 +14,10 @@ let stacked = [("予算", "range_budget"), ("電話", "field_tel"), ("泊数", "
                ("パスワード", "field_password"), ("要望", "area_note")]
 /// axe の違反のうち意図した罠(「隠し方」のページだけ)。「規則 要素」
 let intended: Set<String> = ["color-contrast #btn_low-contrast"]
+/// カタログにわざと置いた罠(alt の無い画像・合字のアイコン)と、日付の言い換え(見えている「6 満室」を「3月6日 満室」と読ませる)
+func isCatalogTrap(_ found: String) -> Bool {
+    ["image-alt #img_noalt", "label-content-name-mismatch #btn_lig"].contains(found) || found.hasPrefix("label-content-name-mismatch #pk_day_")
+}
 /// 設定していない版の /noa11y/parts で axe が必ず見つける規則(幅 402)。減ったら、版のどこかに設定が紛れ込んでいる
 let unsetRules: Set<String> = ["html-has-lang", "image-alt", "label", "button-name", "frame-title", "landmark-one-main", "page-has-heading-one"]
 
@@ -40,6 +41,7 @@ func abort(_ message: String) -> Never { print("❌ 試しが成り立たない:
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { abort(e.localizedDescription) }
 
     func truth(_ js: String) async throws -> Bool { try await web.evaluateJavaScript(js) as? Bool ?? false }
+    func strings(_ js: String) async throws -> [String] { try await web.evaluateJavaScript(js) as? [String] ?? [] }
     /// 人の指が当たる所に居ることを確かめてから押す(覆われていても click() は通ってしまう)
     func click(_ id: String) async throws {
         try await wait("(() => { const e = document.getElementById('\(id)'), r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && e.contains(h); })()")
@@ -308,6 +310,19 @@ func abort(_ message: String) -> Never { print("❌ 試しが成り立たない:
             check("\(path) \(Int(width)) 横に送らずに読める", try await page.truth("document.documentElement.scrollWidth <= innerWidth"))
         }
     }
+    // カタログと遷移は、目次に並ぶページを全部見る(ページを足したら自動で対象になる)
+    for index in ["/catalog", "/flows"] {
+        let listed = try await open(index, 402).strings("[...document.querySelectorAll('main a[href^=\"\(index)/\"]')].map(a => a.getAttribute('href'))")
+        check("\(index) の目次にページが並ぶ", listed.count >= 5, "\(listed.count) 件")
+        for path in [index] + Set(listed).sorted() {
+            let page = try await open(path, 402)
+            let found = try await page.axe(axe).filter { !isCatalogTrap($0) }
+            check("\(path) 402", found.isEmpty, found.joined(separator: ", "))
+            for (root, width) in [("", 320.0), ("", 1210), ("/noa11y", 320)] {
+                check("\(root)\(path) \(Int(width)) 横に送らずに読める", try await open(root + path, width).truth("document.documentElement.scrollWidth <= innerWidth"))
+            }
+        }
+    }
     let unsetFound = Set(try await open("/noa11y/parts", 402).axe(axe).map { String($0.prefix { $0 != " " }) })
     check("設定していない版の不備を axe が見つける", unsetRules.isSubset(of: unsetFound), unsetFound.sorted().joined(separator: ", "))
     for path in ["/noa11y/", "/noa11y/parts", "/noa11y/hidden", "/noa11y/payment"] {
@@ -335,14 +350,43 @@ let writing: [(String, String, [String])] = [
     ("押せる箱はボタン", "<div class=b onclick='1'>予約する</div>", ["button:予約する"]),
     ("絵の付いた押せる箱もボタン", "<div class=b style='display:flex'><svg width=16 height=16></svg><span>予約</span></div>", ["button:予約"]),
     ("囲みの無い押せる文字は文字", "<div style='cursor:pointer'>もっと見る</div>", ["もっと見る"]),
-    ("押せるカードは全体と部品", "<div class=b><b>宿A</b> <span>和室</span></div>", ["宿A 和室", ">宿A", ">和室"]),
+    ("押せるカードは全体と部品", "<div class=b><b>宿A</b> <span>和室</span></div>", ["button:宿A 和室", ">宿A", ">和室"]),
     ("flex で割れた値は全体も出す", "<div style='display:flex'><span>12,000</span><span>円</span></div>", ["12,000円", ">12,000", ">円"]),
     ("flex の離れた項目は別", "<div style='display:flex;justify-content:space-between'><span>名前</span><span>値</span></div>", ["名前", "値"]),
-    ("ラベルの文字と欄", "<label>メール <input id=m></label>", ["メール", "textField:#m"]),
+    ("ラベルの文字と欄", "<label>メール <input id=m></label>", ["メール", "textField:メール#m"]),
+    ("名前の文字が帯に隠れた欄は、名前を持たない", "<div style='position:relative'><label for=m style='display:block;height:40px'>メール</label><input id=m><div style='position:absolute;top:0;left:0;width:300px;height:40px;background:#fff'>帯</div></div>", ["textField:#m", "帯"]),
+    ("送られて見えない名前も使わない", "<div style='height:60px;overflow:hidden'><div style='margin-top:-40px'><label for=m style='display:block;height:40px'>メール</label><input id=m></div></div>", ["textField:#m"]),
+    ("帯に隠れた名前も使わない(label が欄を包む作り)", "<div style='position:relative'><div style='position:absolute;top:0;left:0;width:300px;height:40px;background:#fff;z-index:2'></div><label style='display:block'><span style='display:block;height:40px'>メール</span><input id=m></label></div>", ["textField:#m"]),
+    ("読み上げ専用の名前は使う", "<label for=m style='position:absolute;width:1px;height:1px;overflow:hidden'>メール</label><input id=m>", ["textField:メール#m"]),
+    ("欄の中に重ねた名前", "<div style='position:relative'><input id=m style='width:200px;height:40px'><label for=m style='position:absolute;left:8px;top:8px;pointer-events:none'>メール</label></div>", ["textField:メール#m", "メール"]),
+    ("押せるカードの上のハート", "<div class=b style='position:relative'><p>宿A</p><div id=h style='position:absolute;right:8px;top:8px;width:44px;height:44px'><svg width=24 height=24></svg></div></div>", ["button:宿A", ">宿A", ">button:#h"]),
     ("文がボタンで分かれる", "<div>あと3件 <button>見る</button> 残りは明日</div>", ["あと3件", "button:見る", "残りは明日"]),
     ("隠した文字は含めない", "<p>空室<span style='display:none'>あり</span></p>", ["空室"]),
     ("表のセルは別", "<table><tr><td>1</td><td>2</td></tr></table>", ["1", "2"]),
     ("リンクの並びは別", "<p id=nav><a href='#'>A</a> <a href='#'>B</a></p>", ["link:A", ">A", "link:B", ">B"]),
+    ("段の違う押せるカードも全体と部品", "<div class=b id=c><div>宿A</div><div>和室</div></div>", ["button:宿A 和室#c", ">宿A", ">和室"]),
+    ("絵だけの押せる箱", "<div class=b id=c><svg width=16 height=16></svg></div>", ["button:#c"]),
+    ("部品の並びは、id があってもまとめない", "<div id=r style='display:flex'><div class=b>春</div><div class=b>夏</div></div>", ["button:春", "button:夏"]),
+    ("離れた値の並びは、id があれば全体も出す", "<div id=r style='display:flex;gap:20px'><span>大人</span><span>2名</span></div>", ["大人 2名#r", ">大人", ">2名"]),
+    ("見た目の違う、CSS で足した札は別", "<style>.need::after{content:'必須';color:red}</style><p class=need>お名前</p>", ["お名前", ">必須"]),
+    ("続きに見える、CSS で足した文字は含める", "<style>.yen::before{content:'¥'}</style><p class=yen>8,800</p>", ["¥8,800"]),
+    ("記号だけの飾りは含めない", "<style>.sep::after{content:'/'}</style><p class=sep>ホーム</p>", ["ホーム"]),
+    ("見た目の大文字", "<p style='text-transform:uppercase'>sale</p>", ["SALE"]),
+    ("ふりがなは含めない", "<p>京都の<ruby>祇園<rt>ぎおん</rt></ruby>です</p>", ["京都の祇園です"]),
+    ("大きさ 0 の文字は出さない", "<p><span style='font-size:0'>favorite</span>保存</p>", ["保存"]),
+    ("1文字ずつに割って隠した見出しは、読みで出す", "<h3 aria-label='京都の宿'><span aria-hidden=true>京都</span><span aria-hidden=true>の宿</span></h3>", ["京都の宿"]),
+    ("ボタンの中の太字は部品にしない", "<button><b>予</b>約する</button>", ["button:予約する"]),
+    ("絵だけのボタンの名前は、読み上げ専用の文字", "<button><svg width=16 height=16></svg><span style='position:absolute;width:1px;height:1px;overflow:hidden'>検索</span></button>", ["button:検索"]),
+    ("閉じた details の中は出さない", "<details><summary>駐車場</summary>6台</details>", ["button:駐車場"]),
+    ("枠で切れた行は出さない", "<div style='height:30px;overflow:hidden'><p style='margin:0;height:30px'>1行目</p><p style='margin:0;height:30px'>2行目</p></div>", ["1行目"]),
+    ("透明な親の中は出さない", "<div style='opacity:0'><p>見えない</p></div><p>見える</p>", ["見える"]),
+    ("透明な面の下の文字は見えている", "<div style='position:relative'><p>地図</p><div style='position:absolute;inset:0'></div></div>", ["地図"]),
+    ("塗った面の下の文字は見えない", "<div style='position:relative'><p>地図</p><div style='position:absolute;inset:0;background:#fff'>手前</div></div>", ["手前"]),
+    ("指を通す吹き出し", "<div style='position:relative'><p>本文</p><p style='position:absolute;top:60px;pointer-events:none'>説明</p></div>", ["本文", "説明"]),
+    ("同じサイトの iframe の中", "<iframe id=f srcdoc='<button id=k>枠の中</button>' width=200 height=80></iframe>", ["button:枠の中#k"]),
+    ("影の木の中", "<div id=h></div><script>document.getElementById('h').attachShadow({mode:'open'}).innerHTML='<button>影の中</button>'</script>", ["button:影の中"]),
+    ("隠したチェックの代わりの label", "<label><input type=checkbox id=k checked style='display:none'>朝食</label>", ["checkBox:朝食#k"]),
+    ("半分覆われたボタンは、見えている側を押す", "<div style='position:relative;height:100px'><button id=u style='position:absolute;top:0;width:200px;height:90px'>奥</button><div style='position:absolute;top:30px;width:200px;height:60px;background:#fff'>手前</div></div>", ["button:奥#u", "手前"]),
     ("本文まるごと押せる指定は印にならない", "<style>body{cursor:pointer}</style><p>朝 <span>昼</span></p>", ["朝 昼"]),
 ]
 

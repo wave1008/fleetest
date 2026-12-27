@@ -18,6 +18,9 @@ paths:
   - "E2EYApp*/**"
   - "TestProjects/E2EY-*/**"
   - "Scripts/e2ey.sh"
+  - "E2EZ*/**"
+  - "TestProjects/E2EZ-*/**"
+  - "Scripts/e2ez.sh"
   - "Tests/FleetestTests/DeepLinkSchemeSyncTests.swift"
 ---
 
@@ -40,6 +43,13 @@ paths:
 **実アプリで頻出しツールの判定を直撃する作りの SUT がさらに5つ**(`E2EYAppCMP/` 等 → TestProjects/E2EY-*。
 入れ子スクロール・反転チャット・読み込み中の骨組み・途中まで払うスワイプ 等。画面は A1〜A17 のうち iOS が 16・他は 14。回すのは `Scripts/e2ey.sh`)。
 契約は `E2EYAppCMP/docs/ui-contract.md`(各画面の「罠」は意図して残す性質 = SUT 側で回避しない。下の E2EY の項)
+
+**WebView の中の本物の Web アプリを操作する SUT がさらに5つ**(`E2EZAppCMP/` 等の殻 + `E2EZWeb/` の予約サイト → TestProjects/E2EZ-*。回すのは
+`Scripts/e2ez.sh` = サーバーを起こして回し、終わったら止める。`--serve` はサーバーだけ)。画面は Web にだけある。契約は `E2EZWeb/docs/ui-contract.md`・
+部品と遷移のカタログは `E2EZWeb/docs/catalog/`。
+- **同じ画面を2つの版で持つ**(`/…` = アクセシビリティを正しく設定・`/noa11y/…` = `div` にクリックを付けただけ)。文言・`#id`・結果は同じで、マークアップだけが違う
+- **シナリオは画面に見えている文字だけで書く**(`#id` は結果の表示 `#txt_*` を読むときだけ)。書けない・外れる形は、シナリオで避けずにツールの側を疑う(DR-389〜391)
+- 読み取りの JS を変えたら `E2EZWeb/scripts/probe-dom.sh`(期待値つき・デバイス不要)。1ページを見るのは `scripts/read-dom.sh <パス> <画像.png>`
 
 - **iOS のプロジェクトは `project.xcproj`(Xcode 27.2 の JSON 形式)を直接編集する**(DR-152。Runner + `E2EAppIOS` / `E2EXAppIOS` / `E2EYAppIOS` +
   `E2EAppCMP` / `E2EXAppCMP` / `E2EYAppCMP`)。**手書きで作り直さず既存を編集する**(xcodegen が暗黙に足していた既定値

@@ -177,7 +177,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 ### Components: WebView and browsers
 
 - [In iOS xcuitest mode, an HTML id cannot be used as `#id`](../selector/webview.md#id-availability-depends-on-the-read-path)
-- [A link appears as two elements with the same label](../selector/webview.md#links-appear-as-two-elements) — add the type, as in `.link&&Label`.
+- [Point at things by the text you see on screen](../selector/webview.md#write-what-you-see-on-the-screen) — a link inside a sentence can be addressed by the whole sentence or by the link text alone.
 - [Write an input field with both its id and its placeholder, as in `#email_input||#Email`](../selector/webview.md#write-input-fields-as-two-clauses) — which one appears depends on the environment.
 
 ### Link

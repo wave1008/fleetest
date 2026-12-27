@@ -22,10 +22,13 @@ public enum ClearedFieldRelocation {
     /// ③型と枠が同じ要素が1つ ④型と空でない placeholder / ラベルが同じ要素が1つ(id の無い欄がキーボードで動いた形 = アラートの入力欄。
     /// 横の位置と幅が同じものだけ = 縦の移動に限る)⑤その型の欄が木に1つだけで同じ列。**「焦点のある同じ型の要素」では引かない** —— 縦に並んだフォームは欄の x と幅が
     /// そろうので「同じ列」は区別にならず、消去で焦点が次の欄へ移った画面で別の欄に打つ(引けなければ呼び手は撃たずに失敗)
-    public static func relocate(_ element: ElementInfo, in elements: [ElementInfo],
+    /// `before` = 消去の前の木。**同じ名前の欄が並ぶ Web のフォームは、ページのずれを足した位置に居る欄だけを採る**
+    /// (消去とキーボードでページが送られ、名前で引くと別の欄が先に当たる)
+    public static func relocate(_ element: ElementInfo, in elements: [ElementInfo], before: [ElementInfo],
                                 locate: (() -> ElementInfo?)? = nil) -> ElementInfo? {
         func only(_ matches: [ElementInfo]) -> ElementInfo? { matches.count == 1 ? matches[0] : nil }
         if let id = element.identifier, !id.isEmpty { return byIdentifier(element, id: id, in: elements) }
+        if hasTwin(element, in: before) || hasTwin(element, in: elements) { return movedTwin(element, before: before, after: elements) }
         if let found = locate?(), found.type == element.type { return found }
         if let same = only(elements.filter { $0.type == element.type && $0.frame == element.frame }) { return same }
         // ③b 型・左上の位置・高さが同じで、幅だけ変わった要素が1つ(編集を始めると欄の右に付属のボタンが出て欄が縮む = 標準アプリの
@@ -51,6 +54,52 @@ public enum ClearedFieldRelocation {
     public static func keepsFocusOffTree(_ tree: SnapshotResponse, driver: AppDriver) -> Bool {
         driver.verifiesTypedText && KeyboardWait.isShown(tree) && !tree.elements.contains { $0.focused == true }
     }
+    /// 消去の後、Web ページが自分で送られて欄が画面の外へ出たときに、欄を探しに戻す指の向き(nil = 送られたと言えない・欄が Web の部品でない)。
+    /// iOS の WebKit は焦点とキーボードの出入りでページを送り、欄を画面の外に残すことがある。人は少し戻して欄を見つける。
+    /// 根拠は両方の木にある Web の部品の縦のずれだけ: 貼り付いた帯(ずれ 0)を除いた残りが全部同じ向きに動いているとき。
+    /// 部品が入れ替わっただけのページ(別の画面へ移った)は向きが言えない = 探さない
+    public static func fingerBack(to element: ElementInfo, before: [ElementInfo], after: [ElementInfo]) -> FTSwipeDirection? {
+        guard element.web == true else { return nil }
+        let shifts = pageShifts(before: before, after: after).filter { abs($0) > 1 }
+        guard let first = shifts.first, shifts.allSatisfy({ ($0 < 0) == (first < 0) }) else { return nil }
+        return first < 0 ? .down : .up
+    }
+
+    /// 両方の木に1つずつ居る Web の部品の、下端の縦のずれ
+    private static func pageShifts(before: [ElementInfo], after: [ElementInfo]) -> [Double] {
+        func places(_ elements: [ElementInfo]) -> [String: Double] {
+            let named = elements.filter { $0.web == true }.compactMap { e -> (String, Double)? in
+                let name = [e.identifier, e.label].compactMap { $0 }.first { !$0.isEmpty }
+                return name.map { ("\(e.type)|\($0)", e.frame.y + e.frame.height) }
+            }
+            return Dictionary(grouping: named, by: \.0).compactMapValues { $0.count == 1 ? $0[0].1 : nil }
+        }
+        let old = places(before)
+        return places(after).compactMap { key, y in old[key].map { y - $0 } }
+    }
+
+    private static func isTwin(_ a: ElementInfo, of b: ElementInfo) -> Bool {
+        a.web == true && a.type == b.type && a.label == b.label && a.placeholder == b.placeholder
+    }
+
+    private static func hasTwin(_ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        element.web == true && elements.filter { isTwin($0, of: element) }.count > 1
+    }
+
+    /// 同じ名前の欄のうち、ページのずれを足した位置にちょうど居る1つ。貼り付いた帯・間の1行が消えたページではずれが1つに決まらないので、
+    /// 見えたずれ(と 0)を全部試し、2つ以上の欄に当たったら nil(別の欄に打たない)。1 = 枠の座標の丸めの幅
+    private static func movedTwin(_ element: ElementInfo, before: [ElementInfo], after: [ElementInfo]) -> ElementInfo? {
+        let shifts = pageShifts(before: before, after: after) + [0]
+        let hits = after.filter { field in
+            isTwin(field, of: element) && abs(field.frame.x - element.frame.x) <= 1
+                && shifts.contains { abs(field.frame.y - element.frame.y - $0) <= 1 }
+        }
+        return hits.count == 1 ? hits[0] : nil
+    }
+    /// 戻す払いの本数。ページが自分で送る量は1画面まで = 2本で必ず行き過ぎる
+    static let swipesBack = 2
+    static let scrolledBackNote = "the page had scrolled the field off the screen while it was being cleared, so it was scrolled back"
+
     public static let typedOffTreeNote = "typed into the field that still had focus — it was not on the screen while the keyboard was up,"
         + " so the text was not read back"
 
@@ -64,8 +113,9 @@ public enum ClearedFieldRelocation {
 
 extension ClearedFieldRelocation {
     /// 消去の後の木で、消した欄と**同じ欄**を引き直す(nil = 撃たない)。判定は MCP と共有(`ClearedFieldRelocation.relocate`)
-    static func relocateAfterClear(_ element: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse) -> ElementInfo? {
-        ClearedFieldRelocation.relocate(element, in: snapshot.elements,
+    static func relocateAfterClear(_ element: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse,
+                                   before: [ElementInfo]) -> ElementInfo? {
+        ClearedFieldRelocation.relocate(element, in: snapshot.elements, before: before,
                                         locate: { LocatorResolver.resolve(step: step, in: snapshot)?.0 })
     }
 }

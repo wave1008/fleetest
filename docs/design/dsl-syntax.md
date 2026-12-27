@@ -153,8 +153,9 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   実行前に `.型&&ラベル` を案内して落とす。
   `[n]` は**型に限らずどの組み合わせにも効く**(`#list >> [3]` / `*行*&&[2]`)。
   絞り込み条件が1つも無い節(`[2]` 単独)はスコープの中でしか書けない
-- **型エイリアス**: `.input` = `textField|secureTextField` / `.widget` = OS を跨いで保証される役割型
-  (`button` `staticText` `textField` `secureTextField` `switch`)。
+- **型エイリアス**: `.input` = `textField|secureTextField|searchField` / `.widget` = `.input` + `button` `staticText` `switch` `checkBox`。
+  Web の複数行の欄(`web` の `textView`)は両方に含める(外すと `ご要望:belowInput` がすぐ下の欄を飛ばして次の欄へ打つ)。ネイティブの
+  `textView` は読むだけの文字のことがある(固定コーパスの iOS のマップの「駅」)ので含めない(`FlowTypeAlias.matches`)。
   **役割不明の `clickable` は `.widget` に入れない**(容器やリスト行を掴まないため)。
   1つの実型で足りる名前(`.label` → `.staticText` 等)はエイリアスにしない = 語彙を増やさない
 - **素の文字列は完全一致だけ**。部分一致を暗黙のフォールバックにすると
@@ -165,8 +166,8 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
 - **画面には出ているのに当たらない**残りの形として、**本文が複数ノードに割れている**ときは
   失敗メッセージが `the text is split across N elements ("2026年" + "2月18日")` を出す
   (`LocatorResolver.splitTextHint`。DSL と MCP が共有)。Web の本文は `<span>` や強調で普通に割れ、
-  **インラインだけの塊は DOM 側で1ノードへ畳んでいる**(`WebViewDOMSnapshot.isInlineTextBlock`)が、
-  間に役割を持つ要素やブロック級の子が挟まると畳めない。**畳めないものを無理に畳むと
+  **1つに読める塊は DOM 側で1ノードにしている**(DR-390。`WebViewDOM.javaScript` の `addWriting`)が、
+  書式や囲みが違う・ブロック級の子が挟まる文字は別のノードになる。**それを無理に畳むと
   操作対象を潰す**ので、木は変えず言葉で伝える。繋いで見るのは**連続する最大4件**まで
   (増やすと偶然の連結で当たる)。受け手報告 2026-08-20 の実例: 画面末尾に見えている
   「2026年2月18日 改訂」が木では3ノードで `*2026年2月18日*` が両 OS とも空振りした。
@@ -883,9 +884,8 @@ select("#btn_ok"); textIs("OK")                 // 暗黙(トップレベルの�
   **失敗時は節ごとの内訳を出す**(`実際 4(内訳: text=許可 2件 / text=別名 2件)`)。
   総数だけだと「どの節が想定より多く拾ったのか」が分からず、直すのに snapshot の取り直しが要る。
   重複は先に現れた節に数えるので**内訳の合計は必ず表示件数と一致する**(`LocatorResolver.unionByClause`)。
-  **親子で同じ条件に当たっているとき**(ボタンとその内側の Text)は、直し方まで添える
-  (`型で絞ると 3 件(例 .button&&…)`)。フレームワーク一般の性質で利用者は必ず一度は踏むが、
-  メッセージが無いと `countIs("項目", 3)` が 6 を返す理由に辿り着けない(`StepExecutor.nestingHint`)
+  **親子で同じラベルに当たっているとき**(ボタンとその内側の Text)は1つと数える(DR-389)。型や `#id` だけの節は
+  木の要素をそのまま数えるので、親子の重なりで件数が増えた失敗には直し方を添える(`StepExecutor.nestingHint`)
 - **失敗メッセージのロケータ表示は節を `||` で連ねる**(`FlowStep.locatorSummary`)。
   `(fallback: …)` と呼ばない(`||` は和集合で、「片方だけ使われる」という誤った期待を与えるため)
 

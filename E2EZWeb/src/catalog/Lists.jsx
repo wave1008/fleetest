@@ -196,7 +196,7 @@ function Chat({ report }) {
   const [messages, setMessages] = useState([["me", "7月18日に2名で予約しました。", "9:58"], ["them", "確認いたしました。", "9:59"], ["me", "夕食の時間は選べますか?", "10:00"], ["them", "18時か19時をお選びいただけます。", "10:01"], ["me", "では18時でお願いします。", "10:01 既読"], ["them", "ご予約ありがとうございます。", "10:02"], ["me", "駐車場は使えますか?", "10:05"], ["them", "はい、1台分をお取りします。", "10:06"], ["me", "助かります。", "10:07"], ["them", "当日はお気をつけてお越しください。", "10:08"]]);
   return (
     <>
-      <H as="div" id="box_chat" className="ls-scroll ls-chat" a={{ role: "log", "aria-label": "宿とのやりとり" }}>
+      <H as="div" id="box_chat" className="ls-scroll ls-chat" a={{ role: "log", "aria-label": "宿とのやりとり", tabIndex: 0 }}>
         {[...messages].reverse().map(([who, text, at]) => (
           <div key={text} className={`ls-msg ${who}`}><span className="ls-bubble">{text}</span><span className="ls-at">{at}</span></div>
         ))}

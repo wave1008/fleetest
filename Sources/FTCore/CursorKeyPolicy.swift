@@ -68,6 +68,12 @@ public enum CursorKeyPolicy {
 /// 空と読めた欄への当て推量の削除(読めない空白への備え)を省いてよいか。打鍵は欄でなくアプリの入力先へ届くので、入力先が
 /// まだ前の欄を向いていると、前の欄の末尾を消す(Flutter で、パスワード欄への `type` の間に前の欄の8文字 = 削除の本数ぶんが消えた)
 public enum BlindDeletePolicy {
+    /// Web の書式を付けられる欄(contenteditable)は、空でも詰め物の改行を1つ持ち、XCUITest の値は "\n" になる(削除では消えない)。
+    /// 本物の改行は削除で消えるので、**欄の右端を押してから(2周目)消しても減らなかった**ときだけ詰め物とみなす
+    public static func isWebFillerBreak(_ text: String, isTextView: Bool, rounds: Int, stagnantRounds: Int, onWebPage: () -> Bool) -> Bool {
+        text == "\n" && isTextView && rounds >= 2 && stagnantRounds >= 1 && onWebPage()
+    }
+
     /// 伏せ字の欄は空白も伏せ字で値に出る(実測: Flutter・React Native・Compose・SwiftUI で空白3つが `•••`)ので、値が空なら中身は無い。
     /// 例外はプレースホルダ自体が伏せ字の並びの欄(`••••••`)= 値がどちらか決まらないので、空と言わない
     public static func isKnownEmpty(isMasked: Bool, value: String?, placeholder: String?) -> Bool {

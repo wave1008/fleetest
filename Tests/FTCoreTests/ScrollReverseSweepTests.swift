@@ -91,6 +91,17 @@ final class ScrollReverseSweepTests: XCTestCase {
     }
 
     /// witness の前提: 既定のスワイプでは `#jrow_05` は**両端のどちらでも木に出ない**
+    /// 低い枠(高さ 82)でも逆走査のドラッグは床を越える。普通の枠は半分のまま・床より低い枠は撃たない
+    func testTheReverseDragFitsALowArea() {
+        func drag(_ height: Double) -> (fromX: Double, fromY: Double, toX: Double, toY: Double)? {
+            ScrollGeometry.dragGesture(jump: -ScrollRecoveryGeometry.reverseSweepJump(extent: height),
+                                       container: FTRect(x: 0, y: 100, width: 300, height: height))
+        }
+        XCTAssertGreaterThan(drag(82).map { $0.toY - $0.fromY } ?? 0, ScrollGeometry.minimumDragDistance)
+        XCTAssertEqual(ScrollRecoveryGeometry.reverseSweepJump(extent: 400), 200)
+        XCTAssertNil(drag(60))
+    }
+
     func testTheTargetIsNeverVisibleAtEitherEnd() async throws {
         let driver = JumpScreenDriver()
         let top = try await driver.snapshot().elements.compactMap(\.identifier)

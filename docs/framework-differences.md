@@ -446,6 +446,13 @@ Android の4 SUT と RN iOS は、どの部品もオン/オフとも a11y が判
 | Android | a11y + debuggable なら CDP で DOM | 実タッチ | C |
 
 - interop かどうかは **WKWebView ごとに祖先のクラス名で**決める(アプリ単位で決めない。add-to-app で混ざるため)
+- iOS in-app の改行キー: `insertText("\n")` ではページの `keydown` が動かず、Enter で検索・送信する欄が反応しない → ページへキーのイベントを送る(`ftWebPressReturn`)
+- Web のつまみ(`input type=range`): DOM の番号はブリッジの番号ではないので値の口に渡せない → 帯の上のタップで合わせる(両 OS)
+- Web の書式の付く欄(contenteditable): Android の `SET_TEXT` は input イベントを出さない → CDP で打つ(debuggable な WebView だけ)。iOS は in-app の入力で届く
+- iOS の Web の二度押し・つまみ: XCUITest の二度押しは WebKit が click 1回にし、`adjust` はつまみを掴まない → 二度押しは in-app、つまみはランナーが引く
+- Android の実タッチは、払いを自分で受け取る部品(`touch-action: none`)の上から始まるとページが動かない。iOS in-app はページの位置を直接動かすので影響しない
+- **React Native(react-native-webview 13)**: ① iOS は、iframe の `srcDoc` を `about:srcdoc` への移動として届け、既定の `originWhitelist`(http / https だけ)が弾く = 枠が空のまま(Android は出る)→ アプリの設定。② `window.open` の窓は URL を受け取って別の WebView で開き直す形なので、開いた側とつながらず、窓の中の `window.close()` が効かない(両 OS)→ シナリオは殻の「戻る」で閉じる(`E2EZWeb/docs/ui-contract.md`)
+- iOS の xcuitest モードの Web は OS の木なので、`#id`・内側の送れる枠・見た目に合わせた文字のまとめ・`isPutAway` 等の DOM の補正が1つも無い(E2EZ-CMP の `/noa11y` を画面の文字だけで確かめる形に変えて回し、23 本中 6 本だけ合格・2026-12-27)→ Web の画面は inapp-boost で回す
 - **B**: WebView の中の `#id` は経路で出たり出なかったりする(DOM 経路は出る・WebView 124 は placeholder だけ・150 は id だけ)
   → 入力欄は `#wv_input||#WebView 入力` のように**2つ並べて書く**。初回表示は SUT で 0〜8 秒違う(ネイティブ Android は即時・
   Flutter Android は約8秒)→ `waitSeconds:` を長めに

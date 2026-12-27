@@ -14,9 +14,10 @@ extension MCPServer {
     /// 一致なしは何も撃たずに断る。**複数一致は DSL の tap と同じ要素(ツリー順で `[n]` 番目・既定は先頭)を採る**
     /// `inferring`: 容器推定(`containerInferenceEnabled(args)` = プロファイルの値。ステップに載せないと解決が環境変数だけを見る)
     static func resolveSelectorTarget(_ text: String, in snapshot: SnapshotResponse, isAndroid: Bool,
-                                      inferring: Bool, framework: AppUIFramework? = nil) throws -> (element: ElementInfo, note: String) {
+                                      inferring: Bool, framework: AppUIFramework? = nil,
+                                      act: SelectorAct = .tap) throws -> (element: ElementInfo, note: String) {
         let parsed = try parseSelectorArgument(text, argument: "selector")
-        var step = selectorStep(parsed)
+        var step = selectorStep(parsed, act)
         step.containerInference = inferring
         guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else {
             throw MCPError(noMatchMessage(text, parsed: parsed, in: snapshot, isAndroid: isAndroid, framework: framework,
@@ -84,7 +85,8 @@ extension MCPServer {
 
     /// 呼び手の `args` が selector を持つなら、解決して `ref` を足した引数で `run` を撃つ(`selector` は残す = 下書きが読む)。
     /// 解決は撮り直した木で行う(ref の番号は撮り直しで消えるが selector は消えない、が使う理由)
-    func withSelectorTarget(_ args: [String: Any],
+    /// `act` = シナリオの行の動詞(同じセレクタでも、欄を操作する行と、文字の位置を押す行で相手が違う)
+    func withSelectorTarget(_ args: [String: Any], _ act: SelectorAct = .tap,
                             run: ([String: Any]) async throws -> [[String: Any]]) async throws -> [[String: Any]] {
         guard let selector = args["selector"] as? String else { return try await run(args) }
         let d = try await driver(args)
@@ -100,7 +102,7 @@ extension MCPServer {
             do {
                 target = try Self.resolveSelectorTarget(selector, in: snapshot, isAndroid: isAndroid,
                                                         inferring: containerInferenceEnabled(args),
-                                                        framework: knownUIFramework(args: args))
+                                                        framework: knownUIFramework(args: args), act: act)
                 break
             } catch let miss as MCPError {
                 let parsed = try? Self.parseSelectorArgument(selector, argument: "selector")
@@ -244,8 +246,17 @@ extension MCPServer {
         AmbiguousMatch.separateCount(locator, acted: acted, in: snapshot.elements)
     }
 
-    static func selectorStep(_ parsed: FTSelector) -> FlowStep {
-        FlowStep(action: "tap", locator: parsed.primary, fallbacks: parsed.fallbacks.isEmpty ? nil : parsed.fallbacks)
+    /// selector を取るツールに当たるシナリオの行(`FlowStep.action` と `linkText:` の有無)。長押しは DSL でも `tap`
+    enum SelectorAct: String {
+        case tap, doubleTap, type, clearInput, setSliderValue, setPickerValue
+        case linkText
+    }
+
+    static func selectorStep(_ parsed: FTSelector, _ act: SelectorAct = .tap) -> FlowStep {
+        var step = FlowStep(action: act == .linkText ? "tap" : act.rawValue, locator: parsed.primary,
+                            fallbacks: parsed.fallbacks.isEmpty ? nil : parsed.fallbacks)
+        if act == .linkText { step.linkText = "" }   // 値は選び方に使わない(在るかだけを見る)
+        return step
     }
 
     /// 呼び手が渡した selector の耐久性(下書き用)。**撃つときと同じ解決で、実際に当たった書き方**(`a||b` の後ろ側を含む)を見る:

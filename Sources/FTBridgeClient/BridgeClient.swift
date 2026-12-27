@@ -411,7 +411,7 @@ public final class BridgeClient: AppDriver, Sendable {
         let nextRef = (response.elements.map(\.ref).max() ?? 0) + 1
         // **density: 1**(iOS の a11y frame は既に pt。Android は物理 px なので density を掛ける)
         let added = WebViewDOM.elements(payload: payload, webViewFrame: frame,
-                                        density: 1, startingRef: nextRef, scrollAreas: false)
+                                        density: 1, startingRef: nextRef)
         let kept = webView.map { WebViewDOM.droppingWebViewSubtree(response.elements, webView: $0) }
             ?? response.elements
         response.elements = WebViewDOM.insertingDOM(added, after: webView, into: kept)
@@ -423,6 +423,13 @@ public final class BridgeClient: AppDriver, Sendable {
     }
 
     private func readBrowserDOM(_ target: BrowserDOMTarget) async -> WebViewDOM.Payload? {
+        guard let payload = await readBrowserDOMOnce(target) else { return nil }
+        guard let delay = WebViewDOM.rereadDelay(payload) else { return payload }
+        try? await Task.sleep(for: .seconds(delay))
+        return await readBrowserDOMOnce(target) ?? payload
+    }
+
+    private func readBrowserDOMOnce(_ target: BrowserDOMTarget) async -> WebViewDOM.Payload? {
         switch target {
         case .simulator(let udid): return await SafariWebInspector.read(udid: udid)
         case .physical(let udid): return await SafariWebInspector.read(physicalUDID: udid)

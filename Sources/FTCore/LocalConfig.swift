@@ -118,7 +118,7 @@ public struct LocalConfig: Codable, Sendable, Equatable {
         if let env = environment["FT_ISSUER"], !env.isEmpty { return (env, true) }
         let config = load(from: configURL ?? Self.url(environment: environment))
         if let issuer = config.issuerId, !issuer.isEmpty { return (issuer, true) }
-        return ("\(NSUserName())@\(ProcessInfo.processInfo.hostName)", false)
+        return ("\(NSUserName())@\(LocalHostName.current)", false)
     }
 
     /// 設定ファイルの場所: $XDG_CONFIG_HOME/fleetest/config.json(既定 ~/.config/fleetest/config.json)

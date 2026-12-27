@@ -121,6 +121,8 @@ function Shell() {
       ref={target === main ? mainRef : undefined}
       source={{ uri: target.url }}
       webviewDebuggingEnabled
+      // 既定(http / https だけ)だと、iOS は iframe の srcDoc(about:srcdoc)を読み込まない
+      originWhitelist={['http://*', 'https://*', 'about:*']}
       // Android の WebView は文字の倍率を作った時にしか読まない
       textZoom={Math.round(fontScale * 100)}
       onLoadStart={({ nativeEvent }) => {

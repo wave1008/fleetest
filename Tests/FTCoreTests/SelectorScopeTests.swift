@@ -176,6 +176,18 @@ final class SelectorScopeTests: XCTestCase {
         XCTAssertEqual(refs("button"), [4])
     }
 
+    /// 検索欄と Web の複数行の欄は打てる欄。ネイティブの textView は読むだけの文字のことがある(iOS のマップの場所の画面)ので含めない
+    func testInputAliasTakesSearchFieldsAndWebTextAreasOnly() {
+        var webArea = node(1, "textView", depth: 1)
+        webArea.web = true
+        let elements = [webArea, node(2, "textView", depth: 1), node(3, "searchField", depth: 1)]
+        for alias in ["input", "widget"] {
+            XCTAssertEqual(LocatorResolver.candidates(FlowLocator(type: alias), elements: elements)?.map(\.ref), [1, 3], alias)
+        }
+        XCTAssertEqual(LocatorResolver.candidates(FlowLocator(type: "textField"), elements: elements)?.map(\.ref), [])
+        XCTAssertEqual(LocatorResolver.candidates(FlowLocator(type: "textView"), elements: elements)?.map(\.ref), [1, 2])
+    }
+
     // MARK: - 相対セレクタ(基準が先・対象が後)
 
     /// 設定画面のような「ラベル(左)+ 無ラベルのスイッチ(右)」が縦に 2 行。
@@ -259,6 +271,17 @@ final class SelectorScopeTests: XCTestCase {
         var locator = FlowLocator(label: "数量")
         locator.relative = [FlowRelativeStep(direction: .right)]
         XCTAssertEqual(LocatorResolver.matchDetailed(locator, elements: elements)?.0.identifier, "plus")
+    }
+
+    /// 型を書かない方向は、チェックボックスも対象にする(同じ部品が OS によって button / switch / checkBox になる)
+    func testDirectionDefaultFilterTakesCheckBox() {
+        let elements = [
+            node(1, "checkBox", depth: 1, id: "chk", x: 0, y: 0, width: 24, height: 24),
+            node(2, "staticText", depth: 1, label: "鈴木 様", x: 60, y: 0, width: 80, height: 24),
+        ]
+        var locator = FlowLocator(label: "鈴木 様")
+        locator.relative = [FlowRelativeStep(direction: .left)]
+        XCTAssertEqual(LocatorResolver.matchDetailed(locator, elements: elements)?.0.identifier, "chk")
     }
 
     func testRelativeStepsChain() {

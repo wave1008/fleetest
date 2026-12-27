@@ -721,4 +721,10 @@ final class SliderValueTests: XCTestCase {
             driver: settled, reported: SliderValueOutcome(value: "30", steps: 1), frame: frame, area: frame, identifier: "s", wanted: 30)
         XCTAssertNotNil(held)
     }
+
+    /// 位置を答えない部品(Web の range は常に 0)を小さい値へ合わせる: 動かす前の位置を信じず、両端を読む
+    func testAPartThatAlwaysReportsPositionZeroCanGoDown() async throws {
+        let got = try await SliderValueLoop.byPosition(start: (0, "80"), wanted: 30, resolution: 1.0 / 300) { String(Int(($0 * 100).rounded())) }
+        XCTAssertEqual(got.value, "30")
+    }
 }

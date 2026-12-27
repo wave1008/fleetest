@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 手順 | SUT の Flutter・React Native・Compose Multiplatform の版上げ | SUT の UI フレームワークの版を上げるとき | SUT の画面の契約(→ E2EAppCMP/docs/ui-contract.md) |
 
-fleetest 自身の SUT(E2E・E2EX・E2EY)の Flutter・React Native・Compose Multiplatform を最新の安定版へ
+fleetest 自身の SUT(E2E・E2EX・E2EY・E2EZ)の Flutter・React Native・Compose Multiplatform を最新の安定版へ
 上げるときの手順と、2026-10-13 に Flutter 3.44.7 → 3.47.7・RN 0.86.2 → 0.87.1 を上げたときに踏んだ罠。
 **受け手が作るアプリは新しい版で作られる**ので、SUT が古いままだと受け手が最初に踏む不具合を先に見つけられない。
 
@@ -12,9 +12,9 @@ fleetest 自身の SUT(E2E・E2EX・E2EY)の Flutter・React Native・Compose Mu
 
 | フレームワーク | SUT(3系統とも同じ版に揃える) | 版の宣言 |
 |---|---|---|
-| Flutter | `E2EAppFlutter/` `E2EXAppFlutter/` `E2EYAppFlutter/` | 各機械の Flutter SDK(リポジトリに版の固定は無い)+ `pubspec.lock` |
-| React Native | `E2EAppRN/` `E2EXAppRN/` `E2EYAppRN/` | `package.json` / `package-lock.json` / `ios/Podfile.lock` / `android/` のひな形 |
-| Compose Multiplatform | `E2EAppCMP/` `E2EXAppCMP/` `E2EYAppCMP/` | `gradle/libs.versions.toml`(`composeMultiplatform` / `kotlin` / `agp`) |
+| Flutter | `E2EAppFlutter/` `E2EXAppFlutter/` `E2EYAppFlutter/` `E2EZAppFlutter/` | 各機械の Flutter SDK(リポジトリに版の固定は無い)+ `pubspec.lock` |
+| React Native | `E2EAppRN/` `E2EXAppRN/` `E2EYAppRN/` `E2EZAppRN/` | `package.json` / `package-lock.json` / `ios/Podfile.lock` / `android/` のひな形 |
+| Compose Multiplatform | `E2EAppCMP/` `E2EXAppCMP/` `E2EYAppCMP/` `E2EZAppCMP/` | `gradle/libs.versions.toml`(`composeMultiplatform` / `kotlin` / `agp`) |
 
 - **SUT をビルドする機械**: E2E・E2EY は手元(M2Ultra)、E2EX は M1Ultra(`Scripts/e2ex.sh --on M1Ultra` が向こうのクローンで
   SUT をビルドする。`dist/` は gitignore なのでアラインでは届かない)。**フレームワークの SDK・ツールは両方の機械に要る**

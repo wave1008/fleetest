@@ -20,6 +20,17 @@ final class AmbiguousMatchCountTests: XCTestCase {
         XCTAssertEqual(outcome.ambiguousMatchCount, 2)
     }
 
+    /// Web の欄と、その名前になっている隣の文字は画面では1つ(MCP の注記 = `AmbiguousMatch.separateCount` と揃える)
+    func testAWebFieldAndItsNameAreOne() async {
+        var name = okButton(ref: 1, y: 100), field = okButton(ref: 2, y: 150)
+        (name.type, name.web, field.type, field.web) = ("staticText", true, "checkBox", true)
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[name, field]])
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "tap", locator: FlowLocator(label: "OK")))
+        XCTAssertNil(outcome.ambiguousMatchCount)
+        XCTAssertEqual(AmbiguousMatch.separateCount(FlowLocator(label: "OK"), acted: field, in: [name, field]), 1)
+    }
+
     func testOrdinalSelectorIsNotCounted() async {
         let log = CallLog()
         let driver = FakeAppDriver(name: "primary", log: log,

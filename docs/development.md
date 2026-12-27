@@ -60,7 +60,8 @@ Sources/
 InAppBridge/   iOS の in-app ブリッジ(アプリに注入する dylib)
 Runner/        iOS の XCUITest ブリッジ
 AndroidRunner/ Android の常駐ブリッジ
-E2EApp*/ E2EXApp*/ E2EYApp*/   fleetest 自身の E2E の SUT(CLAUDE.md「fleetest 自身の E2E」)
+E2EApp*/ E2EXApp*/ E2EYApp*/ E2EZApp*/   fleetest 自身の E2E の SUT(CLAUDE.md「fleetest 自身の E2E」)
+E2EZWeb/       E2EZ の殻が WebView に出す Web アプリ(React + Node)
 TestProjects/  テストプロジェクト(SUT のシナリオを含む。ユーザー資産)
 SampleApp/     検証用 SwiftUI デモアプリ
 Bench/         MCP のベンチマーク

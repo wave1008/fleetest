@@ -21,39 +21,38 @@ public extension WebViewDOM {
     /// Android は `CSS px × density = 物理 px`(a11y の bounds が物理 px のため)。
     /// iOS の a11y frame は既に pt なので `density: 1` で呼ぶ(専用の別関数は作らない)。
     /// 文の全体・ボタン・リンクの中の部品(`Node.host`)は、その子として1段深くする。
-    /// `scrollAreas` = ページの内側の送れる枠も載せ、その中の要素を1段深くする(a11y が充実している回の木と同じ形)
+    /// ページの内側の送れる枠(role "scroller")も載せ、その中の要素を1段深くする = アプリの一覧と同じく `scrollFrame:` で指せる
     static func elements(payload: Payload, webViewFrame: FTRect,
-                                density: Double, startingRef: Int, scrollAreas: Bool) -> [ElementInfo] {
+                                density: Double, startingRef: Int) -> [ElementInfo] {
         guard let nodes = payload.nodes, let viewport = payload.viewport else { return [] }
         var drawn: [Drawn] = []
         // 出てきた順の枠の見えている部分。中身は枠で切る(a11y の木と同じ。切らないと枠の上へ流れた行が枠の外の座標で残る)
         var clips: [FTRect] = []
         for (index, node) in nodes.enumerated() {
-            let area = scrollAreas && node.role == "scroller"
+            let area = node.role == "scroller"
             guard let type = area ? "other" : typeName(role: node.role) else { continue }
             let local = localRect(node, viewport: viewport)
             var frame = FTRect(x: webViewFrame.x + local.x * density,
                                y: webViewFrame.y + local.y * density,
                                width: local.width * density,
                                height: local.height * density)
-            if scrollAreas {
-                if let within = node.within, clips.indices.contains(within) {
-                    let clip = clips[within]
-                    guard let shown = ScrollGeometry.intersection(frame, clip) else {
-                        if area { clips.append(FTRect(x: clip.x, y: clip.y, width: 0, height: 0)) }
-                        continue
-                    }
-                    frame = shown
+            frame = alignedToEdges(frame, of: webViewFrame, within: density)
+            if let within = node.within, clips.indices.contains(within) {
+                let clip = clips[within]
+                guard let shown = ScrollGeometry.intersection(frame, clip) else {
+                    if area { clips.append(FTRect(x: clip.x, y: clip.y, width: 0, height: 0)) }
+                    continue
                 }
-                if area { clips.append(frame) }
+                frame = shown
             }
+            if area { clips.append(frame) }
             // 高さ・幅が 0 の要素は a11y 側の規約に合わせて落とす(SnapshotBuilder と同じ扱い)
             guard frame.width >= 1, frame.height >= 1 else { continue }
             drawn.append(Drawn(node: node, index: index, type: type, frame: frame, area: area ? clips.count - 1 : nil))
         }
         let hostDepths = BridgeAPI.keptDepths(keptParents: BridgeAPI.keptParents(parents: nodes.map(\.host), order: drawn.map(\.index)))
         for (at, depth) in hostDepths.enumerated() { drawn[at].hostDepth = depth }
-        let placed = scrollAreas ? nested(drawn) : drawn.map { ($0, $0.hostDepth) }
+        let placed = nested(drawn)
         var out: [ElementInfo] = []
         var ref = startingRef
         for (item, depth) in placed {
@@ -72,6 +71,15 @@ public extension WebViewDOM {
         return out
     }
     
+    /// 縁までの差が `within`(1 CSS px)未満なら WebView の縁に揃える。CSS px は整数の縁に丸まるので、縁で切れた文字の下端が 1px 手前で終わり、
+    /// 縁に付いた対象を寄せる判定(`ScrollGeometry.touchesLeadingEdge`)に掛からなかった(枠の下端 2783・WebView の下端 2784)
+    static func alignedToEdges(_ frame: FTRect, of page: FTRect, within: Double) -> FTRect {
+        func snap(_ value: Double, _ edge: Double) -> Double { abs(value - edge) < within ? edge : value }
+        let left = snap(frame.x, page.x), top = snap(frame.y, page.y)
+        let right = snap(frame.x + frame.width, page.x + page.width), bottom = snap(frame.y + frame.height, page.y + page.height)
+        return FTRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+
     /// 載せる1件。`area` = 送れる枠なら、枠の中での番号(`Node.within` と同じ数え方)
     private struct Drawn {
         let node: Node
@@ -288,19 +296,5 @@ public extension WebViewDOM {
         var out = elements
         out.insert(contentsOf: nested, at: out.index(after: at))
         return out
-    }
-}
-
-private extension ElementInfo {
-    /// DOM が答えた「まだ送れる向き」を、Android のブリッジの申告(`scrollActions`・`scrollAxis`)と同じ形で載せる
-    mutating func declareScroll(_ directions: [String]) {
-        scrollable = !directions.isEmpty
-        guard !directions.isEmpty else { scrollActions = nil; scrollAxis = nil; return }
-        var actions: [String] = []
-        if directions.contains("up") || directions.contains("left") { actions.append("backward") }
-        if directions.contains("down") || directions.contains("right") { actions.append("forward") }
-        scrollActions = actions + directions
-        let vertical = directions.contains { $0 == "up" || $0 == "down" }, horizontal = directions.contains { $0 == "left" || $0 == "right" }
-        scrollAxis = vertical == horizontal ? nil : vertical ? "vertical" : "horizontal"
     }
 }

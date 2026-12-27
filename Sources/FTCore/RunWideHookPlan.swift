@@ -195,12 +195,8 @@ extension RunWideHookPlan {
             records: RunProgressLedger.readAll(directory: RunProgressLedger.directory(), startTime: ProcessLiveness.startTime))
     }
 
-    /// このマシンの名前(run ログの「ran on」)。`ProcessInfo.hostName` は逆引きの DNS を引いて待たされうるので `gethostname` を読む
-    public static func localHostName() -> String {
-        var buffer = [CChar](repeating: 0, count: 256)
-        guard gethostname(&buffer, buffer.count - 1) == 0 else { return "this machine" }
-        return String(cString: buffer)
-    }
+    /// このマシンの名前(run ログの「ran on」)
+    public static func localHostName() -> String { LocalHostName.raw ?? "this machine" }
 }
 
 /// 呼び手が1回のフックを走らせるのに要る束(`RunHookFlow` へ渡す)

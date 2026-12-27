@@ -339,7 +339,7 @@ struct RemoteCommand: AsyncParsableCommand {
                 ? RemoteDispatchUnlock.decideForced(probe: probe)
                 : RemoteDispatchUnlock.decideThisMachine(
                     probe: probe, myIssuer: LocalConfig.resolveIssuerId(),
-                    myHost: ProcessInfo.processInfo.hostName, pidAlive: ProcessLiveness.isAlive,
+                    myHost: LocalHostName.current, pidAlive: ProcessLiveness.isAlive,
                     startTime: ProcessLiveness.startTime)
             switch decision {
             case .nothingToDo:
@@ -379,7 +379,7 @@ struct RemoteCommand: AsyncParsableCommand {
                 ? RemoteDispatchUnlock.decideForced(probe: probe)
                 : RemoteDispatchUnlock.decide(
                     probe: probe, myIssuer: LocalConfig.resolveIssuerId(),
-                    myHost: ProcessInfo.processInfo.hostName, pidAlive: ProcessLiveness.isAlive,
+                    myHost: LocalHostName.current, pidAlive: ProcessLiveness.isAlive,
                     startTime: ProcessLiveness.startTime)
             if !force, case .release = decision {
                 decision = RemoteDispatchUnlock.guardingLiveRemoteRun(
@@ -442,7 +442,7 @@ struct RemoteCommand: AsyncParsableCommand {
                           let probe = RemoteDispatchLock.parseProbe(probeResult.output) else { continue }
                     let decision = RemoteDispatchUnlock.decideAutomaticSweep(
                         probe: probe, myIssuer: LocalConfig.resolveIssuerId(),
-                        myHost: ProcessInfo.processInfo.hostName, pidAlive: ProcessLiveness.isAlive,
+                        myHost: LocalHostName.current, pidAlive: ProcessLiveness.isAlive,
                         startTime: ProcessLiveness.startTime)
                     guard case .release = decision else { continue }
                     let guarded = RemoteDispatchUnlock.guardingLiveRemoteRun(

@@ -18,6 +18,9 @@
 表の形とは別に、iOS の申告の無い木(XCUITest)では、型 `sheet`(アプリのアクションシート・確認ダイアログ)が前面にあって対象がその外なら払う前に断る
 (`FrontSheetGate`。docs/commands.md の探索の段落)。
 
+Web ページの縁からの払い直し(`WebPageLane`)も、前面に開いた面(引き出し・メニュー・島の形のダイアログ)があって始点がその外に出る形と、
+前面の面を外して背面を送っている探索では撃たない(容器の中の払い直しと同じ `ContainerRedirect.startsOutsideOpenSurface`。iOS だけの判定)。
+
 | 覆いの形 | 向き | iOS | Android |
 |---|---|---|---|
 | アプリのダイアログ | 縦 | replay:r-oi487-modal-outside-scroll-start(CMP)・replay:r60-imax-F5(入力つき)・replay:oi583-cmp-dialog-swipe-start-ios(xcuitest・CMP・払いの始点をダイアログの中にする) | replay:r-dialog-scroll-search-android・replay:oi613(時刻ピッカーの文字盤の上の始点。CMP・Flutter)・OI-609(RN の画面いっぱいの窓は関所の外 = 払う。失敗文が窓を名指すだけ) |

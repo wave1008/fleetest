@@ -110,7 +110,7 @@ extension StepExecutor {
         let extent = vertical ? container.height : container.width
         // + = 進む向き(縦は指を上・横は指を左)。dragGesture の規約と対
         let jump = (back == .up || back == .left ? 1.0 : -1.0)
-            * extent * ScrollRecoveryGeometry.reverseSweepSpanRatio
+            * ScrollRecoveryGeometry.reverseSweepJump(extent: extent)
         // 横方向も同じ経路を通す —— RN の横 FlatList がフリングで #tag_15 を飛び越して右端に着き、
         // 救済されず 4/10 で失敗した実測が動機
 

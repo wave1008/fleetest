@@ -15,10 +15,50 @@ expose it** — WebKit doesn't forward HTML `id` into accessibility. iOS's defau
 (inapp-boost) handles reading and delegating into WebView content automatically, so no special
 handling is needed on the scenario side there.
 
-## Links appear as two elements
+## Write what you see on the screen
 
-A link shows up as both a `.link` and a `.staticText` (on both OSes), with the same label —
-so the label alone is ambiguous. Narrow by type: `.link&&Label`.
+You don't need to inspect the HTML or its accessibility attributes: write the text you see. A button that is only
+a `div` or `span` with a click handler is addressed the same way as a real one.
+
+```swift
+tap("Check rooms")                          // one of several buttons in a row
+type("Phone:belowInput", "0901234")         // the field under the text "Phone"
+exist("Read the terms and the cancellation fee before booking.")   // a sentence with links inside is one element
+tap("cancellation fee")                     // the link inside that sentence
+```
+
+- **Text that reads as one piece is one element**, however finely the HTML splits it, as long as the style is the same.
+- **Text that looks separate is separate elements** — a different size, weight or color, a box around it, or a gap — just as in an app.
+- **A link or bold part inside a sentence can be addressed on its own or as the whole sentence.** Tapping the sentence presses
+  the link or button inside it when there is exactly one.
+- **A button or link counts as one together with the text inside it.** `countIs("Details", 3)` matches the number of "Details" you see.
+
+- **The inside of a same-site `iframe` and of an open shadow DOM** is addressed in the same way.
+- **An area that scrolls on its own inside the page** can be named with `scrollFrame: "#box_inner"` when it has an `id`.
+
+In iOS's xcuitest mode, and when the MCP server drives iOS, fleetest reads what iOS exposes for accessibility instead. There,
+how parts without accessibility attributes are grouped follows WebKit.
+
+### What does not appear
+
+**Current limitation**:
+
+- **Text marked `aria-hidden="true"`** is not listed even though it is visible (the same as text an app hides from assistive
+  technology). If a page hides the caption and puts `aria-label` on the field, `Coupon:belowInput` means the field **below the field**
+  named "Coupon". Address the field by its name: `type("Coupon", "SPRING")`.
+- **A caption that has scrolled out of view or under a bar fixed to the top** is not listed. `Phone:belowInput` is then not found even when the field itself is visible, so add
+  `scroll:`, as in `type("Phone:belowInput", "0901234", scroll: .down)`.
+- **The inside of an `iframe` from another site, and of a closed shadow DOM,** cannot be read.
+- **An icon-only button with no accessibility attributes** appears as a `button` with no name, because there is no text to name it.
+  Point at it from the text beside it, as in `2 adults:rightButton`, or by image.
+
+### Fields that accept formatting
+
+A field that accepts bold text and other formatting (`contenteditable` in HTML) also takes `type("Body:belowInput", "…")`.
+
+**Current limitation**: on Android the page learns about the input only when the app's WebView is debuggable (a debug build, for
+example). In a release build the text on the screen changes, but the page does not notice that anything was typed. Also check
+something the page does in response, such as the save button becoming available.
 
 ## Write input fields as two clauses
 

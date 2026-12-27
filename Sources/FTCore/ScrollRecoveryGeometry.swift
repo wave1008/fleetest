@@ -7,6 +7,11 @@ enum ScrollRecoveryGeometry {
     /// 逆走査の刻み(容器に対する割合)と上限本数。**失敗が確定してからしか撃たない**ので
     /// 上限は「近くを通り過ぎた」を拾える程度でよい(遠くまで戻すと失敗が遅くなるだけ)
     static let reverseSweepSpanRatio: Double = 0.5
+    /// 逆走査の1本の長さ。低い枠(高さ 111 以下)では半分の長さがドラッグの床を割って1本も撃てないので、床を越える長さにする
+    /// (`dragGesture` は頼んだ長さの `dragGestureTravelRatio` 倍を引く。枠が床より低ければ、そこで従来どおり断られる)
+    static func reverseSweepJump(extent: Double) -> Double {
+        max(extent * reverseSweepSpanRatio, (ScrollGeometry.minimumDragDistance + 1) / ScrollGeometry.dragGestureTravelRatio)
+    }
 
     static let reverseSweepMaxSwipes = 8
 

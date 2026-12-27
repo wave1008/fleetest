@@ -65,7 +65,7 @@ function ScrollTabs({ report }) {
   const [on, setOn] = useState("all");
   return (
     <>
-      <H as="div" className="nv-htabs" a={{ role: "tablist", "aria-label": "こだわり" }}>
+      <H as="div" id="htabs" className="nv-htabs" a={{ role: "tablist", "aria-label": "こだわり" }}>
         {HTABS.map(([key, label]) => (
           <H key={key} id={`htab_${key}`} className={`nv-htab${on === key ? " on" : ""}`} a={{ role: "tab", "aria-selected": on === key }} onClick={() => { setOn(key); report(`htab:${key}`); }}>{label}</H>
         ))}

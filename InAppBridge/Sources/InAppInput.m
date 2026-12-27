@@ -520,6 +520,23 @@ static BOOL ftFlutterPerformInputAction(UIView *v) {
     return YES;
 }
 
+/// WebView の欄へ、キーボードの Return と同じキー操作を送る(WebKit の私有 API。欠けていれば NO = 呼び手が改行の挿入へ落ちる)。
+/// 改行の挿入だけだとフォームの送信は走るが、ページの keydown の処理(Enter で検索する欄)が動かない。
+/// ページが引き取らなかった改行は WebKit が自分で入れる = 続けて insertText: を呼ぶと2回になる
+static BOOL ftWebPressReturn(UIView *v) {
+    Class event = NSClassFromString(@"WebEvent");
+    SEL make = NSSelectorFromString(@"initWithKeyEventType:timeStamp:characters:charactersIgnoringModifiers:modifiers:isRepeating:withFlags:withInputManagerHint:keyCode:isTabKey:");
+    SEL send = NSSelectorFromString(@"handleKeyWebEvent:withCompletionHandler:");
+    if (![event instancesRespondToSelector:make] || ![v respondsToSelector:send]) return NO;
+    for (int type = 4; type <= 5; type++) {   // WebEventKeyDown = 4 / WebEventKeyUp = 5
+        id key = ((id (*)(id, SEL, int, CFTimeInterval, NSString *, NSString *, unsigned, BOOL, NSUInteger, NSString *, unsigned short, BOOL))objc_msgSend)(
+            [event alloc], make, type, CACurrentMediaTime(), @"\r", @"\r", 0, NO, 0, nil, 13, NO);
+        if (!key) return NO;
+        ((void (*)(id, SEL, id, void (^)(id, BOOL)))objc_msgSend)(v, send, key, ^(id handled, BOOL ok) {});
+    }
+    return YES;
+}
+
 BOOL FTPressEnterOnComposeFirstResponder(void) {
     for (UIView *v in ftTextReceivers()) {
         if (!v.isFirstResponder) continue;
@@ -550,6 +567,7 @@ BOOL FTPressEnterOnComposeFirstResponder(void) {
             }
             return YES;
         }
+        if (ftIsWebContent(v) && ftWebPressReturn(v)) return YES;
         if ([v conformsToProtocol:@protocol(UIKeyInput)]) {
             [(id<UIKeyInput>)v insertText:@"\n"];
         } else {

@@ -699,6 +699,7 @@ final class FTInAppBridge {
     private func handleTap(_ body: Data) throws -> InAppHTTPServer.Response {
         let req = try decode(TapRequest.self, body)
         lastRefTap = nil
+        restAfterNearbyPageTap(ref: req.ref, x: req.x, y: req.y)
         if let ref = req.ref {
             try requireExpectedRef(ref, expect: req.expect)
             let targetID = mainSync {
@@ -766,7 +767,7 @@ final class FTInAppBridge {
             }
             // 見えている実体(キーボード・別窓・容器の外側)へ撃つ。frontmostTouchableWindow は
             // keyWindow の中心基準の粗い選択なので、hitTest が実際に見つけた窓があればそちらを使う
-            FTSynthTap(hit?.window ?? window, p)
+            self.synthTap(hit?.window ?? window, p)
         }
         return ok(clippedNote.text)
     }
@@ -878,7 +879,7 @@ final class FTInAppBridge {
                         reason: BridgeAPI.staleRefReason)
                 }
                 before = InAppRenderCatchUp.pixelPrint(window)
-                FTSynthTap(window, p)
+                self.synthTap(window, p)
             } catch {
                 thrown = error
                 sem.signal()
@@ -1356,6 +1357,7 @@ final class FTInAppBridge {
         var tappedField = false
         if req.ref == nil { lastRefTap = nil }
         if let ref = req.ref {
+            restAfterNearbyPageTap(ref: ref, x: nil, y: nil, retaps: { self.retapsBeforeText(ref: ref) })
             try requireExpectedRef(ref, expect: req.expect)
             var point = CGPoint.zero
             var before: ReceiverMark?
@@ -1367,7 +1369,7 @@ final class FTInAppBridge {
                 // 直前の tap が焦点を立てた欄は叩き直さない(CMP は焦点のある欄の2度目のタップで編集メニューを出し、残る)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    FTSynthTap(window, point)
+                    self.synthTap(window, point)
                 }
             }
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
@@ -1440,6 +1442,7 @@ final class FTInAppBridge {
         if req.ref == nil { lastRefTap = nil }
         var focusRecord: (targetID: String?, before: ReceiverMark?)?
         if let ref = req.ref {
+            restAfterNearbyPageTap(ref: ref, x: nil, y: nil, retaps: { self.retapsBeforeText(ref: ref) })
             try requireExpectedRef(ref, expect: req.expect)
             var point = CGPoint.zero
             var before: ReceiverMark?
@@ -1453,7 +1456,7 @@ final class FTInAppBridge {
                 landedByPriorTap = self.priorTapLanded(ref: ref)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    FTSynthTap(window, point)
+                    self.synthTap(window, point)
                 }
                 // 焦点を立てた叩きの直前の受け口(叩き直さなかったなら、焦点を立てた前の tap の記録のもの)
                 focusedFrom = landedByPriorTap ? prior?.before : before
@@ -1630,7 +1633,7 @@ final class FTInAppBridge {
             }
             var scrolled = false
             try performSettlingIfMoved { window -> Bool in
-                if let webScroll = Self.webContentScrollView(in: window, at: req.path) {
+                if let webScroll = Self.webContentScrollView(in: window, at: req.path, direction: req.direction) {
                     // 端に達しているだけなら no-op で 200(UIKit 経路と同じ理由。501 を返すと
                     // XCUITest の実スワイプへ切り替わり、以降のジェスチャがラッチで全部 XCUITest 化する)。
                     // **動かしていないので整定も待たない**(performWithSettle の Bool 版)
@@ -2004,7 +2007,10 @@ final class FTInAppBridge {
     /// (XCUITest の実スワイプが駆動するのも画面中央の下にあるものだけ = 従来と同じ対象に揃う)。
     /// 面積で選ぶ判定は使えない: Compose の画面には本体と無関係な UIScrollView が居るので、
     /// 「WebView 由来か」を先に効かせる必要がある。
-    private static func webContentScrollView(in window: UIWindow, at path: FTSwipePath?) -> UIScrollView? {
+    ///
+    /// ページの内側にも送れる枠(全画面に重ねた規約・一覧)があれば、指の下の枠を選ぶ(`target` の鎖と同じ)。外側だけを見ると、
+    /// 重ねた面の後ろのページが動き、面の中身は動かないまま「端」と読む。hitTest は WebView に直接訊く(interop の殻が窓の hitTest を横取りする)
+    private static func webContentScrollView(in window: UIWindow, at path: FTSwipePath?, direction: FTSwipeDirection) -> UIScrollView? {
         let center = path.map { CGPoint(x: $0.fromX, y: $0.fromY) }
             ?? CGPoint(x: window.bounds.midX, y: window.bounds.midY)
         var best: UIScrollView?
@@ -2015,7 +2021,13 @@ final class FTInAppBridge {
             let area = frame.width * frame.height
             if area > bestArea { best = sv; bestArea = area }
         }
-        return best
+        guard let page = best, let web = page.superview else { return best }
+        var view = web.hitTest(web.convert(center, from: window), with: nil)
+        while let current = view, current !== page {
+            if let inner = current as? UIScrollView, inner.isScrollEnabled, hasRoom(inner, direction) { return inner }
+            view = current.superview
+        }
+        return page
     }
 
     /// 動かすスクロールビューを選ぶ。**指を置く点を含むものだけ** —— 点は領域指定(path)があれば
@@ -2117,14 +2129,60 @@ final class FTInAppBridge {
         return .json(SliderStepResponse(performed: true, value: value?.isEmpty == false ? value : nil))
     }
 
+    private func isOnNativePage(_ view: UIView?) -> Bool {
+        var view = view
+        while let current = view, !(current is WKWebView) { view = current.superview }
+        return view.map { !WebViewDOM.isInteropHosted(ancestorClassNames: Self.ancestorClassNames(of: $0)) } ?? false
+    }
+
+    /// 単発の合成タップの出口
+    private func synthTap(_ window: UIWindow, _ point: CGPoint) {
+        FTSynthTap(window, point)
+        notePageTap(window, point)
+    }
+    private func notePageTap(_ window: UIWindow, _ point: CGPoint) {
+        guard isOnNativePage(window.hitTest(point, with: nil)) else { return }
+        lastPageTap = (window.convert(point, to: nil), ProcessInfo.processInfo.systemUptime)
+    }
+    /// **WebView の上で、直前のタップの近くをすぐ押すと WebKit が二度押しと見なし、2回目の click を出さない**
+    /// (開いた小窓の「閉じる」が、開くボタンのすぐ近くに出る形で実測。iOS 27.3 で、離してから約 0.2 秒は効かず 0.4 秒は効く)。
+    /// 人の指では起きない速さなので、近い所を続けて押す回だけ間を空ける。**撃つ点を決める前・撃てるかの確かめの前に呼ぶ**
+    /// (後で待つと、その間に動いたページの古い座標を押す)。main では呼ばない
+    private func restAfterNearbyPageTap(ref: Int?, x: Double?, y: Double?, retaps: (() -> Bool)? = nil) {
+        let rest: TimeInterval = mainSync {
+            guard let last = self.lastPageTap, let p = try? self.resolvePoint(ref: ref, x: x, y: y),
+                  hypot(last.point.x - p.x, last.point.y - p.y) <= Self.pageTapRunDistance, retaps?() ?? true else { return 0 }
+            return Self.pageTapRunSeconds - (ProcessInfo.processInfo.systemUptime - last.at)
+        }
+        if rest > 0 { Thread.sleep(forTimeInterval: rest) }
+    }
+    /// 入力・消去の前の叩き直しをする回か(しない回は待たない)
+    private func retapsBeforeText(ref: Int) -> Bool {
+        let record = lastRefTap   // priorTapLanded は記録を使い切る。ここは下見なので戻す
+        defer { lastRefTap = record }
+        return !FocusLanding.skipsRetapBeforeText(priorTapLanded: priorTapLanded(ref: ref), receiverPresent: Self.receiverMark() != nil)
+    }
+    /// 直前にページへ撃ったタップ(画面の座標)
+    private var lastPageTap: (point: CGPoint, at: TimeInterval)?
+    /// UIKit の二度押しの窓(0.35 秒・45pt)より少し広く取る
+    private static let pageTapRunSeconds: TimeInterval = 0.4
+    private static let pageTapRunDistance: CGFloat = 60
+
     private func handleDoubleTap(_ body: Data) throws -> InAppHTTPServer.Response {
         let req = try decode(TapRequest.self, body)
+        restAfterNearbyPageTap(ref: req.ref, x: req.x, y: req.y)
         if let ref = req.ref { try requireExpectedRef(ref, expect: req.expect) }
-        try requireSelfRenderedFramework("doubleTap")
+        // ネイティブの WebView も合成タッチを受ける。XCUITest の合成は1本目と2本目の間が 2ms に詰まり、WebKit が1回の click にする
+        // (二度の click を数えるページが動かない。iOS 27.3 で実測)
+        let onPage = try mainSync { () throws -> Bool in
+            self.isOnNativePage(Self.topmostHitView(at: try self.resolvePoint(ref: req.ref, x: req.x, y: req.y))?.view)
+        }
+        if !onPage { try requireSelfRenderedFramework("doubleTap") }
         try performWithSettle { window in
             // 座標は screen(snapshot と同じ)→ window(handleTap の topmostHitView と同じ変換)
             let p = window.convert(try self.resolvePoint(ref: req.ref, x: req.x, y: req.y), from: nil)
             FTSynthDoubleTap(window, p, Self.doubleTapGapSeconds)
+            self.notePageTap(window, p)
         }
         return ok()
     }

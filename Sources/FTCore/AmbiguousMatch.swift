@@ -9,7 +9,13 @@ public enum AmbiguousMatch {
         let frame = acted.frame
         let others = (LocatorResolver.candidates(locator, elements: elements) ?? [])
             .filter { !TapTargetGeometry.contains(frame, $0.frame) && !TapTargetGeometry.contains($0.frame, frame) }
+            .filter { !isFieldAndItsName($0, acted, in: elements) }
         return others.count + 1
+    }
+
+    /// Web の欄と、その名前になっている隣の文字の組か(画面では1つの部品)
+    static func isFieldAndItsName(_ a: ElementInfo, _ b: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        LocatorResolver.isNamed(a, by: b, in: elements) || LocatorResolver.isNamed(b, by: a, in: elements)
     }
 
     /// 撃った要素が一致の先頭(木の順で最初。同じ鎖の祖先・子孫は同じ部品)か。**撃つ前に覆われた先頭を覆われていない別の候補へ替えた回**

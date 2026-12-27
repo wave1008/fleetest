@@ -16,16 +16,16 @@ final class TypeReplaceRelocateKindTests: XCTestCase {
     func testRelocatesAcrossTextFieldAndSecureTextFieldWithTheSameId() {
         let before = field(513, type: "textField", id: "field_password")
         let after = [field(530, type: "secureTextField", id: "field_password")]
-        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: after)?.ref, 530)
+        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: after, before: [before])?.ref, 530)
         XCTAssertEqual(ClearedFieldRelocation.byIdentifier(before, id: "field_password", in: after)?.ref, 530)
     }
 
     func testSameTypeIsPreferredAndNonInputsAreNotAdopted() {
         let before = field(1, type: "textField", id: "a")
         let both = [field(2, type: "secureTextField", id: "a"), field(3, type: "textField", id: "a")]
-        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: both)?.ref, 3)
+        XCTAssertEqual(MCPServer.relocateAfterClear(before, in: both, before: [before])?.ref, 3)
         let notInput = [field(4, type: "staticText", id: "a")]
-        XCTAssertNil(MCPServer.relocateAfterClear(before, in: notInput))
+        XCTAssertNil(MCPServer.relocateAfterClear(before, in: notInput, before: [before]))
     }
 
     func testTrailingNewlineDoesNotWarnAsMismatch() async throws {

@@ -1,4 +1,4 @@
-// Android のブラウザのページと、その内側の送れる枠。木の形は `WebViewDOM.elements(scrollAreas: true)` が作るものを使う
+// Android のブラウザのページと、その内側の送れる枠。木の形は `WebViewDOM.elements` が作るものを使う
 
 import XCTest
 @testable import FTCore
@@ -23,7 +23,7 @@ final class WebPageTopSwipeTests: XCTestCase {
          "pageScroll":\(json(page)),"nodes":[\(nodes.joined(separator: ","))]}
         """)
         let webView = WebViewDOM.pageElement(payload: payload, existing: nil, frame: pageFrame, ref: 1)
-        let dom = WebViewDOM.elements(payload: payload, webViewFrame: pageFrame, density: 1, startingRef: 2, scrollAreas: true)
+        let dom = WebViewDOM.elements(payload: payload, webViewFrame: pageFrame, density: 1, startingRef: 2)
         return SnapshotResponse(sessionBundleID: nil, screen: screen, elements: WebViewDOM.insertingDOM(dom, after: webView, into: [webView]), truncatedCount: 0)
     }
 

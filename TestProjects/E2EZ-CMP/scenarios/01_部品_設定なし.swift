@@ -32,21 +32,21 @@ class 設定なしの部品を見た目どおりに操作できること {
                 action {
                     tap("空室を読む", scroll: .down)
                 }.expectation {
-                    select("#txt_rooms").textIs("rooms=loaded:20")
+                    select("#txt_rooms", scroll: .down).textIs("rooms=loaded:20")
                 }
             }
             scene(4, "隣のボタンを押すと、隣の結果になる") {
                 action {
                     tap("失敗する空室を読む", scroll: .down)
                 }.expectation {
-                    select("#txt_rooms").textIs("rooms=error")
+                    select("#txt_rooms", scroll: .down).textIs("rooms=error")
                 }
             }
             scene(5, "横に並んだタブ") {
                 action {
                     tap("アクセス", scroll: .down)
                 }.expectation {
-                    select("#tab_panel").textIs("tab=access")
+                    select("#tab_panel", scroll: .down).textIs("tab=access")
                 }
             }
             scene(6, "内側だけ送れる一覧の行") {

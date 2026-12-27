@@ -35,7 +35,8 @@ public enum LocatorResolver {
         let inferring = step.containerInference ?? ContainerGeometry.containerInferenceEnabled
         for (locator, isPrimary) in chain {
             if let (matched, quality) = matchDetailed(locator, in: snapshot, inferring: inferring) {
-                let element = pressesInside(step) ? pressableInside(matched, in: snapshot.elements) ?? matched : matched
+                let control = locator.label != nil && usesControl(step) ? controlNamed(by: matched, in: snapshot.elements) : nil
+                let element = control ?? (pressesInside(step) ? pressableInside(matched, in: snapshot.elements) : nil) ?? matched
                 return (element, isPrimary ? nil : locator, quality)
             }
         }
@@ -197,7 +198,8 @@ public enum LocatorResolver {
 
     /// 1件を選ぶときの並び。`[n]` を書いた節は見えている単位で数え、書かない節は木の先頭(アプリの選び方は変えない)。
     /// Web の文だけは、中に当たる部品があれば部品を選ぶ(`*予約*` が「残り3室 予約」の文でなく「予約」を押す)
-    private static func choices(_ matches: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+    private static func choices(_ all: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+        let matches = droppingUnwrittenNames(all, for: locator, in: elements)
         if locator.index != nil { return visibleUnits(matches, for: locator, in: elements) }
         guard matches.count > 1, let first = matches.first, isWebSentence(first), first.label != locator.label else { return matches }
         return visibleUnits(matches, for: locator, in: elements)
@@ -210,7 +212,8 @@ public enum LocatorResolver {
     /// 木では別の要素だが、見えている文字は1つ。中に一致した子孫を持つ要素は数えず、いちばん内側の一致だけを数える。
     /// 返すのは内側から上げた外側(ボタン・行)= 押せる物の側: 同じラベルの祖先か、一致を1つしか含まない祖先まで上げる。
     /// Web の文は中の部品より広いので、同じラベルのときだけ上げる。型や id だけの節は要素そのものを数えるので変えない
-    static func visibleUnits(_ matches: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+    static func visibleUnits(_ all: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+        let matches = droppingUnwrittenNames(all, for: locator, in: elements)
         guard locator.label != nil, matches.count > 1 else { return matches }
         let position = Dictionary(matches.enumerated().map { ($0.element.ref, $0.offset) }, uniquingKeysWith: { first, _ in first })
         // 近い順の「一致した祖先」。matches は木の並び(祖先が先)なので、外側から足していくと遠い順に積まれる
@@ -236,6 +239,53 @@ public enum LocatorResolver {
             }
             return shown
         }
+    }
+
+    /// 名前が枠の中に描かれない部品(Web の欄・チェック等)。名前は隣の文字を結び付けた物なので、画面に見える文字は隣の1つだけ
+    private static let unwrittenNameTypes: Set<String> = [
+        "textField", "secureTextField", "textView", "picker", "slider", "checkBox", "switch", "other",
+    ]
+
+    static func isNamed(_ control: ElementInfo, by text: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        control.web == true && unwrittenNameTypes.contains(control.type) && text.label == control.label
+            && !isInsidePressable(text, in: elements)
+            && !scopeDescendants(of: control, in: elements).contains { $0.ref == text.ref }
+    }
+
+    /// ボタン・リンクの中の文字か(その文字はボタンの物で、同じ名前の欄(`aria-label="検索"`)の名前ではない)
+    private static func isInsidePressable(_ text: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        guard let at = elements.firstIndex(where: { $0.ref == text.ref }) else { return false }
+        var depth = elements[at].keptDepth ?? elements[at].depth
+        for outer in elements[..<at].reversed() where (outer.keptDepth ?? outer.depth) < depth {
+            if outer.type == "button" || outer.type == "link" { return true }
+            depth = outer.keptDepth ?? outer.depth
+        }
+        return false
+    }
+
+    /// 欄の名前と、その名前の元になった隣の文字の両方に一致したら、描かれている文字のほうだけを残す(見える1つを1つと数え、
+    /// 相対セレクタの基準と可視性の検証を文字の位置で行う)。操作する欄のほうは `controlNamed` が選ぶ
+    private static func droppingUnwrittenNames(_ matches: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+        guard locator.label != nil, matches.count > 1 else { return matches }
+        let texts = matches.filter(isWebSentence)
+        guard !texts.isEmpty else { return matches }
+        return matches.filter { match in !texts.contains { isNamed(match, by: $0, in: elements) } }
+    }
+
+    /// 欄そのものを相手にするステップか(押す・打つ・値や状態を見る)。文字の検証は描かれている文字のほうを見る
+    private static func usesControl(_ step: FlowStep) -> Bool {
+        if let assert = step.assert { return assert.hasPrefix("value") || ["checked", "notChecked", "enabled", "disabled"].contains(assert) }
+        return ["tap", "doubleTap", "type", "clearInput", "setSliderValue", "setPickerValue"].contains(step.action) && step.linkText == nil
+    }
+
+    /// 文字で名前を付けた Web の部品。同じ名前が並ぶ画面では、文字にいちばん近い物
+    static func controlNamed(by text: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        guard isWebSentence(text), !(text.label ?? "").isEmpty else { return nil }
+        func distance(_ e: ElementInfo) -> Double {
+            hypot(e.frame.x + e.frame.width / 2 - text.frame.x - text.frame.width / 2,
+                  e.frame.y + e.frame.height / 2 - text.frame.y - text.frame.height / 2)
+        }
+        return elements.filter { isNamed($0, by: text, in: elements) }.min { distance($0) < distance($1) }
     }
 
     /// 文を指したら中の押せる部品を押す操作か(語を名指した `linkText:` は別の経路)
@@ -390,8 +440,7 @@ public enum LocatorResolver {
         }
         if let type = locator.type {
             // エイリアス(input/widget)はここで実型集合へ展開する
-            let types = Set(FlowTypeAlias.expand(type))
-            pool = pool.filter { types.contains($0.type) }
+            pool = pool.filter { FlowTypeAlias.matches(type, $0) }
         }
         // **`#x` は identifier だけでなく placeholder も引く**(ユーザー指示)。
         // 入力欄は指す手段が経路で割れる: HTML の id は XCUITest が読む a11y には出ないが
@@ -611,8 +660,7 @@ public enum LocatorResolver {
         }
         if let type = locator.type, picked.count < 3 {
             // エイリアス(.input / .widget)も実型集合へ展開して候補を挙げる
-            let types = Set(FlowTypeAlias.expand(type))
-            add(elements.filter { types.contains($0.type) })
+            add(elements.filter { FlowTypeAlias.matches(type, $0) })
         }
         var hints: [String] = []
         if !picked.isEmpty {
@@ -779,9 +827,9 @@ public enum LocatorResolver {
     ///
     /// Web の本文は `<span>` や強調で普通に割れる(受け手報告:
     /// 画面には出ている「2026年2月18日 改訂」が木では3ノードで、`*2026年2月18日*` が
-    /// 両 OS とも空振りした)。**DOM 側はインラインだけの塊なら1ノードへ畳んでいる**
-    /// (`WebViewDOMSnapshot.isInlineTextBlock`)が、間に役割を持つ要素やブロック級の子が
-    /// 挟まると畳めない。**畳めないものを無理に畳むと操作対象を潰す**ので、
+    /// 両 OS とも空振りした)。**DOM 側は見た目で1つに見える文字を1件にまとめている**
+    /// (`WebViewDOM.javaScript` の `addWriting`)が、文字のスタイルが違う・離れている・間に部品が
+    /// 挟まる所は分ける。**畳めないものを無理に畳むと操作対象を潰す**ので、
     /// 木は変えずに「割れている」と言う。
     ///
     /// 出す条件は2つだけ: **①素の一致が1件も無い ②文書順で連続する 2〜4 件を繋ぐと含む**。
@@ -916,40 +964,45 @@ public enum LocatorResolver {
     ///     逆に基準の中心が候補の帯に入り、候補の手前の縁が基準の中心より先にある物も入る = 短い見出しのすぐ下の広い入力欄
     ///     (縁の条件は、基準を中に含む行や容器を「下」「右」と読まないため)
     ///  2. 向き: 候補の中心が基準の中心よりその方向にある
-    ///  3. 順序: 条件を満たすものを方向軸の中心間距離の昇順に並べる。同距離はツリー順
+    ///  3. 順序: 条件を満たすものを方向軸の中心間距離の昇順に並べる。同距離はツリー順。
+    ///     Web では、基準を丸ごと含む物(基準の載ったカード)は最後 = カードの中の文字の「上のボタン」は、カード自身ではなくカードの中のボタン。
+    ///     アプリでは、基準の帯に入る物が先・条件1の「逆」で入った物が後(書いてあるシナリオの指す先を変えない。
+    ///     行の中の住所から行を指す `住所:above.clickable` が、囲む物を後にすると隣の行を指した)
     /// 戻り値が空 = **解決失敗**。条件を満たす候補が無いとき「最も近いものを返す」ことはしない
     /// (レイアウトが変わったときに黙って別要素を掴ませないため)。序数(`:right(2)`)はこの並びの n 番目。
     /// 基準自身は候補から除く。画面外要素は frame が丸められる環境があるため可視要素にのみ有効。
     static func directionalCandidates(_ candidates: [ElementInfo], anchor: ElementInfo,
                                       direction: FlowDirection) -> [ElementInfo] {
         let base = anchor.frame
-        var scored: [(element: ElementInfo, distance: Double, order: Int)] = []
+        var scored: [(element: ElementInfo, late: Bool, distance: Double, order: Int)] = []
         for (order, candidate) in candidates.enumerated() where candidate.ref != anchor.ref {
             let frame = candidate.frame
-            let inBand: Bool
+            let inBaseBand: Bool   // 候補の中心が基準の帯に入る
+            let baseInBand: Bool   // 基準の中心が候補の帯に入り、候補の手前の縁がその先にある
             let ahead: Bool
             let distance: Double
             switch direction {
             case .right, .left:
-                inBand = frame.centerY >= base.y && frame.centerY <= base.y + base.height
-                    || (base.centerY >= frame.y && base.centerY <= frame.y + frame.height
-                        && (direction == .right ? frame.x >= base.centerX : frame.x + frame.width <= base.centerX))
+                inBaseBand = frame.centerY >= base.y && frame.centerY <= base.y + base.height
+                baseInBand = base.centerY >= frame.y && base.centerY <= frame.y + frame.height
+                    && (direction == .right ? frame.x >= base.centerX : frame.x + frame.width <= base.centerX)
                 ahead = direction == .right
                     ? frame.centerX > base.centerX : frame.centerX < base.centerX
                 distance = abs(frame.centerX - base.centerX)
             case .above, .below:
-                inBand = frame.centerX >= base.x && frame.centerX <= base.x + base.width
-                    || (base.centerX >= frame.x && base.centerX <= frame.x + frame.width
-                        && (direction == .below ? frame.y >= base.centerY : frame.y + frame.height <= base.centerY))
+                inBaseBand = frame.centerX >= base.x && frame.centerX <= base.x + base.width
+                baseInBand = base.centerX >= frame.x && base.centerX <= frame.x + frame.width
+                    && (direction == .below ? frame.y >= base.centerY : frame.y + frame.height <= base.centerY)
                 ahead = direction == .below
                     ? frame.centerY > base.centerY : frame.centerY < base.centerY
                 distance = abs(frame.centerY - base.centerY)
             }
-            guard inBand, ahead else { continue }
-            scored.append((candidate, distance, order))
+            guard inBaseBand || baseInBand, ahead else { continue }
+            let late = anchor.web == true ? TapTargetGeometry.contains(frame, base) : !inBaseBand
+            scored.append((candidate, late, distance, order))
         }
         return scored
-            .sorted { $0.distance == $1.distance ? $0.order < $1.order : $0.distance < $1.distance }
+            .sorted { ($0.late ? 1 : 0, $0.distance, $0.order) < ($1.late ? 1 : 0, $1.distance, $1.order) }
             .map(\.element)
     }
 }

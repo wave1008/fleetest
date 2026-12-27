@@ -678,6 +678,7 @@ extension MCPServer {
         // 消去を先に撃つと `ref: nil` が焦点の欄 = 前の欄を空にし、その後の救済が別の欄へ打つ
         var rescuedNativeRef: Int?
         var rescuedField: ElementInfo?
+        var rescuedFieldTree: [ElementInfo] = []
         // ref なしの手が打つ直前に読んだ木の焦点の欄(消去を打鍵の要求に任せるかの材料)
         var focusedForJoin: (field: ElementInfo, tree: SnapshotResponse)?
         // 打った(消した)直後の生読みの控え。clear-only + Enter は消去後の引き直しの読みをここへ入れ、後段の確かめと同じ木で ref を使う
@@ -716,7 +717,7 @@ extension MCPServer {
                 let focusedName = focused.map(RefGuard.describe)
                 if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {
                     rescuedNativeRef = field.ref
-                    rescuedField = field
+                    rescuedField = field; rescuedFieldTree = fresh.elements
                     focusedForJoin = nil  // 打つ先は焦点の欄ではない
                     note += " (tapping \(RefGuard.describe(tapped)) left input focus"
                         + (focusedName.map { " on \($0)" } ?? " nowhere")
@@ -820,18 +821,18 @@ extension MCPServer {
                 }
                 SlowCallWatchdog.mark(Self.readingAfterClearPhase)
                 var afterClear: SnapshotResponse? = try await readAfterClear()
-                var refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
+                var refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements, before: treeBeforeType) }
                 // キーボードが上がってページが欄まで送られる途中の読みは欄を持たない(Android の WebView)。引けなかった回だけ、間を置いて読み直す(DSL も同じ)
                 for _ in 0..<Self.changeSettleRereads where refoundField == nil {
                     try await Task.sleep(nanoseconds: UInt64(max(0, settleWaitSeconds) * 1_000_000_000))
                     afterClear = try await readAfterClear()
-                    refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
+                    refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements, before: treeBeforeType) }
                 }
                 if refoundField == nil, let shown = afterClear, KeyboardWait.isShown(shown),
                    (try? await closeKeyboardWithoutEnter(typeDriver, args: args)) == .closed {
                     // キーボードが欄を押し下げて木から消す形(横向き・全画面 IME・CMP)。DSL と同じく閉じて一度だけ引き直す
                     afterClear = try await readAfterClear()
-                    refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
+                    refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements, before: treeBeforeType) }
                     if refoundField != nil {
                         note += " (closed the keyboard — the field was not on the screen while it was up)"
                     }
@@ -871,7 +872,7 @@ extension MCPServer {
                 throw MCPAnnotatedError(underlying: error, suffix: " — replace: \(clearedFact)\(note), then reading the"
                     + " screen failed, so nothing was typed. Once the driver answers again, ft_snapshot and ft_type the new text")
             }
-            guard let moved = Self.relocateAfterClear(rescuedField, in: reread.elements) else {
+            guard let moved = Self.relocateAfterClear(rescuedField, in: reread.elements, before: rescuedFieldTree) else {
                 throw MCPError("replace: \(clearedFact)\(note), and it could not be found on the screen afterwards"
                     + " (nothing was typed) — ft_snapshot, then ft_type the new text")
             }
@@ -951,7 +952,7 @@ extension MCPServer {
                 if !wantsReplace, appendBefore == nil { appendBefore = soleFocused(before) }
                 // この読みでブリッジの ref の表が作り直されるので、救済の ref はこの木から引き直す(古い木の ref で撃たない)
                 if let rescuedField, rescuedNativeRef != nil {
-                    guard let moved = before.flatMap({ Self.relocateAfterClear(rescuedField, in: $0.elements) }) else {
+                    guard let moved = before.flatMap({ Self.relocateAfterClear(rescuedField, in: $0.elements, before: rescuedFieldTree) }) else {
                         throw MCPError("the input field inside the tapped element could not be found on the screen after reading it again\(note)"
                             + " (\(wantsReplace ? "\(alreadyClearedFact), and " : "")nothing was typed) — ft_snapshot, then ft_type with the field's ref")
                     }
@@ -978,7 +979,7 @@ extension MCPServer {
                     // stale-ref は「撃つ前に断った = 届いていない」と確定している断りなので、読み直して一度だけ撃ち直してよい
                     // 救済の欄(対象なし)も同じ: 欄をタップして上がったキーボードで動く
                     let reread = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
-                    let again = (priorElement ?? rescuedField).flatMap { field in reread.flatMap { Self.relocateAfterClear(field, in: $0.elements) } }
+                    let again = (priorElement ?? rescuedField).flatMap { field in reread.flatMap { Self.relocateAfterClear(field, in: $0.elements, before: priorElement == nil ? rescuedFieldTree : treeBeforeType) } }
                     // 消去の直後はまだ木にあった欄が、せり上がるキーボードで木から消えた形(上の `typesIntoFocusOffTree` と同じ)
                     let offTree = again == nil && relocatedTypeRef != nil
                         && reread.map { ClearedFieldRelocation.keepsFocusOffTree($0, driver: typeDriver) } == true
@@ -1135,7 +1136,7 @@ extension MCPServer {
                             try await typeDriver.clearInput(ref: field.ref)
                             reread = try await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
                         } catch { throw failSafetyNet(error) }
-                        guard let found = Self.relocateAfterClear(priorElement, in: reread.elements) else {
+                        guard let found = Self.relocateAfterClear(priorElement, in: reread.elements, before: treeBeforeType) else {
                             recordInteraction(action: "type", resolvedRef: targetRef, args: args, text: content,
                                               replace: wantsReplace, fastReplace: args["fastReplace"] as? Bool, failure: Self.typedButNotVerified)
                             throw MCPError("replace read the field as empty and skipped clearing it, but it held other content after typing;"
@@ -1276,8 +1277,8 @@ extension MCPServer {
 
     /// 消去の後の木で、消した欄と同じ欄を引き直す(nil = 撃たない)。判定は DSL と共有(`ClearedFieldRelocation.relocate`。
     /// MCP は ref 指定なのでロケータを持たない)
-    static func relocateAfterClear(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
-        ClearedFieldRelocation.relocate(element, in: elements)
+    static func relocateAfterClear(_ element: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]) -> ElementInfo? {
+        ClearedFieldRelocation.relocate(element, in: elements, before: before)
     }
 
     enum EmptyRefusalResolution {

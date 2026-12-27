@@ -241,7 +241,7 @@ enum RemoteLockAcquisition {
 /// 取得(255 = ssh 到達不能。それ以外は待機列の結果を `RemoteDispatchLock.alignRefusal` が文言にする)
 func acquireRemoteDispatchLock(hostSpec: RemoteHostSpec, layout: RemoteLayout) -> RemoteLockAcquisition {
     let info = RemoteDispatchLockInfo.now(
-        issuerHost: ProcessInfo.processInfo.hostName, pid: ProcessInfo.processInfo.processIdentifier,
+        issuerHost: LocalHostName.current, pid: ProcessInfo.processInfo.processIdentifier,
         issuer: LocalConfig.resolveIssuerId())
     // **待機列を1回だけ通す**(待たない取得も列を通す = RR-18.9。直接 mkdir すると先頭で待っている run を追い越し、
     // その run が照合した版のランナーを開始前に差し替える)。取れなければ自分のチケットを消して断る

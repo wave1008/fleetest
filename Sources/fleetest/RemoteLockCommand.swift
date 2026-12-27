@@ -74,7 +74,7 @@ extension RemoteCommand {
             }
             let issuer = LocalConfig.resolveIssuerId()
             let info = RemoteDispatchLockInfo.now(
-                issuerHost: ProcessInfo.processInfo.hostName, pid: holderPid, issuer: issuer)
+                issuerHost: LocalHostName.current, pid: holderPid, issuer: issuer)
             let ticket = RemoteDispatchQueue.resolveTicket(
                 environment: ProcessInfo.processInfo.environment, issuer: issuer,
                 runGroup: nil, pid: holderPid, now: Date())
@@ -92,7 +92,7 @@ extension RemoteCommand {
             }
             // 同じ持ち主が既に握っている(呼び手のサブシェルが取った等)= 取れている
             if case .held(_, _, let holder?) = outcome, Self.isSameHolder(holder, holderPid: holderPid, myIssuer: issuer,
-                                                                           myHost: ProcessInfo.processInfo.hostName) {
+                                                                           myHost: LocalHostName.current) {
                 ConsoleOut.out("taken: the dispatch lock on \(target) is already held for pid \(holderPid)")
                 return
             }
@@ -111,7 +111,7 @@ extension RemoteCommand {
             }
             guard let observed = Self.releasableInfoText(
                 probe: parsed, infoText: RemoteDispatchLock.probeInfoText(probe.output), holderPid: holderPid,
-                myIssuer: LocalConfig.resolveIssuerId(), myHost: ProcessInfo.processInfo.hostName) else {
+                myIssuer: LocalConfig.resolveIssuerId(), myHost: LocalHostName.current) else {
                 ConsoleOut.out("not released: the dispatch lock on \(target) is not held for pid \(holderPid)")
                 return
             }

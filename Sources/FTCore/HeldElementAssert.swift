@@ -14,6 +14,7 @@ public enum HeldElementAssert {
     /// - `exists` / `notExists` / `count`: 今の画面に在るか(個数)は過去の値から言えない
     /// - `checked` / `notChecked`: 「checked を実際に観測したか」の追跡が実機経路にあり、
     ///   飛ばすと `checkIsOFF` の誤用警告(状態を持たない要素を指している)が出なくなる
+    /// - Web の文字の `enabled` / `disabled`: 状態を持つのは文字が名前になっている欄のほう(端末の経路が欄を選ぶ = `LocatorResolver.controlNamed`)
     /// - `screenMatches` / `keyboardShown` / `keyboardNotShown`: 要素の値ではなく画面全体を見る
     ///
     /// **空の期待値の断り(`EmptyExpectation.refusal`)に当たる入力はここで nil を返して executor へ落とす**(失敗文を書くのは
@@ -45,10 +46,9 @@ public enum HeldElementAssert {
                 || TypeReadback.negativeTextAssertIgnoresValue(assert: assert, element: element, value: element.value) { return nil }
             return LocatorResolver.negativeAssertSatisfied(assert, actual: actual, expected: expected,
                                                            normalization: normalization)
-        case "enabled":
-            return element.enabled
-        case "disabled":
-            return !element.enabled
+        case "enabled", "disabled":
+            if LocatorResolver.isWebSentence(element) { return nil }
+            return element.enabled == (assert == "enabled")
         default:
             return nil
         }

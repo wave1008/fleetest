@@ -8,8 +8,9 @@ import XCTest
 
 private final class DeclaredEdgeDriver: AppDriver {
     private let scrollActions: [String]?
+    private let web: Bool?
     private(set) var swipes = 0
-    init(scrollActions: [String]?) { self.scrollActions = scrollActions }
+    init(scrollActions: [String]?, web: Bool? = nil) { self.scrollActions = scrollActions; self.web = web }
 
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
@@ -27,7 +28,7 @@ private final class DeclaredEdgeDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection) async throws { swipes += 1 }
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { swipes += 1 }
     func snapshot() async throws -> SnapshotResponse {
-        SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1280, height: 2800),
+        var tree = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1280, height: 2800),
                          elements: [
                             ElementInfo(ref: 3, type: "other", identifier: "list", label: nil, value: nil,
                                         placeholder: nil, enabled: true,
@@ -37,6 +38,8 @@ private final class DeclaredEdgeDriver: AppDriver {
                                         placeholder: nil, enabled: true,
                                         frame: FTRect(x: 20, y: 600, width: 300, height: 56), depth: 2)],
                          truncatedCount: 0)
+        tree.elements[0].web = web
+        return tree
     }
 }
 
@@ -153,6 +156,23 @@ final class ScrollSearchDeclaredEdgeTests: XCTestCase {
         let driver = DeclaredEdgeDriver(scrollActions: nil)
         _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step())
         XCTAssertGreaterThan(driver.swipes, 0, "未申告(iOS)の探索まで払わなくなった")
+    }
+
+    /// 名指した Web の枠が端なら払わない(払うとブラウザが外側へ送り、枠のほうが画面の外へ出る)。まだ送れる・名指しでない・Web でない枠は払う
+    func testNamedWebAreaAtItsEndIsNotSwiped() async throws {
+        func swipes(_ actions: [String], web: Bool? = true, named: Bool = true, direction: String = "up") async -> Int {
+            let driver = DeclaredEdgeDriver(scrollActions: actions, web: web)
+            _ = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(
+                FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: direction, maxSwipes: 4,
+                         scrollFrame: named ? FlowLocator(id: "list") : nil))
+            return driver.swipes
+        }
+        let atEnd = await swipes(["backward", "up"]), canGoOn = await swipes(["backward", "forward", "up", "down"])
+        let unnamed = await swipes(["backward", "up"], named: false), native = await swipes(["backward", "up"], web: nil)
+        XCTAssertEqual(atEnd, 0)
+        XCTAssertGreaterThan(canGoOn, 0)
+        XCTAssertGreaterThan(unnamed, 0)
+        XCTAssertGreaterThan(native, 0)
     }
 
     func testDeclaredAtEdgeHelperIsPureFunctionOfTheTree() async throws {

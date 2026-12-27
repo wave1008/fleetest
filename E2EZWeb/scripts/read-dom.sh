@@ -18,7 +18,7 @@ for _ in $(seq 60); do
   sleep 0.5
 done
 [ -f "$WORK/dist/index.html" ] || { cat "$WORK/build.log" >&2; exit 1; }
-swiftc -parse-as-library -swift-version 5 -o "$WORK/read" scripts/read-dom.swift ../Sources/FTCore/WebViewDOMSnapshot.swift
+swiftc -parse-as-library -swift-version 5 -o "$WORK/read" scripts/read-dom.swift scripts/host-types.swift "${DOM_SOURCE:-../Sources/FTCore/WebViewDOMSnapshot.swift}"
 read -r PORT FRAME_PORT < <(python3 -c 'import socket
 a, b = socket.socket(), socket.socket()
 a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])')

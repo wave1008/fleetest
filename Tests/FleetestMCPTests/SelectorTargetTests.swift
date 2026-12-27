@@ -32,6 +32,23 @@ final class SelectorTargetTests: XCTestCase {
 
     // MARK: - 解決は DSL と同じ
 
+    /// Web の欄の名前: 欄を操作する手は欄、`linkText:` は名前の文字(シナリオの行と同じ相手)
+    func testTheActionDecidesBetweenAWebFieldAndItsName() throws {
+        var name = element(1, id: nil, label: "人数", y: 0), field = element(2, id: nil, label: "人数", y: 50)
+        (name.type, name.web, field.type, field.web) = ("staticText", true, "textField", true)
+        for act in [MCPServer.SelectorAct.tap, .doubleTap, .type, .clearInput, .setSliderValue, .setPickerValue, .linkText] {
+            let picked = try MCPServer.resolveSelectorTarget("人数", in: snapshot([name, field]), isAndroid: false, inferring: true, act: act)
+            XCTAssertEqual(picked.element.ref, act == .linkText ? 1 : 2, act.rawValue)
+        }
+        // 中にリンクのある文: 押すのはリンク、二度押しは文
+        var sentence = element(3, id: nil, label: "利用規約をお読みください", y: 100), link = element(4, id: nil, label: "利用規約", y: 100)
+        (sentence.type, sentence.web, link.type, link.web, link.depth) = ("staticText", true, "link", true, sentence.depth + 1)
+        for (act, ref) in [(MCPServer.SelectorAct.tap, 4), (.doubleTap, 3)] {
+            let picked = try MCPServer.resolveSelectorTarget("利用規約をお読みください", in: snapshot([sentence, link]), isAndroid: false, inferring: true, act: act)
+            XCTAssertEqual(picked.element.ref, ref, act.rawValue)
+        }
+    }
+
     /// 純粋な解決が `LocatorResolver` の答えと同じ要素・複数一致の注記は先頭の要素を名指しする
     func testResolutionPicksTheElementTheDSLResolverPicks() throws {
         let tree = snapshot([element(1, id: nil, label: "Save", y: 0),

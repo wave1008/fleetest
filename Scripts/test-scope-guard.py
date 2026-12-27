@@ -9,7 +9,7 @@
 #     その filter のテストファイルで新しく足したテスト関数の数を超える(新しいテストが無ければ 1 件まで)
 #   - デバイス実行(E2E)の全体(ユーザー方針 2026-10-13「全実施を指示されたとき以外は範囲を絞る」):
 #     `fleetest run` / `fleetest api run` に --scenario / --folder / --failed のどれも無い(--dry-run・--help は通す)/
-#     `Scripts/e2e.sh` `e2ex.sh` `e2ey.sh`(シナリオを絞る引数を持たない = 常に全体)/ `--scenario` の無い `e2e-devices.sh` /
+#     `Scripts/e2e.sh` `e2ex.sh` `e2ey.sh` `e2ez.sh`(シナリオを絞る引数を持たない = 常に全体)/ `--scenario` の無い `e2e-devices.sh` /
 #     `Scripts/e2e-negative.sh` に --project が無い / `Scripts/regress.py`(--dry-run を除く)/
 #     `Scripts/unit-tests.py`(単体テストの全体ランナー。常に全体)
 #   - **起動するスクリプトファイルの中身も同じ規則で見る**(`bash <file>`・`bash -c "<file> …"`・`nohup <file>`・実行権限の直接起動。
@@ -202,7 +202,7 @@ def mutation_problems(json_path, classes, root=ROOT):
 
 
 NARROWING = ("--scenario", "--folder", "--failed")
-FULL_SUITE_SCRIPTS = ("e2e.sh", "e2ex.sh", "e2ey.sh", "e2e-devices.sh")
+FULL_SUITE_SCRIPTS = ("e2e.sh", "e2ex.sh", "e2ey.sh", "e2ez.sh", "e2e-devices.sh")
 SHELLS = ("bash", "sh", "zsh")
 MAX_DEPTH = 3
 

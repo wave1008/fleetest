@@ -12,7 +12,7 @@ WORK="$(mktemp -d)" || exit 2
 OUT="${1:-$WORK/shots}"; mkdir -p "$OUT" || exit 2
 SERVER=""
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null; rm -rf "$WORK"' EXIT
-swiftc -parse-as-library -swift-version 5 -o "$WORK/probe" scripts/probe-dom.swift ../Sources/FTCore/WebViewDOMSnapshot.swift || fail "コンパイルできません"
+swiftc -parse-as-library -swift-version 5 -o "$WORK/probe" scripts/probe-dom.swift scripts/host-types.swift "${DOM_SOURCE:-../Sources/FTCore/WebViewDOMSnapshot.swift}" || fail "コンパイルできません"
 read -r PORT FRAME_PORT < <(python3 -c 'import socket
 a, b = socket.socket(), socket.socket()
 a.bind(("127.0.0.1", 0)); b.bind(("127.0.0.1", 0)); print(a.getsockname()[1], b.getsockname()[1])')

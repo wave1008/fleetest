@@ -959,7 +959,8 @@ extension StepExecutor {
         // セレクタが2件以上に一致していたら数を控える(1件目を撃った。ft_batch が行に添える)。
         // 序数・相対の指定は利用者が1つを選んでいるので数えない(candidates はそれらを見ない)
         if let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
-           let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements), candidates.count > 1 {
+           let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements)?
+               .filter({ !AmbiguousMatch.isFieldAndItsName($0, element, in: snapshot.elements) }), candidates.count > 1 {
             // **撃った要素と同じ鎖(祖先・子孫)の一致は1件に数える**: 行とその中のラベルはどちらを撃っても同じ
             // (実機 Pixel 4a・SE3: tap 'メディア 12' / '行 40' に毎回「2件に一致」と出ていた)。鎖に操作できる要素が
             // 2つ以上あるとき(画面規模の面と中の小さなボタン)は別の動作になりうるので従来どおり数える
@@ -1400,10 +1401,11 @@ extension StepExecutor {
             var moved: SliderValueOutcome?
             var tappedAlong: (frame: FTRect, area: FTRect, identifier: String?)?
             do {
-                // **ref はこの木(主のドライバ)の番号**。typeDriver(XCUITest)へ回ったときは渡さない(別の名前空間)
+                // **ref はこの木(主のドライバ)の番号**。typeDriver(XCUITest)へ回ったときは渡さない(別の名前空間)。
+                // WebView の中のつまみは DOM から読んだ物で、ブリッジの木に番号が無い(渡すと「古い ref」で断られる)→ 帯のタップで合わせる
                 let viaXCUITest = try await gestureWithFallback(phase: &phase) { performer in
                     let ownTree = (performer as AnyObject) === (self.driver as AnyObject)
-                    moved = try await performer.setSliderValue(ref: ownTree ? target.ref : nil, frame: target.frame,
+                    moved = try await performer.setSliderValue(ref: ownTree && target.web != true ? target.ref : nil, frame: target.frame,
                                                                area: element.frame,
                                                         identifier: target.identifier,
                                                         currentValue: current, value: wanted)

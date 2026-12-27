@@ -12,16 +12,7 @@ enum ContainerRedirect {
         // 動いた後の払い直しは、容器がちょうど1つのときだけ(入れ子の外側が末尾まで動いた後に、中の別の一覧を続けて送らない)
         guard let found = candidate(in: snapshot, step: step, vertical: vertical, alreadyTried: alreadyTried,
                                     liftedModal: liftedModal, onlySole: contentEverMoved, isAndroid: isAndroid) else { return nil }
-        // 開いた面を包む容器(画面いっぱいの入れ物)の中で払い直すと、始点が面の外の幕に乗って面を閉じる
-        if !isAndroid, let panel = SheetScrim.openPanelRegion(in: snapshot, finger: finger),
-           !TapTargetGeometry.contains(panel, found.frame) { return nil }
-        // 開いた OS のメニューも同じ(容器の枠はメニューの見た目より下まで続く)
-        if !isAndroid, PopupMenuSwipe.rows(in: snapshot) != nil { return nil }
-        // 島の形(CMP のダイアログ)も同じ。画面いっぱいの入れ物の中で払い直すと始点が島の外に出る
-        if !isAndroid, vertical, snapshot.screen.height > snapshot.screen.width, let island = SheetScrim.contentIsland(in: snapshot),
-           island.containsClosed(x: snapshot.screen.x + snapshot.screen.width / 2, y: snapshot.screen.y + snapshot.screen.height / 2),
-           !TapTargetGeometry.contains(island, found.frame) { return nil }
-        if !isAndroid, vertical, SheetScrim.edgeMenuItems(in: snapshot) != nil { return nil }
+        if startsOutsideOpenSurface(found.frame, in: snapshot, finger: finger, vertical: vertical, isAndroid: isAndroid) { return nil }
         // 動いた後に止まった探索は、既定の払いの始点が容器の外にあり、容器がその向きへまだ送れると申告しているときだけ
         // (キーボードを閉じる前後の1本目だけ一覧の中を払い、以後は既定の始点が低い一覧の外へ戻る横向きの画面。払い直さないと上端と読んで
         // 在る要素の notExist を通す)
@@ -36,6 +27,21 @@ enum ContainerRedirect {
         // 軸の証拠も求める(申告が汎用の forward だけのページャの中を縦に払うと、項目を押しうる)
         return edgeStartMissed(found.frame, screen: snapshot.screen) && declaresItCanMove(found, finger: finger)
             && ContainerGeometry.showsAxis(found, in: snapshot.elements, vertical: vertical) ? found : nil
+    }
+
+    /// 開いた面(引き出し・メニュー・島の形のダイアログ)があり、`area` の中の払いの始点が面の外の幕に乗りうるか(乗ると面を閉じる)。
+    /// 容器の中の払い直しと、Web ページの縁からの払い直し(`WebPageLane`)が共有する
+    static func startsOutsideOpenSurface(_ area: FTRect, in snapshot: SnapshotResponse, finger: FTSwipeDirection, vertical: Bool,
+                                         isAndroid: Bool) -> Bool {
+        guard !isAndroid else { return false }
+        if let panel = SheetScrim.openPanelRegion(in: snapshot, finger: finger), !TapTargetGeometry.contains(panel, area) { return true }
+        // 開いた OS のメニューも同じ(容器の枠はメニューの見た目より下まで続く)
+        if PopupMenuSwipe.rows(in: snapshot) != nil { return true }
+        // 島の形(CMP のダイアログ)も同じ。画面いっぱいの入れ物の中で払い直すと始点が島の外に出る
+        if vertical, snapshot.screen.height > snapshot.screen.width, let island = SheetScrim.contentIsland(in: snapshot),
+           island.containsClosed(x: snapshot.screen.x + snapshot.screen.width / 2, y: snapshot.screen.y + snapshot.screen.height / 2),
+           !TapTargetGeometry.contains(island, area) { return true }
+        return vertical && SheetScrim.edgeMenuItems(in: snapshot) != nil
     }
 
     /// iOS の探索の既定の払い(枠なし)が容器の外から始まるか。始点は横向きなら払う軸の `BridgeAPI.defaultSwipeMarginRatio`、

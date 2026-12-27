@@ -24,8 +24,8 @@ final class WebViewDOMSnapshotTests: XCTestCase {
     /// 選ばれているタブは checked で出す(XCUITest の a11y と同じ形)。消すと `exist(".button&&主要&&checked=true")` が inapp-boost でだけ赤
     func testSelectedTabIsReportedChecked() {
         let js = WebViewDOM.javaScript
-        XCTAssertTrue(js.contains(#"(el.getAttribute("role") || "").toLowerCase() === "tab""#))
-        XCTAssertTrue(js.contains(#"(el.getAttribute("aria-selected") || "").toLowerCase() === "true""#))
+        XCTAssertTrue(js.contains(#"tab: "button""#))
+        XCTAssertTrue(js.contains(#"el.getAttribute("aria-selected") === "true""#))
     }
 
     func testDecodePayload() throws {
@@ -208,7 +208,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         // 変異が生き残った —— 片方が 0 の座標テストは、その軸を1つも守っていない
         let frame = FTRect(x: 24, y: 142, width: 1080, height: 1500)
         let els = WebViewDOM.elements(payload: nodePayload(x: 16, y: 595),
-                                      webViewFrame: frame, density: 3, startingRef: 7, scrollAreas: false)
+                                      webViewFrame: frame, density: 3, startingRef: 7)
         XCTAssertEqual(els.count, 1)
         let e = els[0]
         XCTAssertEqual(e.ref, 7)
@@ -219,12 +219,31 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         XCTAssertEqual(e.web, true, "web の印が無いと OS で扱いが割れる")
     }
 
+    /// CSS px の丸めで縁まで 1px 足りない枠は、WebView の縁に揃える(揃えないと「縁で切れている」と読めない)。1 CSS px 以上の隙間は残す
+    func testElementsReachTheEdgeOfTheWebView() {
+        let page = FTRect(x: 0, y: 300, width: 1080, height: 2484)
+        func bottom(_ height: Double) -> Double {
+            let f = WebViewDOM.alignedToEdges(FTRect(x: 96, y: 2760, width: 600, height: height), of: page, within: 3)
+            XCTAssertEqual(f.y, 2760); XCTAssertEqual(f.x, 96); XCTAssertEqual(f.width, 600)
+            return f.y + f.height
+        }
+        XCTAssertEqual(bottom(22), 2784)
+        XCTAssertEqual(bottom(21), 2781)
+        let top = WebViewDOM.alignedToEdges(FTRect(x: 1, y: 302, width: 1078, height: 60), of: page, within: 3)
+        XCTAssertEqual(top, FTRect(x: 0, y: 300, width: 1080, height: 62))
+        let payload = try! WebViewDOM.decode("""
+        {"viewport":{"offsetLeft":0,"offsetTop":0,"scale":1,"width":360,"height":828,"pageLeft":0,"pageTop":0},
+         "nodes":[{"role":"staticText","label":"京都旅館","x":32,"y":820,"width":200,"height":7.5}]}
+        """)
+        XCTAssertEqual(WebViewDOM.elements(payload: payload, webViewFrame: page, density: 3, startingRef: 1).first.map { $0.frame.y + $0.frame.height }, 2784)
+    }
+
     /// **iOS: density: 1 は倍率なしと等価**(a11y frame が既に pt)。原点は足すだけ
     func testElementsWithDensityOneAddsOnlyTheOrigin() {
         // 原点を両軸とも 0 にしない: どちらかの軸だけ足し忘れる変異を検出するため
         let frame = FTRect(x: 12, y: 88, width: 390, height: 700)
         let els = WebViewDOM.elements(payload: nodePayload(x: 16, y: 60),
-                                      webViewFrame: frame, density: 1, startingRef: 5, scrollAreas: false)
+                                      webViewFrame: frame, density: 1, startingRef: 5)
         XCTAssertEqual(els.count, 1)
         let e = els[0]
         XCTAssertEqual(e.ref, 5)
@@ -238,7 +257,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         let els = WebViewDOM.elements(
             payload: nodePayload(x: 20, y: 100, scale: 2, offsetLeft: 10, offsetTop: 50),
             webViewFrame: FTRect(x: 0, y: 0, width: 1080, height: 1500),
-            density: 1, startingRef: 1, scrollAreas: false)
+            density: 1, startingRef: 1)
         XCTAssertEqual(els[0].frame.x, 20, accuracy: 0.001)   // (20-10)*2
         XCTAssertEqual(els[0].frame.y, 100, accuracy: 0.001)  // (100-50)*2
     }
@@ -251,7 +270,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         """
         let els = WebViewDOM.elements(payload: try! WebViewDOM.decode(json),
                                       webViewFrame: FTRect(x: 0, y: 0, width: 10, height: 10),
-                                      density: 1, startingRef: 1, scrollAreas: false)
+                                      density: 1, startingRef: 1)
         XCTAssertTrue(els.isEmpty)
     }
 
@@ -559,11 +578,25 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         {"readyState":"complete",\(oneNode.replacingOccurrences(of: "\"label\":\"a\"", with: "\"label\":\"\",\"identifier\":\"\",\"value\":\"\",\"placeholder\":\"\""))}
         """)
         let els = WebViewDOM.elements(payload: p, webViewFrame: FTRect(x: 0, y: 0, width: 100, height: 100),
-                                      density: 1, startingRef: 1, scrollAreas: false)
+                                      density: 1, startingRef: 1)
         XCTAssertEqual(els.count, 1)
         XCTAssertNil(els[0].label)
         XCTAssertNil(els[0].identifier)
         XCTAssertNil(els[0].value)
         XCTAssertNil(els[0].placeholder)
+    }
+
+    /// 追いついていれば原点は 0 から覆いの高さの間。スクロール直後の古い答え・上へ戻した直後はその外
+    func testThePageIsBehindWhileItsOriginIsOutsideTheInset() {
+        func behind(_ y: Double, _ x: Double = 0, inset: Double = 62) -> Bool {
+            WebViewDOM.isBehindScroll(origin: (x: x, y: y), insetX: 0, insetY: inset)
+        }
+        XCTAssertFalse(behind(0))
+        XCTAssertFalse(behind(62))
+        XCTAssertFalse(behind(-0.5, inset: 0))
+        XCTAssertTrue(behind(-624))
+        XCTAssertTrue(behind(300))
+        XCTAssertTrue(behind(0, -300))
+        XCTAssertTrue(behind(0, 300))
     }
 }

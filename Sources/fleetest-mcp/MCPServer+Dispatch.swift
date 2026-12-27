@@ -1166,7 +1166,7 @@ extension MCPServer {
             }
             if args["linkText"] != nil {
                 return try await withSystemAlertPressedFirst(args) { rest in
-                    try await self.withSelectorTarget(rest) { try await self.ftTapLinkText($0) }
+                    try await self.withSelectorTarget(rest, .linkText) { try await self.ftTapLinkText($0) }
                 }
             }
             return try await withSystemAlertPressedFirst(args) { rest in
@@ -1175,7 +1175,7 @@ extension MCPServer {
 
         case "ft_type":
             return try await withSystemAlertPressedFirst(args) { rest in
-                try await self.namingExitedAppOnClear(rest) { try await self.withSelectorTarget($0) { try await self.ftType($0) } }
+                try await self.namingExitedAppOnClear(rest) { try await self.withSelectorTarget($0, .type) { try await self.ftType($0) } }
             }
 
         case "ft_swipe":
@@ -1206,7 +1206,7 @@ extension MCPServer {
 
         case "ft_clear_input":
             return try await namingExitedAppOnClear(args) {
-                try await self.withSelectorTarget($0) { try await self.ftClearInput($0) }
+                try await self.withSelectorTarget($0, .clearInput) { try await self.ftClearInput($0) }
             }
 
         case "ft_draft_scenario":
@@ -1216,13 +1216,13 @@ extension MCPServer {
             return try dslCommands(args)
 
         case "ft_double_tap":
-            return try await withSelectorTarget(args) { try await self.ftDoubleTap($0) }
+            return try await withSelectorTarget(args, .doubleTap) { try await self.ftDoubleTap($0) }
 
         case "ft_set_picker_value":
-            return try await withSelectorTarget(args) { try await self.ftSetPickerValue($0) }
+            return try await withSelectorTarget(args, .setPickerValue) { try await self.ftSetPickerValue($0) }
 
         case "ft_set_slider_value":
-            return try await withSelectorTarget(args) { try await self.ftSetSliderValue($0) }
+            return try await withSelectorTarget(args, .setSliderValue) { try await self.ftSetSliderValue($0) }
 
         case "ft_drag":
             return try await ftDrag(args)

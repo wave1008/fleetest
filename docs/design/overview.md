@@ -219,6 +219,7 @@ fleetest/
 ├── E2EAppFlutter/                 # 自己 E2E の SUT: Flutter(→ TestProjects/E2E-Flutter)
 ├── E2EAppRN/                      # 自己 E2E の SUT: React Native(→ TestProjects/E2E-RN)
 ├── E2EXApp* / E2EYApp*            # E2EX(定番部品)・E2EY(判定を直撃する作り)の SUT(各 5 フレームワーク。.claude/rules/e2e-sut.md)
+├── E2EZApp* / E2EZWeb/            # E2EZ(WebView の中の Web アプリ)の殻 5 つと、中身の予約サイト(React + Node)
 │                                  #   各 SUT の docs/ui-contract.md には**型語彙と固有の罠だけ**を置く
 ├── SampleApp/                     # 検証用の小さな SwiftUI デモアプリ(テスト対象)
 ├── vscode-fleetest/                # VSCode 拡張。UI 入口はここに一本化

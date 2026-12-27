@@ -87,8 +87,9 @@ class WebShell : NSObject(), WKNavigationDelegateProtocol, WKUIDelegateProtocol 
         pending?.invoke(ok)
     }
 
+    // `===` は Kotlin の包みを比べる。委譲の呼び出しは同じ WKWebView を別の包みで渡すので、`==`(isEqual)で比べる
     private fun setState(state: String, webView: WKWebView) {
-        if (webView === main) mainState = state else if (webView === popup) popupState = state
+        if (webView == main) mainState = state else if (webView == popup) popupState = state
     }
 
     /** 新しい窓が出ていれば閉じ、無ければページを1つ戻る */
@@ -143,7 +144,7 @@ class WebShell : NSObject(), WKNavigationDelegateProtocol, WKUIDelegateProtocol 
     }
 
     override fun webViewDidClose(webView: WKWebView) {
-        if (webView === popup) popup = null
+        if (webView == popup) popup = null
     }
 
     @ObjCSignatureOverride

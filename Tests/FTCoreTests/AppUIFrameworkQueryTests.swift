@@ -252,6 +252,9 @@ final class AppUIFrameworkQueryTests: XCTestCase {
         XCTAssertEqual(AppUIFrameworkQuery.hostsOwnTouches(hosted, app: nil, renderer: nil), true)
         XCTAssertEqual(AppUIFrameworkQuery.hostsOwnTouches(viewBacked, app: nil, renderer: nil), false)
         XCTAssertNil(AppUIFrameworkQuery.hostsOwnTouches(classless, app: nil, renderer: nil), "どちらも無ければ不明")
+        var web = hosted
+        web.web = true
+        XCTAssertEqual(AppUIFrameworkQuery.hostsOwnTouches(web, app: .compose, renderer: nil), false, "Web の部品は WebKit が指を受ける")
     }
 
     func testRendererDecidesBetweenTheAppAndTheElementClass() {

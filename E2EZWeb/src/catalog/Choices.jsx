@@ -62,7 +62,7 @@ function Switches({ report }) {
       {PLAIN ? (
         <>
           <div id="sw_push" className="ch-setting" onClick={() => flip("push")}><span>プッシュ通知</span>{track("push")}</div>
-          <div className="ch-setting"><span>SMS で連絡を受ける</span><div id="sw_sms" className="ch-tap" onClick={() => flip("sms")}>{track("sms")}</div></div>
+          <div className="ch-setting still"><span>SMS で連絡を受ける</span><div id="sw_sms" className="ch-tap" onClick={() => flip("sms")}>{track("sms")}</div></div>
           <div id="sw_quiet" className="ch-setting" onClick={() => flip("quiet")}><span>夜間は知らせない</span>{track("quiet")}</div>
         </>
       ) : (
@@ -70,7 +70,7 @@ function Switches({ report }) {
           <label className="ch-setting"><span>プッシュ通知</span>
             <input id="sw_push" className="ch-switch" type="checkbox" role="switch" checked={state.push} onChange={() => flip("push")} />
           </label>
-          <div className="ch-setting"><span id="sw_sms_name">SMS で連絡を受ける</span>
+          <div className="ch-setting still"><span id="sw_sms_name">SMS で連絡を受ける</span>
             <button type="button" id="sw_sms" className="ch-tap" role="switch" aria-checked={state.sms} aria-labelledby="sw_sms_name" onClick={() => flip("sms")}>{track("sms")}</button>
           </div>
           <label className="ch-setting"><span>夜間は知らせない</span>

@@ -371,9 +371,12 @@ final class FakeAppDriver: AppDriver {
     /// true = `snapshotElements` を読んだ回数でなく送った本数(払い + ドラッグ)で進める(探索の前の読みの回数に依らない)
     var advancesOnSends = false
     private(set) var swipePaths: [FTSwipePath?] = []
+    /// 払いが届いた直後に呼ぶ(払いの置き場で次の木を変えるテスト用)
+    var onSwipe: ((FTSwipePath?) -> Void)?
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
         swipePaths.append(path)
         try await swipe(direction)
+        onSwipe?(path)
     }
 
     /// 回さない整定(`settleAfterRotation`)の失敗の注入

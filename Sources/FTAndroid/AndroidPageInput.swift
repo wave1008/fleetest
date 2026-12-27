@@ -1,5 +1,7 @@
 // Android のブラウザの欄への入力(CDP)。実機の Chrome は本文も焦点も a11y に出さないことがあり、そのときブリッジの SET_TEXT は
 // 相手を見つけられない(DOM の欄の ref はブリッジに無い・焦点なしの 409)。**a11y の欄へ写せない回だけ**ここを通る(`AndroidWebViewDOM.bridgeRefMap`)。
+// アプリの中の WebView は、書式の付く欄(contenteditable)だけがここを通る: SET_TEXT は中身を書き換えるが input イベントが出ず、
+// 画面の文字は変わるのにページは何も受け取らない(textarea・input は SET_TEXT でもイベントが出る)。
 // 値を代入せず、欄を本当に押して焦点を取り、キー入力と同じ `Input.insertText` で打つ = ページの input イベント・入力の検査が人の入力と同じに走る
 
 import Foundation
@@ -39,7 +41,8 @@ enum AndroidPageInput {
 
     /// ページ側の関数。`target` を渡した回は「押す前」の控えを取り、渡さない回は焦点を答える。
     /// 焦点の欄は iframe(同じ出所)と shadow root の中まで辿る。答え = hidden / none / other(焦点は在るが押した欄でも、押して移った欄でもない)/ field
-    static func focusJavaScript(armAt point: (x: Double, y: Double)?, usesArmed: Bool = false) -> String {
+    /// `richOnly` = 書式の付く欄(contenteditable)だけを相手にする(それ以外は none)
+    static func focusJavaScript(armAt point: (x: Double, y: Double)?, usesArmed: Bool = false, richOnly: Bool = false) -> String {
         """
         (function(){
           if (document.visibilityState === "hidden") return "hidden";
@@ -49,10 +52,11 @@ enum AndroidPageInput {
               var inner = null; try { inner = a.tagName === "IFRAME" && a.contentDocument ? a.contentDocument.activeElement : null; } catch (e) {}
               if (!inner) break; a = inner;
             } return a; }
-          function editable(a){ return !!a && !a.readOnly && !a.disabled && (a.isContentEditable || a.tagName === "TEXTAREA"
+          function editable(a){ return !!a && (!\(richOnly) || a.isContentEditable) && !a.readOnly && !a.disabled && (a.isContentEditable || a.tagName === "TEXTAREA"
             || (a.tagName === "INPUT" && !/^(button|submit|reset|checkbox|radio|file|image|range|color|hidden)$/i.test(a.type))); }
           var a = deep(document), key = "__fleetestInput";
-          \(point.map { "window[key] = { before: a, target: document.elementFromPoint(\($0.x), \($0.y)) }; return \"armed\";" } ?? "")
+          \(point.map { "var at = document.elementFromPoint(\($0.x), \($0.y)); if (\(richOnly) && !(at && at.isContentEditable)) return \"none\";"
+              + " window[key] = { before: a, target: at }; return \"armed\";" } ?? "")
           if (!editable(a) || !document.hasFocus()) return "none";
           var s = \(usesArmed) ? window[key] : null;
           if (s && a === s.before) {
@@ -128,8 +132,10 @@ extension AndroidWebViewDOM {
         let outcome: AndroidPageInput.Outcome? = await withRankedTabs(
             serial: serial, packageID: page.packageID, route: page.route, webViewLabel: nil, urlBarValue: page.urlBarValue, adb: adb) { tabs in
             for tab in tabs {
-                let first = AndroidPageInput.focusJavaScript(armAt: point)
+                let richOnly = page.route == .appWebView
+                let first = AndroidPageInput.focusJavaScript(armAt: point, richOnly: richOnly)
                 guard let state = await evaluate(webSocket: tab, javaScript: first, timeout: livenessTimeout), state != "hidden" else { continue }
+                if richOnly, state == "none" { return .unavailable }
                 if point != nil {
                     do { try await tap() } catch { tapError = error; return .notFocused }
                     guard await waitForField(tab) else { return .notFocused }
@@ -190,7 +196,7 @@ extension AndroidDriver {
         if let ref {
             guard page.fields.contains(ref), let known = refCenters[ref] else { return false }
             center = known
-        } else if page.inAccessibilityTree {
+        } else if page.inAccessibilityTree, page.route != .appWebView || page.fields.isEmpty {
             return false
         }
         let outcome = try await AndroidWebViewDOM.input(

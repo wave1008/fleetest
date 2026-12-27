@@ -52,8 +52,8 @@
 
 ### fleetest 自身の E2E(SUT)
 
-SUT は3系統 × UI フレームワーク5つ(CMP・SwiftUI・View/XML・Flutter・RN): **E2E**(画面・`#id`・ラベルは全 SUT 共通契約。`Scripts/e2e.sh`)/
-**E2EX**(定番部品。`Scripts/e2ex.sh`)/ **E2EY**(判定を直撃する作り・罠は意図して残す。`Scripts/e2ey.sh`)。表と契約は `.claude/rules/e2e-sut.md`
+SUT は4系統 × 5つ(CMP・SwiftUI・View/XML・Flutter・RN): **E2E**(画面・`#id`・ラベルは共通。`Scripts/e2e.sh`)/
+**E2EX**(定番部品。`Scripts/e2ex.sh`)/ **E2EY**(判定を直撃する作り。罠は残す。`Scripts/e2ey.sh`)/ **E2EZ**(WebView の Web。`Scripts/e2ez.sh`)。契約は `.claude/rules/e2e-sut.md`
 
 
 ## 領域ごとの規律(`.claude/rules/`)

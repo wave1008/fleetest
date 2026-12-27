@@ -26,7 +26,8 @@ extension StepExecutor {
 
     /// 見切れの寄せを当てる領域。直前の寄せが何も動かさなかった次の1本は、始点を `area` の中ほどへ移す(始点の下に
     /// 払いを受けない面があると同じ始点では動かない。木に面が無いことがある)。半分がドラッグを撃てない小ささなら `area` のまま
-    func clipRecoveryDragArea(_ area: FTRect, jump: Double, vertical: Bool, unmovedRounds: Int) -> FTRect {
+    func clipRecoveryDragArea(_ whole: FTRect, in snapshot: SnapshotResponse, jump: Double, vertical: Bool, unmovedRounds: Int) -> FTRect {
+        let area = (vertical ? WebPageLane.margin(of: whole, in: snapshot, pointScale: driver.pointScale, right: unmovedRounds > 0) : nil) ?? whole
         guard unmovedRounds > 0,
               let middle = ScrollRecoveryGeometry.middleStartArea(area, jump: jump, vertical: vertical) else { return area }
         noteSearchTrace(" the last clip recovery moved nothing, so this drag starts near the middle (inside \(StepTraceFormat.rect(middle)))")

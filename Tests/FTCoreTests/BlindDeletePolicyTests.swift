@@ -25,4 +25,18 @@ final class BlindDeletePolicyTests: XCTestCase {
         XCTAssertTrue(source.contains("== nil, !Self.readsAsEmptyMaskedField(focused) {"))
         XCTAssertTrue(source.contains("isMasked: element.elementType == .secureTextField,"))
     }
+
+    /// Web の書式を付けられる欄の詰め物の改行だけを「空」とみなす。1つでも条件が欠ければ本物の改行かもしれない
+    func testOnlyAWebFillerBreakThatDeletesCannotRemoveCountsAsEmpty() {
+        func filler(_ text: String = "\n", textView: Bool = true, rounds: Int = 2, stagnant: Int = 1, web: Bool = true) -> Bool {
+            BlindDeletePolicy.isWebFillerBreak(text, isTextView: textView, rounds: rounds, stagnantRounds: stagnant, onWebPage: { web })
+        }
+        XCTAssertTrue(filler())
+        XCTAssertFalse(filler("\n\n"))
+        XCTAssertFalse(filler("あ"))
+        XCTAssertFalse(filler(textView: false))
+        XCTAssertFalse(filler(rounds: 1))
+        XCTAssertFalse(filler(stagnant: 0))
+        XCTAssertFalse(filler(web: false))
+    }
 }

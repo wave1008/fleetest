@@ -29,6 +29,10 @@ enum InAppWebViewDOM {
         var note: String?
         /// JS が上限で走査を打ち切った(mergeWebViewDOM が truncated を立てる)
         var truncated: Bool
+        /// 部品が動いている途中に読んだ(`WebViewDOM.rereadDelay`)
+        var rereadDelay: Double?
+        /// ページがスクロールに追いついていない(`WebViewDOM.isBehindScroll`)
+        var isBehindScroll: Bool
     }
 
     /// 読めなかった理由。**nil を返して黙らないため**にある ——
@@ -71,6 +75,23 @@ enum InAppWebViewDOM {
     /// 指定 WKWebView の DOM を読み、画面座標の要素列にして返す。
     /// **読めなかったときは理由を返す**(呼び出し側が申告に載せる)。
     static func capture(webView: WKWebView, screen: CGRect) -> Result<Captured, Unread> {
+        var first = captureOnce(webView: webView, screen: screen)
+        // スクロールの直後は、ページがまだ前の位置で答える。上限 = 60fps の約12枚(追いつかなくても読めた物を使う)
+        for _ in 0..<12 {
+            guard case .success(let captured) = first, captured.isBehindScroll else { break }
+            Thread.sleep(forTimeInterval: 1.0 / 60)
+            let again = captureOnce(webView: webView, screen: screen)
+            guard case .success = again else { break }
+            first = again
+        }
+        guard case .success(let captured) = first, let delay = captured.rereadDelay else { return first }
+        Thread.sleep(forTimeInterval: delay)
+        let second = captureOnce(webView: webView, screen: screen)
+        if case .success = second { return second }
+        return first
+    }
+
+    private static func captureOnce(webView: WKWebView, screen: CGRect) -> Result<Captured, Unread> {
         precondition(!Thread.isMainThread,
                      "capture must not be called on main (deadlocks waiting for evaluateJavaScript)")
         guard !disabled else { return .failure(.disabled) }
@@ -126,7 +147,8 @@ enum InAppWebViewDOM {
 
         let nodes = payload.nodes ?? []
         for (source, node) in nodes.enumerated() {
-            guard let type = WebViewDOM.typeName(role: node.role) else { continue }
+            let area = node.role == "scroller"
+            guard let type = area ? "Other" : WebViewDOM.typeName(role: node.role) else { continue }
             let local = WebViewDOM.localRect(node, viewport: viewport)
             // ローカル → 画面。convert は親階層の transform も含めて正しく写す
             let frame = webView.convert(CGRect(x: local.x + origin.x, y: local.y + origin.y,
@@ -154,14 +176,21 @@ enum InAppWebViewDOM {
                 depth: 0,
                 checked: (node.checked ?? false) ? true : nil,
                 web: true))
+            if area { elements[elements.count - 1].declareScroll(node.scroll ?? []) }
             frames.append(frame)
             sources.append(source)
         }
 
         // 黙って要素ゼロにしない(読めない領域があることを記録へ残す)。文は3経路で共有
-        return Captured(elements: elements, frames: frames,
-                        parents: BridgeAPI.keptParents(parents: nodes.map(\.host), order: sources),
+        let placed = WebViewDOM.nesting(nodes, kept: sources)
+        let at = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($1, $0) })
+        return Captured(elements: placed.map { elements[at[$0.node]!] }, frames: placed.map { frames[at[$0.node]!] },
+                        parents: placed.map(\.parent),
                         note: WebViewDOM.payloadNote(payload),
-                        truncated: payload.truncated == true)
+                        truncated: payload.truncated == true,
+                        rereadDelay: WebViewDOM.rereadDelay(payload),
+                        isBehindScroll: WebViewDOM.isBehindScroll(
+                            origin: origin, insetX: Double(scrollView.adjustedContentInset.left),
+                            insetY: Double(scrollView.adjustedContentInset.top)))
     }
 }

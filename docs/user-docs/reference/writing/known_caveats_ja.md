@@ -396,6 +396,11 @@
 - [生成されるコードは既定で文字列版](../selector/typed_selector_ja.md#注意点) — `Sel` は手書きで型指定を好む人の選択肢です。詳細はセレクタ式のページを参照します。
 
 ### WebView
+- [`aria-hidden` の文字は一覧に出ない](../selector/webview_ja.md#一覧に出ないもの) — 隠した見出しの下の欄を `:belowInput` で指すと、次の欄に当たります。欄の名前で直接指します。
+- [別のサイトの `iframe` と、閉じた shadow DOM の中は読めない](../selector/webview_ja.md#一覧に出ないもの) — 同じサイトの `iframe` と開いた shadow DOM の中は、通常の書き方で指せます。
+- [見出しが画面の外にあると、`見出し:belowInput` は見つからない](../selector/webview_ja.md#一覧に出ないもの) — `scroll:` を付けます。
+- [アクセシビリティの設定が無いアイコンだけのボタンは、名前の無い `button` として出る](../selector/webview_ja.md#一覧に出ないもの) — 隣の文字から `:rightButton` などで指します。
+- [Android のリリースビルドの WebView では、書式を付けられる欄への入力がページに伝わらない](../selector/webview_ja.md#書式を付けられる入力欄) — 画面の文字は変わるので、ページ側の変化も検証します。
 - [Android の Chrome の小さいスクロール領域は、枠を指定しないと行を飛び越す・届かないことがある](../selector/webview_ja.md#android-の-chrome) — ページの中の領域は `scrollFrame:` で指定するか、`maxSwipes:` を増やします。
 
 ## テストデータとクラスを1か所で・順番に流す指定

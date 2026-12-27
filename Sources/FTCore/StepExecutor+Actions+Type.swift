@@ -4,6 +4,16 @@
 import Foundation
 
 extension StepExecutor {
+    /// 撃つ側のドライバで撮る。上限を上げたステップでは撮るたびに上げ直す(one-shot = `elementLimitCeilingLatchedThisStep` の doc)
+    func readActing(_ actingDriver: any AppDriver, bypassingCache: Bool, phase: inout PhaseAccumulator) async throws -> SnapshotResponse {
+        if elementLimitCeilingLatchedThisStep {
+            actingDriver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
+        }
+        let clock = ContinuousClock(), start = clock.now
+        defer { phase.snapshotMs += DurationConversion.milliseconds(clock.now - start) }
+        return try await actingDriver.snapshot(bypassingCache: bypassingCache)
+    }
+
 
     /// executeAction の `case "type"`。nil = case を抜けて executeAction の末尾へ進む / 値 = その結果で executeAction を終える。
     /// 書き換える局所変数は `locals` で受け、どの出口でも `defer` で書き戻す(本文は case のときのまま)
@@ -72,7 +82,7 @@ extension StepExecutor {
             catch is CancellationError { throw CancellationError() }
             catch { reread = nil }
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - rereadStart)
-            if let reread, let refound = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread),
+            if let reread, let refound = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread, before: snapshot.elements),
                checksAppend || ReplaceClearSkip.skipsClear(profile: fastReplace, step: step.fastReplace, text: text, field: refound) {
                 element = refound
                 snapshot = reread
@@ -217,26 +227,18 @@ extension StepExecutor {
                 if let actingSnapshot {
                     afterClear = actingSnapshot
                 } else {
-                    // one-shot なので撮る前に arm し直す(elementLimitCeilingLatchedThisStep の doc)
-                    if elementLimitCeilingLatchedThisStep {
-                        actingDriver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
-                    }
-                    let snapStart = clock.now
-                    afterClear = try await actingDriver.snapshot()
-                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
+                    afterClear = try await readActing(actingDriver, bypassingCache: false, phase: &phase)
                 }
                 otherFieldWatch.beforeClear = snapshot.elements
                 noteOtherFieldLoss(target: element, before: snapshot.elements, after: afterClear.elements, stage: "clear")
-                var relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: afterClear)
+                var relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: afterClear, before: snapshot.elements)
                 var relocatedSnapshot = afterClear
                 // 1回の読みは、キーボードが上がってページが欄まで送られる途中のことがある(Android の WebView: 欄が画面の外に居る木で
                 // 「消えた」と決めて赤になった)。引けなかった回だけ、動きが止まってから撃つ側のドライバで読み直す
                 if relocated == nil {
                     _ = try await settledSignature(phase: &phase)
-                    let snapStart = clock.now
-                    relocatedSnapshot = try await actingDriver.snapshot(bypassingCache: actingDriver.supportsCacheBypass)
-                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
-                    relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: relocatedSnapshot)
+                    relocatedSnapshot = try await readActing(actingDriver, bypassingCache: actingDriver.supportsCacheBypass, phase: &phase)
+                    relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: relocatedSnapshot, before: snapshot.elements)
                 }
                 let current = relocatedSnapshot
                 // 閉じる手の失敗は握る: 投げると「消した・打っていない」の失敗文(clearLostTargetMessage)が生のエラーに化ける。
@@ -258,13 +260,13 @@ extension StepExecutor {
                 }
                 let rereadAfterClose: SnapshotResponse?
                 if let closedTree { rereadAfterClose = closedTree }
-                else if keyboardClosed { rereadAfterClose = try? await actingDriver.snapshot() }
+                else if keyboardClosed { rereadAfterClose = try? await readActing(actingDriver, bypassingCache: false, phase: &phase) }
                 else { rereadAfterClose = nil }
                 if let reread = rereadAfterClose {
                     // キーボードが欄を押し下げて木から消す形(横向き・全画面 IME・CMP)。人は閉じてから打てる
                     // ので、撃つ前の規則(reachPastKeyboard)と同じ副作用の無い閉じ方(Enter は送らない)で閉じて一度だけ引き直す。
                     // 引き直しは撃つ側のドライバで撮り直した木で(ref はそのドライバの最後の木の中でだけ有効)
-                    relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread)
+                    relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: reread, before: snapshot.elements)
                     relocatedSnapshot = reread
                     if relocated != nil {
                         replaceFallbackNote = Self.joinNotes(replaceFallbackNote,
@@ -277,6 +279,16 @@ extension StepExecutor {
                     snapshot = still
                     replaceFallbackNote = Self.joinNotes(replaceFallbackNote, ClearedFieldRelocation.typedOffTreeNote)
                     break
+                }
+                if relocated == nil,
+                   let finger = ClearedFieldRelocation.fingerBack(to: element, before: snapshot.elements, after: relocatedSnapshot.elements) {
+                    var back = step
+                    (back.direction, back.maxSwipes) = (finger.rawValue, ClearedFieldRelocation.swipesBack)
+                    if try await runScrollSearch(step: back, phase: &phase).found {
+                        relocatedSnapshot = try await readActing(actingDriver, bypassingCache: actingDriver.supportsCacheBypass, phase: &phase)
+                        relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: relocatedSnapshot, before: snapshot.elements)
+                        replaceFallbackNote = Self.joinNotes(replaceFallbackNote, ClearedFieldRelocation.scrolledBackNote)
+                    }
                 }
                 guard let refound = relocated else {
                     clearedContent = false   // 文言が自分で言う
@@ -381,7 +393,7 @@ extension StepExecutor {
                         // 消去の直後はまだ木にあった欄が、せり上がるキーボードで木から消えた形(上の `typesIntoFocusAfterClear` と同じ。MCP の ft_type にも同じ手がある)。
                         // stale-ref は届いていないと確定している断り。この形でなければ従来どおりステップのやり直しへ渡す
                         guard let still = try? await actingDriver.snapshot(),
-                              ClearedFieldRelocation.relocateAfterClear(element, step: step, in: still) == nil,
+                              ClearedFieldRelocation.relocateAfterClear(element, step: step, in: still, before: snapshot.elements) == nil,
                               ClearedFieldRelocation.keepsFocusOffTree(still, driver: actingDriver) else {
                             throw DriverError.staleRef(detail: detail)
                         }

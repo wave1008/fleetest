@@ -28,12 +28,12 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             else { return XCTFail("\(name) の範囲が見つかりません") }
             let body = bridge[start.upperBound..<end.lowerBound]
             let gate = body.range(of: "FocusLanding.skipsRetapBeforeText(")
-            let tap = body.range(of: "FTSynthTap(window, point)")
+            let tap = body.range(of: "self.synthTap(window, point)")
             XCTAssertNotNil(gate, "\(name) は叩き直しの判定を通る")
             XCTAssertNotNil(tap)
-            if let gate, let tap { XCTAssertLessThan(gate.lowerBound, tap.lowerBound, "\(name) の FTSynthTap は判定の後ろ") }
+            if let gate, let tap { XCTAssertLessThan(gate.lowerBound, tap.lowerBound, "\(name) の合成タップは判定の後ろ") }
             // 焦点のタップの点はキーボードを避ける(中心のままキーを押して焦点の別の欄へ打鍵が入った。OI-163 ①)
-            XCTAssertTrue(body.contains("point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)\n                    FTSynthTap(window, point)"),
+            XCTAssertTrue(body.contains("point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)\n                    self.synthTap(window, point)"),
                           "\(name) の焦点のタップがキーボードを避けていない")
         }
     }
