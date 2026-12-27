@@ -52,6 +52,22 @@ how parts without accessibility attributes are grouped follows WebKit.
 - **An icon-only button with no accessibility attributes** appears as a `button` with no name, because there is no text to name it.
   Point at it from the text beside it, as in `2 adults:rightButton`, or by image.
 
+### The list you see through the MCP server differs from the list during a run (iOS)
+
+When you drive iOS through the MCP server, the inside of a WebView is read from the accessibility information that iOS
+publishes. A run in the default inapp-boost mode reads the page directly. Because of this, the two lists are not the same.
+
+**Current limitation**:
+
+- **An empty date field** does not appear in the MCP list. In inapp-boost mode you can point at it like any other field, with
+  `tap("Date:rightInput")`. Moving to the date field with the "Next" button above the keyboard works through MCP but fails in
+  an inapp-boost run.
+- **Text scrolled out of view** can stay in the MCP list. In inapp-boost mode it does not appear. For text that must be
+  visible, add `scroll:`, for example `exist("Hotel details", scroll: .up)`.
+
+After writing a scenario, check it with `ft_run_scenario` and pass a run profile (`profile`). Without one, iOS runs in
+xcuitest mode, and you will not notice a failure that happens only in inapp-boost mode.
+
 ### Fields that accept formatting
 
 A field that accepts bold text and other formatting (`contenteditable` in HTML) also takes `type("Body:belowInput", "…")`.
