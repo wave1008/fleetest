@@ -141,7 +141,7 @@ final class BridgeContractTests: XCTestCase {
         .inApp: [
 "InAppBridge/Sources/Bridging.h": "08799e6d190f958eed7c6bb4406f1cbbfea1bed1d252ce4572636273c65a5aad",
             "InAppBridge/Sources/DisplayHeartbeat.swift": "845b796af6d9a176780a96c852f9a2ccace5923d672ca947404adf2ba156b0de",
-            "InAppBridge/Sources/InAppBridge.swift": "22df0f3ec2a43956802d53e6c7cf020362c1b119ff4d8695a00986e273114ef4",
+            "InAppBridge/Sources/InAppBridge.swift": "0ed78bc9a1a8b87fd7f0684010b32fe0e25c9a974bb5c1c7498f3995e9acd02d",
             "InAppBridge/Sources/InAppHTTPServer.swift": "d48cbe3699bc3fcf1de6558e033ea8812816207efc3aaf3f9210d4aee58e174c",
             "InAppBridge/Sources/InAppInput.h": "205c19d99ee4836d55c1b198069cb45d7aaf6bdafa2ad9a7e68581a37fc0ffed",
             "InAppBridge/Sources/InAppInput.m": "bd23c9a6ffae0928dad454aff6dd56f7fd4e3c3db9df0c329de81c6696d8e6f9",

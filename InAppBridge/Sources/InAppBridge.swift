@@ -1258,7 +1258,7 @@ final class FTInAppBridge {
     /// 最初にキーボードが出たとき SwiftUI は欄を避けて中身をずらす(実測: 欄が y=237 → 103)ので、
     /// 叩いた時点の座標のままでは正しい受け口を「別の欄」と断る
     private func requireFocusMoved(ref: Int, tapped point: CGPoint, before: ReceiverMark?,
-                                   landedByPriorTap: Bool = false, action: String) throws {
+                                   landedByPriorTap: Bool = false, page: WKWebView? = nil, action: String) throws {
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
         enum Poll { case focused, pending, refused(String) }
         while true {
@@ -1279,7 +1279,7 @@ final class FTInAppBridge {
                                                      soleInnerInput: inner.count == 1 ? inner[0] : nil,
                                                      collapsedTarget: axFrame,
                                                      before: before, landedByPriorTap: landedByPriorTap,
-                                                     action: action)
+                                                     page: page, action: action)
                 else { return .focused }
                 guard Date() >= deadline else { return .pending }
                 return .refused(reason + " Diagnostics: \(FTFirstResponderDiagnostics())")
@@ -1334,7 +1334,7 @@ final class FTInAppBridge {
     /// `collapsedTarget` = 叩いた要素の今の AX の枠(面積 0 でもそのまま)。`FocusLanding.receiverIsCollapsedTarget` の材料
     private static func focusRefusal(toward point: CGPoint, within target: CGRect?, targetIsInput: Bool,
                                      soleInnerInput: CGRect?, collapsedTarget: CGRect?, before: ReceiverMark?,
-                                     landedByPriorTap: Bool, action: String) -> String? {
+                                     landedByPriorTap: Bool, page: WKWebView?, action: String) -> String? {
         guard let receiver = FTCurrentTextReceiver() else {
             return "no focused input field after tapping the target — the ref is"
                 + " probably not a text input (tapping it does not move keyboard focus)."
@@ -1343,6 +1343,9 @@ final class FTInAppBridge {
         guard let view = receiver as? UIView else { return nil }
         // 直前の tap が焦点を立てた欄への叩き直し(`FocusLanding.priorTapLanded`)。木の枠が欄の箱とずれる Flutter でも通す
         if landedByPriorTap { return nil }
+        // Web の欄は続く `requirePageFocusMoved` がページに聞く。枠では見ない(ページの下端の欄は、キーボードがページを押し上げると
+        // 受け口の下端が押した点より上に来て、焦点が正しくても断っていた)
+        if let page, view.isDescendant(of: page) { return nil }
         let rect = view.convert(view.bounds, to: nil)
         if let collapsedTarget, targetIsInput,
            FocusLanding.receiverIsCollapsedTarget(receiver: rect, liveTarget: collapsedTarget) { return nil }
@@ -1401,7 +1404,7 @@ final class FTInAppBridge {
                 }
             }
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
-                                  action: "type")
+                                  page: page, action: "type")
             try requirePageFocusMoved(page, action: "type")
             replacesSecureText = mainSync { Self.refocusedSecureFieldHasText(before: before) }
             tappedField = true
@@ -1493,7 +1496,7 @@ final class FTInAppBridge {
                 targetID = (self.nodes.object(forKey: NSNumber(value: ref)) as? NSObject).flatMap { FTAccessibilityIdentifier($0) }
             }
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
-                                  action: "clear")
+                                  page: page, action: "clear")
             try requirePageFocusMoved(page, action: "clear")
             focusRecord = (targetID, focusedFrom)
         }

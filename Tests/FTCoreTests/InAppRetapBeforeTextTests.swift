@@ -38,6 +38,7 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             if let mark, let tap, let wait, let write {
                 XCTAssertTrue(mark.lowerBound < tap.lowerBound && tap.lowerBound < wait.lowerBound && wait.lowerBound < write.lowerBound, name)
             } else { XCTFail("\(name): Web の焦点の確かめが無い") }
+            XCTAssertTrue(body.contains("page: page, action:"), "\(name): 枠の確かめを Web に当てない")
             // 焦点のタップの点はキーボードを避ける(中心のままキーを押して焦点の別の欄へ打鍵が入った。OI-163 ①)
             XCTAssertTrue(body.contains("point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)\n                    self.synthTap(window, point)"),
                           "\(name) の焦点のタップがキーボードを避けていない")
