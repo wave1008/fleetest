@@ -316,7 +316,7 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertEqual(driver.queries.first?.identifier, "row_main_07")
     }
 
-    /// 断る直前の読み直し: 画面の切り替わりの途中の木に残った前の画面の部品は、読み直すと無い = 中心を座標で押す。
+    /// 断る前の読み直し: 画面の切り替わりの途中の木に残った前の画面の部品は、読み直すと無い = 新しい木の対象を押す。
     /// 覆いが残る・対象が動いた・まだ当たらない・対象が消えたときは断るまま
     func testACoverGoneOnRereadIsNotRefused() async {
         func run(after: [ElementInfo], then: HitTestAnswer) async -> (FakeQueryDriver, StepOutcome) {
@@ -326,9 +326,10 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
                 .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
             return (driver, outcome)
         }
-        let gone = Array(sheetTree().prefix(2))
+        let old = sheetTree()
+        let gone = [old[0], element(9, "button", "row_main_07", "本文 07", old[1].frame, depth: 2)]
         let (fired, outcome) = await run(after: gone, then: .hittable(true))
-        XCTAssertEqual(fired.taps, ["xy:201.0,430.0"], "\(outcome.status)")
+        XCTAssertEqual(fired.taps, ["ref:9"], "新しい木の ref で押す \(outcome.status)")
         XCTAssertTrue(outcome.driverFallback?.contains("was gone when it was read again") == true, "\(outcome.driverFallback ?? "nil")")
         var moved = gone
         moved[1] = element(2, "button", "row_main_07", "本文 07", FTRect(x: 0, y: 200, width: 402, height: 60), depth: 2)

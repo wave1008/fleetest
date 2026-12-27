@@ -370,20 +370,21 @@ extension StepExecutor {
         trace(.outerClipRefusal, facts: facts)
     }
 
-    /// 別の層の覆いで断る直前(まだ何も送っていない)に1回だけ読み直す: 画面の切り替わりの途中で読んだ木には前の画面の部品が残り、
-    /// 覆いに数えて断っていた(RN の xcuitest)。覆いの候補が1つも残らず、対象の枠が同じで、当たると答えたときだけ中心を座標で押す
-    /// (読み直しは ref を振り直すので前の木の ref では撃たない)。欄の操作は座標の案を受け取れないので対象外
-    private func coverGoneOnReread(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep,
-                                   cover: ElementInfo) async -> CoveredTouchPlan? {
-        guard !step.operatesFieldWithoutCoordinates,
+    /// 別の層の覆いで断られた tap の読み直し(まだ何も送っていない・1ステップ1回): 画面の切り替わりの途中で読んだ木には前の画面の部品が
+    /// 残り、覆いに数えて断っていた(RN の xcuitest)。覆いの候補が1つも残らず、対象の枠が同じで、当たると答えたときだけ新しい木を返す。
+    /// 呼び手は対象・木・飲まれたタップの基準を差し替え、押す前の確かめを新しい木で最初から通す
+    func rereadAfterStaleCover(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep)
+        async -> (element: ElementInfo, snapshot: SnapshotResponse, note: String)? {
+        guard !isAndroid,
+              let cover = TapTargetGeometry.otherLayerCoverCandidates(element, in: snapshot.elements, screen: snapshot.screen).first,
               let next = try? await freshSnapshot(.afterOwnMove),
               let (again, _) = SameTargetResolution.resolve(step: step, original: element, originalElements: snapshot.elements, in: next),
               again.frame == element.frame,
               TapTargetGeometry.otherLayerCoverCandidates(again, in: next.elements, screen: next.screen).isEmpty,
               await driver.hitTest(query: HitTestQuery(again)) == .hittable(true)
         else { return nil }
-        return .part(again.frame, note: "\(TapTargetGeometry.describe(cover)) was over the target when the screen was first read"
-            + " and was gone when it was read again, so the target was touched")
+        return (again, next, "\(TapTargetGeometry.describe(cover)) was over the target when the screen was first read"
+            + " and was gone when it was read again")
     }
 
     func coveredTouchPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> CoveredTouchPlan {
@@ -467,7 +468,6 @@ extension StepExecutor {
                                                                 refs: [element.ref] + covers.map(\.ref), in: snapshot.elements, reuse: false)
                     askedLands = true; priorLands = lands
                     guard TapTargetGeometry.touchClearsCovers(lands, target: element.ref, covers: covers.map(\.ref)) else {
-                        if let plan = await coverGoneOnReread(element, in: snapshot, step: step, cover: cover) { return plan }
                         let name = TapTargetGeometry.describe(cover)
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position —"
                             + " \(name) is drawn over it, so a touch would land there (nothing was touched)."

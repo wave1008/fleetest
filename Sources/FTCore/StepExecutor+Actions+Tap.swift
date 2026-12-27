@@ -255,16 +255,28 @@ extension StepExecutor {
             return StepOutcome(status: failedWithoutKind(message))
         }
         // 中心が容器の外に落ちる要素は、下の「容器の中の見えている部分」(visibleTapRect)が先(撃つ点はそちらが決める)
-        if keyboardVisiblePartTap == nil,
+        var rereadForCover = false
+        planning: while keyboardVisiblePartTap == nil,
            TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements, inferring: step.containerInference ?? true,
                                scale: driver.pointScale) == nil {
             switch await coveredTouchPlan(element, in: snapshot, step: step) {
-            case .none: break
+            case .none: break planning
             case .part(let rect, let note):
                 coverVisiblePartTap = rect
                 driverFallback = Self.joinNotes(driverFallback, note)
+                break planning
             case .refuse(let message):
-                return StepOutcome(status: failedWithoutKind(message))
+                // 読み直しは primary の木なので、fallback の木で解決した手と、中のスイッチへ移した手では使わない
+                guard !rereadForCover, !switchedToFallbackDriver, !actsOnFallbackTreeThisStep, namedSwitchRow == nil,
+                      let again = await rereadAfterStaleCover(element, in: snapshot, step: step)
+                else { return StepOutcome(status: failedWithoutKind(message)) }
+                rereadForCover = true
+                element = again.element
+                snapshot = again.snapshot
+                resolvedElementThisStep = element
+                await recordInteraction(step: step, element: element, in: snapshot)
+                lastTapTarget = element
+                driverFallback = Self.joinNotes(driverFallback, again.note)
             }
         }
         if keyboardVisiblePartTap == nil, coverVisiblePartTap == nil, let thin = TapTargetGeometry.thinVisibleSliver(
