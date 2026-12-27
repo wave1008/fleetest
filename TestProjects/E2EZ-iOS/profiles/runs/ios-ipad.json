@@ -1,0 +1,22 @@
+{
+  "app": "ft_e2ez_ios",
+  "devices": [
+    {
+      "platform": "ios",
+      "machine": "local",
+      "name": "iPad Pro 11-inch (M5)(iOS 27.3)-01",
+      "model": "iPad Pro 11-inch (M5)",
+      "osVersion": "iOS 27.3"
+    },
+    {
+      "platform": "ios",
+      "machine": "local",
+      "name": "iPad Air 11-inch (M4)(iOS 27.3)-01",
+      "model": "iPad Air 11-inch (M4)",
+      "osVersion": "iOS 27.3"
+    }
+  ],
+  "heal": true,
+  "iosMode": "inapp-boost",
+  "wipeDataOnBloat": true
+}

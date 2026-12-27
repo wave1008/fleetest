@@ -35,7 +35,7 @@ public enum LocatorResolver {
         let inferring = step.containerInference ?? ContainerGeometry.containerInferenceEnabled
         for (locator, isPrimary) in chain {
             if let (matched, quality) = matchDetailed(locator, in: snapshot, inferring: inferring) {
-                let control = locator.label != nil && usesControl(step) ? controlNamed(by: matched, in: snapshot.elements) : nil
+                let control = locator.label != nil && usesControl(step, from: matched) ? controlNamed(by: matched, in: snapshot.elements) : nil
                 let element = control ?? (pressesInside(step) ? pressableInside(matched, in: snapshot.elements) : nil) ?? matched
                 return (element, isPrimary ? nil : locator, quality)
             }
@@ -248,16 +248,19 @@ public enum LocatorResolver {
 
     static func isNamed(_ control: ElementInfo, by text: ElementInfo, in elements: [ElementInfo]) -> Bool {
         control.web == true && unwrittenNameTypes.contains(control.type) && text.label == control.label
-            && !isInsidePressable(text, in: elements)
+            && !isInsidePressable(text, without: control, in: elements)
             && !scopeDescendants(of: control, in: elements).contains { $0.ref == text.ref }
     }
 
-    /// ボタン・リンクの中の文字か(その文字はボタンの物で、同じ名前の欄(`aria-label="検索"`)の名前ではない)
-    private static func isInsidePressable(_ text: ElementInfo, in elements: [ElementInfo]) -> Bool {
+    /// 欄を含まないボタン・リンクの中の文字か(その文字はボタンの物で、同じ名前の欄(`aria-label="検索"`)の名前ではない)。
+    /// 欄ごと包む押せる行(文字とスイッチの行)の中の文字は、欄の名前
+    private static func isInsidePressable(_ text: ElementInfo, without control: ElementInfo, in elements: [ElementInfo]) -> Bool {
         guard let at = elements.firstIndex(where: { $0.ref == text.ref }) else { return false }
         var depth = elements[at].keptDepth ?? elements[at].depth
         for outer in elements[..<at].reversed() where (outer.keptDepth ?? outer.depth) < depth {
-            if outer.type == "button" || outer.type == "link" { return true }
+            if outer.type == "button" || outer.type == "link" {
+                return !scopeDescendants(of: outer, in: elements).contains { $0.ref == control.ref }
+            }
             depth = outer.keptDepth ?? outer.depth
         }
         return false
@@ -272,15 +275,21 @@ public enum LocatorResolver {
         return matches.filter { match in !texts.contains { isNamed(match, by: $0, in: elements) } }
     }
 
-    /// 欄そのものを相手にするステップか(押す・打つ・値や状態を見る)。文字の検証は描かれている文字のほうを見る
-    private static func usesControl(_ step: FlowStep) -> Bool {
+    /// 欄そのものを相手にするステップか(押す・打つ・値や状態を見る)。文字の検証は描かれている文字のほうを見る。
+    /// 当たったのが押せる物(押せる文字・押せる行)なら、押す・有効かは押せる物のまま。打つ・値・チェックは押せる物が持たないので欄へ移る
+    /// (移らないと、状態を申告しないボタンへの checkIsOFF が、隣のチェックがオンでも通る)
+    private static func usesControl(_ step: FlowStep, from matched: ElementInfo) -> Bool {
+        if matched.type == "button" || matched.type == "link" {
+            if ["checked", "notChecked"].contains(step.assert) { return matched.checked == nil }
+            if ["enabled", "disabled"].contains(step.assert) || ["tap", "doubleTap"].contains(step.action) { return false }
+        }
         if let assert = step.assert { return assert.hasPrefix("value") || ["checked", "notChecked", "enabled", "disabled"].contains(assert) }
         return ["tap", "doubleTap", "type", "clearInput", "setSliderValue", "setPickerValue"].contains(step.action) && step.linkText == nil
     }
 
     /// 文字で名前を付けた Web の部品。同じ名前が並ぶ画面では、文字にいちばん近い物
     static func controlNamed(by text: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
-        guard isWebSentence(text), !(text.label ?? "").isEmpty else { return nil }
+        guard text.web == true, ["staticText", "button", "link"].contains(text.type), !(text.label ?? "").isEmpty else { return nil }
         func distance(_ e: ElementInfo) -> Double {
             hypot(e.frame.x + e.frame.width / 2 - text.frame.x - text.frame.width / 2,
                   e.frame.y + e.frame.height / 2 - text.frame.y - text.frame.height / 2)

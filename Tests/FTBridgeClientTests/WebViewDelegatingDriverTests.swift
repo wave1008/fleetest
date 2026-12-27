@@ -59,6 +59,11 @@ private final class FakeDriver: AppDriver, @unchecked Sendable {
         calls.append(intent == .gesture ? "swipe" : "swipe(scroll)")
         if let swipeError { throw swipeError }
     }
+    var hideKeyboardError: Error?
+    func hideKeyboard() async throws {
+        calls.append("hideKeyboard")
+        if let hideKeyboardError { throw hideKeyboardError }
+    }
     func press(ref: Int, duration: Double) async throws { calls.append("press(\(ref))") }
     func press(x: Double, y: Double, duration: Double) async throws {
         calls.append("press(\(x),\(y))")
@@ -289,6 +294,20 @@ final class WebViewDelegatingDriverTests: XCTestCase {
 
         XCTAssertEqual(delegated.calls, ["snapshot", "swipe"])
         XCTAssertEqual(primary.calls, ["snapshot"])
+    }
+
+    /// Web の欄の焦点を外せるのは in-app だけ。できないと答えたときだけ XCUITest へ回す
+    func testHideKeyboardTriesPrimaryWhileDelegating() async throws {
+        let (driver, primary, delegated) = try await delegatingDriver()
+        try await driver.hideKeyboard()
+        XCTAssertEqual(primary.calls, ["snapshot", "hideKeyboard"])
+        XCTAssertEqual(delegated.calls, ["snapshot"])
+        primary.hideKeyboardError = DriverError.badResponse(status: 501, body: "not a web field")
+        try await driver.hideKeyboard()
+        XCTAssertEqual(delegated.calls, ["snapshot", "hideKeyboard"])
+        primary.hideKeyboardError = DriverError.badResponse(status: 500, body: "still shown")
+        do { try await driver.hideKeyboard(); XCTFail("500 は伝播すること") } catch {}
+        XCTAssertEqual(delegated.calls, ["snapshot", "hideKeyboard"])
     }
 
     /// 委譲状態(WebView 画面)に入った driver と、その両側の fake

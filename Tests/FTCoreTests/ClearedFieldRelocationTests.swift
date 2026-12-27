@@ -108,6 +108,9 @@ final class ClearedFieldRelocationTests: XCTestCase {
         func picked(_ after: [ElementInfo]) -> Int? { ClearedFieldRelocation.relocate(before[5], in: bars + after, before: before)?.ref }
         XCTAssertEqual(picked([web(1, "staticText", "同行者", y: 50), web(12, "textField", "氏名", y: 150), web(13, "textField", "氏名", y: 210)]), 12)
         XCTAssertNil(picked([web(1, "staticText", "同行者", y: 40), web(12, "textField", "氏名", y: 140), web(13, "textField", "氏名", y: 200)]))
+        // 消した欄は画面の外へ出て、ずれがちょうど欄の間隔ぶん = 隣の欄が消した欄の居た所に来た
+        let wide = [web(1, "staticText", "同行者", y: 400), web(2, "textField", "氏名", y: 150), web(3, "textField", "氏名", y: 450)]
+        XCTAssertNil(ClearedFieldRelocation.relocate(wide[1], in: [web(1, "staticText", "同行者", y: 100), web(13, "textField", "氏名", y: 150)], before: wide))
         // ヒントの違う欄は同じ名前の欄ではない
         let named = [web(1, "textField", nil, y: 100, placeholder: "姓"), web(2, "textField", nil, y: 160, placeholder: "名")]
         let after = [web(11, "textField", nil, y: 37, placeholder: "姓"), web(12, "textField", nil, y: 97, placeholder: "名")]

@@ -28,7 +28,7 @@
 .st-band.bottom { bottom: 0; background: var(--ai-deep); }
 .st-bandbtn { font: inherit; font-weight: 700; min-height: 44px; margin: 0; padding: 8px 16px; border: 0; border-radius: 99px; color: var(--ai-deep); background: #ffd9a6; cursor: pointer; }
 .st-fixed { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; }
-.st-stack { position: relative; height: 180px; max-width: 340px; }
+.st-stack { position: relative; isolation: isolate; height: 180px; max-width: 340px; }
 .st-card { position: absolute; display: flex; flex-direction: column; gap: 4px; width: 62%; height: 110px; margin: 0; padding: 12px 14px; font: inherit; text-align: left; color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; z-index: 1; }
 .st-card.a { left: 0; top: 0; background: #e8eef8; }
 .st-card.b { left: 19%; top: 34px; background: var(--matsu-tint); }

@@ -64,8 +64,10 @@ private final class TruncatingDriver: AppDriver {
 /// スクロール探索の**途中の周回**で上限に当たるドライバ(目的の要素はどの周にも居ない)。
 /// 木は毎周変わる = 「動かないので止めた」を混ぜない
 private final class TruncatingSearchDriver: AppDriver {
+    /// 何回送るまで打ち切りを申告するか(読みの回数で数えない = 撮り直しの枚数に台本が左右される)
     private let truncatedUntil: Int
     private var snapshots = 0
+    private var swipes = 0
     /// 動く回数の上限(nil = 動き続ける = 端に着かない)。端に着いた探索だけが「無い」を結論にできる
     private let movesUntilEnd: Int?
 
@@ -83,7 +85,7 @@ private final class TruncatingSearchDriver: AppDriver {
             elements: [ElementInfo(ref: 1, type: "clickable", identifier: "anchor", label: "行",
                                    value: nil, placeholder: nil, enabled: true,
                                    frame: FTRect(x: 16, y: y, width: 370, height: 56), depth: 1)],
-            truncatedCount: snapshots <= truncatedUntil ? 179 : 0)
+            truncatedCount: swipes < truncatedUntil ? 179 : 0)
     }
 
     func status() async throws -> StatusResponse {
@@ -97,8 +99,8 @@ private final class TruncatingSearchDriver: AppDriver {
     func tap(x: Double, y: Double) async throws {}
     func type(ref: Int?, text: String) async throws {}
     func press(ref: Int, duration: Double) async throws {}
-    func swipe(_ direction: FTSwipeDirection) async throws {}
-    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws { swipes += 1 }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { swipes += 1 }
     func screenshot() async throws -> Data { Data() }
     func terminate() async throws {}
 }
@@ -206,7 +208,7 @@ final class TruncatedAbsenceTests: XCTestCase {
     /// 「無い」のか「送られなかった」のか分けられない = 不在を結論にしない。
     /// 注記(truncatedDuringSearch)だけでは**検証は通ってしまう**
     func testScrollSearchAbsenceIsNotConcludedAfterMidSearchTruncation() async {
-        let driver = TruncatingSearchDriver(truncatedUntil: 2)
+        let driver = TruncatingSearchDriver(truncatedUntil: 1)  // 最初に送るまでの読みは天井の撮り直しも含めて足りない
         let step = FlowStep(assert: "notExists", locator: FlowLocator(id: "missing"),
                             direction: "up", timeout: 0, maxSwipes: 3, occlusionGuard: false)
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)

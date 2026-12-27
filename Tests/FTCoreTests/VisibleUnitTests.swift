@@ -65,6 +65,29 @@ final class VisibleUnitTests: XCTestCase {
         XCTAssertEqual(chosen("人数", assert: "exists"), 1)
     }
 
+    /// 押せる文字(button)や、文字と欄を包む押せる行に当たっても、チェック・値・入力は同じ名前の欄を見る。
+    /// 押す・有効か・チェックを自分で申告する押せる物は、押せる物のまま
+    func testStepsForAFieldLeaveThePressableTextWithTheSameName() {
+        func chosen(_ page: [ElementInfo], action: String? = nil, assert: String? = nil) -> Int? {
+            var step = FlowStep(action: action, locator: FlowLocator(label: "朝食つき"))
+            step.assert = assert
+            return LocatorResolver.resolveDetailed(step: step, in: snapshot(page))?.element.ref
+        }
+        let pressable = [element(1, "button", "朝食つき", depth: 1, web: true), element(2, "checkBox", "朝食つき", depth: 1, web: true, x: 120)]
+        for assert in ["checked", "notChecked", "valueEquals"] { XCTAssertEqual(chosen(pressable, assert: assert), 2, assert) }
+        for action in ["type", "clearInput", "setPickerValue", "setSliderValue"] { XCTAssertEqual(chosen(pressable, action: action), 2, action) }
+        XCTAssertEqual(chosen(pressable, action: "tap"), 1)
+        XCTAssertEqual(chosen(pressable, assert: "enabled"), 1)
+        var toggle = pressable
+        toggle[0].checked = false
+        XCTAssertEqual(chosen(toggle, assert: "notChecked"), 1)
+        for label in ["朝食つき", "プラン"] {
+            let row = [element(1, "button", label, depth: 1, web: true, width: 300), element(2, "staticText", "朝食つき", depth: 2, web: true),
+                       element(3, "switch", "朝食つき", depth: 2, web: true, x: 240)]
+            XCTAssertEqual(chosen(row, assert: "notChecked"), 3, label)
+        }
+    }
+
     /// 同じ名前の欄が並ぶなら近いほう。アプリの木・名前を中に描く部品は変えない
     func testTheNearestNamedFieldIsChosenOnlyOnTheWeb() {
         let pair = [element(1, "staticText", "氏名", depth: 1, web: true), element(2, "textField", "氏名", depth: 1, web: true, y: 30),

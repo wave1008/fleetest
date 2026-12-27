@@ -87,14 +87,16 @@ public enum ClearedFieldRelocation {
     }
 
     /// 同じ名前の欄のうち、ページのずれを足した位置にちょうど居る1つ。貼り付いた帯・間の1行が消えたページではずれが1つに決まらないので、
-    /// 見えたずれ(と 0)を全部試し、2つ以上の欄に当たったら nil(別の欄に打たない)。1 = 枠の座標の丸めの幅
+    /// 見えたずれ(と 0)を全部試し、2つ以上の欄に当たるか、当たった欄が隣の同じ名前の欄の動いた先とも読めるなら nil(別の欄に打たない)。1 = 枠の座標の丸めの幅
     private static func movedTwin(_ element: ElementInfo, before: [ElementInfo], after: [ElementInfo]) -> ElementInfo? {
         let shifts = pageShifts(before: before, after: after) + [0]
-        let hits = after.filter { field in
-            isTwin(field, of: element) && abs(field.frame.x - element.frame.x) <= 1
-                && shifts.contains { abs(field.frame.y - element.frame.y - $0) <= 1 }
+        func cameFrom(_ old: ElementInfo, _ field: ElementInfo) -> Bool {
+            abs(field.frame.x - old.frame.x) <= 1 && shifts.contains { abs(field.frame.y - old.frame.y - $0) <= 1 }
         }
-        return hits.count == 1 ? hits[0] : nil
+        let hits = after.filter { isTwin($0, of: element) && cameFrom(element, $0) }
+        guard hits.count == 1 else { return nil }
+        let others = before.filter { isTwin($0, of: element) && $0.frame != element.frame }
+        return others.contains { cameFrom($0, hits[0]) } ? nil : hits[0]
     }
     /// 戻す払いの本数。ページが自分で送る量は1画面まで = 2本で必ず行き過ぎる
     static let swipesBack = 2

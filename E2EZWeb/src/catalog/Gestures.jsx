@@ -34,10 +34,11 @@ function SwipeRows({ report }) {
   const base = useRef({});
   const remove = (key) => { setRows((r) => r.filter(([k]) => k !== key)); setOffset({}); report(`delete:${key}`); };
   const drag = useDrag(
-    (dx, dy, key) => setOffset({ [key]: Math.min(0, Math.max(-320, (base.current[key] || 0) + dx)) }),
+    (dx, dy, key, e) => setOffset({ [key]: Math.min(0, Math.max(-Math.max(320, (e.currentTarget.offsetWidth || 0) * 0.7), (base.current[key] || 0) + dx)) }),
     (dx, dy, key, e, cancelled) => {
       const x = (base.current[key] || 0) + dx;
-      if (!cancelled && x < -200) { base.current = {}; remove(key); return; }
+      // 払い切って消すのは行の半分を越えたとき(幅の決め打ちにすると、広い画面では少しの払いで消える)
+      if (!cancelled && x < -Math.max(200, e.currentTarget.offsetWidth * 0.55)) { base.current = {}; remove(key); return; }
       const rest = x < -48 ? -96 : 0;
       base.current = { [key]: rest };
       setOffset({ [key]: rest });

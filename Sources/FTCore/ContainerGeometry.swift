@@ -287,8 +287,9 @@ public enum ContainerGeometry {
             // 容器の下端(778)を 18pt はみ出した要素(776..796)が「見えている」で探索を止めていた。
             // 実際にはタブバーの裏で 2pt しか描かれておらず、FM の転写が正しく反転する = 探索側の穴。
             // 申告が無い木は nil のまま(下流は nil と画面全体を別物として扱う)
-            guard let scroller = nearestScrollableAncestor(of: element, at: index, in: elements) else { return nil }
-            return holdsContentLike(element, scroller: scroller, in: elements) ? scroller.frame : nil
+            guard let scroller = nearestScrollableAncestor(of: element, at: index, in: elements),
+                  holdsContentLike(element, scroller: scroller, in: elements) else { return enclosingWebFrame(of: element, at: index, in: elements) }
+            return scroller.frame
         }
         if let scroller = nearestScrollableAncestor(of: element, at: index, in: elements),
            let clipped = ScrollGeometry.intersection(tight, scroller.frame),
@@ -296,6 +297,20 @@ public enum ContainerGeometry {
             return scroller.frame
         }
         return tight
+    }
+
+    /// ページの部品を包む WebView の枠。ページは WebView の外には描かれない(実測: iPad の WebView は画面の下端より 20pt 上で終わり、
+    /// 下端で半分切れたカレンダーの日「13」の中心を WebView の外で押して空振りした)
+    private static func enclosingWebFrame(of element: ElementInfo, at index: Int, in elements: [ElementInfo]) -> FTRect? {
+        guard element.web == true else { return nil }
+        var depth = element.depth
+        for outer in elements[..<index].reversed() where outer.depth < depth {
+            if ElementInfo.normalizedType(outer.type) == ElementInfo.normalizedType("webView") {
+                return outer.frame.width > 0 && outer.frame.height > 0 ? outer.frame : nil
+            }
+            depth = outer.depth
+        }
+        return nil
     }
 
     /// 深さの規則が候補を出せなかった要素を、`scroller`(preorder + depth で復元した申告の祖先)の中身と見てよいか。

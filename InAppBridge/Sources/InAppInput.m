@@ -644,13 +644,22 @@ BOOL FTFocusedFlutterReturnKeyInsertsLine(void) {
 
 BOOL FTResignSelfDrawnTextInput(void) {
     // React Native(Fabric / Paper とも。クラス名の完全一致)と Flutter の受け口(FlutterTextInputView)の入力欄に限る。
+    // WebView の欄(WKContentView)も resign で閉じる(iPad の Web の欄は Done のバーが出ず、外側を押しても閉じない)。
     // Compose / UIKit の欄は対象外(Compose は resign では閉じない。UIKit の欄は xcuitest 側の背景タップで閉じる = 呼び手の既存手順)。
     // Flutter は背景タップで閉じず、複数行の欄は Enter が改行を入れる = 閉じる手がこれしか無い
     UIResponder *fr = ftCurrentFirstResponder();
     NSString *name = fr ? NSStringFromClass(fr.class) : nil;
-    if (![name isEqualToString:@"RCTUITextField"] && ![name isEqualToString:@"RCTUITextView"] && !ftIsFlutterTextInput(fr)) return NO;
-    [fr resignFirstResponder];
-    return YES;
+    if ([name isEqualToString:@"RCTUITextField"] || [name isEqualToString:@"RCTUITextView"] || ftIsFlutterTextInput(fr)) {
+        [fr resignFirstResponder];
+        return YES;
+    }
+    // Web の欄は nil 宛ての sendAction では別のレスポンダが先に返る(iPad で実測)ので、受け口の側から探す
+    for (UIView *v in ftTextReceivers()) {
+        if (!v.isFirstResponder || !ftIsWebContent(v)) continue;
+        [v resignFirstResponder];
+        return YES;
+    }
+    return NO;
 }
 
 // ウィンドウ木から insertText: に応答するビューを収集(Compose 等は first responder と

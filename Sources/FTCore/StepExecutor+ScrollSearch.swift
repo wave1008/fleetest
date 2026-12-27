@@ -289,6 +289,12 @@ extension StepExecutor {
             }
             let dismissalsBeforeRead = interruptDismissals.values.reduce(0, +)
             try await dismissInterruption(in: &snapshot, phase: &phase)
+            // 上限で間引かれた木に対象が居ないなら、送る前に天井で撮り直す(見えている行が木から落ちたまま通り過ぎる。iPad の Web の1画面で実測)。
+            // 以後の周は最初から天井(`elementLimitCeilingLatchedThisStep` の doc)
+            if snapshot.truncatedCount > 0, !elementLimitCeilingLatchedThisStep, LocatorResolver.resolve(step: step, in: snapshot) == nil {
+                elementLimitCeilingLatchedThisStep = true
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+            }
             // 割り込みの処理が閉じた物は払いが閉じたのではない(`swipeClosedCoverResult` を掛けない)
             let interruptionClosedThisRead = interruptDismissals.values.reduce(0, +) != dismissalsBeforeRead
             // **払い直した容器の枠は毎周引き直す**(縮むヘッダが動くと一覧の枠も変わり、古い枠の始点はヘッダに乗って動かないのを端と読む。

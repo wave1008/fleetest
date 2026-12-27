@@ -13,10 +13,18 @@ import XCTest
 /// 目的の要素はどの周回にも居ない(= 探索は必ず失敗する)
 private final class TruncatingMidSearchDriver: AppDriver {
     private var snapshots = 0
-    /// 打ち切りを申告する snapshot の回数(先頭から数えて)
+    /// 何回送るまで打ち切りを申告するか(読みの回数で数えない = 撮り直しの枚数に台本が左右される)
     private let truncatedUntil: Int
+    /// 天井で撮った木にだけ居る要素(既定の上限では間引かれて出ない)
+    private let onlyAtCeiling: String?
+    private(set) var swipes = 0
+    private var ceilingRequested = false
 
-    init(truncatedUntil: Int) { self.truncatedUntil = truncatedUntil }
+    init(truncatedUntil: Int, onlyAtCeiling: String? = nil) {
+        self.truncatedUntil = truncatedUntil
+        self.onlyAtCeiling = onlyAtCeiling
+    }
+    func raiseElementLimitOnNextSnapshot(_ max: Int?) { ceilingRequested = max == BridgeAPI.maxSnapshotElementsCeiling }
 
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
@@ -31,12 +39,18 @@ private final class TruncatingMidSearchDriver: AppDriver {
     func tap(ref: Int) async throws {}
     func tap(x: Double, y: Double) async throws {}
     func press(ref: Int, duration: Double) async throws {}
-    func swipe(_ direction: FTSwipeDirection) async throws {}
-    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws { swipes += 1 }
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws { swipes += 1 }
 
     func snapshot() async throws -> SnapshotResponse {
         snapshots += 1
         // 木は毎周変わる(= 動いている画面。打ち切り検知に「動かないので止めた」を混ぜない)
+        defer { ceilingRequested = false }
+        if ceilingRequested, let onlyAtCeiling {
+            return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [
+                ElementInfo(ref: 1, type: "staticText", identifier: onlyAtCeiling, label: "離れ", value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 16, y: 300, width: 100, height: 44), depth: 1)], truncatedCount: 0)
+        }
         let y = 600 - Double((snapshots - 1) / 2) * 40
         return SnapshotResponse(
             sessionBundleID: nil,
@@ -44,7 +58,7 @@ private final class TruncatingMidSearchDriver: AppDriver {
             elements: [ElementInfo(ref: 1, type: "clickable", identifier: "anchor", label: "行",
                                    value: nil, placeholder: nil, enabled: true,
                                    frame: FTRect(x: 16, y: y, width: 370, height: 56), depth: 1)],
-            truncatedCount: snapshots <= truncatedUntil ? 179 : 0)
+            truncatedCount: swipes < truncatedUntil ? 179 : 0)
     }
 }
 
@@ -56,7 +70,7 @@ final class ScrollSearchTruncationTests: XCTestCase {
 
     /// **最終木が上限内でも**、途中で打ち切られていたなら注記が付く
     func testTruncationSeenOnlyMidSearchIsReported() async {
-        let driver = TruncatingMidSearchDriver(truncatedUntil: 2)
+        let driver = TruncatingMidSearchDriver(truncatedUntil: 1)  // 最初に送るまでの読みは天井の撮り直しも含めて足りない
         let result = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(scrollTo("missing"))
         XCTAssertTrue(result.notes.contains(.truncatedDuringSearch),
                       "途中の打ち切りが注記に出ていない: \(result.notes)")
@@ -68,5 +82,13 @@ final class ScrollSearchTruncationTests: XCTestCase {
         let result = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(scrollTo("missing"))
         XCTAssertFalse(result.notes.contains(.truncatedDuringSearch),
                        "打ち切っていないのに注記が出ている: \(result.notes)")
+    }
+
+    /// 見えている行が上限で間引かれているなら、送って通り過ぎる前に天井で撮り直して見つける
+    func testATargetDroppedByTheElementLimitIsFoundWithoutSwiping() async {
+        let driver = TruncatingMidSearchDriver(truncatedUntil: 99, onlyAtCeiling: "row_hanare")
+        let result = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(scrollTo("row_hanare"))
+        XCTAssertTrue(result.status.isSuccess, "\(result.status)")
+        XCTAssertEqual(driver.swipes, 0)
     }
 }

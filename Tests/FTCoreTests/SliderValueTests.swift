@@ -727,4 +727,14 @@ final class SliderValueTests: XCTestCase {
         let got = try await SliderValueLoop.byPosition(start: (0, "80"), wanted: 30, resolution: 1.0 / 300) { String(Int(($0 * 100).rounded())) }
         XCTAssertEqual(got.value, "30")
     }
+
+    /// 位置を答えない部品でも、着いた端が目当てならそこで終える(反対の端へ動かさない)
+    func testAPartThatAlwaysReportsPositionZeroStopsAtTheWantedEnd() async throws {
+        var moved: [Double] = []
+        let got = try await SliderValueLoop.byPosition(start: (0, "80"), wanted: 0, resolution: 1.0 / 300) {
+            moved.append($0); return String(Int(($0 * 100).rounded()))
+        }
+        XCTAssertEqual(got.value, "0")
+        XCTAssertEqual(moved, [0])
+    }
 }

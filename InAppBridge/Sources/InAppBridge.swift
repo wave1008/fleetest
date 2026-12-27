@@ -1544,7 +1544,7 @@ final class FTInAppBridge {
         return ok(focusFact)
     }
 
-    /// React Native(Fabric)と Flutter の入力欄だけ resignFirstResponder でキーボードを閉じる(RN は実測 4/4 で閉じた。Enter を送らないので
+    /// React Native(Fabric)・Flutter・WebView の入力欄だけ resignFirstResponder でキーボードを閉じる(RN は実測 4/4 で閉じた。Enter を送らないので
     /// submit は走らない)。**Compose の受け口は resign では閉じない**(自前でフォーカスを保持する)・それ以外の欄は
     /// ここで閉じる手が無いので、**嘘の成功を返さない**ため 501(ホストは背景タップ → Enter の既存手順へ進む)。
     /// 閉じたかは通知由来のキーボードの状態で確かめ、出たままなら 500(成功と言わない)
@@ -1552,11 +1552,11 @@ final class FTInAppBridge {
         var resigned = false
         try performWithSettle { _ in resigned = FTResignSelfDrawnTextInput() }
         guard resigned else {
-            return .error("hideKeyboard is Android-only except for a focused React Native or Flutter text input"
+            return .error("hideKeyboard is Android-only except for a focused React Native, Flutter or web text input"
                 + " (iOS cannot close the soft keyboard of other fields from the in-app bridge — use pressEnter)", status: 501)
         }
         guard !mainSync({ Self.keyboardIsVisible() }) else {
-            throw InAppError(500, "resigned the focused React Native or Flutter text input but the keyboard is still shown")
+            throw InAppError(500, "resigned the focused text input but the keyboard is still shown")
         }
         return ok()
     }

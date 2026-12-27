@@ -165,4 +165,18 @@ final class ClippingContainerScrollableTests: XCTestCase {
         undeclared[2] = el(3, "other", 4, 0, 156, 402, 622)
         XCTAssertNil(ContainerGeometry.clippingContainer(of: undeclared[5], in: undeclared, inferring: true))
     }
+
+    /// ボタンの中に1つだけある文字(兄弟が居ない)でも、ページの部品は WebView の枠で切る。iPad の WebView は画面の下端より上で終わる
+    func testAWebPartIsClippedByItsWebView() {
+        func tree(web: Bool?) -> [ElementInfo] {
+            var tree = [el(1, "staticText", 4, 0, 40, 97, 20, label: "見出し"), el(2, "webView", 4, 0, 76, 834, 1114),
+                        el(3, "button", 5, 161, 1166, 58, 48, label: "4月13日"), el(4, "staticText", 6, 179, 1180, 20, 22, label: "13")]
+            for i in 2...3 { tree[i].web = web }
+            return tree
+        }
+        let page = tree(web: true)
+        XCTAssertEqual(ContainerGeometry.clippingContainer(of: page[3], in: page, inferring: true), page[1].frame)
+        XCTAssertNil(ContainerGeometry.clippingContainer(of: page[0], in: page, inferring: true))
+        XCTAssertNil(ContainerGeometry.clippingContainer(of: tree(web: nil)[3], in: tree(web: nil), inferring: true), "ページの部品でなければ従来どおり")
+    }
 }

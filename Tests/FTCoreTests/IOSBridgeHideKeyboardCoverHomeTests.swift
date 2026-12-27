@@ -1,4 +1,4 @@
-// RN・Flutter の resign で hideKeyboard・手前の窓に覆われて落とした要素の申告・/home の対象 bundle ID と
+// RN・Flutter・Web の resign で hideKeyboard・手前の窓に覆われて落とした要素の申告・/home の対象 bundle ID と
 // 押し直しの打ち切り)。in-app の dylib とランナーは swift test でリンクされないので、配線はソースを走査して守る。
 
 import XCTest
@@ -17,13 +17,15 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
         return String(src[start.upperBound...].prefix(length))
     }
 
-    // MARK: RN・Flutter の resign
+    // MARK: RN・Flutter・Web の resign
 
-    func testResignIsLimitedToReactNativeAndFlutterInputs() throws {
+    func testResignIsLimitedToReactNativeFlutterAndWebInputs() throws {
         let m = try source("InAppBridge/Sources/InAppInput.m")
-        let fn = try body(of: "BOOL FTResignSelfDrawnTextInput(void) {", in: m, length: 900)
+        let fn = try body(of: "BOOL FTResignSelfDrawnTextInput(void) {", in: m, length: 1300)
         XCTAssertTrue(fn.contains("@\"RCTUITextField\"") && fn.contains("@\"RCTUITextView\""))
-        XCTAssertTrue(fn.contains("!ftIsFlutterTextInput(fr)"), "Flutter の受け口も resign で閉じる(空きを叩いても閉じない)")
+        XCTAssertTrue(fn.contains("ftIsFlutterTextInput(fr)"), "Flutter の受け口も resign で閉じる(空きを叩いても閉じない)")
+        XCTAssertTrue(fn.contains("if (!v.isFirstResponder || !ftIsWebContent(v)) continue;"),
+                      "Web の欄は受け口の側から探す(nil 宛ての sendAction では別のレスポンダが返る)")
         XCTAssertTrue(fn.contains("[fr resignFirstResponder]"))
         XCTAssertFalse(fn.contains("textFieldShouldReturn") || fn.contains("EditingDidEndOnExit"),
                        "resign は Enter(submit)を撃たない手")

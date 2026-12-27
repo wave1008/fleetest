@@ -1679,30 +1679,34 @@ extension StepExecutor {
         return .closed(note: "closed the keyboard (back key)", after: after, touchedScreen: false)
     }
 
-    /// iOS の RN・Flutter: in-app ブリッジの /hidekeyboard が焦点の入力欄(RN の RCTUITextField / RCTUITextView・Flutter の受け口)を
+    /// 焦点の欄を resign して閉じられる構成の名前(注記に出す)。閉じられない構成は nil。
+    /// Web は画面に WebView があれば撃つ(焦点が Web の欄かはブリッジが答える)
+    static func resignableInput(_ framework: AppUIFramework?, on screen: SnapshotResponse) -> String? {
+        switch framework {
+        case .flutter: return "Flutter"
+        case .reactNative: return "React Native"
+        default: return screen.elements.contains { $0.type == "webView" || $0.web == true } ? "web" : nil
+        }
+    }
+
+    /// iOS の RN・Flutter・Web: in-app ブリッジの /hidekeyboard が焦点の入力欄(RN の RCTUITextField / RCTUITextView・Flutter の受け口)を
     /// resign して閉じる(Enter を送らない = 送信が走らない。RN は一覧が画面を埋めると上の空きを叩いても閉じない・Flutter は空きを叩いても閉じない)。
-    /// **RN と Flutter に限る**: 他の構成ではブリッジが 501 を返すだけで、inapp-boost は XCUITest へも回送して往復を2本払う。
+    /// Web の欄は外側(アプリの余白)を叩いても閉じず、iPad では Done のバーも出ない。
+    /// **RN・Flutter・WebView のある画面に限る**(`resignableInput`): 他の構成ではブリッジが 501 を返すだけで、inapp-boost は XCUITest へも回送して往復を2本払う。
     /// 閉じなければ nil(呼び手は空きを叩く手順へ進む)。断られた(501・旧ブリッジ)のも nil
-    func closeKeyboardByResign(phase: inout PhaseAccumulator) async throws -> KeyboardClose? {
+    func closeKeyboardByResign(_ input: String, phase: inout PhaseAccumulator) async throws -> KeyboardClose? {
         let clock = ContinuousClock()
-        var start = clock.now
-        let before = try await freshSnapshot(.afterOwnMove)
-        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-        guard KeyboardWait.isShown(before) else { return .notShown }
-        start = clock.now
+        let start = clock.now
         do { try await driver.hideKeyboard() } catch { phase.actionMs += DurationConversion.milliseconds(clock.now - start); return nil }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
         guard !KeyboardWait.isShown(after) else { return nil }
-        return .closed(note: "closed the keyboard by resigning the focused \(uiFramework == .flutter ? "Flutter" : "React Native") text input (no Enter sent)",
+        return .closed(note: "closed the keyboard by resigning the focused \(input) text input (no Enter sent)",
                        after: after, touchedScreen: false)
     }
 
     /// iOS: キーボードの上の空きを叩いて閉じる(手順は `executeIOSHideKeyboard` の doc。Enter へは進まない)
     func closeKeyboardByTappingOutside(step: FlowStep, phase: inout PhaseAccumulator) async throws -> KeyboardClose {
-        if uiFramework == .reactNative || uiFramework == .flutter, let closed = try await closeKeyboardByResign(phase: &phase) {
-            return closed
-        }
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(step.timeout ?? tunables.defaultTimeout)
         var lastReason = ""
@@ -1720,6 +1724,7 @@ extension StepExecutor {
         var droppedSpots = Set<String>()
         let searchStart = clock.now
         var stoppedEarly = false
+        var triedResign = false
         searching: while true {
             var nextUnconfirmed: KeyboardDismissPoint.Choice?
             defer { unconfirmedSeen = nextUnconfirmed }
@@ -1727,6 +1732,11 @@ extension StepExecutor {
             before = try await freshSnapshot(.afterOwnMove)
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             guard KeyboardWait.isShown(before) else { return .notShown }
+            if !triedResign, let input = Self.resignableInput(uiFramework, on: before) {
+                triedResign = true
+                if let closed = try await closeKeyboardByResign(input, phase: &phase) { return closed }
+                continue  // 閉じる試みで画面が動いた後かもしれない = 叩く点は撮り直した木で選ぶ
+            }
             let occlusion = KeyboardOcclusion.resolve(reported: before.keyboardFrame, in: before.elements,
                                                       screen: before.screen)
             guard let frame = occlusion.frame ?? before.keyboardFrame else { return .notShown }

@@ -205,9 +205,9 @@ public enum SliderValueLoop {
             let end = try await read(n < wanted ? 1 : 0)
             endPosition = n < wanted ? 1 : 0
             // 端へ動かして値が変わったのに、動かす前も同じ端に居たことになっている = 位置を答えない部品(Web の range は常に 0)。
-            // 動かす前の位置は使わず、反対の端を読む
+            // 動かす前の位置は使わず、反対の端を読む(着いた端が目当てなら読まない = つまみをそこに置いたまま返す)
             readBothEnds = here.0 == end.0 && here.2 != end.2
-            let near = readBothEnds ? try await read(1 - endPosition) : here
+            let near = readBothEnds && !SliderValueMatch.matches(current: end.1, wanted: wanted) ? try await read(1 - endPosition) : here
             (lo, hi) = n < wanted ? (near, end) : (end, near)
         } else {
             lo = try await read(0)
