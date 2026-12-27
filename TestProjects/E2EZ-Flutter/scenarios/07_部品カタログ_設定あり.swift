@@ -890,10 +890,14 @@ class 部品カタログを同じ書き方で操作できること {
                     exist("1行の欄", waitSeconds: 15)
                 }.action {
                     type("招待コード:belowInput", "ONSEN", scroll: .down)
-                    type("合言葉:belowInput", "ゆけむり", scroll: .down)
+                    hideKeyboard()
+                    // Flutter の iOS は、押した直後に焦点を確かめずに打つ(OI-1008)。先に押して、焦点が移るのを待つ
+                    tap("合言葉:belowInput", scroll: .down)
+                    wait(1)
+                    type("合言葉:belowInput", "ゆけむり")
                     hideKeyboard()
                 }.expectation {
-                    select("合言葉:belowInput").valueIs("ゆけむり")
+                    select("合言葉:belowInput", scroll: .down).valueIs("ゆけむり")
                     select("招待コード:belowInput").valueIs("ONSEN")
                 }
             }
