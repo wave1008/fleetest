@@ -296,7 +296,7 @@ final class WebViewDelegatingDriverTests: XCTestCase {
         XCTAssertEqual(primary.calls, ["snapshot"])
     }
 
-    /// Web の欄の焦点を外せるのは in-app だけ。できないと答えたときだけ XCUITest へ回す
+    /// Web の欄の焦点を外せるのは in-app だけ。できないと答えても XCUITest へは回さない
     func testHideKeyboardGoesOnlyToPrimaryWhileDelegating() async throws {
         let (driver, primary, delegated) = try await delegatingDriver()
         try await driver.hideKeyboard()

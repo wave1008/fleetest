@@ -67,7 +67,7 @@ class 部品カタログを同じ書き方で操作できること {
             scene(8, "宿の名前の右にある「詳細」") {
                 action {
                     scrollTo("押せるカードの中のボタン")
-                    tap("町家の宿 こもれび:rightButton")
+                    tap("町家の宿 こもれび:right(詳細)", scroll: .up)
                 }.expectation {
                     select("#txt_last").textIs("last=detail:2")
                 }
@@ -529,9 +529,9 @@ class 部品カタログを同じ書き方で操作できること {
                     scrollTo("田中 様")
                     tap("鈴木 様:left")
                 }.expectation {
-                    exist("1件を選択中")
+                    exist("1件を選択中", scroll: .up)
                 }.action {
-                    tap("まとめて取り消す")
+                    tap("まとめて取り消す", scroll: .up)
                 }.expectation {
                     select("#txt_last").textIs("last=bulk:suzuki")
                 }

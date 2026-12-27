@@ -86,10 +86,16 @@ enum InAppWebViewDOM {
             guard case .success = again else { break }
             first = again
         }
-        if case .success(let captured) = first, captured.isFixedBehind {
+        // ページがまだ前の位置に居る間は送らない: 「今と同じ位置」はページの知っている位置なので、いま送った分を巻き戻す
+        if case .success(let captured) = first, captured.isFixedBehind, !captured.isBehindScroll {
+            let before = DispatchQueue.main.sync { webView.scrollView.contentOffset }
+            Thread.sleep(forTimeInterval: 1.0 / 60)
             DispatchQueue.main.sync {
                 let scroller = webView.scrollView
                 guard !scroller.isTracking, !scroller.isDragging, !scroller.isDecelerating else { return }
+                // ページやアプリのなめらかな送りの途中で送ると、そこで止めてしまう
+                guard scroller.contentOffset == before else { return }
+                if #available(iOS 17.4, *), scroller.isScrollAnimating { return }
                 webView.evaluateJavaScript(WebViewDOM.replaceFixedJavaScript, in: nil, in: WKContentWorld.defaultClient)
             }
             // 1枚で直る(実測)。上限 = 60fps の3枚(直らない形のページで毎回待たない)
@@ -97,8 +103,13 @@ enum InAppWebViewDOM {
                 Thread.sleep(forTimeInterval: 1.0 / 60)
                 let again = captureOnce(webView: webView, screen: screen)
                 guard case .success(let now) = again else { break }
+                if now.isBehindScroll { continue }
                 first = again
                 if !now.isFixedBehind { break }
+            }
+            if case .success(var left) = first, left.isFixedBehind {
+                left.note = [left.note, WebViewDOM.fixedBehindNote].compactMap { $0 }.joined(separator: "; ")
+                first = .success(left)
             }
         }
         guard case .success(let captured) = first, let delay = captured.rereadDelay else { return first }

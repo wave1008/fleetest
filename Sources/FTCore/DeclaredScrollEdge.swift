@@ -64,9 +64,22 @@ public enum DeclaredScrollEdge {
     }
 
     /// 飛び越しの後の切り替え先(DR-263)。`scrollContainerElement`(画面の中央を含む容器)を基本に、直前の払いで中身が動いた
-    /// 容器(`moved`)がその**内側**の縦に送れる容器なら内側を採る(中央を含まない内側の一覧を外すと、外側へ送って動かず端と読む)
-    static func skippedSearchContainer(step: FlowStep, in snapshot: SnapshotResponse, moved: FTRect?) -> ElementInfo? {
-        guard let outer = scrollContainerElement(step: step, in: snapshot, vertical: true) else { return nil }
+    /// 容器(`moved`)がその**内側**の縦に送れる容器なら内側を採る(中央を含まない内側の一覧を外すと、外側へ送って動かず端と読む)。
+    /// **前の読みに居なかった容器は、送られて現れた中身**であって送った容器ではない: 外側の、前からある容器を採る。無ければ nil = 切り替えない
+    /// (Web の頁を送って画面の中央に現れた会話の枠へ切り替え、枠の中だけを送って「端に着いた」と赤にした。E2EZ・iPhone Duo)
+    static func skippedSearchContainer(step: FlowStep, before: SnapshotResponse, in snapshot: SnapshotResponse, moved: FTRect?) -> ElementInfo? {
+        guard var outer = scrollContainerElement(step: step, in: snapshot, vertical: true) else { return nil }
+        // 縮むヘッダの下の一覧は枠の縦が変わる = 縦の位置と高さは比べない
+        func wasThere(_ e: ElementInfo) -> Bool {
+            before.elements.contains { $0.scrollable == true && $0.type == e.type && $0.identifier == e.identifier
+                && abs($0.frame.x - e.frame.x) < 1 && abs($0.frame.width - e.frame.width) < 1 }
+        }
+        if !wasThere(outer) {
+            guard let around = ContainerGeometry.scrollContainers(in: snapshot, vertical: true)
+                .filter({ TapTargetGeometry.contains($0.frame, outer.frame) && wasThere($0) })
+                .min(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return nil }
+            outer = around
+        }
         guard let moved, let inner = ContainerGeometry.scrollContainers(in: snapshot, vertical: true)
                   .first(where: { ContainerGeometry.sameFrame($0.frame, moved) }),
               !ContainerGeometry.sameFrame(inner.frame, outer.frame),

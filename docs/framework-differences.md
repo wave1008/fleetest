@@ -452,6 +452,7 @@ Android の4 SUT と RN iOS は、どの部品もオン/オフとも a11y が判
 - iOS の Web の二度押し・つまみ: XCUITest の二度押しは WebKit が click 1回にし、`adjust` はつまみを掴まない → 二度押しは in-app、つまみはランナーが引く
 - Android の実タッチは、払いを自分で受け取る部品(`touch-action: none`)の上から始まるとページが動かない。iOS in-app はページの位置を直接動かすので影響しない
 - **React Native(react-native-webview 13)**: ① iOS は、iframe の `srcDoc` を `about:srcdoc` への移動として届け、既定の `originWhitelist`(http / https だけ)が弾く = 枠が空のまま(Android は出る)→ アプリの設定。② `window.open` の窓は URL を受け取って別の WebView で開き直す形なので、開いた側とつながらず、窓の中の `window.close()` が効かない(両 OS)→ シナリオは殻の「戻る」で閉じる(`E2EZWeb/docs/ui-contract.md`)
+- iOS 27 の WebKit は、ページの中の送れる枠が窓の上端にあるときに枠の中身が増えると、ページまで枠の送りの量だけ戻す(指の送りでも同じ。実測 2026-12-28: 1465 → 805、in-app の送りは 1465 → 724)→ アプリの作り。枠に `overflow-anchor: none` を付けると起きない
 - iOS の xcuitest モードの Web は OS の木なので、`#id`・内側の送れる枠・見た目に合わせた文字のまとめ・`isPutAway` 等の DOM の補正が1つも無い(E2EZ-CMP の `/noa11y` を画面の文字だけで確かめる形に変えて回し、23 本中 6 本だけ合格・2026-12-27)→ Web の画面は inapp-boost で回す
 - **B**: WebView の中の `#id` は経路で出たり出なかったりする(DOM 経路は出る・WebView 124 は placeholder だけ・150 は id だけ)
   → 入力欄は `#wv_input||#WebView 入力` のように**2つ並べて書く**。初回表示は SUT で 0〜8 秒違う(ネイティブ Android は即時・

@@ -26,6 +26,7 @@ extension StepExecutor {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
             return nil
         }
+        guard await !isCoveredByPage(element, in: tree) else { return nil }
         let textToVerify: String
         if let matchedText {
             guard let text = matchedText(element, tree) else {
@@ -80,6 +81,14 @@ extension StepExecutor {
             return nil
         }
         return element
+    }
+
+    /// 見つけた物の場所に、ページの別の部品が見えている(`WebPageCover`)。XCUITest の読みと同じ時点の in-app の木で比べる
+    private func isCoveredByPage(_ element: ElementInfo, in tree: SnapshotResponse) async -> Bool {
+        guard tree.elements.contains(where: { $0.type.lowercased() == "webview" }), let page = try? await driver.snapshot(),
+              WebPageCover.cover(of: element, in: tree.elements, page: page.elements) != nil else { return false }
+        noteCodesThisStep.insert(.xcuitestTreeUnverified)
+        return true
     }
 
     /// XCUITest の木を照会する相手。無い(起こしていない・home / アプリ切替 / 別のアプリ / 終了の後)ときは照会せずに降りるので注記する。
@@ -254,7 +263,8 @@ extension StepExecutor {
               let bundleID = consultBundleID() else { return nil }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return nil }
         guard let (element, usedFallback) = LocatorResolver.resolve(step: step, in: tree),
-              (try? await xcuitest.hitTest(ref: element.ref)) == .hittable(true) else { return nil }
+              (try? await xcuitest.hitTest(ref: element.ref)) == .hittable(true),
+              await !isCoveredByPage(element, in: tree) else { return nil }
         noteCodesThisStep.insert(.actedViaXCUITestTree)
         return (element, usedFallback, tree, xcuitest)
     }

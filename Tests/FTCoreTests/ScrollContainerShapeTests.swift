@@ -112,11 +112,27 @@ final class ScrollContainerShapeTests: XCTestCase {
                              el(3, inner, depth: 2, id: "inner", scrollable: true, actions: ["up", "down"])])
         let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "x"), direction: "up")
         func picked(_ moved: FTRect?) -> String? {
-            DeclaredScrollEdge.skippedSearchContainer(step: step, in: tree, moved: moved)?.identifier
+            DeclaredScrollEdge.skippedSearchContainer(step: step, before: tree, in: tree, moved: moved)?.identifier
         }
         XCTAssertEqual(picked(inner), "inner")
         XCTAssertEqual(picked(nil), "outer")
         XCTAssertEqual(picked(side), "outer", "a sideways shelf is never the target of a vertical search")
+    }
+
+    /// 送って画面の中央に現れた枠は、送った容器ではない。外側の前からある容器を採り、無ければ切り替えない
+    func testAContainerThatCameIntoViewIsNotTheScrolledOne() {
+        let page = rect(0, 44, 382, 600), chat = rect(32, 200, 318, 264)
+        func tree(chat box: FTRect?, pageScrolls: Bool = true) -> SnapshotResponse {
+            snapshot([el(1, page, depth: 1, id: "page", scrollable: pageScrolls)]
+                + (box.map { [el(2, $0, depth: 2, id: "chat", scrollable: true, actions: ["up", "down"])] } ?? []), width: 382, height: 678)
+        }
+        let step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "x"), direction: "up")
+        func picked(before: SnapshotResponse, after: SnapshotResponse) -> String? {
+            DeclaredScrollEdge.skippedSearchContainer(step: step, before: before, in: after, moved: nil)?.identifier
+        }
+        XCTAssertEqual(picked(before: tree(chat: nil), after: tree(chat: chat)), "page")
+        XCTAssertEqual(picked(before: tree(chat: rect(32, 240, 318, 200)), after: tree(chat: chat)), "chat", "前から居た枠(縦だけ変わった)")
+        XCTAssertNil(picked(before: tree(chat: nil, pageScrolls: false), after: tree(chat: chat, pageScrolls: false)))
     }
 
     // MARK: - 入れ替わり

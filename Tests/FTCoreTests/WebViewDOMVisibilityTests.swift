@@ -78,6 +78,36 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         XCTAssertNil(node(payload, id: "below"), "可視ビューポートの下端(327.66)より下から始まる要素は見えていない")
     }
 
+    /// 拡大もキーボードも無いのに可視ビューポートがずれているときだけ立つ(どちらかがあれば、ずれは正当)
+    func testFixedElementsAreBehindOnlyWithoutZoomOrKeyboard() throws {
+        func behind(offset: Double, height: Double = 650, more: String = "") throws -> Bool? {
+            try scan(body: "{ tag: \"body\", rect: { left: 0, top: 0, width: 402, height: 2000 }, children: [] }",
+                     viewport: (402, height), reportedOffsetTop: offset,
+                     animations: "window.innerWidth = 402; window.innerHeight = 650; \(more)").viewport?.fixedBehind
+        }
+        XCTAssertEqual(try behind(offset: 620), true)
+        XCTAssertEqual(try behind(offset: -620), true)
+        XCTAssertEqual(try behind(offset: 1), false, "端数の 1px")
+        XCTAssertEqual(try behind(offset: 620, height: 328), false, "キーボードが出ている")
+        XCTAssertEqual(try behind(offset: 620, more: "window.visualViewport.scale = 2;"), false, "ピンチで拡大している")
+    }
+
+    /// カード(overflow: hidden)の中の文字が画面の下端で切れても、枠は元のまま(詰めると、探索が見切れと読まずに送らない)。
+    /// カードの縁で切れた物は、見えている部分を枠にする
+    func testOnlyInnerCutsTrimTheFrame() throws {
+        func frame(cardHeight: Int) throws -> WebViewDOM.Node? {
+            node(try scan(body: """
+            { tag: "body", rect: { left: 0, top: 0, width: 402, height: 2000 }, children: [
+              { tag: "div", overflowX: "hidden", overflowY: "hidden", rect: { left: 16, top: 500, width: 370, height: \(cardHeight) },
+                children: [ { tag: "button", id: "name", text: "京都旅館 01", rect: { left: 32, top: 640, width: 338, height: 30 } } ] } ] }
+            """), id: "name")
+        }
+        let atScreenEdge = try XCTUnwrap(frame(cardHeight: 320))
+        XCTAssertEqual(atScreenEdge.height, 30, "画面の下端(650)で切れている")
+        let atCardEdge = try XCTUnwrap(frame(cardHeight: 148))
+        XCTAssertEqual(atCardEdge.height, 8, "カードの下端(648)で切れている")
+    }
+
     // MARK: - テキスト塊の id
 
     /// インラインの子を持つ段落は1件の staticText に畳むが、**塊自身の id は残す**。落とすと

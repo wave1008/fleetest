@@ -64,6 +64,64 @@ final class XCUITestTreeConsultTests: XCTestCase {
     }
 }
 
+/// WebView の中で固定の帯の下へ送られた要素は、XCUITest の木に残り押せるとも答える。その場所に別の部品が見えていれば採らない
+final class WebPageCoverTests: XCTestCase {
+    private static func e(_ ref: Int, _ type: String, _ label: String?, _ y: Double, _ height: Double, depth: Int, web: Bool? = nil) -> ElementInfo {
+        ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: 0, y: y, width: 382, height: height), depth: depth, web: web)
+    }
+    /// 全面の縦縞(一色の領域は WebView の撮り逃しと読まれる)
+    private static let stripedPNG: Data = {
+        let context = CGContext(data: nil, width: 400, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 400, height: 800))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        for x in stride(from: 0, to: 400, by: 8) { context.fill(CGRect(x: x, y: 0, width: 4, height: 800)) }
+        return CheckStateClassifierTests.png(context.makeImage()!)
+    }()
+    private static let bulk = e(2, "staticText", "まとめて取り消す", 45, 21, depth: 2)
+    private static let tree = [e(1, "webView", nil, 44, 600, depth: 1), bulk]
+
+    func testAnotherPartShownAtTheSamePlaceIsTheCover() {
+        func cover(_ label: String, web: Bool? = true, y: Double = 44, tree: [ElementInfo] = Self.tree) -> String? {
+            WebPageCover.cover(of: Self.bulk, in: tree, page: [Self.e(9, "staticText", label, y, 40, depth: 1, web: web)])?.label
+        }
+        XCTAssertEqual(cover("last=select"), "last=select")
+        XCTAssertNil(cover("last=select", y: 300), "その場所には何も載っていない")
+        XCTAssertNil(cover("1件を選択中 まとめて取り消す"), "文の全体")
+        XCTAssertNil(cover("まとめて"), "文の一部")
+        XCTAssertNil(cover("last=select", web: nil), "ページの部品ではない")
+        XCTAssertNil(cover("last=select", tree: [Self.e(1, "other", nil, 44, 600, depth: 1), Self.bulk]), "WebView の外")
+    }
+
+    /// 存在の検証も操作も、覆われた要素を採らない(覆いが無ければ採る)
+    func testCoveredElementIsNotTakenFromTheXCUITestTree() async {
+        func run(_ step: FlowStep, covered: Bool) async -> StepOutcome {
+            let shot = Self.stripedPNG
+            let page = Self.e(9, "staticText", "last=select", covered ? 44 : 300, 40, depth: 1, web: true)
+            let inApp = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[Self.e(1, "webView", nil, 44, 600, depth: 0), page]], screenshots: [shot])
+            let xcuitest = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [Self.tree], screenshots: [shot])
+            xcuitest.appForeground = true
+            xcuitest.hitTestAnswer = .hittable(true)
+            let executor = StepExecutor(driver: inApp, typeDriver: xcuitest, delegate: FakeVisibilityDelegate(visible: true),
+                                        occlusionOCRMode: .off, fmVisibilityCheckEnabled: true, isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
+            executor.launchedBundleID = "com.example.web"
+            return await executor.execute(step)
+        }
+        let locator = FlowLocator(label: "まとめて取り消す")
+        let exists = FlowStep(assert: "exists", locator: locator, timeout: 0.2, occlusionGuard: true)
+        let red = await run(exists, covered: true), green = await run(exists, covered: false)
+        XCTAssertTrue(red.notes.contains(.xcuitestTreeUnverified), "\(red.notes)")
+        XCTAssertFalse(red.notes.contains(.foundInXCUITestTree))
+        XCTAssertTrue(green.notes.contains(.foundInXCUITestTree), "\(green.notes)")
+        let tap = FlowStep(action: "tap", locator: locator)
+        let missed = await run(tap, covered: true), pressed = await run(tap, covered: false)
+        XCTAssertFalse(missed.notes.contains(.actedViaXCUITestTree), "\(missed.notes)")
+        XCTAssertTrue(pressed.notes.contains(.actedViaXCUITestTree), "\(pressed.notes)")
+    }
+}
+
 /// テキスト比較(textIs 等)も、in-app の木で1度も見つからずに締め切りへ来たら同じ照会を通す(DR-199)。
 /// 採るのは「値が期待に合い・可視性検証で文字を読めた」回だけ。in-app と XCUITest で id が違う形(マップの見出し)
 final class XCUITestTreeTextConsultTests: XCTestCase {

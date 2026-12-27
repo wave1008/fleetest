@@ -719,11 +719,12 @@ public enum WebViewDOM {
             if (!box) return -1;
             rect = box;
           }
-          // 枠に切られて中心が見えていない部品は、見えている部分を枠にする(撃つ点は枠の中心)
+          // 枠に切られて中心が見えていない部品は、見えている部分を枠にする(撃つ点は枠の中心)。
+          // 窓の縁で切れた物は元の枠のまま渡す(詰めると、ホストが「画面からはみ出している = 送って寄せる」と読めない)
           var x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
           var frame = overlap(seen, { left: viewport.offsetLeft, top: viewport.offsetTop, right: visRight, bottom: visBottom });
-          var cutInside = frame.left > viewport.offsetLeft || frame.top > viewport.offsetTop || frame.right < visRight || frame.bottom < visBottom;
-          if (cutInside && (x < frame.left || x > frame.right || y < frame.top || y > frame.bottom)) rect = box;
+          if ((x < frame.left && frame.left > viewport.offsetLeft) || (x > frame.right && frame.right < visRight)
+            || (y < frame.top && frame.top > viewport.offsetTop) || (y > frame.bottom && frame.bottom < visBottom)) rect = box;
           node.x = rect.left; node.y = rect.top; node.width = rect.width; node.height = rect.height;
           // 送れる枠を跨ぐ親子は作らない(木は枠ごとに並べる)
           if (host >= 0 && nodes[host].within === node.within) node.host = host;
@@ -1126,6 +1127,10 @@ public enum WebViewDOM {
     /// `fixedBehind` を解く: 今と同じ位置へ送り直すと、WebKit が固定の要素を置き直す(実測 8/8・約 20ms。位置は動かず scroll イベントも出ない)
     public static let replaceFixedJavaScript =
         "window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: 'instant' })"
+
+    /// 置き直せなかったときの注記(押し間違いの原因を結果から辿れるように)
+    public static let fixedBehindNote =
+        "elements fixed to the page's edges may be listed where they were before the last scroll (the page had not placed them again)"
 
 
     public struct Node: Decodable, Sendable {

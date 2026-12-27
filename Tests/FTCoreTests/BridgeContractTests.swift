@@ -149,7 +149,7 @@ final class BridgeContractTests: XCTestCase {
             "InAppBridge/Sources/InAppSnapshot.swift": "34b148f93a6f39663f9554810a6cbbcf2b7852b3aeea959eccb62967f9cfafe1",
             "InAppBridge/Sources/InAppTapProbe.swift": "77759ead8249a1b775b882f7e7f1f08ecd29d6e7ec40292faf21a8542ff39a5d",
             "InAppBridge/Sources/InAppTouchLands.swift": "e6af2d8d1e7316658c123f8ede820899e9264280656027e997fe534c30631dec",
-            "InAppBridge/Sources/InAppWebViewDOM.swift": "24eaa2ff6a00923bc8c9d32d42c984da59cc77334615ba9769ff692eb3971126",
+            "InAppBridge/Sources/InAppWebViewDOM.swift": "8a939348d47f63ae53682f9979d0b770e0223ab3fb70f91310fe3817360ccc57",
             "InAppBridge/Sources/boot.m": "b23fc93fbc99ce2579c9fd8ae75a6f9bbfd0ec6122bec60eb6cd00775dd635ef",
             "InAppBridge/build.sh": "3cfcf5e59d4581e891b71392f88ea167e2c5d48bd0b0f9d044df488bf79640e9",
             "Sources/FTCore/AXFrameRescale.swift": "eef63f86079f246da9f30f7543f4efb7e912eb70f6a01c721dde6789a1ebe7e7",
@@ -159,7 +159,7 @@ final class BridgeContractTests: XCTestCase {
             "Sources/FTCore/BridgeSnapshotThinning.swift": "8c44a5c1a843ff1414101979414660f3819ebab7a7e631595519e48ef3f95be6",
             "Sources/FTCore/TypeReadback.swift": "3edc85e449ab8d466a9c1ad18a8d6860910b778d2507f89f621cd8be19115896",
             "Sources/FTCore/UIFrameworkMarkers.swift": "38b917870776acbec08f9dfb732586dd61d746de98b1a1ec99cb32f4c3e6ca7b",
-            "Sources/FTCore/WebViewDOMSnapshot.swift": "a31034409bf9b4aba744fb4023c15ac0572674bb0f3457e3c6c18299bc8a5920",
+            "Sources/FTCore/WebViewDOMSnapshot.swift": "25a2a2ca7c7478e0002337bad40d9e0bd5d4aac7e4fd0c173bac8887771e5145",
         ],
         .xcuitest: [
             "Runner/FleetestRunnerUITests/BridgeHTTPServer.swift": "c0d791e233b8e548fad39937bd52edffb7e08f4070b727d098a9d3e4163a94c5",

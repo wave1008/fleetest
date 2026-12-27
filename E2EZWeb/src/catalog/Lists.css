@@ -8,7 +8,8 @@
 .ls-row.chev::after { content: ""; position: absolute; right: 10px; top: 19px; width: 8px; height: 8px; border: solid var(--ai); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .ls-row.open::after { transform: rotate(225deg); top: 23px; }
 .ls-detail { padding: 10px 12px 4px; background: var(--paper); }
-.ls-scroll { height: 264px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); }
+/* overflow-anchor: iOS の WebKit は、窓の上端にある枠の中身が増えるとページまで枠の送りの量だけ戻す(指の送りでも同じ) */
+.ls-scroll { overflow-anchor: none; height: 264px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); }
 
 .ls-table { display: table; width: 100%; margin: 0; }
 div.ls-table { background: var(--surface); }

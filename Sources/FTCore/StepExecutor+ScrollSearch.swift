@@ -478,7 +478,7 @@ extension StepExecutor {
                 // 別の一覧(半分のシート)を避けて払う形(`unframedVisibleBandAboveOtherScrollable`)は枠を立てると避けが外れるので切り替えない
                 if skippedThisRead, vertical, step.scrollFrame == nil, step.scrollFrameRect == nil, searchStep.scrollFrameRect == nil,
                    unframedVisibleBandAboveOtherScrollable(step: searchStep, intent: .search, in: snapshot) == nil,
-                   let declared = DeclaredScrollEdge.skippedSearchContainer(step: searchStep, in: snapshot, moved: movedContainerThisRead) {
+                   let declared = DeclaredScrollEdge.skippedSearchContainer(step: searchStep, before: previousSnapshot, in: snapshot, moved: movedContainerThisRead) {
                     if searchStepBeforeAreaFrames == nil { searchStepBeforeAreaFrames = searchStep }
                     searchStep.scrollFrameRect = declared.frame
                     noteEndFact("containerSwitch", ScrollSearchEvidence.containerSwitchFact(declared.frame))

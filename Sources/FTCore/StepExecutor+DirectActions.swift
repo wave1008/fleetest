@@ -1693,7 +1693,7 @@ extension StepExecutor {
     /// iOS の RN・Flutter・Web: in-app ブリッジの /hidekeyboard が焦点の入力欄(RN の RCTUITextField / RCTUITextView・Flutter の受け口)を
     /// resign して閉じる(Enter を送らない = 送信が走らない。RN は一覧が画面を埋めると上の空きを叩いても閉じない・Flutter は空きを叩いても閉じない)。
     /// Web の欄は外側(アプリの余白)を叩いても閉じず、iPad では Done のバーも出ない。
-    /// **RN・Flutter・WebView のある画面に限る**(`resignableInput`): 他の構成ではブリッジが 501 を返すだけで、inapp-boost は XCUITest へも回送して往復を2本払う。
+    /// **RN・Flutter・WebView のある画面に限る**(`resignableInput`): 他の構成ではブリッジが 501 を返すだけで、往復が無駄になる。
     /// 閉じなければ `closed` が nil(呼び手は空きを叩く手順へ進む)。`refused` = 501 等で断られ、画面には触れていない
     func closeKeyboardByResign(_ input: String, phase: inout PhaseAccumulator) async throws -> (closed: KeyboardClose?, refused: Bool) {
         let clock = ContinuousClock()

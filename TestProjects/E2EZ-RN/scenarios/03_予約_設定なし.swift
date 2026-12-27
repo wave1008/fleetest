@@ -15,8 +15,9 @@ class 宿を予約して取り消せること_設定なし {
                 condition {
                     clearAppData()
                     launchApp(url: "fte2ezrn://open?path=/noa11y/search")
-                    exist("45件の宿", waitSeconds: 15)
+                    exist("45件の宿", waitSeconds: 15, scroll: .down)
                 }.action {
+                    scrollToTop()
                     type("キーワード:belowInput", "京都")
                     hideKeyboard()
                     tap("検索")
@@ -29,8 +30,8 @@ class 宿を予約して取り消せること_設定なし {
                 action {
                     tap("京都旅館 01", scroll: .down)
                 }.expectation {
-                    exist("概要", waitSeconds: 10)
-                    exist("予約へ進む")
+                    exist("予約へ進む", waitSeconds: 10)
+                    exist("概要", scroll: .down)
                 }
             }
             scene(3, "タブを切り替える") {
