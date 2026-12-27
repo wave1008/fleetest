@@ -1,0 +1,14 @@
+{
+  "platform": "hybrid",
+  "autoInstall": true,
+  "ios": {
+    "appName": "FT E2EZ RN",
+    "app": "com.ftester.e2ez.rn",
+    "appPath": "E2EZAppRN/dist/ios-simulator/FTE2EZRN.app"
+  },
+  "android": {
+    "appName": "FT E2EZ RN",
+    "app": "com.ftester.e2ez.rn",
+    "appPath": "E2EZAppRN/dist/android/ft-e2ez-rn-release.apk"
+  }
+}

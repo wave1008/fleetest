@@ -110,22 +110,112 @@ public enum WebViewDOM {
           return "";
         }
 
-        // **子孫が全部インラインのテキストなら1ノードへ畳む**。
-        // Chromium の a11y は `<td><span>19</span> / <span>24</span></td>` を「19 / 24」1件で出すが、
-        // 素の DOM 走査は葉ごとに3件出す。揃えないと**同じページなのに
-        // 「a11y で読む画面」と「DOM で読む画面」でセレクタが書き分け**になる。
-        // **役割を持つ子孫(link/button/input/img…)が1つでもあれば畳まない**(操作対象を潰さない)。
-        // ブロック級の子孫があるものも畳まない(`<div>` が段落をまとめて1件になるのを防ぐ)。
-        // 走査は el ごとに部分木を舐めるので、**大きい部分木は数で足切りする**(そもそもテキスト塊ではない)
-        function isInlineTextBlock(el) {
-          var kids = el.getElementsByTagName("*");
-          if (kids.length === 0 || kids.length > 50) return false;
-          for (var i = 0; i < kids.length; i++) {
-            if (roleOf(kids[i]) !== "") return false;
-            var d = window.getComputedStyle(kids[i]).display;
-            if (d !== "inline" && d !== "inline-block" && d !== "contents") return false;
+        var styles = new Map();
+        function css(el) {
+          var known = styles.get(el);
+          if (!known) { known = window.getComputedStyle(el); styles.set(el, known); }
+          return known;
+        }
+        function squash(text) { return (text || "").replace(/\\s+/g, " ").trim(); }
+        function isHidden(el) {
+          var s = css(el);
+          return s.display === "none" || s.visibility === "hidden" || s.visibility === "collapse"
+            || el.getAttribute("aria-hidden") === "true" || el.hasAttribute("hidden");
+        }
+        function tagOf(el) { return el.tagName.toLowerCase(); }
+        function isWritten(node) { return node.nodeType === 3 && squash(node.data) !== ""; }
+        function hasBareText(el) { return Array.prototype.some.call(el.childNodes, isWritten); }
+        // 押せる印。`cursor: pointer` は子へ受け継がれるので、その要素で初めて付いた所だけを数える
+        function isPressable(el) {
+          return el !== document.body && css(el).cursor === "pointer"
+            && !!el.parentElement && css(el.parentElement).cursor !== "pointer";
+        }
+        function isBoxed(el) {
+          var s = css(el), color = s.backgroundColor || "transparent";
+          if (color !== "transparent" && !/, 0\\)$/.test(color)) return true;
+          if (s.backgroundImage && s.backgroundImage !== "none") return true;
+          return ["Top", "Right", "Bottom", "Left"].every(function(side) { return parseFloat(s["border" + side + "Width"]) > 0; });
+        }
+        function isInlineBox(el) {
+          var d = css(el).display;
+          return d === "inline" || d === "inline-block" || d === "contents";
+        }
+        // 塊の文字。隠した物・画像・入力部品の中身は含めない
+        function writtenText(node) {
+          if (node.nodeType === 3) return node.data;
+          if (node.nodeType !== 1 || isHidden(node)) return "";
+          if (tagOf(node) === "br") return " ";
+          var role = roleOf(node);
+          if (tagOf(node) === "svg" || (role !== "" && role !== "link")) return "";
+          return Array.prototype.map.call(node.childNodes, writtenText).join("");
+        }
+        // 文の流れに入る要素か(行内の箱だけでできていて、リンクと画像のほかに部品を含まない)。
+        // 50 = 1つの文に入る要素の数の足切り(超える物は文ではなく一覧。走査は要素ごとに部分木を舐める)
+        function flows(el, budget) {
+          if (++budget.count > 50) return false;
+          if (isHidden(el) || tagOf(el) === "svg") return true;
+          var role = roleOf(el);
+          if ((role !== "" && role !== "link" && role !== "image") || !isInlineBox(el)) return false;
+          return Array.prototype.every.call(el.children, function(kid) { return flows(kid, budget); });
+        }
+        function textRects(node) {
+          var range = document.createRange();
+          range.selectNodeContents(node);
+          return Array.prototype.filter.call(range.getClientRects(), function(b) { return b.width > 0 && b.height > 0; });
+        }
+        // 直に文字を持たない塊を、文字を持つ要素の単位に分ける。文の流れでなければ null。
+        // row = flex の横並び(子は display が block になるので、直下だけは表示の種類を問わない)
+        function unitsOf(el, row) {
+          var budget = { count: 0 }, found = { units: [], marked: false, link: false, image: false }, before = [], broken = false;
+          function gather(parent, box, direct) {
+            return Array.prototype.every.call(parent.childNodes, function(node) {
+              if (node.nodeType === 3) { before.push(node); return true; }
+              if (node.nodeType !== 1 || isHidden(node)) return true;
+              if (tagOf(node) === "br") { broken = true; return true; }
+              if (tagOf(node) === "svg") { found.image = true; return true; }
+              if (++budget.count > 50) return false;
+              var role = roleOf(node);
+              if (role === "image") { found.image = true; return true; }
+              if (role === "link") found.link = true; else if (role !== "") return false;
+              if (!(direct && row) && !isInlineBox(node)) return false;
+              if (node.id || isPressable(node)) found.marked = true;
+              var own = isBoxed(node) ? node : box;
+              if (node.children.length > 0 && !hasBareText(node)) return gather(node, own, false);
+              if (squash(node.textContent) === "") return true;
+              var fine = Array.prototype.every.call(node.children, function(kid) { return flows(kid, budget); });
+              if (!fine) return false;
+              if (node.children.length > 0 && holdsPart(node)) found.marked = true;
+              found.units.push({ el: node, box: own, spaces: before, broken: broken });
+              before = []; broken = false;
+              return true;
+            });
           }
-          return (el.textContent || "").replace(/\\s+/g, " ").trim() !== "";
+          return gather(el, null, true) ? found : null;
+        }
+        // 文の中に、別に指せるようにする部品(リンク・押せる印・id)があるか
+        function isPart(el) { return !isHidden(el) && tagOf(el) !== "svg" && (roleOf(el) !== "" || !!el.id || isPressable(el)); }
+        function holdsPart(el) {
+          return Array.prototype.some.call(el.children, function(kid) { return isPart(kid) || (!isHidden(kid) && holdsPart(kid)); });
+        }
+        // 見た目で分かれた部品か。文字のスタイルが違う・囲みが違う・改行・語の間の空白より広く空いている。
+        // 0.25em = 欧文の空白1つ分の幅。文の空白そのものは引いてから比べるので、文の途中では 0 になる
+        function looksApart(el, found, row) {
+          if (found.marked || found.link) return true;
+          return found.units.some(function(b, i) {
+            if (i === 0) return false;
+            var a = found.units[i - 1], sa = css(a.el), sb = css(b.el);
+            if (b.broken || a.box !== b.box) return true;
+            if (["fontSize", "fontWeight", "fontStyle", "fontFamily", "color"].some(function(k) { return sa[k] !== sb[k]; })) return true;
+            var ra = textRects(a.el).pop(), rb = textRects(b.el)[0];
+            if (!ra || !rb) return true;
+            if (ra.top >= rb.bottom || rb.top >= ra.bottom) return row;   // 行内の文字の折り返しは分かれ目ではない
+            // WebKit は word-spacing の分を空白の矩形に入れない(Chromium は入れる = 二重に引いても、分けない側へ寄るだけ)
+            var stretch = parseFloat(css(el).wordSpacing) || 0;
+            var space = b.spaces.reduce(function(sum, node) {
+              return sum + textRects(node).reduce(function(w, r) { return w + r.width + stretch; }, 0);
+            }, 0);
+            return Math.max(rb.left - ra.right, ra.left - rb.right) - space >= parseFloat(sa.fontSize) * 0.25;
+          });
         }
 
         // 中心点が別要素に取られている = 見えていない。祖先/子孫に当たるのは正常(重なりではない)。
@@ -145,6 +235,21 @@ public enum WebViewDOM {
           var hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
           if (!hit) return false;
           return hit === el || el.contains(hit) || hit.contains(el);
+        }
+        function inView(r) {
+          return r.width >= 2 && r.height >= 2 && r.bottom > viewport.offsetTop && r.right > viewport.offsetLeft
+            && r.top < visBottom && r.left < visRight;
+        }
+        // 要素の枠。折り返した行内の要素は全体を囲む矩形の中心が隣の文字に落ちることがある。そのときは一番大きい行の枠にする
+        // (撃つ点は枠の中心 = リンクを押したつもりで何も起きない)
+        function frameOf(el) {
+          var whole = el.getBoundingClientRect();
+          if (css(el).display !== "inline" || !inView(whole)) return whole;
+          var lines = Array.prototype.filter.call(el.getClientRects(), inView);
+          if (lines.length < 2) return whole;
+          var hit = document.elementFromPoint((whole.left + whole.right) / 2, (whole.top + whole.bottom) / 2);
+          if (hit && el.contains(hit)) return whole;
+          return lines.reduce(function(a, b) { return b.width * b.height > a.width * a.height ? b : a; });
         }
 
         // 枠は中央だけを小さなボタンが覆うことがあり、そこで落とすと残りの向きの申告が消える。5点のどれかで見えていればよい
@@ -206,7 +311,12 @@ public enum WebViewDOM {
         }
         function fingerScrolls(overflow) { return overflow === "auto" || overflow === "scroll" || overflow === "overlay"; }
         // ページの内側の、指で送れる枠なら送れる向き(端に居れば片方だけ)。枠でなければ null
-        var scrollers = [];
+        var scrollers = [], areas = [];
+        // 覆われる・画面の外などで載せない枠。中身はそこでも切られるので、枠の外へ流れた行を落とすのに使う
+        var unseen = [];
+        function isCutBy(r, node) {
+          return node.x >= r.right || node.y >= r.bottom || node.x + node.width <= r.left || node.y + node.height <= r.top;
+        }
         // body の overflow は、html が visible なら文書へ引き継がれる。そうでなければ body 自身が1つの枠
         function bodyScrollsItself() {
           var html = window.getComputedStyle(document.documentElement);
@@ -243,12 +353,13 @@ public enum WebViewDOM {
           return [":modal", ":popover-open", ":fullscreen"].some(function(s) { try { return el.matches(s); } catch (e) { return false; } });
         }
         // node に、属する(一緒に送られ・切られる)いちばん内側の枠の番号 within を付ける。absolute / fixed は基準の箱に着くまでの枠に
-        // 属さない。el 自身が枠なら、その文字は枠の中身で、id は文字の側だけに付ける(両方に付けると `#id` が文字の無い枠に当たる)
+        // 属さない。見えていない枠の外へ流れた物は null(載せない)。el 自身が枠なら、その文字は枠の中身で、id は文字の側だけに付ける(両方に付けると `#id` が文字の無い枠に当たる)
         function placed(node, el) {
-          if (scrollers.length === 0) return node;
-          if (node.role !== "scroller" && scrollers[scrollers.length - 1] === el) {
-            node.within = scrollers.length - 1;
-            if (node.identifier) delete nodes[nodes.length - 1].identifier;
+          if (scrollers.length === 0 && unseen.length === 0) return node;
+          var own = scrollers.indexOf(el);
+          if (node.role !== "scroller" && own >= 0) {
+            node.within = own;
+            if (node.identifier) delete areas[own].identifier;
             return node;
           }
           if (inTopLayer(el)) return node;
@@ -259,6 +370,7 @@ public enum WebViewDOM {
             if (out && bases(ps, out)) out = "";
             var i = scrollers.indexOf(p);
             if (i >= 0 && !out) { node.within = i; break; }
+            if (!out && unseen.indexOf(p) >= 0 && isCutBy(p.getBoundingClientRect(), node)) return null;
             if (inTopLayer(p)) break;
             if (!out) out = ps.position;
           }
@@ -306,131 +418,156 @@ public enum WebViewDOM {
 
         var nodes = [];
         var MAX_NODES = 400;   // ホスト側の上限(120)より多めに採り、絞り込みはホストへ任せる
-        var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, null);
-        var el = document.body;
-        while (el && nodes.length < MAX_NODES) {
-          var style = window.getComputedStyle(el);
-          var skipSubtree = style.display === "none" || style.visibility === "hidden"
-            || style.visibility === "collapse" || el.getAttribute("aria-hidden") === "true"
-            || el.hasAttribute("hidden");
-          if (skipSubtree) {
-            // サブツリーごと飛ばす(次の兄弟へ)
-            var next = null;
-            var cursor = el;
-            while (cursor && cursor !== document.body && !next) {
-              next = cursor.nextElementSibling;
-              cursor = cursor.parentElement;
-            }
-            // 後ろに兄弟が無い = 文書を歩き終えた。el を残すと末尾の truncated が「打ち切った」と嘘を言う
-            // (<script> で終わるページは全部これ)
-            if (!next) { el = null; break; }
-            walker.currentNode = next;
-            el = next;
-            continue;
+        var stopped = false;
+        // 1件載せて番号を返す(載せなければ -1)。host = 全体・ボタン・リンクなど、この要素を中に含む載せた物の番号
+        function add(node, rect, el, host) {
+          if (nodes.length >= MAX_NODES) { stopped = true; return -1; }
+          if (!inView(rect) || !hittable(el, rect)) return -1;
+          node.x = rect.left; node.y = rect.top; node.width = rect.width; node.height = rect.height;
+          if (!placed(node, el)) return -1;
+          // 送れる枠を跨ぐ親子は作らない(木は枠ごとに並べる)
+          if (host >= 0 && nodes[host].within === node.within) node.host = host;
+          nodes.push(node);
+          return nodes.length - 1;
+        }
+        // 押せて囲みがあり1行の文字は、見た目どおりボタンとして出す
+        function textRole(el, single) {
+          if (!single || !isPressable(el) || !isBoxed(el)) return "staticText";
+          var rects = textRects(el);
+          if (rects.length === 0) return "staticText";
+          var top = Math.min.apply(null, rects.map(function(r) { return r.top; }));
+          var bottom = Math.max.apply(null, rects.map(function(r) { return r.bottom; }));
+          return bottom - top < 2 * Math.min.apply(null, rects.map(function(r) { return r.height; })) ? "button" : "staticText";
+        }
+        function addText(el, text, rect, host, whole, single) {
+          var node = { role: whole ? textRole(el, single) : "staticText", label: text, enabled: true };
+          if (whole && el.id) node.identifier = el.id;
+          return add(node, rect, el, host);
+        }
+        function visitKids(el, host) { Array.prototype.forEach.call(el.children, function(kid) { visit(kid, host); }); }
+        // 文の中の部品だけを載せる(文の途中の飾りは載せない)
+        function visitParts(el, host) {
+          if (isHidden(el) || tagOf(el) === "svg") return;
+          if (isPart(el)) return visit(el, host);
+          Array.prototype.forEach.call(el.children, function(kid) { visitParts(kid, host); });
+        }
+        // 役割の無い要素の文字を、見た目で1つに見えるまとまりごとに載せる。子まで済ませたら true。
+        // 文(要素に包まれていない文字がある塊)は全体で1件+中の部品。包まれた文字だけの塊は、見た目で分かれていれば部品ごと、
+        // 分かれていなければ全体で1件。Chromium の a11y も `<td><span>19</span> / <span>24</span></td>` を1件で出す
+        function addWriting(el, host) {
+          if (el.children.length === 0) {
+            var leaf = squash(el.textContent);
+            if (leaf !== "") addText(el, leaf, frameOf(el), host, true, true);
+            return true;
           }
-
-          var scroll = innerScroll(el, style);
+          if (hasBareText(el)) { addSentences(el, host); return true; }
+          var row = /^(inline-)?flex$/.test(css(el).display);
+          var found = unitsOf(el, row);
+          if (!found || found.units.length === 0 || found.link) return false;
+          var apart = looksApart(el, found, row), pressable = isPressable(el);
+          var whole = pressable || (row ? !apart && found.units.length > 1 : !!el.id || (!apart && !found.image));
+          if (!whole) return false;
+          var at = addText(el, squash(writtenText(el)), frameOf(el), host, true, !apart);
+          if (at < 0) return false;
+          if (apart || (row && !pressable)) visitKids(el, at);
+          else Array.prototype.forEach.call(el.children, function(kid) { visitParts(kid, at); });
+          return true;
+        }
+        function addSentences(el, host) {
+          var kids = Array.prototype.filter.call(el.childNodes, function(n) { return n.nodeType === 3 || (n.nodeType === 1 && !isHidden(n)); });
+          var inFlow = kids.map(function(n) { return n.nodeType === 3 || flows(n, { count: 0 }); });
+          var whole = inFlow.every(function(f) { return f; });
+          var run = [];
+          function flush() {
+            var parts = run.filter(function(n) { return n.nodeType === 1; }), at = -1;
+            if (run.some(isWritten)) {
+              var linked = parts.some(function(n) { return roleOf(n) === "link" || holdsPart(n); });
+              var rect;
+              if (whole && !linked) rect = frameOf(el);
+              else {
+                var range = document.createRange();
+                range.setStartBefore(run[0]); range.setEndAfter(run[run.length - 1]);
+                rect = range.getBoundingClientRect();
+              }
+              at = addText(el, squash(run.map(writtenText).join("")), rect, host, whole, !linked);
+            }
+            parts.forEach(function(n) { if (at >= 0) visitParts(n, at); else visit(n, host); });
+            run = [];
+          }
+          kids.forEach(function(n, i) {
+            if (inFlow[i]) { run.push(n); return; }
+            flush();
+            visit(n, host);
+          });
+          flush();
+        }
+        function visit(el, host) {
+          if (isHidden(el)) return;
+          if (nodes.length >= MAX_NODES) { stopped = true; return; }
+          var scroll = innerScroll(el, css(el));
           if (scroll) {
             var sr = el.getBoundingClientRect();
-            if (sr.width >= 2 && sr.height >= 2
-                && sr.bottom > viewport.offsetTop && sr.right > viewport.offsetLeft
-                && sr.top < visBottom && sr.left < visRight && frameShows(el, sr)) {
-              var area = { role: "scroller", label: "", x: sr.left, y: sr.top, width: sr.width, height: sr.height,
-                           enabled: true, scroll: scroll };
-              if (el.id) area.identifier = el.id;
-              nodes.push(placed(area, el));
+            var area = { role: "scroller", label: "", x: sr.left, y: sr.top, width: sr.width, height: sr.height,
+                         enabled: true, scroll: scroll };
+            if (el.id) area.identifier = el.id;
+            if (inView(sr) && frameShows(el, sr) && placed(area, el)) {
+              if (host >= 0 && nodes[host].within === area.within) area.host = host;
+              nodes.push(area);
               scrollers.push(el);
-            }
-          }
-
-          // **テキスト塊は1件に畳んで部分木を飛ばす**(a11y と粒度を揃える。宣言は isInlineTextBlock)。
-          // **飛ばすのは実際に出せたときだけ** —— 可視判定で落ちた容器の中身まで捨てない
-          if (roleOf(el) === "" && isInlineTextBlock(el)) {
-            var br = el.getBoundingClientRect();
-            if (br.width >= 2 && br.height >= 2
-                && br.bottom > viewport.offsetTop && br.right > viewport.offsetLeft
-                && br.top < visBottom && br.left < visRight && hittable(el, br)) {
-              var block = { role: "staticText",
-                            label: (el.textContent || "").replace(/\\s+/g, " ").trim(),
-                            x: br.left, y: br.top, width: br.width, height: br.height,
-                            enabled: true };
-              // 畳んでも塊自身の id は残す(下の通常経路と同じ。`<p id="msg">Hello <b>world</b></p>` を
-              // `#msg` で指せるように = 子を持たない `<p id="msg">` と書き方を揃える)
-              if (el.id) block.identifier = el.id;
-              nodes.push(placed(block, el));
-              var after = null;
-              var up = el;
-              while (up && up !== document.body && !after) {
-                after = up.nextElementSibling;
-                up = up.parentElement;
-              }
-              if (!after) { el = null; break; }   // 歩き終えた(上の skipSubtree と同じ)
-              walker.currentNode = after;
-              el = after;
-              continue;
-            }
+              areas.push(area);
+            } else unseen.push(el);
           }
 
           var role = roleOf(el);
+          if (role === "") {
+            if (!addWriting(el, host)) visitKids(el, host);
+            return;
+          }
           if (role !== "skip") {
             var text = ownText(el);
-            if (role === "" && text !== "") role = "staticText";
-            if (role !== "") {
-              var r = el.getBoundingClientRect();
-              if (r.width >= 2 && r.height >= 2
-                  && r.bottom > viewport.offsetTop && r.right > viewport.offsetLeft
-                  && r.top < visBottom && r.left < visRight
-                  && hittable(el, r)) {
-                var node = {
-                  role: role,
-                  label: labelOf(el, role),
-                  x: r.left, y: r.top, width: r.width, height: r.height,
-                  enabled: !el.disabled
-                };
-                // **DOM の id を `#id` として出す**。a11y 側(WebView 150)も
-                // viewIdResourceName に同じものを出すので、経路が変わっても同じ書き方で指せる
-                if (el.id) node.identifier = el.id;
-                if (role === "textField" || role === "secureTextField" || role === "textView") {
-                  var ph = el.getAttribute("placeholder");
-                  if (ph) node.placeholder = ph;
-                  // パスワード欄は値を出さない(a11y 経路も伏せる。DOM 経路だけ平文で漏らさない)
-                  if (el.value && role !== "secureTextField") node.value = el.value;
-                  node.label = (el.getAttribute("aria-label") || "").trim();
-                } else if (role === "checkBox" || role === "switch") {
-                  // 状態は value "1"/"0"/"2"(mixed)でも出す = WebKit の a11y(XCUITest)と同じ形。
-                  // checked は true のときだけ読まれる経路があるので、オフ/mixed は value が運ぶ。
-                  // ARIA の部品(div role=checkbox)は el.checked を持たない → aria-checked を読む
-                  var tagName = el.tagName.toLowerCase();
-                  var aria = (el.getAttribute("aria-checked") || "").toLowerCase();
-                  var mixed = tagName === "input" ? el.indeterminate === true : aria === "mixed";
-                  var on = tagName === "input" ? !!el.checked : aria === "true";
-                  node.checked = on && !mixed;
-                  node.value = mixed ? "2" : (on ? "1" : "0");
-                }
-                // 選ばれているタブ(`role="tab"` + `aria-selected="true"`)は checked で出す = WebKit の a11y(XCUITest)と同じ形
-                // (Yahoo!ニュースのカテゴリのタブ: XCUITest は `button "主要" checked`、ここは checked 無しの button だった)
-                if (role === "button" && (el.getAttribute("role") || "").toLowerCase() === "tab"
-                    && (el.getAttribute("aria-selected") || "").toLowerCase() === "true") {
-                  node.checked = true;
-                }
-                nodes.push(placed(node, el));
-                // リンクは a11y 経路が link + staticText の2要素で出す。ブリッジ間で見え方を
-                // 変えないため同じ形にする(片方だけにすると `.staticText&&…` が ブリッジ依存になる)
-                if (role === "link" && text !== "") {
-                  nodes.push({ role: "staticText", label: text,
-                               x: r.left, y: r.top, width: r.width, height: r.height, enabled: true,
-                               within: node.within });
-                }
-              }
+            var node = { role: role, label: labelOf(el, role), enabled: !el.disabled };
+            // **DOM の id を `#id` として出す**。a11y 側(WebView 150)も
+            // viewIdResourceName に同じものを出すので、経路が変わっても同じ書き方で指せる
+            if (el.id) node.identifier = el.id;
+            if (role === "textField" || role === "secureTextField" || role === "textView") {
+              var ph = el.getAttribute("placeholder");
+              if (ph) node.placeholder = ph;
+              // パスワード欄は値を出さない(a11y 経路も伏せる。DOM 経路だけ平文で漏らさない)
+              if (el.value && role !== "secureTextField") node.value = el.value;
+              node.label = (el.getAttribute("aria-label") || "").trim();
+            } else if (role === "checkBox" || role === "switch") {
+              // 状態は value "1"/"0"/"2"(mixed)でも出す = WebKit の a11y(XCUITest)と同じ形。
+              // checked は true のときだけ読まれる経路があるので、オフ/mixed は value が運ぶ。
+              // ARIA の部品(div role=checkbox)は el.checked を持たない → aria-checked を読む
+              var tagName = tagOf(el);
+              var aria = (el.getAttribute("aria-checked") || "").toLowerCase();
+              var mixed = tagName === "input" ? el.indeterminate === true : aria === "mixed";
+              var on = tagName === "input" ? !!el.checked : aria === "true";
+              node.checked = on && !mixed;
+              node.value = mixed ? "2" : (on ? "1" : "0");
+            }
+            // 選ばれているタブ(`role="tab"` + `aria-selected="true"`)は checked で出す = WebKit の a11y(XCUITest)と同じ形
+            // (Yahoo!ニュースのカテゴリのタブ: XCUITest は `button "主要" checked`、ここは checked 無しの button だった)
+            if (role === "button" && (el.getAttribute("role") || "").toLowerCase() === "tab"
+                && (el.getAttribute("aria-selected") || "").toLowerCase() === "true") {
+              node.checked = true;
+            }
+            var frame = frameOf(el);
+            var at = add(node, frame, el, host);
+            if (at >= 0) {
+              // リンクは a11y 経路が link + staticText の2要素で出す。ブリッジ間で見え方を
+              // 変えないため同じ形にする(片方だけにすると `.staticText&&…` が ブリッジ依存になる)
+              if (role === "link" && text !== "") add({ role: "staticText", label: text, enabled: true }, frame, el, at);
+              host = at;
             }
           }
-
-          el = walker.nextNode();
+          visitKids(el, host);
         }
+        visit(document.body, -1);
 
         // 上限で打ち切った = まだ歩いていない要素が残っている(黙ると切り詰めた木を「これが全部」と読まれる)
         return emit({ readyState: state, viewport: viewport,
-                      crossOriginFrames: crossOriginFrames, truncated: el !== null, pageScroll: pageDirections(), nodes: nodes });
+                      crossOriginFrames: crossOriginFrames, truncated: stopped, pageScroll: pageDirections(), nodes: nodes });
       } catch (e) {
         return emit({ error: String(e) });
       }
@@ -497,6 +634,8 @@ public enum WebViewDOM {
         public var scroll: [String]?
         /// 属するいちばん内側の "scroller" の、"scroller" の中での番号(出てきた順・0 始まり)。無ければ枠の外
         public var within: Int?
+        /// この要素を中に含む載せた要素(文の全体・ボタン・リンク)の、`nodes` の中での番号。必ず自分より前。無ければ nil
+        public var host: Int?
     }
 
     public static func decode(_ json: String) throws -> Payload {

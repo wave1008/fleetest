@@ -20,6 +20,7 @@ public extension WebViewDOM {
     /// JS は CSS px・visual viewport 相対で返す。**density だけが OS で違う**:
     /// Android は `CSS px × density = 物理 px`(a11y の bounds が物理 px のため)。
     /// iOS の a11y frame は既に pt なので `density: 1` で呼ぶ(専用の別関数は作らない)。
+    /// 文の全体・ボタン・リンクの中の部品(`Node.host`)は、その子として1段深くする。
     /// `scrollAreas` = ページの内側の送れる枠も載せ、その中の要素を1段深くする(a11y が充実している回の木と同じ形)
     static func elements(payload: Payload, webViewFrame: FTRect,
                                 density: Double, startingRef: Int, scrollAreas: Bool) -> [ElementInfo] {
@@ -27,7 +28,7 @@ public extension WebViewDOM {
         var drawn: [Drawn] = []
         // 出てきた順の枠の見えている部分。中身は枠で切る(a11y の木と同じ。切らないと枠の上へ流れた行が枠の外の座標で残る)
         var clips: [FTRect] = []
-        for node in nodes {
+        for (index, node) in nodes.enumerated() {
             let area = scrollAreas && node.role == "scroller"
             guard let type = area ? "other" : typeName(role: node.role) else { continue }
             let local = localRect(node, viewport: viewport)
@@ -48,9 +49,11 @@ public extension WebViewDOM {
             }
             // 高さ・幅が 0 の要素は a11y 側の規約に合わせて落とす(SnapshotBuilder と同じ扱い)
             guard frame.width >= 1, frame.height >= 1 else { continue }
-            drawn.append(Drawn(node: node, type: type, frame: frame, area: area ? clips.count - 1 : nil))
+            drawn.append(Drawn(node: node, index: index, type: type, frame: frame, area: area ? clips.count - 1 : nil))
         }
-        let placed = scrollAreas ? nested(drawn) : drawn.map { ($0, 0) }
+        let hostDepths = BridgeAPI.keptDepths(keptParents: BridgeAPI.keptParents(parents: nodes.map(\.host), order: drawn.map(\.index)))
+        for (at, depth) in hostDepths.enumerated() { drawn[at].hostDepth = depth }
+        let placed = scrollAreas ? nested(drawn) : drawn.map { ($0, $0.hostDepth) }
         var out: [ElementInfo] = []
         var ref = startingRef
         for (item, depth) in placed {
@@ -72,6 +75,8 @@ public extension WebViewDOM {
     /// 載せる1件。`area` = 送れる枠なら、枠の中での番号(`Node.within` と同じ数え方)
     private struct Drawn {
         let node: Node
+        let index: Int
+        var hostDepth = 0
         let type: String
         let frame: FTRect
         let area: Int?
@@ -87,8 +92,8 @@ public extension WebViewDOM {
         var out: [(Drawn, Int)] = []
         func place(_ area: Int, depth: Int) {
             for item in inside[area] ?? [] {
-                out.append((item, depth))
-                if let own = item.area { place(own, depth: depth + 1) }
+                out.append((item, depth + item.hostDepth))
+                if let own = item.area { place(own, depth: depth + item.hostDepth + 1) }
             }
         }
         place(-1, depth: 0)

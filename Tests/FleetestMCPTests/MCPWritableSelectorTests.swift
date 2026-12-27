@@ -120,16 +120,16 @@ final class MCPWritableSelectorTests: XCTestCase {
         }
     }
 
-    /// **行と中の staticText が同じ長ラベルを持つ形**(実アプリで最も多い)。素の `*断片*` は
-    /// 2件に当たるので、**型で絞れないと1つも救えない**。ここは id を持つ祖先が無いので
-    /// スコープ形にも逃げられず、`.型&&*断片*` だけが答えになる
+    /// **行と中の staticText が同じ長ラベルを持つ形**(実アプリで最も多い)。見えている1つなので素の `*断片*` が
+    /// 行(押せる外側)に当たる。中の文字を指すときだけ型が要る
     func testTypeNarrowsAFragmentWhenTheRowAndItsTextShareTheLabel() throws {
         let long = String(repeating: "永", count: SnapshotRenderer.labelDisplayLimit + 5)
         let snap = snapshot([element(1, type: "clickable", label: long, depth: 1),
                              element(2, type: "staticText", label: long, depth: 2)])
         let naming = MCPServer.SelectorNaming(snap)
         let fragment = "*\(String(repeating: "永", count: SnapshotRenderer.labelDisplayLimit))*"
-        XCTAssertEqual(naming.selector(for: snap.elements[0], in: snap), ".clickable&&\(fragment)")
+        XCTAssertEqual(naming.selector(for: snap.elements[0], in: snap), fragment)
+        XCTAssertEqual(resolvedRef(fragment, in: snap), 1)
         XCTAssertEqual(naming.selector(for: snap.elements[1], in: snap), ".staticText&&\(fragment)")
         XCTAssertEqual(resolvedRef(".clickable&&\(fragment)", in: snap), 1)
     }

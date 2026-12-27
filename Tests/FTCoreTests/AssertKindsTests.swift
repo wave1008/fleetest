@@ -794,11 +794,11 @@ final class AssertKindsTests: XCTestCase {
         XCTAssertEqual(step.locatorSummary, "id=a || text=b")
     }
 
-    /// 親子で同じラベルを重ねて数えたときは、**直し方(型で絞る)まで**メッセージに出す。
-    /// これを知らないと countIs("項目", 3) が 6 を返す理由に辿り着けない
+    /// ボタンと中の文字は見えている1つ = countIs("項目", 3) は 3。id だけの節は要素そのものを数え、
+    /// 親子が重なったら**直し方(型で絞る)まで**メッセージに出す
     func testCountFailureHintsNestedDuplicates() async {
         func el(_ ref: Int, _ type: String, _ depth: Int, _ frame: FTRect) -> ElementInfo {
-            ElementInfo(ref: ref, type: type, identifier: nil, label: "項目", value: nil,
+            ElementInfo(ref: ref, type: type, identifier: "row", label: "項目", value: nil,
                         placeholder: nil, enabled: true, frame: frame, depth: depth)
         }
         // ボタン(親)とその内側の Text(子)が3組。ラベルだけで数えると 6 件になる
@@ -808,9 +808,13 @@ final class AssertKindsTests: XCTestCase {
             elements.append(el(i * 2 + 1, "button", 1, FTRect(x: 0, y: y, width: 200, height: 50)))
             elements.append(el(i * 2 + 2, "staticText", 2, FTRect(x: 10, y: y + 10, width: 100, height: 20)))
         }
-        let step = FlowStep(assert: "count", locator: FlowLocator(label: "項目"),
-                            timeout: 0, expectedCount: 3)
-        let outcome = await StepExecutor(driver: ScriptedDriver(frames: [elements]), isAndroid: false, tunables: RunTunables()).execute(step)
+        func count(_ locator: FlowLocator) async -> StepOutcome {
+            await StepExecutor(driver: ScriptedDriver(frames: [elements]), isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(assert: "count", locator: locator, timeout: 0, expectedCount: 3))
+        }
+        let byLabel = await count(FlowLocator(label: "項目"))
+        XCTAssertNil(failureReason(byLabel.status))
+        let outcome = await count(FlowLocator(id: "row"))
         let reason = failureReason(outcome.status)
         XCTAssertEqual(reason?.contains("actual 6"), true, reason ?? "")
         XCTAssertEqual(reason?.contains("Parent and child are being counted as the same element"), true, reason ?? "")

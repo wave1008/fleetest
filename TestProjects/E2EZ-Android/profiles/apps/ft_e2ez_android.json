@@ -1,0 +1,9 @@
+{
+  "platform": "android",
+  "autoInstall": true,
+  "android": {
+    "appName": "FT E2EZ Android",
+    "app": "com.ftester.e2ez.android",
+    "appPath": "E2EZAppAndroid/dist/android/ft-e2ez-android-debug.apk"
+  }
+}

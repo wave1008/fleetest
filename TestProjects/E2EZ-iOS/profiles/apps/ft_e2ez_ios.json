@@ -1,0 +1,9 @@
+{
+  "platform": "ios",
+  "autoInstall": true,
+  "ios": {
+    "appName": "FT E2EZ iOS",
+    "app": "com.ftester.e2ez.ios",
+    "appPath": "E2EZAppIOS/dist/ios-simulator/FTE2EZIOS.app"
+  }
+}

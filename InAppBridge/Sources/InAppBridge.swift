@@ -605,20 +605,30 @@ final class FTInAppBridge {
         // DOM 由来の要素は z を持たない = 木に UIView でない要素が混じるので全要素 nil(塗り順は全か無か)
         let hasDOMElements = kept.contains { if case .dom = $0 { return true } else { return false } }
         let containerDepths = Dictionary(containers.map { ($0.ref, $0.depth) }, uniquingKeysWith: { first, _ in first })
-        // keptDepth は間引き直した後の木で数え直す(落としたネイティブの祖先を飛ばす)。DOM の要素は WebView の子
-        // (base の ref = 添字 + 1)。添字は base を 0..<n、DOM を n 以降に置く
+        // keptDepth は間引き直した後の木で数え直す(落とした祖先を飛ばす)。DOM の要素は WebView の子か、
+        // 文の全体・ボタン・リンクの中の部品ならその子(base の ref = 添字 + 1)。添字は base を 0..<n、DOM は落とす分も含めて n 以降に置く
         var mergedParents = base.keptParents
+        var domStart: [Int: Int] = [:]
+        for (container, captured) in domByRef {
+            let start = mergedParents.count
+            domStart[container] = start
+            mergedParents += captured.parents.map { $0.map { start + $0 } ?? container - 1 }
+        }
         var mergedOrder: [Int] = []
         for slot in kept {
             switch slot {
             case .base(let i): mergedOrder.append(i)
-            case .dom(let container, _):
-                mergedParents.append(container - 1)
-                mergedOrder.append(mergedParents.count - 1)
+            case .dom(let container, let index): mergedOrder.append(domStart[container]! + index)
             }
         }
-        let mergedDepths = BridgeAPI.keptDepths(
-            keptParents: BridgeAPI.keptParents(parents: mergedParents, order: mergedOrder))
+        let keptParents = BridgeAPI.keptParents(parents: mergedParents, order: mergedOrder)
+        let mergedDepths = BridgeAPI.keptDepths(keptParents: keptParents)
+        // DOM の親子の段数(WebView の直下 = 0)。親は子より先に並ぶ
+        var domDepths: [Int] = []
+        for (position, slot) in kept.enumerated() {
+            guard case .dom = slot, let parent = keptParents[position], case .dom = kept[parent] else { domDepths.append(0); continue }
+            domDepths.append(domDepths[parent] + 1)
+        }
         for (position, slot) in kept.enumerated() {
             var copy: ElementInfo
             var frame: CGRect?
@@ -637,7 +647,7 @@ final class FTInAppBridge {
                 // **WebView の子として並べる**(直後に depth + 1。ホストの WebViewDOM.insertingDOM と同じ形)。
                 // depth 0 のままだと window と同じ最上位に並び、`.webView >> …` に中身が入らないうえ、
                 // 後ろのネイティブ要素の祖先の辿りもこの要素で切れる
-                copy.depth = (containerDepths[container] ?? 0) + 1
+                copy.depth = (containerDepths[container] ?? 0) + 1 + domDepths[position]
             }
             copy.ref = elements.count + 1
             copy.keptDepth = mergedDepths[position]

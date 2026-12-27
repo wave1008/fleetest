@@ -4,16 +4,15 @@
 import AppKit
 import WebKit
 
-public struct FTRect { var x, y, width, height: Double }   // WebViewDOMSnapshot.swift が使う分だけ(本物は BridgeDTO.swift)
+public struct FTRect: Equatable, Sendable { var x, y, width, height: Double }   // WebViewDOMSnapshot.swift が使う分だけ(本物は BridgeDTO.swift)
 
 /// 今のツールの既知の食い違い(docs/ui-contract.md「読み取りの既知の食い違い」)。直ったら赤になるので、表から外す
-let known = Set(["opacity-zero", "parent-opacity-zero", "clip-path", "select の値", "range の値", "<label> の名前", "<label> の文字",
-                          "aria-labelledby の名前", "覆われていない背面", "設定なし: アイコンの枠が載る", "設定なし: 誤って隠したボタンが載る",
-                          "設定なし: 上部メニューを文字で指せる"]
-    + sideBySide.map { "設定なし: 文字で指せる \($0)" } + stacked.map { "設定なし: 欄を隣の文字から指せる \($0.0)" })
+let known = Set(["opacity-zero", "parent-opacity-zero", "clip-path", "select の値", "range の値", "<label> の名前",
+                          "aria-labelledby の名前", "覆われていない背面", "設定なし: アイコンの枠が載る", "設定なし: 誤って隠したボタンが載る"]
+    + stacked.map { "設定なし: 欄を隣の文字から指せる \($0.0)" })
 /// 設定していない版で、横に並ぶ文字 / 文字の下に広い欄がある形
 let sideBySide = ["1名", "警告を出す", "確認を出す", "新しい窓で開く", "空室を読む", "遅い空室を読む", "失敗する空室を読む", "決済へ進む", "プラン", "アクセス", "口コミ",
-                  "rooms=idle", "payment=none"]   // 最後の2つは結果の表示(押す物の隣にあるだけで一緒に畳まれる)
+                  "rooms=idle", "payment=none"]   // 最後の2つは結果の表示
 let stacked = [("予算", "range_budget"), ("電話", "field_tel"), ("泊数", "field_nights"), ("クーポン", "field_coupon"), ("到着時刻", "field_arrival"),
                ("パスワード", "field_password"), ("要望", "area_note")]
 /// axe の違反のうち意図した罠(「隠し方」のページだけ)。「規則 要素」
@@ -154,7 +153,7 @@ func abort(_ message: String) -> Never { print("❌ 試しが成り立たない:
     try await unset.shoot(out.appending(path: "parts-narrow-noa11y.png"))
     try await unset.wait("document.getElementById('txt_payment').textContent === 'payment=none'")
     let bare = try await unset.scan()
-    func text(_ label: String) -> WebViewDOM.Node? { bare.first { $0.role == "staticText" && $0.label == label } }
+    func text(_ label: String) -> WebViewDOM.Node? { bare.first { ["staticText", "button"].contains($0.role) && $0.label == label } }
     for word in ["朝食付き", "駐車場", "シングル", "ツイン", "満室", "内側 行 01", "a11y=off"] + sideBySide {
         guard try await unset.truth("[...document.querySelectorAll('body *')].some(e => e.children.length <= 1 && e.textContent === '\(word)')") else { abort("「\(word)」がページに無い") }
         check("設定なし: 文字で指せる \(word)", text(word) != nil)
@@ -192,6 +191,17 @@ func abort(_ message: String) -> Never { print("❌ 試しが成り立たない:
     check("設定なし: チェックの枠に四角が入る", try await unset.truth("""
         ['chk_breakfast', 'chk_parking', 'radio_single'].every(id => { const e = document.getElementById(id), a = e.getBoundingClientRect(), b = e.querySelector('.box').getBoundingClientRect(); return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; })
         """))
+
+    print("== 文字のまとまり(見た目で1つに見える物を1件にする)")
+    for (name, html, expected) in writing {
+        let nodes = try await page(html: html)
+        var depths: [Int] = []
+        for node in nodes { depths.append(node.host.map { depths[$0] + 1 } ?? 0) }
+        let got = zip(nodes, depths).map { node, depth in
+            String(repeating: ">", count: depth) + (node.role == "staticText" ? "" : node.role + ":") + (node.label ?? "") + (node.identifier.map { "#" + $0 } ?? "")
+        }
+        check(name, got == expected, got == expected ? "" : got.joined(separator: " | "))
+    }
 
     print("== 2つの版で id と操作の結果が同じ")
     let proper = try await open("/parts", 402)
@@ -308,6 +318,44 @@ func abort(_ message: String) -> Never { print("❌ 試しが成り立たない:
     check("iframe の中身", cardAxe.isEmpty, cardAxe.joined(separator: ", "))
     print(wrong == 0 ? "✅ 期待どおり" : "❌ 期待と違う: \(wrong) 件")
     exit(wrong == 0 ? 0 : 1)
+}
+
+/// 見た目 → 読み取り結果。`>` は中の部品、`型:` は文字以外
+let writing: [(String, String, [String])] = [
+    ("文の途中の太字は文に含める", "<p>保存するには <b>OK</b> を押します</p>", ["保存するには OK を押します"]),
+    ("文中のリンクは、文の全体と中のリンクの両方", "<p>続けると<a href='#'>利用規約</a>に同意します</p>", ["続けると利用規約に同意します", ">link:利用規約", ">>利用規約"]),
+    ("リンクの無い印だけの文中の押せる語", "<p>残り3室 <span style='cursor:pointer'>予約</span></p>", ["残り3室 予約", ">予約"]),
+    ("割れた日付・19 / 24", "<p><span>2026年</span><span>2月</span></p><table><tr><td><span>19</span> / <span>24</span></td></tr></table>", ["2026年2月", "19 / 24"]),
+    ("スタイルが違えば分ける", "<p><span style='color:#777'>人数</span> <b>1名</b></p>", ["人数", "1名"]),
+    ("スタイルが違っても id のある全体は残す", "<p id=price><b>12,000</b><small>円</small></p>", ["12,000円#price", ">12,000", ">円"]),
+    ("空いていれば分ける", "<p><span>前へ</span><span style='margin-left:8px'>次へ</span></p>", ["前へ", "次へ"]),
+    ("語の間を広げた文は分けない", "<p style='word-spacing:10px'><span>one</span> <span>two</span></p>", ["one two"]),
+    ("改行で分かれた2つ", "<p><span>上</span><br><span>下</span></p>", ["上", "下"]),
+    ("文の中の改行は空白", "<p>上<br>下</p>", ["上 下"]),
+    ("押せる箱はボタン", "<div class=b onclick='1'>予約する</div>", ["button:予約する"]),
+    ("絵の付いた押せる箱もボタン", "<div class=b style='display:flex'><svg width=16 height=16></svg><span>予約</span></div>", ["button:予約"]),
+    ("囲みの無い押せる文字は文字", "<div style='cursor:pointer'>もっと見る</div>", ["もっと見る"]),
+    ("押せるカードは全体と部品", "<div class=b><b>宿A</b> <span>和室</span></div>", ["宿A 和室", ">宿A", ">和室"]),
+    ("flex で割れた値は全体も出す", "<div style='display:flex'><span>12,000</span><span>円</span></div>", ["12,000円", ">12,000", ">円"]),
+    ("flex の離れた項目は別", "<div style='display:flex;justify-content:space-between'><span>名前</span><span>値</span></div>", ["名前", "値"]),
+    ("ラベルの文字と欄", "<label>メール <input id=m></label>", ["メール", "textField:#m"]),
+    ("文がボタンで分かれる", "<div>あと3件 <button>見る</button> 残りは明日</div>", ["あと3件", "button:見る", "残りは明日"]),
+    ("隠した文字は含めない", "<p>空室<span style='display:none'>あり</span></p>", ["空室"]),
+    ("表のセルは別", "<table><tr><td>1</td><td>2</td></tr></table>", ["1", "2"]),
+    ("リンクの並びは別", "<p id=nav><a href='#'>A</a> <a href='#'>B</a></p>", ["link:A", ">A", "link:B", ">B"]),
+    ("本文まるごと押せる指定は印にならない", "<style>body{cursor:pointer}</style><p>朝 <span>昼</span></p>", ["朝 昼"]),
+]
+
+@MainActor func page(html: String) async throws -> [WebViewDOM.Node] {
+    let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 402, height: 600))
+    web.loadHTMLString("<!doctype html><style>.b{cursor:pointer;border:1px solid;background:#eee}</style><body>" + html, baseURL: nil)
+    let deadline = Date().addingTimeInterval(5)
+    while true {
+        if Date() > deadline { abort("小さなページが開かない") }
+        let payload = try WebViewDOM.decode(try await web.evaluateJavaScript(WebViewDOM.javaScript) as? String ?? "{}")
+        if payload.readyState == "complete", let nodes = payload.nodes, !nodes.isEmpty { return nodes }
+        try await Task.sleep(for: .milliseconds(20))
+    }
 }
 
 @main struct Main {

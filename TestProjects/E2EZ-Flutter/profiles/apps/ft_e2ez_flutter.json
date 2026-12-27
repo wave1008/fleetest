@@ -1,0 +1,14 @@
+{
+  "platform": "hybrid",
+  "autoInstall": true,
+  "ios": {
+    "appName": "FT E2EZ Flutter",
+    "app": "com.ftester.e2ez.flutter",
+    "appPath": "E2EZAppFlutter/dist/ios-simulator/FTE2EZFlutter.app"
+  },
+  "android": {
+    "appName": "FT E2EZ Flutter",
+    "app": "com.ftester.e2ez.flutter",
+    "appPath": "E2EZAppFlutter/dist/android/ft-e2ez-flutter-debug.apk"
+  }
+}

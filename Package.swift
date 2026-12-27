@@ -248,6 +248,36 @@ let package = Package(
             exclude: ["_disabled"]
         ),
         .executableTarget(
+            name: "fleetest-scenarios-E2EZ-Android",
+            dependencies: ["FTScenarioRunner", "FTDSL"] + (fleetestScenarioDependencies["E2EZ-Android"] ?? []),
+            path: "TestProjects/E2EZ-Android/scenarios",
+            exclude: ["_disabled"]
+        ),
+        .executableTarget(
+            name: "fleetest-scenarios-E2EZ-CMP",
+            dependencies: ["FTScenarioRunner", "FTDSL"] + (fleetestScenarioDependencies["E2EZ-CMP"] ?? []),
+            path: "TestProjects/E2EZ-CMP/scenarios",
+            exclude: ["_disabled"]
+        ),
+        .executableTarget(
+            name: "fleetest-scenarios-E2EZ-Flutter",
+            dependencies: ["FTScenarioRunner", "FTDSL"] + (fleetestScenarioDependencies["E2EZ-Flutter"] ?? []),
+            path: "TestProjects/E2EZ-Flutter/scenarios",
+            exclude: ["_disabled"]
+        ),
+        .executableTarget(
+            name: "fleetest-scenarios-E2EZ-RN",
+            dependencies: ["FTScenarioRunner", "FTDSL"] + (fleetestScenarioDependencies["E2EZ-RN"] ?? []),
+            path: "TestProjects/E2EZ-RN/scenarios",
+            exclude: ["_disabled"]
+        ),
+        .executableTarget(
+            name: "fleetest-scenarios-E2EZ-iOS",
+            dependencies: ["FTScenarioRunner", "FTDSL"] + (fleetestScenarioDependencies["E2EZ-iOS"] ?? []),
+            path: "TestProjects/E2EZ-iOS/scenarios",
+            exclude: ["_disabled"]
+        ),
+        .executableTarget(
             name: "fleetest-scenarios-SampleApp",
             dependencies: ["FTScenarioRunner", "FTDSL"] + (fleetestScenarioDependencies["SampleApp"] ?? []),
             path: "TestProjects/SampleApp/scenarios",

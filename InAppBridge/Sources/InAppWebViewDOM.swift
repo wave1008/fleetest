@@ -23,6 +23,8 @@ enum InAppWebViewDOM {
         var elements: [ElementInfo]
         /// elements と同じ並びの画面座標フレーム(tap の座標解決用)
         var frames: [CGRect]
+        /// elements と同じ並びの親(この要素を中に含む DOM の要素の添字。無ければ nil = WebView の直下)
+        var parents: [Int?]
         /// 取りこぼしの申告(クロスオリジン iframe・上限での打ち切り)。無ければ nil
         var note: String?
         /// JS が上限で走査を打ち切った(mergeWebViewDOM が truncated を立てる)
@@ -116,12 +118,14 @@ enum InAppWebViewDOM {
                               webView: WKWebView, screen: CGRect) -> Captured {
         var elements: [ElementInfo] = []
         var frames: [CGRect] = []
+        var sources: [Int] = []
         let scrollView = webView.scrollView
         let origin = WebViewDOM.contentOrigin(viewport: viewport, zoomScale: Double(scrollView.zoomScale),
                                               contentOffsetX: Double(scrollView.contentOffset.x),
                                               contentOffsetY: Double(scrollView.contentOffset.y))
 
-        for node in payload.nodes ?? [] {
+        let nodes = payload.nodes ?? []
+        for (source, node) in nodes.enumerated() {
             guard let type = WebViewDOM.typeName(role: node.role) else { continue }
             let local = WebViewDOM.localRect(node, viewport: viewport)
             // ローカル → 画面。convert は親階層の transform も含めて正しく写す
@@ -151,10 +155,13 @@ enum InAppWebViewDOM {
                 checked: (node.checked ?? false) ? true : nil,
                 web: true))
             frames.append(frame)
+            sources.append(source)
         }
 
         // 黙って要素ゼロにしない(読めない領域があることを記録へ残す)。文は3経路で共有
-        return Captured(elements: elements, frames: frames, note: WebViewDOM.payloadNote(payload),
+        return Captured(elements: elements, frames: frames,
+                        parents: BridgeAPI.keptParents(parents: nodes.map(\.host), order: sources),
+                        note: WebViewDOM.payloadNote(payload),
                         truncated: payload.truncated == true)
     }
 }

@@ -34,7 +34,8 @@ public enum LocatorResolver {
         // **ステップの実効値を解決経路へ流す**(execute の入口で畳んである。nil = 既定 on)
         let inferring = step.containerInference ?? ContainerGeometry.containerInferenceEnabled
         for (locator, isPrimary) in chain {
-            if let (element, quality) = matchDetailed(locator, in: snapshot, inferring: inferring) {
+            if let (matched, quality) = matchDetailed(locator, in: snapshot, inferring: inferring) {
+                let element = pressesInside(step) ? pressableInside(matched, in: snapshot.elements) ?? matched : matched
                 return (element, isPrimary ? nil : locator, quality)
             }
         }
@@ -61,9 +62,10 @@ public enum LocatorResolver {
               !matches.isEmpty else {
             return nil
         }
+        let choices = Self.choices(matches, for: locator, in: elements)
         let index = locator.index ?? 0
-        guard index < matches.count else { return nil }
-        var current = matches[index]
+        guard index < choices.count else { return nil }
+        var current = choices[index]
         let baseQuality = Self.quality(of: current, for: locator)
         guard let steps = locator.relative, !steps.isEmpty else { return (current, baseQuality) }
         // 相対ステップの候補もスコープの中から採る(節の中は全部同じ pool で解決する)
@@ -128,8 +130,8 @@ public enum LocatorResolver {
         unionByClause(chain, elements: elements).flatMap(\.elements)
     }
 
-    /// 「親子で重ねて数えている」ときだけ付ける案内。**直し方(型で絞る)まで書く** —
-    /// これを知らないと `countIs("項目", 3)` が 6 を返す理由に辿り着けない(実際に踏んだ)
+    /// 「親子で重ねて数えている」ときだけ付ける案内。**直し方(型で絞る)まで書く**。
+    /// 文字で指した節は `visibleUnits` が1つに数えるので、残るのは id・型だけの節と、`||` で外側と内側を別の節に書いた形
     static func nestingHint(_ matched: [ElementInfo], in all: [ElementInfo]) -> String {
         let outer = outermostCount(matched, in: all)
         guard outer != matched.count, outer > 0 else { return "" }
@@ -190,7 +192,68 @@ public enum LocatorResolver {
         guard locator.relative?.isEmpty ?? true else {
             return matchDetailed(locator, elements: elements).map { [$0.0] } ?? []
         }
-        return candidates(locator, elements: elements)
+        return candidates(locator, elements: elements).map { visibleUnits($0, for: locator, in: elements) }
+    }
+
+    /// 1件を選ぶときの並び。`[n]` を書いた節は見えている単位で数え、書かない節は木の先頭(アプリの選び方は変えない)。
+    /// Web の文だけは、中に当たる部品があれば部品を選ぶ(`*予約*` が「残り3室 予約」の文でなく「予約」を押す)
+    private static func choices(_ matches: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+        if locator.index != nil { return visibleUnits(matches, for: locator, in: elements) }
+        guard matches.count > 1, let first = matches.first, isWebSentence(first), first.label != locator.label else { return matches }
+        return visibleUnits(matches, for: locator, in: elements)
+    }
+
+    /// WebView の DOM から組んだ文字の要素。文の全体は中の部品(リンク・押せる語)を子に持つ
+    static func isWebSentence(_ element: ElementInfo) -> Bool { element.web == true && element.type == "staticText" }
+
+    /// 文字で指した節の一致を、**画面に見えている1つを1つ**に数え直す。ボタンと中の文字・リンクとその文字・文の全体と中の部品は
+    /// 木では別の要素だが、見えている文字は1つ。中に一致した子孫を持つ要素は数えず、いちばん内側の一致だけを数える。
+    /// 返すのは内側から上げた外側(ボタン・行)= 押せる物の側: 同じラベルの祖先か、一致を1つしか含まない祖先まで上げる。
+    /// Web の文は中の部品より広いので、同じラベルのときだけ上げる。型や id だけの節は要素そのものを数えるので変えない
+    static func visibleUnits(_ matches: [ElementInfo], for locator: FlowLocator, in elements: [ElementInfo]) -> [ElementInfo] {
+        guard locator.label != nil, matches.count > 1 else { return matches }
+        let position = Dictionary(matches.enumerated().map { ($0.element.ref, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        // 近い順の「一致した祖先」。matches は木の並び(祖先が先)なので、外側から足していくと遠い順に積まれる
+        var ancestors = [[Int]](repeating: [], count: matches.count)
+        var inside = [Int](repeating: 0, count: matches.count)   // 中に含むいちばん内側の一致の数
+        var isInnermost = [Bool](repeating: true, count: matches.count)
+        for (outer, element) in matches.enumerated() {
+            for descendant in scopeDescendants(of: element, in: elements) {
+                guard let inner = position[descendant.ref] else { continue }
+                ancestors[inner].insert(outer, at: 0)
+                isInnermost[outer] = false
+            }
+        }
+        for index in matches.indices where isInnermost[index] {
+            for outer in ancestors[index] { inside[outer] += 1 }
+        }
+        return matches.indices.filter { isInnermost[$0] }.map { index in
+            var shown = matches[index]
+            for outer in ancestors[index] {
+                let candidate = matches[outer]
+                guard inside[outer] == 1, candidate.label == matches[index].label || !isWebSentence(candidate) else { break }
+                shown = candidate
+            }
+            return shown
+        }
+    }
+
+    /// 文を指したら中の押せる部品を押す操作か(語を名指した `linkText:` は別の経路)
+    private static func pressesInside(_ step: FlowStep) -> Bool { step.action == "tap" && step.linkText == nil }
+
+    /// tap が `pressed` を選んだのが、指した文の中の部品だったからなら、その文(注記の材料)
+    static func sentenceHolding(_ pressed: ElementInfo, for step: FlowStep, in elements: [ElementInfo]) -> ElementInfo? {
+        guard pressesInside(step) else { return nil }
+        return step.locatorChain.lazy.compactMap { matchDetailed($0, elements: elements)?.0 }.first
+            .flatMap { $0.ref != pressed.ref && pressableInside($0, in: elements)?.ref == pressed.ref ? $0 : nil }
+    }
+
+    /// Web の文を押すときに実際に押す所。中に押せる部品(リンク・ボタン)がちょうど1つなら、それ(人は文を見て、押せる所を押す)。
+    /// 無い・2つ以上なら nil = 文の中心のまま
+    static func pressableInside(_ sentence: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        guard isWebSentence(sentence) else { return nil }
+        let inside = scopeDescendants(of: sentence, in: elements).filter { ["link", "button"].contains($0.type) }
+        return inside.count == 1 ? inside[0] : nil
     }
 
     /// スコープ連鎖(`#list >> ...`)を外側から順に適用した候補プール。
@@ -849,7 +912,9 @@ public enum LocatorResolver {
     /// 相対セレクタ(`通知:rightSwitch`)の選択規則。**この 1 箇所が唯一の解釈者**で、
     /// 仕様は次の3条件のみ(調整値・閾値を持たない = 同じ画面なら常に同じ順序を返す):
     ///  1. 帯: 候補の中心が、基準の frame をその軸方向に無限に伸ばした帯に入る
-    ///     (right/left なら中心 y が anchor の y..y+height、above/below なら中心 x が x..x+width)
+    ///     (right/left なら中心 y が anchor の y..y+height、above/below なら中心 x が x..x+width)。
+    ///     逆に基準の中心が候補の帯に入り、候補の手前の縁が基準の中心より先にある物も入る = 短い見出しのすぐ下の広い入力欄
+    ///     (縁の条件は、基準を中に含む行や容器を「下」「右」と読まないため)
     ///  2. 向き: 候補の中心が基準の中心よりその方向にある
     ///  3. 順序: 条件を満たすものを方向軸の中心間距離の昇順に並べる。同距離はツリー順
     /// 戻り値が空 = **解決失敗**。条件を満たす候補が無いとき「最も近いものを返す」ことはしない
@@ -867,11 +932,15 @@ public enum LocatorResolver {
             switch direction {
             case .right, .left:
                 inBand = frame.centerY >= base.y && frame.centerY <= base.y + base.height
+                    || (base.centerY >= frame.y && base.centerY <= frame.y + frame.height
+                        && (direction == .right ? frame.x >= base.centerX : frame.x + frame.width <= base.centerX))
                 ahead = direction == .right
                     ? frame.centerX > base.centerX : frame.centerX < base.centerX
                 distance = abs(frame.centerX - base.centerX)
             case .above, .below:
                 inBand = frame.centerX >= base.x && frame.centerX <= base.x + base.width
+                    || (base.centerX >= frame.x && base.centerX <= frame.x + frame.width
+                        && (direction == .below ? frame.y >= base.centerY : frame.y + frame.height <= base.centerY))
                 ahead = direction == .below
                     ? frame.centerY > base.centerY : frame.centerY < base.centerY
                 distance = abs(frame.centerY - base.centerY)

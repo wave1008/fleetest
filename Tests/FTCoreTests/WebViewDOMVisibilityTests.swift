@@ -93,6 +93,107 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         XCTAssertEqual(block.label, "Hello world")
     }
 
+    // MARK: - 文字のまとまり(実際の配置での確かめは E2EZWeb/scripts/probe-dom.swift の表)
+
+    /// 1行の中の要素。文字ごとに左から並べる
+    private func outline(_ inner: String, attributes: String = "") throws -> [String] {
+        let nodes = try scan(body: """
+        { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
+          { tag: "p", \(attributes) rect: { left: 0, top: 40, width: 402, height: 20 }, children: [ \(inner) ] } ] }
+        """).nodes ?? []
+        var depths: [Int] = []
+        for node in nodes { depths.append(node.host.map { depths[$0] + 1 } ?? 0) }
+        return zip(nodes, depths).map { String(repeating: ">", count: $1) + ($0.role == "staticText" ? "" : $0.role + ":") + ($0.label ?? "") }
+    }
+    private func run(_ text: String, x: Int, width: Int) -> String {
+        "{ tag: \"#text\", text: \"\(text)\", rect: { left: \(x), top: 40, width: \(width), height: 20 } }"
+    }
+    private func span(_ text: String, x: Int, width: Int, _ more: String = "") -> String {
+        "{ tag: \"span\", display: \"inline\", text: \"\(text)\", rect: { left: \(x), top: 40, width: \(width), height: 20 }, \(more) }"
+    }
+
+    /// 文中のリンクは、文の全体と中のリンクの両方が載る(周りの文が消えていた)
+    func testASentenceWithALinkKeepsTheWholeTextAndTheLinkInsideIt() throws {
+        let link = "{ tag: \"a\", display: \"inline\", text: \"規約\", attrs: { href: \"#\" }, rect: { left: 50, top: 40, width: 40, height: 20 } }"
+        XCTAssertEqual(try outline("\(run("詳しくは", x: 0, width: 50)), \(link), \(run("を見る", x: 90, width: 40))"),
+                       ["詳しくは規約を見る", ">link:規約", ">>規約"])
+    }
+
+    /// 文の途中の飾りは部品として載せない(装飾された語を、別に出た表示と取り違えない)
+    func testDecorationInsideASentenceIsNotAPart() throws {
+        XCTAssertEqual(try outline("\(span("完了", x: 0, width: 40, "fontWeight: \"700\"")), \(run("までお待ちください", x: 40, width: 100))"),
+                       ["完了までお待ちください"])
+    }
+
+    /// 包まれた文字だけの塊は、見た目が同じなら1件・違えば部品ごと
+    func testWrappedWordsAreSplitOnlyWhereTheyLookApart() throws {
+        let same = "\(span("2026年", x: 0, width: 60)), \(span("2月", x: 60, width: 30))"
+        XCTAssertEqual(try outline(same), ["2026年2月"])
+        XCTAssertEqual(try outline("\(span("12,000", x: 0, width: 60)), \(span("円", x: 60, width: 30, "color: \"gray\""))"), ["12,000", "円"])
+        // 16px の文字で 0.25em = 4px
+        XCTAssertEqual(try outline("\(span("前", x: 0, width: 60)), \(span("次", x: 64, width: 30))"), ["前", "次"])
+        XCTAssertEqual(try outline("\(span("前", x: 0, width: 60)), \(span("次", x: 63, width: 30))"), ["前次"])
+        XCTAssertEqual(try outline("\(span("前", x: 0, width: 60)), \(run(" ", x: 60, width: 4)), \(span("次", x: 64, width: 30))"), ["前 次"])
+        XCTAssertEqual(try outline("\(span("前", x: 0, width: 60)), \(span("次", x: 60, width: 30, "id: \"next\""))"), ["前", "次"])
+    }
+
+    /// id のある塊は、分けても全体を残す(`#price` に `textIs("12,000円")` と書ける)
+    func testASplitBlockWithAnIdKeepsTheWhole() throws {
+        XCTAssertEqual(try outline("\(span("12,000", x: 0, width: 60)), \(span("円", x: 60, width: 30, "color: \"gray\""))", attributes: "id: \"price\","),
+                       ["12,000円", ">12,000", ">円"])
+    }
+
+    /// 押せて囲みのある1行はボタン。囲みだけ・押せるだけは文字のまま。押せる印は受け継いだ子に付けない
+    func testAPressableBoxIsAButton() throws {
+        func role(_ more: String) throws -> [String] { try outline("{ tag: \"div\", text: \"予約\", rect: { left: 0, top: 40, width: 80, height: 20 }, \(more) }") }
+        XCTAssertEqual(try role("cursor: \"pointer\", background: \"rgb(1, 2, 3)\""), ["button:予約"])
+        XCTAssertEqual(try role("cursor: \"pointer\", border: \"1px\""), ["button:予約"])
+        XCTAssertEqual(try role("cursor: \"pointer\""), ["予約"])
+        XCTAssertEqual(try role("background: \"rgb(1, 2, 3)\""), ["予約"])
+        XCTAssertEqual(try outline("{ tag: \"div\", text: \"予約\", border: \"1px\", rect: { left: 0, top: 40, width: 80, height: 20 } }",
+                                   attributes: "cursor: \"pointer\","), ["予約"])
+    }
+
+    /// 折り返したリンクは、全体の矩形の中心が別の文字に落ちるときだけ、一番大きい行を枠にする
+    func testAWrappedLinkIsPressedOnItsLargestLine() throws {
+        func frame(second: String) throws -> WebViewDOM.Node? {
+            try scan(body: """
+            { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
+              { tag: "a", id: "terms", display: "inline", text: "長いリンク", attrs: { href: "#" },
+                rect: { left: 0, top: 40, width: 400, height: 60 },
+                lines: [ { left: 300, top: 40, width: 100, height: 20 }, { left: 0, top: 80, width: 60, height: 20 } ] }\(second) ] }
+            """).nodes?.first { $0.identifier == "terms" }
+        }
+        let alone = try XCTUnwrap(try frame(second: ""))
+        XCTAssertEqual([alone.x, alone.width], [0, 400])
+        let covered = try XCTUnwrap(try frame(second: ", { tag: \"p\", text: \"別\", rect: { left: 150, top: 60, width: 100, height: 20 } }"))
+        XCTAssertEqual([covered.x, covered.y, covered.width], [300, 40, 100])
+    }
+
+    /// OI-1001: 全面を覆われた一覧の、枠の外へ流れた行は載せない(枠の中の行は手前の物に当たって落ちる)
+    func testRowsScrolledOutOfACoveredListAreDropped() throws {
+        let payload = try scan(body: """
+        { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
+          { tag: "div", rect: { left: 0, top: 0, width: 402, height: 500 }, children: [
+            { tag: "div", id: "list", overflowY: "auto", scroll: { height: 900, top: 100 }, rect: { left: 0, top: 200, width: 402, height: 300 },
+              children: [ { tag: "div", text: "流れた行", rect: { left: 0, top: 120, width: 402, height: 40 } } ] } ] },
+          { tag: "div", text: "シート", position: "fixed", rect: { left: 0, top: 200, width: 402, height: 450 } } ] }
+        """)
+        XCTAssertEqual(payload.nodes?.compactMap(\.label), ["シート"])
+    }
+
+    /// 部品は全体の子として1段深く並ぶ
+    func testPartsAreChildrenOfTheWholeText() throws {
+        let tree = try tree("""
+        { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
+          { tag: "p", id: "note", text: "詳しくは", rect: { left: 0, top: 40, width: 200, height: 20 }, children: [
+            { tag: "a", display: "inline", text: "規約", attrs: { href: "#" }, rect: { left: 80, top: 40, width: 40, height: 20 } } ] },
+          { tag: "p", text: "次", rect: { left: 0, top: 80, width: 200, height: 20 } } ] }
+        """)
+        XCTAssertEqual(tree.map(\.depth), [1, 2, 3, 1])
+        XCTAssertEqual(LocatorResolver.descendants(of: tree[0], in: tree).map(\.type), ["link", "staticText"])
+    }
+
     // MARK: - パスワード欄・ズーム
 
     /// パスワード欄の値は平文で出さない(a11y 経路は伏せる。DOM 経路だけ漏れていた)。通常の欄は出す
@@ -328,9 +429,28 @@ final class WebViewDOMVisibilityTests: XCTestCase {
 
     /// JS が実際に触る DOM API だけの最小実装。**本番 JS は1行も持たない**
     private static let domStub = #"""
-    var NodeFilter = { SHOW_ELEMENT: 1 };
+    // 子に { tag: "#text", text: …, rect: … } を書くと、要素に包まれていない文字の節になる(rect が無ければ描かれない空白)
+    function Txt(spec, parent) {
+      this.nodeType = 3; this.data = spec.text || ""; this.textContent = this.data; this.parentElement = parent;
+      this._rect = spec.rect;
+    }
+    function box(r) { return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.left + r.width, bottom: r.top + r.height }; }
+    function boxesOf(node) {
+      if (node.nodeType === 3) return node._rect ? [box(node._rect)] : [];
+      var out = node._lines ? node._lines.map(box) : [];
+      if (!node._lines) { node.childNodes.forEach(function (n) { out = out.concat(boxesOf(n)); }); }
+      return out;
+    }
+    function around(r) {
+      if (r.length === 0) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+      function edge(pick, name) { return pick.apply(null, r.map(function (b) { return b[name]; })); }
+      var left = edge(Math.min, "left"), top = edge(Math.min, "top");
+      var right = edge(Math.max, "right"), bottom = edge(Math.max, "bottom");
+      return { left: left, top: top, right: right, bottom: bottom, width: right - left, height: bottom - top };
+    }
 
     function El(spec, parent) {
+      this.nodeType = 1;
       this.tagName = (spec.tag || "div").toUpperCase();
       this.id = spec.id || "";
       this._attrs = spec.attrs || {};
@@ -341,6 +461,13 @@ final class WebViewDOMVisibilityTests: XCTestCase {
                       position: spec.position || "static", transform: spec.transform || "none",
                       direction: spec.direction || "ltr", writingMode: spec.writingMode || "horizontal-tb",
                       flexDirection: spec.flexDirection || "row", flexWrap: spec.flexWrap || "nowrap",
+                      cursor: spec.cursor || (parent ? parent._style.cursor : "auto"),
+                      backgroundColor: spec.background || "rgba(0, 0, 0, 0)", backgroundImage: "none",
+                      borderTopWidth: spec.border || "0px", borderRightWidth: spec.border || "0px",
+                      borderBottomWidth: spec.border || "0px", borderLeftWidth: spec.border || "0px",
+                      fontSize: spec.fontSize || (parent ? parent._style.fontSize : "16px"),
+                      fontWeight: spec.fontWeight || (parent ? parent._style.fontWeight : "400"),
+                      fontStyle: "normal", fontFamily: "serif", color: spec.color || (parent ? parent._style.color : "rgb(0, 0, 0)"),
                       overflowX: spec.overflowX || "visible", overflowY: spec.overflowY || "visible" };
       var scroll = spec.scroll || {};
       this.scrollTop = scroll.top || 0;
@@ -357,7 +484,14 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       if (spec.disabled) this.disabled = true;
       if (spec.checked !== undefined) this.checked = spec.checked;
       var kids = spec.children || [];
-      for (var i = 0; i < kids.length; i++) this.children.push(new El(kids[i], this));
+      // `text` は子より前に書かれた、要素に包まれていない文字(枠は要素と同じ)
+      this.childNodes = spec.text ? [new Txt({ text: spec.text, rect: this._rect }, this)] : [];
+      this._lines = spec.lines;
+      for (var i = 0; i < kids.length; i++) {
+        var kid = kids[i].tag === "#text" ? new Txt(kids[i], this) : new El(kids[i], this);
+        this.childNodes.push(kid);
+        if (kid.nodeType === 1) this.children.push(kid);
+      }
       for (var j = 0; j + 1 < this.children.length; j++) {
         this.children[j].nextElementSibling = this.children[j + 1];
       }
@@ -370,6 +504,9 @@ final class WebViewDOMVisibilityTests: XCTestCase {
       var r = this._rect;
       return { left: r.left, top: r.top, width: r.width, height: r.height,
                right: r.left + r.width, bottom: r.top + r.height };
+    };
+    El.prototype.getClientRects = function () {
+      return this._lines ? this._lines.map(box) : [this.getBoundingClientRect()];
     };
     El.prototype.descendants = function () {
       var out = [];
@@ -387,38 +524,26 @@ final class WebViewDOMVisibilityTests: XCTestCase {
     };
     Object.defineProperty(El.prototype, "textContent", {
       get: function () {
-        var t = this._own;
-        for (var i = 0; i < this.children.length; i++) t += this.children[i].textContent;
-        return t;
+        return this.childNodes.map(function (n) { return n.textContent; }).join("");
       }
     });
-
-    function Walker(root) { this.root = root; this.currentNode = root; }
-    Walker.prototype.nextNode = function () {
-      var n = this.currentNode;
-      if (n.children.length > 0) { this.currentNode = n.children[0]; return this.currentNode; }
-      while (n && n !== this.root) {
-        if (n.nextElementSibling) { this.currentNode = n.nextElementSibling; return this.currentNode; }
-        n = n.parentElement;
-      }
-      return null;
-    };
 
     var document = {
       readyState: "complete",
       body: null,
-      createTreeWalker: function (root) { return new Walker(root); },
       createRange: function () {
-        var kids = [];
+        var rects = [], all = [], first = null;
+        function reach(n) { return n.nodeType === 3 ? boxesOf(n) : [n.getBoundingClientRect()]; }
         return {
-          selectNodeContents: function (el) { kids = el.children; },
+          selectNodeContents: function (el) { rects = boxesOf(el); all = el.nodeType === 3 ? [el] : el.childNodes; },
+          setStartBefore: function (n) { first = n; },
+          setEndAfter: function (last) {
+            var siblings = first.parentElement.childNodes;
+            all = siblings.slice(siblings.indexOf(first), siblings.indexOf(last) + 1);
+          },
+          getClientRects: function () { return rects; },
           getBoundingClientRect: function () {
-            if (kids.length === 0) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-            var r = kids.map(function (k) { return k.getBoundingClientRect(); });
-            function edge(pick, name) { return pick.apply(null, r.map(function (b) { return b[name]; })); }
-            var left = edge(Math.min, "left"), top = edge(Math.min, "top");
-            var right = edge(Math.max, "right"), bottom = edge(Math.max, "bottom");
-            return { left: left, top: top, right: right, bottom: bottom, width: right - left, height: bottom - top };
+            return around(all.reduce(function (sum, n) { return sum.concat(reach(n)); }, []));
           }
         };
       },

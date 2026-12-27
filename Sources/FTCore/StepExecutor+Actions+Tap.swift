@@ -27,6 +27,12 @@ extension StepExecutor {
             namedSwitchRow = element
             element = inner
         }
+        // Web の文を丸ごと指した tap は、中の押せる部品が1つならそれを押す(文の中心は飾りの文字で、何も起きない)
+        // (選ぶのは `LocatorResolver.resolveDetailed` = 引き直しても同じ物になる。ここは注記だけ)
+        if LocatorResolver.sentenceHolding(element, for: step, in: snapshot.elements) != nil {
+            driverFallback = Self.joinNotes(driverFallback,
+                "pressed the only \(element.type) inside that text, \(TapTargetGeometry.describe(element))")
+        }
         // 飲まれたタップの証跡(LastInteraction 参照)。**操作の前**に採る = 比較の基準は
         // 「この操作を撃つ直前の画面」でなければ意味がない
         await recordInteraction(step: step, element: element, in: snapshot)
