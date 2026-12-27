@@ -99,4 +99,21 @@ final class SearchClipContainerTests: XCTestCase {
         let app = tree(web: nil)
         XCTAssertEqual(container(app), app[1].frame)
     }
+
+    /// 直前に並ぶ別の枝の一覧(チップの列・裏の一覧)は、素の depth では WebView の親に見える
+    func testAListBesideTheWebViewIsNotItsWindow() {
+        func e(_ ref: Int, _ type: String, _ y: Double, _ h: Double, _ depth: Int, kept: Int?, web: Bool? = nil, scrollable: Bool? = nil) -> ElementInfo {
+            var info = ElementInfo(ref: ref, type: type, identifier: nil, label: "x", value: nil, placeholder: nil, enabled: true,
+                                   frame: FTRect(x: 0, y: y, width: 400, height: h), depth: depth, web: web, scrollable: scrollable)
+            info.keptDepth = kept
+            return info
+        }
+        let page = FTRect(x: 0, y: 400, width: 400, height: 400)
+        for (list, kept) in [((0.0, 600.0), true), ((0.0, 48.0), false)] {
+            let tree = [e(1, "other", list.0, list.1, 5, kept: kept ? 1 : nil, scrollable: true),
+                        e(2, "webView", 400, 400, 6, kept: kept ? 1 : nil),
+                        e(3, "staticText", 700, 40, 7, kept: kept ? 2 : nil, web: true)]
+            XCTAssertEqual(ContainerGeometry.searchClipContainer(of: tree[2], in: tree, inferring: true), page)
+        }
+    }
 }

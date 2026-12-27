@@ -64,7 +64,7 @@ public enum WebViewDOM {
           try { readable = !!frames[i].contentDocument; } catch (e) {}
           // 描かれない物(計測用の 0×0・非表示・ページの左や上の外)は、読めなくても画面に欠けは無い
           var drawn = frames[i].getBoundingClientRect(), look = window.getComputedStyle(frames[i]);
-          if (!readable && drawn.width >= 2 && drawn.height >= 2 && drawn.right + window.scrollX > 0 && drawn.bottom + window.scrollY > 0
+          if (!readable && drawn.width >= 2 && drawn.height >= 2 && drawn.right + Math.max(0, window.scrollX) > 0 && drawn.bottom + Math.max(0, window.scrollY) > 0
             && look.visibility !== "hidden" && look.opacity !== "0") crossOriginFrames++;
         }
 

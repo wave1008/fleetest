@@ -166,4 +166,15 @@ final class PinnedBandCoveringTests: XCTestCase {
             XCTAssertEqual(TapTargetGeometry.pinnedBandCovering(tree[2], in: tree, container: container) == nil, web == true)
         }
     }
+
+    /// ページの上端で切れた背の高いカード: DOM が当たりを確かめた点(見えている部分の中心)と、押す点(枠の中心)がずれ、押す点は見出しの下
+    func testAPageHeaderCoversTheCentreOfACutCard() {
+        func part(_ ref: Int, y: Double, h: Double) -> ElementInfo {
+            var info = e(ref, "staticText", "part_\(ref)", y: y, x: 16, w: 370, h: h, depth: 3)
+            info.web = true
+            return info
+        }
+        let tree = [self.tree[0], part(2, y: 157, h: 56), part(3, y: 97, h: 200)]
+        XCTAssertEqual(TapTargetGeometry.pinnedBandCovering(tree[2], in: tree, container: container)?.ref, 2)
+    }
 }

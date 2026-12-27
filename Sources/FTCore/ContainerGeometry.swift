@@ -306,14 +306,20 @@ public enum ContainerGeometry {
     /// ページは WebView の外には描かれない(実測: iPad の WebView は画面の下端より 20pt 上で終わり、半分切れた日「13」の中心を外で押した)。
     /// 重なって低くなり部品を収められなくなった枠は重ねない(見切れの判定が免除される)。もともと部品より低い枠は重ねる(送っても収まらない =
     /// 寄せない)。包む物が木に無い(Safari で WebView が載らない回)なら nil = 画面で見る
+    /// 祖先は木の本物の親子だけ(`isKeptDescendant`。素の depth は直前に並ぶ別の枝の一覧も祖先に読む)。土台は WebView = 重ならない枠は使わない
     private static func webWindow(of element: ElementInfo, at index: Int, in elements: [ElementInfo]) -> FTRect? {
-        var frames: [FTRect] = [], depth = element.depth
+        var frames: [FTRect] = [], page: FTRect?, depth = element.depth
         for outer in elements[..<index].reversed() where outer.depth < depth {
-            if outer.scrollable == true || ElementInfo.normalizedType(outer.type) == ElementInfo.normalizedType("webView"),
-               outer.frame.width > 0, outer.frame.height > 0 { frames.append(outer.frame) }
+            guard TapTargetGeometry.isKeptDescendant(element, of: outer, in: elements) else { continue }
             depth = outer.depth
+            guard outer.frame.width > 0, outer.frame.height > 0 else { continue }
+            if page == nil, ElementInfo.normalizedType(outer.type) == ElementInfo.normalizedType("webView") {
+                page = outer.frame
+            } else if outer.scrollable == true {
+                frames.append(outer.frame)
+            }
         }
-        guard var window = frames.popLast() else { return nil }
+        guard var window = page ?? frames.popLast() else { return nil }
         for frame in frames.reversed() {
             guard let cut = ScrollGeometry.intersection(window, frame), canHold(cut, element.frame) || !canHold(frame, element.frame) else { continue }
             window = cut
