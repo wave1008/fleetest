@@ -262,6 +262,9 @@ public enum ContainerGeometry {
                                   inferring enabled: Bool = ContainerGeometry.containerInferenceEnabled) -> FTRect? {
         guard enabled,
               let index = elements.firstIndex(where: { $0.ref == element.ref }) else { return nil }
+        // Web の部品を切るのは、DOM が送れる枠と申告した物と WebView の縁だけ。同じ深さの兄弟を包む箱(カード等)は切る枠ではないので推定しない
+        // (カードは WebView の縁の先まで続く枠のまま届き、中の半分切れた文字を「収まっている」と読んで送らなかった = E2EZ-CMP)
+        if element.web == true { return webWindow(of: element, at: index, in: elements) }
         let tight = siblingRuleContainer(of: element, at: index, in: elements)
         // **申告の祖先へ倒すのは「深さ由来の候補が小さすぎる」ときだけ**。
         //
@@ -288,7 +291,7 @@ public enum ContainerGeometry {
             // 実際にはタブバーの裏で 2pt しか描かれておらず、FM の転写が正しく反転する = 探索側の穴。
             // 申告が無い木は nil のまま(下流は nil と画面全体を別物として扱う)
             guard let scroller = nearestScrollableAncestor(of: element, at: index, in: elements),
-                  holdsContentLike(element, scroller: scroller, in: elements) else { return enclosingWebFrame(of: element, at: index, in: elements) }
+                  holdsContentLike(element, scroller: scroller, in: elements) else { return nil }
             return scroller.frame
         }
         if let scroller = nearestScrollableAncestor(of: element, at: index, in: elements),
@@ -296,25 +299,26 @@ public enum ContainerGeometry {
            !canHold(clipped, element.frame) {
             return scroller.frame
         }
-        // ページの部品の箱(カード等)は WebView の縁の先まで続く枠のまま届くので、WebView の枠で切る(切らないと、カードの中の
-        // 半分切れた文字を「箱に収まっている」と読んで送らなかった = E2EZ-CMP の「京都旅館 01」(下端 2848・WebView の下端 2784))。
-        // 重ならない箱はそのまま返す(容器の外と読む側の答えを変えない)
-        guard let page = enclosingWebFrame(of: element, at: index, in: elements) else { return tight }
-        return ScrollGeometry.intersection(tight, page) ?? tight
+        return tight
     }
 
-    /// ページの部品を包む WebView の枠。ページは WebView の外には描かれない(実測: iPad の WebView は画面の下端より 20pt 上で終わり、
-    /// 下端で半分切れたカレンダーの日「13」の中心を WebView の外で押して空振りした)
-    private static func enclosingWebFrame(of element: ElementInfo, at index: Int, in elements: [ElementInfo]) -> FTRect? {
-        guard element.web == true else { return nil }
-        var depth = element.depth
+    /// Web の部品が見える窓 = 包む WebView と、送れると申告した祖先(ページの中の枠・WebView を載せたアプリの一覧)を外から順に重ねた範囲。
+    /// ページは WebView の外には描かれない(実測: iPad の WebView は画面の下端より 20pt 上で終わり、半分切れた日「13」の中心を外で押した)。
+    /// 重なって低くなり部品を収められなくなった枠は重ねない(見切れの判定が免除される)。もともと部品より低い枠は重ねる(送っても収まらない =
+    /// 寄せない)。包む物が木に無い(Safari で WebView が載らない回)なら nil = 画面で見る
+    private static func webWindow(of element: ElementInfo, at index: Int, in elements: [ElementInfo]) -> FTRect? {
+        var frames: [FTRect] = [], depth = element.depth
         for outer in elements[..<index].reversed() where outer.depth < depth {
-            if ElementInfo.normalizedType(outer.type) == ElementInfo.normalizedType("webView") {
-                return outer.frame.width > 0 && outer.frame.height > 0 ? outer.frame : nil
-            }
+            if outer.scrollable == true || ElementInfo.normalizedType(outer.type) == ElementInfo.normalizedType("webView"),
+               outer.frame.width > 0, outer.frame.height > 0 { frames.append(outer.frame) }
             depth = outer.depth
         }
-        return nil
+        guard var window = frames.popLast() else { return nil }
+        for frame in frames.reversed() {
+            guard let cut = ScrollGeometry.intersection(window, frame), canHold(cut, element.frame) || !canHold(frame, element.frame) else { continue }
+            window = cut
+        }
+        return window
     }
 
     /// 深さの規則が候補を出せなかった要素を、`scroller`(preorder + depth で復元した申告の祖先)の中身と見てよいか。

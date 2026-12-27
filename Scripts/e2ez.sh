@@ -13,7 +13,8 @@
 #   Scripts/e2ez.sh --ios           # OS を絞る(--android も同様)
 #   Scripts/e2ez.sh --rebuild       # SUT を必ず再ビルドしてから実行
 #   Scripts/e2ez.sh --serve         # サーバーだけを起こして Ctrl-C まで動かす(シナリオを書く・1本だけ `fleetest run` で回すとき)
-#   Scripts/e2ez.sh --build-only    # SUT の鮮度を確かめて要ればビルドするだけ(run しない。Scripts/regress.py が最初に全機で撃つ)
+#   Scripts/e2ez.sh --build-only    # SUT の鮮度を確かめて要ればビルドするだけ(run しない)。Scripts/regress.py は E2EZ を含まない
+#                                   # (回す機械ごとに Web のサーバーが要る)= 回帰では機械ごとに --on で回す
 #   Scripts/e2ez.sh --record        # 録画する(既定は録画しない = `--set record=false`。回帰は録画しないのが既定)
 #   Scripts/e2ez.sh --on M1Ultra    # **丸ごとその機械で回す**(ssh でランナーのクローンに入り、そこで SUT をビルドして
 #                                   # そこのデバイスで実行する。残りの引数はそのまま向こうへ渡す)。向こうで動くのは

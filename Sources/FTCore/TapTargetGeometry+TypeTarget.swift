@@ -246,6 +246,8 @@ extension TapTargetGeometry {
         // 裏の本文の行を見出しと読んで送り、何も押さずに ✅ だった = 37周目 amax F2・8/8)
         for band in elements where band.ref != element.ref && !related.contains(band.ref)
             && !isOperableCover(band)
+            // DOM の読みは中心の当たりを確かめた物だけを載せる = Web どうしは覆っていない(枠の先頭のカードの題名を見出しと読み、2行目を覆うと言った)
+            && !(band.web == true && element.web == true)
             // 容器そのもの(スクロール容器・枠が容器と一致する要素)は見出しでない。縁をまたぐ行は祖先に数えられず、容器が上端に揃う帯に見えていた
             && band.scrollable != true
             && !(frameContains(band.frame, container) && frameContains(container, band.frame)) {

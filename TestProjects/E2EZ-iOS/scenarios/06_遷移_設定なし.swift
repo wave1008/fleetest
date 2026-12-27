@@ -47,7 +47,7 @@ class 画面遷移を見た目どおりに通せること {
                 action {
                     tap("食事を見る", scroll: .down)
                 }.expectation {
-                    exist("夕食は京懐石、朝食は湯豆腐です")
+                    exist("夕食は京懐石、朝食は湯豆腐です", scroll: .down)
                     select("#txt_last").textIs("last=hash:#/meal")
                 }
             }

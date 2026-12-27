@@ -153,4 +153,17 @@ final class PinnedBandCoveringTests: XCTestCase {
         ]
         XCTAssertNil(TapTargetGeometry.pinnedBandCovering(tree[1], in: tree, container: container))
     }
+
+    /// ページの中の一覧の先頭のカード: 題名は枠の上端から文字の高さ以内にあり、見出しと同じ形になる。Web は当たりを確かめた物だけが木に載るので覆いではない
+    func testTheTitleOfTheFirstCardInAPageDoesNotCoverItsSecondLine() {
+        func line(_ ref: Int, _ y: Double, web: Bool?) -> ElementInfo {
+            var info = e(ref, "staticText", "line_\(ref)", y: y, w: 120, h: 20, depth: 3)
+            info.web = web
+            return info
+        }
+        for web in [true, nil] as [Bool?] {
+            let tree = [self.tree[0], line(2, 169, web: web), line(3, 175, web: web)]
+            XCTAssertEqual(TapTargetGeometry.pinnedBandCovering(tree[2], in: tree, container: container) == nil, web == true)
+        }
+    }
 }

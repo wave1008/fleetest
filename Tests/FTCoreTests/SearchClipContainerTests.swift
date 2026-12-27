@@ -72,21 +72,31 @@ final class SearchClipContainerTests: XCTestCase {
     }
 
     /// E2EZ-CMP(Android)で観測した木: 宿のカードは WebView の下端(2784)より下(3112)まで続き、中の文字は下端で切れている。
-    /// カードのままだと画面(2856)とだけ重なって「収まっている」と読み、送らずに止まった。アプリの部品の箱は従来のまま
-    func testBoxInsideAPageIsCutByTheWebView() {
-        func tree(web: Bool?) -> [ElementInfo] {
-            func e(_ ref: Int, _ type: String, _ r: FTRect, _ depth: Int, web: Bool?) -> ElementInfo {
-                ElementInfo(ref: ref, type: type, identifier: nil, label: "x", value: nil, placeholder: nil, enabled: true, frame: r, depth: depth, web: web)
+    /// カードを容器と読むと「収まっている」になり、送らずに止まった。アプリの部品の箱は従来のまま
+    func testPagePartsAreCutByTheWebViewAndDeclaredFramesOnly() {
+        func tree(web: Bool?, list: FTRect? = nil) -> [ElementInfo] {
+            func e(_ ref: Int, _ type: String, _ r: FTRect, _ depth: Int, web: Bool?, scrollable: Bool? = nil) -> ElementInfo {
+                ElementInfo(ref: ref, type: type, identifier: nil, label: "x", value: nil, placeholder: nil, enabled: true, frame: r, depth: depth,
+                            web: web, scrollable: scrollable)
             }
-            return [e(1, "webView", FTRect(x: 0, y: 300, width: 1280, height: 2484), 1, web: nil),
-                    e(2, "button", FTRect(x: 48, y: 2132, width: 1184, height: 980), 2, web: web),
-                    e(3, "image", FTRect(x: 48, y: 2132, width: 1184, height: 592), 3, web: web),
-                    e(4, "staticText", FTRect(x: 96, y: 2760, width: 1088, height: 88), 3, web: web)]
+            return [e(1, "webView", FTRect(x: 0, y: 300, width: 1280, height: 2484), 1, web: nil)]
+                + (list.map { [e(5, "other", $0, 2, web: web, scrollable: true)] } ?? [])
+                + [e(2, "button", FTRect(x: 48, y: 2132, width: 1184, height: 980), 3, web: web),
+                   e(3, "image", FTRect(x: 48, y: 2132, width: 1184, height: 592), 4, web: web),
+                   e(4, "staticText", FTRect(x: 96, y: 2760, width: 1088, height: 88), 4, web: web)]
         }
-        let page = tree(web: true), cut = ContainerGeometry.searchClipContainer(of: page[3], in: page, inferring: true)
-        XCTAssertEqual(cut, FTRect(x: 48, y: 2132, width: 1184, height: 652))
-        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(page[3], screen: cut ?? .init(x: 0, y: 0, width: 0, height: 0)))
+        func container(_ t: [ElementInfo]) -> FTRect? { ContainerGeometry.searchClipContainer(of: t[t.count - 1], in: t, inferring: true) }
+        let page = tree(web: true)
+        XCTAssertEqual(container(page), page[0].frame)
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(page[3], screen: page[0].frame))
+        XCTAssertEqual(container(tree(web: true, list: FTRect(x: 0, y: 1000, width: 1280, height: 1800))),
+                       FTRect(x: 0, y: 1000, width: 1280, height: 1784), "ページの中の送れる枠でも切る")
+        XCTAssertEqual(container(tree(web: true, list: FTRect(x: 0, y: 2740, width: 1280, height: 200))), page[0].frame,
+                       "WebView の縁で低くなった窓を返すと、見切れの判定が免除される")
+        let low = FTRect(x: 0, y: 2700, width: 1280, height: 60)
+        XCTAssertEqual(container(tree(web: true, list: low)), low, "もともと部品より低い枠は、送っても収まらない = 寄せない")
+        XCTAssertNil(container(Array(page.dropFirst())), "WebView が木に無い回もカードを容器と読まない")
         let app = tree(web: nil)
-        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: app[3], in: app, inferring: true), app[1].frame)
+        XCTAssertEqual(container(app), app[1].frame)
     }
 }

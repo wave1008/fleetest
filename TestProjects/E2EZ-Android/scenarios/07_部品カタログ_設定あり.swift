@@ -545,7 +545,8 @@ class 部品カタログを同じ書き方で操作できること {
             }
             scene(4, "送ると読み足す一覧") {
                 action {
-                    scrollTo("ボタンで読み足す一覧")
+                    // 一覧の後ろまで送ると、広い画面では指が一覧の上に乗り、一覧が末尾まで進む
+                    scrollTo("口コミ 5 件目")
                     withScrollDown(scrollFrame: "#box_infinite") { tap("口コミ 25 件目") }
                 }.expectation {
                     select("#txt_last").textIs("last=review:25")
@@ -553,7 +554,7 @@ class 部品カタログを同じ書き方で操作できること {
             }
             scene(5, "1000行の一覧の奥の行") {
                 action {
-                    scrollTo("見出しが貼り付く一覧")
+                    scrollTo("5号室")
                     withScrollDown(scrollFrame: "#box_virtual") { tap("30号室") }
                 }.expectation {
                     select("#txt_last").textIs("last=vrow:30")

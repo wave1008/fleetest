@@ -141,6 +141,28 @@ final class WebViewDOMRealPageTests: XCTestCase {
         XCTAssertEqual(Array(read.prefix(2)), ["staticText 帯", "staticText 行9"])
     }
 
+    /// 計測用の見えない別オリジンの iframe は、画面の欠けとして数えない(1つあるだけで覆いの確かめがページ全体で止まる)
+    func testOnlyDrawnUnreadableFramesAreCounted() async throws {
+        func note(_ style: String) async throws -> String? {
+            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 700))
+            let loaded = Loaded()
+            web.navigationDelegate = loaded
+            await withCheckedContinuation { c in
+                loaded.done = { c.resume() }
+                web.loadHTMLString("<!doctype html><body><p>文</p><iframe sandbox style='\(style)' srcdoc='<p>中</p>'></iframe>", baseURL: nil)
+            }
+            let json = try await web.evaluateJavaScript(WebViewDOM.javaScript) as? String
+            return WebViewDOM.payloadNote(try JSONDecoder().decode(WebViewDOM.Payload.self, from: Data(try XCTUnwrap(json).utf8)))
+        }
+        let drawn = try await note("width:200px;height:100px")
+        XCTAssertTrue(drawn?.contains("1 cross-origin iframe") == true, drawn ?? "nil")
+        for style in ["width:0;height:0;border:0", "display:none", "width:200px;height:100px;visibility:hidden",
+                      "width:200px;height:100px;opacity:0", "width:200px;height:100px;position:absolute;left:-9999px"] {
+            let hidden = try await note(style)
+            XCTAssertNil(hidden, style)
+        }
+    }
+
     /// 縮めた iframe は、描かれている大きさと位置で出す
     func testAScaledFrameReportsWhatIsDrawn() async throws {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 800)), loaded = Loaded()
