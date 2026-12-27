@@ -1,0 +1,14 @@
+[versions]
+kotlin = "2.4.10"
+agp = "8.9.1"
+androidCompileSdk = "35"
+androidTargetSdk = "35"
+androidMinSdk = "24"
+coreKtx = "1.13.1"
+
+[libraries]
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+
+[plugins]
+androidApplication = { id = "com.android.application", version.ref = "agp" }
+kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

@@ -1,0 +1,321 @@
+// E2EZ のページを macOS の WKWebView に表示し、①本番の読み取り JS(Sources/FTCore/WebViewDOMSnapshot.swift)②axe-core
+// ③メニューの動きを確かめる。scripts/probe-dom.sh から起こす。引数: <ベース URL> <画像の置き場> <axe.min.js> <iframe のベース URL>
+// 窓は画面に出さない。エンジンは WebKit だけ = Android の Chromium の違いは分からない
+import AppKit
+import WebKit
+
+public struct FTRect { var x, y, width, height: Double }   // WebViewDOMSnapshot.swift が使う分だけ(本物は BridgeDTO.swift)
+
+/// 今のツールの既知の食い違い(docs/ui-contract.md「読み取りの既知の食い違い」)。直ったら赤になるので、表から外す
+let known = Set(["opacity-zero", "parent-opacity-zero", "clip-path", "select の値", "range の値", "<label> の名前", "<label> の文字",
+                          "aria-labelledby の名前", "覆われていない背面", "設定なし: アイコンの枠が載る", "設定なし: 誤って隠したボタンが載る",
+                          "設定なし: 上部メニューを文字で指せる"]
+    + sideBySide.map { "設定なし: 文字で指せる \($0)" } + stacked.map { "設定なし: 欄を隣の文字から指せる \($0.0)" })
+/// 設定していない版で、横に並ぶ文字 / 文字の下に広い欄がある形
+let sideBySide = ["1名", "警告を出す", "確認を出す", "新しい窓で開く", "空室を読む", "遅い空室を読む", "失敗する空室を読む", "決済へ進む", "プラン", "アクセス", "口コミ",
+                  "rooms=idle", "payment=none"]   // 最後の2つは結果の表示(押す物の隣にあるだけで一緒に畳まれる)
+let stacked = [("予算", "range_budget"), ("電話", "field_tel"), ("泊数", "field_nights"), ("クーポン", "field_coupon"), ("到着時刻", "field_arrival"),
+               ("パスワード", "field_password"), ("要望", "area_note")]
+/// axe の違反のうち意図した罠(「隠し方」のページだけ)。「規則 要素」
+let intended: Set<String> = ["color-contrast #btn_low-contrast"]
+/// 設定していない版の /noa11y/parts で axe が必ず見つける規則(幅 402)。減ったら、版のどこかに設定が紛れ込んでいる
+let unsetRules: Set<String> = ["html-has-lang", "image-alt", "label", "button-name", "frame-title", "landmark-one-main", "page-has-heading-one"]
+
+func abort(_ message: String) -> Never { print("❌ 試しが成り立たない: \(message)"); exit(2) }
+
+@MainActor final class Page: NSObject, WKNavigationDelegate {
+    let web: WKWebView
+    private var loaded: CheckedContinuation<Void, Never>?
+
+    init(_ url: URL, width: Double, height: Double) async throws {
+        web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        super.init()
+        web.navigationDelegate = self
+        await withCheckedContinuation { loaded = $0; web.load(URLRequest(url: url)) }
+        // iframe は別オリジンの頁が確定するまで contentDocument を持つ(その間に読むと別オリジンと数えられない)
+        try await wait("!!document.querySelector('#page_title, #card_number') && (!location.pathname.endsWith('/parts') || document.getElementById('frame_card')?.contentDocument === null)")
+    }
+
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { loaded?.resume(); loaded = nil }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { abort(e.localizedDescription) }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { abort(e.localizedDescription) }
+
+    func truth(_ js: String) async throws -> Bool { try await web.evaluateJavaScript(js) as? Bool ?? false }
+    /// 人の指が当たる所に居ることを確かめてから押す(覆われていても click() は通ってしまう)
+    func click(_ id: String) async throws {
+        try await wait("(() => { const e = document.getElementById('\(id)'), r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && e.contains(h); })()")
+        _ = try await web.evaluateJavaScript("document.getElementById('\(id)').click(); 1")
+    }
+
+    /// 上限 5 秒 = 手元のサーバーなので足りる。尽きたら false
+    func settles(_ js: String) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while try await !truth(js) {
+            if Date() > deadline { return false }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
+    func wait(_ js: String) async throws { if try await !settles(js) { abort("待っても成り立たない: \(js)") } }
+
+    func scan() async throws -> [WebViewDOM.Node] {
+        let payload = try await payload()
+        guard let nodes = payload.nodes, payload.error == nil else { abort("読み取り JS の失敗: \(payload.error ?? "nodes なし")") }
+        return nodes
+    }
+    func payload() async throws -> WebViewDOM.Payload {
+        try WebViewDOM.decode(try await web.evaluateJavaScript(WebViewDOM.javaScript) as? String ?? "{}")
+    }
+    func shoot(_ file: URL) async throws {
+        let shot = try await web.takeSnapshot(configuration: nil)
+        try NSBitmapImageRep(data: shot.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: file)
+    }
+    /// 違反の「規則 要素」の一覧。axe が判定できなかった分は表示だけする
+    func axe(_ source: String, advice: Bool = true) async throws -> [String] {
+        _ = try await web.evaluateJavaScript(source + ";1")
+        guard let found = try await web.callAsyncJavaScript("""
+            const r = await axe.run(document, {runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'].concat(advice ? ['best-practice'] : []), iframes: false});
+            if (r.passes.length === 0) return null;
+            const flat = (l) => l.flatMap(v => v.nodes.map(n => v.id + ' ' + n.target.join(' ')));
+            return [flat(r.violations), flat(r.incomplete)];
+            """, arguments: ["advice": advice], in: nil, contentWorld: .page) as? [[String]] else { abort("axe が何も調べていない") }
+        if !found[1].isEmpty { print("    (axe が判定できない: \(found[1].joined(separator: ", ")))") }
+        return found[0]
+    }
+}
+
+@MainActor func run() async throws {
+    let base = CommandLine.arguments[1], out = URL(fileURLWithPath: CommandLine.arguments[2])
+    let axe = try String(contentsOfFile: CommandLine.arguments[3], encoding: .utf8)
+    var wrong = 0
+    func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+        let mark = known.contains(name) ? (ok ? "❌ 直っている(既知の表から外す)" : "⚠️ 既知") : (ok ? "✅" : "❌")
+        if mark.hasPrefix("❌") { wrong += 1 }
+        print("  \(mark) \(name)\(detail.isEmpty ? "" : ": \(detail)")")
+    }
+    func open(_ path: String, _ width: Double, _ height: Double = 2200) async throws -> Page {
+        try await Page(URL(string: base + path)!, width: width, height: height)
+    }
+
+    for (root, mode) in [("", ""), ("/noa11y", " 設定なし")] { for (tier, width) in [("narrow", 402.0), ("medium", 834.0), ("wide", 1210.0)] {
+        // 高さは全項目が収まる大きさ(折り返しの下に出ると「見えない」が隠し方のせいか区別できない)
+        let page = try await open(root + "/hidden", width)
+        try await page.shoot(out.appending(path: "hidden-\(tier)\(root.isEmpty ? "" : "-noa11y").png"))
+        let nodes = try await page.scan()
+        let ids = Set(nodes.compactMap(\.identifier))
+        print("== 隠し方 \(tier) \(Int(width))\(mode)")
+        func listed(_ name: String, _ id: String, _ expected: Bool) async throws {
+            // 要素ごと消えた「載らない」を緑にしない
+            guard try await page.truth("!!document.getElementById('\(id)')") else { abort("#\(id) がページに無い") }
+            check(name, ids.contains(id) == expected, expected ? "載るはず" : "載らないはず")
+        }
+        check("layout=\(tier)", nodes.contains { $0.label == "layout=\(tier)" })
+        // 設定していない版は div を1つの文字へ畳むので id が消える → 文字で見る
+        func way(_ key: String, _ expected: Bool) async throws {
+            if root.isEmpty { return try await listed(key, "btn_\(key)", expected) }
+            guard try await page.truth("!!document.getElementById('btn_\(key)')") else { abort("#btn_\(key) がページに無い") }
+            check(key, nodes.contains { $0.label == "対象 \(key)" } == expected, expected ? "載るはず" : "載らないはず")
+        }
+        for key in ["plain", "low-contrast"] { try await way(key, true) }
+        for key in ["display-none", "visibility-hidden", "opacity-zero", "parent-opacity-zero", "offscreen-left", "height-zero",
+                    "clip-path", "scale-zero", "details-closed", "covered"] { try await way(key, false) }
+        if root.isEmpty { try await listed("上部メニュー", "top_parts", tier != "narrow") }
+        else {
+            guard try await page.truth("document.getElementById('top_parts').textContent === '部品'") else { abort("上部メニューがページに無い") }
+            if tier == "narrow" { check("上部メニュー", !nodes.contains { $0.label?.contains("ホーム") == true }, "載らないはず") }
+            else { check("設定なし: 上部メニューを文字で指せる", nodes.contains { $0.label == "部品" }) }
+        }
+        try await listed("引き出し(閉)", "drawer_parts", false)
+        try await listed("メニューボタン", "btn_menu", tier == "narrow")
+    } }
+
+    print("== 部品の読み取り narrow")
+    let parts = try await open("/parts", 402)
+    try await parts.shoot(out.appending(path: "parts-narrow.png"))
+    let payload = try await parts.payload()
+    func node(_ id: String) -> WebViewDOM.Node {
+        guard let node = payload.nodes?.first(where: { $0.identifier == id }) else { abort("#\(id) が読み取り結果に無い") }
+        return node
+    }
+    check("select の値", node("sel_guests").value == "1名")
+    check("range の値", node("range_budget").value == "50")
+    check("<label> の名前", node("field_email").label == "メール")
+    check("<label> の文字", payload.nodes?.contains { $0.label == "メール" } == true)
+    check("aria-label の名前", node("field_coupon").label == "クーポン")
+    check("aria-labelledby の名前", node("field_arrival").label == "到着時刻")
+    check("透明な input を重ねたチェックボックスは載る", node("chk_parking").role == "checkBox")
+    check("無効のボタン", node("btn_disabled").enabled == false)
+    check("選択中のタブ", node("tab_plan").checked == true && node("tab_access").checked != true)
+    check("読み上げ専用の文", payload.nodes?.contains { $0.identifier == "txt_sr_only" } != true, "載らないはず")
+    check("別オリジンの iframe を1つと数える", payload.crossOriginFrames == 1)
+
+    print("== アクセシビリティを設定していない版(シナリオに書ける手掛かりがあるか)")
+    let unset = try await open("/noa11y/parts", 402)
+    try await unset.shoot(out.appending(path: "parts-narrow-noa11y.png"))
+    try await unset.wait("document.getElementById('txt_payment').textContent === 'payment=none'")
+    let bare = try await unset.scan()
+    func text(_ label: String) -> WebViewDOM.Node? { bare.first { $0.role == "staticText" && $0.label == label } }
+    for word in ["朝食付き", "駐車場", "シングル", "ツイン", "満室", "内側 行 01", "a11y=off"] + sideBySide {
+        guard try await unset.truth("[...document.querySelectorAll('body *')].some(e => e.children.length <= 1 && e.textContent === '\(word)')") else { abort("「\(word)」がページに無い") }
+        check("設定なし: 文字で指せる \(word)", text(word) != nil)
+    }
+    // 相対セレクタの規則の写し(Sources/FTCore/LocatorResolver.swift の directionalCandidates): 欄の**中心**が基準の幅(右なら高さ)に入り、その向きにある一番近い物。
+    // 型は rightInput / belowInput の対象に、スライダーと複数行の欄(型を書いて指す)を足した物
+    let fields = bare.filter { ["textField", "secureTextField", "textView", "slider"].contains($0.role) }
+    func below(_ base: WebViewDOM.Node) -> WebViewDOM.Node? {
+        fields.filter { (base.x...base.x + base.width).contains($0.x + $0.width / 2) && $0.y + $0.height / 2 > base.y + base.height / 2 }.min { $0.y + $0.height / 2 < $1.y + $1.height / 2 }
+    }
+    func right(_ base: WebViewDOM.Node) -> WebViewDOM.Node? {
+        fields.filter { (base.y...base.y + base.height).contains($0.y + $0.height / 2) && $0.x + $0.width / 2 > base.x + base.width / 2 }.min { $0.x + $0.width / 2 < $1.x + $1.width / 2 }
+    }
+    for (label, id) in stacked + [("日付", "date_checkin")] {
+        guard let base = text(label), bare.contains(where: { $0.identifier == id }) else { abort("\(label) の文字か欄が載っていない") }
+        let found = label == "日付" ? right(base) : below(base)
+        check("設定なし: 欄を隣の文字から指せる \(label)", found?.identifier == id, found?.identifier ?? "無い")
+        check("設定なし: 隣の文字から別の欄を掴まない \(label)", found == nil || found?.identifier == id)
+    }
+    check("設定なし: 欄を placeholder で指せる", bare.contains { $0.role == "textField" && $0.placeholder == "メール" })
+    check("設定なし: alt の無い写真はファイル名で指せる", bare.contains { $0.role == "image" && $0.label == "room" })
+    // findImage は読み取りに載った要素の枠しか切り出さない = 枠が載らなければ画像でも指せない
+    for (name, css) in [("アイコンの枠が載る", ".favorite"), ("名前の無い button の枠が載る", ".map"), ("誤って隠したボタンが載る", "#btn_share")] {
+        guard let r = try await unset.web.evaluateJavaScript("(() => { const r = document.querySelector('\(css)').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()") as? [Double], r[2] > r[0] else { abort("\(css) が無い") }
+        check("設定なし: \(name)", bare.contains { $0.x >= r[0] - 1 && $0.y >= r[1] - 1 && $0.x + $0.width <= r[2] + 1 && $0.y + $0.height <= r[3] + 1 })
+    }
+    // 設定が紛れ込むと「設定なしで書けるか」を見ていないことになる
+    let settings = try await unset.web.evaluateJavaScript("""
+        [...document.querySelectorAll('*')].filter(e => e.matches('[role],[alt],[lang],body [title],[tabindex],label,button,select,a[href],h1,h2,h3,nav,main,header,fieldset') || [...e.attributes].some(a => a.name.startsWith('aria-'))).map(e => (e.id || e.className) + ':' + [e.localName, ...[...e.attributes].map(a => a.name).filter(n => !['id', 'class'].includes(n))].join(' '))
+        """) as? [String] ?? []
+    check("設定なし: 残した設定は決めた物だけ", settings == ["btn icon map:button", "btn_share:div aria-hidden"], settings.joined(separator: ", "))
+    let stateful = bare.filter { ["chk_breakfast", "chk_parking", "radio_single"].contains($0.identifier) }
+    check("設定なし: 状態は読み取りに出ない(画像で見る)", stateful.count == 3 && stateful.allSatisfy { $0.checked == nil })
+    // 状態を画像で見る(checkIsON)には、枠に四角まで入っていないといけない
+    check("設定なし: チェックの枠に四角が入る", try await unset.truth("""
+        ['chk_breakfast', 'chk_parking', 'radio_single'].every(id => { const e = document.getElementById(id), a = e.getBoundingClientRect(), b = e.querySelector('.box').getBoundingClientRect(); return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; })
+        """))
+
+    print("== 2つの版で id と操作の結果が同じ")
+    let proper = try await open("/parts", 402)
+    func idsOf(_ page: Page) async throws -> Set<String> { Set(try await page.web.evaluateJavaScript("[...document.querySelectorAll('[id]')].map(e => e.id)") as? [String] ?? []) }
+    let difference = try await idsOf(proper).symmetricDifference(idsOf(unset))
+    check("id の差は決めた物だけ", difference == ["btn_favorite", "btn_map", "txt_sr_only", "field_arrival_name"], difference.sorted().joined(separator: ", "))
+    for (id, result) in [("chk_breakfast", "last=breakfast:on"), ("chk_breakfast", "last=breakfast:off"), ("chk_parking", "last=parking:on"), ("radio_single", "last=room:single"),
+                         ("radio_twin", "last=room:twin"), ("row_01", "last=row:01"), ("btn_share", "last=share"), ("tab_access", "tab=access"), ("btn_rooms", "rooms=loaded:20"), ("btn_rooms_fail", "rooms=error")] {
+        for (name, page) in [("設定あり", proper), ("設定なし", unset)] {
+            try await page.click(id)
+            check("\(name) \(id) → \(result)", try await page.settles("['txt_last', 'txt_rooms', 'tab_panel'].some(i => document.getElementById(i).textContent === '\(result)')"))
+        }
+    }
+    for (name, page) in [("設定あり", proper), ("設定なし", unset)] {
+        for (css, result) in [(".favorite", "last=favorite"), (".map", "last=map"), ("#btn_disabled", "last=map")] {   // 最後は無効のボタン = 変わらない
+            _ = try await page.web.evaluateJavaScript("document.querySelector('\(css)').click(); 1")
+            try await Task.sleep(for: .milliseconds(100))   // 「変わらない」を見るので、効いた場合の描き直しが済むまで待つ
+            check("\(name) \(css) → \(result)", try await page.truth("document.getElementById('txt_last').textContent === '\(result)'"))
+        }
+    }
+    // 選び直しは「変わった」と数えない(select と radio の change に合わせる)
+    for (name, page) in [("設定あり", proper), ("設定なし", unset)] {
+        for id in ["radio_single", "chk_parking", "radio_single"] { try await page.click(id) }
+        check("\(name) 同じ選択肢の選び直しは結果を変えない", try await page.settles("document.getElementById('txt_last').textContent === 'last=parking:off'"))
+    }
+    try await unset.click("sel_guests")
+    try await unset.wait("document.querySelectorAll('.option').length === 4")
+    check("設定なし: 開いた選択肢を文字で指せる", try await unset.scan().contains { $0.label == "3名" })
+    _ = try await unset.web.evaluateJavaScript("document.querySelectorAll('.option')[2].click(); 1")
+    check("設定なし 人数 → last=guests:3名", try await unset.settles("document.getElementById('txt_last').textContent === 'last=guests:3名' && document.getElementById('sel_guests').textContent === '3名'"))
+    try await unset.click("btn_share"); try await unset.click("sel_guests")
+    try await unset.wait("document.querySelectorAll('.option').length === 4 && document.getElementById('txt_last').textContent === 'last=share'")
+    _ = try await unset.web.evaluateJavaScript("document.querySelectorAll('.option')[2].click(); 1")
+    check("設定なし 同じ人数の選び直しは結果を変えない", try await unset.settles("document.querySelectorAll('.option').length === 0 && document.getElementById('txt_last').textContent === 'last=share'"))
+    try await unset.click("btn_menu"); try await unset.click("drawer_hidden")
+    check("設定なし: 引き出しから移れて、版が変わらない", try await unset.settles("location.pathname === '/noa11y/hidden' && document.getElementById('txt_a11y').textContent === 'a11y=off'"))
+
+    print("== メニューの動き narrow")
+    let focus = { (id: String) in "document.activeElement.id === '\(id)'" }
+    let closed = "document.getElementById('nav_drawer').inert && !document.querySelector('main').inert"
+    try await parts.click("btn_menu")
+    check("開くと背面が操作できず、閉じるボタンへ移る", try await parts.settles("document.querySelector('main').inert && " + focus("btn_menu_close")))
+    // 引き出し(幅 240)に中心が覆われる物と覆われない物で結果が違うので、分けて見る。node() は開く前に載っていたことの確かめ
+    let behind = Set(try await parts.scan().compactMap(\.identifier))
+    for (name, id, covered) in [("覆われた背面", "btn_confirm", true), ("覆われていない背面", "btn_rooms_fail", false)] {
+        let before = node(id)
+        guard (before.x + before.width / 2 < 240) == covered else { abort("#\(id) の位置が前提と違う") }
+        check(name, !behind.contains(id), "載らないはず")
+    }
+    // 推奨の規則は除く: inert で隠した main と h1 を「無い」と数える(開いている間は正しい状態)
+    let openAxe = try await parts.axe(axe, advice: false)
+    check("axe(開いた引き出し)", openAxe.isEmpty, openAxe.joined(separator: ", "))
+    try await parts.click("btn_menu_close")
+    check("閉じるボタンで閉じ、メニューボタンへ戻る", try await parts.settles(closed + " && " + focus("btn_menu")))
+    try await parts.click("btn_menu"); try await parts.wait(focus("btn_menu_close"))
+    _ = try await parts.web.evaluateJavaScript("window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); 1")
+    check("Esc で閉じる", try await parts.settles(closed))
+    try await parts.click("btn_menu"); try await parts.wait(focus("btn_menu_close"))
+    try await parts.click("drawer_parts")
+    check("今いる画面のリンクでも閉じる", try await parts.settles(closed))
+    try await parts.click("btn_menu"); try await parts.wait(focus("btn_menu_close"))
+    parts.web.frame.size.width = 834
+    check("開いたまま幅が広がっても背面が使える", try await parts.settles("!document.querySelector('main').inert && document.getElementById('txt_layout').textContent === 'layout=medium'"))
+    parts.web.frame.size.width = 402
+    try await parts.wait("document.getElementById('txt_layout').textContent === 'layout=narrow'")
+    try await parts.click("btn_menu"); try await parts.wait(focus("btn_menu_close"))
+    try await parts.click("drawer_hidden")
+    check("画面を移ると見出しへ移り、題名が変わる", try await parts.settles(closed + " && " + focus("page_title") + " && document.title.startsWith('隠し方')"))
+
+    print("== フォーカスが貼り付く帯に隠れない(低い窓)")
+    let low = try await open("/parts", 402, 500)
+    for id in ["chk_breakfast", "radio_single"] {   // 帯より低い物だけ(高い物は隠れきらず、検査にならない)
+        // 帯の真下に置いてから移す
+        _ = try await low.web.evaluateJavaScript("document.activeElement.blur(); window.scrollTo(0, 0); window.scrollTo(0, document.getElementById('\(id)').getBoundingClientRect().top - 6); document.getElementById('\(id)').focus(); 1")
+        check(id, try await low.settles("(() => { const e = document.getElementById('\(id)'); return scrollY > 0 && e.getBoundingClientRect().bottom > document.getElementById('txt_last').getBoundingClientRect().bottom; })()"))
+    }
+
+    print("== 文字の拡大(本文 33px = setTextSize(.accessibility) と同じ段階)で、行の高さが文字より小さくならない")
+    for path in ["/", "/parts"] {
+        let large = try await open(path, 320)
+        _ = try await large.web.evaluateJavaScript("document.documentElement.style.fontSize = '33px'; 1")
+        check("\(path)", try await large.truth("[...document.querySelectorAll('body *')].every(e => { const s = getComputedStyle(e); return s.lineHeight === 'normal' || parseFloat(s.lineHeight) >= parseFloat(s.fontSize); })"))
+    }
+
+    print("== タブの矢印キー")
+    _ = try await low.web.evaluateJavaScript("document.getElementById('tab_plan').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true})); 1")
+    check("右で次のタブへ移る", try await low.settles(focus("tab_access") + " && document.getElementById('tab_panel').textContent === 'tab=access'"))
+
+    print("== 空室の読み込み")
+    let rooms = try await open("/parts", 402)
+    try await rooms.click("btn_rooms_slow"); try await rooms.click("btn_rooms_fail")
+    try await rooms.wait("document.getElementById('txt_rooms').textContent === 'rooms=error'")
+    try await Task.sleep(for: .milliseconds(3300))   // 遅い応答(3000ms)が届いた後
+    check("古い応答が新しい結果を上書きしない", try await rooms.truth("document.getElementById('txt_rooms').textContent === 'rooms=error'"))
+
+    print("== アクセシビリティ(axe)と横幅")
+    for path in ["/", "/parts", "/hidden", "/payment"] {
+        for width in [320.0, 402, 834, 1210] {   // 320 = WCAG 1.4.10(400% の拡大に当たる幅)
+            let page = try await open(path, width)
+            let all = try await page.axe(axe)
+            let found = all.filter { !(path == "/hidden" && intended.contains($0)) }
+            if path == "/hidden" { check("意図した罠を axe が見つける \(Int(width))", intended.isSubset(of: all)) }
+            check("\(path) \(Int(width))", found.isEmpty, found.joined(separator: ", "))
+            check("\(path) \(Int(width)) 横に送らずに読める", try await page.truth("document.documentElement.scrollWidth <= innerWidth"))
+        }
+    }
+    let unsetFound = Set(try await open("/noa11y/parts", 402).axe(axe).map { String($0.prefix { $0 != " " }) })
+    check("設定していない版の不備を axe が見つける", unsetRules.isSubset(of: unsetFound), unsetFound.sorted().joined(separator: ", "))
+    for path in ["/noa11y/", "/noa11y/parts", "/noa11y/hidden", "/noa11y/payment"] {
+        check("\(path) 320 横に送らずに読める", try await open(path, 320).truth("document.documentElement.scrollWidth <= innerWidth"))
+    }
+    let card = try await Page(URL(string: CommandLine.arguments[4] + "/card")!, width: 370, height: 130)
+    let cardAxe = try await card.axe(axe, advice: false)   // iframe の中身なので、ページの見出し等の推奨は当てない
+    check("iframe の中身", cardAxe.isEmpty, cardAxe.joined(separator: ", "))
+    print(wrong == 0 ? "✅ 期待どおり" : "❌ 期待と違う: \(wrong) 件")
+    exit(wrong == 0 ? 0 : 1)
+}
+
+@main struct Main {
+    static func main() {
+        NSApplication.shared.setActivationPolicy(.prohibited)   // 前面を奪わない
+        // 全体で 60 秒を超えたら固まったとみなす(通しの実測は 10 秒台)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 60) { abort("60 秒で終わらない") }
+        _ = Task { @MainActor in do { try await run() } catch { abort("\(error)") } }
+        NSApplication.shared.run()
+    }
+}

@@ -1,0 +1,59 @@
+/* 幅の境界は Layout.jsx の tierNow と同じ条件(片方だけ変えない) */
+* { box-sizing: border-box; }
+/* iOS の WebView は px の文字を端末の文字サイズで拡大しない → 基準をシステムの本文にし、大きさは rem / em で書く(Android は殻の textZoom) */
+@supports (font: -apple-system-body) { html { font: -apple-system-body; } }
+/* 貼り付く #txt_last の下にフォーカスが隠れないようにする */
+html { scroll-padding-top: 4rem; }
+/* 設定していない版は px 固定 = iOS では端末の文字サイズに追随しない(Android の textZoom は px にも効く) */
+html.plain { font: 17px -apple-system, system-ui, sans-serif; }
+body { font-family: -apple-system, system-ui, sans-serif; font-size: 1rem; margin: 0; }
+.main { padding: 16px; }
+.title:focus { outline: none; }
+.title { font-size: 1.3rem; font-weight: bold; margin: 0.67em 0; }
+.header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; background: #eef; }
+.link { display: inline-block; padding: 12px; }
+.link, .anchor { color: #00e; text-decoration: underline; cursor: pointer; }
+.btn, input, select, textarea { font-size: 1rem; min-height: 44px; padding: 8px; }
+/* button と div を同じ見た目にする(2つの版の差をマークアップだけにする) */
+.btn { display: inline-block; font-family: inherit; line-height: 1.5; color: #111; background: #eee; border: 1px solid #555; border-radius: 6px; cursor: pointer; }
+.btn:disabled, .btn.off { color: #666; }
+.icon { min-width: 44px; vertical-align: bottom; }
+.field, .row { padding: 6px 0; }
+.option { padding: 10px; border: 1px solid #999; cursor: pointer; }
+.row { cursor: pointer; }
+.row .box { display: inline-block; width: 24px; height: 24px; margin-right: 6px; vertical-align: middle; border: 2px solid #555; border-radius: 4px; }
+.row .round { border-radius: 50%; }
+.row .on { background: #246; }
+input[type=checkbox], input[type=radio] { width: 24px; min-height: 24px; }
+label { display: block; padding: 6px 0; }
+.custom { position: relative; }
+.custom input { position: absolute; left: 0; top: 6px; width: 44px; height: 44px; margin: 0; opacity: 0; z-index: 1; }
+.custom .box { display: inline-block; width: 44px; height: 44px; vertical-align: middle; border: 2px solid #555; border-radius: 8px; }
+.custom input:checked + .box { background: #246; }
+.custom input:focus-visible + .box { outline: 3px solid #06c; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tab.on { border-bottom: 4px solid #246; }
+textarea, input[type=text], input[type=tel], input[type=email], input[type=number], input[type=password], input[type=range] { width: 100%; }
+.sticky { display: block; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 1; margin: 0; }
+.grid { display: grid; grid-template-columns: 1fr; gap: 0 24px; }
+.inner { height: 200px; overflow-y: scroll; border: 1px solid #999; }
+.inner .btn { display: block; width: 100%; height: 56px; text-align: left; }
+iframe { width: 100%; height: 130px; border: 1px solid #999; }
+.drawer { position: fixed; z-index: 10; top: 0; bottom: 0; left: 0; width: 240px; background: #fff; box-shadow: 0 0 8px #999; transform: translateX(-260px); }
+.drawer.open { transform: none; }
+.drawer .link { display: block; }
+.not-narrow { display: none; }
+@media (min-width: 600px) { .not-narrow { display: block; } .btn.only-narrow, .drawer { display: none; } .grid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) { .grid { grid-template-columns: 1fr 1fr 1fr; } }
+
+.way { position: relative; min-height: 20px; }
+.way-display-none .target { display: none; }
+.way-visibility-hidden .target { visibility: hidden; }
+.way-opacity-zero .btn { opacity: 0; }
+.way-parent-opacity-zero .target { opacity: 0; }
+.way-offscreen-left .target { position: absolute; left: -9999px; }
+.way-height-zero .target { height: 0; overflow: hidden; }
+.way-clip-path .target { clip-path: inset(50%); }
+.way-scale-zero .target { transform: scale(0); }
+.way-covered .cover { position: absolute; inset: 0; background: #fff; }
+.way-low-contrast .btn { color: #999; background: #fff; }

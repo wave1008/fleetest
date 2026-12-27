@@ -1,0 +1,5 @@
+# xcodebuild の derivedDataPath。build=scripts/build-ios.sh(シミュレータ)
+build/
+build-device/
+dist/
+.DS_Store
