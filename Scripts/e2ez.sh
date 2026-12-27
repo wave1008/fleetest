@@ -10,6 +10,7 @@
 #   Scripts/e2ez.sh                 # 全 SUT。iOS は inapp-boost モード(利用者の既定)と Android
 #   Scripts/e2ez.sh --cmp           # SUT を絞る(--flutter / --rn / --android-native / --ios-native も同様。併記可)
 #   Scripts/e2ez.sh --ios-xcuitest  # **iOS だけ**を xcuitest モードで(--ios-inapp-boost も同様)
+#                                   # Web の #id を使うシナリオは xcuitest では通らない(OS のアクセシビリティに id が出ない。2026-12-28 は 57 件中 51 件)
 #   Scripts/e2ez.sh --ios           # OS を絞る(--android も同様)
 #   Scripts/e2ez.sh --rebuild       # SUT を必ず再ビルドしてから実行
 #   Scripts/e2ez.sh --serve         # サーバーだけを起こして Ctrl-C まで動かす(シナリオを書く・1本だけ `fleetest run` で回すとき)
