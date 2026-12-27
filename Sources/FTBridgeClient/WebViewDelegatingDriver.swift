@@ -328,14 +328,11 @@ public final class WebViewDelegatingDriver: AppDriver {
         }
         try await delegated.clearInput(ref: nil)
     }
-    /// WebView の画面でも in-app を先に試す: Web の欄の焦点はアプリのプロセスの中で外せる(`FTResignSelfDrawnTextInput`)。
-    /// XCUITest には閉じる口が無い
+    /// WebView の画面でも in-app だけに頼む: Web の欄の焦点はアプリのプロセスの中で外せる(`FTResignSelfDrawnTextInput`)。
+    /// XCUITest には閉じる口が無い(常に 501)ので回さない
     public func hideKeyboard() async throws {
         beginOperation(nil)
-        guard mode != .normal else { return try await primary.hideKeyboard() }
-        do { try await primary.hideKeyboard() } catch where DriverError.isBridgeIncapable(error) {
-            try await delegated.hideKeyboard()
-        }
+        try await primary.hideKeyboard()
     }
     public func hideKeyboardIfShown() async throws -> Bool {
         beginOperation(nil)

@@ -291,7 +291,7 @@ extension StepExecutor {
             try await dismissInterruption(in: &snapshot, phase: &phase)
             // 上限で間引かれた木に対象が居ないなら、送る前に天井で撮り直す(見えている行が木から落ちたまま通り過ぎる。iPad の Web の1画面で実測)。
             // 以後の周は最初から天井(`elementLimitCeilingLatchedThisStep` の doc)
-            if snapshot.truncatedCount > 0, !elementLimitCeilingLatchedThisStep, LocatorResolver.resolve(step: step, in: snapshot) == nil {
+            if snapshot.truncatedCount > 0, !elementLimitCeilingLatchedThisStep, ScrollFrameResolution.searchMatch(step, in: snapshot).match == nil {
                 elementLimitCeilingLatchedThisStep = true
                 snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
             }

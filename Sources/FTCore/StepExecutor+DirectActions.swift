@@ -1682,10 +1682,11 @@ extension StepExecutor {
     /// 焦点の欄を resign して閉じられる構成の名前(注記に出す)。閉じられない構成は nil。
     /// Web は画面に WebView があれば撃つ(焦点が Web の欄かはブリッジが答える)
     static func resignableInput(_ framework: AppUIFramework?, on screen: SnapshotResponse) -> String? {
+        let web = screen.elements.contains { $0.type == "webView" || $0.web == true }
         switch framework {
-        case .flutter: return "Flutter"
-        case .reactNative: return "React Native"
-        default: return screen.elements.contains { $0.type == "webView" || $0.web == true } ? "web" : nil
+        case .flutter: return web ? "Flutter or web" : "Flutter"
+        case .reactNative: return web ? "React Native or web" : "React Native"
+        default: return web ? "web" : nil
         }
     }
 
@@ -1693,16 +1694,19 @@ extension StepExecutor {
     /// resign して閉じる(Enter を送らない = 送信が走らない。RN は一覧が画面を埋めると上の空きを叩いても閉じない・Flutter は空きを叩いても閉じない)。
     /// Web の欄は外側(アプリの余白)を叩いても閉じず、iPad では Done のバーも出ない。
     /// **RN・Flutter・WebView のある画面に限る**(`resignableInput`): 他の構成ではブリッジが 501 を返すだけで、inapp-boost は XCUITest へも回送して往復を2本払う。
-    /// 閉じなければ nil(呼び手は空きを叩く手順へ進む)。断られた(501・旧ブリッジ)のも nil
-    func closeKeyboardByResign(_ input: String, phase: inout PhaseAccumulator) async throws -> KeyboardClose? {
+    /// 閉じなければ `closed` が nil(呼び手は空きを叩く手順へ進む)。`refused` = 501 等で断られ、画面には触れていない
+    func closeKeyboardByResign(_ input: String, phase: inout PhaseAccumulator) async throws -> (closed: KeyboardClose?, refused: Bool) {
         let clock = ContinuousClock()
         let start = clock.now
-        do { try await driver.hideKeyboard() } catch { phase.actionMs += DurationConversion.milliseconds(clock.now - start); return nil }
+        do { try await driver.hideKeyboard() } catch {
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+            return (nil, DriverError.isBridgeIncapable(error))
+        }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
-        guard !KeyboardWait.isShown(after) else { return nil }
-        return .closed(note: "closed the keyboard by resigning the focused \(input) text input (no Enter sent)",
-                       after: after, touchedScreen: false)
+        guard !KeyboardWait.isShown(after) else { return (nil, false) }
+        return (.closed(note: "closed the keyboard by resigning the focused \(input) text input (no Enter sent)",
+                        after: after, touchedScreen: false), false)
     }
 
     /// iOS: キーボードの上の空きを叩いて閉じる(手順は `executeIOSHideKeyboard` の doc。Enter へは進まない)
@@ -1734,8 +1738,9 @@ extension StepExecutor {
             guard KeyboardWait.isShown(before) else { return .notShown }
             if !triedResign, let input = Self.resignableInput(uiFramework, on: before) {
                 triedResign = true
-                if let closed = try await closeKeyboardByResign(input, phase: &phase) { return closed }
-                continue  // 閉じる試みで画面が動いた後かもしれない = 叩く点は撮り直した木で選ぶ
+                let attempt = try await closeKeyboardByResign(input, phase: &phase)
+                if let closed = attempt.closed { return closed }
+                if !attempt.refused { continue }  // 閉じる試みで画面が動いた後かもしれない = 叩く点は撮り直した木で選ぶ
             }
             let occlusion = KeyboardOcclusion.resolve(reported: before.keyboardFrame, in: before.elements,
                                                       screen: before.screen)

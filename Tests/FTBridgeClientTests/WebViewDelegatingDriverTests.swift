@@ -297,17 +297,15 @@ final class WebViewDelegatingDriverTests: XCTestCase {
     }
 
     /// Web の欄の焦点を外せるのは in-app だけ。できないと答えたときだけ XCUITest へ回す
-    func testHideKeyboardTriesPrimaryWhileDelegating() async throws {
+    func testHideKeyboardGoesOnlyToPrimaryWhileDelegating() async throws {
         let (driver, primary, delegated) = try await delegatingDriver()
         try await driver.hideKeyboard()
         XCTAssertEqual(primary.calls, ["snapshot", "hideKeyboard"])
-        XCTAssertEqual(delegated.calls, ["snapshot"])
-        primary.hideKeyboardError = DriverError.badResponse(status: 501, body: "not a web field")
-        try await driver.hideKeyboard()
-        XCTAssertEqual(delegated.calls, ["snapshot", "hideKeyboard"])
-        primary.hideKeyboardError = DriverError.badResponse(status: 500, body: "still shown")
-        do { try await driver.hideKeyboard(); XCTFail("500 は伝播すること") } catch {}
-        XCTAssertEqual(delegated.calls, ["snapshot", "hideKeyboard"])
+        for status in [501, 500] {
+            primary.hideKeyboardError = DriverError.badResponse(status: status, body: "")
+            do { try await driver.hideKeyboard(); XCTFail("\(status) は伝播すること") } catch {}
+        }
+        XCTAssertEqual(delegated.calls, ["snapshot"], "XCUITest には閉じる口が無い")
     }
 
     /// 委譲状態(WebView 画面)に入った driver と、その両側の fake

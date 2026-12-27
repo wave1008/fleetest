@@ -33,6 +33,8 @@ enum InAppWebViewDOM {
         var rereadDelay: Double?
         /// ページがスクロールに追いついていない(`WebViewDOM.isBehindScroll`)
         var isBehindScroll: Bool
+        /// 固定・貼り付く要素だけがスクロールの前の位置で答えた(`WebViewDOM.Viewport.fixedBehind`)
+        var isFixedBehind: Bool
     }
 
     /// 読めなかった理由。**nil を返して黙らないため**にある ——
@@ -83,6 +85,21 @@ enum InAppWebViewDOM {
             let again = captureOnce(webView: webView, screen: screen)
             guard case .success = again else { break }
             first = again
+        }
+        if case .success(let captured) = first, captured.isFixedBehind {
+            DispatchQueue.main.sync {
+                let scroller = webView.scrollView
+                guard !scroller.isTracking, !scroller.isDragging, !scroller.isDecelerating else { return }
+                webView.evaluateJavaScript(WebViewDOM.replaceFixedJavaScript, in: nil, in: WKContentWorld.defaultClient)
+            }
+            // 1枚で直る(実測)。上限 = 60fps の3枚(直らない形のページで毎回待たない)
+            for _ in 0..<3 {
+                Thread.sleep(forTimeInterval: 1.0 / 60)
+                let again = captureOnce(webView: webView, screen: screen)
+                guard case .success(let now) = again else { break }
+                first = again
+                if !now.isFixedBehind { break }
+            }
         }
         guard case .success(let captured) = first, let delay = captured.rereadDelay else { return first }
         Thread.sleep(forTimeInterval: delay)
@@ -174,7 +191,7 @@ enum InAppWebViewDOM {
                 frame: FTRect(x: frame.origin.x, y: frame.origin.y,
                               width: frame.width, height: frame.height),
                 depth: 0,
-                checked: (node.checked ?? false) ? true : nil,
+                checked: node.checked,   // オフも送る(省くと、オフのトグルボタンが状態の無いボタンと区別できない)
                 web: true))
             if area { elements[elements.count - 1].declareScroll(node.scroll ?? []) }
             frames.append(frame)
@@ -191,6 +208,7 @@ enum InAppWebViewDOM {
                         rereadDelay: WebViewDOM.rereadDelay(payload),
                         isBehindScroll: WebViewDOM.isBehindScroll(
                             origin: origin, insetX: Double(scrollView.adjustedContentInset.left),
-                            insetY: Double(scrollView.adjustedContentInset.top)))
+                            insetY: Double(scrollView.adjustedContentInset.top)),
+                        isFixedBehind: viewport.fixedBehind == true)
     }
 }

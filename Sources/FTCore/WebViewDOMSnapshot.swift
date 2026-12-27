@@ -41,7 +41,10 @@ public enum WebViewDOM {
           width: vv ? vv.width : window.innerWidth,
           height: vv ? vv.height : window.innerHeight,
           pageLeft: vv ? vv.pageLeft : window.scrollX,
-          pageTop: vv ? vv.pageTop : window.scrollY
+          pageTop: vv ? vv.pageTop : window.scrollY,
+          // 拡大もキーボードも無いのに可視ビューポートがずれている = 固定・貼り付く要素の配置が、送る前の位置のまま(`fixedBehind` の doc)
+          fixedBehind: !!vv && vv.scale === 1 && Math.abs(vv.width - window.innerWidth) <= 1 && Math.abs(vv.height - window.innerHeight) <= 1
+            && Math.max(Math.abs(vv.offsetLeft), Math.abs(vv.offsetTop)) > 2
         };
         if (clip) { viewport.offsetLeft = clip.left; viewport.offsetTop = clip.top; viewport.width = clip.width; viewport.height = clip.height; }
         // getBoundingClientRect はレイアウトビューポート基準。ピンチズーム中の可視範囲は
@@ -1114,7 +1117,16 @@ public enum WebViewDOM {
         /// 可視ビューポートの左上の文書座標(CSS px。`visualViewport.pageLeft/pageTop`)。`contentOrigin` の入力
         public var pageLeft: Double = 0
         public var pageTop: Double = 0
+        /// `position: fixed` / `sticky` の要素がスクロールの前の位置で答えているか(要素の枠も当たりも、送った量だけずれる)。
+        /// iOS の WKWebView は contentOffset を書いて送ると、負荷の高い機械で 0.25〜4 秒この状態が残る(実測。1px は端数で出るので 2px から)。
+        /// ずれたまま読んで、宿の名前の右のボタンの代わりに浮いたボタンを押した
+        public var fixedBehind: Bool?
     }
+
+    /// `fixedBehind` を解く: 今と同じ位置へ送り直すと、WebKit が固定の要素を置き直す(実測 8/8・約 20ms。位置は動かず scroll イベントも出ない)
+    public static let replaceFixedJavaScript =
+        "window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: 'instant' })"
+
 
     public struct Node: Decodable, Sendable {
         public var role: String

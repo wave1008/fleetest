@@ -90,5 +90,11 @@ final class ScrollSearchTruncationTests: XCTestCase {
         let result = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(scrollTo("row_hanare"))
         XCTAssertTrue(result.status.isSuccess, "\(result.status)")
         XCTAssertEqual(driver.swipes, 0)
+        // 型だけの代わり(`||.clickable`)は探索が使わない = 間引かれた木に当たる行があっても撮り直す
+        let typeOnly = TruncatingMidSearchDriver(truncatedUntil: 99, onlyAtCeiling: "row_hanare")
+        var step = scrollTo("row_hanare")
+        step.fallbacks = [FlowLocator(type: "clickable")]
+        _ = await StepExecutor(driver: typeOnly, isAndroid: false, tunables: RunTunables()).execute(step)
+        XCTAssertEqual(typeOnly.swipes, 0)
     }
 }

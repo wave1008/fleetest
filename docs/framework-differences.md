@@ -555,7 +555,7 @@ SwiftUI の pinch(SUT が枠で切り取っていなかった)・inputs S0030/40
 
 | 版・コミット | 内容 |
 |---|---|
-| iOS v418 | in-app ブリッジの `/hidekeyboard` が、焦点のある Web の欄(WKWebView の受け口)も resign で閉じる(FD-2.5。iPad は入力補助バーの Done が出ず、外側のタップでも Enter でも閉じなかった) |
+| iOS v418 | in-app ブリッジの `/hidekeyboard` が、焦点のある Web の欄(WKWebView の受け口)も resign で閉じる(FD-2.5。iPad は入力補助バーの Done が出ず、外側のタップでも Enter でも閉じなかった)。負荷の高い機械で送った直後に、`position: fixed` / `sticky` の要素が送る前の位置で読める状態(WKWebView。最長 4 秒残った)を、今と同じ位置への `scrollTo` で解いてから読む。Web の部品のオフ(`checked: false`)を省かずに送る |
 | iOS v402 | XCUITest ランナーは、打鍵の間に XCTest が失敗(キーボードのフォーカスが無い等)を記録した入力・Enter を失敗にする(Flutter の横向きで、欄が画面の外へ出た後の打鍵が成功で返っていた)。末尾へ置くためのタップは、キーボードの上の予測変換の帯を避けた欄の見えている部分に当てる(`CursorKeyPolicy.coveredTop`) |
 | iOS v398・Android v184 | XCUITest ランナーは、空と読めた伏せ字の欄へ当て推量の削除キー8本を送らない(打鍵はアプリの入力先へ届くので、Flutter で入力先がまだ前の欄のときに前の欄の8文字が消えたと見られる。伏せ字の欄は空白も `•` で値に出ると4つの UI フレームワークで実測。プレースホルダ自体が伏せ字の並びの欄だけ従来どおり送る)/ Android の `doubleTap` は `tap` と同じく、注入の直前に相手がまだその点に居るかを確かめ、居なければ押さずに引き直す |
 | — | React Native(iOS・inapp-boost)で、in-app の合成タップから約 0.54 秒以内に XCUITest の長押しを送ると、iPad・iPhone Duo でアプリの `onLongPress` が呼ばれない。ホストが前のタップから 0.75 秒空けてから送る(全フレームワーク共通・足りない分だけ待つ) |

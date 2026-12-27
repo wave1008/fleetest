@@ -586,6 +586,21 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         XCTAssertNil(els[0].placeholder)
     }
 
+    /// 固定の要素が前の位置で答えたら、指で動かしている間を除いて置き直させて読み直す。オフのトグルボタンは状態なしと区別して送る
+    func testTheInAppReaderReplacesFixedElementsLeftBehind() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("InAppBridge/Sources/InAppWebViewDOM.swift"), encoding: .utf8)
+        let from = try XCTUnwrap(source.range(of: "captured.isFixedBehind {"))
+        let block = source[from.upperBound...].prefix(900)
+        XCTAssertTrue(block.contains("!scroller.isTracking, !scroller.isDragging, !scroller.isDecelerating"))
+        XCTAssertTrue(block.contains("evaluateJavaScript(WebViewDOM.replaceFixedJavaScript"))
+        XCTAssertTrue(block.contains("captureOnce("))
+        XCTAssertTrue(source.contains("isFixedBehind: viewport.fixedBehind == true"))
+        XCTAssertTrue(source.contains("checked: node.checked,"))
+        let json = #"{"readyState":"complete","viewport":{"offsetLeft":0,"offsetTop":0,"scale":1,"width":402,"height":730,"pageLeft":0,"pageTop":620,"fixedBehind":true},"nodes":[]}"#
+        XCTAssertEqual(try WebViewDOM.decode(json).viewport?.fixedBehind, true)
+    }
+
     /// 追いついていれば原点は 0 から覆いの高さの間。スクロール直後の古い答え・上へ戻した直後はその外
     func testThePageIsBehindWhileItsOriginIsOutsideTheInset() {
         func behind(_ y: Double, _ x: Double = 0, inset: Double = 62) -> Bool {

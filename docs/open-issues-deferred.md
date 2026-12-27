@@ -809,6 +809,19 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 見直す条件: 画面の位置が戻る間を、読みを足さずに知る手段(ブリッジの応答に枠を載せる等)が入ったとき
 
 ### 据え置きの理由: アプリの作り
+### OI-1006 Compose Multiplatform の iOS アプリで、WebView を出している画面が、まれにアプリごと落ちる(Compose の中の EXC_BAD_ACCESS)
+- 状態: 再現済み
+- 確認: ca96341a5(2026-12-28)
+- 属性: 据え置き・アプリの作り
+- 運用: 再実行で通る。失敗文はクラッシュと .ips の場所を言う
+- 優先度: 低 — まれ・赤(誤った緑にはならない)
+- 費用: 不明 — Compose Multiplatform 側の直しが要る
+
+出典: E2EZ-CMP(2026-12-27・28)
+- 観測: M1Max の iPhone 18 Pro(iOS 27.3)・Compose Multiplatform 1.12.1・inapp-boost。55本の通し2回で 3件。3件とも起動から約 11.6 秒後・番地 0x8。他の殻(SwiftUI・Flutter・RN)では 0件
+- 原因の観測: スタックは `InteropWrappingView` の `actualAccessibilityContainer` ← `accessibilityContainer` ← UIAccessibility ← WebKit `applyAccessibilityFrameScreenPosition`。fleetest のコードは載っていない。Compose が何を失っているかは見ていない
+- 見直す条件: Compose Multiplatform の版を上げたとき(出なくなれば消す)・利用者のアプリで繰り返し出たとき
+
 ### OI-466 iOS の React Native の `@react-native-community/slider` に `setSliderValue` が両モードで効かない(部品が外側の箱を値の無いアクセシビリティの要素にして、中のスライダーを隠す)
 - 状態: 再現済み
 - 確認: 9fcdc0156(2026-12-01)

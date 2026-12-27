@@ -1550,7 +1550,7 @@ final class FTInAppBridge {
     /// 閉じたかは通知由来のキーボードの状態で確かめ、出たままなら 500(成功と言わない)
     private func handleHideKeyboard() throws -> InAppHTTPServer.Response {
         var resigned = false
-        try performWithSettle { _ in resigned = FTResignSelfDrawnTextInput() }
+        try performSettlingIfMoved { _ in resigned = FTResignSelfDrawnTextInput(); return resigned }
         guard resigned else {
             return .error("hideKeyboard is Android-only except for a focused React Native, Flutter or web text input"
                 + " (iOS cannot close the soft keyboard of other fields from the in-app bridge — use pressEnter)", status: 501)

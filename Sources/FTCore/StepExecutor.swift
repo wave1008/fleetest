@@ -876,7 +876,7 @@ public final class StepExecutor {
     var ambiguousMatchReplacedThisStep = false
 
     /// 天井の撮り直しで対象を拾ったステップの**後続読み**も天井にする per-step ラッチ。
-    /// 立てるのは StepExecutor+Actions.swift の撮り直し呼び出し箇所だけ(Assert のループは
+    /// 立てるのは操作(StepExecutor+Actions)・割り込みの範囲・スクロール探索の撮り直し(Assert のループは
     /// ループ内 var で完結し、後続読みが無いので立てない)。寿命はステップ
     /// (execute(_:fingerprint:) の入口で false に戻す)。
     /// `AppDriver.raiseElementLimitOnNextSnapshot` は次の1回だけ効く one-shot なので、

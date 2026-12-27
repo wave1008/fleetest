@@ -653,6 +653,8 @@ BOOL FTResignSelfDrawnTextInput(void) {
         [fr resignFirstResponder];
         return YES;
     }
+    // ネイティブの欄が入力中なら、裏の窓に残った Web の欄の焦点には触らない
+    if ([fr isKindOfClass:UITextField.class] || [fr isKindOfClass:UITextView.class]) return NO;
     // Web の欄は nil 宛ての sendAction では別のレスポンダが先に返る(iPad で実測)ので、受け口の側から探す
     for (UIView *v in ftTextReceivers()) {
         if (!v.isFirstResponder || !ftIsWebContent(v)) continue;
