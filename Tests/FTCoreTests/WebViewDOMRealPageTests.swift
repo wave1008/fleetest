@@ -231,6 +231,8 @@ final class WebViewDOMRealPageTests: XCTestCase {
             ("隠れた欄へ回す部品", 70, "a.focus()", "document.getElementById('hidden').focus()", "moved"),
             ("shadow の中", 170, "a.focus()", "host.shadowRoot.getElementById('d').focus()", "moved"),
             ("shadow の中・前の欄のまま", 170, "a.focus()", "", "elsewhere"),
+            ("押した欄より先に、別の shadow の欄に着いた", 70, "", "host.shadowRoot.getElementById('d').focus()", "elsewhere"),
+            ("押した欄より先に、別の iframe の欄に着いた", 170, "", "f.contentDocument.getElementById('c').focus()", "elsewhere"),
             ("iframe の中", 220, "a.focus()", "f.contentDocument.getElementById('c').focus()", "moved"),
             ("iframe の中・前の欄のまま", 220, "a.focus()", "", "elsewhere"),
             // 前の欄に重なって開いた別の欄(検索を押すと同じ所に開く検索の欄)

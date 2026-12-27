@@ -1182,9 +1182,15 @@ public enum WebViewDOM {
           while (own && own.isContentEditable && own.parentElement && own.parentElement.isContentEditable) own = own.parentElement;
           // 前に同じ所を押して着いた欄(隠れた欄へ焦点を回す部品の2手目)
           var landed = last && last.target === target ? last.landed : null, unseen = \(unseen);
-          var seen = [document].concat(root && root !== document ? [root] : []).reduce(function (all, at) {
-            return all.concat(Array.from(at.querySelectorAll(fields)));
-          }, []).filter(function (el) { return !unseen(el); });
+          // 焦点の読み(`deepActiveElement`)が入る所を全部見る(見落とした欄は「押した時に見えていなかった」と読まれる)
+          var seen = [];
+          (function collect(at) {
+            at.querySelectorAll('*').forEach(function (el) {
+              if (el.matches(fields) && !unseen(el)) seen.push(el);
+              if (el.shadowRoot) collect(el.shadowRoot);
+              if (el.tagName === 'IFRAME') { try { if (el.contentDocument) collect(el.contentDocument); } catch (e) {} }
+            });
+          })(document);
           window.__fleetestFocus = { target: target, own: own, prior: prior, landed: landed, seen: seen };
           return target ? 'marked' : 'unknown';
         })()
@@ -1211,11 +1217,11 @@ public enum WebViewDOM {
         })()
         """
 
-    /// 人に見えない欄か(大きさが無い・透明・画面の外へ追い出してある)
+    /// 人に見えない欄か(大きさが無い・透明・ページの左の外へ追い出してある)。上の外は見ない(枠の中で上へ送られた普通の欄と区別できない)
     private static let unseen = """
         (function (el) {
           var r = el.getBoundingClientRect(), at = el.ownerDocument.defaultView;
-          return r.width < 2 || r.height < 2 || r.right + at.scrollX <= 0 || r.bottom + at.scrollY <= 0 || getComputedStyle(el).opacity === '0'
+          return r.width < 2 || r.height < 2 || r.right + at.scrollX <= 0 || getComputedStyle(el).opacity === '0'
             || !!el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         })
         """
