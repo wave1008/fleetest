@@ -77,7 +77,8 @@ class 設定ありの部品を同じ書き方で操作できること {
             scene(2, "続けて次の欄") {
                 action {
                     scrollTo("クーポン")
-                    type("クーポン:belowInput", "SPRING")
+                    // 見えている「クーポン」の文字は aria-hidden(支援技術から隠した文字)で一覧に載らず、欄がその名前を持つ
+                    type("クーポン", "SPRING")
                     hideKeyboard()
                 }.expectation {
                     select("#txt_last").textIs("last=coupon:SPRING")

@@ -213,22 +213,32 @@ extension StepExecutor {
                 focusSetByClear = true
                 // **消去の後は撮り直した木で引き直してから撃つ**(ClearOutcome の doc)。最後の撮影が別のドライバなら
                 // actingDriver で撮る。引けなければ撃たない(撃つ前の ref で打つと別の欄へ入って成功を報告した)
-                let current: SnapshotResponse
+                let afterClear: SnapshotResponse
                 if let actingSnapshot {
-                    current = actingSnapshot
+                    afterClear = actingSnapshot
                 } else {
                     // one-shot なので撮る前に arm し直す(elementLimitCeilingLatchedThisStep の doc)
                     if elementLimitCeilingLatchedThisStep {
                         actingDriver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
                     }
                     let snapStart = clock.now
-                    current = try await actingDriver.snapshot()
+                    afterClear = try await actingDriver.snapshot()
                     phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
                 }
                 otherFieldWatch.beforeClear = snapshot.elements
-                noteOtherFieldLoss(target: element, before: snapshot.elements, after: current.elements, stage: "clear")
-                var relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: current)
-                var relocatedSnapshot = current
+                noteOtherFieldLoss(target: element, before: snapshot.elements, after: afterClear.elements, stage: "clear")
+                var relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: afterClear)
+                var relocatedSnapshot = afterClear
+                // 1回の読みは、キーボードが上がってページが欄まで送られる途中のことがある(Android の WebView: 欄が画面の外に居る木で
+                // 「消えた」と決めて赤になった)。引けなかった回だけ、動きが止まってから撃つ側のドライバで読み直す
+                if relocated == nil {
+                    _ = try await settledSignature(phase: &phase)
+                    let snapStart = clock.now
+                    relocatedSnapshot = try await actingDriver.snapshot(bypassingCache: actingDriver.supportsCacheBypass)
+                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - snapStart)
+                    relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: relocatedSnapshot)
+                }
+                let current = relocatedSnapshot
                 // 閉じる手の失敗は握る: 投げると「消した・打っていない」の失敗文(clearLostTargetMessage)が生のエラーに化ける。
                 // **中断だけは投げ直す**(run の停止を「欄が見つからない」に化けさせない)
                 var keyboardClosed = false

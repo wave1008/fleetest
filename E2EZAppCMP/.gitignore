@@ -1,0 +1,8 @@
+build/
+.gradle/
+local.properties
+dist/
+iosApp/build/
+# 実機用(scripts/build-ios-device.sh)。シミュレータ版と DerivedData を分けてある
+iosApp/build-device/
+.DS_Store

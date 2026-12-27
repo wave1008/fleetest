@@ -821,6 +821,12 @@ extension MCPServer {
                 SlowCallWatchdog.mark(Self.readingAfterClearPhase)
                 var afterClear: SnapshotResponse? = try await readAfterClear()
                 var refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
+                // キーボードが上がってページが欄まで送られる途中の読みは欄を持たない(Android の WebView)。引けなかった回だけ、間を置いて読み直す(DSL も同じ)
+                for _ in 0..<Self.changeSettleRereads where refoundField == nil {
+                    try await Task.sleep(nanoseconds: UInt64(max(0, settleWaitSeconds) * 1_000_000_000))
+                    afterClear = try await readAfterClear()
+                    refoundField = afterClear.flatMap { Self.relocateAfterClear(priorElement, in: $0.elements) }
+                }
                 if refoundField == nil, let shown = afterClear, KeyboardWait.isShown(shown),
                    (try? await closeKeyboardWithoutEnter(typeDriver, args: args)) == .closed {
                     // キーボードが欄を押し下げて木から消す形(横向き・全画面 IME・CMP)。DSL と同じく閉じて一度だけ引き直す
