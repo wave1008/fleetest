@@ -597,7 +597,7 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         XCTAssertTrue(block.contains("scroller.isScrollAnimating { return }"))
         XCTAssertTrue(block.contains("evaluateJavaScript(WebViewDOM.replaceFixedJavaScript"))
         XCTAssertTrue(block.contains("if now.isBehindScroll { continue }"))
-        XCTAssertTrue(block.contains("WebViewDOM.fixedBehindNote"))
+        XCTAssertTrue(source.contains("WebViewDOM.fixedBehindNote"))
         XCTAssertTrue(block.contains("captureOnce("))
         XCTAssertTrue(source.contains("isFixedBehind: viewport.fixedBehind == true"))
         XCTAssertTrue(source.contains("checked: node.checked,"))

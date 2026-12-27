@@ -106,6 +106,14 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         XCTAssertEqual(atScreenEdge.height, 30, "画面の下端(650)で切れている")
         let atCardEdge = try XCTUnwrap(frame(cardHeight: 148))
         XCTAssertEqual(atCardEdge.height, 8, "カードの下端(648)で切れている")
+        // 横に切れた物は横だけを詰める(画面の下端で縦に切れていることは残る)
+        let both = try XCTUnwrap(node(try scan(body: """
+        { tag: "body", rect: { left: 0, top: 0, width: 402, height: 2000 }, children: [
+          { tag: "div", overflowX: "hidden", overflowY: "hidden", rect: { left: 16, top: 500, width: 370, height: 320 },
+            children: [ { tag: "button", id: "card", text: "金沢", rect: { left: 300, top: 640, width: 200, height: 30 } } ] } ] }
+        """), id: "card"))
+        XCTAssertEqual(both.width, 86, "棚の右端(386)で切れている")
+        XCTAssertEqual(both.height, 30)
     }
 
     // MARK: - テキスト塊の id

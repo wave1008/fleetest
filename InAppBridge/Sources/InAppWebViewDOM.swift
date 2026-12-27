@@ -77,6 +77,15 @@ enum InAppWebViewDOM {
     /// 指定 WKWebView の DOM を読み、画面座標の要素列にして返す。
     /// **読めなかったときは理由を返す**(呼び出し側が申告に載せる)。
     static func capture(webView: WKWebView, screen: CGRect) -> Result<Captured, Unread> {
+        captureSettled(webView: webView, screen: screen).map { captured in
+            guard captured.isFixedBehind else { return captured }
+            var left = captured
+            left.note = [left.note, WebViewDOM.fixedBehindNote].compactMap { $0 }.joined(separator: "; ")
+            return left
+        }
+    }
+
+    private static func captureSettled(webView: WKWebView, screen: CGRect) -> Result<Captured, Unread> {
         var first = captureOnce(webView: webView, screen: screen)
         // スクロールの直後は、ページがまだ前の位置で答える。上限 = 60fps の約12枚(追いつかなくても読めた物を使う)
         for _ in 0..<12 {
@@ -106,10 +115,6 @@ enum InAppWebViewDOM {
                 if now.isBehindScroll { continue }
                 first = again
                 if !now.isFixedBehind { break }
-            }
-            if case .success(var left) = first, left.isFixedBehind {
-                left.note = [left.note, WebViewDOM.fixedBehindNote].compactMap { $0 }.joined(separator: "; ")
-                first = .success(left)
             }
         }
         guard case .success(let captured) = first, let delay = captured.rereadDelay else { return first }

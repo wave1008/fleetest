@@ -13,7 +13,8 @@ extension StepExecutor {
     /// **XCUITest の木はモーダルの裏の要素も残す**ので、見つかっただけで採らない = 可視性検証が無効・読めなかった回は採らない
     /// `matchedText`: テキスト比較(textIs 等)から呼ぶときの「その要素の値が期待に合えば、画面で確かめる文字」。nil を返す要素は
     /// 期待に合わない = 採らない(`xcuitestTreeNoMatch`)。存在のアサーションは渡さない(ラベルで確かめる)
-    func appXCUITestTreeMatch(step: FlowStep, phase: inout PhaseAccumulator,
+    /// `page` = 呼び手が最後に読んだ in-app の木(覆いの確かめ。読み直すと、DOM を読めない WebView で XCUITest の木をもう1回読み、照会した木の ref が古くなる)
+    func appXCUITestTreeMatch(step: FlowStep, page: SnapshotResponse?, phase: inout PhaseAccumulator,
                               matchedText: ((ElementInfo, SnapshotResponse) -> String?)? = nil) async throws -> ElementInfo? {
         // 可視性検証が無効なら下の「文字を読めた」でも落ちる。ここは XCUITest の木を読む手間を省くだけ
         guard !isAndroid, let xcuitest = typeDriver, let bundleID = consultBundleID() else { return nil }
@@ -26,7 +27,6 @@ extension StepExecutor {
             noteCodesThisStep.insert(.xcuitestTreeNoMatch)
             return nil
         }
-        guard await !isCoveredByPage(element, in: tree) else { return nil }
         let textToVerify: String
         if let matchedText {
             guard let text = matchedText(element, tree) else {
@@ -37,6 +37,7 @@ extension StepExecutor {
         } else {
             textToVerify = element.label ?? step.locator?.label ?? ""
         }
+        guard !isCoveredByPage(element, in: tree, page: page) else { return nil }
         let notesBefore = noteCodesThisStep
         let pixelsBefore = pixelsShowedTextThisStep
         pixelsShowedTextThisStep = false
@@ -83,10 +84,9 @@ extension StepExecutor {
         return element
     }
 
-    /// 見つけた物の場所に、ページの別の部品が見えている(`WebPageCover`)。XCUITest の読みと同じ時点の in-app の木で比べる
-    private func isCoveredByPage(_ element: ElementInfo, in tree: SnapshotResponse) async -> Bool {
-        guard tree.elements.contains(where: { $0.type.lowercased() == "webview" }), let page = try? await driver.snapshot(),
-              WebPageCover.cover(of: element, in: tree.elements, page: page.elements) != nil else { return false }
+    /// 見つけた物の場所に、ページの別の部品が見えている(`WebPageCover`)
+    private func isCoveredByPage(_ element: ElementInfo, in tree: SnapshotResponse, page: SnapshotResponse?) -> Bool {
+        guard let page, WebPageCover.cover(of: element, in: tree.elements, page: page) != nil else { return false }
         noteCodesThisStep.insert(.xcuitestTreeUnverified)
         return true
     }
@@ -256,7 +256,7 @@ extension StepExecutor {
     /// 見つかって **XCUITest が押せる(`isHittable`)と答えた**ときだけ、その木とドライバで撃つ(XCUITest の木はモーダルの裏の要素も残す =
     /// 見つかっただけでは採らない。押せるかの判定はデバイスの答えに任せる)。標準アプリのリマインダーの新規行の入力欄は in-app の木に
     /// 出ず、XCUITest の木にだけ出た。前面の確かめは `appXCUITestTreeMatch` と同じ(XCUITest の木の読みは activate する)
-    func appXCUITestTreeActionTarget(step: FlowStep, action: String,
+    func appXCUITestTreeActionTarget(step: FlowStep, action: String, page: SnapshotResponse?,
                                      phase: inout PhaseAccumulator) async -> (element: ElementInfo, usedFallback: FlowLocator?,
                                                                              snapshot: SnapshotResponse, driver: AppDriver)? {
         guard !isAndroid, let xcuitest = typeDriver, PreFireGuard.keyboardSensitiveActions.contains(action),
@@ -264,7 +264,7 @@ extension StepExecutor {
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return nil }
         guard let (element, usedFallback) = LocatorResolver.resolve(step: step, in: tree),
               (try? await xcuitest.hitTest(ref: element.ref)) == .hittable(true),
-              await !isCoveredByPage(element, in: tree) else { return nil }
+              !isCoveredByPage(element, in: tree, page: page) else { return nil }
         noteCodesThisStep.insert(.actedViaXCUITestTree)
         return (element, usedFallback, tree, xcuitest)
     }

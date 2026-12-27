@@ -625,6 +625,19 @@ public enum WebViewDOM {
           o.width = o.right - o.left; o.height = o.bottom - o.top;
           return o;
         }
+        // 枠に切られて中心が見えていない部品は、見えている部分を枠にする(撃つ点は枠の中心)。軸ごとに見る。
+        // 縦に窓の縁で切れた物は元の枠のまま渡す(詰めると、ホストが「画面からはみ出している = 送って寄せる」と読めない)。
+        // 横は、窓の縁に着いた棚の半分見えているカードも詰める(縦の送りでは寄せられない)
+        function trimmed(rect, seen) {
+          var f = overlap(seen, { left: viewport.offsetLeft, top: viewport.offsetTop, right: visRight, bottom: visBottom }), o = overlap(rect, f);
+          var x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2;
+          var inner = f.left > viewport.offsetLeft || f.top > viewport.offsetTop || f.right < visRight || f.bottom < visBottom;
+          var across = inner && (x < f.left || x > f.right);
+          var along = (y < f.top && f.top > viewport.offsetTop) || (y > f.bottom && f.bottom < visBottom);
+          var t = { left: across ? o.left : rect.left, right: across ? o.right : rect.right, top: along ? o.top : rect.top, bottom: along ? o.bottom : rect.bottom };
+          t.width = t.right - t.left; t.height = t.bottom - t.top;
+          return t;
+        }
         function cuts(p) {
           if (p === document.documentElement || (p === document.body && scrollers.indexOf(p) < 0)) return false;
           var s = css(p);
@@ -719,12 +732,7 @@ public enum WebViewDOM {
             if (!box) return -1;
             rect = box;
           }
-          // 枠に切られて中心が見えていない部品は、見えている部分を枠にする(撃つ点は枠の中心)。
-          // 窓の縁で切れた物は元の枠のまま渡す(詰めると、ホストが「画面からはみ出している = 送って寄せる」と読めない)
-          var x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
-          var frame = overlap(seen, { left: viewport.offsetLeft, top: viewport.offsetTop, right: visRight, bottom: visBottom });
-          if ((x < frame.left && frame.left > viewport.offsetLeft) || (x > frame.right && frame.right < visRight)
-            || (y < frame.top && frame.top > viewport.offsetTop) || (y > frame.bottom && frame.bottom < visBottom)) rect = box;
+          rect = trimmed(rect, seen);
           node.x = rect.left; node.y = rect.top; node.width = rect.width; node.height = rect.height;
           // 送れる枠を跨ぐ親子は作らない(木は枠ごとに並べる)
           if (host >= 0 && nodes[host].within === node.within) node.host = host;
@@ -1011,10 +1019,13 @@ public enum WebViewDOM {
             if (nodes.length >= MAX_NODES) { stopped = true; return; }
             node.x = left + node.x * zoomX; node.y = top + node.y * zoomY; node.width *= zoomX; node.height *= zoomY;
             if (node.role === "scroller") { scrollers.push(null); areas.push(node); }
-            var box = overlap({ left: node.x, top: node.y, right: node.x + node.width, bottom: node.y + node.height }, seen);
+            var whole = { left: node.x, top: node.y, right: node.x + node.width, bottom: node.y + node.height };
+            var box = overlap(whole, seen);
             // 枠の番号は送れる枠の出てきた順で数えるので、枠そのものは見えていなくても載せる
             if (node.role !== "scroller" && (box.width < 2 || box.height < 2 || hitAt((box.left + box.right) / 2, (box.top + box.bottom) / 2) !== el)) return;
             if (node.role === "scroller" && box.width >= 2 && box.height >= 2) { node.x = box.left; node.y = box.top; node.width = box.width; node.height = box.height; }
+            // 中の窓の縁は、外から見れば枠の縁
+            if (node.role !== "scroller") { whole = trimmed(whole, seen); node.x = whole.left; node.y = whole.top; node.width = whole.width; node.height = whole.height; }
             node.within = node.within === undefined ? own.within : node.within + base;
             var parent = node.host === undefined ? host : moved[node.host];
             delete node.host;

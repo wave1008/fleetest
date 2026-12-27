@@ -788,7 +788,7 @@ extension StepExecutor {
             resolvedElementThisStep = stale.element
             return .passed(fallback: stale.fallback)
         }
-        if let found = try await appXCUITestTreeMatch(step: step, phase: &phase) {
+        if let found = try await appXCUITestTreeMatch(step: step, page: lastSnapshot, phase: &phase) {
             resolvedElementThisStep = found
             noteCodesThisStep.insert(.foundInXCUITestTree)
             return .passed
@@ -1031,7 +1031,7 @@ extension StepExecutor {
         // 確かめられたときだけ緑(見つかっただけ・値が違うだけでは結論を変えない = 失敗の文言は従来どおり)
         // idIs は照会しない: id は画面に描かれず可視性検証を切っている(DSL が occlusionGuard: false)ので採れないうえ、
         // 照会すると「可視性検証が無効なので照会しなかった」(xcuitest-tree-not-consulted)という誤った注記が付く
-        if !found, assert != "idEquals", let consulted = try await appXCUITestTreeMatch(step: step, phase: &phase, matchedText: { element, tree in
+        if !found, assert != "idEquals", let consulted = try await appXCUITestTreeMatch(step: step, page: lastSnapshot, phase: &phase, matchedText: { element, tree in
             let value = assert.hasPrefix("value") ? TypeReadback.assertedValue(of: element, in: tree.elements) : element.label
             return LocatorResolver.matchedText(value, expected: expected, assert: assert,
                                                normalization: step.textNormalization)

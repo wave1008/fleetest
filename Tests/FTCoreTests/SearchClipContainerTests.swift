@@ -70,4 +70,23 @@ final class SearchClipContainerTests: XCTestCase {
         XCTAssertEqual(ContainerGeometry.searchClipContainer(of: more, in: elements, inferring: true),
                        ContainerGeometry.clippingContainer(of: more, in: elements, inferring: true))
     }
+
+    /// E2EZ-CMP(Android)で観測した木: 宿のカードは WebView の下端(2784)より下(3112)まで続き、中の文字は下端で切れている。
+    /// カードのままだと画面(2856)とだけ重なって「収まっている」と読み、送らずに止まった。アプリの部品の箱は従来のまま
+    func testBoxInsideAPageIsCutByTheWebView() {
+        func tree(web: Bool?) -> [ElementInfo] {
+            func e(_ ref: Int, _ type: String, _ r: FTRect, _ depth: Int, web: Bool?) -> ElementInfo {
+                ElementInfo(ref: ref, type: type, identifier: nil, label: "x", value: nil, placeholder: nil, enabled: true, frame: r, depth: depth, web: web)
+            }
+            return [e(1, "webView", FTRect(x: 0, y: 300, width: 1280, height: 2484), 1, web: nil),
+                    e(2, "button", FTRect(x: 48, y: 2132, width: 1184, height: 980), 2, web: web),
+                    e(3, "image", FTRect(x: 48, y: 2132, width: 1184, height: 592), 3, web: web),
+                    e(4, "staticText", FTRect(x: 96, y: 2760, width: 1088, height: 88), 3, web: web)]
+        }
+        let page = tree(web: true), cut = ContainerGeometry.searchClipContainer(of: page[3], in: page, inferring: true)
+        XCTAssertEqual(cut, FTRect(x: 48, y: 2132, width: 1184, height: 652))
+        XCTAssertTrue(TapTargetGeometry.isClippedByViewport(page[3], screen: cut ?? .init(x: 0, y: 0, width: 0, height: 0)))
+        let app = tree(web: nil)
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: app[3], in: app, inferring: true), app[1].frame)
+    }
 }

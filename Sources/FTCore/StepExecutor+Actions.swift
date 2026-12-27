@@ -777,7 +777,7 @@ extension StepExecutor {
             }
         }
         // inapp-boost: in-app の木で解けない対象は、キーボードを閉じる・指紋で直す前に XCUITest の木を1回照会する(DR-202)
-        if resolved == nil, action != "select", let c = await appXCUITestTreeActionTarget(step: step, action: action, phase: &phase) {
+        if resolved == nil, action != "select", let c = await appXCUITestTreeActionTarget(step: step, action: action, page: snapshot, phase: &phase) {
             (resolved, snapshot, actingDriver, switchedToFallbackDriver) = ((c.element, c.usedFallback), c.snapshot, c.driver, true)
             actsOnFallbackTreeThisStep = true
         }

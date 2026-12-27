@@ -69,10 +69,12 @@ public enum DeclaredScrollEdge {
     /// (Web の頁を送って画面の中央に現れた会話の枠へ切り替え、枠の中だけを送って「端に着いた」と赤にした。E2EZ・iPhone Duo)
     static func skippedSearchContainer(step: FlowStep, before: SnapshotResponse, in snapshot: SnapshotResponse, moved: FTRect?) -> ElementInfo? {
         guard var outer = scrollContainerElement(step: step, in: snapshot, vertical: true) else { return nil }
-        // 縮むヘッダの下の一覧は枠の縦が変わる = 縦の位置と高さは比べない
+        // 縮むヘッダの下の一覧は枠の縦が変わる = 縦の位置と高さは比べない。Web の枠はページと一緒に動き、id も無いことが多い(同じ幅の別の枠と
+        // 見分けられない)ので、縦も同じ = ページが動いていないときだけ同じ枠とする
         func wasThere(_ e: ElementInfo) -> Bool {
             before.elements.contains { $0.scrollable == true && $0.type == e.type && $0.identifier == e.identifier
-                && abs($0.frame.x - e.frame.x) < 1 && abs($0.frame.width - e.frame.width) < 1 }
+                && abs($0.frame.x - e.frame.x) < 1 && abs($0.frame.width - e.frame.width) < 1
+                && (e.web != true || ContainerGeometry.sameFrame($0.frame, e.frame)) }
         }
         if !wasThere(outer) {
             guard let around = ContainerGeometry.scrollContainers(in: snapshot, vertical: true)
@@ -82,7 +84,7 @@ public enum DeclaredScrollEdge {
         }
         guard let moved, let inner = ContainerGeometry.scrollContainers(in: snapshot, vertical: true)
                   .first(where: { ContainerGeometry.sameFrame($0.frame, moved) }),
-              !ContainerGeometry.sameFrame(inner.frame, outer.frame),
+              !ContainerGeometry.sameFrame(inner.frame, outer.frame), wasThere(inner),
               TapTargetGeometry.contains(outer.frame, inner.frame),
               inner.scrollAxis != "horizontal", !TypeReadback.isTextInput(inner),
               !ContainerGeometry.runsOtherAxis(inner, in: snapshot.elements, vertical: true) else { return outer }

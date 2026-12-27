@@ -84,9 +84,14 @@ final class WebPageCoverTests: XCTestCase {
     private static let tree = [e(1, "webView", nil, 44, 600, depth: 1), bulk]
 
     func testAnotherPartShownAtTheSamePlaceIsTheCover() {
-        func cover(_ label: String, web: Bool? = true, y: Double = 44, tree: [ElementInfo] = Self.tree) -> String? {
-            WebPageCover.cover(of: Self.bulk, in: tree, page: [Self.e(9, "staticText", label, y, 40, depth: 1, web: web)])?.label
+        func cover(_ label: String, type: String = "staticText", web: Bool? = true, y: Double = 44, note: String? = nil, tree: [ElementInfo] = Self.tree) -> String? {
+            var page = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                        elements: [Self.e(9, type, label, y, 40, depth: 1, web: web)], truncatedCount: 0)
+            page.note = note
+            return WebPageCover.cover(of: Self.bulk, in: tree, page: page)?.label
         }
+        XCTAssertNil(cover("日付", type: "textField"), "欄は、読みに載らない文字(地域に合わせた日付)を自分で描く")
+        XCTAssertNil(cover("last=select", note: "2 web component(s) are not readable"), "読めない部分がある")
         XCTAssertEqual(cover("last=select"), "last=select")
         XCTAssertNil(cover("last=select", y: 300), "その場所には何も載っていない")
         XCTAssertNil(cover("1件を選択中 まとめて取り消す"), "文の全体")

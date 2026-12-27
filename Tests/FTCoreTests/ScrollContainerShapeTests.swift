@@ -132,6 +132,14 @@ final class ScrollContainerShapeTests: XCTestCase {
         }
         XCTAssertEqual(picked(before: tree(chat: nil), after: tree(chat: chat)), "page")
         XCTAssertEqual(picked(before: tree(chat: rect(32, 240, 318, 200)), after: tree(chat: chat)), "chat", "前から居た枠(縦だけ変わった)")
+        XCTAssertEqual(DeclaredScrollEdge.skippedSearchContainer(step: step, before: tree(chat: nil), in: tree(chat: chat), moved: chat)?.identifier, "page")
+        // Web の枠は id が無く同じ幅の物が並ぶ: 縦の位置が違えば別の枠
+        func web(_ y: Double) -> SnapshotResponse {
+            var box = el(2, rect(32, y, 318, 264), depth: 2, id: nil, scrollable: true, actions: ["up", "down"])
+            box.web = true
+            return snapshot([el(1, page, depth: 1, id: "page", scrollable: true), box], width: 382, height: 678)
+        }
+        XCTAssertEqual(picked(before: web(80), after: web(200)), "page")
         XCTAssertNil(picked(before: tree(chat: nil, pageScrolls: false), after: tree(chat: chat, pageScrolls: false)))
     }
 

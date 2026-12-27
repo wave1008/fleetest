@@ -296,7 +296,11 @@ public enum ContainerGeometry {
            !canHold(clipped, element.frame) {
             return scroller.frame
         }
-        return tight
+        // ページの部品の箱(カード等)は WebView の縁の先まで続く枠のまま届くので、WebView の枠で切る(切らないと、カードの中の
+        // 半分切れた文字を「箱に収まっている」と読んで送らなかった = E2EZ-CMP の「京都旅館 01」(下端 2848・WebView の下端 2784))。
+        // 重ならない箱はそのまま返す(容器の外と読む側の答えを変えない)
+        guard let page = enclosingWebFrame(of: element, at: index, in: elements) else { return tight }
+        return ScrollGeometry.intersection(tight, page) ?? tight
     }
 
     /// ページの部品を包む WebView の枠。ページは WebView の外には描かれない(実測: iPad の WebView は画面の下端より 20pt 上で終わり、
