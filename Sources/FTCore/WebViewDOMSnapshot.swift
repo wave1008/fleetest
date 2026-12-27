@@ -1144,6 +1144,62 @@ public enum WebViewDOM {
     public static let replaceFixedJavaScript =
         "window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: 'instant' })"
 
+    /// 欄を押す前に、押す点の要素と今の焦点をページに覚えさせる(点は WKWebView のローカル座標。変換は `localRect` + `contentOrigin` の逆)。
+    /// 答えは後の `focusMovedJavaScript` が使う。**枠でなく要素で比べる**(キーボードが出るとページが動き、押した点は別の物の上になる)
+    public static func markFocusTargetJavaScript(x: Double, y: Double, zoomScale: Double,
+                                                 contentOffsetX: Double, contentOffsetY: Double) -> String {
+        let zoom = zoomScale > 0 ? zoomScale : 1
+        return """
+        (function () {
+          var v = window.visualViewport, s = v && v.scale > 0 ? v.scale : 1;
+          var x = (\(x) - ((v ? v.pageLeft : window.scrollX) * \(zoom) - \(contentOffsetX))) / s + (v ? v.offsetLeft : 0);
+          var y = (\(y) - ((v ? v.pageTop : window.scrollY) * \(zoom) - \(contentOffsetY))) / s + (v ? v.offsetTop : 0);
+          var target = document.elementFromPoint(x, y);
+          while (target) {
+            var inner = null;
+            if (target.tagName === 'IFRAME') {
+              var frame = target.getBoundingClientRect(), page = null;
+              try { page = target.contentDocument; } catch (e) {}
+              if (page) { x -= frame.left + target.clientLeft; y -= frame.top + target.clientTop; inner = page.elementFromPoint(x, y); }
+            } else if (target.shadowRoot) { inner = target.shadowRoot.elementFromPoint(x, y); }
+            if (!inner || inner === target) break;
+            target = inner;
+          }
+          var prior = \(deepActiveElement), r = prior && prior.getBoundingClientRect();
+          window.__fleetestFocus = { target: target, prior: prior, priorIsThere: !!(r && target && prior.ownerDocument === target.ownerDocument
+            && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) };
+          return target ? 'marked' : 'unknown';
+        })()
+        """
+    }
+
+    /// 押した欄へ焦点が移ったか: 'moved' / 'elsewhere'(まだ前の欄か、どこにも無い)/ 'unknown'(覚えた要素が無い・ページから消えた)。
+    /// 焦点が前と別の要素になったら移ったと読む(押した欄が中の隠れた欄へ焦点を回す部品がある)
+    public static let focusMovedJavaScript = """
+        (function () {
+          var m = window.__fleetestFocus, a = \(deepActiveElement);
+          if (!m || !m.target || !m.target.isConnected) return 'unknown';
+          if (!a) return 'elsewhere';
+          if (a !== m.prior || m.priorIsThere || a.contains(m.target)) return 'moved';
+          var label = m.target.closest('label');
+          return label && label.control === a ? 'moved' : 'elsewhere';
+        })()
+        """
+
+    /// 焦点のある要素(同じオリジンの iframe と shadow root の中まで。body だけなら null)
+    private static let deepActiveElement = """
+        (function () {
+          var a = document.activeElement;
+          while (a) {
+            var inner = a.shadowRoot && a.shadowRoot.activeElement;
+            if (a.tagName === 'IFRAME') { try { inner = a.contentDocument && a.contentDocument.activeElement; } catch (e) {} }
+            if (!inner || inner === a) break;
+            a = inner;
+          }
+          return !a || a === a.ownerDocument.body || a === a.ownerDocument.documentElement ? null : a;
+        })()
+        """
+
     /// 置き直せなかったときの注記(押し間違いの原因を結果から辿れるように)
     public static let fixedBehindNote =
         "elements fixed to the page's edges may be listed where they were before the last scroll (the page had not placed them again)"

@@ -94,6 +94,37 @@ final class PresentedOverlayTapWaitTests: XCTestCase {
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap(") }.last, "primary.tap(ref:14)", "\(log.entries)")
     }
 
+    /// 前の画面の部品が残った木で断られ、読み直してダイアログだけになった回も、押す前の確かめを最初から通す = 待ってから新しい木で押す
+    func testATreeReplacedAfterAStaleCoverStillWaitsForTheDialog() async {
+        func part(_ ref: Int, _ type: String, _ id: String, y: Double, height: Double, depth: Int, scrollable: Bool? = nil) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: id, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 16, y: y, width: 370, height: height), depth: depth, scrollable: scrollable)
+        }
+        let dialog = [part(13, "other", "dialog", y: 380, height: 120, depth: 1, scrollable: true),
+                      part(14, "button", "btn_dialog_ok", y: 427, height: 48, depth: 2)]
+        let mixed = dialog + [part(20, "other", "list_old", y: 400, height: 100, depth: 1, scrollable: true),
+                              part(21, "button", "row_old", y: 440, height: 60, depth: 2),
+                              part(22, "staticText", "txt_above", y: 0, height: 380, depth: 1), part(23, "staticText", "txt_below", y: 500, height: 300, depth: 1)]
+        let log = CallLog()
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [screenTree])
+        driver.systemTouch = true
+        driver.afterTap = { [unowned driver] in
+            driver.snapshotElements = [mixed]
+            driver.hitTestQueryAnswer = .hittable(false)
+        }
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(),
+                                    uiFramework: .reactNative)
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_show_dialog")))
+        driver.afterHitTestQuery = { [unowned driver] in
+            driver.snapshotElements = [dialog]
+            driver.hitTestQueryAnswer = .hittable(true)
+        }
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "btn_dialog_ok")))
+        XCTAssertTrue(outcome.driverFallback?.contains("was gone when it was read again") == true, "\(outcome.status) \(outcome.driverFallback ?? "nil")")
+        XCTAssertTrue(outcome.notes.contains(.waitedForPresentedOverlay), "\(outcome.notes)")
+        XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.tap(") }.last, "primary.tap(ref:14)", "\(log.entries)")
+    }
+
     /// 待った後に読み直した木に対象が居なければ**撃たずに失敗**(待つ前の木の ref は、読み直した木では別の要素を指しうる)
     func testTheTapIsRefusedWhenTheTargetIsGoneAfterTheWait() async {
         let log = CallLog()

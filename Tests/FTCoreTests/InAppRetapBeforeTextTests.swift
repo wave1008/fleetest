@@ -32,6 +32,12 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             XCTAssertNotNil(gate, "\(name) は叩き直しの判定を通る")
             XCTAssertNotNil(tap)
             if let gate, let tap { XCTAssertLessThan(gate.lowerBound, tap.lowerBound, "\(name) の合成タップは判定の後ろ") }
+            // Web の欄: 押す前に相手を覚え、焦点がページの中で移ってから書く(受け口はページに1つ = 前の欄を消した)
+            let mark = body.range(of: "let page = markPageFocus(ref: ref)"), wait = body.range(of: "try requirePageFocusMoved(page,")
+            let write = body.range(of: name.contains("Clear") ? "FTClearTextInFirstResponder()" : "FTInsertTextIntoFirstResponder(")
+            if let mark, let tap, let wait, let write {
+                XCTAssertTrue(mark.lowerBound < tap.lowerBound && tap.lowerBound < wait.lowerBound && wait.lowerBound < write.lowerBound, name)
+            } else { XCTFail("\(name): Web の焦点の確かめが無い") }
             // 焦点のタップの点はキーボードを避ける(中心のままキーを押して焦点の別の欄へ打鍵が入った。OI-163 ①)
             XCTAssertTrue(body.contains("point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)\n                    self.synthTap(window, point)"),
                           "\(name) の焦点のタップがキーボードを避けていない")

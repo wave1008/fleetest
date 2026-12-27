@@ -124,6 +124,48 @@ enum InAppWebViewDOM {
         return first
     }
 
+    /// 欄を押す直前: 押す点(窓の座標)の要素と今の焦点をページに覚えさせる。覚えられなければ false(焦点は確かめない)
+    static func markFocusTarget(webView: WKWebView, at point: CGPoint) -> Bool {
+        evaluate(webView) {
+            let local = webView.convert(point, from: nil), scroller = webView.scrollView
+            return WebViewDOM.markFocusTargetJavaScript(
+                x: Double(local.x), y: Double(local.y), zoomScale: Double(scroller.zoomScale),
+                contentOffsetX: Double(scroller.contentOffset.x), contentOffsetY: Double(scroller.contentOffset.y))
+        } == "marked"
+    }
+
+    /// 押した欄へページの焦点が移ったか。答えが無い・分からないは nil
+    static func focusMoved(webView: WKWebView) -> Bool? {
+        switch evaluate(webView, { WebViewDOM.focusMovedJavaScript }) {
+        case "moved": return true
+        case "elsewhere": return false
+        default: return nil
+        }
+    }
+
+    /// 1往復で文字列を受け取る(スレッド契約は capture と同じ)
+    private static func evaluate(_ webView: WKWebView, _ script: @escaping () -> String) -> String? {
+        precondition(!Thread.isMainThread, "must not be called on main (deadlocks waiting for evaluateJavaScript)")
+        guard !disabled else { return nil }
+        let semaphore = DispatchSemaphore(value: 0), box = AnswerBox()
+        DispatchQueue.main.async {
+            webView.evaluateJavaScript(script(), in: nil, in: WKContentWorld.defaultClient) { result in
+                if case .success(let value) = result { box.set(value as? String) }
+                semaphore.signal()
+            }
+        }
+        guard semaphore.wait(timeout: .now() + evaluationTimeout) == .success else { return nil }
+        return box.get()
+    }
+
+    /// `Box` と同じ理由(待ち上限の後にもブロックが書きに来る)
+    private final class AnswerBox {
+        private let lock = NSLock()
+        private var value: String?
+        func set(_ v: String?) { lock.lock(); value = v; lock.unlock() }
+        func get() -> String? { lock.lock(); defer { lock.unlock() }; return value }
+    }
+
     private static func captureOnce(webView: WKWebView, screen: CGRect) -> Result<Captured, Unread> {
         precondition(!Thread.isMainThread,
                      "capture must not be called on main (deadlocks waiting for evaluateJavaScript)")

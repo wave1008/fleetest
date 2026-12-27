@@ -213,71 +213,75 @@ extension StepExecutor {
                 driverFallback = Self.joinNotes(driverFallback, note)
             }
         }
-        // **出てきたばかりのダイアログ・シートの中を、本物の指と同じ経路で押す前だけ待つ**(切り替えの最中の tap は
-        // UIKit に捨てられる。判定と根拠は PresentedOverlayTapWait)。打ち直さない・画素を撮らない
-        if PresentedOverlayTapWait.shouldWait(framework: uiFramework, tapsWithSystemTouch: actingDriver.tapsWithSystemTouch,
-                                              target: element, previousTapTree: previousTapTree, current: snapshot) {
-            try await Task.sleep(nanoseconds: UInt64(PresentedOverlayTapWait.transitionSeconds * 1_000_000_000))
-            noteCodesThisStep.insert(.waitedForPresentedOverlay)
-            driverFallback = Self.joinNotes(driverFallback, StepNote.waitedForPresentedOverlay.text)
-            // **待った後の位置で撃つ**(切り替えの途中に読んだ木 = せり上がる slide のシートなら動く前の枠)。
-            // 撮り直しは primary の木なので、fallback へ切り替えたステップでは引き直さない(寄せと同じ規律)。
-            // **引けなければ撃たずに失敗**(撮った時点でブリッジの ref の表はこの木のもの = 待つ前の要素の ref は
-            // 別の要素を指しうる。executor.md「撮ったら、その後に撃つ ref はその木から引き直す」)
-            if !switchedToFallbackDriver {
-                let refreshed = try await freshSnapshot(.afterOwnMove)
-                guard let (moved, _) = SameTargetResolution.resolve(step: step, original: element,
-                                                                     originalElements: snapshot.elements, in: refreshed) else {
-                    return StepOutcome(status: failed(.notFound,
-                        "the element was found, but after waiting for the dialog or sheet that had just appeared it"
-                        + " could not be found again in the re-read screen. Nothing was tapped: the earlier reference"
-                        + " would now point at another element"
-                        + (await leftForegroundSuffix(refreshed.sessionBundleID))))
-                }
-                snapshot = refreshed
-                element = moved
-                resolvedElementThisStep = element
-                // 飲まれたタップの基準も撃つ直前の木にする(寄せた後と同じ)
-                await recordInteraction(step: step, element: moved, in: refreshed)
-                lastTapTarget = moved
-            }
-        }
-        // **見えている部分が床に届かず、中心が容器の外に落ちる要素は撃たない**(撃つ先が無い)。
-        // ref で撃つと frame の中心 = 容器の外の余白を叩き、何も押さないまま ok になる。
-        // 床は既存の `minimumVisibleTapExtent`(新しい定数は置かない)を木の単位へ換算したもの
-        // **操作可能な帯(タブ列・バー)に中心を覆われたままの対象**(送っても外れなかった・キーボードを閉じた後に覆われた)は、
-        // 覆われていない見えている部分を押す。床に届かなければ撃たない(中心を撃つとタブへ遷移していた)
         var coverVisiblePartTap: FTRect?
-        if keyboardVisiblePartTap == nil { aimAtNestedSwitch() }
-        // 容器の外で1回の送りでは外せない覆いの下に潜った対象は、撃つ点を決める前に断る(下の見えている部分の分岐を通る形でも)
-        if keyboardVisiblePartTap == nil, let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
-            await traceOuterClipReread(element, in: snapshot, step: step)
-            return StepOutcome(status: failedWithoutKind(message))
-        }
-        // 中心が容器の外に落ちる要素は、下の「容器の中の見えている部分」(visibleTapRect)が先(撃つ点はそちらが決める)
         var rereadForCover = false
-        planning: while keyboardVisiblePartTap == nil,
-           TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements, inferring: step.containerInference ?? true,
-                               scale: driver.pointScale) == nil {
-            switch await coveredTouchPlan(element, in: snapshot, step: step) {
-            case .none: break planning
-            case .part(let rect, let note):
-                coverVisiblePartTap = rect
-                driverFallback = Self.joinNotes(driverFallback, note)
-                break planning
-            case .refuse(let message):
-                // 読み直しは primary の木なので、fallback の木で解決した手と、中のスイッチへ移した手では使わない
-                guard !rereadForCover, !switchedToFallbackDriver, !actsOnFallbackTreeThisStep, namedSwitchRow == nil,
-                      let again = await rereadAfterStaleCover(element, in: snapshot, step: step)
-                else { return StepOutcome(status: failedWithoutKind(message)) }
-                rereadForCover = true
-                element = again.element
-                snapshot = again.snapshot
-                resolvedElementThisStep = element
-                await recordInteraction(step: step, element: element, in: snapshot)
-                lastTapTarget = element
-                driverFallback = Self.joinNotes(driverFallback, again.note)
+        // 覆いで断られて木を差し替えた回(1回まで)は、押す前の確かめを新しい木で最初から通す
+        preparing: while true {
+            // **出てきたばかりのダイアログ・シートの中を、本物の指と同じ経路で押す前だけ待つ**(切り替えの最中の tap は
+            // UIKit に捨てられる。判定と根拠は PresentedOverlayTapWait)。打ち直さない・画素を撮らない
+            if PresentedOverlayTapWait.shouldWait(framework: uiFramework, tapsWithSystemTouch: actingDriver.tapsWithSystemTouch,
+                                                  target: element, previousTapTree: previousTapTree, current: snapshot) {
+                try await Task.sleep(nanoseconds: UInt64(PresentedOverlayTapWait.transitionSeconds * 1_000_000_000))
+                noteCodesThisStep.insert(.waitedForPresentedOverlay)
+                driverFallback = Self.joinNotes(driverFallback, StepNote.waitedForPresentedOverlay.text)
+                // **待った後の位置で撃つ**(切り替えの途中に読んだ木 = せり上がる slide のシートなら動く前の枠)。
+                // 撮り直しは primary の木なので、fallback へ切り替えたステップでは引き直さない(寄せと同じ規律)。
+                // **引けなければ撃たずに失敗**(撮った時点でブリッジの ref の表はこの木のもの = 待つ前の要素の ref は
+                // 別の要素を指しうる。executor.md「撮ったら、その後に撃つ ref はその木から引き直す」)
+                if !switchedToFallbackDriver {
+                    let refreshed = try await freshSnapshot(.afterOwnMove)
+                    guard let (moved, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                                         originalElements: snapshot.elements, in: refreshed) else {
+                        return StepOutcome(status: failed(.notFound,
+                            "the element was found, but after waiting for the dialog or sheet that had just appeared it"
+                            + " could not be found again in the re-read screen. Nothing was tapped: the earlier reference"
+                            + " would now point at another element"
+                            + (await leftForegroundSuffix(refreshed.sessionBundleID))))
+                    }
+                    snapshot = refreshed
+                    element = moved
+                    resolvedElementThisStep = element
+                    // 飲まれたタップの基準も撃つ直前の木にする(寄せた後と同じ)
+                    await recordInteraction(step: step, element: moved, in: refreshed)
+                    lastTapTarget = moved
+                }
             }
+            // **見えている部分が床に届かず、中心が容器の外に落ちる要素は撃たない**(撃つ先が無い)。
+            // ref で撃つと frame の中心 = 容器の外の余白を叩き、何も押さないまま ok になる。
+            // 床は既存の `minimumVisibleTapExtent`(新しい定数は置かない)を木の単位へ換算したもの
+            // **操作可能な帯(タブ列・バー)に中心を覆われたままの対象**(送っても外れなかった・キーボードを閉じた後に覆われた)は、
+            // 覆われていない見えている部分を押す。床に届かなければ撃たない(中心を撃つとタブへ遷移していた)
+            if keyboardVisiblePartTap == nil { aimAtNestedSwitch() }
+            // 容器の外で1回の送りでは外せない覆いの下に潜った対象は、撃つ点を決める前に断る(下の見えている部分の分岐を通る形でも)
+            if keyboardVisiblePartTap == nil, let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
+                await traceOuterClipReread(element, in: snapshot, step: step)
+                return StepOutcome(status: failedWithoutKind(message))
+            }
+            // 中心が容器の外に落ちる要素は、下の「容器の中の見えている部分」(visibleTapRect)が先(撃つ点はそちらが決める)
+            if keyboardVisiblePartTap == nil,
+               TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements, inferring: step.containerInference ?? true,
+                                   scale: driver.pointScale) == nil {
+                switch await coveredTouchPlan(element, in: snapshot, step: step) {
+                case .none: break
+                case .part(let rect, let note):
+                    coverVisiblePartTap = rect
+                    driverFallback = Self.joinNotes(driverFallback, note)
+                case .refuse(let message):
+                    // 読み直しは primary の木なので、fallback の木で解決した手と、中のスイッチへ移した手では使わない
+                    guard !rereadForCover, !switchedToFallbackDriver, !actsOnFallbackTreeThisStep, namedSwitchRow == nil,
+                          let again = await rereadAfterStaleCover(element, in: snapshot, step: step)
+                    else { return StepOutcome(status: failedWithoutKind(message)) }
+                    rereadForCover = true
+                    element = again.element
+                    snapshot = again.snapshot
+                    resolvedElementThisStep = element
+                    await recordInteraction(step: step, element: element, in: snapshot)
+                    lastTapTarget = element
+                    driverFallback = Self.joinNotes(driverFallback, again.note)
+                    continue preparing
+                }
+            }
+            break
         }
         if keyboardVisiblePartTap == nil, coverVisiblePartTap == nil, let thin = TapTargetGeometry.thinVisibleSliver(
             for: element, in: snapshot.elements, inferring: step.containerInference ?? true,

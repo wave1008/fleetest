@@ -136,8 +136,11 @@ final class FakeAppDriver: AppDriver {
     /// snapshot() が先頭から順に投げるエラー(尽きたら普通に答える)
     var snapshotErrors: [Error] = []
     private(set) var hitTestQueryCount = 0
+    /// 聞かれた後に呼ぶ(答えを返した後の画面を差し替える)
+    var afterHitTestQuery: (() -> Void)?
     func hitTest(query: HitTestQuery) async -> HitTestAnswer {
         hitTestQueryCount += 1
+        defer { afterHitTestQuery?() }
         return query.identifier.flatMap { hitTestQueryByID[$0] } ?? hitTestQueryAnswer
     }
     /// `touchLands` の答え(既定 = 答えられない = AppDriver の既定実装と同じ)と、聞かれた点と ref

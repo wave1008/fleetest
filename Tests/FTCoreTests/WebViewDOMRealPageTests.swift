@@ -185,4 +185,47 @@ final class WebViewDOMRealPageTests: XCTestCase {
         XCTAssertTrue(read.contains("staticText 行505"), "\(read.prefix(3))")
         XCTAssertLessThan(read.count, 30)
     }
+
+    /// 押した欄へ焦点が移ったかを、枠でなく要素で答える(in-app の type / clearInput が前の欄へ書かないための確かめ)
+    func testTheFocusIsAskedOfTheTappedField() async throws {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 800)), loaded = Loaded()
+        web.navigationDelegate = loaded
+        let field = "position:absolute;left:0;width:200px;height:40px;box-sizing:border-box;margin:0"
+        await withCheckedContinuation { next in
+            loaded.done = { next.resume() }
+            web.loadHTMLString("""
+                <!doctype html><body style='margin:0;height:3000px'><input id=a style='\(field);top:0'><input id=b style='\(field);top:50px'>
+                <label for=b style='position:absolute;left:0;top:100px;width:200px;height:40px'>名前</label>
+                <input id=hidden style='position:absolute;left:300px;top:0;width:1px;height:1px'>
+                <div id=host style='position:absolute;left:0;top:150px'></div>
+                <iframe id=f style='position:absolute;left:0;top:200px;width:300px;height:60px;border:0'
+                  srcdoc="<body style='margin:0'><input id=c style='\(field);top:0'>"></iframe>
+                <script>host.attachShadow({mode:'open'}).innerHTML = "<input id=d style='width:200px;height:40px'>"</script>
+                """, baseURL: nil)
+        }
+        func js(_ script: String) async throws -> String? { try await web.evaluateJavaScript(script) as? String }
+        /// `before` の後に y を押す所として覚え、`after` の後の答え
+        func answer(y: Double, before: String, after: String) async throws -> String? {
+            _ = try await js("document.activeElement && document.activeElement.blur(); scrollTo(0, 0); \(before); ''")
+            let marked = try await js(WebViewDOM.markFocusTargetJavaScript(x: 20, y: y, zoomScale: 1, contentOffsetX: 0, contentOffsetY: 0))
+            XCTAssertEqual(marked, "marked")
+            _ = try await js("\(after); ''")
+            return try await js(WebViewDOM.focusMovedJavaScript)
+        }
+        for (name, y, before, after, expected) in [
+            ("前の欄のまま", 70.0, "a.focus()", "", "elsewhere"), ("どこにも無い", 70, "", "", "elsewhere"),
+            ("移った", 70, "a.focus()", "b.focus()", "moved"), ("もともとその欄", 70, "b.focus()", "", "moved"),
+            ("移った後にページが動いた", 70, "a.focus()", "b.focus(); scrollTo(0, 500)", "moved"),
+            ("動いただけ", 70, "a.focus()", "scrollTo(0, 50)", "elsewhere"),
+            ("名前を押す", 120, "a.focus()", "b.focus()", "moved"), ("名前を押す・もともとその欄", 120, "b.focus()", "", "moved"),
+            ("隠れた欄へ回す部品", 70, "a.focus()", "document.getElementById('hidden').focus()", "moved"),
+            ("shadow の中", 170, "a.focus()", "host.shadowRoot.getElementById('d').focus()", "moved"),
+            ("shadow の中・前の欄のまま", 170, "a.focus()", "", "elsewhere"),
+            ("iframe の中", 220, "a.focus()", "f.contentDocument.getElementById('c').focus()", "moved"),
+            ("iframe の中・前の欄のまま", 220, "a.focus()", "", "elsewhere"),
+            ("ページから消えた", 70, "a.focus()", "window.kept = b; b.remove(); setTimeout(() => {}, 0)", "unknown")] {
+            let got = try await answer(y: y, before: before, after: after)
+            XCTAssertEqual(got, expected, name)
+        }
+    }
 }
