@@ -1297,8 +1297,9 @@ final class FTInAppBridge {
     /// nil = Web の入力欄でない(従来どおり)。ページが答えなければ押す前に断る(混んだ台 = 焦点が遅れる条件そのもの)
     private func markPageFocus(ref: Int, action: String) throws -> WKWebView? {
         let target: (web: WKWebView, point: CGPoint)? = mainSync {
-            guard self.textInputRefs.contains(ref), let point = try? self.resolvePoint(ref: ref, x: nil, y: nil),
-                  let hit = Self.topmostHitView(at: point)?.view, self.isOnNativePage(hit) else { return nil }
+            // 実際に押す点と同じ点で見る(中心がキーボードの下だと、キーボードに当たってページに着かない)
+            guard self.textInputRefs.contains(ref), let centre = try? self.resolvePoint(ref: ref, x: nil, y: nil),
+                  let point = try? self.focusTapPointOffKeyboard(ref: ref, centre: centre), let hit = Self.topmostHitView(at: point)?.view, self.isOnNativePage(hit) else { return nil }
             var view: UIView? = hit
             while let current = view, !(current is WKWebView) { view = current.superview }
             return (view as? WKWebView).map { ($0, point) }

@@ -1172,39 +1172,52 @@ public enum WebViewDOM {
             if (!inner || inner === target) break;
             target = inner;
           }
-          var prior = \(deepActiveElement), r = prior && prior.getBoundingClientRect(), last = window.__fleetestFocus;
-          // 押した欄そのもの(名前を押したときはその欄)。無ければ null = 欄に重なる飾り・div で作った欄
-          var label = target && target.closest('label'), own = label && label.control ? label.control : target;
-          var host = own && own.isContentEditable ? own : null;
-          while (host && host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
-          own = host || (own && (own.tagName === 'INPUT' || own.tagName === 'TEXTAREA') ? own : null);
+          var prior = \(deepActiveElement), last = window.__fleetestFocus;
+          // 押した欄そのもの。名前を押したときはその欄・欄に重なる飾りを押したときは下の欄。null = div で作った欄
+          var fields = 'input, textarea, [contenteditable]', root = target && target.getRootNode(), own = null;
+          (target ? [target].concat(root.elementsFromPoint(x, y)) : []).forEach(function (el) {
+            var label = el.closest('label');
+            own = own || el.closest(fields) || label && label.control;
+          });
+          while (own && own.isContentEditable && own.parentElement && own.parentElement.isContentEditable) own = own.parentElement;
           // 前に同じ所を押して着いた欄(隠れた欄へ焦点を回す部品の2手目)
-          var landed = last && last.target === target ? last.landed : null;
-          window.__fleetestFocus = { target: target, own: own, prior: prior, landed: landed,
-            // 枠で見るのは飾りを押したときだけ(前の欄に重なって開いた別の欄を、前の欄と取り違えない)
-            priorIsThere: !!prior && (prior === landed || !own && !!target && prior.ownerDocument === target.ownerDocument
-              && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) };
+          var landed = last && last.target === target ? last.landed : null, unseen = \(unseen);
+          var seen = [document].concat(root && root !== document ? [root] : []).reduce(function (all, at) {
+            return all.concat(Array.from(at.querySelectorAll(fields)));
+          }, []).filter(function (el) { return !unseen(el); });
+          window.__fleetestFocus = { target: target, own: own, prior: prior, landed: landed, seen: seen };
           return target ? 'marked' : 'unknown';
         })()
         """
     }
 
     /// 押した欄へ焦点が移ったか: 'moved' / 'elsewhere'(まだ前の欄・どこにも無い・打てない要素にある)/ 'unknown'(覚えていない = ページが変わった)。
-    /// 押した欄自身のほかに移ったと読むのは、見えない欄(中の隠れた欄へ焦点を回す部品)・押すと作り直された欄だけ。
-    /// 見えている別の欄に着いた回は待つ(前の手が遅れて別の欄へ焦点を移すページがある)
+    /// 押した欄自身のほかに移ったと読むのは、見えない欄(中の隠れた欄へ焦点を回す部品)と、押した時には見えていなかった欄(検索を押すと開く欄・
+    /// 作り直された欄)だけ。押した時に見えていた別の欄に着いた回は待つ(前の手が遅れて別の欄へ焦点を移すページがある)
     public static let focusMovedJavaScript = """
         (function () {
           var m = window.__fleetestFocus, a = \(deepActiveElement);
           if (!m || !m.target) return 'unknown';
           if (!a || a !== m.target && !a.isContentEditable && a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA') return 'elsewhere';
-          var r = a.getBoundingClientRect(), hidden = r.width < 2 || r.height < 2 || getComputedStyle(a).opacity === '0';
-          var box = a.parentElement, together = hidden && box && box !== a.ownerDocument.body && box.contains(m.target);
-          var there = a === m.own || a.contains(m.target) || a === m.prior && (m.priorIsThere || together)
-            || a !== m.prior && (hidden || !m.own || !m.own.isConnected);
+          var hidden = \(unseen)(a), box = a.parentElement, prior = m.prior;
+          // ページが欄を丸ごと作り直し、前の欄へ焦点を戻した
+          var reborn = !!prior && a !== prior && !prior.isConnected && !!(a.id || a.name) && a.id === prior.id && a.name === prior.name;
+          var there = a === m.own || a.contains(m.target) || a === m.landed
+            || (a === prior ? !m.own && hidden && box && box !== a.ownerDocument.body && box.contains(m.target)
+                            : !reborn && (hidden || !m.own || m.seen.indexOf(a) < 0));
           if (!there) return 'elsewhere';
           m.landed = a;
           return 'moved';
         })()
+        """
+
+    /// 人に見えない欄か(大きさが無い・透明・画面の外へ追い出してある)
+    private static let unseen = """
+        (function (el) {
+          var r = el.getBoundingClientRect(), at = el.ownerDocument.defaultView;
+          return r.width < 2 || r.height < 2 || r.right + at.scrollX <= 0 || r.bottom + at.scrollY <= 0 || getComputedStyle(el).opacity === '0'
+            || !!el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        })
         """
 
     /// 焦点のある要素(同じオリジンの iframe と shadow root の中まで。body は、body 自体が編集できるページのときだけ)

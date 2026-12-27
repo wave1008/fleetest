@@ -196,7 +196,7 @@ final class WebViewDOMRealPageTests: XCTestCase {
             web.loadHTMLString("""
                 <!doctype html><body style='margin:0;height:3000px'><input id=a style='\(field);top:0'><input id=b style='\(field);top:50px'>
                 <label for=b style='position:absolute;left:0;top:100px;width:200px;height:40px'>名前</label>
-                <input id=hidden style='position:absolute;left:300px;top:0;width:1px;height:1px'>
+                <input id=hidden style='position:absolute;left:300px;top:0;width:1px;height:1px;border:0;padding:0'>
                 <div id=host style='position:absolute;left:0;top:150px'></div>
                 <iframe id=f style='position:absolute;left:0;top:200px;width:300px;height:60px;border:0'
                   srcdoc="<body style='margin:0'><input id=c style='\(field);top:0'>"></iframe>
@@ -206,6 +206,9 @@ final class WebViewDOMRealPageTests: XCTestCase {
                 <iframe id=g style='position:absolute;left:0;top:400px;width:400px;height:200px;border:0;padding:80px 0 0 0;transform:scale(0.5);transform-origin:0 0'
                   srcdoc="<body style='margin:0'><input id=p style='\(field);top:0'><input id=q style='\(field);top:50px'>"></iframe>
                 <iframe id=e style='position:absolute;left:0;top:520px;width:300px;height:60px;border:0' srcdoc="<body contenteditable style='margin:0;height:60px'>本文"></iframe>
+                <label style='position:absolute;left:0;top:600px;width:200px;height:90px'>電話<input id=t1 style='\(field);top:0'><input id=t2 style='\(field);top:50px'></label>
+                <form><input id=otp name=otp style='position:absolute;left:300px;top:20px;opacity:0'>
+                  <input id=who name=who style='\(field);top:700px'><div style='position:absolute;left:0;top:700px;width:30px;height:40px'>〒</div></form>
                 <script>host.attachShadow({mode:'open'}).innerHTML = "<input id=d style='width:200px;height:40px'>"</script>
                 """, baseURL: nil)
         }
@@ -234,6 +237,14 @@ final class WebViewDOMRealPageTests: XCTestCase {
             ("重なって開いた欄・まだ前の欄", 20, "a.focus(); over.style.display = 'block'", "", "elsewhere"),
             ("重なって開いた欄へ移った", 20, "a.focus()", "over.focus()", "moved"),
             ("見えている別の欄へ移った", 70, "over.style.display = 'none'; ''", "a.focus()", "elsewhere"),
+            ("押すと別の所に開いた欄", 70, "a.focus()", "over.style.cssText += ';display:block;top:20px'; over.focus()", "moved"),
+            ("1つの名前に2つの欄・まだ1つ目", 670, "over.style.display = 'none'; t1.focus()", "", "elsewhere"),
+            ("1つの名前に2つの欄・移った", 670, "t1.focus()", "t2.focus()", "moved"),
+            ("見えない前の欄と同じフォーム", 720, "otp.focus()", "", "elsewhere"),
+            ("欄に重なる飾り・もともとその欄", 720, "who.focus()", "", "moved"),
+            ("欄に重なる飾り・見えている別の欄", 720, "a.focus()", "b.focus()", "elsewhere"),
+            ("編集できる body", 550, "a.focus()", "e.contentDocument.hasFocus = () => true; e.focus(); e.contentDocument.body.focus()", "moved"),
+            ("編集できる body・まだ前の欄", 550, "a.focus()", "", "elsewhere"),
             ("div の欄を先に押してある", 320, "inside.focus()", "", "moved"),
             ("div の欄・まだ前の欄", 320, "a.focus()", "", "elsewhere"),
             // 縮めて描いた、余白のある iframe: 下の欄の中心は 400 + (80 + 70) / 2
@@ -245,12 +256,15 @@ final class WebViewDOMRealPageTests: XCTestCase {
             let got = try await answer(y: y, before: before, after: after)
             XCTAssertEqual(got, expected, name)
         }
-        for (scrolled, inset) in [(40.0, 0.0), (0, 62), (40, 62)] {
+        for (scrolled, inset) in [(25.0, 0.0), (0, 62), (25, 62)]   // 換算を外すと、どの欄も名前も無い所に当たる送り
+         {
             let kept = try await answer(y: 70, before: "a.focus()", after: "", scrolled: scrolled, inset: inset)
             XCTAssertEqual(kept, "elsewhere", "\(scrolled) \(inset)")
             let there = try await answer(y: 70, before: "b3.focus()", after: "", scrolled: scrolled, inset: inset)
             XCTAssertEqual(there, "moved", "\(scrolled) \(inset)")
         }
+        let reborn = try await answer(y: 720, before: "otp.focus()", after: "document.forms[0].innerHTML += ''; document.getElementById('otp').focus()")
+        XCTAssertEqual(reborn, "elsewhere", "欄を丸ごと作り直して前の欄へ焦点を戻した")
         // 隠れた欄へ回す部品の2手目: 焦点は動かないが、前に同じ所を押して着いた欄
         let hidden = "document.getElementById('hidden').focus()"
         let first = try await answer(y: 70, before: "a.focus()", after: hidden)
