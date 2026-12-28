@@ -194,7 +194,8 @@ final class WebInspectorSessionTests: XCTestCase {
         let sender = try XCTUnwrap(fake.sender())
         fake.pushTarget(["method": "Target.targetCreated",
                          "params": ["targetInfo": ["targetId": "page-2", "type": "page", "isProvisional": true]]], to: sender)
-        XCTAssertEqual(session.evaluate("a", on: page, by: soon()), "page-1")
+        // 1回目の答えは仮の相手の知らせより後に届く = 2回目は知らせを受けた後の宛先
+        for _ in 0..<2 { XCTAssertEqual(session.evaluate("a", on: page, by: soon()), "page-1") }
         fake.pushTarget(["method": "Target.didCommitProvisionalTarget",
                          "params": ["oldTargetId": "page-1", "newTargetId": "page-2"]], to: sender)
         fake.pushTarget(["method": "Target.targetDestroyed", "params": ["targetId": "page-1"]], to: sender)
