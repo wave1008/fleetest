@@ -217,6 +217,7 @@ public enum ComposeNormalizer {
                 case "stop_grace_period": def.stopGracePeriod = scalarString(v, p)
                 case "mem_limit": def.memLimit = scalarString(v, p)
                 case "cpus": def.cpus = number(v, p)
+                case "x-fleetest-stub": def.stub = bool(v, p) ?? false
                 default:
                     if let reason = ComposeNormalizer.forbiddenServiceKeys[entry.key] {
                         fail(.forbiddenKey(path: p, reason: reason))

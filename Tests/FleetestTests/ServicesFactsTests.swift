@@ -292,4 +292,19 @@ final class ServicesComposePresenceTests: XCTestCase {
         // 壊れた YAML は「宣言あり」側 = 断るのは解釈の段(文言はそちら)
         XCTAssertTrue(try ServicesFacts.composeDeclaresSomething(try workspace(compose: "services: [\n"), log: { _ in }))
     }
+
+    /// 宣言したポートごとに別の空きポート。compose が公開する番号には重ねない
+    func testStubUpstreamPortsAreDistinctAndCoverOnlyTheMarkedTCPPorts() throws {
+        func port(_ number: Int, _ proto: PortPublish.Proto = .tcp) -> PortPublish {
+            PortPublish(hostIP: "127.0.0.1", hostPort: number, containerPort: 1, proto: proto)
+        }
+        let spec = ServiceSpec(services: [
+            ServiceDef(name: "a", image: "x", ports: [port(8090), port(8091), port(9000, .udp)], stub: true),
+            ServiceDef(name: "b", image: "x", ports: [port(8092)]),
+        ], networks: [], volumes: [], ignoredTopLevelKeys: [])
+        let ports = try ServicesFacts.stubUpstreamPorts(spec, reserved: [])
+        XCTAssertEqual(Set(ports.keys), [8090, 8091])
+        XCTAssertEqual(Set(ports.values).count, 2)
+        XCTAssertTrue(Set(ports.values).isDisjoint(with: [8090, 8091, 8092]))
+    }
 }

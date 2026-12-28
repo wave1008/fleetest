@@ -142,6 +142,7 @@ scenarios the AI assistant wrote, or to write some yourself.
     - [Test data and accounts (account, data, dataFile, addMedia)](reference/commands/dataset.md)
     - [Output folder and temporary folder (TestLog)](reference/commands/test_log.md)
     - [HTTP request (httpRequest)](reference/commands/http_request.md)
+    - [Replacing the server's response (stub, clearStubs)](reference/commands/stub.md)
 - Branch
     - [ifCanSelect, ios, android](reference/commands/branch.md)
 - Repeating action

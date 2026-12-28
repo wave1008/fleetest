@@ -58,6 +58,8 @@ public enum DSLCommandIndex {
         "unfold": [.iosPhysical],
         "hinge": [.iosPhysical],
         "addMedia": [.iosPhysical],
+        "stub": [.iosPhysical],
+        "clearStubs": [.iosPhysical],
     ]
 
     /// 索引に載せない `public func`(マクロが生成する呼び出し口で、利用者は書かない)
@@ -574,6 +576,17 @@ public enum DSLCommandIndex {
                   + " data, text, json). 4xx/5xx is not a failure (check status); a bad URL, a connection error or no"
                   + " response within waitSeconds fails the scenario. Goes through the sandbox proxy, so the host must be"
                   + " in allowedDomains. Dry-run sends nothing and returns status 0."),
+        .init("stub", "data", "stub(\"METHOD /path\", status:, body:, delaySeconds:, times:)",
+              "Replaces the server's response to the app's request for this device until the scenario ends (error, delay, any JSON),"
+                  + " to test what the app does then. Needs x-fleetest-stub: true on the service in workspace/scripts/compose.yaml;"
+                  + " the app needs no change. Write it before the step that sends the request. METHOD can be *, a trailing * in the"
+                  + " path matches the rest, the query is ignored unless written. status alone = empty body, body alone = 200,"
+                  + " delaySeconds alone = the real response, late. times: replaces only the first N requests (an app may send the same"
+                  + " request more than once: for fail-then-retry use clearStubs() instead). Among matching stubs the last one written"
+                  + " wins. A stub never used is warned about. Fails when no relay is running, and on physical devices."),
+        .init("clearStubs", "data", "clearStubs()",
+              "Removes every stub of this scenario, so later requests get the server's real responses (e.g. before tapping Retry)."
+                  + " Not needed at the end: they disappear with the scenario."),
 
         // MARK: files (folders a scenario may write to; the sandbox allows nothing else)
         .init("TestLog.directoryForLog", "files", "TestLog.directoryForLog",

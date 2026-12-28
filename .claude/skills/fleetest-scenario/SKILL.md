@@ -310,6 +310,7 @@ class ログインできること {
 
 **クラスに属性(`@RunOnSingleMachine` / `@RunOnSingleDevice` / `@RunInOrder` + `@Order`)を付ける前に、テストを独立させられないかを先に考える**:
 
+- サーバーの失敗・遅延・特定の応答を検証する依頼では `stub` を使う(サーバーのデータや状態を書き換えて作らない。compose.yaml のサービスに `x-fleetest-stub: true` が必要で、無ければ利用者に確認してから足す。`ft_run_scenario` で確かめる前に `ft_services` の `up` で起動する。`ft_batch` では使えないので、差し替えた後の画面は仮の期待値の `ft_run_scenario` で読む。詳細: `docs/user-docs/reference/commands/stub_ja.md`)
 - テストデータは自分の範囲で用意する(書き換えるデータは `beforeEach()` / `condition` で、自分専用のアカウント・一意な名前を使う。他のテストが作ったデータに頼らない。
   `run-setup.sh` / `beforeAll()` は何度走っても・同時に走っても壊れない形で書き、片付けを合否の前提にしない)
 - 順番が要る流れは、まず1つの `@Test` にまとめる。属性は必要な場合だけ(`@RunInOrder` は並列化を妨げ、失敗すると残りは実行されず、再テストもクラスの最初から。

@@ -269,6 +269,16 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [`enabledIsTrue` / `enabledIsFalse` read only the matched element](../commands/state_assertion.md#notes) — in Compose a text inside a disabled row is reported as enabled; check the row by its `#id`.
 - [`enabledIsTrue` / `enabledIsFalse` judge the state at select time](../commands/state_assertion.md#notes) — an element drawing no text (a loading skeleton row) returns an empty element, yet the state at select time is used.
 
+### stub, clearStubs
+- [Only compose.yaml servers can be replaced](../commands/stub.md#notes) — Traffic to external servers cannot be replaced.
+- [stub does not work on physical devices](../commands/stub.md#notes) — Only iOS Simulators and Android Emulators; add `@ExcludesDevice(.physical)` in a run that includes physical devices.
+- [Write stub before the step that sends the request](../commands/stub.md#notes) — Written later, the run can stay green against the real response; an unused replacement only warns.
+- [times counts requests](../commands/stub.md#notes) — An app may call the same API several times, so verify retry by restoring with `clearStubs()` before tapping the retry button.
+- [Choose delaySeconds against the app's own network timeout](../commands/stub.md#notes) — Beyond it the app treats the request as failed, so the data never appears after the loading state.
+- [stub covers HTTP/1.x only](../commands/stub.md#notes) — HTTPS and gRPC are out of scope; WebSocket is passed through. Publish SMTP or database ports from a service without `x-fleetest-stub`.
+- [With a cache, stub is not used](../commands/stub.md#notes) — With the WebView cache or the device's image cache, no request is sent at all.
+- [stub may fail on an Emulator that was already running](../commands/stub.md#notes) — Stop it with `fleetest devices down --profile <run profile>` and run again.
+
 ### suppressHandler, useHandler, disableHandler, enableHandler
 - [Prefer the block form `suppressHandler { }`](../commands/suppress_handler.md#notes) — automatic closing is restored even when a step inside fails.
 - [iosAlertHandler registrations are suppressed too](../commands/suppress_handler.md#notes) — a step that operates the app behind an alert fails; press the alert's button in the scenario.

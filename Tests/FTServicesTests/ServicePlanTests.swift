@@ -168,4 +168,47 @@ final class ServicePlanTests: XCTestCase {
         let c = ComposePolicy.Checked(spec: checked().spec, realpaths: rp)
         XCTAssertEqual(ServicePlanner.make(c, options: options(.apple)), .failure(.unresolvedRealpath("./data")))
     }
+
+    // MARK: x-fleetest-stub
+
+    private func stubbed(_ rt: ServiceRuntime, physical: Bool = false, upstream: [Int: Int] = [8090: 50001]) -> Result<ServicePlan, ServicePlanError> {
+        let server = ServiceDef(name: "server", image: "s:1",
+                                ports: [PortPublish(hostIP: "127.0.0.1", hostPort: 8090, containerPort: 80, proto: .tcp),
+                                        PortPublish(hostIP: "127.0.0.1", hostPort: 9000, containerPort: 9000, proto: .udp)], stub: true)
+        let plain = ServiceDef(name: "plain", image: "p:1",
+                               ports: [PortPublish(hostIP: "127.0.0.1", hostPort: 8091, containerPort: 80, proto: .tcp)])
+        var o = options(rt, physical: physical, lan: physical ? "192.168.0.2" : nil)
+        o.stubUpstreamPorts = upstream
+        return ServicePlanner.make(.init(spec: ServiceSpec(services: [server, plain], networks: [], volumes: [], ignoredTopLevelKeys: []),
+                                         realpaths: [:]), options: o)
+    }
+
+    /// 宣言したポートは中継が受け、コンテナは空きポートへ移る。UDP と印の無いサービスは宣言どおり
+    func testStubMovesOnlyTheTCPPortsOfTheMarkedService() throws {
+        let apple = try stubbed(.apple).get()
+        XCTAssertEqual(apple.stubForwards, [StubForward(service: "server", listenIP: "127.0.0.1", listenPort: 8090, upstreamPort: 50001)])
+        XCTAssertEqual(apple.containers.first { $0.service == "server" }?.publishes.map(\.hostPort), [50001, 9000])
+        XCTAssertEqual(apple.containers.first { $0.service == "plain" }?.publishes.map(\.hostPort), [8091])
+        let docker = try stubbed(.docker).get()
+        XCTAssertEqual(docker.relay?.forwards.filter { $0.proto == .tcp && $0.targetService == "server" }.map(\.hostPort), [50001])
+        XCTAssertEqual(docker.stubForwards, apple.stubForwards)
+    }
+
+    /// 実機のレーンがあるときも、コンテナ自身のポートは LAN へ出さない(出すのは中継だけ)
+    func testStubUpstreamStaysOnLoopbackWithPhysicalLanes() throws {
+        for runtime in [ServiceRuntime.apple, .docker] {
+            let plan = try stubbed(runtime, physical: true).get()
+            XCTAssertEqual(plan.stubForwards.map(\.listenIP), ["0.0.0.0"])
+            let upstream = runtime == .apple ? plan.containers.flatMap(\.publishes).first { $0.hostPort == 50001 }?.hostIP
+                : plan.relay?.forwards.first { $0.hostPort == 50001 }?.hostIP
+            XCTAssertEqual(upstream, "127.0.0.1")
+        }
+    }
+
+    func testStubNeedsAnUpstreamPortAndReportsTheDeclaredAddress() throws {
+        XCTAssertEqual(stubbed(.apple, upstream: [:]), .failure(.stubWithoutUpstreamPort(8090)))
+        let plan = try stubbed(.apple).get()
+        XCTAssertEqual(plan.declaredAddress(hostIP: "127.0.0.1", hostPort: 50001, proto: .tcp).hostPort, 8090)
+        XCTAssertEqual(plan.declaredAddress(hostIP: "127.0.0.1", hostPort: 8091, proto: .tcp).hostPort, 8091)
+    }
 }

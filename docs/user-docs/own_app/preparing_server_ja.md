@@ -24,6 +24,9 @@ fleetest services up --project myshop で起動して、/health が ok を返す
 - `services up` が公開ポートを印字し、`/health` が ok を返します。
 - `services down` の後は、`services status` に `leases: none` と出て、コンテナが並ばなくなります(名前付きボリュームとイメージは残ります。消すのは `services reset`)。
 
+サーバーのエラーや遅延をシナリオで検証したいときは、そのサービスに `x-fleetest-stub: true` を足してください。シナリオの
+`stub` で応答を差し替えられるようになり、アプリは変更しません([サーバーの応答の差し替え](../reference/commands/stub_ja.md))。
+
 ## 2. アプリの接続先を合わせる
 
 iOS Simulator 向けは 127.0.0.1、Android Emulator 向けは 10.0.2.2 を向けます(上の指示文に含めてあります)。

@@ -129,6 +129,19 @@ public enum ScenarioReportText {
             + "id が本当にあるか確かめてください"
     }
 
+    public static func stubNeverUsed(request: String, seen: [String]) -> String {
+        "stub \"\(request)\" は一度も使われませんでした。アプリが受け取ったのは本物のサーバーの応答です。"
+            + "最初の stub の後にこのデバイスから来たリクエスト: \(seen.isEmpty ? "なし" : seen.joined(separator: "、"))"
+    }
+
+    public static func stubDropped(count: Int) -> String {
+        "どのデバイスから来たか分からないリクエストを、スタブの中継が \(count) 件切断しました"
+    }
+
+    public static func stubReportMissing(reason: String) -> String {
+        "stub が使われたかどうかを確かめられませんでした: \(reason)"
+    }
+
     public static func checkIsOFFUnobserved(selector: String, description: String) -> String {
         "`\(selector)` は checkIsOFF を通りましたが、このシナリオの間にその要素はチェックの状態(オン・オフ)を一度も返しませんでした(\(description))。"
             + "チェックの状態を持たない要素(普通のボタン)や、「オン」か何も返さない実装(自前で描いた SwiftUI のボタン・iOS の Compose のチェックボックス)を"

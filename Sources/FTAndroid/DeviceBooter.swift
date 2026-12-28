@@ -1041,9 +1041,11 @@ public enum DeviceBooter {
         // -no-snapshot 必須: ロード+セーブ両方の無効化=コールドブート保証。Quickboot スナップショットの
         // ロードはブート時黒画面の代表原因(-no-snapshot-save だけではセーブのみ無効で、Android Studio 等が
         // 残したスナップショットがあるとロードしてしまう。PT-6 の Wipe Data 行参照)
+        // -WiFiPacketStream を切る(DR-396): 既定では全台の Wi-Fi を1つの netsimd が受け持ち、通信がどの台のものか見分けられない
+        // (`ConnectionOwner`)。起動とネットワークがつながるまでの時間は変わらない(実測)。知らない版の emulator は警告を出すだけで起動する(実測)
         let arguments = ["-avd", avd,
                          "-no-snapshot", "-no-window", "-no-boot-anim", "-no-audio",
-                         "-gpu", gpuMode]
+                         "-gpu", gpuMode, "-feature", "-WiFiPacketStream"]
         process.arguments = arguments
         // 凍結の根因証跡(GLDRendererMetal command buffer completion error 等)は emulator の
         // stdout/stderr にしか出ない(実測)ため捨てずに AVD 毎ログへ残す。

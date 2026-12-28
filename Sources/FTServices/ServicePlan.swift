@@ -28,10 +28,12 @@ public struct PlanOptions: Sendable, Equatable {
     public var checkPorts: CheckPorts?
     /// 中継とエコーのイメージ ID(親が記録した digest。タグでは探さない)。
     public var relayImageID: String
+    /// `x-fleetest-stub` のサービスの公開ポート → コンテナを実際に公開する空きポート。宣言した TCP のポートの全部が要る。
+    public var stubUpstreamPorts: [Int: Int]
 
     public init(runtime: ServiceRuntime, workspaceRealpath: String, generation: String,
                 physicalLanes: Bool = false, lanAddress: String? = nil, proxyPort: Int? = nil,
-                checkPorts: CheckPorts? = nil, relayImageID: String) {
+                checkPorts: CheckPorts? = nil, relayImageID: String, stubUpstreamPorts: [Int: Int] = [:]) {
         self.runtime = runtime
         self.workspaceRealpath = workspaceRealpath
         self.generation = generation
@@ -40,6 +42,21 @@ public struct PlanOptions: Sendable, Equatable {
         self.proxyPort = proxyPort
         self.checkPorts = checkPorts
         self.relayImageID = relayImageID
+        self.stubUpstreamPorts = stubUpstreamPorts
+    }
+}
+
+/// 宣言した公開ポートで fleetest(StubProxy)が待ち受け、`127.0.0.1:upstreamPort`(コンテナの公開ポート)へ流す。
+public struct StubForward: Sendable, Equatable {
+    public var service: String
+    public var listenIP: String
+    public var listenPort: Int
+    public var upstreamPort: Int
+    public init(service: String, listenIP: String, listenPort: Int, upstreamPort: Int) {
+        self.service = service
+        self.listenIP = listenIP
+        self.listenPort = listenPort
+        self.upstreamPort = upstreamPort
     }
 }
 
@@ -206,9 +223,11 @@ public struct ServicePlan: Sendable, Equatable {
     public var hostsFileOrder: [String]
     /// 予約の名前空間 "fleetest-*" に入る全ての名前(片付けの列挙に使う)。
     public var publicNames: [String]
+    public var stubForwards: [StubForward]
     public init(prefix: String, internalNetwork: String, userNetworks: [String: String],
                 volumes: [String: String], containers: [ContainerLaunch], relay: RelayPlan?,
-                udpCheck: UDPCheckPlan?, hostsFileOrder: [String], publicNames: [String]) {
+                udpCheck: UDPCheckPlan?, hostsFileOrder: [String], publicNames: [String],
+                stubForwards: [StubForward] = []) {
         self.prefix = prefix
         self.internalNetwork = internalNetwork
         self.userNetworks = userNetworks
@@ -218,6 +237,13 @@ public struct ServicePlan: Sendable, Equatable {
         self.udpCheck = udpCheck
         self.hostsFileOrder = hostsFileOrder
         self.publicNames = publicNames
+        self.stubForwards = stubForwards
+    }
+
+    /// 利用者から見える公開先。コンテナの公開ポートを中継へ移した分は、宣言どおりのアドレスとポートへ戻す
+    public func declaredAddress(hostIP: String, hostPort: Int, proto: PortPublish.Proto) -> (hostIP: String, hostPort: Int) {
+        guard proto == .tcp, let forward = stubForwards.first(where: { $0.upstreamPort == hostPort }) else { return (hostIP, hostPort) }
+        return (forward.listenIP, forward.listenPort)
     }
 }
 
@@ -225,6 +251,7 @@ public enum ServicePlanError: Error, Sendable, Equatable {
     case physicalLanesNeedLANAddress
     case udpPublishedWithoutCheckPorts
     case unresolvedRealpath(String)
+    case stubWithoutUpstreamPort(Int)
 }
 
 public enum ServicePlanner {
@@ -274,6 +301,7 @@ public enum ServicePlanner {
 
         var launches: [String: ContainerLaunch] = [:]
         var relayForwards: [RelayForward] = []
+        var stubForwards: [StubForward] = []
         let serviceHostIP = hasLAN ? "0.0.0.0" : loopback
 
         for s in spec.services {
@@ -318,16 +346,24 @@ public enum ServicePlanner {
             }
 
             var publishes: [HostBinding] = []
-            for p in s.ports {
+            for declared in s.ports {
+                var p = declared
+                var hostIP = serviceHostIP
+                if s.stub, p.proto == .tcp {
+                    guard let upstream = options.stubUpstreamPorts[p.hostPort] else { return .failure(.stubWithoutUpstreamPort(p.hostPort)) }
+                    stubForwards.append(StubForward(service: s.name, listenIP: serviceHostIP, listenPort: p.hostPort, upstreamPort: upstream))
+                    p.hostPort = upstream
+                    hostIP = loopback  // LAN へ出すのは中継だけ
+                }
                 if isDocker {
-                    relayForwards.append(RelayForward(hostIP: serviceHostIP, hostPort: p.hostPort,
+                    relayForwards.append(RelayForward(hostIP: hostIP, hostPort: p.hostPort,
                                                       targetService: s.name, targetPort: p.containerPort,
                                                       proto: p.proto))
                 } else {
                     // Apple は同じホストポートを 2 つのアドレスへは束縛できない("host ports for different publish port specs
                     // may not overlap" = 実測)。実機のレーンがあるときは Docker と同じく全インターフェース(0.0.0.0)に 1 つだけ
                     // 公開する(Simulator の 127.0.0.1 と実機の LAN の両方に届く。`lanAddress` は LAN へ出すことの同意の印)
-                    publishes.append(HostBinding(hostIP: hasLAN ? serviceHostIP : (p.hostIP ?? loopback), hostPort: p.hostPort,
+                    publishes.append(HostBinding(hostIP: hasLAN ? hostIP : (p.hostIP ?? loopback), hostPort: p.hostPort,
                                                  containerPort: p.containerPort, proto: p.proto))
                 }
             }
@@ -383,7 +419,7 @@ public enum ServicePlanner {
         return .success(ServicePlan(
             prefix: prefix, internalNetwork: internalNetwork, userNetworks: userNetworks, volumes: volumes,
             containers: containers, relay: relay, udpCheck: udpCheck,
-            hostsFileOrder: isDocker ? [] : containers.map(\.name), publicNames: publicNames))
+            hostsFileOrder: isDocker ? [] : containers.map(\.name), publicNames: publicNames, stubForwards: stubForwards))
     }
 
     private static func proxyEnvironment(options: PlanOptions, prefix: String, noProxy: [String]) -> [EnvEntry] {

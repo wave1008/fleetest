@@ -47,7 +47,7 @@ final class RunLockWiringTests: XCTestCase {
         XCTAssertLessThan(override.upperBound, handoff.lowerBound, "起こす前に決める")
         XCTAssertLessThan(override.upperBound, tearDown.lowerBound)
         // 上書きの値を枠へ名指しする(dry-run の子にソケットが開かない)
-        let sandbox = try XCTUnwrap(host.range(of: "lockSocket: { if case .socket(let path) = handoff.lockAccess"))
+        let sandbox = try XCTUnwrap(host.range(of: "scenarioSockets: handoff.socketPaths"))
         XCTAssertLessThan(override.upperBound, sandbox.lowerBound)
 
         let session = RunDeviceSession()
@@ -91,9 +91,9 @@ final class RunLockWiringTests: XCTestCase {
 
     func testTheSocketIsNamedToTheSandboxAfterTheHelperSockets() throws {
         let entry = try source("Sources/FTCore/ScenarioHost+Sandbox.swift")
-        XCTAssertTrue(entry.contains("if let lockSocket { scope.helperSockets.append(lockSocket) }"))
+        XCTAssertTrue(entry.contains("scope.helperSockets += scenarioSockets"))
         let host = try source("Sources/FTCore/ScenarioHost.swift")
-        XCTAssertTrue(host.contains("lockSocket: { if case .socket(let path) = handoff.lockAccess"),
+        XCTAssertTrue(host.contains("scenarioSockets: handoff.socketPaths"),
                       "run の子の起動が handoff の socket を入口へ渡している")
     }
 

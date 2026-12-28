@@ -68,7 +68,9 @@ The syntax is the same as compose.
   `expose`, `volumes`, `depends_on` (`condition`: `service_started` / `service_healthy` / `service_completed_successfully`),
   `healthcheck`, `stop_grace_period`, `working_dir`, `user`, `mem_limit`, `cpus`, `tmpfs`, `init`, `platform`,
   `labels`, `networks`.
-- Top level: `networks` and `volumes`. `version` and `x-*` are ignored (fleetest prints one line saying so).
+- `x-fleetest-stub: true` under `services.<name>` (fleetest's own): lets a scenario replace that service's responses with
+  [`stub`](../commands/stub.md). The service must publish a TCP port under `ports`.
+- Top level: `networks` and `volumes`. `version` and `x-*` are ignored (fleetest prints one line saying so). `x-fleetest-stub` has no effect at the top level.
 - **What you cannot write**: `restart`, `privileged`, `cap_add`, `network_mode`, `extra_hosts`, a bind of an arbitrary
   host path (you can bind only below `scripts/` and `data/`; `scripts/` is read-only) and external networks. With Apple Container you cannot declare extra networks (`networks`) either. An
   unknown key or type is refused with the offending part named, and the run does not start.

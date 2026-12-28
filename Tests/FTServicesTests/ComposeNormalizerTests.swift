@@ -285,4 +285,14 @@ final class ComposeNormalizerTests: XCTestCase {
     func testServicesAreRequired() throws {
         XCTAssertEqual(try refusals("networks: {}\n"), [.invalidValue(path: ComposePath("services"), reason: "required")])
     }
+
+    func testStubMarkIsReadAndOtherExtensionsInsideAServiceStayRefused() throws {
+        XCTAssertEqual(try refusals(svc("x-fleetest-stub: 1\n")),
+                       [.wrongType(path: ComposePath("services.app.x-fleetest-stub"), expected: "boolean")])
+        XCTAssertEqual(try refusals(svc("x-other: true\n")), [.unknownKey(path: ComposePath("services.app.x-other"))])
+        for (text, expected) in [("x-fleetest-stub: true\n", true), ("x-fleetest-stub: false\n", false), ("init: true\n", false)] {
+            let tree = try ComposeReader.read(yaml: svc(text)).get()
+            XCTAssertEqual(try ComposeNormalizer.normalize(tree).get().services[0].stub, expected, text)
+        }
+    }
 }

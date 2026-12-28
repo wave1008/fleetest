@@ -95,6 +95,8 @@ final class ToolOutputStatusScanTests: XCTestCase {
         // lsof は並べたソケットのうち1つでも開いているプロセスが無いと exit 1 を返す = 部分的な結果が
         // 正常。解析側(socketPath)は対応づけられなければ nil に倒す
         "SafariWebInspector.resolveSocketPath",
+        // 中継が返した 204 の行が出力にあるときだけ「届いた」と読む(無ければ届いていないに倒す)。失敗の出力から確定値を作っていない
+        "ServicesStubRelay.probeFromEmulator",
         // コマンドが `|| true` で終わる(status は常に 0)。出力は表示だけで判断に使わない
         "RemoteCommands.printDiskByIssuer",
         // 起動の失敗の後の診断: 出力に「system_server が起動中」の目印の文字列があるときだけ文言を替える(無ければ従来の失敗)。

@@ -19,6 +19,8 @@ services:
       retries: 120
 
   server:
+    # シナリオの stub(...) でこのサーバーの応答を差し替えられるようにする
+    x-fleetest-stub: true
     image: ghcr.io/wave1008/sut-ec-mobile-server:latest
     # 実測の使用量は約 250MB(JVM。負荷で増える)
     mem_limit: 1g

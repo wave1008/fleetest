@@ -235,7 +235,7 @@ enum DescribeCommandCollector {
     /// 表示の行の候補はこの名前の呼び出しだけ = 利用者の関数(ステップは関数のファイル・行で記録される)を表示の行にしない
     static let commandNames: Set<String> = [
         "account", "action", "addMedia", "android", "appIs", "appSwitcher", "back", "checkIsOFF", "checkIsON", "clearAppData",
-        "clearInput", "clearMemo", "clearRunMemo", "condition", "countIs", "currentVariant", "data", "dataFile", "describeCommand",
+        "clearInput", "clearMemo", "clearRunMemo", "clearStubs", "condition", "countIs", "currentVariant", "data", "dataFile", "describeCommand",
         "disableHandler", "doUntilTrue", "doubleTap", "enableHandler", "enabledIsFalse", "enabledIsTrue", "exist", "existImage",
         "expectation", "findImage", "findImages", "flickBottomToTop", "flickCenterToBottom", "flickCenterToLeft", "flickCenterToRight",
         "flickCenterToTop", "flickLeftToRight", "flickRightToLeft", "flickTopToBottom", "fold", "gesture", "hideKeyboard", "hinge", "hold",
@@ -244,7 +244,7 @@ enum DescribeCommandCollector {
         "pressEnter", "procedure", "readMemo", "readRunMemo", "removeApp", "repeatWhileCanSelect", "restartApp", "rotateTo",
         "runMemoTextAs", "scenario", "scene", "screenLooksLike", "screenshot", "scrollDown", "scrollLeft", "scrollRight", "scrollTo",
         "scrollToBottom", "scrollToLeftEdge", "scrollToRightEdge", "scrollToTop", "scrollUp", "select", "setAppearance", "setPickerValue",
-        "setSliderValue", "setTextSize", "suppressHandler", "swipe", "swipeBy", "swipeElementToElement", "swipePointToPoint", "tap",
+        "setSliderValue", "setTextSize", "stub", "suppressHandler", "swipe", "swipeBy", "swipeElementToElement", "swipePointToPoint", "tap",
         "tapAppIcon", "terminateApp", "textContains", "textContainsNot", "textEndsWith", "textEndsWithNot", "textIs", "textIsEmpty",
         "textIsNot", "textIsNotEmpty", "textMatches", "textMatchesDateFormat", "textMatchesNot", "textStartsWith", "textStartsWithNot",
         "thisContains", "thisContainsNot", "thisEndsWith", "thisEndsWithNot", "thisIs", "thisIsBlank", "thisIsEmpty", "thisIsFalse",

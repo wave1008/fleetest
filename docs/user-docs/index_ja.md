@@ -142,6 +142,7 @@ E2E テストツールです。
     - [テストデータ・アカウント(account, data, dataFile, addMedia)](reference/commands/dataset_ja.md)
     - [出力フォルダと一時フォルダ(TestLog)](reference/commands/test_log_ja.md)
     - [HTTP リクエスト(httpRequest)](reference/commands/http_request_ja.md)
+    - [サーバーの応答の差し替え(stub, clearStubs)](reference/commands/stub_ja.md)
 - 分岐
     - [ifCanSelect, ios, android](reference/commands/branch_ja.md)
 - 反復

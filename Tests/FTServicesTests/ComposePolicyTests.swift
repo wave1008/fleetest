@@ -405,4 +405,12 @@ final class ComposePolicyTests: XCTestCase {
         XCTAssertTrue(r.contains(.resourceLimitInvalid(path: ComposePath("services.db.mem_limit"),
                                                         reason: "expected a byte size such as 512m or 2g")))
     }
+
+    func testStubNeedsAPublishedTCPPort() {
+        let path = ComposePath("services.stub.x-fleetest-stub")
+        let udpOnly = mutated { $0.services[2].stub = true }
+        XCTAssertEqual(refusals(udpOnly, baseContext()),
+                       [.invalidValue(path: path, reason: "the service publishes no TCP port under ports, so there is nothing to stub")])
+        XCTAssertEqual(refusals(mutated { $0.services[0].stub = true }, baseContext()), [])
+    }
 }

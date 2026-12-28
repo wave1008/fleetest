@@ -872,10 +872,11 @@ public enum ScenarioHost {
         if let reason = ScenarioTimeoutResolution.invalidScenarioValueReason(scenarioTimeoutOverride) {
             return abortBeforeLaunch(reason)
         }
-        let handoff: DeviceSessionHandoff
+        var handoff: DeviceSessionHandoff
         switch handoffDecision {
         case .launch(let value):
             handoff = value
+            if !dryRun { handoff.stubs = .resolve(projectRoot: project.rootURL, connection: connection) }
         case .setUpDeviceFailed:
             return abortBeforeLaunch("setUpDevice of \(className) failed earlier on this device in this run,"
                                      + " so this scenario was not run", skipKind: .earlierSetupFailed)
@@ -996,7 +997,7 @@ public enum ScenarioHost {
                 project: project, runner: runner, arguments: args, reportDir: reportDir,
                 extraWritable: (dryRun ? nil : stillFramesDir).map { [$0.path] } ?? [],
                 connection: childConnection, drivesDevice: !dryRun,
-                lockSocket: { if case .socket(let path) = handoff.lockAccess { return path } else { return nil } }()) {
+                scenarioSockets: handoff.socketPaths) {
                 sandboxBroker = launch.broker
                 process.executableURL = launch.executable
                 process.arguments = launch.arguments

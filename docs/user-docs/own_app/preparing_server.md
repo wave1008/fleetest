@@ -24,6 +24,9 @@ Expected result:
 - `services up` prints the published ports, and `/health` returns ok.
 - After `services down`, `services status` shows `leases: none` and lists no containers (named volumes and images remain; `services reset` removes them).
 
+To verify server errors and delays in scenarios, add `x-fleetest-stub: true` to the service. A scenario can then replace its
+responses with `stub`, with no change to the app ([Replacing the server's response](../reference/commands/stub.md)).
+
 ## 2. Point the app at the server
 
 The iOS Simulator build points at 127.0.0.1 and the Android Emulator build at 10.0.2.2 (the prompt above includes this).

@@ -162,6 +162,7 @@ final class ServicesSession {
     private let privateDir: URL
     private let home: String
     private let workspace: ServicesWorkspace
+    private let projectRoot: URL
     private let dictionaries: ExpansionDictionaries
     /// compose.yaml の environment が実際に参照した秘密の名前(スクリプトへ渡すのはこれだけ)
     private let usedSecretNames: Set<String>
@@ -180,6 +181,8 @@ final class ServicesSession {
     private let gatewayProxy = LockedValue<SandboxProxy?>(nil)
     private let gatewayForwarder = LockedValue<ServicesGatewayForwarder?>(nil)
     private let gatewayProxyStopped = LockedValue(false)
+    /// `x-fleetest-stub` の中継(無ければ nil)
+    private var stubRelay: ServicesStubRelay?
     /// 内部ネットワークのゲートウェイとサブネット(作ってから分かる。`<gateway>` の差し替えと NO_PROXY に使う)
     private var internalAddresses: RuntimeListing.NetworkAddresses?
     /// run の冒頭で出した警告(張れなかった `adb reverse`)。run.json の servicesWarnings へ
@@ -192,7 +195,7 @@ final class ServicesSession {
     private var readySeconds: Double = 0
 
     private init(cli: RuntimeCLI, plan: ServicePlan, stateDir: URL, privateDir: URL, home: String,
-                 workspace: ServicesWorkspace, dictionaries: ExpansionDictionaries, usedSecretNames: Set<String>,
+                 workspace: ServicesWorkspace, projectRoot: URL, dictionaries: ExpansionDictionaries, usedSecretNames: Set<String>,
                  declaredBuilds: [String: BuildDef], adbReverseSerials: [String],
                  interrupt: RunInterruptState?, allowedDomains: [String], proxyPort: Int?, lease: ServicesLease) {
         self.cli = cli
@@ -203,6 +206,7 @@ final class ServicesSession {
         self.privateDir = privateDir
         self.home = home
         self.workspace = workspace
+        self.projectRoot = projectRoot
         self.dictionaries = dictionaries
         self.usedSecretNames = usedSecretNames
         self.declaredBuilds = declaredBuilds
@@ -244,7 +248,7 @@ final class ServicesSession {
                                        located: located, privateDir: privateDir, home: home, interrupt: interruptState, log: log)
             let session = ServicesSession(
                 cli: prepared.cli, plan: prepared.plan, stateDir: stateDir, privateDir: privateDir, home: home,
-                workspace: workspace, dictionaries: prepared.dictionaries, usedSecretNames: prepared.usedSecretNames,
+                workspace: workspace, projectRoot: resolved.project.rootURL, dictionaries: prepared.dictionaries, usedSecretNames: prepared.usedSecretNames,
                 declaredBuilds: prepared.declaredBuilds,
                 adbReverseSerials: options.adbReverseSerials, interrupt: interruptState,
                 allowedDomains: prepared.allowedDomains, proxyPort: prepared.proxyPort, lease: prepared.lease)
@@ -370,13 +374,15 @@ final class ServicesSession {
         var published: [ServicesLease.PublishedPort] = []
         if let relay = plan.relay {
             for forward in relay.forwards where forward.targetService != plan.udpCheck?.echoName {
-                published.append(.init(hostIP: forward.hostIP, hostPort: forward.hostPort,
+                let address = plan.declaredAddress(hostIP: forward.hostIP, hostPort: forward.hostPort, proto: forward.proto)
+                published.append(.init(hostIP: address.hostIP, hostPort: address.hostPort,
                                        proto: forward.proto.rawValue, service: forward.targetService))
             }
         }
         for launch in plan.containers {
             for binding in launch.publishes {
-                published.append(.init(hostIP: binding.hostIP, hostPort: binding.hostPort,
+                let address = plan.declaredAddress(hostIP: binding.hostIP, hostPort: binding.hostPort, proto: binding.proto)
+                published.append(.init(hostIP: address.hostIP, hostPort: address.hostPort,
                                        proto: binding.proto.rawValue, service: launch.service))
             }
         }
@@ -443,14 +449,16 @@ final class ServicesSession {
         var published: [ServicePublication] = []
         if let relay = plan.relay {
             for forward in relay.forwards where forward.targetService != plan.udpCheck?.echoName {
+                let address = plan.declaredAddress(hostIP: forward.hostIP, hostPort: forward.hostPort, proto: forward.proto)
                 published.append(ServicePublication(service: forward.targetService, containerPort: forward.targetPort,
-                                                    proto: forward.proto, hostIP: forward.hostIP, hostPort: forward.hostPort))
+                                                    proto: forward.proto, hostIP: address.hostIP, hostPort: address.hostPort))
             }
         }
         for launch in plan.containers {
             for binding in launch.publishes {
+                let address = plan.declaredAddress(hostIP: binding.hostIP, hostPort: binding.hostPort, proto: binding.proto)
                 published.append(ServicePublication(service: launch.service, containerPort: binding.containerPort,
-                                                    proto: binding.proto, hostIP: binding.hostIP, hostPort: binding.hostPort))
+                                                    proto: binding.proto, hostIP: address.hostIP, hostPort: address.hostPort))
             }
         }
         return ServiceGatewayInputs(
@@ -467,6 +475,7 @@ final class ServicesSession {
         if let relay = plan.relay {
             wants += relay.forwards.map { ServicesPortConflict.Want(hostIP: $0.hostIP, hostPort: $0.hostPort, proto: $0.proto.rawValue) }
         }
+        wants += plan.stubForwards.map { ServicesPortConflict.Want(hostIP: $0.listenIP, hostPort: $0.listenPort, proto: "tcp") }
         return wants
     }
 
@@ -595,6 +604,13 @@ final class ServicesSession {
     private func createAll(log: (String) -> Void) throws {
         let commands = cli.commands
         let begin = Self.now()
+
+        // スタブの中継。宣言したポートを使えないなら、時間のかかる pull / build の前に失敗する
+        do {
+            stubRelay = try ServicesStubRelay.start(plan.stubForwards, projectRoot: projectRoot, log: log)
+        } catch let error as ServicesError {
+            throw ServicesError(phase: error.phase, detail: error.detail + portHolderNote())
+        }
 
         // ネットワーク(内部。Docker は中継の外側も)
         try checkInterrupted()
@@ -1312,6 +1328,7 @@ final class ServicesSession {
         gatewayProxyStopped.value = true
         gatewayForwarder.value?.stop()
         gatewayProxy.value?.stop()
+        stubRelay?.stop()
         let began = Self.now()
         lease.phase = .tearingDown
         try? persist()

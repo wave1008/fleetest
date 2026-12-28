@@ -26,6 +26,7 @@ final class SelOverloadParityTests: XCTestCase {
         "account", "data",  // データセットの longKey(`[account1].password`)
         "dataFile", "addMedia",  // データセットのフォルダからの相対パス
         "httpRequest",      // 通信先の URL
+        "stub",             // 差し替えるリクエスト(メソッドとパス)
     ]
 
     /// **検証コマンド**(2026-08-04 以降): String を取るが**期待値であってセレクタではない**

@@ -158,6 +158,11 @@ public enum ComposePolicy {
                 }
             }
 
+            if svc.stub, !svc.ports.contains(where: { $0.proto == .tcp }) {
+                refusals.append(.invalidValue(path: base.append(key: "x-fleetest-stub"),
+                                              reason: "the service publishes no TCP port under ports, so there is nothing to stub"))
+            }
+
             if let hc = svc.healthcheck {
                 checkHealthcheck(hc, path: base.append(key: "healthcheck"), refusals: &refusals)
             }

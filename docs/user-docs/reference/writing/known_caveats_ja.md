@@ -269,6 +269,16 @@
 - [enabledIsTrue / enabledIsFalse は一致した要素の申告だけを読む](../commands/state_assertion_ja.md#注意点) — Compose の無効な行の中の文字は有効と申告されます。行の状態は行の `#id` で確認します。
 - [select の後の enabledIsTrue / enabledIsFalse は選んだ時点の状態で判定する](../commands/state_assertion_ja.md#注意点) — 文字を描かない要素(骨組みの行など)も、選んだ時点の状態で判定します。
 
+### stub, clearStubs
+- [compose.yaml のサーバーだけが対象](../commands/stub_ja.md#注意点) — 外部のサーバーへの通信は差し替えられません。
+- [stub は実機で使えない](../commands/stub_ja.md#注意点) — iOS Simulator と Android Emulator だけです。実機を含む run では `@ExcludesDevice(.physical)` を付けます。
+- [stub はリクエストが出る操作より前に書く](../commands/stub_ja.md#注意点) — 後に書くと本物の応答のまま緑になることがあります。使われなかった指定は警告だけです。
+- [times はリクエストの回数](../commands/stub_ja.md#注意点) — アプリが同じ API を何回も呼ぶことがあるので、再試行の検証は `clearStubs()` で元に戻してから再試行のボタンをタップします。
+- [delaySeconds はアプリの通信のタイムアウトと比べて決める](../commands/stub_ja.md#注意点) — 超えるとアプリは失敗として扱い、読み込み中の後に商品やデータは出ません。
+- [stub は HTTP/1.x だけ](../commands/stub_ja.md#注意点) — HTTPS と gRPC は対象外で、WebSocket はそのまま通ります。SMTP やデータベースのポートは `x-fleetest-stub` の無いサービスで公開します。
+- [キャッシュが効くと stub が使われない](../commands/stub_ja.md#注意点) — WebView のキャッシュや端末の画像キャッシュがあると、リクエスト自体が出ません。
+- [以前から起動している Emulator では stub が失敗することがある](../commands/stub_ja.md#注意点) — `fleetest devices down --profile <実行プロファイル>` で止めてから run し直します。
+
 ### suppressHandler, useHandler, disableHandler, enableHandler
 - [suppressHandler { } はブロック形で失敗しても自動で戻る](../commands/suppress_handler_ja.md#注意点) — モーダルとのやり取りが1ブロックに収まるならこちらを使います。
 - [抑止中は iosAlertHandler の登録も閉じない](../commands/suppress_handler_ja.md#注意点) — アラートに覆われたままアプリを操作するステップは失敗します。アラートのボタンはシナリオで押します。

@@ -738,6 +738,7 @@ struct RunScenario: AsyncParsableCommand {
         if let deviceSession {
             core.runMemo = deviceSession.runMemo
             core.runSetUpDevice = deviceSession.runSetUpDevice
+            core.stubs.configure(deviceSession.stubs)
             core.runBeforeAll = deviceSession.runBeforeAll
             core.runLocks.configure(handoff: deviceSession, scenarioID: scenarioID,
                                     device: "\(runPlatform):\(serial ?? String(port))")
@@ -918,6 +919,7 @@ struct RunScenario: AsyncParsableCommand {
         // 「否定側でしか使われず一度も解決できなかった #id」「最後まで不成立の ifCanSelect」
         // 「アサーションが1本も無い」を修正提案として残す(いずれも緑のまま腐る経路。DS-10)
         // tearDownDevice の子は片付けなので「アサーションが無い」等の提案を出さない(@Test ではない)
+        core.reportStubs()
         if !deviceTeardownOnly {
             core.warnAboutNeverResolvedIDs()
             core.warnAboutMissingAssertions()

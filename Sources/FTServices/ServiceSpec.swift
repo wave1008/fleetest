@@ -41,6 +41,8 @@ public struct ServiceDef: Sendable, Equatable {
     public var stopGracePeriod: String?
     public var memLimit: String?
     public var cpus: Double?
+    /// `x-fleetest-stub: true` = TCP の公開ポートを fleetest の中継(StubProxy)が受け持つ
+    public var stub: Bool
 
     public init(
         name: String, image: String? = nil, build: BuildDef? = nil, command: [String]? = nil,
@@ -49,7 +51,7 @@ public struct ServiceDef: Sendable, Equatable {
         healthcheck: Healthcheck? = nil, dependsOn: [Dependency] = [], workingDir: String? = nil,
         user: String? = nil, networks: [String] = [], labels: [String: String] = [:],
         platform: String? = nil, initProcess: Bool? = nil, stopGracePeriod: String? = nil,
-        memLimit: String? = nil, cpus: Double? = nil
+        memLimit: String? = nil, cpus: Double? = nil, stub: Bool = false
     ) {
         self.name = name
         self.image = image
@@ -73,6 +75,7 @@ public struct ServiceDef: Sendable, Equatable {
         self.stopGracePeriod = stopGracePeriod
         self.memLimit = memLimit
         self.cpus = cpus
+        self.stub = stub
     }
 }
 

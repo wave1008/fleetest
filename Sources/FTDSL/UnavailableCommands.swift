@@ -300,6 +300,20 @@ public func setFontScale(_ scale: Double) { fatalError() }
 @available(*, unavailable, message: "fleetest spells this setTextSize(.small / .default / .large / .extraLarge / .accessibility)")
 public func setContentSize(_ size: String) { fatalError() }
 
+// 応答の差し替え(DR-396)
+
+@available(*, unavailable, message: "fleetest spells this stub(\"GET /path\", status: 500, body: \"...\", delaySeconds: 3). It needs x-fleetest-stub: true on the service in workspace/scripts/compose.yaml")
+public func mock(_ request: String, status: Int? = nil, body: String? = nil) { fatalError() }
+
+@available(*, unavailable, message: "fleetest spells this stub(\"GET /path\", status: 500, body: \"...\", delaySeconds: 3). It needs x-fleetest-stub: true on the service in workspace/scripts/compose.yaml")
+public func mockResponse(_ request: String, status: Int? = nil, body: String? = nil) { fatalError() }
+
+@available(*, unavailable, message: "fleetest spells this stub(\"GET /path\", status: 500, body: \"...\", delaySeconds: 3). It needs x-fleetest-stub: true on the service in workspace/scripts/compose.yaml")
+public func intercept(_ request: String, status: Int? = nil, body: String? = nil) { fatalError() }
+
+@available(*, unavailable, message: "fleetest spells this clearStubs()")
+public func resetStubs() { fatalError() }
+
 // MARK: - ③ 廃止したコマンド
 
 @available(*, unavailable, message: "group was removed. Write procedure(name) { ... } instead (the run log and report show the same single line with its name)")

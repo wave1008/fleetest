@@ -316,9 +316,11 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         let first = try String(contentsOfFile: received, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let decoded = try XCTUnwrap(DeviceSessionHandoff.decode(line: first))
-        XCTAssertEqual(decoded,
-                       DeviceSessionHandoff(runMemo: [:], runSetUpDevice: true, runBeforeAll: false,
-                                            lockAccess: .refuse(RunLockHost.notConfiguredRefusal), lockWaitCapSeconds: ScenarioHost.defaultScenarioTimeout, lockOwnerToken: decoded.lockOwnerToken))
+        var expected = DeviceSessionHandoff(runMemo: [:], runSetUpDevice: true, runBeforeAll: false,
+                                            lockAccess: .refuse(RunLockHost.notConfiguredRefusal), lockWaitCapSeconds: ScenarioHost.defaultScenarioTimeout, lockOwnerToken: decoded.lockOwnerToken)
+        // UDID の無い接続 = `stub` は理由つきで失敗する
+        expected.stubs = StubAccess.resolve(projectRoot: project.rootURL, connection: DriverConnection(platform: "ios"))
+        XCTAssertEqual(decoded, expected)
         XCTAssertFalse(sink.events.contains { ["runMemoWrite", "runMemoClear", "deviceSetUp"].contains($0.kind) })
         let next = await session.handoff(className: "Login", classHasBeforeAll: false)
         guard case .launch(let nextHandoff) = next else { return XCTFail("launch expected") }

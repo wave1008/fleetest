@@ -117,6 +117,7 @@ XCUITest ランナーは HTTP サーバだけ死んで xcodebuild 親が残る�
 
 - Android エミュレータは headless(-no-window)だと hw.gpu.mode=auto が SwiftShader(CPU描画)へ
   落ちるため **DeviceBooter は `-gpu host` で起動**(モーション時 qemu 約3コア→約1/3)。
+  併せて `-feature -WiFiPacketStream` も渡す(通信元をデバイスごとに分ける。DR-396・RR-17)。
   gfxstream+host Vulkan(MoltenVK)は `-gpu host` の時点で既定有効で、HWUI の Vulkan 化は
   効果なし(PT-6 不採用表)
 - **ただし `-gpu host` が画面凍結(白フレーム固着)の根本原因**(headless + macOS 27 / emulator

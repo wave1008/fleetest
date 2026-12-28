@@ -65,7 +65,9 @@ volumes:
 - `services.<name>` の下: `image` または `build`・`command`・`entrypoint`・`environment`・`env_file`・`ports`・`expose`・`volumes`・
   `depends_on`(`condition`: `service_started` / `service_healthy` / `service_completed_successfully`)・`healthcheck`・
   `stop_grace_period`・`working_dir`・`user`・`mem_limit`・`cpus`・`tmpfs`・`init`・`platform`・`labels`・`networks`。
-- トップレベル: `networks` と `volumes`。`version` と `x-*` は無視します(無視したことを1行知らせます)。
+- `services.<name>` の下の `x-fleetest-stub: true`(fleetest 独自): そのサービスの応答を、シナリオの
+  [`stub`](../commands/stub_ja.md) で差し替えられるようにします。TCP のポートを `ports` で公開している必要があります。
+- トップレベル: `networks` と `volumes`。`version` と `x-*` は無視します(無視したことを1行知らせます)。トップレベルに書いた `x-fleetest-stub` は効きません。
 - **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・ホストの任意パスの bind
   (bind できるのは `scripts/` と `data/` の下だけ。`scripts/` は読み取り専用)・外部ネットワーク。Apple Container では、追加のネットワーク(`networks`)も書けません。知らないキーや型は、
   何が駄目かを示して拒否します(run は始まりません)。

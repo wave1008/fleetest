@@ -27,6 +27,8 @@ public struct DeviceSessionHandoff: Codable, Sendable, Equatable {
     public var lockWaitCapSeconds: Int
     /// この起動の印(ロックのサーバーへの名乗りに載せる)。親が適用した「ロックの外の run メモ操作」の数・run メモの持ち主をこれで引く
     public var lockOwnerToken: String
+    /// `stub` の口。デバイスを起こす経路(`ScenarioHost.run`)が埋める。既定 = デバイスの無い起動(beforeRun 等)
+    public var stubs: StubAccess = .unavailable(reason: "stub needs a device; call it from a scenario")
 
     public static let command = "deviceSession"
 
@@ -41,12 +43,19 @@ public struct DeviceSessionHandoff: Codable, Sendable, Equatable {
         self.lockOwnerToken = lockOwnerToken
     }
 
+    /// 子がつなぐ unix ソケット(サンドボックスの枠に名指しする)
+    var socketPaths: [String] {
+        var paths = [stubs.socketPath].compactMap { $0 }
+        if case .socket(let path) = lockAccess { paths.append(path) }
+        return paths
+    }
+
     /// stdin へ書く1行(改行は含まない)
     public func encodedLine() -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(self), let line = String(data: data, encoding: .utf8) else {
-            return #"{"cmd":"deviceSession","lockAccess":{"immediate":{}},"lockOwnerToken":"","lockWaitCapSeconds":0,"runBeforeAll":false,"runMemo":{},"runSetUpDevice":false}"#
+            return #"{"cmd":"deviceSession","lockAccess":{"immediate":{}},"lockOwnerToken":"","lockWaitCapSeconds":0,"runBeforeAll":false,"runMemo":{},"runSetUpDevice":false,"stubs":{"unavailable":{"reason":"stub needs a device; call it from a scenario"}}}"#
         }
         return line
     }
