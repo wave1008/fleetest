@@ -402,6 +402,11 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
     合流するか(`fleetest run --project E2E-CMP --profile android --scenario <1本> --runner <マシン>`)も見る
 - **E2EZ(WebView の中の Web アプリ)は `Scripts/e2ez.sh`**(`--on <機械>` も同じ)。`regress.py` には入っていない —— Web アプリのサーバーを
   デバイスを回す機械で起こす必要があり、起こして止めるのは `e2ez.sh` だけがする。回帰の締めでは `regress.py` の後に回す。
+  **回帰の締めの分担**(3台で同時に起こす。先に `Scripts/align.sh`):
+  手元 `Scripts/e2ez.sh --cmp --android-native` / M1Ultra `Scripts/e2ez.sh --on M1Ultra --flutter --ios-native` /
+  M1Max `Scripts/e2ez.sh --on M1Max --rn`。根拠(2026-12-28 の実測): 手元に4組(CMP・Android・iOS ネイティブ)を置くと手元 18.7 分・
+  M1Ultra 12.9 分・M1Max 16.7 分で手元が最後だった。iOS ネイティブは手元で約3分なので、移すと3台とも 15〜17 分に揃う見込み(未計測)。
+  Android の組は M1Ultra へ移さない(CMP の Android は手元 252 秒・M1Ultra 412 秒。M1Ultra は Emulator が6台しか起動しなかった)
   1本だけ `fleetest run` で回すときは、先に `Scripts/e2ez.sh --serve` を別に起こしておく
 - **`e2e.sh` / `e2ex.sh` / `e2ey.sh` / `e2ez.sh` は引数に関係なく「スイート全体」として `Scripts/test-scope-guard.py` が断る**(全実施を頼まれたときだけ
   `FT_FULL_TEST=1`)。絞った確認は `fleetest run --project <P> --profile <prof> --scenario <クラス>` で通るシナリオを名指しする
