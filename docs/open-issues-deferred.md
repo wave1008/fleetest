@@ -398,6 +398,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - **分からないこと**: GPU のエラーの引き金(Android 8 台の run の直後に iOS の run が続いた時間帯。GPU の使いすぎは推測で、台数を変えた比較はしていない)・この項目の過去の回も同じ原因だったか(当時の統合ログを見ていない)
   - 次に起きたら: `/usr/bin/log show --start … --end … --predicate 'eventMessage BEGINSWITH "Execution of the command buffer was aborted"'` を失敗の時刻で見る(統合ログが消える前に)
   - 直しの候補(未着手): GPU の異常を検知して、失敗文を「文字が描かれていない」でなく「GPU の異常で読めなかった」にする。シナリオのプロセスから検知できるかは未確認。待ちの上限を延ばす案は採らない(エラーは約2分半続いた。DR-216 のまま)
+- 再発(2026-12-28 の回帰・f4bc17078): 手元の E2EZ-CMP/android「画面遷移を同じ書き方で通せること」S0090 の `exist "残り3室*"` が 1 回(注記・待ち切った 10 秒とも同じ形。FM は4回とも空)。run の開始の直後で、OCR のモデルの準備を 36 秒待った回。切り抜きは負荷なしなら FM 5/5・OCR 6/6 で読め、M1Ultra の同じシナリオは緑。**GPU のエラーが重なっていた**: 統合ログの `(Metal) Execution of the command buffer was aborted … Internal Error` が、FM と Vision を動かす `fleetest` のプロセスで 11:36:21〜11:36:59 にほぼ 2 秒ごとに出ている(赤は 11:36:46)。11:20〜11:49 に `qemu-system-aarch64-headless` 約 1,250 件・シナリオのプロセス約 1,360 件(手元で E2E の回帰と E2EZ を続けて回した後)
 
 ### OI-255 iOS の文字の子を持たない行の OCR だけの判定で、字形の紛らわしい文字が並ぶ行("Il1o0O")を Vision が1文字少なく読み("11000")、描かれた行への `exist` が赤
 - 状態: 再現済み
