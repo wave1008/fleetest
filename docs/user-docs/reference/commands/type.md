@@ -85,6 +85,12 @@ field.type("alice")                // same as type("#login_id", "alice")
   recorded as the note `type-focus-recovered`. If it cannot
   recover (the field is ambiguous), write the selector form instead —
   `type(sel, "some text")` resolves, focuses, and reads the value back in one step.
+- **On screens that move to the next field after each character, you can write `type` repeatedly.** On a PIN or
+  verification-code screen with one field per digit, after `tap("#digit_1")` the calls `type("1")` and `type("2")` follow the
+  app: from the second one on, the text goes into the field the app moved focus to. If you put `hideKeyboard()` in between,
+  fleetest can no longer tell where focus went and may type into the field you tapped first. The same applies to Compose Multiplatform and Flutter in the iOS
+  `inapp-boost` mode while the software keyboard is not showing. Name the field with
+  `type(sel, "some text")` to continue.
 
 - **On Android, `type("some text")` without a selector checks where the text went.** After typing, if no element in the screen reports input focus, the step still passes but gets the note `type-focus-not-reported`: where the text went could not be confirmed (a full-screen keyboard in landscape, a field inside a WebView, or a hidden input may not show focus in the tree; otherwise the text may have gone nowhere). Check the screen, or write the selector form `type(sel, "some text")`.
 

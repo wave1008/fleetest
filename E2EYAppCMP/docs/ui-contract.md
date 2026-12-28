@@ -37,7 +37,7 @@
 
 ## ホーム(タイトル `E2EY ホーム`)
 
-縦の一覧(行全体が押せる)。14 行(E2EYAppIOS は 15 行)なので小さい画面では下の行が折り返しの下に来る
+縦の一覧(行全体が押せる)。15 行(E2EYAppCMP・E2EYAppIOS 以外は 14 行、E2EYAppIOS は 17 行)なので小さい画面では下の行が折り返しの下に来る
 (シナリオは `tap(..., scroll: .down)` で届かせる)。
 
 | `#id` | 見出し(= 遷移先の画面タイトル) | 節 |
@@ -59,6 +59,7 @@
 | `#nav_webview_inner` | 内側だけ送れる WebView(**E2EYAppIOS だけ**) | A15 |
 | `#nav_edge_shelf` | 下端の棚(**E2EYAppIOS には置かない**) | A16 |
 | `#nav_shifted_fields` | 動く入力欄(**E2EYAppIOS だけ**) | A17 |
+| `#nav_digit_fields` | 桁ごとの入力欄(**E2EYAppCMP と E2EYAppIOS だけ**) | A18 |
 
 ## A1 入れ子スクロール(タイトル `入れ子スクロール`)
 
@@ -367,6 +368,17 @@ E2EYAppIOS には置かない(この経路のドラッグの形が変わるの�
 - どれかの欄に焦点があるあいだ、3つの欄がまとめて 24pt 上にある(画面の高さ・キーボードの高さに依らない)
 - **罠**: 動いた後は、叩いた時点の枠に叩いた欄の中心が無く、すぐ下の欄の中心がある。隙間・id を足すと形が消える
 
+## A18 桁ごとの入力欄(タイトル `桁ごとの入力欄`。**E2EYAppCMP と E2EYAppIOS だけ**)
+
+実例: 1桁ずつ別の入力欄に分かれた暗証番号・確認コードの画面(A7 の OTP は見えない1つの欄なので、この形にならない)。
+
+- 上端: `#txt_digit_result` = `digits=-|-|-|-`(4つの欄の中身。空は `-`)
+- 入力欄が横に4つ: `#field_digit_1` … `#field_digit_4`。中身が増えるたびに、アプリが焦点を次の欄へ進める(4つめは留まる)
+- 欄は1文字に切り詰めない(打ち終えた欄へ戻って追記した誤りが `digits=12|-|-|-` と結果に出るように)
+- **罠**: `tap(1つめの欄)` → ロケータ無しの `type` を続けると、2文字目からは焦点が叩いた欄に無い。焦点を「叩いたのに来ていない」と読むと、
+  打ち終えた欄へ戻って消してから入力する
+- Compose の iOS の in-app ブリッジは焦点を木に出さない = 「焦点の申告が無い」形もこの画面で通る(他の SUT には置かない。Flutter の in-app も同じ形)
+
 ## Flutter だけの測る口(端末の統合ログの `ft-touch-trace:`)
 
 **E2EYAppFlutter だけ**(OI-238 の測る口。他の SUT には無い)。アプリ全体を `Listener`(translucent)で包み、**左端 20 論理 px の帯で始まった**
@@ -408,6 +420,7 @@ CMP 1.12.1 / Kotlin 2.4.21 / Material3(commonMain)。追加の依存は `org.jet
 | A10 スクロールで隠れるバー | `Modifier.nestedScroll`(自前の `NestedScrollConnection`)+ `graphicsLayer { translationY }` |
 | A11 折りたたみヘッダとタブ | 自前の `NestedScrollConnection`(ヘッダの縮み)+ `PrimaryTabRow` + `HorizontalPager` |
 | A12 高さの揃わないグリッド | `LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2))` |
+| A18 桁ごとの入力欄 | `OutlinedTextField` 4つ + 欄ごとの `FocusRequester`(`onValueChange` で次へ `requestFocus()`) |
 | A16 下端の棚 | `LazyColumn`(`#list_edge_shelf`)の中に `LazyRow`(`#edge_shelf`)。空きの高さは一覧への `onSizeChanged` の高さ(`LocalDensity` で px → dp)− 40dp |
 
 ### 契約からの逸脱・CMP 固有の挙動

@@ -56,6 +56,9 @@ struct DeviceSession {
     var focusedBeforeLastTap: ElementInfo?
     /// `lastTapTarget` を叩く直前の木(救済の入れ先は叩く前からあった欄だけ = `InputFocusRescue.fieldToType`)
     var treeBeforeLastTap: [ElementInfo]?
+    /// `lastTapTarget` を叩いた後に欄を指定しない type で打ったか(`InputFocusRescue.place`)。ref の tap のたびに戻す。立てるのは
+    /// 記録の通し口(`recordAction`。成功と、送った後の照合だけの失敗。ft_batch は成功だけ)と、ft_type の届いたか分からない失敗(打つ前の焦点が叩いた欄にあった回だけ)
+    var typedSinceLastTap = false
     /// 座標の操作が範囲判定に使う画面の大きさ。**直近の木が無いときの控え**
     /// (`coordinateScreen`)—— 生読みで採り、世代(`lastSnapshot` / `refGenerations`)は作らない。
     /// 作ると settle-lite の「操作前の木」がこの読みになり、呼び手が撮っていない木を基準に待つ

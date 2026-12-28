@@ -88,6 +88,7 @@ extension StepExecutor {
         if !grabsOnly, action != "hideKeyboard", (action != "type" && action != "clearInput") || step.locator != nil {
             lastTapTarget = nil
             tapTreeForRescue = nil
+            typedSinceTap = false
         }
         pendingScrollFrameNote = nil
         spanScale = 1

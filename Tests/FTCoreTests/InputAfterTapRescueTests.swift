@@ -89,11 +89,13 @@ final class InputAfterTapRescueTests: XCTestCase {
         let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
         _ = await executor.execute(FlowStep(action: "type", locator: FlowLocator(id: "inner"), text: "a", timeout: 1))
         _ = await executor.execute(FlowStep(action: "hideKeyboard"))
+        // ref の type は欄へ焦点を立ててから打つので、閉じた後に前の欄の焦点は残らない(どこにも無い)
+        driver.elements[2].focused = nil
 
         let outcome = await executor.execute(FlowStep(action: "type", text: "b"))
 
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
-        XCTAssertEqual(driver.typedRefs.last, 9, "焦点の残った別の欄(nil)ではなく、打った欄へ: \(driver.typedRefs)")
+        XCTAssertEqual(driver.typedRefs.last, 9, "焦点の欄(nil。どこにも無い)ではなく、打った欄へ: \(driver.typedRefs)")
     }
 
     /// 対照: 焦点を動かす操作(swipe)は従来どおり記憶を捨てる

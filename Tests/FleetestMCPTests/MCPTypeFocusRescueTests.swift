@@ -327,4 +327,114 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         let upToType = driver.calls[before...].prefix { !$0.hasPrefix("type(") }
         XCTAssertEqual(Array(upToType), ["clearInput(ref:nil)"], "\(driver.calls[before...])")
     }
+
+    // MARK: - 打った後にアプリが焦点を次の欄へ進める画面(桁ごとに欄が分かれた暗証番号)
+
+    /// 叩いた欄へ1度打った後は、アプリが進めた先の焦点に従う(叩いた欄へ戻ると、打ち終えた文字を消して緑だった)
+    func testAfterTypingTheFocusTheAppMovedOnIsFollowed() async throws {
+        for args in [["text": "2"], ["text": "2", "replace": false], ["text": ""]] as [[String: Any]] {
+            driver = FakeDriver(); let fake = driver!
+            server = MCPServer(write: { _ in }, makeDriver: { _ in fake }, recordSnapshot: { _, _, _ in })
+            driver.snapshotResponse = screen(focusOn: 1)
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+            _ = try await server.call(tool: "ft_type", args: ["text": "1"])
+            driver.snapshotResponse = screen(focusOn: 3)
+            let before = driver.calls.count
+
+            let result = try await server.call(tool: "ft_type", args: args)
+
+            let sent = driver.calls[before...].filter { $0.hasPrefix("type(") || $0.hasPrefix("clearInput(") }
+            XCTAssertFalse(sent.isEmpty)
+            XCTAssertTrue(sent.allSatisfy { $0.contains("ref:nil") }, "\(args) \(sent)")
+            XCTAssertFalse(text(result).contains("left input focus"), text(result))
+        }
+    }
+
+    /// 間の1文字を ft_batch で打った回も「打った」に数える
+    func testTypingThroughABatchCountsToo() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+        _ = try await server.call(tool: "ft_batch", args: ["steps": "type '1' replace: false"])
+        driver.snapshotResponse = screen(focusOn: 3)
+        let before = typeCalls().count
+        _ = try await server.call(tool: "ft_type", args: ["text": "2", "replace": false])
+        XCTAssertGreaterThan(before, 0, "前提: batch が打った")
+        XCTAssertEqual(Array(typeCalls().dropFirst(before)), ["type(ref:nil,text:2)"])
+    }
+
+    /// 焦点が前の欄に残ったまま叩いた欄へ打った後、同じ前の欄に焦点がある = アプリが進めた先。続けて打ち、叩いた欄は忘れる
+    func testFocusBackOnTheEarlierFieldAfterTypingIsFollowed() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        for text in ["a", "b"] { _ = try await server.call(tool: "ft_type", args: ["text": text, "replace": false]) }
+        driver.snapshotResponse = screen(focusOn: 0)
+        _ = try await server.call(tool: "ft_type", args: ["text": "c", "replace": false])
+        XCTAssertEqual(typeCalls(), ["type(ref:3,text:a)", "type(ref:nil,text:b)", "type(ref:nil,text:c)"])
+    }
+
+    /// 失敗で返った type の後: 届いたか分からない・焦点は叩いた欄にあった → 進んだ先へ。救済で撃った回(焦点は前の欄のまま)と、
+    /// 届いていないと確定した断り → なお叩いた欄へ
+    func testAfterAFailedTypeOnlyAPossiblyDeliveredOneCounts() async throws {
+        let unknown = DriverError.badResponse(status: 500, body: "timed out"), refused = DriverError.badResponse(status: 409, body: "refused")
+        for (tapped, error, expected) in [(1, unknown, "type(ref:nil,text:2)"), (2, unknown, "type(ref:3,text:2)"),
+                                          (1, refused, "type(ref:1,text:2)")] {
+            driver = FakeDriver(); let fake = driver!
+            server = MCPServer(write: { _ in }, makeDriver: { _ in fake }, recordSnapshot: { _, _, _ in })
+            driver.snapshotResponse = screen(focusOn: 1)
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            _ = try await server.call(tool: "ft_tap", args: ["ref": tapped])
+            driver.typeError = error
+            do { _ = try await server.call(tool: "ft_type", args: ["text": "1", "replace": false]); XCTFail("前提: 失敗する") } catch {}
+            driver.typeError = nil
+            if tapped == 1 { driver.snapshotResponse = screen(focusOn: 3) }
+            _ = try await server.call(tool: "ft_type", args: ["text": "2", "replace": false])
+            XCTAssertEqual(typeCalls().last, expected, "\(tapped) \(error)")
+        }
+    }
+
+    /// 送り終えた後の照合だけが失敗した手は「打った」に数え、それ以外の失敗は数えない
+    func testATypeWhoseCheckFailedAfterSendingCounts() async throws {
+        // 空文字の type(欄を空にする・Enter だけ)は、成功しても「打った」に数えない
+        for (text, failure, expected) in [("1", MCPServer.typedButNotVerified as String?, "type(ref:nil,text:2)"), ("1", "refused", "type(ref:3,text:2)"),
+                                          ("", nil, "type(ref:3,text:2)")] {
+            driver = FakeDriver(); let fake = driver!
+            server = MCPServer(write: { _ in }, makeDriver: { _ in fake }, recordSnapshot: { _, _, _ in })
+            driver.snapshotResponse = screen(focusOn: 1)
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+            var entry = InteractionLog.Entry(step: FlowStep(action: "type", text: text), unresolved: nil, summary: "type")
+            entry.failure = failure
+            server.recordAction(entry, args: [:])
+            _ = try await server.call(tool: "ft_type", args: ["text": "2", "replace": false])
+            XCTAssertEqual(typeCalls(), [expected], "\(text) \(failure ?? "成功")")
+        }
+    }
+
+    /// 焦点を木に出さない画面は、打った後でキーボードが出ていれば欄を名指さない。閉じていれば叩いた欄へ
+    func testUnreportedFocusFollowsTheKeyboard() async throws {
+        for shown in [true, false] {
+            driver = FakeDriver(); let fake = driver!
+            server = MCPServer(write: { _ in }, makeDriver: { _ in fake }, recordSnapshot: { _, _, _ in })
+            driver.snapshotResponse = screen(focusOn: 0)
+            if shown { driver.snapshotResponse.keyboardFrame = FTRect(x: 0, y: 540, width: 390, height: 304) }
+            _ = try await server.call(tool: "ft_snapshot", args: [:])
+            _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+            for text in ["a", "b"] { _ = try await server.call(tool: "ft_type", args: ["text": text, "replace": false]) }
+            XCTAssertEqual(typeCalls(), ["type(ref:3,text:a)", shown ? "type(ref:nil,text:b)" : "type(ref:3,text:b)"])
+        }
+    }
+
+    /// 対照: 叩き直したら、打った記録は最初から(前の欄に残った焦点を「アプリが進めた先」と読まない)
+    func testANewTapForgetsTheEarlierTyping() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 1])
+        _ = try await server.call(tool: "ft_type", args: ["text": "a", "replace": false])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        _ = try await server.call(tool: "ft_type", args: ["text": "b", "replace": false])
+        XCTAssertEqual(typeCalls(), ["type(ref:nil,text:a)", "type(ref:3,text:b)"])
+    }
 }

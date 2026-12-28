@@ -533,6 +533,7 @@ extension MCPServer {
             lastTapTargets[Self.sessionKey(args)] = treeBeforeTap?.first { $0.ref == target.ref }
             treesBeforeLastTap[Self.sessionKey(args)] = treeBeforeTap
             focusedBeforeLastTaps[Self.sessionKey(args)] = treeBeforeTap?.first { $0.focused == true }
+            sessions[Self.sessionKey(args)]?.typedSinceLastTap = false
             return text(Self.tapRefLead(ref: ref, targetNote: (coverPart?.note ?? "") + target.note + switchNote + keyboardNote + wholeBandNote
                                             + ((visiblePoint != nil && visibleBandNote.isEmpty) || coverPart != nil
                                                ? suppressedTopBandWarning(ref: target.ref, args: args) : ""),
@@ -693,6 +694,8 @@ extension MCPServer {
                 + " \(Self.pressSystemAlertAdvice).")
         }
         let clearOnly = content?.isEmpty ?? true
+        // 打つ前の木で、焦点が叩いた欄(かアプリが進めた先)にあると読めた回。木を読めなかった回は false のまま
+        var focusWasOnTarget = false
         // clear-only の手の ref 無しも救済の判定を通す(DSL の `performClearInputFocused` は救済の欄を消す。素の clearInput(ref: nil) は
         // 焦点の欄 = 前の欄を空にする)
         if content.map({ !$0.isEmpty }) ?? false || (wantsReplace && targetRef == nil) {
@@ -711,9 +714,16 @@ extension MCPServer {
             if targetRef == nil, tapped != nil || (wantsReplace && !clearOnly && typeDriver.clearsEmptyFieldWhileTyping),
                let fresh = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass) {
               focusedForJoin = fresh.elements.first { $0.focused == true }.map { ($0, fresh) }
-              if let tapped, InputFocusRescue.focusIsElsewhere(from: tapped, in: fresh.elements,
-                                                        before: treesBeforeLastTap[Self.sessionKey(args)]) {
-                let focused = fresh.elements.first { $0.focused == true }
+              let place = tapped.map {
+                  InputFocusRescue.place(from: $0, in: fresh, before: treesBeforeLastTap[Self.sessionKey(args)],
+                                         typedSinceTap: sessions[Self.sessionKey(args)]?.typedSinceLastTap ?? false)
+              }
+              switch place {
+              case .onTapped?, .movedOn?, .unreported?: focusWasOnTarget = true
+              case .elsewhere?, nil: break
+              }
+              if case .movedOn? = place { lastTapTargets[Self.sessionKey(args)] = nil }
+              if let tapped, case .elsewhere(let focused)? = place {
                 let focusedName = focused.map(RefGuard.describe)
                 if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements, before: treesBeforeLastTap[Self.sessionKey(args)]) {
                     rescuedNativeRef = field.ref
@@ -1004,8 +1014,11 @@ extension MCPServer {
                 // 何も送られていないと確定している断り。読み直しから1回だけやり直す(元の ref のまま = 付け替えの注記と記録を作り直す)
                 return try await ftType(args, joinsClear: false)
             } catch {
-                noteMayHaveArrived(error, "type \"\(content)\"" + (targetRef.map { " into \(sentTargetName(ref: $0, args: args))" } ?? ""),
-                                   args: args, keepsTapMemory: targetRef == nil && !content.contains("\n"))
+                let mayHaveArrived = noteMayHaveArrived(error, "type \"\(content)\"" + (targetRef.map { " into \(sentTargetName(ref: $0, args: args))" } ?? ""),
+                                                        args: args, keepsTapMemory: targetRef == nil && !content.contains("\n"))
+                // 届いたか分からない回: 焦点が叩いた欄にあったなら、次に別の欄へ移っていれば届いてアプリが進めた先。
+                // それ以外(救済で撃った・木を読めなかった)は数えない(届いていなければ、前の欄に残った焦点を進んだ先と読む)
+                if mayHaveArrived, targetRef == nil, focusWasOnTarget { sessions[Self.sessionKey(args)]?.typedSinceLastTap = true }
                 // **ref なしで撃った失敗だけ**、前面の SpringBoard アラートを名指しする
                 // 一発物の照会を添える(SystemUIGate の申告は木に載らないので、素の失敗は
                 // 「焦点が無い」としか言えず、原因がアラートだと気づけないまま撃ち直しがちになる)。

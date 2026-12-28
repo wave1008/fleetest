@@ -117,6 +117,7 @@ extension StepExecutor {
                     nextResolveBypassesCache = true
                     assertionReadAfterOwnMove = true
                 }
+                if action == "type", step.text?.isEmpty == false, case .passed = outcome.status { typedSinceTap = true }
                 return outcome
             } catch is ClearFirstRefused where !clearsBeforeTyping {
                 // まとめた type の断り。待っても変わる物は無い = 予算(waitSeconds: 0 を含む)に関係なくすぐ1回やり直す

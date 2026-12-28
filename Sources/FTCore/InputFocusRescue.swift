@@ -17,6 +17,35 @@ import Foundation
 
 public enum InputFocusRescue {
 
+    /// 欄を指定しない type / clearInput の直前に、焦点がどこにあるか(DSL と MCP の唯一の入口)
+    public enum FocusPlace: Sendable {
+        /// 叩いた要素かその内側(居場所を言えず焦点に従う回を含む)
+        case onTapped
+        /// 叩いた欄へ1度打った後に、アプリが別の入力欄へ移した(1文字ごとに次の欄へ進む暗証番号・確認コード)。焦点に従い、
+        /// **呼び手は叩いた欄を忘れる** —— 残すと、次に焦点が消えた回に打ち終えた欄を消して打つ
+        case movedOn
+        /// 叩いた欄へ1度打った後で、焦点は木に出ないがキーボードは出ている(焦点を申告しない Compose・Flutter の iOS in-app)。焦点は叩いた欄か、
+        /// アプリが進めた先のどちらかの欄にあり、**欄を名指さずに焦点へ送ればどちらでも正しい**(名指すと、進んだ後に打ち終えた欄を消す)。
+        /// どちらかは言えないので叩いた欄は忘れない(キーボードを閉じた後の追記の入れ先)
+        case unreported
+        /// 叩いても焦点が来ていない(`fieldToType` の出番)。`focus` = 焦点の残る別の要素(nil = どこにも無い)
+        case elsewhere(focus: ElementInfo?)
+    }
+
+    /// `typedSinceTap` = 叩いた(名指した)後に、欄を指定しない type か名指した type で1度打ったか(渡し誤ると打ち終えた欄へ戻って上書きする)。
+    /// 真なら、焦点は打った時にその欄に立っていた(名指した type と救済の type は、ドライバが欄へ焦点を立ててから打つ)ので、
+    /// いま別の入力欄にある焦点は**打つ前にあった欄でも**アプリが進めた先(先頭からの打ち直し)。例外は Android のブリッジが焦点を立てられないまま
+    /// 1回だけ書き込んだ回(`InputInjector` の `blindFired`)と、叩いた欄を知らずに焦点へ打った回(ft_tap の後の ft_batch・入れ先が決まらない容器)で、
+    /// 残った焦点と区別できず、続きも同じ焦点の欄へ打つ
+    public static func place(from tapped: ElementInfo, in snapshot: SnapshotResponse, before: [ElementInfo]?, typedSinceTap: Bool) -> FocusPlace {
+        let elements = snapshot.elements
+        guard focusIsElsewhere(from: tapped, in: elements, before: before) else { return .onTapped }
+        let focused = elements.first { $0.focused == true }
+        guard typedSinceTap else { return .elsewhere(focus: focused) }
+        if let focused, SnapshotRenderer.textInputTypes.contains(focused.type) { return .movedOn }
+        return focused == nil && KeyboardWait.isShown(snapshot) ? .unreported : .elsewhere(focus: focused)
+    }
+
     /// **救済すべきか**: 焦点のある要素が、叩いた要素そのものでも内側でもないか。
     ///
     /// - 焦点がどこにも無ければ救済すべき(true)。**申告が無いこと**(全要素 nil)も含める ——
@@ -31,7 +60,7 @@ public enum InputFocusRescue {
     /// **ref では突き合わせない** —— `tapped` はタップ前の木、`elements` はタップ後に撮り直した木で、
     /// ref は木ごとに振り直される(別の要素が同じ番号を持ちうる)。同一の要素かは id + 型で見て、
     /// id が無ければ位置(焦点のある要素の中心が、叩いた要素の今の矩形に入るか)で見る。`before` = 叩く直前の木(`currentFrame`)
-    public static func focusIsElsewhere(from tapped: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]?) -> Bool {
+    static func focusIsElsewhere(from tapped: ElementInfo, in elements: [ElementInfo], before: [ElementInfo]?) -> Bool {
         guard let focused = elements.first(where: { $0.focused == true }) else { return true }
         // id も一意な名前も無い要素は今の位置を確かに言えない(隙間なく並んだ行・欄)。叩く前にどこにも焦点が無く、今は入力欄に立っているなら、
         // その焦点は叩いた操作が動かした先

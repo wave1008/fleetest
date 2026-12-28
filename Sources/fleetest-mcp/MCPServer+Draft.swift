@@ -411,6 +411,10 @@ extension MCPServer {
         // tap → type の間に別の操作が入ったら「叩いた欄へ入れる」意図ではない(DSL と同じ規律)。ft_tap は記録の後に自分の相手を入れ直す。
         // **記録の唯一の通し口で捨てる** = ft_batch・ft_scroll_to のように記録を直に書く経路も漏らさない
         if !keepsTapMemory, Self.endsTapThenType(entry) { lastTapTargets[Self.sessionKey(args)] = nil }
+        // 送り終えた後の照合だけが失敗した手も「打った」(文字は届いている)。送れなかった失敗は数えない
+        if entry.failure == nil || entry.failure == Self.typedButNotVerified, let step = entry.step, step.action == "type", step.locator == nil, step.text?.isEmpty == false {
+            sessions[Self.sessionKey(args)]?.typedSinceLastTap = true
+        }
         if !keepsTapMemory, !(entry.step.map {
             TypeClearFirstScope.keepsLeftover(action: $0.action ?? "", hasLocator: $0.locator != nil, replace: $0.replace)
         } ?? false) { sessions[Self.sessionKey(args)]?.typedOverLeftover = false }

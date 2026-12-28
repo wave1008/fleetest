@@ -29,6 +29,7 @@ private val HOME_ROWS = listOf(
     "nav_staggered" to Routes.STAGGERED,
     "nav_partial" to Routes.PARTIAL,
     "nav_edge_shelf" to Routes.EDGE_SHELF,
+    "nav_digit_fields" to Routes.DIGIT_FIELDS,
 )
 
 @Composable

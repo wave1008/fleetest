@@ -41,7 +41,7 @@ paths:
 `ui-contract-wave2.md`、書き方と癖は docs/user-docs/reference/writing/ui_component_patterns_ja.md、差の索引は FD-5.1
 
 **実アプリで頻出しツールの判定を直撃する作りの SUT がさらに5つ**(`E2EYAppCMP/` 等 → TestProjects/E2EY-*。
-入れ子スクロール・反転チャット・読み込み中の骨組み・途中まで払うスワイプ 等。画面は A1〜A17 のうち iOS が 16・他は 14。回すのは `Scripts/e2ey.sh`)。
+入れ子スクロール・反転チャット・読み込み中の骨組み・途中まで払うスワイプ 等。画面は A1〜A18 のうち iOS が 17・CMP が 15・他は 14。回すのは `Scripts/e2ey.sh`)。
 契約は `E2EYAppCMP/docs/ui-contract.md`(各画面の「罠」は意図して残す性質 = SUT 側で回避しない。下の E2EY の項)
 
 **WebView の中の本物の Web アプリを操作する SUT がさらに5つ**(`E2EZAppCMP/` 等の殻 + `E2EZWeb/` の予約サイト → TestProjects/E2EZ-*。回すのは

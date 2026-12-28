@@ -273,6 +273,10 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 
 - **Flutter(iOS in-app)の焦点**(2026-11-03): in-app の木に焦点の印が出ないので、キーボードの下の欄への `type` / `clearInput` の免除(焦点のある欄)が効かず、横向きの `tap(欄)` → `type(欄)` が「キーボードの下で閉じられない」で断られていた(7/7)。直前のステップの `tap` がその欄を叩いていて、木のどこにも別の場所の焦点の申告が無ければ、焦点のある欄として閉じずに打つ(`InputFocusRescue.tapFocusedIt`。区分 A。直した後は 8/8 で打てた)
 
+- **Compose(iOS in-app)も焦点を木に出さない**(実測 2026-12-28 E2EY-CMP の A18)。1文字ごとに焦点が次の欄へ移る画面で、欄を指定しない 2回目の `type` が
+  「どこにも焦点が無い」と読んで叩いた欄へ戻っていた。Compose・Flutter の in-app は、1度打った後でキーボードが出ていれば欄を名指さずに打つ
+  (`InputFocusRescue.FocusPlace.unreported`)。焦点を申告する構成(SwiftUI・UIKit・XCUITest・Android)は、進んだ先の欄を見て従う
+
 - **Compose(iOS)の複数行は、別の欄を挟んで焦点を取り戻すとカーソルが先頭へ戻り、叩く位置を変えても動かない**(実測 2026-11-01 E2E-CMP・
   XCUITest: `type(欄,"L3"); type(別の欄,"p"); type(欄,"x")` が `xL3`・右端を2回叩いても `yL3`。読み返しは文字の集合しか見ず通っていた。
   clearInput は先頭への delete が空振りして4周で不発)。**XCUITest ランナーは、叩いて焦点を取り戻した値のある複数行の欄(型 `textView`)で、

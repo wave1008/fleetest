@@ -1127,6 +1127,9 @@ public final class StepExecutor {
     /// 直前に叩いた欄(`tapTargetBeforeThisStep` = `lastTapTarget` か `lastFieldTouchTarget`)を叩く直前の木(`InputFocusRescue` の `before`)。
     /// **どちらかを立てる所は必ず一緒に立てる** —— 無いと id も一意な名前も無い欄が動いた回に、叩いた時点の枠へ来た隣の欄へ打つ
     var tapTreeForRescue: [ElementInfo]?
+    /// 直前に叩いた欄を叩いた後に type が成功したか(`InputFocusRescue.place`)。立てるのは操作が成功した所の1箇所
+    /// (`executeActionRetryingUndelivered`)、戻すのは入口で `lastTapTarget` を捨てる所
+    var typedSinceTap = false
 
     /// 直前の `type` の成否に関わらず、**次のロケータ操作(tap 等)の解決で1回だけ**
     /// 「打つ前後でキーボードが動いたか」を確かめる印。`case "type"` と `tap(入力欄)`→`type` の

@@ -18,6 +18,7 @@ object Routes {
     const val STAGGERED = "staggered"
     const val PARTIAL = "partial"
     const val EDGE_SHELF = "edge_shelf"
+    const val DIGIT_FIELDS = "digit_fields"
 }
 
 fun titleForRoute(route: String?): String = when (route) {
@@ -36,5 +37,6 @@ fun titleForRoute(route: String?): String = when (route) {
     Routes.STAGGERED -> "高さの揃わないグリッド"
     Routes.PARTIAL -> "半分覆われた行"
     Routes.EDGE_SHELF -> "下端の棚"
+    Routes.DIGIT_FIELDS -> "桁ごとの入力欄"
     else -> "E2EY ホーム"
 }

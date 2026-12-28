@@ -19,6 +19,7 @@ struct HomeScreen: View {
             row(.overflowSheet, "はみ出すシート", Tags.navOverflowSheet)
             row(.webViewInner, "内側だけ送れる WebView", Tags.navWebViewInner)
             row(.shiftedFields, "動く入力欄", Tags.navShiftedFields)
+            row(.digitFields, "桁ごとの入力欄", Tags.navDigitFields)
         }
         .screenTitleTag("E2EY ホーム")
     }

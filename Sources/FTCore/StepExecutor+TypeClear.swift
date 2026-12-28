@@ -1067,15 +1067,18 @@ extension StepExecutor {
         let focusedBefore = beforeSnapshot.elements.first { $0.focused == true }
         if let focusedBefore { onTarget?(focusedBefore) }
         let focusedMatch: (SnapshotResponse) -> ElementInfo? = { snap in focusedBefore.flatMap { ClearedFieldRelocation.matchFocused($0, in: snap) } }
+        let tappedBefore = tapTargetBeforeThisStep
+        var focusIsElsewhere = false
+        if let tappedBefore, case .elsewhere = focusPlace(from: tappedBefore, in: beforeSnapshot) { focusIsElsewhere = true }
         if skipsWhenEmpty, let focusedBefore, ReplaceClearSkip.fieldIsEmpty(focusedBefore),
-           tapTargetBeforeThisStep.map({ !InputFocusRescue.focusIsElsewhere(from: $0, in: beforeSnapshot.elements, before: tapTreeForRescue) }) ?? true {
+           !focusIsElsewhere {
             replaceClearSkippedFocusedField = focusedBefore
             return .cleared(driverFallback: nil, actingDriverSnapshot: nil)
         }
 
         // **`tap(容器の欄)` → ref 無しの clearInput**: ref 無しの type と同じ判定(`InputFocusRescue`)で、叩いた容器の中の唯一の入力欄を
         // 名指しして消す。素の clearInput(ref: nil) は焦点の欄 = 前の欄を空にして緑になった
-        if let tapped = tapTargetBeforeThisStep, InputFocusRescue.focusIsElsewhere(from: tapped, in: beforeSnapshot.elements, before: tapTreeForRescue) {
+        if let tapped = tappedBefore, focusIsElsewhere {
             if let field = InputFocusRescue.fieldToType(after: tapped, in: beforeSnapshot.elements, before: tapTreeForRescue),
                let outcome = try await clearRescuedField(field, tapped: tapped, focusKnownElsewhere: focusedBefore != nil,
                                                          phase: &phase, onRefused: { onTarget?(field) }) {

@@ -1,0 +1,126 @@
+{
+  "id": "auto-advancing-fields",
+  "finding": "1文字ごとにアプリが焦点を次の欄へ進める画面(桁ごとの暗証番号)で、tap の後の欄を指定しない type が、進んだ先でなく押した欄へ戻って打ち終えた文字を消し、緑(iOS Simulator で観測)",
+  "platform": "ios",
+  "redConfirmed": true,
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.ios"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ey.ios",
+        "steps": "tap '#nav_digit_fields' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 10,
+  "forms": [
+    {
+      "name": "ft_tap → 欄を指定しない ft_type を3回",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#field_digit_1"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "text": "1"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "text": "2"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "text": "3"
+          }
+        ]
+      ],
+      "expect": [
+        "digits=1|2|3|-"
+      ],
+      "reject": [
+        "digits=3|-|-|-"
+      ]
+    },
+    {
+      "name": "追記(replace: false)",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#field_digit_1"
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "text": "1",
+            "replace": false
+          }
+        ],
+        [
+          "ft_type",
+          {
+            "text": "2",
+            "replace": false
+          }
+        ]
+      ],
+      "expect": [
+        "digits=1|2|-|-"
+      ],
+      "reject": [
+        "digits=12|-|-|-"
+      ]
+    },
+    {
+      "name": "ft_batch の tap → type を4回",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#field_digit_1'; type '1'; type '2'; type '3'; type '4'"
+          }
+        ]
+      ],
+      "expect": [
+        "digits=1|2|3|4"
+      ],
+      "reject": [
+        "digits=4|-|-|-"
+      ]
+    },
+    {
+      "name": "ft_batch のセレクタ付き type → 欄を指定しない type",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_digit_1' '1'; type '2'"
+          }
+        ]
+      ],
+      "expect": [
+        "digits=1|2|-|-"
+      ],
+      "reject": [
+        "digits=2|-|-|-"
+      ]
+    }
+  ]
+}

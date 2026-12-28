@@ -22,6 +22,7 @@ enum Tags {
     static let navOverflowSheet = "nav_overflow_sheet"
     static let navWebViewInner = "nav_webview_inner"
     static let navShiftedFields = "nav_shifted_fields"
+    static let navDigitFields = "nav_digit_fields"
 
     static func two(_ n: Int) -> String { String(format: "%02d", n) }
 }
