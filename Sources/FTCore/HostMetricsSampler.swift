@@ -332,8 +332,8 @@ public struct HostMetricsSample: Encodable {
     public let fmTotalMs: Int?
     /// このサンプリング間隔中に完了した Vision / Core ML(FM 以外)の呼び出し数
     /// (この機械の全プロセス合計)。供給元は VisionUsageLedger。数えるのは3種: OCR の `recognize` 1回
-    /// (`RegionText.resolve` の拡大はしごは最大 `RegionText.upscaleLadder.count` 回まで撃つので、
-    /// 1回のガードで最大3件になりうる)/ 画像分類器の推論1回 / 学習1回。3欄とも null = 控えを読めなかった(不明)、
+    /// (`RegionText.resolveWithinBudget` は拡大の段の `RegionText.upscaleLadder.count` 回 + 余白を外した読み直し1回まで撃つので、
+    /// 1回のガードで最大4件になりうる)/ 画像分類器の推論1回 / 学習1回。3欄とも null = 控えを読めなかった(不明)、
     /// 0 = 呼び出しが無かった。混ぜない(fmCalls と同じ規律。UsageLedger 参照)
     public let visionCalls: Int?
     public let visionFailures: Int?

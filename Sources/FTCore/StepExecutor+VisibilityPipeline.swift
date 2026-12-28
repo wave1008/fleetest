@@ -363,7 +363,7 @@ extension StepExecutor {
     /// 実測(E2EY-Flutter の Android・半分のシート): 覆われた `#row_main_10`(本文 10)の枠は「キュー02」と読め、覆われていない
     /// `#row_main_06` の枠は「本文 06」と読めた。どちらのラベルも読めない(アイコン等)なら nil = 何も言わない。OCR の段が無効なら撃たない。
     /// 費用: 重なりがある回だけ、判定用のスクリーンショット1枚(キーボード・アラートの確かめを含みうる)+ OCR の読み
-    /// (拡大の段 ×1〜×3 と、等倍で0行のときの領域からの読み直し。上限は `RegionText.occlusionBudget`)
+    /// (拡大の段 ×1〜×3 と、等倍で0行のときの領域からの読み直し・誤読のときの余白を外した読み直し。上限は `RegionText.occlusionBudget`)
     func coverReadOnScreen(_ e: VisibilityEvidence, phase: inout PhaseAccumulator) async -> ElementInfo? {
         await coverDrawnOver(e.element, ownText: e.expectedText, elements: e.elements, screen: e.screen,
                              keyboardShown: e.keyboardShown, forVerification: true, phase: &phase)?.element

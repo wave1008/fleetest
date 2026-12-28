@@ -105,4 +105,87 @@ final class RegionTextCorpusTests: XCTestCase {
         XCTAssertTrue(resolved.readable, "読めた行 \(resolved.reading.lines)")
         XCTAssertEqual(resolved.reading.attempts, 1)
     }
+
+    /// 要素の枠の下 24px に、途中で隠れた隣の行の切れ端が入った実 crop(帯 `last=…` の下を本文が流れる画面)。
+    /// 余白つきでは全倍率で誤読し、上下の余白を外した読み直し(4回目)で読める
+    private func clippedNeighbourRow() throws -> (data: Data, frame: FTRect, screen: FTRect) {
+        let (data, image) = try png("clipped-row-below.png")
+        return (data, FTRect(x: 0, y: 24, width: image.width, height: image.height - 48), image)
+    }
+
+    /// 予算は尽きない長さ(読みの中身を見るテスト。予算の側は最後のテスト)
+    private func read(expecting expected: String, frame: FTRect? = nil,
+                      budget: Duration = .seconds(120)) async throws -> (readable: Bool, reading: RegionText.Reading) {
+        let crop = try clippedNeighbourRow()
+        let outcome = await RegionText.resolveWithinBudget(expected: expected, pngData: crop.data, frame: frame ?? crop.frame,
+                                                           screen: crop.screen, budget: budget)
+        guard case .read(let readable, let reading) = outcome else {
+            throw NSError(domain: "\(outcome)", code: 1)
+        }
+        return (readable, reading)
+    }
+
+    func testRereadsWithoutVerticalPaddingWhenANeighbourRowIsClippedIntoTheCrop() async throws {
+        guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 の Vision の読みを固定したテスト") }
+        let resolved = try await read(expecting: "last=bulk:suzuki")
+        XCTAssertTrue(resolved.readable, "読めた行 \(resolved.reading.lines)")
+        XCTAssertEqual(resolved.reading.attempts, 4)
+    }
+
+    /// 描かれていない値は読み直しても読めず、返す行は余白つきの読みのまま(赤の側の文言・判定を変えない)
+    func testKeepsThePaddedReadingWhenTheRereadDoesNotFindTheExpectedText() async throws {
+        guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 の Vision の読みを固定したテスト") }
+        let resolved = try await read(expecting: "last=bulk:tanaka")
+        XCTAssertFalse(resolved.readable)
+        XCTAssertEqual(resolved.reading.attempts, 4)
+        XCTAssertFalse(resolved.reading.lines.contains { $0.contains("suzuki") }, "\(resolved.reading.lines)")
+    }
+
+    /// 読み直しが外すのは上下の余白だけ(左右を外すと枠からはみ出した字が切れ、別の短い文字に読めうる)。読ませた画素数で確かめる
+    func testRereadKeepsTheHorizontalPadding() async throws {
+        let full = try clippedNeighbourRow().frame
+        let frame = FTRect(x: 64, y: full.y, width: full.width - 128, height: full.height)
+        let reads = LockedValue(0)
+        RegionText.readRecognizeOverrideForTesting = { _ in
+            let nth = reads.withLock { $0 += 1; return $0 }
+            return [nth == 4 ? "last=bulk:suzuki" : "別の文字"]
+        }
+        defer { RegionText.readRecognizeOverrideForTesting = nil }
+        let resolved = try await read(expecting: "last=bulk:suzuki", frame: frame)
+        XCTAssertTrue(resolved.readable)
+        XCTAssertEqual(resolved.reading.pixels, (Int(frame.width) + 24 * 2) * Int(frame.height))
+    }
+
+    /// 1行も読めない回は読み直さない(覆いが消えるのを待つ周回で毎周の費用を増やさない)
+    func testDoesNotRereadWhenNothingWasRead() async throws {
+        let reads = LockedValue(0)
+        RegionText.readRecognizeOverrideForTesting = { _ in reads.withLock { $0 += 1 }; return [] }
+        defer { RegionText.readRecognizeOverrideForTesting = nil }
+        let resolved = try await read(expecting: "last=bulk:suzuki")
+        XCTAssertFalse(resolved.readable)
+        XCTAssertEqual(reads.value, 1)
+    }
+
+    /// 読み直しだけが予算に間に合わない回は段を上げ切った誤読を返し、次の近道も塞がない
+    /// (どちらが崩れても、OCR だけで決める経路の赤が素通りに変わる)
+    func testLateRereadNeitherDropsTheLadderReadingNorBlocksTheNextShortcut() async throws {
+        let reads = LockedValue(0)
+        let release = LockedValue(false)
+        RegionText.readRecognizeOverrideForTesting = { _ in
+            let nth = reads.withLock { $0 += 1; return $0 }
+            if nth == 4 { while !release.value { try await Task.sleep(for: .milliseconds(10)) } }
+            return ["別の文字"]
+        }
+        defer {
+            release.value = true
+            RegionText.readRecognizeOverrideForTesting = nil
+        }
+        let before = RegionText.abandonedInFlight
+        let resolved = try await read(expecting: "last=bulk:suzuki", budget: .seconds(3))
+        XCTAssertEqual(reads.value, 4, "読み直しを撃っていない")
+        XCTAssertFalse(resolved.readable)
+        XCTAssertEqual(resolved.reading.lines, ["別の文字"])
+        XCTAssertEqual(resolved.reading.attempts, 3)
+        XCTAssertEqual(RegionText.abandonedInFlight, before)
+    }
 }

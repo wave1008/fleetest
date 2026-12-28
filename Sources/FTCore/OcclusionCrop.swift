@@ -13,8 +13,9 @@ public enum OcclusionCrop {
     /// (バッジ「3」・価格など)でクロップの過半を近傍が占め、FM が対象でなく近傍を見て誤反転する
     /// (実機で約50%誤反転の一因)。そこで **軸ごとに余白を要素サイズの 1/3 で頭打ち**にし、
     /// 対象がクロップの概ね 6 割以上を占めるようにする(大要素では cropPadding で頭打ち)。
+    /// verticalPadding: 上下だけの余白の指定(nil = cropPadding。`RegionText.rereadWithoutVerticalPadding` が 0 を渡す)
     public static func rect(frame: FTRect, screen: FTRect, imageWidth: Int, imageHeight: Int,
-                            cropPadding: CGFloat) -> CGRect? {
+                            cropPadding: CGFloat, verticalPadding: CGFloat? = nil) -> CGRect? {
         guard imageWidth > 0, imageHeight > 0,
               orientationMatches(imageWidth: imageWidth, imageHeight: imageHeight, screen: screen) else { return nil }
         let scaleX = CGFloat(imageWidth) / CGFloat(screen.width == 0 ? Double(imageWidth) : screen.width)
@@ -23,7 +24,7 @@ public enum OcclusionCrop {
         let hpx = CGFloat(frame.height) * scaleY
         // 対象がクロップの ≳60% を占めるよう、小要素では余白を要素サイズの 1/3 に比例縮小する。
         let padX = min(cropPadding, wpx / 3)
-        let padY = min(cropPadding, hpx / 3)
+        let padY = min(verticalPadding ?? cropPadding, hpx / 3)
         let px = CGRect(x: CGFloat(frame.x) * scaleX - padX,
                         y: CGFloat(frame.y) * scaleY - padY,
                         width: wpx + padX * 2,

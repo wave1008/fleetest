@@ -17,12 +17,12 @@ export const HM_FM_MAX_RATE = 1;
 
 /** Vision(Vision / Core ML)スパークラインの縦軸の上限(1 tick あたりの呼び出し回数)。**根拠は FM とは別**:
  *  最も密に撃つのは OCR で、occlusion-guard の1ステップは、読めなければ crop を拡大して読み直す
- *  (`RegionText.upscaleLadder`)ので最大 `upscaleLadder.count`(= 3)回まで OCR を撃つ。
+ *  (`RegionText.upscaleLadder`。それでも誤読なら余白を外してもう1回)ので最大 `upscaleLadder.count + 1`(= 4)回まで OCR を撃つ。
  *  1 tick に1ステップぶん撃っただけで振り切れない高さが下限として要る。
  *  超えた窓ではオートスケールする(`hmCountScale`。FM と同じ下限付きスケールの考え方)。
  *  段数を動かしたら目盛りも見直す(`hostChartsVisionMaxSync.test.mjs` がズレを検出する)。
  *  同期相手: Sources/FTCore/RegionText.swift の upscaleLadder */
-export const HM_VISION_MAX_RATE = 3;
+export const HM_VISION_MAX_RATE = 4;
 
 /** 件数系列(FM/Vision)の縦軸の上限。**floor を下回らせない**のが要点 ——
  *  純粋なオートスケールだと、0〜1回しか出ていない窓でも最大値まで引き伸ばされ、

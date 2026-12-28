@@ -1,7 +1,7 @@
 // occlusion-guard Tier-2(FM の手前)。期待テキストを Vision OCR で読めるかだけを見る安価な
 // 事前判定。FM が反転した crop コーパス 167 枚に対し OCR は 167/167 で同じ結論(読めない)に
 // 到達し、所要は FM の 40〜80倍速い(crop で p50 33ms / p90 68ms)。**OcclusionCrop.rect で
-// FM と同一の矩形**を切り出すので、両者が食い違わない。
+// FM と同一の矩形**を切り出すので、両者が食い違わない(例外は `rereadWithoutVerticalPadding`)。
 //
 // 既定は on: FM の段に届いた実 run の crop 163 枚のうち **97% が OCR で片付き**、残りは FM に回るので
 // 誤った赤は増えない(OG-5.17)。**「丸ごと読めなかった」だけを反転の根拠に
@@ -24,7 +24,7 @@ public enum RegionText {
     public struct Reading: Sendable {
         public let lines: [String]
         public let elapsedMs: Double
-        /// 何段まで拡大して読んだか(1 = 等倍だけ)
+        /// 読ませた回数(1 = 等倍だけ。拡大の段・切り直しの読みを含む)
         public var attempts: Int = 1
         /// 最後に読ませた画像の画素数(拡大後)。**遅かった回の説明に要る** —— 所要は画素数で決まる
         public var pixels: Int = 0
@@ -586,6 +586,22 @@ public enum RegionText {
         return last.map { (false, $0) }
     }
 
+    /// **段を上げ切っても誤読だった回だけの、上下の余白を外した等倍の読み直し**: 余白に入った隣の行の切れ端(上に貼り付いた帯の
+    /// すぐ下で途中まで隠れた本文など)があると、Vision は要素の行ごと別の文字に読む(実測: 切れ端を除くだけで全倍率で読めた。
+    /// 保存してある切り出し 400 枚の全数で、誤読 98 枚のうち 6 枚が読め、描かれていない文字を読めた回は 0)。
+    /// 左右は残す(枠からはみ出した字を切ると `row_40` が `row_4` と読めうる)。
+    /// 期待が読めなければ `ladder` の行を返す = 赤の側の読みは変えない
+    private static func rereadWithoutVerticalPadding(after ladder: Reading, expected: String, pngData: Data, frame: FTRect,
+                                                     screen: FTRect, cropPadding: CGFloat,
+                                                     languages: [String]) async -> (readable: Bool, reading: Reading) {
+        guard let trimmed = await read(pngData: pngData, frame: frame, screen: screen, cropPadding: cropPadding,
+                                       verticalPadding: 0, languages: languages, use: .textMatching)
+        else { return (false, ladder) }
+        let found = readable(expected: expected, lines: OCRHomoglyphs.linesForMatching(trimmed.lines, expected: expected))
+        return (found, Reading(lines: found ? trimmed.lines : ladder.lines, elapsedMs: ladder.elapsedMs + trimmed.elapsedMs,
+                               attempts: ladder.attempts + 1, pixels: found ? trimmed.pixels : ladder.pixels))
+    }
+
     /// **近道が本道より遅くなったら本道へ落ちる**ための予算つき入口。
     ///
     /// OCR 段は FM の照合(実測 1.3〜2.8 秒)を省くためだけの近道なので、それより高くつくなら
@@ -700,6 +716,7 @@ public enum RegionText {
                                            budget: Duration = RegionText.occlusionBudget)
         async -> BudgetedReading {
         let watch = HangWatch()
+        let started = ContinuousClock().now
         // 諦めても走っている読みを止めない理由は TaskBudget の冒頭。
         // **諦めた読みが最終的にどうなったか**は stderr に1行残す —— 予算切れの記録
         // (ocr-budget-exhausted)だけでは「予算が狭い」のか「読みが本当に遅い」のかが分けられない。
@@ -726,7 +743,19 @@ public enum RegionText {
             sampleSelfIfStillHung(watch, expected: expected)
             return .budgetExhausted
         case .value(nil): return .unreadable
-        case .value(let r?): return .read(readable: r.readable, reading: r.reading)
+        case .value(let r?):
+            // 読み直しは**残りの予算で別に撃つ**: 段の読みと同じ予算に入れると、読み直しだけが遅れた回に確定した誤読まで捨て、
+            // OCR だけで決める経路の赤が素通りに変わる。間に合わない読み直しは `abandonedInFlight` に数えない
+            // (数えると次の評価の近道が見送られ、同じ素通りになる)
+            let remaining = budget - (ContinuousClock().now - started)
+            guard !r.readable, !r.reading.lines.isEmpty, cropPadding > 0, remaining > .zero,
+                  case .value(let again) = await TaskBudget.run(remaining, {
+                      await rereadWithoutVerticalPadding(after: r.reading, expected: expected, pngData: pngData, frame: frame,
+                                                         screen: screen, cropPadding: cropPadding,
+                                                         languages: languages ?? self.languages(for: expected))
+                  })
+            else { return .read(readable: r.readable, reading: r.reading) }
+            return .read(readable: again.readable, reading: again.reading)
         }
     }
 
@@ -737,14 +766,14 @@ public enum RegionText {
     /// **`recognize` を実際に撃った回だけ `VisionUsageLedger` へ記録する**(crop が作れず到達しなかった
     /// 回は数えない。コンパイル(modelCompileOnce)は `read` を経由しないのでここには入らない = 数えない)。
     public static func read(pngData: Data, frame: FTRect, screen: FTRect,
-                            cropPadding: CGFloat = 24,
+                            cropPadding: CGFloat = 24, verticalPadding: CGFloat? = nil,
                             languages: [String] = defaultLanguages,
                             upscale: Int = 1, use: OCRUse) async -> Reading? {
         guard let source = CGImageSourceCreateWithData(pngData as CFData, nil),
               let full = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         guard let rect = OcclusionCrop.rect(frame: frame, screen: screen,
                                             imageWidth: full.width, imageHeight: full.height,
-                                            cropPadding: cropPadding),
+                                            cropPadding: cropPadding, verticalPadding: verticalPadding),
               let cropped = full.cropping(to: rect) else { return nil }
         let crop = enlarged(cropped, by: upscale)
         let start = Date()

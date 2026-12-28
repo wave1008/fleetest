@@ -88,4 +88,12 @@ final class OcclusionCropRectTests: XCTestCase {
         XCTAssertNil(VisionClassifier.crop(image: try image(750, 1334), frame: frame, screen: landscape))
         XCTAssertNotNil(VisionClassifier.crop(image: try image(1334, 750), frame: frame, screen: landscape))
     }
+
+    /// 上下だけ余白を外しても左右の余白は残る(`RegionText.rereadWithoutVerticalPadding`)
+    func testVerticalPaddingOverridesOnlyTheVerticalAxis() throws {
+        let rect = try XCTUnwrap(OcclusionCrop.rect(
+            frame: FTRect(x: 50, y: 100, width: 300, height: 90), screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+            imageWidth: 400, imageHeight: 800, cropPadding: 24, verticalPadding: 0))
+        XCTAssertEqual(rect, CGRect(x: 26, y: 100, width: 348, height: 90))
+    }
 }
