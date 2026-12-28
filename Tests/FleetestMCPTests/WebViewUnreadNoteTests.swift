@@ -4,6 +4,7 @@
 
 import XCTest
 @testable import fleetest_mcp
+import FTBridgeClient
 import FTCore
 
 final class WebViewUnreadNoteTests: XCTestCase {
@@ -40,5 +41,21 @@ final class WebViewUnreadNoteTests: XCTestCase {
         XCTAssertEqual(MCPServer.webViewUnreadNote(snapshot(path: WebViewPath.dom)), "")
         XCTAssertEqual(MCPServer.webViewUnreadNote(snapshot(path: WebViewPath.delegatedEmpty)), "")
         XCTAssertEqual(MCPServer.webViewUnreadNote(snapshot(path: nil)), "")
+    }
+
+    /// OS のアクセシビリティから読んだ木: 理由と、書いたシナリオの確かめ方を言う。直せる理由のときだけ直し方を言う
+    func testSaysWhenTheWebContentCameFromAccessibility() {
+        let refused = MCPServer.webViewUnreadNote(snapshot(path: WebViewPath.accessibility,
+                                                           note: AppWebViewInspector.Unread.notInspectable.rawValue))
+        XCTAssertTrue(refused.contains("lists no inspectable web page"), refused)
+        XCTAssertTrue(refused.contains("ft_run_scenario"), refused)
+        XCTAssertTrue(refused.contains("isInspectable = true"), refused)
+        let several = MCPServer.webViewUnreadNote(snapshot(path: WebViewPath.accessibility,
+                                                           note: AppWebViewInspector.Unread.severalPages.rawValue))
+        XCTAssertTrue(several.contains("several web pages"), several)
+        XCTAssertFalse(several.contains("isInspectable"), several)
+        XCTAssertEqual(MCPServer.webViewUnreadNote(snapshot(path: WebViewPath.domInterop)), "")
+        XCTAssertTrue(MCPServer.webViewUnreadNote(snapshot(path: WebViewPath.domInterop, note: WebViewDOM.fixedBehindNote))
+            .contains(WebViewDOM.fixedBehindNote))
     }
 }

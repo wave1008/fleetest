@@ -14,7 +14,8 @@ WebView の中身をどの経路で読むかの設計。
 |---|---|---|---|
 | 自作アプリの WebView | Android の a11y ブリッジ | **DOM**(CDP。`webView` ノードがある画面だけ) | `FT_WEBVIEW_DOM=off` |
 | 自作アプリの WebView | iOS **in-app** | **DOM**(`InAppWebViewDOM`) | `FT_WEBVIEW_DOM=off` |
-| 自作アプリの WebView | iOS **xcuitest** | **a11y** | — |
+| 自作アプリの WebView | iOS **xcuitest**(シナリオの実行・実機) | **a11y** | — |
+| 自作アプリの WebView | iOS xcuitest を **MCP** で操作(シミュレータ) | **DOM**(`AppWebViewInspector`。読めなければ a11y のまま申告 = DS-19.1) | `FT_WEBVIEW_DOM=off` |
 | **ブラウザ**(Safari / Chrome) | ホスト側 | **a11y。足りないときだけ DOM** | `FT_BROWSER_DOM=off` |
 
 **スイッチは2つで意味が割れている**: `FT_WEBVIEW_DOM` = 自作アプリの WebView(OS 共通)/
@@ -56,6 +57,24 @@ miss で引き直す。追加コストは miss 経路の adb 1往復(構造的�
 (警告だけ)。子の stderr を中継する `ScenarioHost` は、ドライバが自分で `⚠️` を付けた行に
 重ねない(重ねると `⚠️ ⚠️` になる)。受け手向けの説明は
 docs/user-docs/reference/selector/webview(.md/_ja.md)。
+
+### DS-19.1 MCP の iOS は、読み取りだけをページに聞く(DR-395)
+
+操作は XCUITest のまま、木の WebView の中だけを `webinspectord` 越しに同じ JS で読む(`BridgeClient.readAppWebViewsFromPage()` を立てるのは MCP だけ)。
+申告は `dom-interop`(DOM で読み、実タッチで操作)。読めない回は a11y のまま `accessibility` と理由を申告する。
+
+- **接続は張ったまま**(`WebInspectorSession`)。`webinspectord` は最後の接続が切れると終了し、繋ぎ直した接続は約10秒答えない(実測 2026-12-28)。
+  張ったままなら1回の評価は 1〜3ms。読むたびに繋ぐ `SafariWebInspector.read` の形を真似ない
+- **アプリは PID で照合する**。申告の bundle ID は `process-Runner` のように崩れる。PID から実行ファイルの場所 → Info.plist
+- **ページは見えているものが1つのときだけ**使う。裏のページは `visibilityState` が hidden か大きさ 0(Compose の殻が残す `about:blank`)
+- **位置は枠の左上**。ページの大きさが枠と違うとき(キーボード・バーの下まで広がる WebView)は、a11y とページの両方に1つずつある文字の差で決める
+  (`WebViewDOM.pageOrigin`)。決められなければ使わない
+- **入力**は、置き換えた a11y の欄があればその ref(`WebViewDOM.bridgeRefMap`。Android と共通)、無い欄(空の日付欄等)は座標で押し、
+  焦点が移ったことをページに聞いてから打つ
+- **分かっている穴(未観測)**: 許可していない WebView が手前・許可した同じ大きさの WebView が裏で見えている扱いのままだと、裏のページを載せる。
+  大きさが同じときに a11y の文字と突き合わせないのは、遷移の直後は a11y の方が古いから。差し込んだ要素の ref は最大なので、
+  WebView の上に浮いたネイティブの部品の「覆っている」注記は出ない(Safari の経路と同じ。撃つ先は変わらない)
+- シナリオの xcuitest モードに広げていない理由: 子のサンドボックスが unix ソケットを閉じている・シナリオごとに接続が切れて次の約10秒読めない・実機に口が無い
 
 ## DS-20 ブラウザの中身は DOM から読む
 

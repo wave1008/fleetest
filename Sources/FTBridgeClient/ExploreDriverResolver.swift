@@ -88,6 +88,7 @@ public enum ExploreDriverResolver {
             // 与えておく = 探索中にランナーが落ちても次の操作から戻れる
             // launch はシナリオ実行と同じく FastLaunchDriver(シミュレータと分かったときだけ。判定は wrapping の1箇所)
             let client = BridgeClient(port: endpoint.port, host: endpoint.host, physicalUDID: physicalUDID)
+            client.readAppWebViewsFromPage()
             return Resolved(driver: SessionRecoveryDriver(
                 base: FastLaunchDriver.wrapping(client, simulatorUDID: physicalUDID == nil ? udid : nil),
                 appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: physicalUDID == nil ? udid : nil,
@@ -113,8 +114,10 @@ public enum ExploreDriverResolver {
             logger("port \(preferred) is an in-app bridge — MCP drives iOS through XCUITest, so using the"
                 + " XCUITest bridge of the same device (port \(port))")
             // endpoint をそのまま渡す(host だけ渡すと usb トンネルの token を落とす)
+            let client = BridgeClient(endpoint: resolution.endpoint)
+            client.readAppWebViewsFromPage()
             return Resolved(driver: SessionRecoveryDriver(
-                base: FastLaunchDriver.wrapping(BridgeClient(endpoint: resolution.endpoint), simulatorUDID: udid),
+                base: FastLaunchDriver.wrapping(client, simulatorUDID: udid),
                 appIsRunning: SimulatorAppProcess.recoveryProbe(simulatorUDID: udid), openURLAttachWaitSeconds: nil),
                             bridge: "xcuitest", udid: udid, port: port)
         case .noXCUITest, .direct:   // bridge: "inapp" を渡しているので .direct は来ない

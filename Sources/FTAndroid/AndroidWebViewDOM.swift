@@ -53,7 +53,7 @@
 // 自作アプリのネイティブ UI)は a11y のまま残す。**読むか読まないかの判定は `route` だけ**。
 //
 // **注入は ref の名前空間が違う**: ブリッジは自分の snapshot の ref しか受け付けない。
-// DOM ノードにはホストが新しい ref を振るので、`type`/`clearInput` は `bridgeRefMap` で
+// DOM ノードにはホストが新しい ref を振るので、`type`/`clearInput` は `WebViewDOM.bridgeRefMap` で
 // 写してから送る(宣言参照)。
 //
 // **殺しスイッチは対象ごとに別の口**(どちらも既定オン。1つに束ねない ——
@@ -280,44 +280,6 @@ public enum AndroidWebViewDOM {
         let digest = SHA256.hash(data: Data(seed.utf8))
         let value = digest.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
         return 10000 + (value % 20000)
-    }
-
-    /// **DOM の入力欄 → 落とす a11y 要素の ref**(純粋)。**注入のときだけ差し替える**ための対応表。
-    ///
-    /// **ブリッジは自分の snapshot の ref しか受け付けない**(`BridgeRouter.centerOf` は未知の ref を
-    /// 404)。DOM ノードにはホスト側で新しい ref を振るので、そのまま渡すと
-    /// **`type` / `clearInput` だけが 404 で落ちる**(タップは座標をホストが持っているので通る)。
-    /// 差し替えれば注入はブリッジの経路(SET_TEXT + resource-id 追跡 + 読み返し。
-    /// DS-4.5「Android のテキスト注入の規律」)にそのまま乗る。
-    ///
-    /// **木の ref そのものは書き換えない** —— `z` を持たない要素の塗り順は ref 順に落ちるので、
-    /// 入力欄だけ小さい ref にすると**その欄が兄弟の裏にあると判定される**。
-    ///
-    /// **対応付けるのは入力欄だけ**(他の型は座標で操作するので ref を要らない)。
-    /// 規則は**中心点を含む最小の a11y 入力欄**。同じ大きさで並ぶ等で決まらないときは
-    /// **対応付けない** —— 取り違えると**画面に出ているのと違う欄へ書き込む**(沈黙する誤り)。
-    /// 404 なら少なくとも気付ける
-    static func bridgeRefMap(dom: [ElementInfo], droppedA11y: [ElementInfo]) -> [Int: Int] {
-        let inputs = SnapshotRenderer.textInputTypes
-        let a11yInputs = droppedA11y.filter { inputs.contains($0.type) }
-        guard !a11yInputs.isEmpty else { return [:] }
-        func area(_ element: ElementInfo) -> Double { element.frame.width * element.frame.height }
-        var map: [Int: Int] = [:]
-        var taken: Set<Int> = []
-        for node in dom where inputs.contains(node.type) {
-            let x = node.frame.centerX, y = node.frame.centerY
-            let ranked = a11yInputs.filter {
-                !taken.contains($0.ref)
-                    && $0.frame.x <= x && x <= $0.frame.x + $0.frame.width
-                    && $0.frame.y <= y && y <= $0.frame.y + $0.frame.height
-            }.sorted { area($0) < area($1) }
-            guard let best = ranked.first else { continue }
-            // 最小が1つに決まらない(同面積が並ぶ)なら当てずっぽうにしない
-            if ranked.count > 1, !(area(best) < area(ranked[1])) { continue }
-            taken.insert(best.ref)
-            map[node.ref] = best.ref
-        }
-        return map
     }
 
     struct AdbNonZeroExit: Error { let args: [String]; let status: Int32; let output: String }

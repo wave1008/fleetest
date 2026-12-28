@@ -668,6 +668,7 @@ UIKit の Switch(`id=sw_notify 61x28` と無名の `63x28`)/ `UIAlertController`
   profile 無しで in-app のポートに繋いでも `ExploreDriverResolver` が同じデバイスの XCUITest へ振り替える。
   シナリオの実行だけがプロファイルのモードで回る(`scenarioIOSMode`。実機は xcuitest = `suppliedIOSMode`・応答に `iosRunModeNote`)ので、
   探索と本番でセレクタの数え方(`[n]`・複数候補の先頭)が割れうる。
+  **WebView の中身だけは別**: シミュレータでは MCP もページから読む(操作は XCUITest のまま。DR-395・docs/design/webview.md DS-19.1)。
   システムアラートは `ft_tap alertButton:`(SpringBoard へ向けて押し、`attach` で戻る)。`ft_tap`(対象つき)・`ft_type`・`ft_batch` は `alertButton` を本来の操作と一緒に受け、押してから操作する(`MCPServer.withSystemAlertPressedFirst`。押せなければ何も撃たない。`ft_batch` の `launch:` と一緒のときだけは、起動後にアラートを最大5秒待ってから押す = `pressAlertAfterLaunch`。押した直後に続きの先頭で宣言した `iosAlertHandler` のアラートが出ていれば続ける = `leadingAlertRules`。計測でアラートの往復が1周あたり4〜6回あった)。システムアラートが無ければ、アプリ内のアラート(木の中の alert)の同じ名前のボタンを押す(`pressInAppAlertButton`。押した後もどれかのアラートが前面なら = 閉じなかった・次のアラートが開いた、残りを撃たない)。
   xcuitest モードではダブルタップ(Compose)・ピンチ(Flutter)が効かず、応答に切り分けを添える(`MCPServer.iosModeHint`。表と実測は docs/commands.md)
 - **宛先そのものも探す**(`BridgeDiscovery`)。`port` 未指定で既定 8123 が無応答なら範囲(8123〜8154)を走査し、**生きているブリッジが1本だけなら自動採用**
@@ -864,7 +865,7 @@ WebView(iOS=WKWebView / Android=android.webkit.WebView)の中身は、経路ご�
 | 経路 | 中身の取得 | 備考 |
 |---|---|---|
 | Android ブリッジ | a11y の仮想ツリー。**ホストが CDP で DOM を差し込む**(DS-21) | リンクは Chromium の `chromeRole`(非ローカライズ)で `link` に正規化。**全ノードを `refresh()`** してから読む(WebView は DOM 変更の a11y 反映が 4〜8 秒遅れ、ネイティブ画面でも IME 等が前面だと数秒古いツリーが返る) |
-| iOS xcuitest | a11y ツリー | 中身が現れるまで **約 2.3 秒**(WebContent プロセスの a11y 起動待ち) |
+| iOS xcuitest | a11y ツリー(シミュレータの MCP の画面操作だけは、ページを `webinspectord` 越しに DOM で読む = DS-19.1) | 中身が現れるまで **約 2.3 秒**(WebContent プロセスの a11y 起動待ち) |
 | iOS in-app(uikit ホスト) | **DOM を JS で走査** | `InAppWebViewDOM` + `WebViewDOM.javaScript`。1往復・隔離ワールド |
 | iOS in-app(Compose / Flutter ホスト) | **DOM を JS で走査**(2026-08-02 から) | interop が合成タッチと `insertText` を横取りするので**読めても操作は届かない**。読みは DOM のまま、**ref を使う操作だけ座標へ解決して XCUITest の実タッチ**へ回す(`webViewPath: "dom-interop"`。PT-3.13)。画面ごとの委譲は DOM が全く読めない構成だけに残る |
 
@@ -958,7 +959,7 @@ Android のアプリ内 WebView・ブラウザ)と、a11y が id を出す構成
 (2026-08-15 に呼ばないビルドで対照を取って実測)。**リリースビルドは対象外でよい**
 (id が難読化されるので id で指すテストは元からデバッグビルドの活動)。
 
-**HTML id を供給できない構成は iOS xcuitest だけ**(WebKit は HTML id を a11y へ出さない)。
+**HTML id を供給できない構成は iOS xcuitest だけ**(WebKit は HTML id を a11y へ出さない。シミュレータの MCP はページから読むので出る)。
 そこでは**黙って不一致にせず、構成を名指しして落とす**(`#id` の意味を構成ごとに変えない、
 という原則は維持する)。
 

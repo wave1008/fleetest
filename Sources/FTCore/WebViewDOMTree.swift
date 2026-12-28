@@ -297,4 +297,77 @@ public extension WebViewDOM {
         out.insert(contentsOf: nested, at: out.index(after: at))
         return out
     }
+
+    /// 可視ビューポートの左上が画面のどこにあるか(純粋。WebView を外から読む経路 = `AppWebViewInspector` が使う)。
+    /// in-app は contentOffset から求める(`contentOrigin`)が、外からは見えない。ページの大きさが WebView の枠と同じなら枠の左上。
+    /// 違うとき(WebView がバーの下まで広がる・キーボードが出ている)は、a11y(`published`)とページの両方に1つずつある同じ文字の
+    /// 位置の差を使う。過半が同じ差を言わなければ nil(位置を当て推量で決めると、隣の部品を押す)
+    static func pageOrigin(payload: Payload, webView: FTRect, published: [ElementInfo]) -> FTRect? {
+        guard let viewport = payload.viewport else { return nil }
+        let scale = viewport.scale > 0 ? viewport.scale : 1
+        let size = (width: viewport.width * scale, height: viewport.height * scale)
+        func origin(_ dx: Double, _ dy: Double) -> FTRect {
+            FTRect(x: webView.x + dx, y: webView.y + dy, width: size.width, height: size.height)
+        }
+        if abs(size.width - webView.width) <= pageOriginTolerance, abs(size.height - webView.height) <= pageOriginTolerance {
+            return origin(0, 0)
+        }
+        func unique(_ frames: [(String, FTRect)]) -> [String: FTRect] {
+            Dictionary(grouping: frames, by: \.0).compactMapValues { $0.count == 1 ? $0[0].1 : nil }
+        }
+        let inPage = unique((payload.nodes ?? []).compactMap { node in
+            nilIfEmpty(node.label).map { ($0, localRect(node, viewport: viewport)) }
+        })
+        let onScreen = unique(published.compactMap { element in nilIfEmpty(element.label).map { ($0, element.frame) } })
+        let shifts = inPage.compactMap { label, local -> (x: Double, y: Double)? in
+            onScreen[label].map { ($0.centerX - webView.x - local.centerX, $0.centerY - webView.y - local.centerY) }
+        }
+        // 書き方の違い(余白を枠に含めるか)でずれる文字があるので、1件ずつは信じない
+        let agreeing = shifts.map { one in
+            shifts.filter { abs($0.x - one.x) <= pageOriginTolerance && abs($0.y - one.y) <= pageOriginTolerance }
+        }.max { $0.count < $1.count } ?? []
+        guard agreeing.count >= 2, agreeing.count * 2 > shifts.count else { return nil }
+        func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
+        return origin(median(agreeing.map(\.x)), median(agreeing.map(\.y)))
+    }
+
+    /// 枠とページの大きさ・位置の差を同じと読む幅(pt)。CSS px は整数の縁に丸まり、a11y の枠は端数を持つ(実測の差は 0.5 以下)
+    static let pageOriginTolerance = 2.0
+
+    /// **DOM の入力欄 → 落とす a11y 要素の ref**(純粋)。**注入のときだけ差し替える**ための対応表。
+    ///
+    /// **ブリッジは自分の snapshot の ref しか受け付けない**(未知の ref は 404)。DOM ノードにはホスト側で新しい ref を振るので、そのまま渡すと
+    /// **`type` / `clearInput` だけが 404 で落ちる**(タップは座標をホストが持っているので通る)。
+    /// 差し替えれば注入はブリッジの経路(SET_TEXT + resource-id 追跡 + 読み返し。
+    /// DS-4.5「Android のテキスト注入の規律」)にそのまま乗る。
+    ///
+    /// **木の ref そのものは書き換えない** —— `z` を持たない要素の塗り順は ref 順に落ちるので、
+    /// 入力欄だけ小さい ref にすると**その欄が兄弟の裏にあると判定される**。
+    ///
+    /// **対応付けるのは入力欄だけ**(他の型は座標で操作するので ref を要らない)。
+    /// 規則は**中心点を含む最小の a11y 入力欄**。同じ大きさで並ぶ等で決まらないときは
+    /// **対応付けない** —— 取り違えると**画面に出ているのと違う欄へ書き込む**(沈黙する誤り)。
+    /// 404 なら少なくとも気付ける
+    static func bridgeRefMap(dom: [ElementInfo], droppedA11y: [ElementInfo]) -> [Int: Int] {
+        let inputs = SnapshotRenderer.textInputTypes
+        let a11yInputs = droppedA11y.filter { inputs.contains($0.type) }
+        guard !a11yInputs.isEmpty else { return [:] }
+        func area(_ element: ElementInfo) -> Double { element.frame.width * element.frame.height }
+        var map: [Int: Int] = [:]
+        var taken: Set<Int> = []
+        for node in dom where inputs.contains(node.type) {
+            let x = node.frame.centerX, y = node.frame.centerY
+            let ranked = a11yInputs.filter {
+                !taken.contains($0.ref)
+                    && $0.frame.x <= x && x <= $0.frame.x + $0.frame.width
+                    && $0.frame.y <= y && y <= $0.frame.y + $0.frame.height
+            }.sorted { area($0) < area($1) }
+            guard let best = ranked.first else { continue }
+            // 最小が1つに決まらない(同面積が並ぶ)なら当てずっぽうにしない
+            if ranked.count > 1, !(area(best) < area(ranked[1])) { continue }
+            taken.insert(best.ref)
+            map[node.ref] = best.ref
+        }
+        return map
+    }
 }

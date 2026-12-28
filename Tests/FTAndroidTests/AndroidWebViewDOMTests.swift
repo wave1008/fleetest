@@ -340,7 +340,7 @@ final class AndroidWebViewDOMTests: XCTestCase {
     func testInputFieldsMapToTheA11yRef() {
         let dom = [element(90, "textField", x: 10, y: 100), element(91, "button", x: 10, y: 200)]
         let dropped = [element(7, "textField", x: 8, y: 98), element(8, "staticText", x: 8, y: 200)]
-        XCTAssertEqual(AndroidWebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [90: 7],
+        XCTAssertEqual(WebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [90: 7],
                        "入力欄だけ対応付ける(他は座標で操作する)")
     }
 
@@ -348,7 +348,7 @@ final class AndroidWebViewDOMTests: XCTestCase {
     func testEachA11yFieldIsMappedOnlyOnce() {
         let dom = [element(90, "textField", x: 10, y: 100), element(91, "textField", x: 12, y: 102)]
         let dropped = [element(7, "textField", x: 8, y: 98)]
-        XCTAssertEqual(AndroidWebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [90: 7])
+        XCTAssertEqual(WebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [90: 7])
     }
 
     /// 決まらないときは対応付けない(**取り違えは沈黙する誤り**。404 のほうが気付ける)
@@ -356,7 +356,7 @@ final class AndroidWebViewDOMTests: XCTestCase {
         let dom = [element(90, "textField", x: 10, y: 100)]
         let dropped = [element(7, "textField", x: 0, y: 90, w: 300, h: 60),
                        element(8, "textField", x: 5, y: 95, w: 300, h: 60)]
-        XCTAssertEqual(AndroidWebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [:],
+        XCTAssertEqual(WebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [:],
                        "同じ大きさで重なる2つのどちらかを当てずっぽうで選ばない")
     }
 
@@ -365,13 +365,13 @@ final class AndroidWebViewDOMTests: XCTestCase {
         let dom = [element(90, "textField", x: 10, y: 100)]
         let dropped = [element(7, "textField", x: 0, y: 0, w: 400, h: 400),
                        element(8, "textField", x: 5, y: 95, w: 120, h: 50)]
-        XCTAssertEqual(AndroidWebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [90: 8])
+        XCTAssertEqual(WebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [90: 8])
     }
 
     /// a11y 側に入力欄が無い(版によっては出ない)なら空 = 呼び出し側は今までどおり素の ref を送る
     func testWithoutAnA11yFieldNothingIsMapped() {
         let dom = [element(90, "textField", x: 10, y: 100)]
-        XCTAssertEqual(AndroidWebViewDOM.bridgeRefMap(dom: dom, droppedA11y: [
+        XCTAssertEqual(WebViewDOM.bridgeRefMap(dom: dom, droppedA11y: [
             element(7, "staticText", x: 8, y: 98),
         ]), [:])
     }
@@ -380,7 +380,7 @@ final class AndroidWebViewDOMTests: XCTestCase {
     func testAFieldElsewhereOnTheScreenIsNotMapped() {
         let dom = [element(90, "textField", x: 10, y: 100)]
         let dropped = [element(7, "textField", x: 10, y: 600)]
-        XCTAssertEqual(AndroidWebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [:])
+        XCTAssertEqual(WebViewDOM.bridgeRefMap(dom: dom, droppedA11y: dropped), [:])
     }
 
     // MARK: - forward port(pid が無いブラウザ経路の代替。並列 run での host port 衝突回避)

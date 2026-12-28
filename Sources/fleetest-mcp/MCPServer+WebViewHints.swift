@@ -76,11 +76,26 @@ extension MCPServer {
     /// Android の自作アプリ経路の両方が出す)。理由は申告した本人の `note` を引く —— 推測しない。
     /// 木が画面を代表していない事実なので、webViewGapNote と同じ棚(上流)に置く(F25)
     static func webViewUnreadNote(_ snapshot: SnapshotResponse) -> String {
+        if snapshot.webViewPath == WebViewPath.accessibility { return accessibilityWebViewText(snapshot) }
+        // iOS のページから読んだ木の取りこぼし(別オリジンの iframe・置き直されていない固定の要素)
+        if snapshot.webViewPath == WebViewPath.domInterop, let note = snapshot.note, !note.isEmpty {
+            return "note: about the web page in this tree: \(note).\n"
+        }
         guard snapshot.webViewPath == WebViewPath.domUnread else { return "" }
         let why = (snapshot.note ?? "").isEmpty ? "" : " Why: \(snapshot.note!)."
         return "note: the WebView contents could not be read, so this tree holds only native elements"
             + " — a web element that is on screen cannot be found in it, and its absence here proves"
             + " nothing.\(why) Verify with ft_screenshot.\n"
+    }
+
+    /// WebView の中が OS のアクセシビリティ由来の木。このまま書いたシナリオは、既定の inapp-boost モードの実行(ページから読む)で
+    /// 見つからない・別の文字になることがある(評価で実際に赤になった)。直せる理由のときだけ手を書く
+    private static func accessibilityWebViewText(_ snapshot: SnapshotResponse) -> String {
+        let why = snapshot.note ?? "", isRefused = why.contains(AppWebViewInspector.Unread.notInspectable.rawValue)
+        return "note: the web content here comes from iOS accessibility, not from the page itself (\(why)). A scenario run in the"
+            + " default inapp-boost mode reads the page: it sees web #ids, and some labels and states differ — check web steps with"
+            + " ft_run_scenario and a profile."
+            + (isRefused ? " To read the page here too, set `webView.isInspectable = true` in the app's debug build." : "") + "\n"
     }
 
     /// **アドレス欄はあるのに webView 要素そのものが1つも無い**形の注記

@@ -401,8 +401,8 @@
 - [別のサイトの `iframe` と、閉じた shadow DOM の中は読めない](../selector/webview_ja.md#一覧に出ないもの) — 同じサイトの `iframe` と開いた shadow DOM の中は、通常の書き方で指せます。
 - [見出しが画面の外にあると、`見出し:belowInput` は見つからない](../selector/webview_ja.md#一覧に出ないもの) — `scroll:` を付けます。
 - [アクセシビリティの設定が無いアイコンだけのボタンは、名前の無い `button` として出る](../selector/webview_ja.md#一覧に出ないもの) — 隣の文字から `:rightButton` などで指します。
-- [iOS の WebView は、MCP の一覧と inapp-boost モードの実行で見えるものが違う](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — 空の日付欄は MCP の一覧に出ませんが `日付:rightInput` で指せます。`ft_run_scenario` に `profile` を渡して確認します。
-- [画面の外へスクロールした文字は、MCP の一覧に残っていても inapp-boost モードの実行では見つからない](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — `scroll:` を付けます。
+- [iOS の WebView は、アプリが検査を許可していないと、MCP の一覧と inapp-boost モードの実行で見えるものが違う](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — デバッグ版に `webView.isInspectable = true` を足します。許可しない間は Web の `#id` と空の日付欄が一覧に出ず、画面の外の文字が残ることがあります。`ft_run_scenario` に `profile` を渡して確認します。
+- [キーボードの上の「次へ」は、MCP の一覧に出ても inapp-boost モードの実行では見つからない](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — 次の欄を直接指します。
 - [Android のリリースビルドの WebView では、書式を付けられる欄への入力がページに伝わらない](../selector/webview_ja.md#書式を付けられる入力欄) — 画面の文字は変わるので、ページ側の変化も検証します。
 - [Android の Chrome の小さいスクロール領域は、枠を指定しないと行を飛び越す・届かないことがある](../selector/webview_ja.md#android-の-chrome) — ページの中の領域は `scrollFrame:` で指定するか、`maxSwipes:` を増やします。
 

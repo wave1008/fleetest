@@ -124,6 +124,8 @@ SpringBoard でシステムアラートを閉じた後は `ft_launch bundleId: <
 | `ft_start_run` | プロファイルの `iosMode`(書いていなければ inapp-boost) |
 
 - 別のアプリ・SpringBoard・システムアラートも、そのまま操作できます。
+- シミュレータのアプリの WebView の中は、アプリが検査を許可していれば、inapp-boost モードの実行と同じ一覧になります。
+  許可のしかたは [MCP サーバーで見た一覧と、実行のときの一覧の違い](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) にあります。
 - inapp-boost モードでの動きを確認するときは、シナリオに書いて `ft_run_scenario` に `profile` を渡します。
 
 ## 注意点

@@ -173,7 +173,10 @@ extension MCPServer {
             var probePort: UInt16?
             switch target {
             case .ios(let provisioned, _):
-                (created, probePort) = try await Self.iosDriver(provisioned: provisioned)
+                (created, probePort) = try await Self.iosDriver(
+                    provisioned: provisioned,
+                    readsAppWebViewsFromPage: resolvedProfile.devices.first { $0.name == provisioned.name }
+                        .map(Self.scenarioIOSMode(device:)) != IOSMode.xcuitest)
             case .android(let serial, _):
                 created = try await androidDriver(serial: serial, key: key, args: args)
             }
@@ -962,7 +965,8 @@ extension MCPServer {
     /// `connectedPorts` に記録すると、`deviceIdentityChanged` が**無関係な機のブリッジを読んで
     /// 正しい呼び出しを拒否し、記憶まで捨てる**(穴を塞ぐより悪い)。
     /// **確かめられないときは nil**(ガードは何もしない)
-    static func iosDriver(provisioned: ProvisionedIOSDevice) async throws
+    /// `readsAppWebViewsFromPage` = 自作アプリの WebView を、このプロファイルの実行と同じくページから読むか(xcuitest モードの実行は a11y)
+    static func iosDriver(provisioned: ProvisionedIOSDevice, readsAppWebViewsFromPage: Bool) async throws
         -> (driver: AppDriver, probePort: UInt16?) {
         // 供給は resolveProfileTarget が xcuitest で頼む。resolve は接続先が in-app だったときの振り替えも担う
         let resolution = await XCUIBridgeResolver.resolve(
@@ -974,6 +978,7 @@ extension MCPServer {
         let client = BridgeClient(
             port: resolution.endpoint.port, host: resolution.endpoint.host,
             physicalUDID: provisioned.physical ? provisioned.udid : nil)
+        if readsAppWebViewsFromPage { client.readAppWebViewsFromPage() }
         // **launch はシナリオ実行と同じく FastLaunchDriver**(素の XCUIApplication.launch() は実測 6.6s)
         let driver = SessionRecoveryDriver(
             base: FastLaunchDriver.wrapping(client, simulatorUDID: provisioned.physical ? nil : provisioned.udid),

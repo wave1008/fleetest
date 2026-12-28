@@ -120,6 +120,7 @@ paths:
   (キーボードもアプリの木の外)。⑤**DSL が操作の前後で待っているもの**(type の後のキーボードの出現 = `KeyboardWait.shouldAwaitAppearance`
   等)は、MCP では次の ref 操作の撮り直し(`verifiedRef`)で払う(読みを足さない)
 - **MCP の画面操作は iOS では常に XCUITest**(DR-363。モードを選ぶ引数を足さない・in-app の構成を MCP で組まない。`MCPBridgeFollowingTests` が固定する)。
+  シミュレータの WebView の中身の読みだけはページに聞く(DR-395。実機と xcuitest モードのプロファイルでは聞かない = 実行と揃える)。
   プロファイルの `iosMode` に従うのは `ft_run_scenario` / `ft_start_run` だけ。
 - **inapp-boost モードの予備(XCUITest ブリッジ)ポートも使うたびに本人確認する**(`FTBridgeClient.HybridFallbackIdentity` を
   ライブ操作の命令ごとが使い、MCP はキャッシュ命中で主のブリッジの入れ替わりを同じ判定で見る。主の udid だけ見ると、起動し直しで予備ポートが別のデバイス・

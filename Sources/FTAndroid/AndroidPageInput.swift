@@ -1,5 +1,5 @@
 // Android のブラウザの欄への入力(CDP)。実機の Chrome は本文も焦点も a11y に出さないことがあり、そのときブリッジの SET_TEXT は
-// 相手を見つけられない(DOM の欄の ref はブリッジに無い・焦点なしの 409)。**a11y の欄へ写せない回だけ**ここを通る(`AndroidWebViewDOM.bridgeRefMap`)。
+// 相手を見つけられない(DOM の欄の ref はブリッジに無い・焦点なしの 409)。**a11y の欄へ写せない回だけ**ここを通る(`WebViewDOM.bridgeRefMap`)。
 // アプリの中の WebView は、書式の付く欄(contenteditable)だけがここを通る: SET_TEXT は中身を書き換えるが input イベントが出ず、
 // 画面の文字は変わるのにページは何も受け取らない(textarea・input は SET_TEXT でもイベントが出る)。
 // 値を代入せず、欄を本当に押して焦点を取り、キー入力と同じ `Input.insertText` で打つ = ページの input イベント・入力の検査が人の入力と同じに走る

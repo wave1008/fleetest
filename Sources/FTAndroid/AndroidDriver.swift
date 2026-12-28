@@ -31,7 +31,7 @@ public final class AndroidDriver: AppDriver {
     /// DOM 由来の要素の ref → ブリッジが知っている a11y の ref(自作アプリの WebView のときだけ埋まる)。
     /// **注入(type / clear)でだけ差し替える**。ブリッジは自分の snapshot の ref しか受け付けない
     /// (未知の ref は 404)ので、これが無いと WebView 内の入力だけが落ちる
-    /// (規則と根拠は `AndroidWebViewDOM.bridgeRefMap`)
+    /// (規則と根拠は `WebViewDOM.bridgeRefMap`)
     var domBridgeRefs: [Int: Int] = [:]
     /// 直近の木に差し込んだブラウザのページ(`AndroidPageInput`)
     var browserPage: AndroidBrowserPage?
@@ -496,7 +496,7 @@ public final class AndroidDriver: AppDriver {
                     var kept = snapshot.elements
                     if let webView {
                         // 注入用の ref 対応表(理由は bridgeRefMap。ブリッジは自分の ref しか受けないので、無いと type/clearInput が 404)
-                        domBridgeRefs = AndroidWebViewDOM.bridgeRefMap(
+                        domBridgeRefs = WebViewDOM.bridgeRefMap(
                             dom: added, droppedA11y: LocatorResolver.descendants(of: webView, in: snapshot.elements))
                         kept = WebViewDOM.droppingWebViewSubtree(snapshot.elements, webView: webView)
                     }

@@ -41,7 +41,7 @@ final class AndroidDriverTypeSplitTests: XCTestCase {
         XCTAssertFalse(hasTrailingNewline)
     }
 
-    /// **注入は必ず ref 対応表を通す**(`AndroidWebViewDOM.bridgeRefMap`)。素の ref を渡すと
+    /// **注入は必ず ref 対応表を通す**(`WebViewDOM.bridgeRefMap`)。素の ref を渡すと
     /// DOM 由来の入力欄がブリッジに存在せず 404 になる。対応表を作る側は単体テストで固めてあるが、
     /// **使う側を外す変異はそこでは落ちない**のでソースで見る(`SwipeForScrollForwardingTests` の作法)
     func testInjectionGoesThroughTheBridgeRefMap() throws {

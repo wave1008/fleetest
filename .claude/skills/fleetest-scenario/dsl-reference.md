@@ -252,7 +252,9 @@ scene(1, "ホームからミニマルデザイン腕時計を開く") {
 - **WebView(Web コンテンツ)内は規約が違う**(スナップショットに `.webView` 型が出たらこの画面):
   **`#id`(HTML の `id`)が使えるかは読み取り経路で決まる**。DOM を読める経路(iOS の inapp-boost モード /
   Android のアプリ内 WebView・ブラウザ)と、a11y が id を出す構成(Android WebView 150 以降)では
-  使える。**iOS の xcuitest モードでは出ない**(WebKit が HTML id を a11y へ渡さない)。
+  使える。**iOS の xcuitest モードでは出ない**(WebKit が HTML id を a11y へ渡さない)。MCP でシミュレータを操作するときは、
+  アプリが検査を許可していれば(デバッグ版の `webView.isInspectable = true`)実行と同じ一覧が出る。許可が無いと応答の注記がそう言う ——
+  そのときは `#id` や空の日付欄が一覧に無くても、`profile` を渡した `ft_run_scenario` で確かめる。
   id が使えない構成では表示テキスト・`aria-label`・型で指す。**リンクは `.link` と `.staticText` の
   2要素で重複して出る**ので `.link&&ラベル` と型で絞る。**入力欄は `#id||#placeholder の値` の
   2節で書く**のが確実(Android は WebView の版で id と placeholder が入れ替わるため)。

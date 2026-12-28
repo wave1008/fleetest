@@ -24,4 +24,7 @@ public enum WebViewPath {
     /// `delegated` との差は「木が空である理由が分からない」こと —— AX がまだ活性化していない
     /// だけかもしれず、**空の木を不在の証拠にしてはいけない**
     public static let delegatedEmpty = "delegated-empty"
+    /// 中身を OS のアクセシビリティから読んだ(MCP の XCUITest だけ。ページから読む経路が使えなかった。理由は snapshot の note)。
+    /// 中身はあるので `domUnread` ではないが、既定の inapp-boost モードの実行が読む木とは `#id`・値・粒度が違う
+    public static let accessibility = "accessibility"
 }

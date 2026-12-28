@@ -14,6 +14,14 @@ public final class BridgeClient: AppDriver, Sendable {
         var pendingElementLimit: Int?
         var resolvedBrowserDOMTarget: BrowserDOMTarget??
         var browserDOMCenters: [Int: (x: Double, y: Double)] = [:]
+        /// `readAppWebViewsFromPage()` で立てる(MCP だけ)
+        var readsAppWebViewsFromPage = false
+        /// 差し込んだ Web の入力欄 → ランナーの a11y の欄の ref(`WebViewDOM.bridgeRefMap`)
+        var domBridgeRefs: [Int: Int] = [:]
+        var appWebPage: AppWebPage?
+        /// 差し替え口(テスト用)
+        var readAppWebPage: @Sendable (_ udid: String, _ bundleID: String) async -> Result<AppWebViewInspector.Reading, AppWebViewInspector.Unread>
+            = { await AppWebViewInspector.read(udid: $0, bundleID: $1) }
         /// このクライアントが最後に受けた /snapshot の ref → 期待(identifier・型)。ref を撃つ要求に添える
         var refExpectations: [Int: RefExpectation] = [:]
         /// 同じ /snapshot の ref → 値の文字数(/clear の待ちに足す)
@@ -380,7 +388,66 @@ public final class BridgeClient: AppDriver, Sendable {
         // **無申告なら触らない**: 直前アクションの note を消してしまわないため
         if let note = response.note { lastActionNote = note }
         await injectSafariDOMIfApplicable(&response)
+        await injectAppWebPageIfApplicable(&response)
         return response
+    }
+
+    /// 自作アプリの WebView の中を、以後のスナップショットでページから読む(シミュレータだけ)。**立てるのは MCP だけ**:
+    /// シナリオの xcuitest モードの木は a11y のまま変えない(DR-395)
+    public func readAppWebViewsFromPage() {
+        mutable.withLock { $0.readsAppWebViewsFromPage = true }
+    }
+
+    /// WebView が1つの画面だけ、中身をページの DOM で置き換える(規則は Android の自作アプリと同じ。`WebViewDOM`)。
+    /// 読めなければ a11y のまま、理由を `webViewPath` と note で申告する
+    private func injectAppWebPageIfApplicable(_ response: inout SnapshotResponse) async {
+        mutable.withLock {
+            $0.domBridgeRefs = [:]
+            $0.appWebPage = nil
+        }
+        guard mutable.withLock({ $0.readsAppWebViewsFromPage }), AppWebViewInspector.isEnabled,
+              let bundleID = response.sessionBundleID, !WebViewDOM.knownBrowserIDs.contains(bundleID),
+              let webView = WebViewDOM.webViewElement(in: response.elements),
+              case .simulator(let udid)? = await browserDOMTarget() else { return }
+        func keepAccessibility(_ reason: AppWebViewInspector.Unread) {
+            response.webViewPath = WebViewPath.accessibility
+            response.note = reason.rawValue
+        }
+        guard !WebViewDOM.hasMultipleWebViews(in: response.elements) else { return keepAccessibility(.severalPages) }
+        let reading: AppWebViewInspector.Reading
+        switch await mutable.withLock({ $0.readAppWebPage })(udid, bundleID) {
+        case .failure(let reason): return keepAccessibility(reason)
+        case .success(let read): reading = read
+        }
+        let published = LocatorResolver.descendants(of: webView, in: response.elements)
+        guard let page = WebViewDOM.pageOrigin(payload: reading.payload, webView: webView.frame, published: published) else {
+            return keepAccessibility(.unplaced)
+        }
+        let nextRef = (response.elements.map(\.ref).max() ?? 0) + 1
+        var added = WebViewDOM.elements(payload: reading.payload, webViewFrame: page, density: 1, startingRef: nextRef)
+        let bridgeRefs = WebViewDOM.bridgeRefMap(dom: added, droppedA11y: published)
+        // 焦点はページの答えに無い。置き換える a11y の欄が持っていれば写す
+        let focused = Set(published.filter { $0.focused == true }.map(\.ref))
+        for index in added.indices where bridgeRefs[added[index].ref].map(focused.contains) == true { added[index].focused = true }
+        let declared = WebViewDOM.pageElement(payload: reading.payload, existing: webView, frame: webView.frame, ref: webView.ref)
+        var kept = WebViewDOM.droppingWebViewSubtree(response.elements, webView: webView)
+        if let at = kept.firstIndex(where: { $0.ref == webView.ref }) { kept[at] = declared }
+        response.elements = WebViewDOM.insertingDOM(added, after: declared, into: kept)
+        response.webViewPath = WebViewPath.domInterop
+        // ランナー自身の注記(落ち着く前に撮った 等)は混ぜない: MCP はこの note をページの事情として出す
+        // (ランナーの分は `lastActionNote` に控えてある)
+        (response.note, response.truncatedCount) = WebViewDOM.disclosing(
+            reading.payload, note: nil, truncatedCount: response.truncatedCount)
+        if reading.payload.viewport?.fixedBehind == true {
+            response.note = [response.note, WebViewDOM.fixedBehindNote].compactMap { $0 }.joined(separator: "; ")
+        }
+        browserDOMCenters = Dictionary(uniqueKeysWithValues: added.map { ($0.ref, (x: $0.frame.centerX, y: $0.frame.centerY)) })
+        mutable.withLock {
+            // 解決した後に読み直して番号がずれた ref を、撃つ前に断れるように(ランナーへは送らない)
+            for element in added { $0.refExpectations[element.ref] = RefExpectation(element) }
+            $0.domBridgeRefs = bridgeRefs
+            $0.appWebPage = AppWebPage(reading: reading, origin: page)
+        }
     }
 
     /// **前面が Safari のときだけ WebView の中身を DOM で置き換える**(Android の
@@ -485,7 +552,7 @@ public final class BridgeClient: AppDriver, Sendable {
             target = Self.resolveBrowserDOMTarget(status: current, simulators: { try? SimulatorCatalog.devices() },
                                                    physicalDevices: { try? IOSPhysicalDeviceCatalog.devices() })
         } else {
-            target = nil
+            return nil   // 控えない(一度の失敗で、以後ずっとページを読まなくなる)
         }
         resolvedBrowserDOMTarget = target
         return target

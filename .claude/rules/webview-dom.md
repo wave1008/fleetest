@@ -1,6 +1,7 @@
 ---
 paths:
   - "Sources/FTBridgeClient/*WebView*.swift"
+  - "Sources/FTBridgeClient/WebInspectorSession.swift"
   - "Sources/FTCore/WebView*.swift"
   - "Sources/FTCore/WebViewDOMSnapshot.swift"
   - "Sources/FTCore/WebViewDOMTree.swift"
@@ -15,7 +16,8 @@ paths:
 - **木の出どころは対象とモードで決まる**(一覧は docs/design/webview.md「木はどこから来るか」 が唯一の定義元)。
   **自作アプリの WebView は DOM**(Android = WebView の版で a11y の属性が入れ替わる(124 は placeholder だけ・
   150 は id だけ)ので、a11y が足りて見えても読む。門は `webView` ノードの有無だけ /
-  iOS in-app = WKWebView の a11y が見えない)、**iOS xcuitest は a11y**。
+  iOS in-app = WKWebView の a11y が見えない)、**iOS xcuitest は a11y**
+  (MCP の画面操作だけはシミュレータでページから読む = `AppWebViewInspector`・DR-395。**接続を読むたびに張り直さない**)。
   **ブラウザ(Safari / Chrome)は a11y が既定で、足りないときだけ DOM で補う** —— 「充実度がページごとに
   変わるので常に DOM」は撤回済み(差の正体は a11y 接続直後の数秒の窓で、窓を過ぎれば a11y と DOM の
   ラベル集合は一致・a11y が 6〜20 倍速い)。**常に DOM へ戻さない**。足りないと見なすのは

@@ -5,7 +5,7 @@ import FTCore
 import Synchronization
 
 extension BridgeClient {
-    /// ステップ実行器の期待(`RefExpectationScope`)が自分の最新の表と食い違えば撃たずに断る(DOM の ref は座標で撃つので照合しない)
+    /// ステップ実行器の期待(`RefExpectationScope`)が自分の最新の表と食い違えば撃たずに断る(Safari の DOM の ref は表に無いので照合しない)
     private func refuseIfStepExpectationContradicts(_ ref: Int) throws {
         guard let expected = RefExpectationScope.expected, let latest = refExpectations[ref],
               RefExpectationScope.contradicts(expected, latest: latest) else { return }
@@ -36,11 +36,11 @@ extension BridgeClient {
 
     public func tap(ref: Int) async throws {
         beginAction()
+        try refuseIfStepExpectationContradicts(ref)
         if let center = browserDOMCenters[ref] {
             try await tap(x: center.x, y: center.y)
             return
         }
-        try refuseIfStepExpectationContradicts(ref)
         let probe = Self.staleTapProbeEnabled(ProcessInfo.processInfo.environment) ? true : nil
         let res: OKResponse = try await post("/tap", body: TapRequest(ref: ref, expect: refExpectations[ref],
                                                                       probeStaleRef: probe,
@@ -88,15 +88,31 @@ extension BridgeClient {
         Self.recordSettleWait(res)
     }
 
+    /// 入力の要求に載せるランナーの ref。DOM の欄(`browserDOMCenters`)はランナーが知らないので、置き換えた a11y の欄があればその ref、
+    /// 無ければ座標で焦点を立てて nil(焦点中の欄へ打つ。ランナーの requireKeyboardFocus が確かめる)。
+    /// 断りは 400 = 何も送っていない / 412 = 押した後。**409・422 を使わない** —— 409 は `SessionRecoveryDriver` がセッションの消失と読み、
+    /// どちらも `DriverError.isClearInputFallback` が「ref 無しで消してよい」と読む(断った別の欄を消す)
+    private func runnerFieldRef(_ ref: Int?, action: String) async throws -> Int? {
+        guard let ref else { return nil }
+        try refuseIfStepExpectationContradicts(ref)
+        guard let center = browserDOMCenters[ref] else { return ref }
+        let (bridgeRef, page) = mutable.withLock { ($0.domBridgeRefs[ref], $0.appWebPage) }
+        if let bridgeRef { return bridgeRef }
+        if let page, await page.markFocusTarget(x: center.x, y: center.y) != true {
+            throw DriverError.badResponse(status: 400, body: "the web page could not confirm the field to act on, so \(action)"
+                + " could act on another field (nothing was sent)")
+        }
+        try await tap(x: center.x, y: center.y)
+        if let page, await !page.focusMoved() {
+            throw DriverError.badResponse(status: 412, body: "the web page's focus did not move to the tapped field, so \(action)"
+                + " would act on another field")
+        }
+        return nil
+    }
+
     public func type(ref: Int?, text: String) async throws {
         beginAction()
-        var ref = ref
-        // DOM の入力欄は座標で焦点を立ててから、焦点中の欄へ打つ(ref 無し = ランナーの requireKeyboardFocus が確かめる)
-        if let domRef = ref, let center = browserDOMCenters[domRef] {
-            try await tap(x: center.x, y: center.y)
-            ref = nil
-        }
-        if let ref { try refuseIfStepExpectationContradicts(ref) }
+        let ref = try await runnerFieldRef(ref, action: "typing")
         func send(clearFirst: Bool) async throws -> OKResponse {
             let request = TypeRequest(ref: ref, text: text, expect: ref.flatMap { refExpectations[$0] },
                                       focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
@@ -133,12 +149,7 @@ extension BridgeClient {
 
     public func clearInput(ref: Int?) async throws {
         beginAction()
-        var ref = ref
-        if let domRef = ref, let center = browserDOMCenters[domRef] {
-            try await tap(x: center.x, y: center.y)
-            ref = nil
-        }
-        if let ref { try refuseIfStepExpectationContradicts(ref) }
+        let ref = try await runnerFieldRef(ref, action: "clearing")
         let request = ClearRequest(ref: ref, expect: ref.flatMap { refExpectations[$0] },
                                    focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
                                    focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil)
@@ -681,11 +692,11 @@ extension BridgeClient {
 
     public func press(ref: Int, duration: Double) async throws {
         beginAction()
+        try refuseIfStepExpectationContradicts(ref)
         if let center = browserDOMCenters[ref] {
             try await press(x: center.x, y: center.y, duration: duration)
             return
         }
-        try refuseIfStepExpectationContradicts(ref)
         let res: OKResponse = try await post("/press", body: PressRequest(ref: ref, duration: duration, expect: refExpectations[ref]),
                                              timeout: timeout(forDuration: duration))
         lastActionNote = res.note

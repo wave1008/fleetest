@@ -359,7 +359,7 @@ public extension SafariWebInspector {
     /// 対象 UDID まで絞り込む。**全ソケットへ接続して探る案は採らない**(実測で
     /// 10台ぶん Safari を probe すると約1〜2秒×台数がかかる)。`lsof`+`ps` の2コマンドで
     /// 全ソケット→pid→UDID を1秒未満に解決できるため、こちらを既定にした
-    private static func resolveSocketPath(forUDID udid: String) -> String? {
+    static func resolveSocketPath(forUDID udid: String) -> String? {
         let sockets = discoverSockets()
         guard !sockets.isEmpty else { return nil }
         guard let lsofResult = try? Shell.run(["lsof", "-Fpn"] + sockets, timeout: 5) else { return nil }
@@ -544,6 +544,15 @@ final class SafariInspectorConnection: InspectorTransport {
     }
 
     convenience init?(path: String) {
+        // **受信はここで一律 0.5秒でタイムアウトさせる**: `receiveFrame` の待ちループが
+        // deadline を細かくチェックできるようにするため(1回の recv がデッドラインを超えて
+        // ブロックし続けるのを防ぐ)。`init(fd:)` が設定する
+        guard let sock = Self.connectedSocket(path: path) else { return nil }
+        self.init(fd: sock)
+    }
+
+    /// unix ソケットへ繋いだ fd(閉じるのは受け取った側)。タイムアウトは設定しない
+    static func connectedSocket(path: String) -> Int32? {
         let sock = socket(AF_UNIX, SOCK_STREAM, 0)
         guard sock >= 0 else { return nil }
         var addr = sockaddr_un()
@@ -562,10 +571,7 @@ final class SafariInspectorConnection: InspectorTransport {
             }
         }
         guard connected == 0 else { Darwin.close(sock); return nil }
-        // **受信はここで一律 0.5秒でタイムアウトさせる**: `receiveFrame` の待ちループが
-        // deadline を細かくチェックできるようにするため(1回の recv がデッドラインを超えて
-        // ブロックし続けるのを防ぐ)。`init(fd:)` 側でも同じ設定をやり直す(冪等)
-        self.init(fd: sock)
+        return sock
     }
 
     func send(_ frame: Data) -> Bool {

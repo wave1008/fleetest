@@ -55,4 +55,19 @@ final class BridgeClientStepExpectationTests: XCTestCase {
         try await client.press(ref: 1, duration: 0.5)
         XCTAssertTrue(stub.paths.contains("POST /press"), "期待が無いのに送っていない: \(stub.paths)")
     }
+
+    /// 差し込んだ Web の欄: 置き換えた a11y の欄があればその ref で打ち(座標で押さない)、無ければ座標で押してから ref 無しで打つ
+    func testWebFieldsAreTypedThroughTheFieldTheyReplacedOrByCoordinates() async throws {
+        let (stub, client) = try await client()
+        defer { stub.stop() }
+        client.mutable.withLock {
+            $0.browserDOMCenters = [40: (x: 5, y: 6), 41: (x: 7, y: 8)]
+            $0.domBridgeRefs = [40: 1]
+        }
+        try await client.type(ref: 40, text: "x")
+        XCTAssertFalse(stub.paths.contains("POST /tap"), "\(stub.paths)")
+        XCTAssertTrue(stub.paths.contains("POST /type"), "\(stub.paths)")
+        try await client.clearInput(ref: 41)
+        XCTAssertEqual(stub.paths.suffix(2), ["POST /tap", "POST /clear"])
+    }
 }

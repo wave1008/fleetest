@@ -36,8 +36,8 @@ tap("cancellation fee")                     // the link inside that sentence
 - **The inside of a same-site `iframe` and of an open shadow DOM** is addressed in the same way.
 - **An area that scrolls on its own inside the page** can be named with `scrollFrame: "#box_inner"` when it has an `id`.
 
-In iOS's xcuitest mode, and when the MCP server drives iOS, fleetest reads what iOS exposes for accessibility instead. There,
-how parts without accessibility attributes are grouped follows WebKit.
+In iOS's xcuitest mode, fleetest reads what iOS exposes for accessibility instead. There, how parts without accessibility
+attributes are grouped follows WebKit.
 
 ### What does not appear
 
@@ -54,19 +54,27 @@ how parts without accessibility attributes are grouped follows WebKit.
 
 ### The list you see through the MCP server differs from the list during a run (iOS)
 
-When you drive iOS through the MCP server, the inside of a WebView is read from the accessibility information that iOS
-publishes. A run in the default inapp-boost mode reads the page directly. Because of this, the two lists are not the same.
+When you drive an app on a simulator through the MCP server, the inside of a WebView is read directly from the page, just as in a
+run in the default inapp-boost mode. Web `#id`s, empty date fields and checked states all look the same.
+
+This requires that **the app allows its web views to be inspected**. Add one line to the debug build of your app:
+
+```swift
+webView.isInspectable = true
+```
 
 **Current limitation**:
 
-- **An empty date field** does not appear in the MCP list. In inapp-boost mode you can point at it like any other field, with
-  `tap("Date:rightInput")`. Moving to the date field with the "Next" button above the keyboard works through MCP but fails in
-  an inapp-boost run.
-- **Text scrolled out of view** can stay in the MCP list. In inapp-boost mode it does not appear. For text that must be
-  visible, add `scroll:`, for example `exist("Hotel details", scroll: .up)`.
+- In the following cases the page is read from the accessibility information that iOS publishes. Web `#id`s and empty date fields are
+  not listed, and text scrolled out of view can stay in the list. In the first two cases, the MCP reply says why the page could not be read.
+  - The app does not allow its web views to be inspected
+  - Two or more WebViews are on one screen
+  - You are driving a physical device, or the run profile uses xcuitest mode (a run reads the page the same way, so the list matches the run)
+- **Buttons above the keyboard, such as "Next",** appear in the MCP list but are not found in an inapp-boost run.
+  Point at a date field directly, as in `tap("Date:rightInput")`.
 
 After writing a scenario, check it with `ft_run_scenario` and pass a run profile (`profile`). Without one, iOS runs in
-xcuitest mode, and you will not notice a failure that happens only in inapp-boost mode.
+xcuitest mode: web `#id`s are not found there, and you will not notice a failure that happens only in inapp-boost mode.
 
 ### Fields that accept formatting
 

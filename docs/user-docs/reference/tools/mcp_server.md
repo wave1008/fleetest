@@ -123,6 +123,8 @@ Only scenario runs follow the profile's mode.
 | `ft_start_run` | The profile's `iosMode` (inapp-boost when it is not set) |
 
 - Other apps, SpringBoard and system alerts can be driven as they are.
+- On a simulator, the inside of an app's WebView is listed as in an inapp-boost run when the app allows its web views to be
+  inspected. See [how the two lists differ](../selector/webview.md#the-list-you-see-through-the-mcp-server-differs-from-the-list-during-a-run-ios).
 - To check behavior in inapp-boost mode, write a scenario and run it with `ft_run_scenario` and `profile`.
 
 ## Notes
