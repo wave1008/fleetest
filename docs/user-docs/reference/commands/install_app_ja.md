@@ -40,6 +40,9 @@ removeApp()
 - `clearAppData()` は `NSUserDefaults` / `SharedPreferences` を消しますが、**キーチェーン
   (iOS)/ Keystore(Android)に置いた値は消えません**。オンボーディング判定をそこに置いている
   アプリでは初回起動が再現しません。
+- **iOS Simulator の `clearAppData()` は WebView の Cookie を消しません。** Cookie はほかのアプリと共用の
+  デバイス全体の保存先にあるため、Web のログイン状態が残ることがあります(アプリが WebKit を使っていた場合は
+  注記 `webview-cookies-kept` が出ます)。ログアウトした状態から始める必要があるときは、シナリオでログアウトしてください。
 - **fleetest 自身のブリッジは対象にできません。** ブリッジの ID(Android の `com.example.ftbridge`、iOS の ID が `.ftrunner`・`.ftrunner.uitests`・`.ftrunner.uitests.xctrunner` で終わるランナー)を `removeApp` / `clearAppData` に渡すと、
   何も送らずに失敗します。消すとブリッジ自身が止まり、デバイスを操作できなくなるためです。
 - **自分自身のテスト対象アプリを `removeApp()` で消すと、以降のシナリオ実行が壊れます** —

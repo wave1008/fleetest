@@ -288,4 +288,74 @@ final class SheetScrimTests: XCTestCase {
         XCTAssertNil(SheetScrim.edgeMenuItems(in: snap(edgeMenu + [el(9, "staticText", "title", FTRect(x: 16, y: 120, width: 90, height: 24))], screen)))
         XCTAssertNil(SheetScrim.edgeMenuItems(in: snap(dialog, screen)), "中央のダイアログは別の判定")
     }
+
+    /// Flutter の iOS のボトムシートの暗幕は押せない文字表示で出る。前後の木に共通の要素が残らないときだけ、払いが閉じたと読む
+    func testUnmarkedScrimCountsAsClosedOnlyWhenTheWholeTreeIsReplaced() {
+        let unmarked = el(1, "staticText", "Scrim", FTRect(x: 0, y: 0, width: 402, height: 262))
+        let rows = (5...9).map { el($0, "button", "row_sheet_0\($0)", FTRect(x: 0, y: Double($0 - 5) * 56 + 300, width: 402, height: 56)) }
+        let page = [el(20, "button", "btn_back", FTRect(x: 4, y: 62, width: 48, height: 48)),
+                    el(21, "staticText", "txt_sheet_result", FTRect(x: 16, y: 142, width: 200, height: 20))]
+        let open = snap([unmarked] + rows, portrait)
+        XCTAssertNil(SheetScrim.find(in: open), "押せない要素は暗幕と控えない(払いの始点・断りの材料にしない)")
+        XCTAssertEqual(SheetScrim.unmarkedScrimClosed(before: open, after: snap(page, portrait))?.identifier, "Scrim")
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: open, after: snap([unmarked] + page, portrait)), "暗幕が残っている")
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: open, after: snap([rows[4]] + page, portrait)), "見出しを送った画面 = 行が残る")
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: snap(rows, portrait), after: snap(page, portrait)), "暗幕の形が無い")
+    }
+
+    /// RN のボトムシートの暗幕は画面全体の押せる面で、後ろに中身が並ぶ(`find` の形B に当たらない)。払いの後に消えたら閉じたと読む
+    func testFullScreenBackdropBeforeTheSheetContentCountsAsClosedWhenGone() {
+        let backdrop = el(1, "button", "Bottom sheet backdrop", portrait)
+        let row = el(2, "button", "row_sheet_05", FTRect(x: 0, y: 500, width: 402, height: 56))
+        let behind = el(20, "button", "btn_open_sheet", FTRect(x: 16, y: 142, width: 200, height: 48))
+        let open = snap([backdrop, row, behind], portrait)
+        XCTAssertNil(SheetScrim.find(in: open))
+        XCTAssertEqual(SheetScrim.unmarkedScrimClosed(before: open, after: snap([behind], portrait))?.ref, 1)
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: open, after: snap([backdrop, behind], portrait)), "暗幕が残っている")
+        var child = behind; child.depth = 2
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: snap([backdrop, child], portrait), after: snap([behind], portrait)),
+                     "子を持つ全面の押せる面は画面の入れ物")
+    }
+
+    /// 送れる容器の中の全面のページ・別の位置へ流れた同じ名前の面は、暗幕が閉じたのではない
+    func testAFullScreenPageThatScrolledAwayIsNotAClosedSheet() {
+        var pager = el(1, "other", "pager", portrait); pager.scrollable = true
+        var page = el(2, "button", "page_1", portrait); page.depth = 2
+        var smaller = el(3, "button", "page_2", FTRect(x: 0, y: 0, width: 402, height: 500)); smaller.depth = 2
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: snap([pager, page], portrait), after: snap([pager, smaller], portrait)))
+        let face = el(4, "button", "face", portrait)
+        let flowed = el(4, "button", "face", FTRect(x: 0, y: -300, width: 402, height: 874))
+        let other = el(5, "button", "btn", FTRect(x: 16, y: 700, width: 200, height: 48))
+        XCTAssertNil(SheetScrim.unmarkedScrimClosed(before: snap([face, other], portrait), after: snap([flowed, other], portrait)))
+        XCTAssertNotNil(SheetScrim.unmarkedScrimClosed(before: snap([face, other], portrait), after: snap([other], portrait)), "名前ごと消えた = 閉じた")
+    }
+
+    /// 電話の幅のシート: 既定の払いの始点は面の上なので移さないが、戻しの遅いドラッグの領域は暗幕を含まない(縁の近くから掴む)
+    func testRecoveryDragsStayOffTheScrimOfAPhoneSheet() async throws {
+        // 送った行が暗幕の下端より上から始まって木に残る形
+        let scrolled = [page, el(8, "button", "row_08", FTRect(x: 16, y: 401, width: 370, height: 56)),
+                        el(9, "button", "row_09", FTRect(x: 16, y: 457, width: 370, height: 56)),
+                        el(15, "button", "row_15", FTRect(x: 16, y: 793, width: 370, height: 56)), scrim]
+        for tree in [[page] + sheetRows + [scrim], scrolled] {
+            let region = try XCTUnwrap(SheetScrim.panelRegion(in: snap(tree, portrait), finger: .down))
+            XCTAssertGreaterThanOrEqual(region.y, 437)
+        }
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [scrolled])
+        driver.screenOverride = portrait
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .compose)
+        XCTAssertEqual(executor.insideOpenPanel(portrait, in: snap([page], portrait), finger: .down), portrait, "暗幕の無い画面")
+        var phase = StepExecutor.PhaseAccumulator()
+        _ = try await executor.reverseSweep(step: FlowStep(action: "tap", locator: FlowLocator(id: "absent"), direction: "up"),
+                                            container: portrait, searching: .up, start: nil, maxDrags: 1, phase: &phase)
+        XCTAssertFalse(driver.dragCalls.isEmpty)
+        XCTAssertTrue(driver.dragCalls.allSatisfy { $0.fromY > 525 }, "見出し(501〜525)の上から始めると一覧でなくシートが動いて閉じる \(driver.dragCalls)")
+    }
+
+    /// 配線: 見つけた後の戻しのドラッグも同じ領域を通る(DSL の1回の探索では流れの再現が要るのでソースで見る)
+    func testTheSettleBackDragUsesThePanel() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<3 { url.deleteLastPathComponent() }
+        let source = try String(contentsOf: url.appendingPathComponent("Sources/FTCore/StepExecutor+Settle.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("keyboardFreeDragArea(insideOpenPanel(SearchContentRegion.region(step, in: snapshot) ?? snapshot.screen"))
+    }
 }

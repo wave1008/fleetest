@@ -53,10 +53,10 @@ extension RemoteRunDispatcher {
     /// **戻り値 = この回収で実際に転送された scenario JSON の相対パス**(rsync
     /// `--out-format=%n` の出力から拾う。一部だけ転送できた回もその分は返す。何も転送されなかったときは空配列 ——
     /// `collectedScenarioTexts` はこの一覧しか読まないので、そのときは何も読めない)
-    /// 転送された run.json の相対パスも併せて返す(記録の無い run の要約のパスを向け直すため)
+    /// 転送された run.json と superseded の記録の相対パスも併せて返す(どちらも回収先へのパスの向け直しに使う)
     @discardableResult
     func collectArtifacts(project: TestProject, layout: RemoteLayout, stamp: String)
-        -> (scenarioJSONs: [String], runJSONs: [String]) {
+        -> (scenarioJSONs: [String], runJSONs: [String], supersededJSONs: [String]) {
         let localResults = project.rootURL.appendingPathComponent("results")
         try? FileManager.default.createDirectory(at: localResults, withIntermediateDirectories: true)
         let localProjectsDir = project.rootURL.deletingLastPathComponent().path
@@ -70,11 +70,11 @@ extension RemoteRunDispatcher {
         } catch {
             log("warning: could not list the run directories on \(host.sshTarget) (\(describe(error)))"
                 + " — recordings and run logs are left there (`fleetest remote clean` removes them later)")
-            return ([], [])
+            return ([], [], [])
         }
         guard !runDirs.isEmpty else {
             log("note: the remote produced no recordings or run logs")
-            return ([], [])
+            return ([], [], [])
         }
         let listFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("fleetest-collect-\(stamp)-\(UUID().uuidString).txt")
@@ -83,7 +83,7 @@ extension RemoteRunDispatcher {
             try (runDirs.joined(separator: "\n") + "\n").write(to: listFile, atomically: true, encoding: .utf8)
         } catch {
             log("warning: could not write the list of run directories to collect (\(describe(error)))")
-            return ([], [])
+            return ([], [], [])
         }
         let args = ["rsync"] + RemoteArtifactCollection.resultsRsyncArgs(
             project: project.name, layout: layout, sshTarget: host.sshTarget,
@@ -97,7 +97,8 @@ extension RemoteRunDispatcher {
         if collected { deleteRemoteRecordings(project: project, layout: layout, runDirs: runDirs) }
         // 一部だけ転送できた回も、転送できた分は読む(collectRsyncCapturingOutput が出力を返す)
         return (RemoteArtifactCollection.transferredScenarioJSONPaths(rsyncOutput: output),
-                RemoteArtifactCollection.transferredRunJSONPaths(rsyncOutput: output))
+                RemoteArtifactCollection.transferredRunJSONPaths(rsyncOutput: output),
+                RemoteArtifactCollection.transferredSupersededJSONPaths(rsyncOutput: output))
     }
 
     /// 回収した results の `reportPath` を、回収先(ローカルの `TestProjects/<project>/reports/`)へ

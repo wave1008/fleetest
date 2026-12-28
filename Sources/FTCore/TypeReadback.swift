@@ -247,6 +247,15 @@ public enum TypeReadback {
         return !named.isEmpty && !named.contains { wraps(tapped, $0) || wraps($0, tapped) }
     }
 
+    /// 叩いた後の焦点が**叩く前に持っていた別の欄のまま**と言えるか。前の欄が送りで画面の外へ出て木に無いと
+    /// `focusIsOnAnotherField` では言えず、枠の比較は送りで動いただけでも「移った」になる(SwiftUI の Form・横向き)。
+    /// 比べるのは identifier と型だけ。叩いた点を含む枠(包みと中身の欄)・identifier の無い焦点は言わない
+    public static func focusStayedOnPriorField(before: (identifier: String, type: UInt), now: (identifier: String, type: UInt),
+                                               focusCoversTap: Bool, tapped: ElementInfo) -> Bool {
+        isTextInput(tapped) && !focusCoversTap && !before.identifier.isEmpty && before == now
+            && now.identifier != tapped.identifier
+    }
+
     /// 直近の読みで、叩く欄とは別の名指しできる入力欄が焦点を持っていたか(true の回だけ、叩いた後の焦点をライブで確かめてから打つ)
     public static func anotherInputHadFocus(tapped: ElementInfo, elements: [ElementInfo]) -> Bool {
         elements.contains {

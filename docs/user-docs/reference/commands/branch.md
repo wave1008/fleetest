@@ -46,6 +46,8 @@ expectation {
   (a full-screen keyboard on Android hides the whole window), `ifCanSelect` and `select` fail with
   "cannot decide" like `notExist` instead of reading "not found". Behind a sheet, menu or dialog the
   branch stays "not found" and the step carries the note `absence-behind-modal`.
+  On Android, when the app has left the foreground although the scenario did not switch apps, the branch also stays
+  "not found" and the step carries the note `absence-checked-on-another-app`.
 - There are two forms of branching on values or on what is on screen: plain Swift `if` (for values you already read)
   and `ifCanSelect` (for "is this on screen").
 - `ios { }` / `android { }` are for scenarios shared between both platforms where a small piece

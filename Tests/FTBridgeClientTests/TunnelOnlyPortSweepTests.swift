@@ -64,11 +64,42 @@ final class TunnelOnlyPortSweepTests: XCTestCase {
     /// 実機の in-app ブリッジはホストの待受がトンネルだけなので、`.inapp` の台帳は掃除されず窓を食い潰す。
     /// 止めてよいのは「固まった転送」かつ宛先に印が無いときだけ
     func testDeadInAppTunnelIsReapedOnlyWhenTransportFailedAndNoLease() {
-        XCTAssertTrue(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: false))
-        XCTAssertFalse(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: true))
+        XCTAssertTrue(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: false, otherPortAnswers: false))
+        XCTAssertFalse(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: true, otherPortAnswers: false))
+        XCTAssertTrue(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: .transportFailed, leaseHeld: true, otherPortAnswers: true),
+                      "使っているのは答えている別のポート")
         for probe: BridgeDiscovery.StatusProbe in [.answered, .timedOut, .notBound] {
-            XCTAssertFalse(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: probe, leaseHeld: false), "\(probe)")
+            XCTAssertFalse(StaleLedgerSweep.shouldReapDeadInAppTunnel(probe: probe, leaseHeld: false, otherPortAnswers: false), "\(probe)")
         }
+    }
+
+    /// 印のある端末で「別のポートが答えている」と言うのは、同じ端末の in-app の台帳があるポートだけ
+    func testOnlyAnotherInAppPortOfTheSameDeviceCounts() async throws {
+        for (port, udid) in [(8130, "UDID-A"), (8131, "UDID-B"), (8132, "UDID-A")] as [(UInt16, String)] {
+            InAppBridgeState.write(stateDir: stateDir, port: port, udid: udid, bundleID: "com.example.app")
+        }
+        func answers(_ answering: Set<UInt16>) async -> Bool {
+            await StaleLedgerSweep.otherInAppPortAnswers(than: 8130, udid: "UDID-A", portRange: 8130...8133, stateDir: stateDir,
+                                                         probe: { answering.contains($0) ? .answered : .transportFailed })
+        }
+        let own = await answers([8130]), other = await answers([8131, 8133]), same = await answers([8132])
+        XCTAssertFalse(own)
+        XCTAssertFalse(other, "別の端末・台帳の無いポート")
+        XCTAssertTrue(same)
+    }
+
+    /// 入口の掃除の時点では使い終えたポートも今までのポートも死んでいる。実機の in-app ブリッジが答えた後に、その端末だけをもう一度見る
+    func testTheDevicesOldTunnelsAreSweptAgainAfterTheNewInAppBridgeAnswers() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FTBridgeClient")
+        let supply = try String(contentsOf: root.appendingPathComponent("BridgeProvisioner+ExecuteBridge.swift"), encoding: .utf8)
+        let relaunch = try XCTUnwrap(supply.range(of: "try await launcher.relaunch(bundleID: bundleID)"))
+        let sweep = try XCTUnwrap(supply.range(of: "StaleLedgerSweep.sweepTunnelOnlyPorts("))
+        XCTAssertLessThan(relaunch.lowerBound, sweep.lowerBound)
+        XCTAssertTrue(supply[sweep.lowerBound...].prefix(300).contains("onlyInAppOf: sim.udid"))
+        let body = try String(contentsOf: root.appendingPathComponent("StaleLedgerSweep.swift"), encoding: .utf8)
+        XCTAssertTrue(body.contains("if deviceUDID != nil, !hasInApp || udid != deviceUDID { continue }"))
     }
 
     /// `.inapp` のポートは台帳で一律に素通りせず、トンネルだけが握るときに照会を通す形をソースで固定する

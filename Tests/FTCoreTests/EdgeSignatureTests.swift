@@ -23,13 +23,13 @@ final class EdgeSignatureTests: XCTestCase {
     func testTwoTreesAtTheTopMatchOnceLeftoversAreDropped() throws {
         let a = try fixture("top-1"), b = try fixture("top-2")
         XCTAssertNotEqual(rawSignature(a), rawSignature(b), "固定データが witness になっていない")
-        XCTAssertEqual(StepExecutor.edgeSignature(a, contentRegion: nil), StepExecutor.edgeSignature(b, contentRegion: nil))
+        XCTAssertEqual(StepExecutor.edgeSignature(a, contentRegion: nil, vertical: true), StepExecutor.edgeSignature(b, contentRegion: nil, vertical: true))
     }
 
     /// **陰性対照**: 本当に送った後の木は端の署名でも別物(残骸を除きすぎて「動いていない」と言わない)
     func testATreeThatReallyMovedStillDiffers() throws {
-        XCTAssertNotEqual(StepExecutor.edgeSignature(try fixture("top-1"), contentRegion: nil),
-                          StepExecutor.edgeSignature(try fixture("moved"), contentRegion: nil))
+        XCTAssertNotEqual(StepExecutor.edgeSignature(try fixture("top-1"), contentRegion: nil, vertical: true),
+                          StepExecutor.edgeSignature(try fixture("moved"), contentRegion: nil, vertical: true))
     }
 
     /// **witness**: 同じレイアウトの面が同じ位置へスナップする容器(E2EX-CMP の HorizontalPager)。
@@ -49,10 +49,10 @@ final class EdgeSignatureTests: XCTestCase {
                              ],
                              truncatedCount: 0)
         }
-        XCTAssertNotEqual(StepExecutor.edgeSignature(page(4), contentRegion: pager),
-                          StepExecutor.edgeSignature(page(3), contentRegion: pager))
-        XCTAssertEqual(StepExecutor.edgeSignature(page(3), contentRegion: pager),
-                       StepExecutor.edgeSignature(page(3), contentRegion: pager))
+        XCTAssertNotEqual(StepExecutor.edgeSignature(page(4), contentRegion: pager, vertical: false),
+                          StepExecutor.edgeSignature(page(3), contentRegion: pager, vertical: false))
+        XCTAssertEqual(StepExecutor.edgeSignature(page(3), contentRegion: pager, vertical: false),
+                       StepExecutor.edgeSignature(page(3), contentRegion: pager, vertical: false))
     }
 
     /// **witness**: 容器の外の表示(引っ張って更新の回数)は送りの副作用で変わる。これで「動いた」と
@@ -72,8 +72,8 @@ final class EdgeSignatureTests: XCTestCase {
                              truncatedCount: 0)
         }
         let list = FTRect(x: 0, y: 150, width: 400, height: 650)
-        XCTAssertEqual(StepExecutor.edgeSignature(screen(count: 1), contentRegion: list),
-                       StepExecutor.edgeSignature(screen(count: 2), contentRegion: list))
+        XCTAssertEqual(StepExecutor.edgeSignature(screen(count: 1), contentRegion: list, vertical: true),
+                       StepExecutor.edgeSignature(screen(count: 2), contentRegion: list, vertical: true))
     }
 
     /// **witness**: 容器が画面全体(CMP の XCUITest)だと回数の表示も容器の中に入る。固有の id を持つ文字表示は
@@ -90,8 +90,29 @@ final class EdgeSignatureTests: XCTestCase {
                              truncatedCount: 0)
         }
         let whole = FTRect(x: 0, y: 0, width: 402, height: 874)
-        XCTAssertEqual(StepExecutor.edgeSignature(screen(count: 4), contentRegion: whole),
-                       StepExecutor.edgeSignature(screen(count: 5), contentRegion: whole))
+        XCTAssertEqual(StepExecutor.edgeSignature(screen(count: 4), contentRegion: whole, vertical: true),
+                       StepExecutor.edgeSignature(screen(count: 5), contentRegion: whole, vertical: true))
+    }
+
+    /// **witness**: 容器の外・画面全体の容器の中の中央寄せの回数の表示は、数が変わると x が 1pt 未満動く(E2EX-Flutter の引っ張って更新で 20 本払った)。
+    /// 縦の送りでは動きに数えない。横の送り・行の y の動きは数える
+    func testCentredCounterThatShiftsSidewaysIsNotVerticalMotion() {
+        func screen(x: Double, rowY: Double = 170) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: [
+                ElementInfo(ref: 1, type: "staticText", identifier: "txt_refresh_count", label: "refresh", value: nil, placeholder: nil,
+                            enabled: true, frame: FTRect(x: x, y: 134, width: (201 - x) * 2, height: 20), depth: 1),
+                ElementInfo(ref: 2, type: "other", identifier: "row_refresh_00", label: "行", value: nil, placeholder: nil,
+                            enabled: true, frame: FTRect(x: 0, y: rowY, width: 402, height: 56), depth: 2),
+            ], truncatedCount: 0)
+        }
+        for region in [FTRect(x: 0, y: 170, width: 402, height: 704), FTRect(x: 0, y: 0, width: 402, height: 874)] {
+            func signature(_ s: SnapshotResponse, vertical: Bool = true) -> String {
+                StepExecutor.edgeSignature(s, contentRegion: region, vertical: vertical)
+            }
+            XCTAssertEqual(signature(screen(x: 164.5)), signature(screen(x: 164.3)))
+            XCTAssertNotEqual(signature(screen(x: 164.5)), signature(screen(x: 164.5, rowY: 114)))
+            XCTAssertNotEqual(signature(screen(x: 164.5), vertical: false), signature(screen(x: 164.3), vertical: false))
+        }
     }
 
     /// 同じ id を使い回す文字表示・id の無い文字表示はラベルで比べたまま(並び直しで中身だけ変わる一覧)
@@ -108,8 +129,8 @@ final class EdgeSignatureTests: XCTestCase {
         }
         let whole = FTRect(x: 0, y: 0, width: 402, height: 874)
         for id in ["row", nil] as [String?] {
-            XCTAssertNotEqual(StepExecutor.edgeSignature(rows(0, id: id), contentRegion: whole),
-                              StepExecutor.edgeSignature(rows(10, id: id), contentRegion: whole), "\(id ?? "nil")")
+            XCTAssertNotEqual(StepExecutor.edgeSignature(rows(0, id: id), contentRegion: whole, vertical: true),
+                              StepExecutor.edgeSignature(rows(10, id: id), contentRegion: whole, vertical: true), "\(id ?? "nil")")
         }
     }
 

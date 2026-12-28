@@ -39,6 +39,21 @@ final class TypeOutsideChangeFieldTests: XCTestCase {
         XCTAssertNil(TypeOutsideChange.otherFieldReceivingTypedText(typed: "pq", field: target, before: [noID, target], after: [noIDAfter, target]))
     }
 
+    /// placeholder と同じ文字を打った回: 読み返しは「変わらない」と読むが、生の値が打った文字になっていれば入っている
+    func testTypingThePlaceholderTextItselfLands() {
+        func field(_ value: String?, placeholder: String? = "単一行") -> ElementInfo {
+            ElementInfo(ref: 1, type: "textField", identifier: "field_single", label: nil, value: value, placeholder: placeholder,
+                        enabled: true, frame: FTRect(x: 0, y: 0, width: 300, height: 40), depth: 1)
+        }
+        func landed(_ before: ElementInfo, _ after: ElementInfo) -> Bool {
+            TypeOutsideChange.placeholderTextLanded(typed: "単一行", field: before, before: [before], after: [after])
+        }
+        XCTAssertTrue(landed(field(nil), field("単一行")))
+        XCTAssertFalse(landed(field(nil), field(nil)), "値が出ない(届いていない)")
+        XCTAssertFalse(landed(field("単一行"), field("単一行")), "空の欄の値に placeholder を出す木では言えない")
+        XCTAssertFalse(landed(field(nil, placeholder: "名前"), field("単一行", placeholder: "名前")))
+    }
+
     func testCounterExamplesStayAccepted() {
         let before = [el(1, "textView", "field_single", value: "xy"), el(2, "staticText", "e", value: "a"), target]
         // 別の欄は変わったが打った文字を含まない

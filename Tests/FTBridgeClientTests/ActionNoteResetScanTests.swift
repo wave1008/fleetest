@@ -93,7 +93,7 @@ final class ActionNoteResetScanTests: XCTestCase {
         "consumeRotationUnconfirmed", "foldObservation", "continueAfterFold", "snapshot", "hitTest", "elementRenderer",
         "hitTestWithPoint", "observationSnapshot", "raiseElementLimitOnNextSnapshot", "backGestureEdgeWidths", "status",
         "screenshot", "acknowledgeOpenURLConsentIfPresent", "isAppForeground", "foregroundAppID", "systemAlert",
-        "systemUITree", "systemUICovering", "captureKeyboardStateOnNextSnapshot", "tapProbe", "touchLands",
+        "systemUITree", "systemUICovering", "captureKeyboardStateOnNextSnapshot", "tapProbe", "touchLands", "pageFocus",
         "semanticsOrder", "inAppApplicationState", "inAppDisplayReport", "inAppBackGesture", "waitForSettle",
         "appProcessRunning", "settleAfterRotation",
     ]

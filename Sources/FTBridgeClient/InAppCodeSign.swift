@@ -24,10 +24,28 @@ public enum InAppCodeSign {
         public var presignedDylib: URL? = nil
     }
 
+    /// 供給がパッケージのパスを持たないとき(プロファイルに `appPath` も `appPathPhysical` も無い)の理由
+    static let noAppPackageReason = "there is no app package to check the signature of"
+        + " — set \"appPathPhysical\" (or \"appPath\") in the app profile to a device build"
+
     /// アプリバンドルの署名を調べ、注入できるかを返す。**デバイス不要**(ローカルの codesign/security だけ)。
     /// `sourceDigest` = 使う側の in-app ブリッジのソースの digest(nil = 発行側の署名済み dylib を見ない)
     public static func inspect(appBundle: String, sourceDigest: String?) -> Injectability {
-        let ent = (try? Shell.run(["codesign", "-d", "--entitlements", ":-", appBundle]))?.outputIfSucceeded ?? ""
+        guard !appBundle.isEmpty else {
+            return Injectability(injectable: false, devSigned: false, identitySHA1: nil, reason: noAppPackageReason)
+        }
+        let signature: Shell.Result
+        do {
+            signature = try Shell.run(["codesign", "-d", "--entitlements", ":-", appBundle])
+        } catch {
+            return Injectability(injectable: false, devSigned: false, identitySHA1: nil,
+                                 reason: "could not check the app's signature: \(error.localizedDescription)")
+        }
+        // 失敗した codesign から「開発署名でない」は言えない
+        guard let ent = signature.outputIfSucceeded else {
+            return Injectability(injectable: false, devSigned: false, identitySHA1: nil,
+                                 reason: "could not check the app's signature: codesign failed: \(signature.tail)")
+        }
         let devSigned = parseGetTaskAllow(entitlementsPlist: ent)
         guard devSigned else {
             return Injectability(injectable: false, devSigned: false, identitySHA1: nil,

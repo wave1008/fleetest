@@ -304,6 +304,7 @@ final class InputInjector {
         String before = null;         // combined を作ったときの読み(applied の「変わったか」の基準)
         boolean masked = false;
         boolean blindFired = false;   // 猶予後の未フォーカス発火は1回だけ
+        long focusedFireAt = 0;       // 焦点のある欄が SET_TEXT を受理した時刻
         boolean lastRefreshOK = false;  // 以下3つは期限切れの文言に載せる事実(failureFacts)
         String lastRead = null;
         int accepted = 0;
@@ -387,7 +388,7 @@ final class InputInjector {
                             } else {
                                 rejectMaskedAppend(masked, current);
                                 combined = appendOrReplaceSelection(target, current, text);
-                                decorated = decorationNote(target, current);
+                                decorated = joinNotes(decorationNote(target, current), replacedSelectionNote(target, current));
                             }
                         }
                         Bundle args = new Bundle();
@@ -400,10 +401,14 @@ final class InputInjector {
                             lastState = focused ? "ACTION_SET_TEXT was accepted but the read-back never showed the new value"
                                                 : "ACTION_SET_TEXT on an unfocused field did not take effect";
                             if (!focused) blindFired = true;
+                            else focusedFireAt = SystemClock.uptimeMillis();
                         } else {
                             lastState = "ACTION_SET_TEXT refused (the input connection may not be established yet)";
                         }
-                    } else if (!focused && SystemClock.uptimeMillis() - lastClickAt >= CLICK_RETRY_INTERVAL_MS) {
+                    } else if (!focused && SystemClock.uptimeMillis() - lastClickAt >= CLICK_RETRY_INTERVAL_MS
+                            // 焦点のある欄が受理した直後に焦点が外れたのは、打ち終えて次の欄へ進んだ(桁ごとの入力欄)のかもしれない。
+                            // ここで押すと焦点を前の欄へ戻し、続く欄を指定しない type が上書きする(OI-1013・13/240)。値の読みが追いつくまで待つ
+                            && (focusedFireAt == 0 || SystemClock.uptimeMillis() - focusedFireAt >= REINJECT_AFTER_MS)) {
                         // フォーカスが立たない(タップがキーボードに吸われた等)。ACTION_CLICK は
                         // ノード直アクションなので座標ズレと無縁にフォーカスを要求できる
                         if (!target.isVisibleToUser()) {
@@ -778,12 +783,20 @@ final class InputInjector {
      *  カーソルだけ(start == end)・選択が読めない(-1)・ヒント表示中・欄の長さと食い違う読みは従来どおり末尾へ足す
      *  (カーソルの位置は SET_TEXT 後の Compose / Flutter で信用できない)。パスワード欄は呼び手が先に断る */
     private static String appendOrReplaceSelection(AccessibilityNodeInfo node, String current, String text) {
-        int start = node.getTextSelectionStart();
-        int end = node.getTextSelectionEnd();
-        if (node.isShowingHintText() || start < 0 || end <= start || end > current.length()) {
-            return current + text;
-        }
-        return current.substring(0, start) + text + current.substring(end);
+        if (!hasRangeSelection(node, current)) return current + text;
+        return current.substring(0, node.getTextSelectionStart()) + text + current.substring(node.getTextSelectionEnd());
+    }
+
+    private static boolean hasRangeSelection(AccessibilityNodeInfo node, String current) {
+        int start = node.getTextSelectionStart(), end = node.getTextSelectionEnd();
+        return !node.isShowingHintText() && start >= 0 && end > start && end <= current.length();
+    }
+
+    /** 打ち足しのつもりの入力が、選ばれていた文字を置き換えた事実(長押しで語が選ばれた欄)。SET_TEXT の前に読む */
+    private static String replacedSelectionNote(AccessibilityNodeInfo node, String current) {
+        if (!hasRangeSelection(node, current)) return null;
+        return "\"" + current.substring(node.getTextSelectionStart(), node.getTextSelectionEnd())
+                + "\" was selected in the field, so the text replaced it instead of being added at the end";
     }
 
     /** SET_TEXT が1回でも受理された後の期限切れは「入らなかった」と確定できない(欄が木から消える・読みが古い等で
@@ -1202,7 +1215,7 @@ final class InputInjector {
                         } else {
                             rejectMaskedAppend(masked, current);
                             combined = appendOrReplaceSelection(focus, current, text);
-                            decorated = decorationNote(focus, current);
+                            decorated = joinNotes(decorationNote(focus, current), replacedSelectionNote(focus, current));
                         }
                     }
                     Bundle args = new Bundle();
@@ -1370,9 +1383,9 @@ final class InputInjector {
      * keyevent 66 はソフトキーボード表示中の View/XML EditText では IME に吸われ
      * OnEditorActionListener に届かない(Compose は独自のキーイベント処理経路のため keyevent でも
      * 発火する。実機実測で確認済み)。呼び出し元 BridgeRouter が API レベルを判定してから呼ぶこと
-     * (この関数自体は SDK_INT を見ない)。
+     * (この関数自体は SDK_INT を見ない)。戻り値は応答の note(null = 言うことが無い。imeActionNotDeliveredNote)。
      */
-    static void pressImeEnter(UiAutomation ua) {
+    static String pressImeEnter(UiAutomation ua) {
         AccessibilityNodeInfo root = SnapshotBuilder.waitForRoot(ua, IME_ENTER_ROOT_WAIT_MS);
         // 入れ物へ倒れた findFocus に ACTION_IME_ENTER を撃つと必ず失敗する(focusedEditable の doc)
         AccessibilityNodeInfo focus = root == null ? null : focusedEditable(root);
@@ -1400,7 +1413,8 @@ final class InputInjector {
         // 入力接続が閉じている欄へは撃たない。Flutter は IME アクションで接続を閉じても a11y の焦点を残し、ACTION_IME_ENTER を
         // 接続の有無を見ずに true で受けて捨てる(2回目の pressEnter が ok のまま届かない = OI-163 ⑬)。読めない(null)ときは撃つ。
         // 接頭辞 no-input-focus はホストがキーイベントへ落とさない目印(AndroidDriver.noInputFocusMarker)
-        if (Boolean.FALSE.equals(servedInputConnection(ua))) {
+        ServedEditor served = servedEditor(ua);
+        if (Boolean.FALSE.equals(served.live)) {
             throw new BridgeRouter.BridgeException(409,
                     "no-input-focus: the focused field has no live input connection (tap the field by ref first)");
         }
@@ -1410,10 +1424,76 @@ final class InputInjector {
         if (enterMakesNewLine(ua, focus)) {
             throw new BridgeRouter.BridgeException(409, "multi-line field: Enter is sent as a key event (a new line)");
         }
+        // 撃つ前に読む(撃った後は焦点が次の欄へ移りうる)
+        String note = imeActionNotDeliveredNote(focus, parseEditor(served.editorBlock, focus.getPackageName()));
         // ホストがキーイベント経路へフォールバックできるよう、失敗は 409 で返す(500 にしない)
         if (!focus.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
             throw new BridgeRouter.BridgeException(409, "the IME Enter action could not be performed");
         }
+        return note;
+    }
+
+    /** ACTION_IME_ENTER が View の TextView へ届ける actionId は android:imeActionId(既定 0)で、imeOptions のアクションではない
+     *  (TextView.onEditorAction(getImeActionId()))。actionId を見て確定するリスナーは動かないのに true が返るので注記で言う。
+     *  アクションを届ける口は IME の InputConnection だけでブリッジには無い。**GO / SEARCH / SEND だけ** —— NEXT / DONE は
+     *  無指定の単一行の欄にも TextView が自分で立てるので、言うとほぼ全部の欄に付く。Compose(onImeAction が動く)・
+     *  Web・TextView でない欄(Flutter)には言わない */
+    private static String imeActionNotDeliveredNote(AccessibilityNodeInfo focus, int[] editor) {
+        if (editor == null || editor[2] != 0) return null;
+        int action = editor[1] & IME_MASK_ACTION;
+        String name = action == IME_ACTION_GO ? "go" : action == IME_ACTION_SEARCH ? "search" : action == IME_ACTION_SEND ? "send" : null;
+        if (name == null || isComposeNode(focus) || !isTextViewNode(focus)) return null;
+        return "Enter was sent with action id 0 (Android's accessibility Enter action), not the field's keyboard action (" + name
+                + "): a listener that reacts only to that action id does not run, so check that the submit happened";
+    }
+
+    /** View の TextView が作ったノードか(文字の位置の追加データを出す。Web の Chromium も出すので役割の印で除く) */
+    private static boolean isTextViewNode(AccessibilityNodeInfo node) {
+        java.util.List<String> keys = node.getAvailableExtraData();
+        return keys != null && keys.contains("android.view.accessibility.extra.DATA_TEXT_CHARACTER_LOCATION_KEY")
+                && !node.getExtras().containsKey("AccessibilityNodeInfo.chromeRole");
+    }
+
+    /** 入力接続の有無(servedInputConnection と同じ 3 値)と mInputEditorInfo の塊(null = 読めない) */
+    private static final class ServedEditor {
+        Boolean live;
+        String editorBlock;
+    }
+
+    /** servedInputConnection と editorInfo を `dumpsys input_method` 1回で読む(pressEnter の緑の回の読みを増やさない) */
+    private static ServedEditor servedEditor(UiAutomation ua) {
+        ServedEditor out = new ServedEditor();
+        StringBuilder block = null;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new android.os.ParcelFileDescriptor.AutoCloseInputStream(ua.executeShellCommand("dumpsys input_method")),
+                java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            int lines = 0;
+            while ((line = reader.readLine()) != null && ++lines <= EDITOR_INFO_SCAN_MAX_LINES) {
+                if (out.editorBlock == null) {
+                    if (block != null) {
+                        block.append(line).append('\n');
+                        if (line.contains("hintLocales=")) out.editorBlock = block.toString();
+                    } else if (line.contains("mInputEditorInfo:")) {
+                        block = new StringBuilder();
+                    }
+                }
+                if (out.live == null) {
+                    for (String key : SERVED_INPUT_CONNECTION_KEYS) {
+                        int at = line.indexOf(key);
+                        if (at < 0) continue;
+                        String value = line.substring(at + key.length()).trim();
+                        if (!value.isEmpty()) out.live = !value.equals("null");
+                        break;
+                    }
+                }
+                if (out.live != null && out.editorBlock != null) break;
+            }
+        } catch (Exception e) {
+            return out;
+        }
+        if (out.editorBlock == null && block != null) out.editorBlock = block.toString();
+        return out;
     }
 
     /** Compose のセマンティクスノードか(Compose は追加データの鍵に自分の semantics id を出す。実機 Pixel 3a の CMP で確認) */
@@ -1442,6 +1522,10 @@ final class InputInjector {
     private static final int IME_FLAG_NO_ENTER_ACTION = 0x40000000;
     private static final int IME_MASK_ACTION = 0xff;
     private static final int IME_ACTION_NONE = 1;
+    private static final int IME_ACTION_GO = 2;
+    private static final int IME_ACTION_SEARCH = 3;
+    private static final int IME_ACTION_SEND = 4;
+    private static final java.util.regex.Pattern EDITOR_ACTION_ID = java.util.regex.Pattern.compile("actionId=(-?\\d+)");
     private static final java.util.regex.Pattern EDITOR_INPUT_TYPE = java.util.regex.Pattern.compile("inputType=0x([0-9a-fA-F]+)");
     private static final java.util.regex.Pattern EDITOR_IME_OPTIONS = java.util.regex.Pattern.compile("imeOptions=0x([0-9a-fA-F]+)");
     private static final java.util.regex.Pattern EDITOR_PACKAGE = java.util.regex.Pattern.compile("packageName=(\\S+)");
@@ -1482,7 +1566,7 @@ final class InputInjector {
         return (imeOptions & IME_FLAG_NO_ENTER_ACTION) != 0 || action == 0 || action == IME_ACTION_NONE;
     }
 
-    /** IME が今つないでいる欄の {inputType, imeOptions}(null = 読めない・形が違う・別のアプリ) */
+    /** IME が今つないでいる欄の {inputType, imeOptions, actionId}(null = 読めない・形が違う・別のアプリ。actionId は読めなければ -1) */
     private static int[] editorInfo(UiAutomation ua, AccessibilityNodeInfo focus) {
         CharSequence pkg = focus.getPackageName();
         if (pkg == null) return null;
@@ -1503,13 +1587,19 @@ final class InputInjector {
         } catch (Exception e) {
             return null;
         }
-        if (block == null) return null;
+        return block == null ? null : parseEditor(block.toString(), pkg);
+    }
+
+    private static int[] parseEditor(String block, CharSequence pkg) {
+        if (block == null || pkg == null) return null;
         java.util.regex.Matcher type = EDITOR_INPUT_TYPE.matcher(block);
         java.util.regex.Matcher options = EDITOR_IME_OPTIONS.matcher(block);
         java.util.regex.Matcher owner = EDITOR_PACKAGE.matcher(block);
         if (!type.find() || !options.find() || !owner.find() || !owner.group(1).equals(pkg.toString())) return null;
+        java.util.regex.Matcher actionId = EDITOR_ACTION_ID.matcher(block);
         try {
-            return new int[] {(int) Long.parseLong(type.group(1), 16), (int) Long.parseLong(options.group(1), 16)};
+            return new int[] {(int) Long.parseLong(type.group(1), 16), (int) Long.parseLong(options.group(1), 16),
+                    actionId.find() ? Integer.parseInt(actionId.group(1)) : -1};
         } catch (NumberFormatException e) {
             return null;
         }

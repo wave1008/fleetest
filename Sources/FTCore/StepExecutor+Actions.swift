@@ -79,6 +79,7 @@ extension StepExecutor {
         // ロケータなしの type が 409 で赤だった。tap から始めた並びだけ通っていた = 11周目の探索 im4 F1)
         if !grabsOnly, action != "hideKeyboard" { lastFieldTouchTarget = nil }
         typedFieldBeforeThisStep = lastTypedField
+        typedTextMemory.beginStep(action: action, grabsOnly: grabsOnly)
         if !grabsOnly, action != "hideKeyboard", action != "type" || step.locator != nil { lastTypedField = nil }
         if !grabsOnly, !TypeClearFirstScope.keepsLeftover(action: action, hasLocator: step.locator != nil, replace: step.replace) {
             typedOverLeftover.value = false
@@ -164,7 +165,7 @@ extension StepExecutor {
                 return StepOutcome(status: .failed("nothing was typed: the text contains a line break, which presses Enter, and "
                     + TypeClearFirstScope.enterAfterLeftover + Self.retypeAfterLeftover))
             }
-            return try await executeDirectUnfocusedType(step: step, phase: &phase)
+            return notingTypedOverPreviousType(try await executeDirectUnfocusedType(step: step, phase: &phase), step: step)
         }
         if action == "pressEnter" {
             if typedOverLeftover.value {
@@ -216,6 +217,7 @@ extension StepExecutor {
                 }
                 // scrollFrame の注記は scrollSearchNote が driverFallback で運ぶので、ここには足さない
                 if action == "select" {
+                    if let onSystemUI = await selectedFromSystemUI(step: step, phase: &phase) { return onSystemUI }
                     let message = leadingUnderreportedTree(await scrollSearchFailureMessage(step, result), result: result)
                     return StepOutcome(status: .skipped("select returned an empty element: " + message), selectNotFound: true)
                 }
@@ -233,7 +235,8 @@ extension StepExecutor {
                 }
                 // inapp-boost: in-app の木が降りない部品は XCUITest の木にだけ居る。失敗にする直前に1回だけ照会する(DR-254)
                 var xcuitestFact = ""
-                if action == "tap" {
+                // 浮いた物だけが一致した探索は照会しない(XCUITest の木でも同じ物に解けて押す)
+                if action == "tap", scrollSearchRelativeDrift.floating == nil {
                     switch await tapViaXCUITestTreeAfterSearchMiss(step: step, notes: scrollSearchNote, phase: &phase) {
                     case .tapped(let outcome): return outcome
                     case .refused(let fact): xcuitestFact = " — " + fact
@@ -344,7 +347,7 @@ extension StepExecutor {
         }
         if let first = resolved?.0, untouchable(first), let locator = step.locator, resolved?.1 == nil, locator.index == nil,
            locator.relative?.isEmpty ?? true,
-           let inside = LocatorResolver.candidates(locator, elements: snapshot.elements)?.first(where: { !untouchable($0) }) {
+           let inside = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen)?.first(where: { !untouchable($0) }) {
             swappedFrom = first
             resolved = (inside, nil)
         }
@@ -565,11 +568,9 @@ extension StepExecutor {
         // substring 誤解決の誤検知(in-app の label がシステム UI label の部分文字列で contains 命中し、
         // 本来当てたいシステム UI 要素へフォールバックされない)を、fallback の exact 一致で上書きする。
         // primary が exact のときは fallback を照会しない(コスト増なし)。
-        // **select は照会しない**: 掴むだけでデバイス操作が無く、掴めないことが答えになり得る
-        // コマンドなので、システム UI 側を探す意味がない。実害もある — fb.snapshot() は
-        // springboard セッションを張り、**同一デバイス1セッション制約でアプリ attach を潰す**。
-        // WebView(domInterop)では直後の type が入らなくなった(実測。
-        // `select("wv_result=*")` はワイルドカードが quality=substring になり毎回ここを踏む)
+        // **select はここでは照会しない**(空と答える直前の1回だけ `selectedFromSystemUI` が見る)。`select("wv_result=*")` は
+        // ワイルドカードが quality=substring になり毎回ここを踏む。旧ランナーの fb.snapshot() は springboard セッションを張り、
+        // **同一デバイス1セッション制約でアプリ attach を潰した**(WebView で直後の type が入らない。今の口は `SystemUIDriver` の doc)
         // 掴み直しの結果を**必ず注記に残す**: 救えたなら「なぜ遅かったか」の説明になり、
         // 救えなかったなら「タップが飲まれた可能性」を失敗調査の起点にできる(黙るのが最悪)
         // **救済で送った直後は、容器が次の1タッチを吸う**(探索終端と同じ既知の形。
@@ -609,9 +610,9 @@ extension StepExecutor {
             let y = min(target.frame.centerY,
                         snapshot.screen.y + snapshot.screen.height - ScrollGeometry.bottomUncoveredBand - 1)
             if EmptyDragGeometry.emptyDragIsSafe(x: x, y: y, of: target, in: snapshot.elements, screen: snapshot.screen),
-               let end = EmptyDragGeometry.emptyDragEnd(of: target, x: x, y: y, searching: inertiaDirection?.rawValue,
-                                           screen: snapshot.screen) {
-                await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
+               let stroke = EmptyDragGeometry.emptyDragStroke(of: EmptyDragGeometry.pressableToLeave(target, in: snapshot.elements), x: x, y: y, searching: inertiaDirection?.rawValue,
+                                           in: snapshot.elements, screen: snapshot.screen) {
+                await emptyDrag(x: stroke.from.x, y: stroke.from.y, toX: stroke.to.x, toY: stroke.to.y)
                 let settled = try await settledSignature(phase: &phase)
                 let beforeDrag = snapshot
                 snapshot = settled.snapshot
@@ -635,9 +636,9 @@ extension StepExecutor {
                         snapshot.screen.y + snapshot.screen.height - ScrollGeometry.bottomUncoveredBand - 1)
             if EmptyDragGeometry.emptyDragIsSafe(x: x, y: y, of: target, in: snapshot.elements,
                                     screen: snapshot.screen),
-               let end = EmptyDragGeometry.emptyDragEnd(of: target, x: x, y: y, searching: step.direction,
-                                           screen: snapshot.screen) {
-                await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
+               let stroke = EmptyDragGeometry.emptyDragStroke(of: EmptyDragGeometry.pressableToLeave(target, in: snapshot.elements), x: x, y: y, searching: step.direction,
+                                           in: snapshot.elements, screen: snapshot.screen) {
+                await emptyDrag(x: stroke.from.x, y: stroke.from.y, toX: stroke.to.x, toY: stroke.to.y)
                 let settled = try await settledSignature(phase: &phase)
                 let beforeDrag = snapshot
                 snapshot = settled.snapshot
@@ -720,8 +721,8 @@ extension StepExecutor {
         // (誤った成功ではなく**実在する要素での赤**(flake)になる形だが、直す手段は同じ)。
         // **ドライバ切替と指紋照合より前**に置く: 切り詰められた木で指紋を照合すると、実在する本命が
         // 候補に無いまま同じ型+ラベルの別要素が「ちょうど1件」になり、修正提案が利用者の .swift へ書き戻される。
-        // **`select` も対象にする**(下のドライバ切替が select を除外する理由 = fallbackDriver が springboard セッションを張って
-        // アプリ attach を潰す、はここに当てはまらない)。`ifCanSelect` が切り詰められた木で「無い」側の枝を選ぶのは
+        // **`select` も対象にする**(下のドライバ切替は select を除く = 部分一致のたびの照会とアラートを閉じる操作を、掴むだけの手でしない。
+        // 空と答える直前の1回だけ `selectedFromSystemUI` が見る)。`ifCanSelect` が切り詰められた木で「無い」側の枝を選ぶのは
         // notExist の誤った成功と同じ形なので、掴めないことが答えになり得るコマンドこそ要る。
         // **ラッチが既に立っているならここは撮らない**(上のリトライループ入口で撮り直していれば、以後の周回は freshSnapshot が
         // ラッチ経由で天井のまま読んでいる = もう1枚撮っても同じ木が返るだけ)
@@ -815,7 +816,8 @@ extension StepExecutor {
         } else if action == "select" {
             // **select だけは掴めなくても失敗させない**(空要素を返して呼び出し側に .isEmpty で
             // 分岐させる契約)。自己修復の対象にもしない — 掴めないことが答えになり得るコマンドで
-            // 別要素へ誤リダイレクトすると、空のはずが値を持って返る
+            // 別要素へ誤リダイレクトすると、空のはずが値を持って返る。システム UI は notExist と同じく空と答える前に1回だけ見る
+            if let onSystemUI = await selectedFromSystemUI(step: step, phase: &phase) { return onSystemUI }
             return StepOutcome(status: .skipped(selectEmptyReason), selectNotFound: true)
         } else if let fingerprint,
                   let found = fingerprint.resolve(in: snapshot.elements.filter {
@@ -899,7 +901,8 @@ extension StepExecutor {
                     // **キーボードのせいにするのは、対象がキーボードの出る前の木に居たときだけ**(最初から無い対象には従っても直らない)
                     hintSnapshot = snapshot
                     keyboardKeptUp = true
-                    keyboardClause = Self.keyboardNotClosedClause(tried)
+                    keyboardClause = Self.keyboardNotClosedClause(tried, suggestScroll: step.direction == nil && StepActionTraits.acceptsScrollArgument(step.action)
+                        && snapshot.elements.contains { $0.scrollable == true })
                 case .notClosed(let tried):
                     // 閉じられなかった事実だけ言う(キーボードの出る前の木が無い・そこにも居なかった = 帰属は言わない)。
                     // default の「閉じてから撃ち直せ」(keyboardResizedHint)は閉じる試みが失敗した事実と矛盾する
@@ -924,6 +927,7 @@ extension StepExecutor {
                 }
                 let inFront = await xcuitestTreeInFrontOfEmptyTree(hintSnapshot)
                 var reasonHint = await lockOrLeftForegroundHint(hintSnapshot)
+                    ?? closedWithInterruptionHint()
                     ?? (scopeHint.isEmpty ? nil : scopeHint)
                     ?? (Self.scopeIsTheModalHint(step, hintSnapshot) ?? Self.modalScopeHint(hintSnapshot, step: step, systemUIWaited: noteCodesThisStep.contains(.waitedForSystemUI),
                                                                                       inFront: inFront)
@@ -960,7 +964,7 @@ extension StepExecutor {
         // セレクタが2件以上に一致していたら数を控える(1件目を撃った。ft_batch が行に添える)。
         // 序数・相対の指定は利用者が1つを選んでいるので数えない(candidates はそれらを見ない)
         if let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
-           let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements)?
+           let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen)?
                .filter({ !AmbiguousMatch.isFieldAndItsName($0, element, in: snapshot.elements) }), candidates.count > 1 {
             // **撃った要素と同じ鎖(祖先・子孫)の一致は1件に数える**: 行とその中のラベルはどちらを撃っても同じ
             // (実機 Pixel 4a・SE3: tap 'メディア 12' / '行 40' に毎回「2件に一致」と出ていた)。鎖に操作できる要素が
@@ -1075,7 +1079,7 @@ extension StepExecutor {
         var enabledWaitTimedOutMs: Int?
         // fallback へ切り替えたステップでは待たない(待ちは primary の木を読み直す = ref の名前空間が混ざる)。
         // 対象は指で触る操作すべて(撃つ段で XCUITest へ回る viaXCUITest は switchedToFallbackDriver と別物)
-        if TouchAction.interactsByTouch(action), !switchedToFallbackDriver, !element.enabled {
+        if TouchAction.interactsByTouch(action), !switchedToFallbackDriver, !RowStatePart.isUsable(element, in: snapshot.elements) {
             let waited = try await awaitEnabledBeforeTap(step: step, element: &element, snapshot: &snapshot, phase: &phase)
             (enabledWaitNote, enabledWaitTimedOutMs) = (waited.note, waited.timedOutMs)
             // tap は自分の分岐で注記を載せる。他の操作はここで
@@ -1092,6 +1096,13 @@ extension StepExecutor {
                 return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — \(waited.note)"))
             }
             (element, snapshot) = (again, waited.snapshot)
+            resolvedElementThisStep = element
+            driverFallback = Self.joinNotes(driverFallback, waited.note)
+            toolWaitedForTarget = true
+        }
+        if isAndroid, action == "type" || action == "clearInput", !switchedToFallbackDriver,
+           let waited = try await awaitOverlayWindowGone(element, in: snapshot, step: step, phase: &phase) {
+            (element, snapshot) = (waited.element, waited.snapshot)
             resolvedElementThisStep = element
             driverFallback = Self.joinNotes(driverFallback, waited.note)
             toolWaitedForTarget = true

@@ -13,6 +13,7 @@ final class GestureFixesTests: XCTestCase {
     /// アプリが居ない(503)・セッションが無い(409)・届いたか不明のとき、Return で閉じる案内は出さない
     func testReturnKeyAdviceIsOmittedWhenNothingCanBeTyped() {
         XCTAssertTrue(MCPServer.returnKeyAdviceIsPointless(.badResponse(status: 503, body: "")))
+        XCTAssertTrue(MCPServer.returnKeyAdviceIsPointless(.appNotRunning(detail: "")))
         XCTAssertTrue(MCPServer.returnKeyAdviceIsPointless(.badResponse(status: 409, body: "")))
         XCTAssertFalse(MCPServer.returnKeyAdviceIsPointless(.badResponse(status: 422, body: "")))
         XCTAssertFalse(MCPServer.returnKeyAdviceIsPointless(nil))

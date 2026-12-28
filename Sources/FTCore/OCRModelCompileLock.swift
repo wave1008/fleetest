@@ -23,6 +23,30 @@ public enum OCRModelCompileLock {
         return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
 
+    /// `compile-ocr` 用: 最大 `cap` 待つ(尽きたら nil)。**すぐ諦めない** —— シナリオのプロセスが鍵を持っていると諦めた子が即終了し、
+    /// run の始めの待ちが素通りして、終わる前に死ぬシナリオどうしが毎回ゼロからコンパイルし続けた(1つの run の間、1度もコミットされなかった)。
+    /// 待つのは `LOCK_EX` のスレッド(非ブロックの繰り返しでは、並んで待っているシナリオに毎回先を越される)。尽きた後に取れた鍵はその場で閉じる
+    public static func acquire(processName: String, waitingUpTo cap: Duration,
+                               directory: URL = FileManager.default.homeDirectoryForCurrentUser
+                                   .appendingPathComponent(".fleetest", isDirectory: true)) -> FileHandle? {
+        let slot = LockedValue<(handle: FileHandle?, gaveUp: Bool)>((nil, false))
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            let handle = acquire(processName: processName, directory: directory)
+            let late = slot.withLock { state in
+                if !state.gaveUp { state.handle = handle }
+                return state.gaveUp
+            }
+            if late { try? handle?.close() }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + DurationConversion.seconds(cap))
+        return slot.withLock { state in
+            state.gaveUp = true
+            return state.handle
+        }
+    }
+
     /// 取れたら開いたままの FileHandle(閉じるまで保持)。取れなければ nil = 別のコンパイルが走っている
     public static func tryAcquire(processName: String,
                                   directory: URL = FileManager.default.homeDirectoryForCurrentUser

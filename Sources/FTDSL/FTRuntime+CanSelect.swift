@@ -30,12 +30,15 @@ extension FTDriveCore {
         // 直近の主ドライバの読みが失敗していればその事実。読めれば nil に戻る
         // (途中の一過性の失敗は、後の読みが成功すれば不成立の根拠に影響しない)
         var unread: SnapshotReadFailure?
+        /// `unread` の元のエラー(投げられた読みの失敗だけ)。前面の照会は不成立と決まった後に1回だけ(`namingUnreadableAppInFront`)
+        var unreadError: Error?
         // 最後に読めた主ドライバの木(要素が無かったとき、notExist と同じ材料で「判定できない」か「層の裏」かを言う)
         var lastPrimary: SnapshotResponse?
         // アプリのプロセスが居ないのに読んだ木が別のアプリのもの(Android のクラッシュ・外からの停止): その木で分岐を決めない
         // (検証・操作と同じ AppProcessGone。ランチャーの文字で成立・`#id` が不成立で「セレクタが古い」の集計に数えられた = DR-317)
         var appGone = false
         func readPrimary() -> SnapshotResponse? {
+            unreadError = nil
             switch FTSync.runThrowing({ try await executor.conditionSnapshot() }) {  // 画面を動かした直後の1読みは迂回
             case .success(let snapshot):
                 if let gone = FTSync.run({ await executor.appGoneFailure(owner: snapshot.sessionBundleID) }) ?? nil {
@@ -49,6 +52,7 @@ extension FTDriveCore {
             case .failure(let raw):
                 // 背面で止まったアプリへの不達は、その事実を付けてから仕分ける(StepExecutor.attributingBackgroundedApp)
                 let error = FTSync.run({ await executor.attributingBackgroundedApp(raw) }) ?? raw
+                unreadError = error
                 unread = SnapshotReadFailure(reason: error.localizedDescription,
                                              kind: StepFailureKind.of(thrown: error))
                 return nil
@@ -74,7 +78,14 @@ extension FTDriveCore {
                 return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, stoppedByScenario: true,
                                         stoppedCommand: appStoppedCommand)
             }
+            if !found, let failure = unread, let error = unreadError {
+                let reason = FTSync.run({ await executor.namingUnreadableAppInFront(failure.reason, error: error) }) ?? failure.reason
+                return CanSelectOutcome(found: false, dismissed: dismissed,
+                                        unread: SnapshotReadFailure(reason: reason, kind: failure.kind))
+            }
             if found || unread != nil { return CanSelectOutcome(found: found, dismissed: dismissed, unread: found ? nil : unread) }
+            let onOtherApp: StepNote? = !appStoppedByScenario && executor.otherAppInFront(lastPrimary) != nil
+                ? .absenceCheckedOnAnotherApp : nil
             // 「無い」と言う前に、notExist と同じ材料で見る(木が空なら判定できない = 赤・層の裏なら不成立のまま注記)
             // シナリオが止めたアプリは空の木の判定(DR-286)をしない = 従来の不成立のまま
             if !appStoppedByScenario, let last = lastPrimary,
@@ -83,9 +94,10 @@ extension FTDriveCore {
                     return CanSelectOutcome(found: false, dismissed: dismissed,
                                             unread: SnapshotReadFailure(reason: undecidable, kind: nil, isDecision: true))
                 }
-                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, behindModal: reading.behindModal)
+                return CanSelectOutcome(found: false, dismissed: dismissed, unread: nil, behindModal: reading.behindModal,
+                                        onOtherApp: onOtherApp)
             }
-            return CanSelectOutcome(found: found, dismissed: dismissed, unread: nil)
+            return CanSelectOutcome(found: found, dismissed: dismissed, unread: nil, onOtherApp: onOtherApp)
         }
         let deadline = Date().addingTimeInterval(waitSeconds)
         let foundWhilePolling: Bool = IdleAllowance.during(seconds: waitSeconds) {

@@ -79,6 +79,9 @@ public struct ScenarioEvent: Codable, Sendable {
     /// kind == fixSuggestion(強い提案)の旧セレクタ・新セレクタ(修復候補の確認 UI 向け)
     public var oldSelector: String?
     public var newSelector: String?
+    /// kind == step: このステップの書いたセレクタが修復なしでそのまま解決した(自己修復が有効なときだけ)。
+    /// 無ければ省く。親は `ScenarioRunRecord.directSelectors` へ畳む
+    public var directSelector: String?
     /// scenarioFinished / sceneFinished 用
     public var passed: Bool?
     /// sceneFinished 用: 手順が全部 skipped で実行されなかった scene(`passed` は true のまま)。

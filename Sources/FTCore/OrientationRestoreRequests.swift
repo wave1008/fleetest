@@ -9,7 +9,7 @@ public final class OrientationRestoreRequests: Sendable {
     public static let shared = OrientationRestoreRequests()
     /// 要求の理由。文が測っていない事実を言わないために持つ: 子が scenarioFinished を出さずに終わった台は、
     /// 向きの復元が失敗したと分かっているのではなく、戻したか分からないので戻す側に倒しているだけ
-    public enum Cause: Sendable { case restoreFailed, endedWithoutReporting }
+    public enum Cause: Sendable { case restoreFailed, endedWithoutReporting, keptForClass }
     private let udids = LockedValue<[String: Cause]>([:])
     private let failures = LockedValue<[String: Int]>([:])
     public init() {}
@@ -66,6 +66,8 @@ public final class OrientationRestoreRequests: Sendable {
         case .endedWithoutReporting:
             return (previous ? "the previous scenario" : "a scenario")
                 + " ended without reporting (timeout / crash / interruption), so its orientation is not known"
+        case .keptForClass:
+            return "a @RunInOrder class that kept the device rotated between its tests has ended"
         }
     }
 

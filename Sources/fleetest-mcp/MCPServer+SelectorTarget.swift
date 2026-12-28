@@ -161,7 +161,7 @@ extension MCPServer {
     /// スコープの容器は見つかったが木の上で中身を持たない(判定は `LocatorResolver.childlessScopeContainer` を DSL と共有・文言はここ)
     static func childlessScopeHint(_ locator: FlowLocator, in snapshot: SnapshotResponse, isAndroid: Bool,
                                    framework: AppUIFramework? = nil) -> String {
-        guard let container = LocatorResolver.childlessScopeContainer(of: locator, in: snapshot.elements) else { return "" }
+        guard let container = LocatorResolver.childlessScopeContainer(of: locator, in: snapshot.elements, screen: snapshot.screen) else { return "" }
         // 理由は DSL と同じ選び方(葉の型なら中身を持たない型・iOS の入れ物の型だけ CMP の平坦化)
         let reason: String
         if !LocatorResolver.childlessContainerIsGroup(container) {

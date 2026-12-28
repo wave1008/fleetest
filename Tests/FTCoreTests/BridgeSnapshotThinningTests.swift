@@ -23,6 +23,15 @@ final class BridgeSnapshotThinningTests: XCTestCase {
         BridgeSnapshotThinning.Candidate(info: element(type, id: id, label: label, scrollable: scrollable))
     }
 
+    /// 文の部分は本物の文字より先に捨てる(前にある部分が残って、後ろの本物が落ちない)
+    func testSentencePartsGoBeforeRealText() {
+        var part = element("staticText", label: "保存")
+        part.sentencePart = true
+        let candidates = [candidate("staticText", label: "変更を保存してください"), .init(info: part), candidate("staticText", label: "保存")]
+        XCTAssertEqual(BridgeSnapshotThinning.indicesToKeep(candidates, max: 2), [0, 2])
+        XCTAssertEqual(BridgeSnapshotThinning.indicesToKeep(candidates, max: 3), [0, 1, 2])
+    }
+
     /// 上限以下なら1件も落とさない(順序もそのまま)
     func testKeepsEverythingUnderTheCap() {
         let candidates = (0..<5).map { i in candidate("staticText", label: "t\(i)") }

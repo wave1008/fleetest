@@ -22,7 +22,7 @@ final class BlindDeletePolicyTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"),
                                 encoding: .utf8)
         XCTAssertEqual(source.components(separatedBy: "count: Self.invisibleContentDeleteBurst").count - 1, 1)
-        XCTAssertTrue(source.contains("== nil, !Self.readsAsEmptyMaskedField(focused) {"))
+        XCTAssertTrue(source.contains("== nil, !Self.readsAsEmptyMaskedField(focused),"))
         XCTAssertTrue(source.contains("isMasked: element.elementType == .secureTextField,"))
     }
 

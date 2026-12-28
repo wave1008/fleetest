@@ -199,6 +199,21 @@ extension TapTargetGeometry {
         return ScrollGeometry.canDrag(extent: area.height) ? area : nil
     }
 
+    /// 1本で送る量。始点を入力欄の外に置けるまで縮める(残りは次の1本が送る)。欄が縦に詰まった画面では、帯の全長を引く始点が
+    /// 欄の上にしか取れず、1本も送らずに諦めていた(iPhone SE3・E2EX-CMP の「入力の種類」: 帯 170pt に欄が3つ)。
+    /// 置き場がどの量でも無ければ元の量(呼び手の `slowDrag` が断る)
+    static func liftJumpStartingOffInputs(_ jump: Double, area: FTRect, elements: [ElementInfo]) -> Double {
+        guard let full = ScrollGeometry.dragGesture(jump: jump, container: area, viewport: area) else { return jump }
+        let longest = abs(full.toY - full.fromY) / ScrollGeometry.dragGestureTravelRatio
+        for share in [1, 0.75, 0.5] {
+            let candidate = share == 1 ? jump : (jump < 0 ? -longest : longest) * share
+            guard let g = ScrollGeometry.dragGesture(jump: candidate, container: area, viewport: area) else { break }
+            if dragStartAvoidingTextInputs(fromY: g.fromY, x: g.fromX, distance: abs(g.toY - g.fromY), fingerUp: g.toY < g.fromY,
+                                           area: area, elements: elements) != nil { return candidate }
+        }
+        return jump
+    }
+
     /// キーボードの下から出す送りの本数の天井。1本の移動は iPad Air 11 で 84〜90pt(領域 143pt)で、領域が撃てる下限に近いと
     /// 約半分になる。12本あれば iPad のキーボードの高さ(400pt 前後)を下限の領域でも運び切れる
     static let keyboardLiftCeiling = 12
@@ -427,6 +442,12 @@ extension TapTargetGeometry {
         return inside ? nil : visible
     }
 
+    /// 中心が容器の外で、一部だけ中に見えている(細すぎる帯も含む)= 動いている途中かもしれないので、押す・断る前に読み直す
+    public static func isPartlyOutsideContainer(_ element: ElementInfo, in elements: [ElementInfo], inferring: Bool, scale: Double) -> Bool {
+        visibleTapRect(for: element, in: elements, inferring: inferring, scale: scale) != nil
+            || thinVisibleSliver(for: element, in: elements, inferring: inferring, scale: scale) != nil
+    }
+
     /// **中心が容器の外に落ち、見えている部分が床(`minimumVisibleTapExtent` × scale)に届かない**要素の、
     /// 見えている厚み(短いほうの辺)と換算後の床。`visibleTapRect` が nil を返す理由のうち
     /// 「細すぎる」だけを取り出す —— nil のまま ref で撃つと frame の中心 = 容器の外の余白を叩き、
@@ -509,13 +530,13 @@ extension TapTargetGeometry {
         let inside = cx >= screen.x - pad && cx <= screen.x + screen.width + pad
             && cy >= screen.y - pad && cy <= screen.y + screen.height + pad
         guard !inside else { return nil }
-        // 枠の一部が画面に見えているなら「何も起きない」と断言しない(横向きで下へはみ出した行は押せた・下端の細い帯は押せなかった =
+        // 枠の一部が画面に見えているなら「何も起きない」と断言しない(横向きで下へはみ出した行は押せた・下端の細い帯は押せなかった・別の行を押した回もある =
         // 見える部分があっても当たるかは位置次第で、木からは分からない)
         let visibleW = min(element.frame.x + element.frame.width, screen.x + screen.width) - max(element.frame.x, screen.x)
         let visibleH = min(element.frame.y + element.frame.height, screen.y + screen.height) - max(element.frame.y, screen.y)
         if visibleW > 0, visibleH > 0 {
             return "its centre (\(Int(saturating: cx)), \(Int(saturating: cy))) is outside the visible screen, although part of it"
-                + " (\(Int(visibleW))x\(Int(visibleH))) is drawn — a touch at the centre does not land on the element, so this may have done nothing"
+                + " (\(Int(visibleW))x\(Int(visibleH))) is drawn — a touch at the centre may miss it, so this may have done nothing or pressed another element"
         }
         return "its centre (\(Int(saturating: cx)), \(Int(saturating: cy))) is outside the visible screen,"
             + " so this almost certainly did nothing"

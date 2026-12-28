@@ -24,6 +24,30 @@ final class ClearedFieldRelocationTests: XCTestCase {
         XCTAssertEqual(ClearedFieldRelocation.relocate(before, in: snapshot.elements, before: [before])?.ref, 11)
     }
 
+    /// Flutter のパスワード欄は焦点が付くと型が textField → secureTextField に変わる(id は外側の部品に付く)
+    func testAFieldWhoseTypeChangesWithFocusIsTheSameField() {
+        func password(_ type: String, label: String = "パスワード") -> ElementInfo {
+            ElementInfo(ref: 1, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 16, y: 355, width: 370, height: 56), depth: 3)
+        }
+        let before = password("textField")
+        XCTAssertNotNil(ClearedFieldRelocation.relocate(before, in: [password("secureTextField")], before: [before]))
+        XCTAssertNil(ClearedFieldRelocation.relocate(before, in: [password("secureTextField", label: "確認")], before: [before]))
+        XCTAssertNil(ClearedFieldRelocation.relocate(before, in: [password("staticText")], before: [before]))
+    }
+
+    /// RN(Paper)の見出しの文字は焦点が付くと木から消える。その場所を囲む焦点のある欄が、消した欄
+    func testALabelInsideTheFieldLeadsToTheFocusedFieldAroundIt() {
+        var label = field(1, y: 418, placeholder: nil)
+        label.type = "staticText"; label.identifier = "field_number-label-inactive"; label.frame = FTRect(x: 30, y: 418, width: 40, height: 20)
+        var around = field(2, y: 408, placeholder: nil)
+        XCTAssertNil(ClearedFieldRelocation.relocate(label, in: [around], before: [label]), "焦点の無い欄は、消した欄とは言えない")
+        around.focused = true
+        XCTAssertEqual(ClearedFieldRelocation.relocate(label, in: [around, field(3, y: 500, placeholder: nil)], before: [label])?.ref, 2)
+        around.frame.y = 600
+        XCTAssertNil(ClearedFieldRelocation.relocate(label, in: [around], before: [label]), "別の場所の焦点の欄")
+    }
+
     /// 推測の段(④ placeholder)は、横の位置・幅が違う欄を同じ欄とは読まない。焦点のある同じ型の欄では引かない(縦に並んだフォームは
     /// 列がそろうので区別にならず、焦点が次の欄へ移った画面で別の欄に打つ)
     func testGuessingStepsOnlyAcceptAMoveAlongTheKeyboardsAxis() {

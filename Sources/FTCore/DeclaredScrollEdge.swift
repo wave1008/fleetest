@@ -204,6 +204,8 @@ public struct DeclaredEdgeDeparture {
 
     /// キーは「その端ではもう効かない」指の向き。`left` = 端の外に居ると分かっている画面・`origin` = 離れる前の画面
     private var left: [FTSwipeDirection: Screen] = [:]
+    /// 端を申告しない一覧(iOS)の行の位置の控え(こちらは Web に限らない)
+    var scrolledContent = ScrolledContentMemory()
     private var origin: [FTSwipeDirection: Screen] = [:]
     /// `left` を控えた読みの容器の枠と要素数(食い違いを測る口。判定には使わない)
     private var leftShape: [FTSwipeDirection: String] = [:]
@@ -222,6 +224,7 @@ public struct DeclaredEdgeDeparture {
         case .down: opposite = .up
         case .left, .right: return
         }
+        scrolledContent.record(before: before, after: after)
         guard let old = Self.screen(step: step, before), let new = Self.screen(step: step, after) else { return }
         let moved = Self.contentMoved(step: step, before: before, after: after)
         if Self.same(left[finger], step: step, before) {

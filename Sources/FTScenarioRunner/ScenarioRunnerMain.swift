@@ -43,8 +43,9 @@ struct CompileOCR: AsyncParsableCommand {
         abstract: "Compile the on-device text recognizer model so later scenario processes start fast")
 
     func run() async throws {
-        // 機械で同時に 1 本(OCRModelCompileLock の冒頭)。取れなければ別のコンパイルが走っているので何もしない
-        guard let lock = OCRModelCompileLock.tryAcquire(processName: ProcessInfo.processInfo.processName) else {
+        // 機械で同時に 1 本(OCRModelCompileLock の冒頭)。親が待つ上限まで順番を待つ(先客が終えていれば、取った後のコンパイルは一瞬)
+        guard let lock = OCRModelCompileLock.acquire(processName: ProcessInfo.processInfo.processName,
+                                                     waitingUpTo: RegionText.modelCompileWaitCap) else {
             ConsoleOut.out(#"{"compiles":[],"skipped":"another compile-ocr is running"}"#)
             return
         }
@@ -169,6 +170,19 @@ struct RunScenario: AsyncParsableCommand {
             help: "JSON of HostLoadPacingPlan (set by ScenarioHost from the machine config; omitted = no pacing)")
     var hostLoadPacing: String?
 
+    /// `launchApp` で起こしたアプリのフレームワーク(プロファイルのアプリは起動前に決めた `hint`)。
+    /// 別のアプリは静的な答えだけ(分からなければ nil = 不明)。Android は ref なしの type / clear の欄叩きにも同じ答えを渡す
+    static func uiFrameworkLookup(profileApp: AppUIFrameworkQuery.Subject, hint: AppUIFramework?,
+                                  androidDriver: AndroidDriver?) -> (String) -> AppUIFramework? {
+        { bundleID in
+            var subject = profileApp
+            subject.bundleID = bundleID
+            let framework = bundleID == profileApp.bundleID ? hint : AppUIFrameworkQuery.staticAnswer(for: subject).framework
+            androidDriver?.appUIFramework = framework
+            return framework
+        }
+    }
+
     /// `--host-load-pacing` の復号。親が組み立てた JSON なので、**失敗は黙って減速なしへ倒さず止める**
     static func decodeHostLoadPacing(_ json: String?) throws -> HostLoadPacingPlan? {
         guard let json else { return nil }
@@ -211,6 +225,10 @@ struct RunScenario: AsyncParsableCommand {
     @Option(name: .customLong("orientation"),
             help: "Rotate once right after the first launchApp/restartApp: portrait or landscape (set by ScenarioHost from the run profile's orientation; omitted = leave the orientation alone)")
     var orientation: String?
+
+    @Flag(name: .customLong("keep-orientation"),
+          help: "When the scenario passes, leave the device in the --orientation for the next test of the @RunInOrder class (set by ScenarioHost; the host restores it)")
+    var keepOrientation = false
 
     @Option(name: .customLong("variant"),
             help: "The variant name this scenario runs as (set by ScenarioHost; omitted = a run without variants). Only names the report")
@@ -694,6 +712,9 @@ struct RunScenario: AsyncParsableCommand {
                                foldableModel: foldableModel,
                                screenStateDirectory: (try? RepoRoot.find())?.appendingPathComponent(".fleetest"),
                                uiFramework: uiFrameworkHint,
+                               uiFrameworkForApp: dryRun ? nil : Self.uiFrameworkLookup(
+                                profileApp: uiFrameworkSubject, hint: uiFrameworkHint,
+                                androidDriver: driver as? AndroidDriver),
                                emit: emit)
         if let revivalGatedAttach {
             // core は非 Sendable で、ドライバの鎖(core → driver → attach)を持つので弱く掴む(強く掴むと輪になる)。
@@ -874,7 +895,11 @@ struct RunScenario: AsyncParsableCommand {
         var orientationRestoreFailure: String?
         var orientationRestoreNotice: ReportNotice?
         do {
-            try await core.restoreOrientationIfNeeded()
+            if keepOrientation, core.finalRecord.passed, !core.stoppedByUser, core.notApplicableReason == nil {
+                try await core.returnToProfileOrientation()
+            } else {
+                try await core.restoreOrientationIfNeeded()
+            }
         } catch {
             let reason = OrientationRestoreRequests.reason(for: error)
             let message = OrientationRestoreRequests.scenarioEndFailureMessage(reason: reason)
@@ -933,20 +958,19 @@ struct RunScenario: AsyncParsableCommand {
                                               japanese: ScenarioReportText.deepIdleAtFailure(serial: serial, state: idleState)))
         }
 
-        // **緑で終わったのに、このシナリオの間にアプリのクラッシュレポートが出ていた**(クラッシュの後にステップが
-        // 無い・読みを「無い」で済ませる形)。クラッシュを見たステップが無いので appCrash は空のまま緑になる。
+        // **このシナリオの間にアプリのクラッシュレポートが出ていたのに、見たステップが無い**(クラッシュの後にステップが
+        // 無い・読みを「無い」で済ませる形・起き直したアプリの画面で別の理由の赤になる形)。appCrash は空のままなので、緑でも赤でも読む。
         // 赤にはしない(クラッシュを意図したシナリオがある)・警告だけ。.ips は落ちてから遅れて書かれるので待たない
         // 結果 JSON の `appLossNotices` へも運ぶ(合否は変えない)
         var appLossNotices: [String] = []
-        if passed, !deviceTeardownOnly, LastAppCrash.shared.snapshot() == nil, let watch = simulatorCrashWatch,
+        if !deviceTeardownOnly, LastAppCrash.shared.snapshot() == nil, let watch = simulatorCrashWatch,
            let hit = SimulatorCrashReport.findRecent(bundleID: watch.bundle, udid: watch.udid,
                                                      within: Date().timeIntervalSince(watch.since)) {
-            let notice = "the app crashed while this scenario was running, but no step observed it: \(hit.path)"
-                + (hit.reason.map { " (\($0))" } ?? "")
+            let notice = UnobservedAppProcessLoss.crashNotice(passed: passed, detail: hit.path + (hit.reason.map { " (\($0))" } ?? ""))
             ConsoleOut.err("⚠️ \(notice)")
             appLossNotices.append(notice)
             reportNotices.append(ReportNotice(english: notice,
-                                              japanese: ScenarioReportText.unobservedAppCrash(path: hit.path, reason: hit.reason)))
+                                              japanese: ScenarioReportText.unobservedAppCrash(passed: passed, path: hit.path, reason: hit.reason)))
         }
         // launchApp() が起こし直す前に居なかった(.ips の残らない終了・jetsam はここでしか見えない)。事実だけ・合否は変えない
         if !deviceTeardownOnly, let command = core.appAbsentBeforeCommand {
@@ -956,9 +980,9 @@ struct RunScenario: AsyncParsableCommand {
             reportNotices.append(ReportNotice(english: notice,
                                               japanese: ScenarioReportText.appAbsentBeforeLaunch(bundleID: appBundleID, command: command)))
         }
-        // Android: crash バッファの FATAL / Fatal signal をシナリオの開始以降だけ読む(緑で終わった回だけ・1回。`AndroidLogcat.recent` は adb を3往復 = devices・date・logcat)。
+        // Android: crash バッファの FATAL / Fatal signal をシナリオの開始以降だけ読む(緑・赤とも1回。`AndroidLogcat.recent` は adb を3往復 = devices・date・logcat)。
         // 開始前のクラッシュ(前のシナリオ)を拾わないよう窓は経過秒の切り上げで余裕を足さない = 開始直後 1 秒以内の落ちは拾えないことがある
-        if passed, !deviceTeardownOnly, LastAppCrash.shared.snapshot() == nil, let watch = androidCrashWatch,
+        if !deviceTeardownOnly, LastAppCrash.shared.snapshot() == nil, let watch = androidCrashWatch,
            let recent = try? AndroidLogcat.recent(
                serial: watch.serial, packageName: nil, crashOnly: true,
                sinceSeconds: max(1, Int(Date().timeIntervalSince(watch.since).rounded(.up))), maxLines: 5000),
@@ -966,10 +990,10 @@ struct RunScenario: AsyncParsableCommand {
            !block.lines.isEmpty {
             // 要約は塊の全行(Java = FATAL EXCEPTION・Process・例外の行 / ネイティブ = シグナル・原因・pid)。先頭の行だけでは何が落ちたか読めない
             let summary = block.lines.joined(separator: " / ")
-            let notice = "the app crashed while this scenario was running, but no step observed it: \(summary)"
+            let notice = UnobservedAppProcessLoss.crashNotice(passed: passed, detail: summary)
             ConsoleOut.err("⚠️ \(notice)")
             appLossNotices.append(notice)
-            reportNotices.append(ReportNotice(english: notice, japanese: ScenarioReportText.unobservedAppCrash(summary: summary)))
+            reportNotices.append(ReportNotice(english: notice, japanese: ScenarioReportText.unobservedAppCrash(passed: passed, summary: summary)))
         }
         // Android: 緑で終わった回の終わりに、起こした対象アプリのプロセスが居なければ警告(合否は変えない。pidof 1回・読めなければ黙る)
         if passed, !deviceTeardownOnly, let watch = androidCrashWatch, core.appUnderTestLife == .launched,

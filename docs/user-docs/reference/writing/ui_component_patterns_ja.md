@@ -694,6 +694,7 @@ select("#txt_progress", waitSeconds: 5).textIs("progress=done")
 ```
 
 速い進捗の途中の状態(`progress=running` 等)は、タップの約 1 秒後にはもう消えていることがあり、タイミング次第です。途中の状態は確認せず、最終の状態だけを待ちます。
+Compose Multiplatform の iOS Simulator では、実行プロファイルが既定(`enableAnimations: false`)のとき、アニメーションの長さで進む処理がすぐに終わります(2 秒の進捗が、タップの約 0.1 秒後に終わっていました)。途中の状態を確認する書き方はしないでください。
 
 | フレームワーク | 部品・差分 |
 |---|---|

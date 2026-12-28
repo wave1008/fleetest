@@ -141,10 +141,12 @@ class スクロールで折り返し下の要素に到達できること {
             scene(11, "スクロールしない固定ヘッダの帯を払っても先頭行が残る") {
                 action {
                     // 座標が**指定した領域から**作られている証拠。全画面固定のままなら
-                    // 画面中央 = リストの上を払ってしまい #row_01 は流れて消える
-                    scrollDown(scrollFrame: "#txt_row_selected", repeat: 2)
+                    // 画面中央 = リストの上を払ってしまい #row_01 は流れて消える。
+                    // 高さ 48 のボタンを使う = 20 の文字では指の移動が Flutter のタップ扱いの範囲(18pt)に収まり、送られずに失敗する
+                    scrollDown(scrollFrame: "#btn_ticker_toggle", repeat: 2)
                 }.expectation {
                     exist("#row_01")
+                    select("#txt_ticker").textIs("ticker=0")   // タップになっていない
                 }.action {
                     tap("#tab_home")
                 }

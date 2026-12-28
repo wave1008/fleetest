@@ -87,7 +87,7 @@ extension AndroidDriver {
         // 覆いは焦点で見る: 通知の到着でも窓は可視になりうるが BACK はキーボードに届く。閉じ途中を見て重ねると、2回目がアプリの画面を戻す
         var covered = shadeHoldsInputFocus(windows: dumpsys.output)
         for _ in 0..<Self.hideKeyboardMaxBacks {
-            try sendKeyevent("KEYCODE_BACK", what: "hiding the keyboard")
+            try await sendKeyevent("KEYCODE_BACK", what: "hiding the keyboard")
             await settleViaBridge()
             guard covered else { return true }
             let again = try adbAnswering(["shell", "dumpsys", "window", "windows"])
@@ -111,6 +111,7 @@ extension AndroidDriver {
         refCenters = centers
         refExpectationTable = Dictionary(snapshot.elements.map { ($0.ref, RefExpectation($0)) },
                                          uniquingKeysWith: { first, _ in first })
+        lastSliders = snapshot.elements.filter { $0.type == "slider" }
         screen = snapshot.screen
         persistState()
     }
@@ -218,8 +219,8 @@ extension AndroidDriver {
             return DriverError.badResponse(status: status,
                 body: "\(multiLineNotInTreeMarker): pressEnter did nothing: the focused field makes a new line on Enter but the keyboard squeezed it out of"
                     + " the accessibility tree, and a key event Enter sent to such a field can move focus elsewhere instead of"
-                    + " adding the line. Close the keyboard (hideKeyboard) and bring the field on screen, then tap it and press"
-                    + " Enter again")
+                    + " adding the line. To add lines, close the keyboard (hideKeyboard / ft_hide_keyboard) and ft_type the whole value into the"
+                    + " field by selector, with the newline inside the text (a newline at its end is pressed as Enter)")
         }
         guard body.contains(noInputFocusMarker) else { return nil }
         return DriverError.badResponse(status: status,
@@ -247,7 +248,11 @@ extension AndroidDriver {
     private func sendEnter() async throws {
         var fieldNotInTree = false
         do {
-            try await withBridge { try await $0.pressEnter() }
+            let note: String? = try await withBridge {
+                try await $0.pressEnter()
+                return $0.lastActionNote
+            }
+            if let note { pendingTypeNote = [pendingTypeNote, note].compactMap { $0 }.joined(separator: " / ") }
             return
         } catch let error as DriverError {
             if let abort = Self.pressEnterAbort(after: error) { throw abort }
@@ -256,7 +261,7 @@ extension AndroidDriver {
         // gRPC の名前付きキーは使わない(理由は home())。"Enter" は GoHome/AppSwitch と同じ
         // sendKey なので同型の無音 no-op になる — ここは成功が返ると adb へ落ちない救済経路で、
         // 失敗の型が沈黙(誤った成功)なので単独では再現していないが塞ぐ
-        try sendKeyevent("66", what: "sending the Enter key")
+        try await sendKeyevent("66", what: "sending the Enter key")
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(home() と同様)。
         // ブリッジ経路はサーバ側 settle() 込みで応答するため不要
         await settleViaBridge()

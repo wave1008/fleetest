@@ -1,0 +1,72 @@
+{
+  "id": "x1228-alocal-r2F1",
+  "finding": "近い2つのつまみで名指しと別のつまみを動かして ✅",
+  "platform": "android",
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.android"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_chips' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "redNote": "直す前は DSL 3/3 で range=20-23(注記なしの ✅)",
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "20-26 の先頭→23",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "setSliderValue '#range_slider >> .slider[2]' 26; setSliderValue '#range_slider >> .slider[1]' 23"
+          }
+        ]
+      ],
+      "expect": [
+        "range=23-26"
+      ],
+      "reject": [
+        "range=20-23"
+      ]
+    },
+    {
+      "name": "78-80 の先頭→79",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "setSliderValue '#range_slider >> .slider[1]' 78; setSliderValue '#range_slider >> .slider[2]' 80; setSliderValue '#range_slider >> .slider[1]' 79"
+          }
+        ]
+      ],
+      "expect": [
+        "range=79-80"
+      ],
+      "reject": [
+        "range=78-79"
+      ]
+    },
+    {
+      "name": "78-80 の末尾→95",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "setSliderValue '#range_slider >> .slider[1]' 78; setSliderValue '#range_slider >> .slider[2]' 95"
+          }
+        ]
+      ],
+      "expect": [
+        "range=78-95"
+      ]
+    }
+  ]
+}

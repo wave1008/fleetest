@@ -60,6 +60,12 @@ extension StepExecutor {
             snapshot = lifted.snapshot
             driverFallback = Self.joinNotes(driverFallback, lifted.note)
         }
+        if let settled = try await settledOutOfContainerTarget(element, in: snapshot, step: step, phase: &phase) {
+            guard let now = settled.element else { return (element, settled.snapshot, driverFallback, Self.goneOutOfContainerMessage(verb: "touched")) }
+            element = now
+            snapshot = settled.snapshot
+            driverFallback = Self.joinNotes(driverFallback, settled.note)
+        }
         // 行の幅いっぱいのスイッチは中のスイッチに指を置く(tap と同じ。返す要素は名指した外側)
         let touched = nestedSwitchToTouch(element, in: snapshot) ?? element
         if touched.ref != element.ref { driverFallback = Self.joinNotes(driverFallback, NestedSwitch.touchedNote(element)) }

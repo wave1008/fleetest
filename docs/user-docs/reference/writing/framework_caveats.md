@@ -20,6 +20,8 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On iOS, `hideKeyboard()` closes the keyboard by tapping the background](../commands/press_enter_hide_keyboard.md#notes)
 - [In iOS xcuitest mode, a dialog closed by a scroll is not detected, so no note is added](../commands/scroll.md#notes)
 - [On iOS, a checkbox reports its state only when it is on](../commands/state_assertion.md#notes) — confirm it once with `checkIsON` before you use `checkIsOFF`.
+- [A control that holds only a text, such as the selected tab, is judged by its own state](../commands/state_assertion.md#notes)
+- [A text inside a disabled row is reported as enabled](../commands/state_assertion.md#notes) — check `enabledIsTrue` / `enabledIsFalse` on the row by its `#id`.
 - [On iOS, elements behind an open dialog or menu are not found](../commands/tap.md#notes) — close it first instead of waiting longer.
 - [In iOS inapp-boost mode, searching a list behind an open dialog or menu fails](../commands/tap.md#notes) — name a list inside it with `scrollFrame:`.
 - [In iOS xcuitest mode and MCP, a tap on an undrawn row behind a half-open sheet may pass without pressing it](../commands/tap.md#notes) — check the result afterwards.
@@ -28,7 +30,9 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On Android, typing letters into a number-keyboard field adds no note](../commands/type.md#notes)
 - [On iOS, `type` generally clears the field itself first, even when it is empty (Android skips this when the field is known to be empty)](../commands/type.md#notes)
 - [On iOS, the value of a Material 3 SearchBar does not mirror the input](../commands/type.md#notes) — check the suggestions or the result, not `valueIs`. The tool confirms `type` with OCR, so the step fails on macOS 26 or with OCR off.
+- [On iOS in inapp-boost mode without the software keyboard, a screen that moves to the next field after each character cannot take consecutive `type("2")` calls](../commands/type.md#notes) — name the field, as in `type(sel, "2")`.
 - [On iOS, `text` of an empty field returns the placeholder](../commands/value_assertion.md#notes) — use the `value*` assertions.
+- [On iOS a password field may not be recognizable by its type; a value of only `•` is treated as masked](../commands/value_assertion.md#notes) — negative `value*` checks fail, so check the length of the mask; negative `text*` checks pass without reading the content.
 - [On Android, an image can appear as a text element and match a label selector](../selector/selector_expression.md#notes)
 - [On iOS, a Row/Column with only a `testTag` matches nothing as the ancestor of a scope (`>>`)](../selector/selector_expression.md#notes)
 - [On iOS, a button and its text are counted separately](../selector/selector_expression.md#notes) — add the type when you number a label, as in `.button&&Item&&[3]`.
@@ -49,13 +53,16 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On iOS, `hideKeyboard()` closes the keyboard without Enter in inapp-boost mode and with Enter in xcuitest mode](../commands/press_enter_hide_keyboard.md#notes) — enter may also run a search or submit.
 - [In iOS inapp-boost mode, `hideKeyboard()` can fail in a field whose return key is the default ↵](../commands/press_enter_hide_keyboard.md#notes) — close the keyboard with a button in the app.
 - [In iOS inapp-boost mode, when the target is under the keyboard, the tool scrolls it out, and if it is still covered, closes the keyboard by removing the field's focus](../commands/press_enter_hide_keyboard.md#notes)
+- [On iOS in xcuitest mode, a `scrollFrame:` so short that the finger would move 18pt or less fails](../commands/scroll.md#notes)
 - [The drawing order is not known, so a covered element may still be pressed at its centre](../commands/tap.md#notes) — check the result afterwards. On iOS, the step may instead fail without pressing when the cover is detected on screen.
 - [In an Android debug build whose app reports the drawing order, an element whose centre is covered fails without being pressed unless it can be scrolled clear](../commands/tap.md#notes)
 - [In iOS inapp-boost mode, `tap` may pass without a note even where a real touch would land on another view](../commands/tap.md#notes) — check the result afterwards.
 - [On Android, typing letters into a number-keyboard field adds no note](../commands/type.md#notes)
 - [`type` generally clears the field itself first, even when it is empty](../commands/type.md#notes) — you do not need `clearInput` before it.
 - [On Android, the step can fail when none of the typed characters is drawn](../commands/type.md#notes) — this needs OCR on macOS 27 or later, and a field that stays blank does not fail. Check a value the app displays to confirm the input.
+- [On iOS in inapp-boost mode without the software keyboard, a screen that moves to the next field after each character cannot take consecutive `type("2")` calls](../commands/type.md#notes) — name the field, as in `type(sel, "2")`.
 - [On iOS, `text` of an empty field returns the placeholder](../commands/value_assertion.md#notes) — use the `value*` assertions.
+- [On iOS a password field may not be recognizable by its type; a value of only `•` is treated as masked](../commands/value_assertion.md#notes) — negative `value*` checks fail, so check the length of the mask; negative `text*` checks pass without reading the content.
 - [In iOS xcuitest mode, taps land in the wrong place once a dialog or tooltip has been shown](ui_component_patterns.md#while-a-modal-is-open-the-screen-behind-it-drops-out-of-the-tree) — move to another screen and back first.
 - [The options of a `DropdownMenu` have no id](ui_component_patterns.md#selection-field-read-only-dropdown) — select them by label.
 - [On iOS, `scrollToTop()` can trigger a refresh](ui_component_patterns.md#pull-to-refresh) — check the refresh count before it.
@@ -91,6 +98,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [In iOS inapp-boost mode, searching a list behind an open dialog or sheet generally fails](../commands/tap.md#notes)
 - [On Android, a custom scrim with no label or `testID` is not recognized, so operations on elements behind it pass](../commands/tap.md#notes) — give it an `accessibilityLabel`.
 - [`text` of an empty field returns the placeholder](../commands/value_assertion.md#notes) — use the `value*` assertions.
+- [On iOS in the `xcuitest` mode, a field holding exactly its placeholder text reads as empty](../commands/value_assertion.md#notes) — type a value that differs from the placeholder.
 - [On iOS, everything under an `accessible` ancestor is merged into one element, so the inner elements are not found](ui_component_patterns.md#while-a-modal-is-open-the-screen-behind-it-drops-out-of-the-tree) — set `accessible={false}` in the app.
 - [On iOS, a search does not expand a half-open `BottomSheet`](ui_component_patterns.md#bottom-sheet) — swipe up from its title to open it fully, then search.
 - [On iOS, `RefreshControl` starts only after a pull of about 470pt](ui_component_patterns.md#pull-to-refresh) — make a long pull with `gesture`.
@@ -128,6 +136,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [In inapp-boost mode, clearing is skipped for a field known to be empty](../commands/type.md#notes)
 - [The type of some elements, such as SwiftUI's `TabView(.page)`, differs by mode](../selector/typed_selector.md#notes) — do not narrow an element that has an `#id` by type.
 - [SwiftUI's `.refreshable` starts only after a pull of about 470pt](ui_component_patterns.md#pull-to-refresh) — make a long pull with `gesture`.
+- [On iOS in the `xcuitest` mode, a field holding exactly its placeholder text reads as empty](../commands/value_assertion.md#notes) — type a value that differs from the placeholder.
 
 ### Components: SwiftUI / UIKit
 
@@ -144,6 +153,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 ### Caveats: Android Views
 
 - [Components whose label is only for screen readers are not required to show that text on screen](../commands/existence_assertion.md#notes)
+- [In a field with a search, go or send key, `pressEnter()` may not reach the field's action](../commands/press_enter_hide_keyboard.md#notes) — the step passes with a note, so check the result.
 - [The drawing order is known, so checks keep a covered element from being pressed by mistake (not for MCP operations)](../commands/tap.md#notes)
 - [A custom scrim with no label is not recognized, so operations on elements behind it pass](../commands/tap.md#notes) — give it a `contentDescription`.
 - [Clearing is skipped for a field known to be empty](../commands/type.md#notes)
@@ -167,12 +177,21 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 
 ### Caveats: WebView and browsers
 
+- [On Android, a gesture that passes while another app such as a browser is in front gets the note `acted-on-other-app`](../commands/gestures.md#notes)
+- [`clearAppData()` on an iOS Simulator does not clear WebView cookies](../commands/install_app.md#notes) — log out in the scenario when it must start logged out.
 - [In iOS Safari, a page opened with `openURL` may not enter the history](../commands/launch_app.md#notes) — follow links to check back and forward.
+- [`launchApp` does not clear app data](../commands/launch_app.md#notes) — even `clearAppData()` leaves WebView cookies on an iOS Simulator.
 - [On Android, `back()` on a browser's new tab moves to the previous app without closing the tab](../commands/navigation.md#notes) — close a tab with the close button in the tab list.
+- [On iOS in inapp-boost mode, `hideKeyboard()` closes the keyboard by releasing it from the field](../commands/press_enter_hide_keyboard.md#notes) — in xcuitest mode it taps the background, then sends Enter.
+- [On an iPad in xcuitest mode and in MCP, `hideKeyboard()` fails](../commands/press_enter_hide_keyboard.md#notes)
+- [When the target is under the keyboard, the keyboard is closed before the action](../commands/press_enter_hide_keyboard.md#notes)
 - [On Android, a WebView screen may be missing from a screenshot](../commands/screenshot.md#notes) — check the screen with `exist` / `notExist`.
 - [In a WebView field, `type` generally clears the field itself first, even when it is empty](../commands/type.md#notes)
 - [On Android, `type` without a selector may get the note `type-focus-not-reported`](../commands/type.md#notes) — check that the text was entered.
 - [A small scroll area in a Chrome page on Android can be skipped over or not reached](../selector/webview.md#chrome-on-android) — name the area with `scrollFrame:` or raise `maxSwipes:`.
+- [On iOS, the element list in MCP can differ from the one a run sees](../selector/webview.md#the-list-you-see-through-the-mcp-server-differs-from-the-list-during-a-run-ios) — the MCP reply gives the reason.
+- [In iOS inapp-boost mode, `type` without a selector fails when no field has focus](../commands/type.md#notes) — `tap` the field first, or pass its selector.
+- [In Android release builds, text typed into a rich text field does not reach the page](../selector/webview.md#fields-that-accept-formatting)
 
 ### Components: WebView and browsers
 

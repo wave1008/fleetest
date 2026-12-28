@@ -99,7 +99,7 @@ API 30 未満のときだけ `keyevent 66` に落ちる。`OnEditorActionListene
 
 | 経路 | actionId | KeyEvent |
 |---|---|---|
-| a11y `ACTION_IME_ENTER`(既定) | フィールドの imeOptions = `IME_ACTION_SEARCH` | **null** |
+| a11y `ACTION_IME_ENTER`(既定) | `android:imeActionId`(既定 0 = `IME_NULL`。imeOptions のアクションではない) | **null** |
 | `keyevent 66`(フォールバック) | `IME_NULL` | あり |
 
 **両方の actionId を受理**しないと片方の経路で取りこぼす。数えるのは `event == null`(a11y 経路)

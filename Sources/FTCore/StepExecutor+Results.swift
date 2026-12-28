@@ -156,7 +156,7 @@ public struct StepTiming: Sendable, Equatable {
 
 /// 1 ステップの実行結果。自己修復(指紋照合)が発生した場合は差し替え済みステップを返す(修正提案は呼び出し側)
 public struct StepOutcome: Sendable {
-    public let status: StepResult.Status
+    public internal(set) var status: StepResult.Status
     public let healedStep: FlowStep?
     /// true = ロケータ指紋(前回解決できた要素の type+label)で決定的に解決した
     public let healedByFingerprint: Bool

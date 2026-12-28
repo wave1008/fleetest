@@ -25,6 +25,25 @@ final class DragStartAvoidingTextInputsTests: XCTestCase {
         XCTAssertFalse(tree.contains { y >= $0.frame.y && y <= $0.frame.y + $0.frame.height })
     }
 
+    /// 帯(170pt)の全長を引くと始点が欄の上にしか取れない。縮めれば欄と欄の隙間から始められる(iPhone SE3・E2EX-CMP「入力の種類」)
+    func testKeyboardLiftShrinksUntilTheStartClearsTheFields() throws {
+        let band = FTRect(x: 0, y: 264, width: 375, height: 170)
+        let fields = [field(1, y: 240, h: 49), field(2, y: 301, h: 64), field(3, y: 377, h: 64)]
+        func start(_ jump: Double) throws -> Double? {
+            let g = try XCTUnwrap(ScrollGeometry.dragGesture(jump: jump, container: band, viewport: band))
+            return TapTargetGeometry.dragStartAvoidingTextInputs(fromY: g.fromY, x: g.fromX, distance: g.fromY - g.toY,
+                                                                 fingerUp: true, area: band, elements: fields)
+        }
+        XCTAssertNil(try start(215))
+        let sent = TapTargetGeometry.liftJumpStartingOffInputs(215, area: band, elements: fields)
+        XCTAssertLessThan(sent, 215)
+        XCTAssertGreaterThan(sent, 60)
+        XCTAssertNotNil(try start(sent))
+        XCTAssertEqual(TapTargetGeometry.liftJumpStartingOffInputs(72, area: band, elements: []), 72)
+        // 帯が欄で埋まっていれば元の量のまま
+        XCTAssertEqual(TapTargetGeometry.liftJumpStartingOffInputs(215, area: band, elements: [field(1, y: 200, h: 300)]), 215)
+    }
+
     func testStartOffAnyFieldIsKept() {
         XCTAssertEqual(TapTargetGeometry.dragStartAvoidingTextInputs(
             fromY: 360, x: 201, distance: 54, fingerUp: true, area: area, elements: tree), 360)

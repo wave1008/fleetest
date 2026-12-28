@@ -344,6 +344,15 @@ public enum TranscriptMatch {
         return !x.isEmpty && !y.isEmpty && x.isDisjoint(with: y)
     }
 
+    /// OCR の1行が、対象ではなく別の要素の文字を1字だけ読み違えたものか(「キュー01」→「十ュー01」)。その要素の文字とは1字違い・
+    /// 対象の文字とは3字以上違うときだけ。対象の文字が化けた行(「覆うボタン」→「覆写¥ダン」)や、番号だけ違う行どうしでは言わない。
+    /// 4字未満は1字違いが別の語になりうるので見ない
+    static func isNearMissOfAnother(line: String, another: String, target: String) -> Bool {
+        let line = Array(normalize(line)), another = Array(normalize(another)), target = Array(normalize(target))
+        guard another.count >= 4, !target.isEmpty else { return false }
+        return editDistance(line, another) == 1 && editDistance(line, target) >= 3
+    }
+
     /// NFKC 互換合成 → 引用符の半角化 → 空白(半角・全角・改行・タブ)除去 → 末尾の省略記号
     /// (`ellipsisTailLength`)除去 → 小文字化。
     public static func normalize(_ s: String) -> String {

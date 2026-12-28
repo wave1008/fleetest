@@ -899,6 +899,25 @@ final class OtherLayerHitTestWiringTests: XCTestCase {
         XCTAssertFalse(driver.taps.contains { $0.hasPrefix("xy:200") }, "\(driver.taps)")
     }
 
+    /// 木に出ていない台の中の点も XCTest は押せると答える: 確かめていない回は覆いに当たった可能性と点を言い、
+    /// in-app の当たり判定が対象だけに届くと答えた回は言わない
+    func testThePointNoteWarnsUnlessTheAppConfirmedTheTarget() async {
+        let caveat = "may have landed on the cover"
+        for (lands, inApp, warns) in [(nil, false, true), (nil, true, true),
+                                      (TouchLandsResponse(receiver: "V", lands: [2], unresolved: []), true, false),
+                                      (TouchLandsResponse(receiver: "V", lands: [2, 4], unresolved: []), true, true),
+                                      (TouchLandsResponse(receiver: "V", lands: [2], unresolved: [4]), true, true)]
+            as [(TouchLandsResponse?, Bool, Bool)] {
+            let driver = FakeQueryDriver(elements: sheetTree(), screen: screen, answer: .hittable(true), lands: lands)
+            driver.hitPoint = (200, 450)
+            let outcome = await StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inApp, isAndroid: false, tunables: RunTunables())
+                .execute(FlowStep(action: "tap", locator: FlowLocator(label: "本文 07")))
+            let note = outcome.driverFallback ?? ""
+            XCTAssertTrue(note.contains("(200, 450)"), note)
+            XCTAssertEqual(note.contains(caveat), warns, "\(String(describing: lands)) inApp=\(inApp): \(note)")
+        }
+    }
+
     /// 実測の A13(E2EY-iOS の xcuitest・報告書の木): 覆うボタンは行と同じ層の押せる兄弟 = 最前面の覆いの形だけで来る。
     /// XCTest の点 (40.2, 357.3) は覆いの外 → その点を押す。押せない最前面の覆いは避ける枠に入れない
     func testOperableFrontCoverOfTheSameLayerUsesThePoint() async {

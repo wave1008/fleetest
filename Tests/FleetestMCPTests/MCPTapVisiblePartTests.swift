@@ -42,6 +42,33 @@ final class MCPTapVisiblePartTests: XCTestCase {
         XCTAssertFalse(fake.calls.contains { $0.contains("swipe") || $0.contains("drag") }, "スクロールしない: \(fake.calls)")
     }
 
+    /// めくられる途中のカレンダー: 枠が続けて同じになってから、その枠の見えている部分を押す(読んだ時の点は隣の日)
+    func testAMovingCutRowIsTappedWhereItStops() async throws {
+        let (server, fake) = make(rowY: 440)
+        func tree(_ y: Double) -> SnapshotResponse { let r = make(rowY: y).1.snapshotResponse; return r }
+        fake.scriptedSnapshots = [tree(455), tree(455), tree(465), tree(470), tree(470)]
+        let text = try await tap(server, ref: 3)
+        XCTAssertTrue(fake.calls.contains { $0.hasPrefix("tap(x:150.0,y:485.0)") }, "\(fake.calls) \(text)")
+    }
+
+    /// 読み直すと容器の外へ出切っていた行は押さない(枠の中心は容器の外の別の物の上)
+    func testARowThatLeftTheContainerWhenReadAgainIsNotTapped() async throws {
+        let (server, fake) = make(rowY: 460)
+        func tree(_ y: Double) -> SnapshotResponse {
+            var r = make(rowY: y).1.snapshotResponse
+            r.elements[0].scrollable = true
+            return r
+        }
+        fake.scriptedSnapshots = [tree(460), tree(460), tree(520), tree(520), tree(520)]
+        do {
+            let text = try await tap(server, ref: 3)
+            XCTFail("断るはず: \(text) \(fake.calls)")
+        } catch {
+            XCTAssertTrue("\(error)".contains("moved completely out of it"), "\(error)")
+        }
+        XCTAssertFalse(fake.calls.contains { $0.hasPrefix("tap(") }, "\(fake.calls)")
+    }
+
     func testRowWithCentreInsideIsTappedByRef() async throws {
         // 行 y=420..520 → 中心 470 は容器の中
         let (server, fake) = make(rowY: 420)

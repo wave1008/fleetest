@@ -49,6 +49,10 @@ select("#email").valueContains("@example.com")
   詳細は[テキストの検証](./text_assertion_ja.md)を参照してください。
 - 伏せ字の欄(パスワード欄)への否定の `value*` / `text*` の検証は「比べられない」として失敗します。OS が返すのは伏せ字だけで、
   否定は入れた値を読まなくても常に成り立つためです。伏せ字の長さ(`valueIs("••••")`)か、アプリが映す表示(エコーのラベル)で確認してください。
+  iOS の Flutter・Compose Multiplatform のようにパスワード欄だと型で分からない入力欄も、値が `•` だけなら同じ扱いです。
+  例外は iOS の `text*`(`textIsNot` 等)です。値でなくラベル(フレームワークによってはプレースホルダー)と比べるので、中身を確認しないまま成功します。注記 `text-assert-ignored-value` が付くのは、ラベルの無い欄だけです。中身は `value*` で確認してください。
+- iOS の SwiftUI と React Native では、プレースホルダーと同じ文字を入れた欄を、`xcuitest` モードでは空の欄と見分けられません。
+  `valueIsEmpty` が成功し、`valueIs("その文字")` は失敗します。プレースホルダーと違う文字を入れるか、アプリが映す表示で確認してください。
 
 ### Link
 - [index](../../index_ja.md)

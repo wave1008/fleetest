@@ -88,11 +88,14 @@ extension BridgeRouter {
             let point = try focusTapPointOffKeyboard(ref: ref, centre: try resolvePoint(ref: ref, x: nil, y: nil), fresh: fresh)
             // 待ちを飛ばす経路(DR-344)で入力欄を叩くときだけ、叩く前の焦点を控えて叩いた欄に焦点が乗るまで見る
             let landing = QuiescenceWait.skipping && refElements[ref].map(TypeReadback.isTextInput) == true
-            let markBefore = landing ? Self.focusMark(app) : nil
+            // キーボードが出ているのに木のどの欄も焦点を持たない = 焦点の欄が画面の外。そのときも控える(叩いても移らないと
+            // 前の欄へ打つ。木に居ないので `anotherInputHadFocus` では気づけない)
+            let focusOffTree = fresh?.keyboardFrame != nil && !refElements.values.contains { $0.focused == true }
+            let markBefore = landing || focusOffTree ? Self.focusMark(app) : nil
             Self.tapBeforeTyping(coordinate(app, point))
             tapped = point
             if landing { awaitFocusOnTappedField(app, ref: ref, tapped: point, before: markBefore) }
-            try requireFocusLeftPreviousField(app, ref: ref)
+            try requireFocusLeftPreviousField(app, ref: ref, before: markBefore, tapped: point)
             cursorSentToEnd = moveCursorToEndAfterRefocus(app, ref: ref)
         }
         // 末尾の改行1つは本文と分けて送る(改行は Return キー相当で、値には残らない=検証対象外)。
@@ -646,7 +649,8 @@ extension BridgeRouter {
               !focusIsRefField(before, ref: ref) else { return }
         var current = after
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
-        while (current == before && !current.frame.contains(tapped)) || focusIsOnAnotherField(current, ref: ref) {
+        while (current == before && !current.frame.contains(tapped)) || focusIsOnAnotherField(current, ref: ref)
+            || focusStayed(from: before, to: current, ref: ref, tapped: tapped) {
             guard Date() < deadline else {
                 throw BridgeError(422, "tapping the ref did not move keyboard focus to it within"
                     + " \(FocusWait.waitSeconds)s — focus is still on another field, so typing now"
@@ -661,13 +665,15 @@ extension BridgeRouter {
     /// 入力欄を叩いた後も焦点が別の名指しできる入力欄に残っていたら打たない(叩いた点がバーや重なりの下で欄に届かないと、
     /// 打鍵は前の欄へ入り、対象が送られて木から消えると読み返しでも気づけない)。ライブクエリは直近の読みで別の欄が
     /// 焦点を持っていた回だけ。焦点が読めない・同じ欄かもしれない回は打つ。伏せ字の欄は `awaitFocusMovedForMaskedType`
-    private func requireFocusLeftPreviousField(_ app: XCUIApplication, ref: Int) throws {
+    private func requireFocusLeftPreviousField(_ app: XCUIApplication, ref: Int, before: FocusMark?, tapped: CGPoint) throws {
         guard let target = refElements[ref], TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target),
-              TypeReadback.anotherInputHadFocus(tapped: target, elements: Array(refElements.values)) else { return }
+              TypeReadback.anotherInputHadFocus(tapped: target, elements: Array(refElements.values))
+                || (before.map { !$0.identifier.isEmpty && !focusIsRefField($0, ref: ref) } ?? false) else { return }
         /// `seconds` の間に焦点が前の欄を離れたら true(読めない焦点も true = 打つ)
         func focusLeaves(within seconds: TimeInterval) -> Bool {
             let deadline = Date().addingTimeInterval(seconds)
-            while let mark = Self.focusMark(app), focusIsOnAnotherField(mark, ref: ref) {
+            while let mark = Self.focusMark(app), focusIsOnAnotherField(mark, ref: ref)
+                || focusStayed(from: before, to: mark, ref: ref, tapped: tapped) {
                 guard Date() < deadline else { return false }
                 Thread.sleep(forTimeInterval: FocusWait.pollSeconds)
             }
@@ -761,7 +767,10 @@ extension BridgeRouter {
                 focused = try Self.awaitClearFocusTarget(app, tapped: point, focusBefore: focusBefore,
                                                          focusWasOnRefField: focusWasOnRefField,
                                                          refIsTextInput: refIsTextInput,
-                                                         isAnotherField: { self.focusIsOnAnotherField($0, ref: ref) })
+                                                         isAnotherField: {
+                                                             self.focusIsOnAnotherField($0, ref: ref)
+                                                                 || self.focusStayed(from: focusBefore, to: $0, ref: ref, tapped: point)
+                                                         })
             }
         } else {
             let typed = Self.focusedInput(app)
@@ -779,7 +788,8 @@ extension BridgeRouter {
             }
             focused = f
         }
-        if try Self.presentRemainingText(of: focused) == nil, !Self.readsAsEmptyMaskedField(focused) {
+        if try Self.presentRemainingText(of: focused) == nil, !Self.readsAsEmptyMaskedField(focused),
+           !BlindDeletePolicy.isKnownEmptyWebField(value: focused.value as? String, onWebPage: { Self.isInputType(focused.elementType) && isWebField(app, focused) }) {
             // 空白のみの内容は a11y から読めない(value が nil か placeholder と同値に見える。
             // TypeReadback のコメント参照)ので、この欄が本当に空か「見えない空白が残っている」かは
             // 区別できない。長さも分からないので固定本数の当て推量で消す——空欄への delete は
@@ -970,6 +980,14 @@ extension BridgeRouter {
                                                   elements: Array(refElements.values))
     }
 
+    /// 叩く前に焦点のあった別の欄に、まだ焦点があるか(規則は `TypeReadback.focusStayedOnPriorField`)
+    private func focusStayed(from before: FocusMark?, to now: FocusMark, ref: Int, tapped: CGPoint) -> Bool {
+        guard let before, let target = refElements[ref] else { return false }
+        return TypeReadback.focusStayedOnPriorField(
+            before: (before.identifier, before.type.rawValue), now: (now.identifier, now.type.rawValue),
+            focusCoversTap: now.frame.contains(tapped), tapped: target)
+    }
+
     /// iPad では `typeKey` を1回送るだけで、以後の数字の欄がテンキーの吹き出しになり、アプリの要素が木から全部消える
     /// (`KeypadPopover`。再起動まで続き、後のシナリオにも残る)。`typeText` で送る矢印・End はカーソルを動かさない
     static var cursorKeySwitchesKeyboard: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -1124,6 +1142,11 @@ extension BridgeRouter {
     private static func presentRemainingText(of element: XCUIElement) throws -> String? {
         try requirePresent(element)
         return remainingText(of: element)
+    }
+
+    /// 入力欄の型か(焦点は包みや WebView 自身にも立ち、その値の nil は「欄が空」を意味しない)
+    private static func isInputType(_ type: XCUIElement.ElementType) -> Bool {
+        [.textField, .secureTextField, .textView, .searchField].contains(type)
     }
 
     private func isWebField(_ app: XCUIApplication, _ field: XCUIElement) -> Bool {

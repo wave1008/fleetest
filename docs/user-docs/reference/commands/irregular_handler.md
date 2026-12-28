@@ -75,6 +75,9 @@ the interruption appeared during this step — an interaction sent just before i
 may have been swallowed by it (nothing was re-sent: repeating it could double-fire)
 ```
 
+If the element the step points at was gone from the screen once the interruption was closed, the failure message says so instead.
+To use an element inside the interruption, wrap the step in [suppressHandler](./suppress_handler.md), or limit how many times it is closed with `times:`.
+
 Recovering from this is the scenario's job — check whether the intended state was reached (e.g.
 `ifCanSelect`) and repeat the tap if not, but **only for interactions that are safe to repeat**.
 A navigation tap is safe; a confirm/submit/pay action is not, since only the scenario's author

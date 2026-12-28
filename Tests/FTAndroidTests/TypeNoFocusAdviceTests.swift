@@ -143,14 +143,21 @@ final class NoFocusLastTreeOrderTests: XCTestCase {
 /// back() / home() で離れた先(ランチャー)の木を読んだ後も、焦点なしの文は前面の食い違いを言う
 final class TreeForegroundDepartureTests: XCTestCase {
     func testLeavingKeepsTheDepartedAppAndReturnClearsIt() {
-        var s = AndroidDriver.treeForegroundUpdate(previous: nil, departed: nil, new: "com.app")
+        var s = AndroidDriver.treeForegroundUpdate(previous: nil, departed: nil, new: "com.app", appUnderTest: "com.app")
         XCTAssertNil(s.departed)
-        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: s.departed, new: "com.launcher")
+        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: s.departed, new: "com.launcher", appUnderTest: "com.app")
         XCTAssertEqual(s.last, "com.launcher")
         XCTAssertEqual(s.departed, "com.app")
-        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: s.departed, new: "com.launcher")
+        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: s.departed, new: "com.launcher", appUnderTest: "com.app")
         XCTAssertEqual(s.departed, "com.app", "離れた先を続けて読んでも残る")
-        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: s.departed, new: "com.app")
+        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: s.departed, new: "com.app", appUnderTest: "com.app")
+        XCTAssertNil(s.departed)
+    }
+
+    /// ランチャーのアイコンを tap して戻る: 離れた先を触った時点で departed は nil になっている
+    func testReturningByTheIconDoesNotTakeTheLauncherAsTheDepartedApp() {
+        let s = AndroidDriver.treeForegroundUpdate(previous: "com.launcher", departed: nil, new: "com.app", appUnderTest: "com.app")
+        XCTAssertEqual(s.last, "com.app")
         XCTAssertNil(s.departed)
     }
 

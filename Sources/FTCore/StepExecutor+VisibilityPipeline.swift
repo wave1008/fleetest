@@ -430,7 +430,10 @@ extension StepExecutor {
             let overlapping = elements.filter { ScrollGeometry.intersection($0.frame, target.frame) != nil }.compactMap(VerificationCover.drawnText(of:))
             let unexplained = reading.lines.filter { line in
                 !RegionText.readable(expected: ownText, lines: [line])
-                    && !overlapping.contains { RegionText.readable(expected: $0, lines: [line]) }
+                    && !overlapping.contains {
+                        RegionText.readable(expected: $0, lines: [line])
+                            || TranscriptMatch.isNearMissOfAnother(line: line, another: $0, target: ownText)
+                    }
             }
             guard unexplained.isEmpty else {
                 trace(.coverDrawnCheck, ["reason": "unexplained-line", "lines": reading.lines.joined(separator: " | "),
@@ -568,7 +571,10 @@ extension StepExecutor {
                     png: retaken.data, elements: elements, previous: baseline)
                 lastGuardFrameRecord = record2
                 lastGuardFrameSource = "visibility " + lastGuardShotSource
-                if stillStale {
+                // 対象と関係の無い要素が足された・消えただけなら、撮り直しても同じ絵で判定へ進む。`visibility:` の選び分けは進まない
+                // (木が先・絵が後のまま「描かれていない」と読むと、`.hidden` が画面に出ている物で緑になる)
+                if stillStale, visibilityEvalFacts.wanted
+                    || !StaleFrameDetector.rowsOnlyCameOrWentAwayFromTarget(element, before: baselineElements, after: elements) {
                     let rescue = await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
                                                                    element: element, screen: screen, phase: &phase)
                     trace(.staleFrame, facts: ["at": "fresh", "baseline": baselineSource, "shot": firstShotSource,

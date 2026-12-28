@@ -206,13 +206,20 @@ final class TapTargetDrawnOverTests: XCTestCase {
 
     private func tap(read: [String], delivery: TapDelivery? = nil, isAndroid: Bool = true,
                      framework: AppUIFramework = .flutter, inAppPrimary: Bool = false,
-                     log: CallLog = CallLog(), coverID: String? = nil, coverFrame: FTRect? = nil) async -> StepOutcome {
+                     log: CallLog = CallLog(), coverID: String? = nil, coverFrame: FTRect? = nil,
+                     neighbour: String? = nil) async -> StepOutcome {
         RegionText.readRecognizeOverrideForTesting = { _ in read }
         RegionText.modelReadyOverrideForTesting = true
         var cover = field
         cover.identifier = coverID
         if let coverFrame { cover.frame = coverFrame }
-        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [[option, cover]],
+        var tree = [option, cover]
+        if let neighbour {
+            // 対象の枠の上の縁だけに重なる、覆いの隣の行
+            tree.append(ElementInfo(ref: 90, type: "button", identifier: "neighbour", label: neighbour, value: nil, placeholder: nil, enabled: true,
+                                    frame: FTRect(x: option.frame.x, y: option.frame.y - 30, width: option.frame.width, height: 36), depth: option.depth))
+        }
+        let driver = FakeAppDriver(name: "primary", log: log, snapshotElements: [tree],
                                    screenshots: [StepExecutorTests.inkedPNG])
         driver.tapDeliveryAnswer = delivery
         let executor = StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: inAppPrimary, occlusionOCRMode: .on,
@@ -295,5 +302,13 @@ final class TapTargetDrawnOverTests: XCTestCase {
         let outcome = await tap(read: ["Ja", "Jqpzn"], isAndroid: false, framework: .swiftUI, log: log)
         guard case .passed = outcome.status else { return XCTFail("読み違いの混じった読みで断った: \(outcome.status)") }
         XCTAssertTrue(log.entries.contains { $0.contains(".tap(") }, "\(log.entries)")
+    }
+
+    /// 覆いの隣の行を1字だけ読み違えた行(「キュー01」→「十ュー01」)は説明のつく行 = 確かめを捨てずに断る。隣の行が木に無ければ今までどおり撃つ
+    func testNearMissOfANeighbourRowDoesNotDropTheCheck() async {
+        let refused = await tap(read: ["十ュー01", "Ja"], isAndroid: false, framework: .swiftUI, coverFrame: fullCover, neighbour: "キュー 01")
+        guard case .failed = refused.status else { return XCTFail("覆いを見逃した: \(refused.status)") }
+        let kept = await tap(read: ["十ュー01", "Ja"], isAndroid: false, framework: .swiftUI, coverFrame: fullCover)
+        guard case .passed = kept.status else { return XCTFail("説明のつかない行で断った: \(kept.status)") }
     }
 }

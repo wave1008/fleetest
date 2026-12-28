@@ -98,6 +98,14 @@ extension FocusLanding {
         guard band >= minimumVisibleBand else { return nil }
         return CGPoint(x: centre.x, y: field.minY + band / 2)
     }
+
+    /// ref の tap の中心が容器の描画域の外のときに代わりに押す点: 要素の枠・描画域・窓の交わりの中心。両辺が `minimumVisibleBand`
+    /// 以上見えていなければ nil(呼び手は clipped-out で断る)。当たり先が対象かは呼び手が確かめる
+    public static func visibleTouchPoint(frame: CGRect, clip: CGRect, window: CGRect) -> CGPoint? {
+        let visible = frame.intersection(clip).intersection(window)
+        guard !visible.isNull, visible.width >= minimumVisibleBand, visible.height >= minimumVisibleBand else { return nil }
+        return CGPoint(x: visible.midX, y: visible.midY)
+    }
 }
 
 /// 座標タップ(in-app)でどの snapshot 要素を activate するか。**ブリッジと共有する純粋関数**
@@ -345,6 +353,9 @@ public enum BridgeSnapshotThinning {
     static func tier(_ candidate: Candidate, identifierCounts: [String: Int]) -> Int {
         if isBulk(candidate, identifierCounts: identifierCounts) { return 3 }
         if operableTypes.contains(candidate.info.type) || candidate.info.scrollable == true { return 0 }
+        // 文の部分は文の全体にも載っている。本物より先に捨てる(本物が落ちて部分だけ残ると、撮り直さずに部分を選ぶ)。
+        // 部分を載せるのは iOS の in-app の DOM だけなので、Java 側に写しは無い
+        if candidate.info.sentencePart == true { return 2 }
         let hasText = !(candidate.info.label ?? "").isEmpty || !(candidate.info.identifier ?? "").isEmpty
         return hasText ? 1 : 2
     }

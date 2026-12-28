@@ -107,10 +107,6 @@ extension StepExecutor {
         // (Emulator で観測: path 付きスワイプでは1本も拾えなかった)。
         // slowDrag は距離ぶんの時間を必ず取るのでフリング閾値を下回る
         let vertical = back == .up || back == .down
-        let extent = vertical ? container.height : container.width
-        // + = 進む向き(縦は指を上・横は指を左)。dragGesture の規約と対
-        let jump = (back == .up || back == .left ? 1.0 : -1.0)
-            * ScrollRecoveryGeometry.reverseSweepJump(extent: extent)
         // 横方向も同じ経路を通す —— RN の横 FlatList がフリングで #tag_15 を飛び越して右端に着き、
         // 救済されず 4/10 で失敗した実測が動機
 
@@ -129,9 +125,15 @@ extension StepExecutor {
         // 逆走査で中身が1度でも変わったかの基準(失敗経路だけの1枚。吸着するページャは半ページのドラッグで元へ戻り、
         // 下の「もう動かない」で止まるのを「始めた位置まで探した」と言わないため)
         let sweepStart = try await freshSnapshot(.afterOwnMove)
+        // ドラッグはキーボードの外に置く(置けなければ戻らない)。刻みも指を置ける範囲の長さで決める
+        guard let touchable = keyboardFreeDragArea(insideOpenPanel(container, in: sweepStart, finger: back), screen: sweepStart.screen,
+                                                   keyboard: KeyboardOcclusion.swipeBlockedFrame(in: sweepStart)) else { return nil }
+        // + = 進む向き(縦は指を上・横は指を左)。dragGesture の規約と対
+        let jump = (back == .up || back == .left ? 1.0 : -1.0)
+            * ScrollRecoveryGeometry.reverseSweepJump(extent: vertical ? touchable.height : touchable.width)
         var previousRead = sweepStart
         for _ in 0..<maxDrags {
-            guard await slowDrag(jump: jump, container: container, screen: sweepStart.screen, vertical: vertical,
+            guard await slowDrag(jump: jump, container: touchable, screen: sweepStart.screen, vertical: vertical,
                                  avoidingPickerWheelsIn: previousRead.elements, phase: &phase) else {
                 // 撃てなかった・投げた理由は slowDrag が畳む。アプリが居なければ「見つからない」でなく不在を言う(撃ち直さない)
                 if let gone = await appGoneAfterFailedReverseDrag() { reverseSweepStop = .appGone(gone) }
@@ -160,10 +162,13 @@ extension StepExecutor {
             // 2本目から: このドラッグが払った領域の中を動かさなかった(1本目だけで決めない = 飲まれた1本で諦めない)
             let heldStill = reverseSweepDragsSent > 1
                 && ScrollMotionEvidence.heldStill(before: previousRead, after: snapshot, area: container, pointScale: driver.pointScale)
+            let readBeforeDrag = previousRead
             previousRead = snapshot
             let crossed = start.map { ScrollRecoveryGeometry.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
                                                                  region: container, finger: back) } ?? 0
             if let (element, fallback) = ScrollFrameResolution.searchMatch(step, in: snapshot).match,
+               !scrollSearchRelativeDrift.rejects(step: step, target: element, usedFallback: fallback, vertical: vertical,
+                                                  previous: readBeforeDrag, now: snapshot),
                !ScrollRecoveryGeometry.liesBeyondStart(element.frame, crossed: crossed, container: container, finger: back) {
                 // **見つけただけでは足りない**(本編の探索と同じ規則): 容器の縁で見切れている
                 // 要素は frame がクランプされていてタップが外れる。まだ戻せるなら送り続ける
@@ -176,7 +181,8 @@ extension StepExecutor {
                 if !TapTargetGeometry.isClippedByViewport(element, screen: ScrollFrameResolution.isPageIndicatorOutsideFrame(element, step: step, in: snapshot)
                                                             ? snapshot.screen : container),
                    !TapTargetGeometry.isOffscreenForSearch(element, in: snapshot.elements, screen: snapshot.screen, vertical: vertical, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: step.containerInference ?? true, scale: driver.pointScale),
-                   !buriedUnderBarForTouch(element, step: reverseStep, in: snapshot) {
+                   !buriedUnderBarForTouch(element, step: reverseStep, in: snapshot),
+                   await drawnOrUntouched(element, step: step) {
                     // 空打ちの抜き先・流れ続けの判定は**いま送っている指の向き**(reverseStep)で読む
                     _ = try await settleAfterFind(step: reverseStep, element: element,
                                                   snapshot: snapshot, afterInertialMove: true, returnsDrift: true, phase: &phase)
@@ -184,6 +190,9 @@ extension StepExecutor {
                     // 遅い代わりに離した後もしばらく減速しながら動き、**掴んだ座標が
                     // タップまでにずれる**(実測: 176px ずれて隣の行を叩いた)
                     if !skippingSettle(step) { _ = try await settledSignature(phase: &phase) }
+                    noteCodesThisStep.formUnion(SearchMatchCaveat.notes(locator: fallback ?? step.locator, target: element, start: start, now: snapshot,
+                                                                        finger: finger, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil,
+                                                                        swiped: true))
                     return (fallback, element)
                 }
             }
@@ -210,7 +219,7 @@ extension StepExecutor {
     func coverClosedByReverseDrag(step: FlowStep, before: SnapshotResponse, after: SnapshotResponse) -> ScrollSearchResult? {
         let sent = (scrollSwipesThisStep ?? 0) + reverseSweepDragsSent
         let base = Self.searchBaselineBundleID(treeSession: before.sessionBundleID, launched: launchedBundleID)
-        if let closed = modalClosedBySearchResult(after, step: step, base: base, viaXCUITest: false, hintJumps: 0, swipes: sent) { return closed }
+        if let closed = modalClosedBySearchResult(after, previous: before, step: step, base: base, viaXCUITest: false, hintJumps: 0, swipes: sent) { return closed }
         guard let (target, _) = LocatorResolver.resolve(step: step, in: after, strictForAssert: true) else { return nil }
         return swipeClosedCoverResult(step: step, element: target, before: before, after: after,
                                       viaXCUITest: false, hintJumps: 0, swipes: sent)
@@ -326,15 +335,16 @@ extension StepExecutor {
         if afterInertialMove, shouldEmptyDrag(for: element, renderer: await emptyDragRenderer(for: element)),
            EmptyDragGeometry.emptyDragIsSafe(x: x, y: y, of: element,
                                 in: snapshot.elements, screen: snapshot.screen),
-           let end = EmptyDragGeometry.emptyDragEnd(of: element, x: x, y: y, searching: step.direction,
-                                       screen: snapshot.screen) {
-            if EmptyDragGeometry.endsInSamePressable(from: (x, y), to: end, of: element, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
+           let stroke = EmptyDragGeometry.emptyDragStroke(of: element, x: x, y: y, searching: step.direction,
+                                             in: snapshot.elements, screen: snapshot.screen) {
+            let (from, end) = stroke
+            if EmptyDragGeometry.endsInSamePressable(from: from, to: end, of: element, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
                                                   alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: snapshot.elements, screen: snapshot.screen) {
-                traceEmptyDrag(sent: false, from: (x, y), to: end, pass: 1)
+                traceEmptyDrag(sent: false, from: from, to: end, pass: 1)
             } else {
-                await emptyDrag(x: x, y: y, toX: end.x, toY: end.y)
-                traceEmptyDrag(sent: true, from: (x, y), to: end, pass: 1)
-                drag = ((x, y), end)
+                await emptyDrag(x: from.x, y: from.y, toX: end.x, toY: end.y)
+                traceEmptyDrag(sent: true, from: from, to: end, pass: 1)
+                drag = (from, end)
             }
         }
         // 空打ちは次のタッチのための操作なので残し、その後の静止待ちだけ飛ばす
@@ -371,11 +381,11 @@ extension StepExecutor {
         if let backJump {
             // dragGesture は量の 0.9 倍が minimumDragDistance を超えないと撃たない(`clipRecoveryMinimumJump`)ので小さい量は広げる
             let widened = (backJump < 0 ? -1.0 : 1.0) * max(abs(backJump), Self.clipRecoveryMinimumJump)
-            let area = keyboardAvoidingViewport(SearchContentRegion.region(step, in: snapshot) ?? snapshot.screen,
-                                                screen: snapshot.screen,
-                                                keyboard: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame,
-                                                                                    in: snapshot.elements, screen: snapshot.screen).frame)
-            if await slowDrag(jump: widened, container: area, screen: snapshot.screen, vertical: true,
+            if let area = keyboardFreeDragArea(insideOpenPanel(SearchContentRegion.region(step, in: snapshot) ?? snapshot.screen, in: snapshot,
+                                                               finger: finger == .up ? .down : .up),
+                                               screen: snapshot.screen,
+                                               keyboard: KeyboardOcclusion.swipeBlockedFrame(in: snapshot)),
+               await slowDrag(jump: widened, container: area, screen: snapshot.screen, vertical: true,
                               avoidingPickerWheelsIn: snapshot.elements, phase: &phase) { sentJump = widened }
         }
         if drag != nil {
@@ -410,16 +420,17 @@ extension StepExecutor {
         let againY = min(stopped.frame.y + stopped.frame.height / 2,
                          fresh.screen.y + fresh.screen.height - ScrollGeometry.bottomUncoveredBand - 1)
         guard EmptyDragGeometry.emptyDragIsSafe(x: againX, y: againY, of: stopped, in: fresh.elements, screen: fresh.screen),
-              let againEnd = EmptyDragGeometry.emptyDragEnd(of: stopped, x: againX, y: againY, searching: step.direction,
-                                               screen: fresh.screen)
+              let againStroke = EmptyDragGeometry.emptyDragStroke(of: stopped, x: againX, y: againY, searching: step.direction,
+                                                    in: fresh.elements, screen: fresh.screen)
         else { return !settled.rested }
-        if EmptyDragGeometry.endsInSamePressable(from: (againX, againY), to: againEnd, of: stopped, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
+        let (againFrom, againEnd) = againStroke
+        if EmptyDragGeometry.endsInSamePressable(from: againFrom, to: againEnd, of: stopped, vertical: EmptyDragGeometry.emptyDragSearchVertical(step),
                                                  alongAxisMinTravel: EmptyDragGeometry.emptyDragMinAlongAxisTravelPt, in: fresh.elements, screen: fresh.screen) {
-            traceEmptyDrag(sent: false, from: (againX, againY), to: againEnd, pass: 2)
+            traceEmptyDrag(sent: false, from: againFrom, to: againEnd, pass: 2)
             return !settled.rested
         }
-        await emptyDrag(x: againX, y: againY, toX: againEnd.x, toY: againEnd.y)
-        traceEmptyDrag(sent: true, from: (againX, againY), to: againEnd, pass: 2)
+        await emptyDrag(x: againFrom.x, y: againFrom.y, toX: againEnd.x, toY: againEnd.y)
+        traceEmptyDrag(sent: true, from: againFrom, to: againEnd, pass: 2)
         return try await !settleAfterScroll(step: step, found: stopped, foundIn: fresh.elements, phase: &phase).rested
     }
 
@@ -493,7 +504,10 @@ extension StepExecutor {
     /// (CMP の XCUITest)、送りの副作用で変わる echo(引っ張って更新の `refresh=N`)が容器の中に入り、
     /// 上端で払うたびに「動いた」に見えて 120 秒の締切まで払い続けた(E2EX-CMP 引っ張って更新)。
     /// 面(other・cell 等)と id の無い・重複する要素はラベルを比べたまま(1面ずつ同じ位置へ並ぶページャ)
-    static func edgeSignature(_ snapshot: SnapshotResponse, contentRegion: FTRect?) -> String {
+    ///
+    /// **縦の送り(`vertical`)では、容器の外の文字表示と固有の id を持つ文字表示の x も比べない**: 中央寄せの回数の表示は、数が変わると
+    /// 文字の幅と一緒に x が 1pt 未満動く(E2EX-Flutter の引っ張って更新で 20 本払い、更新が 9 回走った)。横の送りでは x が動きの証拠なので比べる
+    static func edgeSignature(_ snapshot: SnapshotResponse, contentRegion: FTRect?, vertical: Bool) -> String {
         let stacked = OcclusionGeometry.stackedRefs(snapshot.elements)
         var idCounts: [String: Int] = [:]
         for element in snapshot.elements { if let id = element.identifier { idCounts[id, default: 0] += 1 } }
@@ -505,13 +519,14 @@ extension StepExecutor {
             }
             .map { element -> String in
                 let base = "\(element.type)|\(element.frame.x),\(element.frame.y)"
+                let isText = ElementInfo.normalizedType(element.type) == "staticText"
+                let textBase = vertical ? "\(element.type)|\(element.frame.y)" : base
                 if let region = contentRegion,
                    !region.containsClosed(x: element.frame.centerX, y: element.frame.centerY) {
-                    return base
+                    return isText ? textBase : base
                 }
-                if let id = element.identifier, idCounts[id] == 1,
-                   ElementInfo.normalizedType(element.type) == "staticText" {
-                    return base + "|\(id)"
+                if let id = element.identifier, idCounts[id] == 1, isText {
+                    return textBase + "|\(id)"
                 }
                 return base + "|\(element.identifier ?? "")|\(element.label ?? "")"
             }
@@ -704,6 +719,7 @@ extension StepExecutor {
                                    guardingKeyboardIn givenSnapshot: SnapshotResponse? = nil,
                                    step keyboardStep: FlowStep? = nil,
                                    allowsFallback: Bool = true,
+                                   holdingAfterKeyboardClose: Bool = false,
                                    phase: inout PhaseAccumulator) async throws -> Bool {
         let clock = ContinuousClock()
         var requestedPath = givenPath, keyboardSnapshot = givenSnapshot
@@ -725,6 +741,8 @@ extension StepExecutor {
             path = try await keyboardSafePath(path, direction: direction, in: keyboardSnapshot,
                                               step: keyboardStep, phase: &phase)
         }
+        // 閉じた回は送らずに返す(呼び手は `keyboardClosedBeforeSwipe` を見て、閉じた後の木で対象を照合してから軌跡を作り直す)
+        if holdingAfterKeyboardClose, keyboardClosedBeforeSwipe != nil { return false }
         // キーボードの帯へ寄せた後の始点で見る(寄せた始点がホイールに落ちることもある)
         var pickerNote: StepNote?
         if let keyboardSnapshot { (path, pickerNote) = avoidingPickerWheelStart(path, direction: direction, intent: intent, in: keyboardSnapshot) }

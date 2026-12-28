@@ -29,6 +29,17 @@ final class RowStatePartTests: XCTestCase {
         XCTAssertEqual(part([row, offSwitch]), 2)
     }
 
+    /// Compose のタブ: 選ばれると部品のラベルが消え、中の文字だけが名前を持つ
+    func testATextIsJudgedByTheUnlabelledControlThatHoldsOnlyIt() {
+        let frame = FTRect(x: 426, y: 1224, width: 426, height: 144), textFrame = FTRect(x: 556, y: 1265, width: 167, height: 61)
+        func outer(_ elements: [ElementInfo]) -> Int? { RowStatePart.outer(of: elements[1], in: elements, isAndroid: true)?.ref }
+        let tab = el(1, "other", label: nil, checked: true, frame), text = el(2, "staticText", label: "メディア", textFrame)
+        XCTAssertEqual(outer([tab, text]), 1)
+        XCTAssertNil(outer([el(1, "other", label: nil, frame), text]), "包む部品が状態を持たない")
+        XCTAssertNil(outer([tab, text, el(3, "staticText", label: "12件", FTRect(x: 560, y: 1330, width: 60, height: 30))]), "文字が2つ = 行")
+        XCTAssertNil(outer([el(1, "other", label: "別", checked: true, frame), text]), "包む部品が別の名前を持つ")
+    }
+
     func testOtherShapesKeepTheMatchedElement() {
         XCTAssertNil(part([row]), "0個")
         XCTAssertNil(part([row, onSwitch, el(3, "checkBox", label: "別", checked: false, FTRect(x: 40, y: 1555, width: 90, height: 90))]), "2個")

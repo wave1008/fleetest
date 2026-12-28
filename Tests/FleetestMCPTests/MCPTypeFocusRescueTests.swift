@@ -121,6 +121,20 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         XCTAssertEqual(typeCalls(), ["type(ref:9,text:W3)"], "消去後の木から引き直した ref で撃つ: \(driver.calls)")
     }
 
+    /// タップで上がるキーボードが欄を動かし、消去が stale-ref(撃つ前の断り)で断られたら、読み直して1回だけやり直す
+    func testAStaleRefOnTheRescuedClearIsRetriedOnceOnAFreshRead() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        let before = driver.calls.count
+        let shifted = Self.relabel(screen(focusOn: 1), from: 3, to: 9)
+        driver.scriptedSnapshots = [screen(focusOn: 1), shifted, shifted, Self.relabel(screen(focusOn: 3, innerValue: "W3"), from: 3, to: 9)]
+        driver.clearInputErrors = [DriverError.staleRef(detail: "moved")]
+        _ = try await server.call(tool: "ft_type", args: ["text": "W3"])
+        XCTAssertEqual(driver.calls[before...].filter { $0.hasPrefix("clearInput(") }, ["clearInput(ref:3)", "clearInput(ref:9)"], "\(driver.calls)")
+        XCTAssertEqual(typeCalls(), ["type(ref:9,text:W3)"], "\(driver.calls)")
+    }
+
     /// 救済の欄を消した後に引き直せなければ、救済の木の古い ref で撃たずに断る(別の要素へ打つ = MN-92.4)
     func testRescuedFieldLostAfterTheClearIsNotTypedInto() async throws {
         driver.snapshotResponse = screen(focusOn: 1)

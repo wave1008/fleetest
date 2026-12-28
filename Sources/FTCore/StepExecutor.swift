@@ -156,12 +156,17 @@ public final class StepExecutor {
     public var dialogSearchGateWindowLines: (@Sendable (_ lastLaunchedApp: String?) -> [String])?
     /// このステップが解決に読んだ木(`freshSnapshot` / `assertionSnapshot` が最後に読んだもの)とその持ち主。execute の入口で戻す
     var lastTreeThisStep: SnapshotResponse?
+    /// 対象を持たない操作(ジェスチャ・flick・swipe・pressEnter)が撃つ前に読んだ木。`lastTreeThisStep` を使う判定へは混ぜない
+    var treeBeforeSendThisStep: SnapshotResponse?
     var lastTreeOwnerThisStep: String? {
         lastTreeThisStep?.sessionBundleID
     }
 
     public func noteAppLaunched(bundleID: String? = nil) {
-        if let bundleID { launchedBundleID = bundleID }
+        if let bundleID {
+            launchedBundleID = bundleID
+            noteAppInFront(bundleID: bundleID)
+        }
         urlSentWithoutPackage = false
         semanticsOrderUnavailableApp = nil
         semanticsOrderCache = nil
@@ -170,6 +175,14 @@ public final class StepExecutor {
         armUnregisteredSystemAlertProbe()
         firstFrameGatePending = true
         pendingLaunchSettle = true
+    }
+
+    /// 以後の判定(フレームワークで割れる物)を、前面に来たアプリの答えに替える。起こした回だけでなく、対象アプリへ戻った回
+    /// (アイコン・openURL)も呼ぶ = 呼ばないと前に起こした別のアプリの答えのまま判定する
+    public func noteAppInFront(bundleID: String) {
+        guard let uiFrameworkForApp else { return }
+        uiFramework = uiFrameworkForApp(bundleID)
+        if let renderCollapseCheckForFramework { renderCollapseCheckEnabled = renderCollapseCheckForFramework(uiFramework) }
     }
 
     /// [occlusion-guard] launch 系の**直前**の絵と木を、凍結フレーム検知の基準として控える(Android だけ)。
@@ -375,7 +388,9 @@ public final class StepExecutor {
     /// 対象アプリの UI フレームワーク(`AppUIFrameworkQuery` の答え。nil = 不明)。
     /// アプリ単位の判定(空打ち・整定のしきい値・待つ間の読み直しの迂回・`PaintOrder.isReal` 等)の入力で、
     /// 要素単位の申告(`ElementInfo.renderer`)が無い所の答え。不明のまま判定に持ち込まない
-    let uiFramework: AppUIFramework?
+    private(set) var uiFramework: AppUIFramework?
+    /// launch 系で起こしたアプリの答え(プロファイルと別のアプリを起こしたら判定もそのアプリの答えにする)。nil = 差し替えない
+    public var uiFrameworkForApp: ((String) -> AppUIFramework?)?
 
     /// 要素が現れる・値が変わるのを**待つ間の 2 回目以降の読み**で、ドライバのキャッシュを迂回するか。
     /// Android の Compose は、新しく出たノードを a11y のキャッシュへ 800ms 以上出さない
@@ -744,6 +759,8 @@ public final class StepExecutor {
     var readableVisionWaitRanOutThisStep = false
     /// 描画崩壊を確かめるか(Simulator の iOS だけ。FTRuntime が立てる。既定は確かめない)
     public var renderCollapseCheckEnabled = false
+    /// フレームワークが替わったとき(`noteAppInFront`)に `renderCollapseCheckEnabled` を決め直す口。nil = 替えない
+    public var renderCollapseCheckForFramework: ((AppUIFramework?) -> Bool)?
     /// 描画の状態(白紙・文字消え)を公表する口(FTRuntime が `DeviceScreenStateStore` へ繋ぐ)。nil = 公表しない
     /// (実機・dry-run)。引数 nil = 公表を消す。**赤にするかは `renderCollapseCheckEnabled` が決め、これは別**
     public var screenStatePublisher: (@Sendable (DeviceScreenState?) -> Void)?
@@ -926,6 +943,9 @@ public final class StepExecutor {
     /// このステップの相手そのものを先に押した宣言の鍵(押した要素が、押す前の木でステップのロケータにも一致した)。
     /// 見つからない失敗(`.notFound`)のときだけ注記に出す。後から別の宣言が閉じると `interruptNote` は変わるので別に控える
     private var interruptPressedStepTarget: String?
+    /// 閉じる直前の木でこのステップの相手が解決でき、閉じて整定した木に居なくなった宣言の鍵(`closedWithInterruptionHint` が使う)。
+    /// 検出の対象が残った回・整定した木が上限で間引かれた回は、一緒に消えたと言えないので控えない
+    private(set) var interruptTookStepTarget: String?
     /// このステップのロケータ(代替を含む)。上の判定の材料
     private var interruptStepLocators: [FlowLocator] = []
     /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptDismissalLimit.maxPerStep`)
@@ -1105,12 +1125,14 @@ public final class StepExecutor {
     var tapTargetBeforeThisStep: ElementInfo?
     /// このステップが始まる前の、tap のステップが叩いた要素だけ(type / clearInput が触った欄は含めない)
     var tapStepTargetBeforeThisStep: ElementInfo?
-    /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダル(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)/ 申告の無い iOS の木(XCUITest)のシートの暗幕(`SheetScrim`)/ 探索の始めの木に送れる一覧があったか(無ければ「scrollFrame: で名指せ」を言わない)。どれも探索の入口で捨てる
-    var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: ModalScopeCover?, androidCoverAtSearchStart: AndroidSearchCover?, scrimAtSearchStart: ElementInfo?, searchStartTreeHasList = true
+    /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダルとそのときの木(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)/ 申告の無い iOS の木(XCUITest)のシートの暗幕(`SheetScrim`)/ 探索の始めの木に送れる一覧があったか(無ければ「scrollFrame: で名指せ」を言わない)。どれも探索の入口で捨てる
+    var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: (scope: ModalScopeCover, elements: [ElementInfo])?, androidCoverAtSearchStart: AndroidSearchCover?, scrimAtSearchStart: ElementInfo?, searchOpenCover: OpenCoverContent?, searchStartTreeHasList = true
     /// 直近のスクロール探索で、覆いの正体が外側の一覧による見切れ(`TapTargetGeometry.clippedByOuterScroller`)だったか / 対象を窓の外に持つ横の棚のセレクタ(探索中の木で見た。失敗時の木には居ないことがある)。探索の入口で捨てる
     var scrollSearchBuriedByOuterList = false, scrollSearchTargetShelf: String?, scrollSearchUnderKeyboard = false, scrollSearchOnlyAreaSwept: FTRect?
     /// 直近のスクロール探索の回ごとの事実(対象が木に居たか・枠・見つかったにしなかった理由)。探索の失敗文の末尾に出す(測る口)。探索の入口で捨てる
     var scrollSearchTrace: [String] = []
+    /// 直近のスクロール探索で、相対セレクタの相手が画面に固定で浮いた物だったか(`RelativeTargetDrift`)。探索の入口で捨てる
+    var scrollSearchRelativeDrift = RelativeTargetDrift()
     /// 直近のスクロール探索で、見切れの寄せの直後に対象が木から居なくなった(`clipRecoveryTargetVanished`)。探索の入口で捨てる
     var scrollSearchClipRecoveryVanished = false
     /// 直前の type / clearInput が叩いた欄(`InputFocusRescue.tapFocusedIt` の priorTap に使う)。次の手の入口で捨て、type / clearInput が撃つ直前に立て直す
@@ -1122,6 +1144,8 @@ public final class StepExecutor {
     /// (pressEnter・hideKeyboard の最後の手段・追記の改行)。
     /// 画面へ触る操作・欄を置き換える type・画面を移すコマンドが捨てる(追記・hideKeyboard・検証は、残った中身も焦点も変えない)
     public let typedOverLeftover = LockedValue(false)
+    /// 直前の type が入れた文字(`typedOverPreviousType` の注記の根拠)
+    var typedTextMemory = TypedTextMemory()
     /// このステップが始まる前の `lastTypedField`
     var typedFieldBeforeThisStep: ElementInfo?
     /// 直前に叩いた欄(`tapTargetBeforeThisStep` = `lastTapTarget` か `lastFieldTouchTarget`)を叩く直前の木(`InputFocusRescue` の `before`)。
@@ -1323,7 +1347,7 @@ public final class StepExecutor {
         } else if failed, resentRefusedInputThisStep {
             parts.append("the interruption appeared before the input reached the field, so the input was sent again after closing it"
                 + " (only input that had entered nothing is sent again)")
-        } else if failed, interruptDismissalTotal > 0 {
+        } else if failed, interruptDismissalTotal > 0, failureKindThisStep != .notFound || interruptTookStepTarget == nil {
             parts.append("the interruption appeared during this step"
                 + " — an interaction sent just before it may have been swallowed by it"
                 + " (nothing was re-sent: repeating it could double-fire)")
@@ -1383,7 +1407,8 @@ public final class StepExecutor {
             }
             onInterruptionPressed?("closed the declared interruption \(key)")
             // 押した要素が、同じ木でこのステップの相手でもあったか(見つからない失敗のときに言う)
-            if LocatorResolver.matchFirst(interruptStepLocators, in: snapshot)?.ref == target.ref { interruptPressedStepTarget = key }
+            let stepTargetBefore = LocatorResolver.matchFirst(interruptStepLocators, in: snapshot)
+            if stepTargetBefore?.ref == target.ref { interruptPressedStepTarget = key }
             // 数えるのは**届いたと分かったときだけ**(届いたか分からない・断られた手は上の catch で抜ける)。整定が投げても数えは残す
             let usedUp = interruptHandlers[index].noteClosed()
             if usedUp { interruptHandlers.remove(at: index) }
@@ -1406,6 +1431,8 @@ public final class StepExecutor {
             // 使い切って外れる宣言には次の機会が無いので、1回目でも残っていることを言う
             let stillShown = handler.matchDetect(in: snapshot) != nil
             if !stillShown { goneInterruptionKeys.insert(key) }
+            if !stillShown, stepTargetBefore != nil, snapshot.truncatedCount == 0,
+               LocatorResolver.matchFirst(interruptStepLocators, in: snapshot) == nil { interruptTookStepTarget = key }
             if stillShown, lastDismissedInterrupt == key || usedUp {
                 interruptStuck = true
                 interruptDismissals[key] = InterruptDismissalLimit.maxPerStep
@@ -1426,6 +1453,7 @@ public final class StepExecutor {
         }
         interruptNote = nil
         interruptPressedStepTarget = nil
+        interruptTookStepTarget = nil
         interruptStepLocators = locators
         interruptDismissals = [:]
         goneInterruptionKeys = []

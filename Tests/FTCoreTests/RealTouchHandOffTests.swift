@@ -18,6 +18,13 @@ final class RealTouchHandOffTests: XCTestCase {
         /// 同じ id の行をもう1つ(y = この値)載せる
         let twinRowY: Double?
         let keyboard: FTRect?
+        /// 読むたびに返す要素(尽きたら最後の1枚)。空なら rowY の木
+        var scripted: [[ElementInfo]] = []
+        /// 経った時間で返す要素(読みは一瞬で返る = in-app)
+        var moving: ((Duration) -> [ElementInfo])?
+        private var firstRead: ContinuousClock.Instant?
+        /// ref の tap を断った後は、どの読みにも要素が居ない
+        var goneAfterRefusal = false
         init(refTapError: Error? = nil, coordinateTapError: Error? = nil, rowY: Double? = 400,
              twinRowY: Double? = nil, keyboard: FTRect? = nil) {
             self.refTapError = refTapError
@@ -35,6 +42,17 @@ final class RealTouchHandOffTests: XCTestCase {
         func isAppForeground(bundleID: String) async throws -> Bool { true }
         func snapshot() async throws -> SnapshotResponse {
             snapshots += 1
+            if let moving {
+                let began = firstRead ?? .now
+                firstRead = began
+                return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                        elements: moving(.now - began), truncatedCount: 0)
+            }
+            if !scripted.isEmpty {
+                let now = goneAfterRefusal && refTaps > 0 ? [] : scripted.count > 1 ? scripted.removeFirst() : scripted[0]
+                return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
+                                        elements: now, truncatedCount: 0)
+            }
             let elements = [(1, rowY), (2, twinRowY)].compactMap { ref, y in
                 y.map { ElementInfo(ref: ref, type: "button", identifier: "row", label: "行",
                                     value: nil, placeholder: nil, enabled: true,
@@ -103,7 +121,138 @@ final class RealTouchHandOffTests: XCTestCase {
         XCTAssertEqual(td.coordinateTaps.first?.1, 522)
     }
 
-    /// 同じ要素と照合できなければ撮った時の枠の中心(XCUITest の木に一意の id が無い)
+    /// 日のマスの形(id 無し・ラベルだけ)で、読むたびに枠が変わる木
+    private func dayElement(_ x: Double) -> ElementInfo {
+        ElementInfo(ref: 1, type: "button", identifier: nil, label: "2月10日", value: nil, placeholder: nil, enabled: true,
+                    frame: FTRect(x: x, y: 380, width: 40, height: 40), depth: 0)
+    }
+
+    /// Web の日付ピッカーのめくりの途中: 容器(28〜374)の右端に細く残った「15日」は、止まると左の列へ動く
+    private func calendar(_ dayX: Double?) -> [ElementInfo] {
+        func cell(_ ref: Int, _ label: String, _ x: Double, _ y: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "button", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: y, width: 47, height: 40), depth: 2)
+        }
+        return [ElementInfo(ref: 1, type: "scrollView", identifier: "grid", label: nil, value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 28, y: 300, width: 346, height: 300), depth: 1, scrollable: true),
+                cell(3, "3日", 100, 420), cell(4, "4日", 150, 420)] + (dayX.map { [cell(2, "15日", $0, 340)] } ?? [])
+    }
+
+    private func tapDay15(_ xs: [Double?]) async -> (StepOutcome, Fake) {
+        let inApp = Fake()
+        inApp.scripted = xs.map(calendar)
+        let outcome = await StepExecutor(driver: inApp, typeDriver: nil, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "tap", locator: FlowLocator(label: "15日"), timeout: 1))
+        return (outcome, inApp)
+    }
+
+    /// 中心が容器の外の対象は、止まるまで読み直してから押す(撮った時の枠の見えている部分 = 隣の日を押さない)
+    func testATargetPartlyOutsideItsContainerIsReadAgainUntilItStops() async {
+        // 2回目の読みでも中心は容器の外(1回読み直しただけで押すと、見えている部分 = 隣の日を座標で押す)
+        let (outcome, inApp) = await tapDay15([368, 360, 352, 271, 271])
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(inApp.coordinateTaps.isEmpty, "めくりの途中の枠を押した: \(inApp.coordinateTaps)")
+        XCTAssertEqual(inApp.refTaps, 1)
+    }
+
+    /// 読みが一瞬で返る木でも、0.8 秒動き続ける対象を途中で押さない(回数で数えると動きが終わる前に尽きる)
+    func testAFastTreeDoesNotRunOutOfRereadsWhileTheTargetIsStillMoving() async {
+        let inApp = Fake()
+        inApp.moving = { elapsed in
+            let t = Double(elapsed.components.attoseconds) / 1e18 + Double(elapsed.components.seconds)
+            return self.calendar(t < 0.8 ? 370 - t * 15 : 271)
+        }
+        let outcome = await StepExecutor(driver: inApp, typeDriver: nil, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "tap", locator: FlowLocator(label: "15日"), timeout: 1))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(inApp.coordinateTaps.isEmpty, "めくりの途中の枠を押した: \(inApp.coordinateTaps)")
+        XCTAssertEqual(inApp.refTaps, 1)
+        XCTAssertFalse((outcome.driverFallback ?? "").contains(ElementCorrespondence.stillMovingNote))
+    }
+
+    /// 上限まで動き続ける対象は押して、動いていた事実を注記に残す
+    func testATargetThatNeverStopsIsPressedWithANote() async {
+        let inApp = Fake()
+        // 読むたびに 10pt ずれる(時間で動かすと、読みの間によっては「止まった」と読む)。どちらの位置も中心は容器の外・一部は中
+        let reads = LockedValue(0)
+        inApp.moving = { _ in
+            self.calendar(reads.withLock { $0 += 1; return $0 } % 2 == 0 ? 352 : 362)
+        }
+        let outcome = await StepExecutor(driver: inApp, typeDriver: nil, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "tap", locator: FlowLocator(label: "15日"), timeout: 1))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(inApp.coordinateTaps.count, 1)
+        XCTAssertTrue((outcome.driverFallback ?? "").contains(ElementCorrespondence.stillMovingNote), outcome.driverFallback ?? "nil")
+    }
+
+    /// 端に細く残った対象が、読み直すと容器の外へ出切っていたら押さない(枠の中心は隣の物の上)
+    func testATargetThatLeftItsContainerWhenReadAgainIsNotTapped() async {
+        let (outcome, inApp) = await tapDay15([370, 400, 400])
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.description.contains("moved completely out of the container"), message.description)
+        XCTAssertTrue(inApp.coordinateTaps.isEmpty)
+        XCTAssertEqual(inApp.refTaps, 0)
+    }
+
+    /// 対照: 止まっている対象は従来どおり見えている部分の中心を押し、読み直しは1回だけ
+    func testAStillTargetPartlyOutsideItsContainerIsTappedAtItsVisiblePart() async {
+        let (outcome, inApp) = await tapDay15([355])
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(inApp.coordinateTaps.map(\.0), [364.5])
+        XCTAssertEqual(inApp.snapshots, 2)
+    }
+
+    /// 読み直した木に居なければ押さない
+    func testATargetGoneWhenReadAgainIsNotTapped() async {
+        let (outcome, inApp) = await tapDay15([360, nil])
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.description.contains("Nothing was tapped"), message.description)
+        XCTAssertTrue(inApp.coordinateTaps.isEmpty)
+    }
+
+    private func tapDay(inAppX: [Double?], xcX: [Double?], goneAfterRefusal: Bool = false) async -> (StepOutcome, Fake, Fake) {
+        let inApp = Fake(refTapError: refusal), td = Fake()
+        inApp.scripted = inAppX.map { $0.map { [dayElement($0)] } ?? [] }
+        inApp.goneAfterRefusal = goneAfterRefusal
+        td.scripted = xcX.map { $0.map { [dayElement($0)] } ?? [] }
+        let outcome = await StepExecutor(driver: inApp, typeDriver: td, isAndroid: false, tunables: RunTunables()).execute(
+            FlowStep(action: "tap", locator: FlowLocator(label: "2月10日"), timeout: 1))
+        return (outcome, inApp, td)
+    }
+
+    /// 横へめくられる途中: 撮った時は x=213、今は動いている = 2回続けて同じ枠になった所を押す(撮った時の枠でも、途中の枠でもない)
+    func testAMovingElementIsPressedWhereItCameToRest() async {
+        let (outcome, _, td) = await tapDay(inAppX: [213], xcX: [180, 150, 133, 133])
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(td.coordinateTaps.map(\.0), [153])
+    }
+
+    /// in-app が断った後の読み直しで、一覧の外へ出切っていたら送らない(枠の中心は隣の物の上)
+    func testNothingIsSentWhenTheElementCameToRestOutsideItsContainer() async {
+        // 271 = in-app の木だけが撮った時の枠のまま(XCUITest の木が外へ出たと言ったら、in-app の木で引き直さない)
+        for inAppAfter in [400.0, 271] {
+            let inApp = Fake(refTapError: refusal), td = Fake()
+            td.scripted = [340, 400, 400].map(calendar)
+            inApp.moving = { _ in self.calendar(inApp.refTaps == 0 ? 271 : inAppAfter) }
+            let outcome = await StepExecutor(driver: inApp, typeDriver: td, isAndroid: false, tunables: RunTunables()).execute(
+                FlowStep(action: "tap", locator: FlowLocator(label: "15日"), timeout: 1))
+            guard case .failed(let reason) = outcome.status else { XCTFail("\(inAppAfter): \(outcome.status)"); continue }
+            XCTAssertTrue(reason.description.contains("nothing was sent"), reason.description)
+            XCTAssertEqual(inApp.refTaps, 1)
+            XCTAssertTrue(td.coordinateTaps.isEmpty)
+        }
+    }
+
+    /// 今どこに居るか決まらなければ送らない(撮った時の枠を押すと、そこへ来た別の要素が押される)
+    func testNothingIsSentWhenTheElementCannotBeFoundAgain() async {
+        let (outcome, inApp, td) = await tapDay(inAppX: [213], xcX: [nil], goneAfterRefusal: true)
+        XCTAssertEqual(inApp.refTaps, 1)
+        guard case .failed(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(reason.contains("nothing was sent"), reason)
+        XCTAssertTrue(td.coordinateTaps.isEmpty)
+    }
+
+    /// XCUITest の木で照合できなければ、in-app の木を撮り直して同じ枠に居ることを確かめて押す
     func testRealTouchFallsBackToTheSnapshotFrameWhenNotReResolved() async {
         let inApp = Fake(refTapError: refusal, rowY: 400)
         let td = Fake(rowY: nil)
@@ -113,7 +262,7 @@ final class RealTouchHandOffTests: XCTestCase {
         XCTAssertEqual(td.coordinateTaps.first?.1, 422)
     }
 
-    /// in-app の木で id が一意でなければ XCUITest の木との照合を使わない(別の行の枠を押さない)= 撮った時の枠の中心
+    /// in-app の木で id が一意でなければ XCUITest の木との照合を使わない(別の行の枠を押さない)= in-app の撮り直しで同じ枠に居る方
     func testDuplicateIDInTheInAppTreeKeepsTheSnapshotFrame() async {
         let inApp = Fake(refTapError: refusal, rowY: 400, twinRowY: 600)
         let td = Fake(rowY: 500)

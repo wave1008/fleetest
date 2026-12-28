@@ -1,0 +1,97 @@
+{
+  "id": "x1228-aultra-r3F4",
+  "finding": "Android の Flutter で、2行に折り返した文中リンクへの linkText のタップが行の境目(リンクの字の外)を押して ✅(2026-12-28 の探索 aultra r3 F4。DSL 7/7・MCP 2/2)。撃った後は font_scale を 1.0 へ戻す",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "settings",
+          "put",
+          "system",
+          "font_scale",
+          "1.5"
+        ],
+        "seconds": 1
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2ey.flutter"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.flutter"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_links' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "forms": [
+    {
+      "name": "規約のリンク(所見の手順)",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#txt_terms",
+            "linkText": "プライバシーポリシー"
+          }
+        ]
+      ],
+      "expect": [
+        "link=privacy"
+      ]
+    },
+    {
+      "name": "URL",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#txt_post",
+            "linkText": "https://example.com/a"
+          }
+        ]
+      ],
+      "expect": [
+        "link=url"
+      ]
+    },
+    {
+      "name": "ft_batch の tap",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#txt_terms' linkText: 'プライバシーポリシー'"
+          }
+        ]
+      ],
+      "expect": [
+        "link=privacy"
+      ]
+    }
+  ],
+  "redConfirmed": false,
+  "redNote": "直す前の版での赤は DSL run 20261228-101631Z-04cd536d・20261228-102057Z-5530a5c5(7/7)と MCP 2/2。このケースを直しを外した版では撃っていない"
+}

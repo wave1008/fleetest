@@ -178,7 +178,8 @@ scrollY=11・pageTop=10.66・offsetTop=10.66 で枠が 11pt 上へずれた。�
 - **1つに読める文字は1ノードにする**(DR-390)。Chromium の accname は
   `<td><span>19</span> / <span>24</span></td>` を「19 / 24」1件で出すが、素の DOM 走査は
   葉ごとに3件出す。直に書いた文字のある塊は**文**として全体を1件にし、中の部品(リンク・`#id`・押せる印)も
-  その子として載せる(`addSentences`)。包まれた文字だけの塊は、書式・囲み・改行・0.25em 以上の余白で
+  その子として載せる(`addSentences`)。文の端に置いた囲みのある箱(札・ボタン。`inline-block`)は文と分ける(`sentenceOf`。前後を同じ行の文字に挟まれた箱・
+  行内に流れる背景・欄の名前は分けない)。文の途中の書式の違う部分と `<br>` で分けた行は、全体を残したまま子としても載せる(`visitParts` の `styled`・`linesOf`。大きさの違う要素があれば、直に書いた側も載せる = `visitPieces`。印 `sentencePart` を付け、選ぶ・数える・`[n]` では、ほかに一致があれば外す = `LocatorResolver.droppingSentenceParts`。在る・無いの判定は部分も見る。相対セレクタは、その方向に本物が無いときだけ、文字で指した部分を採る(基準の文の中の部分は除く。基準が部分なら、包む文やカードは除き、同じ文のほかの部分を隣として見る。`resolveRelative`)。要素の上限(120)で間引くときは、部分を本物の文字より先に捨てる(`BridgeSnapshotThinning.tier`)。押せる物そのもの・欄の名前の行と、全体が同じ書式の文は足さない。押せるカードの中がカードと同じ1つの文だけなら、文は外して部分をカードの子にする)。包まれた文字だけの塊は、書式・囲み・改行・0.25em 以上の余白で
   分かれて見えれば部品ごと、そうでなければ1件(`addWriting`・`looksApart`)
 - **親子は `Node.host` で運ぶ**(DOM の親子ではなく「どの載せた要素の中か」)。ホスト側が木の深さにし、
   数える・押す側(DR-389)が使う。送れる枠を跨ぐ親子は作らない
@@ -217,6 +218,12 @@ scrollY=11・pageTop=10.66・offsetTop=10.66 で枠が 11pt 上へずれた。�
 
 ### 部品ごとの操作の経路
 
+- **枠の縁で中心の隠れた部品は、枠を見えている部分へ詰める**(操作する点が枠の中心なので要る)。詰める前の枠は `ElementInfo.untrimmedFrame` に
+  載せ、探索の見切れの判定だけが読む(`TrimmedWebTarget`。包む枠がその向きへまだ送れると申告しているときに限り、距離どおりのドラッグ2本まで。
+  寄せられなければ見つかったまま)。Android は組み立て(`WebViewDOM.elements`)でも枠で切るが、中心の見えている物を切っただけの回には載せない
+- **Compose・Flutter・RNCWebView に載った WebView の欄は、XCUITest が座標で押す**。押す前後に in-app ブリッジの `POST /pagefocus` でページの焦点を聞き、
+  移ってから打つ・消す(`WebViewDelegatingDriver.tapField`。上限 `FocusWait.waitSeconds`。移っていれば待たない)。移らなければ打たずに 409。
+  セレクタなしの `type` は押す相手が無いので確かめない
 - **空の contenteditable は、XCUITest の値が改行1つになる**(詰め物の `<br>`。削除で消えない)。欄の右端を押してから消しても減らなければ空とみなす(`BlindDeletePolicy.isWebFillerBreak`。Flutter の iOS で実測)
 - **書式の付く欄(contenteditable)**: Android のアプリ内 WebView は、ここだけ CDP の `Input.insertText` で打つ(`AndroidPageInput`)。`SET_TEXT` は
   画面の文字を変えるがページに input イベントが届かない。`role="textbox"` だけの欄も `textView` として出すのは、この経路を選ぶため

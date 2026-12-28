@@ -23,6 +23,15 @@ private final class DOMPrimaryDriver: AppDriver, @unchecked Sendable {
         self.log = log
     }
 
+    /// 押す前の問い(点つき)と押した後の問い(点なし)の答え。押した後は順に使い、尽きたら最後を繰り返す
+    var markAnswer: PageFocusAnswer? = .marked
+    var focusAnswers: [PageFocusAnswer?] = [.moved]
+    func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? {
+        guard request.x == nil else { log.entries.append("primary.mark(\(request.x!),\(request.y ?? -1))"); return markAnswer }
+        log.entries.append("primary.focusMoved")
+        return focusAnswers.count > 1 ? focusAnswers.removeFirst() : focusAnswers[0]
+    }
+
     func snapshot() async throws -> SnapshotResponse {
         snapshotCount += 1
         log.entries.append("primary.snapshot")
@@ -60,6 +69,7 @@ private final class DelegatedDriver: AppDriver, @unchecked Sendable {
     func type(ref: Int?, text: String) async throws {
         log.entries.append("delegated.type(\(text))")
     }
+    func clearInput(ref: Int?) async throws { log.entries.append("delegated.clear") }
     func snapshot() async throws -> SnapshotResponse {
         log.entries.append("delegated.snapshot")
         return SnapshotResponse(sessionBundleID: "app",
@@ -171,5 +181,116 @@ final class WebViewTypeReadbackTests: XCTestCase {
 
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("delegated.type") }.count, 1,
                        "別の欄を指す ref の値で判定しないこと: \\(log.entries)")
+    }
+
+    // MARK: - 押した欄へページの焦点が移ったかを聞いてから打つ
+
+    private func make(_ value: String?, after: String? = nil, type: String = "textField")
+        async throws -> (WebViewDelegatingDriver, DOMPrimaryDriver, DOMPrimaryDriver.Log) {
+        func target(_ value: String?) -> ElementInfo {
+            ElementInfo(ref: 1, type: type, identifier: nil, label: nil, value: value, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 20, y: 200, width: 300, height: 40), depth: 2, web: true)
+        }
+        let log = DOMPrimaryDriver.Log()
+        let primary = DOMPrimaryDriver(scripted: [[target(value)], [target(after ?? value)]], log: log)
+        let driver = WebViewDelegatingDriver(primary: primary, delegated: DelegatedDriver(log: log), preActionPing: false)
+        _ = try await driver.snapshot()
+        log.entries = []
+        return (driver, primary, log)
+    }
+
+    private func refusal(_ act: () async throws -> Void) async -> (status: Int, body: String)? {
+        do { try await act() } catch {
+            if case DriverError.badResponse(let status, let body) = error { return (status, body) }
+            XCTFail("\(error)")
+        }
+        return nil
+    }
+
+    func testTypesAndClearsOnlyAfterTheFocusMoved() async throws {
+        let (driver, _, log) = try await make("", after: "ab")
+        try await driver.type(ref: 1, text: "ab")
+        XCTAssertEqual(log.entries, ["primary.mark(170.0,220.0)", "delegated.tap(170.0,220.0)", "primary.focusMoved", "delegated.type(ab)", "primary.snapshot"])
+        XCTAssertNil(driver.lastActionNote)
+        log.entries = []
+        try await driver.clearInput(ref: 1)
+        XCTAssertEqual(log.entries, ["primary.mark(170.0,220.0)", "delegated.tap(170.0,220.0)", "primary.focusMoved", "delegated.clear"])
+    }
+
+    /// 移らなければ打たない・消さない。409 = 主ドライバの断りと同じ形(ホストは XCUITest で行う)
+    func testNeverTypesOrClearsWhileTheFocusIsElsewhere() async throws {
+        // 値を報告しない欄: 押し直さずに断る
+        var (driver, primary, log) = try await make(nil)
+        primary.focusAnswers = [.notMoved]
+        var refused = await refusal { try await driver.type(ref: 1, text: "ab") }
+        XCTAssertEqual(refused?.status, 409)
+        XCTAssertEqual(refused?.body, "the web page's focus did not move to the tapped field, so typing would act on another field")
+        XCTAssertEqual(log.entries, ["primary.mark(170.0,220.0)", "delegated.tap(170.0,220.0)", "primary.focusMoved"])
+        log.entries = []
+        refused = await refusal { try await driver.clearInput(ref: 1) }
+        XCTAssertEqual(refused?.status, 409)
+        XCTAssertFalse(log.entries.contains("delegated.clear"))
+
+        // 値の変わらない欄: 既にある1回の押し直しだけを使い、それでも移らなければ断る
+        (driver, primary, log) = try await make("")
+        primary.focusAnswers = [.notMoved]
+        refused = await refusal { try await driver.type(ref: 1, text: "ab") }
+        XCTAssertEqual(refused?.status, 409)
+        XCTAssertEqual(log.entries.filter { $0.hasPrefix("delegated.tap") }.count, 2)
+        XCTAssertFalse(log.entries.contains("delegated.type(ab)"))
+    }
+
+    func testTheLostFirstTapIsStillRescued() async throws {
+        let (driver, primary, log) = try await make("")
+        primary.focusAnswers = [.notMoved, .moved]
+        try await driver.type(ref: 1, text: "ab")
+        XCTAssertEqual(log.entries.filter { $0 == "delegated.type(ab)" }.count, 1, "打つのは移った後の1回だけ: \(log.entries)")
+        XCTAssertEqual(driver.lastActionNote, "the first tap did not move the page's focus to the WebView field; tapped again before typing")
+    }
+
+    /// 1回目を打った後に焦点を戻せなければ「届いたか不明」= 409 を返して XCUITest にもう一度打たせない
+    func testDoesNotClaimNothingWasTypedAfterTheFirstTyping() async throws {
+        let (driver, primary, log) = try await make("")
+        primary.focusAnswers = [.moved, .notMoved]
+        do {
+            try await driver.type(ref: 1, text: "ab")
+            XCTFail("成功にした")
+        } catch let error as DriverError {
+            guard case .deliveryUnknown = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(log.entries.filter { $0 == "delegated.type(ab)" }.count, 1)
+    }
+
+    /// ページが答えなければ押す前に断る
+    func testRefusesBeforeTappingWhenThePageDoesNotAnswer() async throws {
+        let (driver, primary, log) = try await make("")
+        primary.markAnswer = .noAnswer
+        let refused = await refusal { try await driver.type(ref: 1, text: "ab") }
+        XCTAssertEqual(refused?.status, 409)
+        XCTAssertEqual(log.entries, ["primary.mark(170.0,220.0)"])
+    }
+
+    /// 聞けなかった回は従来どおり打ち、聞けなかったことを注記に残す
+    func testTypesWithANoteWhenTheFocusCannotBeAsked() async throws {
+        for (mark, moved) in [(nil, .moved), (.noPage, .moved), (.marked, nil)] as [(PageFocusAnswer?, PageFocusAnswer?)] {
+            let (driver, primary, log) = try await make("", after: "ab")
+            primary.markAnswer = mark
+            primary.focusAnswers = [moved]
+            try await driver.type(ref: 1, text: "ab")
+            XCTAssertTrue(log.entries.contains("delegated.type(ab)"))
+            XCTAssertEqual(driver.lastActionNote, "could not ask the web page whether its focus moved to the tapped field")
+        }
+    }
+
+    /// 確かめる相手の無い形(押す点に要素が無い・入力欄でない)は聞かない・注記しない
+    func testDoesNotWaitWhenThereIsNothingToConfirm() async throws {
+        let (driver, primary, log) = try await make("", after: "ab")
+        primary.markAnswer = .noTarget
+        try await driver.type(ref: 1, text: "ab")
+        XCTAssertFalse(log.entries.contains("primary.focusMoved"))
+        XCTAssertNil(driver.lastActionNote)
+        let (other, _, otherLog) = try await make("", after: "ab", type: "button")
+        try await other.type(ref: 1, text: "ab")
+        XCTAssertEqual(otherLog.entries, ["delegated.tap(170.0,220.0)", "delegated.type(ab)", "primary.snapshot"])
     }
 }

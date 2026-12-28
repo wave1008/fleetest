@@ -15,6 +15,8 @@ final class TapWaitsForEnabledTests: XCTestCase {
     /// N 回目の snapshot から enabled になるドライバ
     private final class LateEnableDriver: AppDriver, @unchecked Sendable {
         let enabledFrom: Int
+        /// 非 nil = 中に載せる文字(無効とは申告しない = Compose の行)
+        var innerText: String?
         private(set) var snapshotCount = 0
         private(set) var tappedRefs: [Int] = []
         init(enabledFrom: Int) { self.enabledFrom = enabledFrom }
@@ -34,7 +36,9 @@ final class TapWaitsForEnabledTests: XCTestCase {
                                       frame: FTRect(x: 1, y: 1, width: 100, height: 40), depth: 0)
             return SnapshotResponse(sessionBundleID: nil,
                                     screen: FTRect(x: 0, y: 0, width: 400, height: 800),
-                                    elements: [element], truncatedCount: 0)
+                                    elements: [element] + (innerText.map { [ElementInfo(ref: 2, type: "staticText", identifier: nil, label: $0, value: nil, placeholder: nil,
+                                                                                        enabled: true, frame: FTRect(x: 10, y: 10, width: 60, height: 20), depth: 1)] } ?? []),
+                                    truncatedCount: 0)
         }
         func tap(ref: Int) async throws { tappedRefs.append(ref) }
         func tap(x: Double, y: Double) async throws {}
@@ -176,5 +180,20 @@ final class TapWaitsForEnabledTests: XCTestCase {
         XCTAssertNotNil(driver.snapshotCountAtDoubleTap, "撃っていない")
         XCTAssertGreaterThanOrEqual(driver.snapshotCountAtDoubleTap ?? 0, 3, "有効になる前に撃っている")
         XCTAssertTrue(outcome.notes.contains(.waitedForEnabled))
+    }
+
+    /// 文字に一致しても、それを載せた行が無効なら待つ(文字自身は無効と申告されない)。待ち切れなければ押して、無効だったと言う
+    func testWaitsWhenTheRowHoldingTheMatchedTextIsDisabled() async throws {
+        let step = FlowStep(action: "tap", locator: FlowLocator(label: "記事 04", type: "staticText"), timeout: 3)
+        let driver = LateEnableDriver(enabledFrom: 3)
+        driver.innerText = "記事 04"
+        let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step)
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(outcome.notes.contains(.waitedForEnabled), "\(outcome.notes)")
+
+        let ready = LateEnableDriver(enabledFrom: 1)
+        ready.innerText = "記事 04"
+        let direct = await StepExecutor(driver: ready, isAndroid: true, tunables: RunTunables()).execute(step)
+        XCTAssertFalse(direct.notes.contains(.waitedForEnabled), "有効な行の文字では待たない")
     }
 }

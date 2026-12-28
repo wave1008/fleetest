@@ -276,6 +276,8 @@ extension BridgeClient {
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil {
             throw Self.symlinkedContainer(bundleID, path)
         }
+        lastActionNote = nil
+        let cookiesKept = Self.webViewCookiesMayRemain(dataContainer: path)  // 空にする前に読む
         // **ファイルを消しただけでは NSUserDefaults が戻ってくる**: cfprefsd がドメインをメモリに抱えており、次の起動で
         // 消したはずの値を配って plist を書き直す(消して起動を3回で launch_count が 2→3→4)。空にする前に、ドメインを
         // パスで名指しして cfprefsd に消させる。**cfprefsd を起こし直さない**(SpringBoard の外観の部品が壊れる = SimulatorPreferencesFlush 冒頭)
@@ -318,6 +320,22 @@ extension BridgeClient {
         }
         // **黙って緑にしない**: 設定のキャッシュを落とせなかったら「消えた」と言えない
         if let preferencesProblem { throw DriverError.badResponse(status: 500, body: preferencesProblem) }
+        if cookiesKept { lastActionNote = StepNote.webViewCookiesKept.text }  // 読むのは DSL の clearAppData と ft_clear_app_data
+    }
+
+    /// Simulator の WKWebView の Cookie はアプリのコンテナでなく**デバイス全体**の `data/Library/Cookies` にあり、記録に持ち主が
+    /// 無い(他のアプリと共用なので消さない)。残りうると言うのは、このアプリが WebKit のデータを持ち、かつそのストアに記録がある回だけ
+    static func webViewCookiesMayRemain(dataContainer: String) -> Bool {
+        let webKit = try? FileManager.default.contentsOfDirectory(atPath: dataContainer + "/Library/WebKit")
+        guard webKit?.isEmpty == false,
+              let containers = dataContainer.range(of: "/Containers/Data/Application/", options: .backwards) else { return false }
+        let store = dataContainer[..<containers.lowerBound] + "/Library/Cookies/Cookies.binarycookies"
+        guard FileManager.default.fileExists(atPath: String(store)) else { return false }
+        // 形式: "cook" + ページ数(4バイト・big endian)。読めないファイルは「無い」と読まない
+        guard let handle = FileHandle(forReadingAtPath: String(store)) else { return true }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 8), head.count == 8 else { return false }
+        return head.suffix(4).contains { $0 != 0 }
     }
 
     /// install は HTTP エンドポイントを持たず simctl / devicectl の役割。

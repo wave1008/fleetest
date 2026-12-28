@@ -68,6 +68,9 @@ final class BridgeRouterStatusContractTests: XCTestCase {
     func testAppNotRunningStatusIsThrownFromExactlyOneSite() throws {
         XCTAssertEqual(try throwSites(status: 503, in: try routerSource), 1,
                        "503 は requireLiveApp() の1箇所だけ")
+        // 居ないと確かめた回だけ理由を付ける(.unknown は確かめていない)
+        let body = try XCTUnwrap(handlerBody("requireLiveApp()", in: try routerSource))
+        XCTAssertTrue(body.contains("reason: state == .notRunning ? BridgeAPI.appNotRunningReason : nil"), body)
     }
 
     /// **取得系はセッションのアプリが前面のときだけ木を撮る**(`requireForegroundApp`)。

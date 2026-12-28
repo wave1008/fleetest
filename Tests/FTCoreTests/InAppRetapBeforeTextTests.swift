@@ -95,10 +95,13 @@ final class InAppRetapBeforeTextTests: XCTestCase {
         let runner = try String(contentsOf: root.appendingPathComponent("Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"),
                                 encoding: .utf8)
         let guarded = "let point = try focusTapPointOffKeyboard(ref: ref, centre: try resolvePoint(ref: ref, x: nil, y: nil), fresh: fresh)\n"
-        // type は叩く前に DR-344 の焦点の控え(3行)を挟む。叩く点は guarded の point のまま
+        // type は叩く前に DR-344 の焦点の控え(6行)を挟む。叩く点は guarded の point のまま
         let landing = "            // 待ちを飛ばす経路(DR-344)で入力欄を叩くときだけ、叩く前の焦点を控えて叩いた欄に焦点が乗るまで見る\n"
             + "            let landing = QuiescenceWait.skipping && refElements[ref].map(TypeReadback.isTextInput) == true\n"
-            + "            let markBefore = landing ? Self.focusMark(app) : nil\n"
+            + "            // キーボードが出ているのに木のどの欄も焦点を持たない = 焦点の欄が画面の外。そのときも控える(叩いても移らないと\n"
+            + "            // 前の欄へ打つ。木に居ないので `anotherInputHadFocus` では気づけない)\n"
+            + "            let focusOffTree = fresh?.keyboardFrame != nil && !refElements.values.contains { $0.focused == true }\n"
+            + "            let markBefore = landing || focusOffTree ? Self.focusMark(app) : nil\n"
         XCTAssertEqual(runner.components(separatedBy: guarded + landing + "            Self.tapBeforeTyping(coordinate(app, point))").count - 1, 1, "type")
         XCTAssertEqual(runner.components(separatedBy: guarded + "                let focusBefore = Self.focusMark(app)\n"
             + "                Self.tapBeforeTyping(coordinate(app, point))").count - 1, 1, "clear")

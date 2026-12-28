@@ -927,7 +927,7 @@ extension MCPServer {
         guard let frame = args["scrollFrame"] as? String else { return after }
         // 構文が誤りなら前の木(探索は門 validateScrollFrameArg で既に断っている)
         guard let locator = (try? Self.parseSelectorArgument(frame, argument: "scrollFrame"))?.primary else { return before }
-        let inAfter = !(LocatorResolver.candidates(locator, elements: after.elements) ?? []).isEmpty
+        let inAfter = !(LocatorResolver.candidates(locator, elements: after.elements, screen: after.screen) ?? []).isEmpty
         return inAfter ? after : before
     }
 

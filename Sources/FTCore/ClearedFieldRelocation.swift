@@ -27,10 +27,20 @@ public enum ClearedFieldRelocation {
     public static func relocate(_ element: ElementInfo, in elements: [ElementInfo], before: [ElementInfo],
                                 locate: (() -> ElementInfo?)? = nil) -> ElementInfo? {
         func only(_ matches: [ElementInfo]) -> ElementInfo? { matches.count == 1 ? matches[0] : nil }
-        if let id = element.identifier, !id.isEmpty { return byIdentifier(element, id: id, in: elements) }
+        // 指したのが欄の中の見出しの文字(RN の Paper。焦点が付くと木から消える)。その中心を囲む焦点のある入力欄が1つだけなら、消したのはその欄
+        func aroundTheLabel() -> ElementInfo? {
+            TypeReadback.isTextInput(element) ? nil : only(elements.filter {
+                TypeReadback.isTextInput($0) && $0.focused == true && $0.frame.containsClosed(x: element.frame.centerX, y: element.frame.centerY)
+            })
+        }
+        if let id = element.identifier, !id.isEmpty { return byIdentifier(element, id: id, in: elements) ?? aroundTheLabel() }
         if hasTwin(element, in: before) || hasTwin(element, in: elements) { return movedTwin(element, before: before, after: elements) }
         if let found = locate?(), found.type == element.type { return found }
         if let same = only(elements.filter { $0.type == element.type && $0.frame == element.frame }) { return same }
+        // ③a 入力欄どうしで型だけ変わった(Flutter のパスワード欄は焦点で textField → secureTextField)。枠もラベルも同じ1つ
+        if TypeReadback.isTextInput(element), let same = only(elements.filter {
+            TypeReadback.isTextInput($0) && $0.frame == element.frame && $0.label == element.label
+        }) { return same }
         // ③b 型・左上の位置・高さが同じで、幅だけ変わった要素が1つ(編集を始めると欄の右に付属のボタンが出て欄が縮む = 標準アプリの
         // リマインダーの題名の欄 332 → 298pt)。同じ位置を別の欄が占めることは無いので、別の欄に打つことにならない
         if let same = only(elements.filter {
@@ -44,7 +54,7 @@ public enum ClearedFieldRelocation {
             return same
         }
         // ⑤その型の欄が木に1つだけで同じ列(id も placeholder も無いアラートの入力欄がキーボードで動いた形)。焦点では引かない
-        return only(elements.filter { $0.type == element.type }).flatMap { sameColumn($0) ? $0 : nil }
+        return only(elements.filter { $0.type == element.type }).flatMap { sameColumn($0) ? $0 : nil } ?? aroundTheLabel()
     }
 
     /// 消した欄が木から消え、キーボードを閉じて出すこともできなかったときに、欄を指定せず焦点のある欄へそのまま打ってよいか。

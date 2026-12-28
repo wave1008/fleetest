@@ -107,6 +107,42 @@ public enum StaleFrameDetector {
                 "removed": summary(removed), "moved": summary(moved)]
     }
 
+    /// 木の変化が、対象に重ならない要素が**足されただけ・消えただけ**か(対象は前の木にも同じ type・id・label・値・枠で居る)。
+    /// 足された物と消えた物が両方ある回(動いた・文字が替わった)は言わない。対象でない要素の値の変化は数えない(一覧の値は送れる量で変わる)。
+    /// 絵が同じまま木がこう変わっても、対象の見え方が変わる理由は無い = 絵が古いとは言わない。前の絵で「描かれていない」と読めた対象が、
+    /// 一覧の行が木に遅れて出入りしただけで緑に抜けた(E2EY-CMP の縮んだ見出し: 行が 39→42 / 42→39 の回が緑・変わらない回は赤)
+    public static func rowsOnlyCameOrWentAwayFromTarget(_ target: ElementInfo, before: [ElementInfo], after: [ElementInfo]) -> Bool {
+        func fingerprint(_ e: ElementInfo) -> String {
+            let frame = [e.frame.x, e.frame.y, e.frame.width, e.frame.height].map { String(Int(saturating: $0.rounded())) }
+            return ([e.type, e.identifier ?? "", e.label ?? ""] + frame).joined(separator: "\u{1F}")
+        }
+        func missing(from others: [ElementInfo], in elements: [ElementInfo]) -> [ElementInfo] {
+            var remaining = others.reduce(into: [String: Int]()) { $0[fingerprint($1), default: 0] += 1 }
+            return elements.filter { e in
+                let key = fingerprint(e)
+                guard let n = remaining[key], n > 0 else { return true }
+                remaining[key] = n - 1
+                return false
+            }
+        }
+        // 照合は木に載っている枠で行う。呼び手の `target` は、削られた枠を戻した後の枠を持つことがある(重なりはその広い方で見る)
+        let inTree = after.first { $0.ref == target.ref } ?? target
+        guard before.contains(where: { fingerprint($0) == fingerprint(inTree) && $0.value == inTree.value }) else { return false }
+        let added = missing(from: before, in: after), removed = missing(from: after, in: before)
+        guard added.isEmpty || removed.isEmpty else { return false }
+        // 送る容器の外に丸ごと居る行は描かれていない(E2EY-CMP: 縮んだヘッダの下から始まる一覧の行が、木では見出しの枠に数 pt 重なる)
+        func isDrawn(_ e: ElementInfo, in elements: [ElementInfo]) -> Bool {
+            guard let index = elements.firstIndex(where: { $0.ref == e.ref }),
+                  let scroller = ContainerGeometry.nearestScrollableAncestor(of: e, at: index, in: elements) else { return true }
+            return overlaps(e.frame, scroller.frame)
+        }
+        func overlaps(_ a: FTRect, _ b: FTRect) -> Bool {
+            ScrollGeometry.intersection(a, b).map { $0.width > 0 && $0.height > 0 } ?? false
+        }
+        return !added.contains { overlaps($0.frame, target.frame) && isDrawn($0, in: after) }
+            && !removed.contains { overlaps($0.frame, target.frame) && isDrawn($0, in: before) }
+    }
+
     public static func showsPreviousValue(observed: String, expected: String, previous: String?) -> Bool {
         guard let previous else { return false }
         let p = TranscriptMatch.normalize(previous)

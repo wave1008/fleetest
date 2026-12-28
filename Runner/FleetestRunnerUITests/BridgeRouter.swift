@@ -2415,10 +2415,12 @@ final class BridgeRouter {
     ///   501/404 は「このブリッジでは不可」= XCUITest へのフォールバック判定に使われている
     private func requireLiveApp() throws -> XCUIApplication {
         let app = try requireApp()
-        guard app.state != .notRunning, app.state != .unknown else {
+        let state = app.state
+        guard state != .notRunning, state != .unknown else {
             throw BridgeError(503, "the target app (\(sessionBundleID ?? "?")) is not running, so"
                 + " it cannot be driven (it may have exited or crashed in an earlier step)."
-                + " Launch it again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)")
+                + " Launch it again (DSL: launchApp / MCP: ft_launch / CLI: fleetest launch <bundle-id>)",
+                reason: state == .notRunning ? BridgeAPI.appNotRunningReason : nil)
         }
         return app
     }

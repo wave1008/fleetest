@@ -44,14 +44,33 @@ final class InputFocusElsewhereTests: XCTestCase {
         XCTAssertFalse(elsewhere("send", target, [button, target]), "入力欄でない要素の identifier")
     }
 
+    /// 前の欄が送りで木から消え、押しても焦点が前の欄のまま(枠だけ動いた)
+    func testFocusStillOnThePriorFieldIsKnownWithoutTheTree() {
+        let target = el(1, "textView", "field_multiline", FTRect(x: 0, y: 5, width: 300, height: 80))
+        func stayed(_ before: (String, UInt), _ now: (String, UInt), covers: Bool = false, tapped: ElementInfo? = nil) -> Bool {
+            TypeReadback.focusStayedOnPriorField(before: (identifier: before.0, type: before.1), now: (identifier: now.0, type: now.1),
+                                                 focusCoversTap: covers, tapped: tapped ?? target)
+        }
+        XCTAssertTrue(stayed(("field_password", 50), ("field_password", 50)))
+        XCTAssertFalse(stayed(("field_password", 50), ("field_multiline", 52)), "移った")
+        XCTAssertFalse(stayed(("field_multiline", 52), ("field_multiline", 52)), "初めから叩く欄")
+        XCTAssertFalse(stayed(("", 49), ("", 49)), "名の無い焦点は言えない")
+        XCTAssertFalse(stayed(("inner", 49), ("inner", 49), covers: true), "叩いた点を含む = 包みの中身")
+        XCTAssertFalse(stayed(("inner", 49), ("inner", 49), tapped: el(2, "other", "box", FTRect(x: 0, y: 5, width: 300, height: 80))),
+                       "容器の ref は中の欄が焦点を持つのが正しい")
+    }
+
     func testRunnerClearAndMaskedTypeAskTheSharedJudgment() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
             "Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"), encoding: .utf8)
-        XCTAssertTrue(source.contains("isAnotherField: { self.focusIsOnAnotherField($0, ref: ref) }"))
+        XCTAssertTrue(source.contains("self.focusIsOnAnotherField($0, ref: ref)\n"))
+        XCTAssertTrue(source.contains("|| self.focusStayed(from: focusBefore, to: $0, ref: ref, tapped: point)"), "消去")
+        XCTAssertTrue(source.contains("|| focusStayed(from: before, to: current, ref: ref, tapped: tapped) {"), "伏せ字の追記")
+        XCTAssertTrue(source.contains("|| focusStayed(from: before, to: mark, ref: ref, tapped: tapped) {"), "追記")
         XCTAssertTrue(source.contains("if !isAnotherField(mark),"), "消去の焦点待ちが別の欄を受け入れる")
-        XCTAssertTrue(source.contains("|| focusIsOnAnotherField(current, ref: ref) {"), "伏せ字の追記の焦点待ち")
+        XCTAssertTrue(source.contains("|| focusIsOnAnotherField(current, ref: ref)\n"), "伏せ字の追記の焦点待ち")
         XCTAssertTrue(source.contains("TypeReadback.focusIsOnAnotherField(focusedIdentifier: mark.identifier"))
     }
 

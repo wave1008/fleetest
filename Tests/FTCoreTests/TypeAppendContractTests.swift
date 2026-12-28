@@ -13,7 +13,7 @@ final class TypeAppendContractTests: XCTestCase {
     /// ref 付き type は自分の合成タップの後にキャレットを末尾へ畳む(同じ点への2連タップの選択を置換にしない)
     func testBridgeCollapsesCaretAfterEveryRefTap() throws {
         let bridge = try bridgeSource()
-        XCTAssertTrue(bridge.contains("if tappedField { FTMoveCursorToEndInFirstResponder() }"))
+        XCTAssertTrue(bridge.contains("if tappedField || followsFieldTap { FTMoveCursorToEndInFirstResponder() }"))
         XCTAssertFalse(bridge.contains("if refocused { FTMoveCursorToEndInFirstResponder() }"))
     }
 

@@ -103,7 +103,7 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
         XCTAssertTrue(focus.contains("if QuiescenceWait.skipping {") && focus.contains("addingTimeInterval(QuiescenceWait.quiescenceCapSeconds)"),
                       "待ちを飛ばす経路で焦点の待ちの延長が空振りする")
         let type = try body(of: "typeAndReadBack", in: input)
-        XCTAssertTrue(type.contains("let markBefore = landing ? Self.focusMark(app) : nil")
+        XCTAssertTrue(type.contains("let markBefore = landing || focusOffTree ? Self.focusMark(app) : nil")
                         && type.contains("if landing { awaitFocusOnTappedField(app, ref: ref, tapped: point, before: markBefore) }"),
                       "待ちを飛ばす経路で、欄を叩いた直後に焦点を待たずに打つ(前の欄へ入る・焦点が無ければランナーごと落ちる)")
         let landing = try body(of: "awaitFocusOnTappedField", in: input)

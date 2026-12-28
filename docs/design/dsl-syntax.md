@@ -140,7 +140,7 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   | `.型` | `type=` | 型(先頭小文字) |
   | `[n]` | `pos=n` | 候補内の順番(1 オリジン) |
   | — | `value=` / `placeholder=` | 値・プレースホルダ(`text`/`id` と同じく `Contains`/`StartsWith`/`EndsWith`/`Matches` が使える) |
-  | — | `checked=true\|false` / `enabled=true\|false` | 状態(`checked=false` は「オンでない」= 状態を持たない要素も含む) |
+  | — | `checked=true\|false` / `enabled=true\|false` | 状態(`checked=false` は「オンでない」= 状態を持たない要素も含む。オンの部品の中の同じ文字は除く) |
   | `(a\|b)` | `text=(a\|b)` | **フィルタ内 OR**(Shirates 準拠。下記) |
   | `!値` | `属性!=値` | **否定フィルタ**(下記。短縮形は `!保存` / `!#id` / `!.button`) |
 
@@ -257,6 +257,11 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
     ある ③満たすものを方向軸の中心間距離の昇順に並べ、序数(既定 1)番目を採る(同距離はツリー順)
   - **条件を満たす候補が無ければ解決失敗**(「最も近いものを必ず返す」ことはしない。
     レイアウトが変わったときに黙って別要素を掴むため)。基準自身は候補から除く
+  - 並べた後に画面に見える単位へ直す(`RelativeUnits.arranged`): 同じラベルの親子は番号で1つと数える
+    - 除く: 基準自身の文字(基準の中の、同じラベルの文字か基準の半分以上の大きさの物・ラベルの無い基準が中に持つ唯一の文字)。行の中のスイッチは残す
+    - 最後に回す: 基準を載せた面(シート等)の裏の物・画面をほぼ覆う暗幕・同じ一覧の行の下に敷かれたボタン。同じ一覧の中で固定のタブに隠れた行は動かさない
+  - 送る探索では、送る軸と直交する相対(縦の `:right` / `:left`)の相手が、基準の行が動いたのに同じ枠に残っていれば、
+    画面に固定で浮いた物として採らず送り続ける(`RelativeTargetDrift`。見つからなければ失敗文が名指す。軸に沿う `:below` / `:above` では見ない = 本文の下の固定のボタンを指す書き方と区別できない)
   - **スコープは節の中の基準にも対象にも効く**(`#row >> 数量:rightButton` は容器の中だけで解決する)
   - 画面外要素は frame が丸められる環境があるため**可視要素にのみ**有効
 - **構文検証 `FTSelector.validationError`**: パースは失敗しない契約のままなので、
@@ -398,7 +403,7 @@ DS-10 は2ファイルに分かれる。後半は dsl-execution.md。
   そこで `pressEnter`(と `type` の末尾改行)は **a11y の `ACTION_IME_ENTER`**(ブリッジの
   `/pressEnter` → `InputInjector.pressImeEnter`)を既定にし、404/409/501 のときだけキーイベントへ
   落とす。Shirates も Android は `mobile: performEditorAction` = エディタアクション直実行で、機構は同じ。
-  受け側に届く actionId が経路で違う(a11y = フィールドの imeOptions / キーイベント = `IME_NULL`)ので、
+  受け側に届く actionId は a11y の経路でも imeOptions のアクションではなく `android:imeActionId`(既定 0)なので(検索・移動・送信の欄は注記で言う)、
   SUT 側は**両方受理**する必要がある(E2EAppAndroid/docs/ui-contract.md)
 - **短いラベルは別項目の要約(summary)にも contains 一致し「曖昧解決不能」で throw する**:
   例 `"ディスプレイ"` は行 `"ディスプレイとタップ"` と、無関係な `"ユーザー補助"` の要約

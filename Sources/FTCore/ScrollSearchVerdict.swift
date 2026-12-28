@@ -46,7 +46,7 @@ enum ScrollSearchVerdict {
     /// 前後で突き合わせられる残りの要素が払いの軸へ1つも動いていない
     /// (送りで流れて消えたカードは残りの要素が動く。突き合わせられる要素が無ければ言わない)。
     /// 空の木・申告が無い木では言わない。幕はキーボード表示中も言わない(暗幕がキーボードの上までに縮み、全面でなくなる。窓は幅で見るので効かせない)
-    static func androidCoverGone(_ cover: AndroidSearchCover, now: SnapshotResponse) -> Bool {
+    static func androidCoverGone(_ cover: AndroidSearchCover, now: SnapshotResponse, open: OpenCoverContent? = nil) -> Bool {
         guard !now.elements.isEmpty else { return false }
         switch cover {
         case .floatingWindow(let window):
@@ -61,6 +61,12 @@ enum ScrollSearchVerdict {
             return !now.elements.contains { e in
                 ScrollStartCover.declaresDismiss(e) && (identifier.map { e.identifier == $0 } ?? (e.label == label && e.type == type))
             }
+        case .sheetScrim(_, let identifier, let label, let type, _, let names):
+            // 画面いっぱいへ広げたシートも暗幕の枠を失う = シートの中身が1つでも残っていれば閉じたと言わない
+            return !now.elements.contains { e in
+                ScrollStartCover.declaresDismiss(e) && (identifier.map { e.identifier == $0 } ?? (e.label == label && e.type == type))
+            } && !contentNames(now.elements).isEmpty && names.isDisjoint(with: contentNames(now.elements))
+                && open?.isShown(in: now.elements) != true
         case .partial(let frame, let identifier, let label, let type, _, let anchors, let vertical):
             guard !KeyboardWait.isShown(now), !now.elements.contains(where: { e in
                 guard e.clickable == true else { return false }
@@ -243,6 +249,8 @@ enum ScrollSearchVerdict {
         case screenResized
         /// 枠なしの払いが、同じ軸に動かせる容器のうち1つを送り切っただけ(ほかの容器の中は見ていない)
         case otherScrollAreas
+        /// 枠なしの払いが一覧の外から始まり、その向きへまだ送れると申告した一覧が一度も送られなかった(シートを畳んで背面だけを送った等)
+        case listNeverScrolled
     }
 
     /// 緑のまま警告の注記を添える終わり方(新しい検知はまず警告から。量れない材料で赤にしない)
@@ -265,6 +273,8 @@ enum ScrollSearchVerdict {
         // スコープの容器が木に無くて止まった回は容器ごと不在 = 従来どおり「無い」(失敗文は scopeHint が言う)
         if !result.scopeHint.isEmpty, !result.screenResized { return nil }
         if result.screenResized { return .screenResized }
+        // 何か別の物が動いた回だけ(何も動かなかった回は下の `neverMoved` の注記)
+        if !hasScrollFrame, result.contentEverMoved, !result.listsNeverScrolled.isEmpty { return .listNeverScrolled }
         // 本数を使い切った回(`!stoppedUnmoving`)は端に着いていないだけ = 赤にしない(`absenceCaveats`)
         guard result.stoppedUnmoving else { return nil }
         // 1度も動かなかった回は赤にしない(`AbsenceCaveat.neverMoved`)
@@ -285,6 +295,14 @@ enum ScrollSearchVerdict {
         return caveats
     }
 
+    /// `ScrollSearchResult.listsNeverScrolled` の事実と対処(失敗文が使う)
+    static func listsNeverScrolledNote(_ lists: [String], remedy: ScrollFrameRemedy) -> (fact: String, remedy: String) {
+        let names = lists.prefix(3).joined(separator: ", ")
+        return ("the swipes started outside \(names), which reported that it could still scroll this way and never scrolled, so its end was not reached"
+                    + " — a swipe that starts outside a list can expand or collapse the sheet that holds it instead of scrolling the list",
+                "to search inside it, \(remedy.naming(lists.first ?? "it")).")
+    }
+
     /// 払う軸に動かせる容器の数。送った容器(`swept`)が分かれば、それと入れ子(包む・包まれる)でない容器の数 + 1。
     /// 分からなければ、ほかの容器を包まない(いちばん内側の)容器の数 —— 外側の頁を包む容器と内側の一覧を2つと数えない
     static func sameAxisAreaCount(containers: [FTRect], swept: FTRect?) -> Int {
@@ -293,6 +311,15 @@ enum ScrollSearchVerdict {
         }
         return containers.filter { c in
             !containers.contains { $0 != c && TapTargetGeometry.contains(c, $0) }
+        }.count
+    }
+
+    /// 背面の一覧を送った探索が見ていない、手前のモーダル(半分のシート)の中の容器の数。枠では背面の一覧にすっぽり入るので
+    /// `sameAxisAreaCount` は入れ子と読んで数えない = シートの中を1行も見ずに「無い」で緑になる
+    static func areasInFrontModal(containers: [FTRect], swept: FTRect?, modal: [FTRect]) -> Int {
+        guard let swept, !modal.contains(where: { TapTargetGeometry.contains($0, swept) }) else { return 0 }
+        return containers.filter { area in
+            area != swept && TapTargetGeometry.contains(swept, area) && modal.contains { TapTargetGeometry.contains($0, area) }
         }.count
     }
 
@@ -305,13 +332,38 @@ enum ScrollSearchVerdict {
     }
 
     /// 探索の始めに開いていたモーダル(`start`)が、今の木(`now`)で**閉じた**と言えるか。申告が消えた(外した要素なし)だけでは言わない ——
-    /// 全画面のカバーは呈示元の view を階層から外すので、開いたまま申告が消える。**もとのモーダルの枠の外の要素が木に戻った**ときだけ閉じたと読む
-    /// (CMP のダイアログ・メニューは閉じると背面の要素が枠の外に戻る)。探索の止め(`modalClosedBySearchResult`)と XCUITest の木の救済が共有する
-    static func modalGone(start: ModalScopeCover, now: SnapshotResponse) -> Bool {
+    /// 全画面のカバーは呈示元の view を階層から外すので、開いたまま申告が消える。言うのは次のどちらか:
+    /// ①もとのモーダルの枠の外の要素が木に戻った(CMP のダイアログ・メニューは閉じると背面の要素が枠の外に戻る)
+    /// ②申告があったときの木の中身(`startElements`)が1つも残らず、別の要素に替わった。枠が画面のほぼ全体の形は①では原理的に言えない
+    /// (CMP のボトムシートの層は暗幕込みで `0,0 402x838` 等と申告され、戻った要素が全部その中に入る)。開いたままのカバーは中身が残る。
+    /// 探索の止め(`modalClosedBySearchResult`)と XCUITest の木の救済・素の送りの注記(`FrontModalWatch`)が共有する
+    static func modalGone(start: ModalScopeCover, startElements: [ElementInfo], now: SnapshotResponse,
+                          open: OpenCoverContent? = nil) -> Bool {
         guard (now.modalScope?.droppedCount ?? 0) == 0, !start.frames.isEmpty else { return false }
-        return now.elements.contains { e in
-            e.frame.width > 0 && e.frame.height > 0 && !start.frames.contains { TapTargetGeometry.contains($0, e.frame) }
-        }
+        let shown = now.elements.filter { $0.frame.width > 0 && $0.frame.height > 0 }
+        if shown.contains(where: { e in !start.frames.contains { TapTargetGeometry.contains($0, e.frame) } }) { return true }
+        return modalContentReplaced(startElements, now: shown) && open?.isShown(in: shown) != true
+    }
+
+    /// Android の窓が自分で敷く帯の id(DecorView。3ボタンのナビゲーションの端末では、どの画面の一覧にも居る)。画面の中身ではないので数えない
+    /// (数えると、シートが閉じて中身が全部入れ替わっても「開いたまま」と読む)
+    private static let systemBarIdentifiers: Set<String> = ["navigationBarBackground", "statusBarBackground"]
+
+    /// 要素の名前(id。無ければラベル)の集合
+    static func contentNames(_ elements: [ElementInfo]) -> Set<String> {
+        Set(elements.compactMap { e in
+            if let id = e.identifier, !id.isEmpty { return systemBarIdentifiers.contains(id) ? nil : "#" + id }
+            return e.label.flatMap { $0.isEmpty ? nil : $0 }
+        })
+    }
+
+    /// 前後の木に共通の要素が1つも無いか。同じ要素 = id(無ければラベル)が同じ、または送れる容器の枠が同じ(中の行が総入れ替えになる長い払いで
+    /// 開いたままのモーダルを閉じたと読まない)。どちらかの木に名前のある要素が無ければ言わない
+    static func modalContentReplaced(_ before: [ElementInfo], now: [ElementInfo]) -> Bool {
+        let was = contentNames(before), isNow = contentNames(now)
+        guard !was.isEmpty, !isNow.isEmpty, was.isDisjoint(with: isNow) else { return false }
+        let lists = before.filter { $0.scrollable == true }.map(\.frame)
+        return !now.contains { $0.scrollable == true && lists.contains($0.frame) }
     }
 
     /// **払いの後の読みで見つけた対象が、払いで送られたのではなく手前の物が閉じて現れた形**なら、消えた手前の物の id を返す(無ければ nil)。
@@ -385,6 +437,8 @@ enum AndroidSearchCover: Equatable {
     /// `dismiss` を申告する要素(シートの暗幕・取っ手。`ScrollStartCover.coverUnderSearchStart` / `dismissibleBehindVoidStart`)。
     /// label・type は id の無い要素の照合に使う(`androidCoverGone`)
     case dismissible(frame: FTRect, identifier: String?, label: String?, type: String, name: String)
+    /// 始点の外の、`dismiss` を申告するシートの暗幕(`init(sheetScrimIn:)`)。`names` = 探索の始めの木の要素の名前(閉じたら1つも残らない)
+    case sheetScrim(frame: FTRect, identifier: String?, label: String?, type: String, name: String, names: Set<String>)
     /// 全面でない大きい押せる要素(`ScrollStartCover.coverUnderSearchStart` の③)。`anchors` = 探索の始めの他の要素の枠・`vertical` = 払いの軸
     case partial(frame: FTRect, identifier: String?, label: String?, type: String, name: String,
                  anchors: [String: FTRect], vertical: Bool)
@@ -408,6 +462,7 @@ enum AndroidSearchCover: Equatable {
         switch self {
         case .floatingWindow(let w): return "a window smaller than the screen (a dialog or menu) at \(StepTraceFormat.rect(w))"
         case .scrim(_, _, let name): return "a full-screen touchable \(name) (a sheet's or dialog's dimmed background)"
+        case .sheetScrim(_, _, _, _, let name, _): return "a sheet's dimmed background \(name)"
         case .dismissible(_, _, _, _, let name): return "a part of a sheet or dialog that reports it can be dismissed (\(name))"
         case .partial(_, _, _, _, let name, _, _): return "a large touchable \(name) (it may be the dimmed background of a drawer or sheet)"
         }
@@ -418,12 +473,22 @@ enum AndroidSearchCover: Equatable {
         case .floatingWindow(let w): return "window " + StepTraceFormat.frame(w)
         case .scrim(let f, _, _): return "scrim " + StepTraceFormat.frame(f)
         case .dismissible(let f, _, _, _, _): return "dismissible " + StepTraceFormat.frame(f)
+        case .sheetScrim(let f, _, _, _, _, _): return "sheetScrim " + StepTraceFormat.frame(f)
         case .partial(let f, _, _, _, _, _, _): return "partial " + StepTraceFormat.frame(f)
         }
     }
 
     init(dismissible e: ElementInfo) {
         self = .dismissible(frame: e.frame, identifier: e.identifier, label: e.label, type: e.type, name: TapTargetGeometry.describe(e))
+    }
+
+    /// 払いの始点を含まないシートの暗幕(Flutter の縦向きのボトムシート: 暗幕 (0,0 1080x653)・始点 (540,666) はシートの上端の余白で、
+    /// どの要素にも入らない。シートはアプリの窓の中 = 窓の行でも見つからない)。シートの面から始めた払いも、シートを引き下げて閉じる。
+    /// 幾何(`SheetScrim.find`)だけでは画面の上端の大きな押せる絵も当たるので、`dismiss` の申告を合わせて求める
+    init?(sheetScrimIn snapshot: SnapshotResponse) {
+        guard !KeyboardWait.isShown(snapshot), let e = SheetScrim.find(in: snapshot), ScrollStartCover.declaresDismiss(e) else { return nil }
+        self = .sheetScrim(frame: e.frame, identifier: e.identifier, label: e.label, type: e.type, name: TapTargetGeometry.describe(e),
+                           names: ScrollSearchVerdict.contentNames(snapshot.elements))
     }
 }
 

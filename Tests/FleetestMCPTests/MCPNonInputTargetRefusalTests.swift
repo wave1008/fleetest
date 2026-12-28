@@ -48,6 +48,13 @@ final class MCPNonInputTargetRefusalTests: XCTestCase {
                 ElementInfo(ref: 7, type: "textField", identifier: "search_box", label: nil,
                             value: nil, placeholder: nil, enabled: true,
                             frame: FTRect(x: 0, y: 190, width: 200, height: 40), depth: 1),
+                // ref 8: 欄に重なる見出しの文字(RN の Paper)/ ref 9: どの欄にも重ならない文字
+                ElementInfo(ref: 8, type: "staticText", identifier: "search_box-label", label: "数量",
+                            value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 10, y: 200, width: 60, height: 20), depth: 1),
+                ElementInfo(ref: 9, type: "staticText", identifier: nil, label: "説明",
+                            value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 10, y: 300, width: 60, height: 20), depth: 1),
             ],
             truncatedCount: 0)
     }
@@ -99,6 +106,52 @@ final class MCPNonInputTargetRefusalTests: XCTestCase {
         let text = body(result)
         XCTAssertFalse(text.contains("not a text field"), text)
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("type(ref:") }, "\(driver.calls)")
+    }
+
+    /// 欄に重なる見出しの文字を指した type は、その欄へ打つ(同じ行が ft_batch・シナリオでは打てる)
+    func testTypeIntoATextDrawnOverOneFieldGoesToThatField() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        let text = body(try await server.call(tool: "ft_type", args: ["ref": 8, "text": "5"]))
+        XCTAssertTrue(text.contains("is a text drawn over the input field [7]"), text)
+        XCTAssertTrue(driver.calls.contains { $0.hasPrefix("type(ref:7") }, "\(driver.calls)")
+        XCTAssertFalse(driver.calls.contains { $0.contains("(ref:8") }, "打つ前の消去も見出しの文字へ送らない: \(driver.calls)")
+    }
+
+    func testClearInputOnATextDrawnOverOneFieldGoesToThatField() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_clear_input", args: ["ref": 8])
+        XCTAssertTrue(driver.calls.contains { $0.hasPrefix("clearInput(ref:7") }, "\(driver.calls)")
+    }
+
+    /// 欄の上に出たダイアログの文字は、裏の欄へ打たず・消さずに断る
+    func testATextInsideADialogOverAFieldIsRefused() async throws {
+        driver.snapshotResponse.elements += [
+            ElementInfo(ref: 20, type: "other", identifier: "dialog", label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 0, y: 100, width: 300, height: 300), depth: 1),
+            ElementInfo(ref: 21, type: "staticText", identifier: nil, label: "削除しますか", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 20, y: 200, width: 120, height: 20), depth: 2),
+        ]
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        for (tool, args) in [("ft_type", ["ref": 21, "text": "5"] as [String: Any]), ("ft_clear_input", ["ref": 21])] {
+            do {
+                _ = try await server.call(tool: tool, args: args)
+                XCTFail("\(tool): 裏の欄へ送った")
+            } catch let error as MCPError {
+                XCTAssertTrue(error.localizedDescription.contains("not a text field"), error.localizedDescription)
+            }
+        }
+        XCTAssertFalse(driver.calls.contains { $0.hasPrefix("type(") || $0.hasPrefix("clearInput(") }, "\(driver.calls)")
+    }
+
+    /// 対照: 欄に重ならない文字は従来どおり断る
+    func testTypeIntoATextOverNoFieldIsRefused() async throws {
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        do {
+            _ = try await server.call(tool: "ft_type", args: ["ref": 9, "text": "5"])
+            XCTFail("欄に重ならない文字への type は断るべき")
+        } catch let error as MCPError {
+            XCTAssertTrue(error.localizedDescription.contains("not a text field"), error.localizedDescription)
+        }
     }
 
     // MARK: - ft_clear_input(同じ門)

@@ -12,7 +12,7 @@ enum ModalCoverGeometry {
         var pool = snapshot.elements
         var container: ElementInfo?
         for locator in scope {
-            guard let (found, _) = LocatorResolver.matchDetailed(locator, elements: pool) else { return false }
+            guard let (found, _) = LocatorResolver.matchDetailed(locator, elements: pool, screen: snapshot.screen) else { return false }
             container = found
             pool = LocatorResolver.scopeDescendants(of: found, in: snapshot.elements)
         }

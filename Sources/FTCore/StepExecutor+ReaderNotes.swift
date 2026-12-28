@@ -10,10 +10,10 @@ extension StepExecutor {
                                                 .absenceBehindFlutterDialog,
                                                 .coveredByFrontElement, .coveredByFrontElementReadOnScreen,
                                                 .coveredByFrontElementFromSemantics, .typeFocusNotReported,
-                                                .countInScrollingList, .underSoftKeyboardNotChecked,
+                                                .countInScrollingList, .ordinalShiftedByScroll, .relativeLeftTheList, .underSoftKeyboardNotChecked,
                                                 .frameTooShortForTextNotChecked, .edgeCutLabelNotChecked,
-                                                .selectorTextOnScreen, .frontPressableNotRefused, .scrolledOnOtherApp,
-                                                .textAssertIgnoredValue, .judgmentCaptureFellBack]
+                                                .selectorTextOnScreen, .absenceReferenceMissing, .frontPressableNotRefused, .scrolledOnOtherApp, .actedOnOtherApp,
+                                                .textAssertIgnoredValue, .judgmentCaptureFellBack, .staleScreenshot]
     func readerNotesText() -> String? {
         Self.joinNotes(Self.readerFacingNotes.filter { noteCodesThisStep.contains($0) }.map { note in
             if note == .absenceCheckedOnAnotherApp || note == .absenceOnStoppedApp,

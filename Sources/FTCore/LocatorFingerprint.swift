@@ -53,7 +53,7 @@ public struct LocatorFingerprint: Codable, Equatable, Sendable {
             }
         }
         let matches = elements.filter {
-            $0.type == type && same($0.label, label)
+            $0.sentencePart != true && $0.type == type && same($0.label, label)
                 && (placeholder == nil || same($0.placeholder, placeholder))
         }
         return matches.count == 1 ? matches[0] : nil

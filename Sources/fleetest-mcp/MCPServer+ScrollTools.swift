@@ -250,7 +250,7 @@ extension MCPServer {
     static func matchedElements(_ selectorText: String, in snapshot: SnapshotResponse) -> [ElementInfo] {
         let parsed = FTSelector.parse(selectorText)
         return ([parsed.primary] + parsed.fallbacks).flatMap {
-            LocatorResolver.resolvedCandidates($0, elements: snapshot.elements) ?? []
+            LocatorResolver.resolvedCandidates($0, elements: snapshot.elements, screen: snapshot.screen) ?? []
         }
     }
 

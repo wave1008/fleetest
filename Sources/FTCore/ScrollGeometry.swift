@@ -67,6 +67,9 @@ public enum ScrollGeometry {
     /// Compose・View・Flutter で同じ)。低い一覧(横向きの 104px)では刻みの半分が消え、探索が maxSwipes に届いた
     public static let androidTouchSlopDp: Double = 8
 
+    /// Flutter のタッチの遊び(`kTouchSlop`。論理 px = iOS の pt)。これ以下の指の動きはタップになる
+    public static let flutterTouchSlopPt: Double = 18
+
     /// 終点を指の向きに `slop` だけ先へ延ばす(中身が刻みどおりに動くように)。始点は動かさない(縁ぎりぎりは掴めない)。
     /// 終点は viewport の中に留める(容器の外へ出てよい = 指は押した要素に届き続ける)。
     /// 延ばせる余地が無ければそのまま返す

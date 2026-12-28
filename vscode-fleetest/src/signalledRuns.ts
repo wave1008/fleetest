@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { childEnv } from "./childEnv";
 
 const liveChildren = new Set<number>();
 const startTimeByPid = new Map<number, string>();
@@ -43,7 +44,7 @@ export function readStartTimes(pids: readonly number[]): Promise<Map<number, str
   }
   return new Promise((resolve) => {
     execFile("ps", ["-o", "pid=,lstart=", "-p", pids.join(",")],
-      { env: { ...process.env, LC_ALL: "C" }, timeout: 5000 },
+      { env: childEnv({ LC_ALL: "C" }), timeout: 5000 },
       (_err, out) => resolve(parseStartTimes(String(out ?? ""))));
   });
 }

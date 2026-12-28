@@ -34,7 +34,7 @@ extension StepExecutor {
         // 一意性は実際に一致した側(代替セレクタを含む)で見る。明示の序数は曖昧さを引き受けている
         let matched = usedFallback ?? locator
         if matched.index == nil,
-           let all = LocatorResolver.candidates(matched, elements: tree.elements), all.count > 1 {
+           let all = LocatorResolver.candidates(matched, elements: tree.elements, screen: tree.screen), all.count > 1 {
             return .refused("\(head), but it matched \(all.count) elements there, so it was not pressed")
         }
         let s = tree.screen
@@ -55,9 +55,9 @@ extension StepExecutor {
         }
         // 探索の始めに開いていたモーダルが今の in-app の木で閉じていたら押さない(`ScrollSearchVerdict.modalGone`): 閉じた後の画面の、モーダルの裏だった
         // 要素を押すことになる(CMP のメニューの形: 探索が止まった後にここが `#btn_back` を押して緑)。開いたままなら下の枠の門に任せる
-        if let start = modalAtSearchStart, ScrollSearchVerdict.modalGone(start: start, now: inApp) {
+        if let start = modalAtSearchStart, ScrollSearchVerdict.modalGone(start: start.scope, startElements: start.elements, now: inApp, open: searchOpenCover) {
             traceModalWatch("before-xcuitest-press", inApp)
-            return .refused("\(head), but the modal (\(start.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", "))) that was open when the search began is gone, so it was not pressed")
+            return .refused("\(head), but the modal (\(start.scope.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", "))) that was open when the search began is gone, so it was not pressed")
         }
         // 申告の無い木で探索の始めに控えた暗幕が今の in-app の木から消えていたら押さない(同じ理由。DR-331 の止めの後にここが裏を押す)
         if let scrim = scrimAtSearchStart, !inApp.elements.isEmpty, !SheetScrim.persists(scrim, in: inApp) {

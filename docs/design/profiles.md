@@ -129,7 +129,7 @@ targeting = bundletool にしか決められない。feature module を足した
   アプリと同じチームの証明書で署名(`InAppCodeSign`。leaf 証明書の SHA-1 で `codesign`)→ `devicectl` でアプリの
   データコンテナへ置き → `DYLD_INSERT_LIBRARIES` 付きで `devicectl process launch` → iproxy のトンネル(XCUITest 実機と同じ
   `IOSDeviceTransport`)で到達する。**開発署名(get-task-allow)でないアプリは注入できないので、供給がモードを
-  `xcuitest` へ黙って縮退する**(`BridgeProvisioner`。`InAppCodeSign.inspect`)。サンドボックスのシナリオは codesign も iproxy も
+  `xcuitest` へ黙って縮退する**(`BridgeProvisioner`。`InAppCodeSign.inspect`。調べるパッケージは autoInstall に関わらず `appPathPhysical` / `appPath`)。サンドボックスのシナリオは codesign も iproxy も
   起こせないので、**署名・配置・トンネルは供給(親)でだけ**行い、シナリオの起こし直しは署名済み dylib の再コピー + `devicectl`
   起動だけにする(`clearAppData` = 実機では再インストール = データコンテナごと消えるため、起こし直しのたびに再コピーする)。
   inapp-boost モードの実機は in-app ブリッジと XCUITest ブリッジの2本のトンネルを同じデバイスに張る(`IOSDeviceTransport.establish` の `keepPeerPorts` で

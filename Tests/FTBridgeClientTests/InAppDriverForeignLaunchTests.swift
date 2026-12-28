@@ -15,8 +15,7 @@ final class InAppDriverForeignLaunchTests: XCTestCase {
         do {
             try await driver.launch(bundleID: "com.apple.Preferences")
             XCTFail("別アプリの launch が断られていない")
-        } catch let DriverError.badResponse(status, body) {
-            XCTAssertEqual(status, 422)
+        } catch let DriverError.argumentRejected(body) {
             XCTAssertTrue(body.contains("run profile"), body)
         } catch {
             XCTFail("想定外のエラー: \(error)")

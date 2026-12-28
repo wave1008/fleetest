@@ -1,0 +1,57 @@
+{
+  "id": "x1228-iultra-N1",
+  "finding": "SwiftUI・横向き・xcuitest で、焦点のある欄が送りで木から消えた後の type が、前の欄(パスワード)へ入って成功になる / 前の欄の中身を消す",
+  "platform": "ios",
+  "redConfirmed": true,
+  "redNote": "版 iOS 421 の直す前の作業ツリーで赤: 追記は MCP 3/3 で成功・password_len が 3 から 4、置き換えは MCP 3/3 で失敗・password_len が 3 から 0",
+  "setup": [],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.ios"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "rotateTo .portrait; rotateTo .landscape; tap '#nav_inputs' scroll: .down; type '#field_password' 'abc'"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "追記(replace: false)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_multiline' 'x' scroll: .down replace: false"
+          }
+        ]
+      ],
+      "reject": [
+        "password_len=4",
+        "password_len=0"
+      ],
+      "allowErrors": true
+    },
+    {
+      "name": "置き換え(既定)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_multiline' 'x' scroll: .down"
+          }
+        ]
+      ],
+      "reject": [
+        "password_len=4",
+        "password_len=0"
+      ],
+      "allowErrors": true
+    }
+  ]
+}

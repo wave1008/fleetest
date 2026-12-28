@@ -50,6 +50,20 @@ final class OCRModelCompileWiringTests: XCTestCase {
                       "compile-ocr の門が macOS 26 で閉じる: \(start)")
     }
 
+    /// `ft_run_scenario` は、実行ファイルを作り直しても同じプロセスのまま = 「1プロセスに1回」の門を通すと2回目から準備が起きず、
+    /// 短いシナリオのたびにコンパイルを最初からやり直す。OCR を切った既定では起こさない
+    func testTheMCPScenarioRunPreparesTheModelOnEveryCall() throws {
+        let tool = try String(contentsOf: sources.appendingPathComponent("fleetest-mcp/MCPServer+ScenarioTools.swift"), encoding: .utf8)
+        let off = try XCTUnwrap(tool.range(of: "exec = Self.withoutFMAndVision(exec)"))
+        let prepare = try XCTUnwrap(tool.range(of: "ScenarioHost.prepareOCRModelForScenarioRun(project: project, compilesOCR: ScenarioHost.ocrCompileNeeded("))
+        let run = try XCTUnwrap(tool.range(of: "let passed = await ScenarioHost.run(project: project, scenarioID: info.id,"))
+        XCTAssertTrue(off.lowerBound < prepare.lowerBound && prepare.lowerBound < run.lowerBound, "設定を切る前・シナリオの後では効かない")
+        let host = try String(contentsOf: sources.appendingPathComponent("FTCore/ScenarioHost.swift"), encoding: .utf8)
+        let body = try XCTUnwrap(host.components(separatedBy: "static func prepareOCRModelForScenarioRun(").dropFirst().first).prefix(600)
+        XCTAssertTrue(body.contains("guard compilesOCR else { return }"), String(body))
+        XCTAssertTrue(body.contains("ocrCompileStarted.withLock { $0 = false }"), String(body))
+    }
+
     /// **OCR の段も FM のテキストの可視性検証も切った run ではコンパイルを起こさない**(プロファイルで切っても、MCP が `--set` で
     /// 切っても起きていた)。2つの run の実装は設定から決め、機械分担の親は起こさない(機械ごとの run が決める)
     func testTheRunPathsDecideTheCompileFromTheRunSettings() throws {
@@ -97,5 +111,27 @@ final class OCRModelCompileLockWaitTests: XCTestCase {
         let waited = Date().timeIntervalSince(start)
         XCTAssertNotNil(acquired)
         XCTAssertGreaterThanOrEqual(waited, 0.3, "所有者が離す前に取れている(待っていない)")
+    }
+
+    /// compile-ocr の版: 先客が離せば取れる。上限まで離さなければ諦め、後から取れた鍵を持ち続けない
+    func testTheBoundedAcquireWaitsAndThenGivesUp() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ocr-compile-cap-\(UUID().uuidString)")
+        let name = "fleetest-scenarios-W"
+        let holder = try XCTUnwrap(OCRModelCompileLock.tryAcquire(processName: name, directory: dir))
+        XCTAssertNil(OCRModelCompileLock.acquire(processName: name, waitingUpTo: .milliseconds(200), directory: dir))
+        try holder.close()
+        let next = try XCTUnwrap(OCRModelCompileLock.acquire(processName: name, waitingUpTo: .seconds(5), directory: dir),
+                                 "諦めた待ちが、後から取った鍵を持ち続けている")
+        let releaser = Thread { Thread.sleep(forTimeInterval: 0.3); try? next.close() }
+        releaser.start()
+        XCTAssertNotNil(OCRModelCompileLock.acquire(processName: name, waitingUpTo: .seconds(5), directory: dir))
+    }
+
+    /// `compile-ocr` がすぐ諦めると、シナリオのプロセスが鍵を持っている間の run の始めの待ちが素通りする
+    func testTheCompileCommandWaitsForItsTurn() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FTScenarioRunner/ScenarioRunnerMain.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("waitingUpTo: RegionText.modelCompileWaitCap"))
+        XCTAssertFalse(source.contains("OCRModelCompileLock.tryAcquire"))
     }
 }

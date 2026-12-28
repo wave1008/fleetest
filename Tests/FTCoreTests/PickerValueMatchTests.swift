@@ -5,6 +5,13 @@ import XCTest
 
 final class PickerValueMatchTests: XCTestCase {
 
+    func testDigitsOfTheDeviceLanguageAreComparedAsNumbers() {
+        XCTAssertTrue(PickerValueMatch.matches(current: "٧", wanted: "7"))
+        XCTAssertTrue(PickerValueMatch.matches(current: "٠١", wanted: "1"))
+        XCTAssertFalse(PickerValueMatch.matches(current: "٨", wanted: "7"))
+        XCTAssertEqual(PickerValueMatch.androidDirection(current: "٥", wanted: "7"), .forward)
+    }
+
     func testMatchesExactTextAndLeadingInteger() {
         XCTAssertTrue(PickerValueMatch.matches(current: "09", wanted: "09"))
         XCTAssertTrue(PickerValueMatch.matches(current: "07", wanted: "7"))

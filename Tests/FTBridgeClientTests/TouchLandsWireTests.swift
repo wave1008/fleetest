@@ -19,6 +19,20 @@ final class TouchLandsWireTests: XCTestCase {
         XCTAssertEqual(sent.y, 744)
     }
 
+    /// POST /pagefocus: 点つき = 押す前 / 点なし = 押した後。答えられない相手は nil
+    func testPageFocusPostsThePointAndDecodesTheAnswer() async throws {
+        let stub = try RecordingStubServer(body: #"{"answer":"marked"}"#)
+        defer { stub.stop() }
+        let driver = InAppDriver(repoRoot: URL(fileURLWithPath: NSTemporaryDirectory()), udid: "no-such-udid", port: stub.port)
+        let answer = await driver.pageFocus(PageFocusRequest(x: 170, y: 220))
+        XCTAssertEqual(answer, .marked)
+        let body = try XCTUnwrap(stub.body(for: "POST /pagefocus")?.data(using: .utf8))
+        XCTAssertEqual(try JSONDecoder().decode(PageFocusRequest.self, from: body), PageFocusRequest(x: 170, y: 220))
+        let silent = InAppDriver(repoRoot: URL(fileURLWithPath: NSTemporaryDirectory()), udid: "no-such-udid", port: 1)
+        let nothing = await silent.pageFocus(PageFocusRequest())
+        XCTAssertNil(nothing)
+    }
+
     /// 経路を持たない相手(XCUITest ランナーの 404・通信断)は nil = 呼び手は断るまま
     func testNoAnswerIsNil() async {
         let driver = InAppDriver(repoRoot: URL(fileURLWithPath: NSTemporaryDirectory()), udid: "no-such-udid", port: 1)

@@ -46,7 +46,7 @@ iosAlertHandler(alert: "*通知*", button: "許可しない", times: 1)   // 1�
 
 | モード | 書き方 |
 |---|---|
-| **inapp-boost**(実行プロファイルの既定) | 普通に書けます —— `tap("許可")` / `exist(...)` / `ifCanSelect(...)` は、アプリ側で解決できないセレクタを SpringBoard 側へ照会して取得します。`iosAlertHandler` で登録しない限り、自動では何も閉じません。 |
+| **inapp-boost**(実行プロファイルの既定) | 普通に書けます —— `tap("許可")` / `exist(...)` / `select(...)` / `ifCanSelect(...)` は、アプリ側で解決できないセレクタを SpringBoard 側へ照会して取得します。`iosAlertHandler` で登録しない限り、自動では何も閉じません。 |
 | **xcuitest** | inapp-boost と同じく書けます。 |
 
 宣言なしで既定で自動的に閉じるのは、`openURL` の初回確認アラートだけです。

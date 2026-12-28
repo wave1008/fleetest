@@ -46,7 +46,7 @@ public enum ProfileWorkerFactory {
         let provisioned = try await provisioner.provision(
             devices: resolved.iosDevices.map { ($0.name, $0.spec) },
             bundleID: iosApp?.bundleID,
-            preinstallAppPath: iosApp?.autoInstall == true ? iosApp?.appPath : nil,
+            appPackage: iosApp.map(ProvisionAppPackage.init),
             log: log)
         // 供給後に同期する(シミュレータのブートは provision 側。未ブートでは simctl spawn が失敗する)。
         // 書き込む間は行を configuring にする(先に全台立てる = 書き終えた台だけで「全台 ready」に見せない)
@@ -351,7 +351,7 @@ public enum ProfileWorkerFactory {
         guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
         let client = systemUIClient(for: worker)
         return await restoreOrientation(label: worker.label, udid: udid, requests: .shared, rotate: {
-            _ = try await worker.driver.rotate(to: .portrait)
+            try await rotateAppAndDevice(worker.driver, device: client)
         }, deviceRotate: client.map { client in { try await client.setDeviceOrientation(.portrait) } })
     }
 
@@ -367,15 +367,24 @@ public enum ProfileWorkerFactory {
             return nil
         }
         let requested = requests.take(serial: serial)
+        let afterClass = requests.takeAfterClass(serial: serial)
         guard requested || atRunEnd, let baseline = requests.baseline(serial: serial) else { return nil }
         do {
             guard try read() != baseline else { return nil }
             try write(baseline)
             return atRunEnd ? AndroidRotationRestoreRequests.restoredAtRunEndMessage(label: label, baseline: baseline)
+                : afterClass ? AndroidRotationRestoreRequests.restoredAfterClassMessage(label: label, baseline: baseline)
                 : AndroidRotationRestoreRequests.restoredMessage(label: label, baseline: baseline)
         } catch {
             return AndroidRotationRestoreRequests.failedMessage(label: label, reason: ErrorText.user(error))
         }
+    }
+
+    /// アプリの画面とデバイスの向きを縦へ。**アプリの rotate が通っただけで終わらない** —— inapp-boost モードでは in-app ブリッジが受けて
+    /// アプリの画面だけが縦に戻り、デバイスは横のまま残る(次に起動したアプリが横向きで始まり、次の run の縦向きのシナリオが赤になった)
+    static func rotateAppAndDevice(_ app: AppDriver, device: BridgeClient?) async throws {
+        _ = try await app.rotate(to: .portrait)
+        try await device?.setDeviceOrientation(.portrait)
     }
 
     static func restoreOrientation(label: String, udid: String, requests: OrientationRestoreRequests,
@@ -416,7 +425,7 @@ public enum ProfileWorkerFactory {
         guard worker.platform == "ios", let udid = worker.connection.udid else { return nil }
         let client = systemUIClient(for: worker)
         return await restoreOrientationAtRunEnd(label: worker.label, udid: udid, requests: .shared, rotate: {
-            _ = try await worker.driver.rotate(to: .portrait)
+            try await rotateAppAndDevice(worker.driver, device: client)
         }, deviceRotate: client.map { client in { try await client.setDeviceOrientation(.portrait) } })
     }
 
@@ -636,7 +645,7 @@ public enum ProfileWorkerFactory {
         let expectedPort = worker.connection.xcuiPort ?? worker.connection.port
         let provisionLog = LockedValue<[String]>([])
         let provisioned = try? await BridgeProvisioner(repoRoot: repoRoot).provision(
-            devices: [device], bundleID: iosApp?.bundleID, preinstallAppPath: nil,
+            devices: [device], bundleID: iosApp?.bundleID,
             preferredXCUITestPorts: expectedPort.map { [device.name: $0] } ?? [:],
             log: { line in provisionLog.withLock { $0.append(line) } })
         let lastProvisionLine = provisionLog.withLock { $0.last } ?? "no output"
@@ -1434,7 +1443,7 @@ public enum ProfileWorkerFactory {
                     try? await provisioner.provision(
                         devices: [(device.name, device.spec)],
                         bundleID: iosApp?.bundleID,
-                        preinstallAppPath: iosApp?.autoInstall == true ? iosApp?.appPath : nil,
+                        appPackage: iosApp.map(ProvisionAppPackage.init),
                         log: { serializedLog($0) })
                 }
                 group.addTask {

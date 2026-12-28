@@ -10,6 +10,7 @@ extension StepExecutor {
     /// 基準)には入れない = 起こした事実ではない。
     public func noteAppEnteredByURL(bundleID: String?) {
         noteTerminateTarget(bundleID: bundleID)
+        if let bundleID { noteAppInFront(bundleID: bundleID) }
         if lastLaunchedAppBundleID == nil, let bundleID { lastLaunchedAppBundleID = bundleID }
     }
 

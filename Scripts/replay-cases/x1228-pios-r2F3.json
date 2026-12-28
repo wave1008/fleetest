@@ -1,0 +1,60 @@
+{
+  "id": "x1228-pios-r2F3",
+  "finding": "SwiftUI の一覧で、下へ送り過ぎてナビゲーションバーの裏に入った行を「見つかった」とし、tap がバーを押して緑・画面は変わらない(実機 iPhone SE3・XCUITest の経路)",
+  "platform": "ios",
+  "redNote": "直す前の赤は探索の記録: MCP 8/8・DSL xcuitest モード run 20261228-091716Z-0b172c98(Pios2_B・Pios2_S.A020)。このケースでの赤は未確認。375x667 の端末で観測。直した版は DSL 3/3 ずつ緑(20261228-113252Z-04d3e42e。#row_c_11 の形は帯に入らず直しの経路を通っていない)",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.ios"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ex.ios",
+        "steps": "tap '#nav_collapse' scroll: .down; tap '#row_c_05' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "縮むヘッダの一覧の行",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_c_09' scroll: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "collapse=row_c_09"
+      ],
+      "reject": [
+        "collapse=row_c_05"
+      ]
+    },
+    {
+      "name": "上向きに探した行",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_c_20' scroll: .down; tap '#row_c_11' scroll: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "collapse=row_c_11"
+      ],
+      "reject": [
+        "collapse=row_c_20"
+      ]
+    }
+  ]
+}

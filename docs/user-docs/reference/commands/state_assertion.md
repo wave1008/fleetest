@@ -58,6 +58,11 @@ select("#toggle_notifications").checkIsON()
   example): if exactly one element with a state lies inside the row's frame and it has the same label as the row,
   `checkIsON` / `checkIsOFF` judge that part, exactly as if you had selected it. With none or two or more, the matched
   element itself is judged. `ft_capture_element` crops the same part. `tap` still presses the row.
+- **When the matched text reports no state but an unnamed control that holds only that text does** (the selected tab in Compose, for example), that control is judged.
+- **`enabledIsTrue` / `enabledIsFalse` read only what the matched element reports.** In Compose, a text inside a disabled row is reported as
+  enabled (for example when `select("Article 04")` matches the text rather than the row). Check the row's state by its `#id`. `tap` waits up to
+  `waitSeconds` (5 seconds by default) for the row holding the text to become enabled; if it is still disabled, it taps anyway and
+  adds a note.
 
 ## Judging the checked state from images (CheckStateClassifier)
 

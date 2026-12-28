@@ -273,4 +273,12 @@ final class TranscriptCJKVariantHintTests: XCTestCase {
         XCTAssertFalse(TranscriptMatch.readingsDisagree("", "abc"))
         XCTAssertFalse(TranscriptMatch.readingsDisagree(" ", "abc"))
     }
+
+    /// 覆いの行の1字の読み違いだけを拾い、対象自身の文字が化けた行・番号だけ違う行・短い文字では言わない
+    func testNearMissOfAnotherElement() {
+        XCTAssertTrue(TranscriptMatch.isNearMissOfAnother(line: "十ュー01", another: "キュー 01", target: "本文 09"))
+        XCTAssertFalse(TranscriptMatch.isNearMissOfAnother(line: "覆写¥ダン", another: "行 Q03", target: "覆うボタン"))
+        XCTAssertFalse(TranscriptMatch.isNearMissOfAnother(line: "行 Q0B", another: "行 Q08", target: "行 Q03"))
+        XCTAssertFalse(TranscriptMatch.isNearMissOfAnother(line: "0N", another: "ON", target: "設定を変更"))
+    }
 }

@@ -11,7 +11,7 @@ extension BridgeProvisioner {
     ///   確保しないので即座に撃つ
     /// 劣化した XCUITest ランナーを止めて**同じポートで**起動し直す。供給時の再利用と run 中の
     /// 測り直し(`recheckRunner`)の共通手順 —— 片方だけ直すと同じ劣化に 2 通りの直し方ができる。
-    /// xcuitest の起動枝は bundleID / preinstallAppPath を使わない(in-app の枝だけが使う)。
+    /// xcuitest の起動枝は bundleID / preinstallAppPath / signingAppPath を使わない(in-app の枝だけが使う)。
     /// **起動し直した直後にもう 1 問測る** —— 新しいランナーでも遅ければ遅さはランナーのプロセスに無く、
     /// 起動し直しは空振り(1 回約 10 秒)なので、そのデバイスはこのプロセスでもう起動し直さない(RunnerRestartFutility)。
     /// **効いたかは `restartHelped` だけが決める**(答えなかった・測れなかったも「直った」に数えない)。
@@ -35,7 +35,7 @@ extension BridgeProvisioner {
         let restarted = try await executeBridge(
             bridge: "xcuitest",
             plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
-            name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, claimed: claimed, log: log,
+            name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, signingAppPath: nil, claimed: claimed, log: log,
             escalating: true)
         let after = await RunnerAccessibilityHealth.probe(port: restarted, repoRoot: repoRoot)
         guard !RunnerAccessibilityHealth.restartHelped(after: after) else { return (restarted, true, after) }
@@ -168,7 +168,7 @@ extension BridgeProvisioner {
         let restarted = try await executeBridge(
             bridge: "xcuitest",
             plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
-            name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, claimed: claimed, log: log,
+            name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, signingAppPath: nil, claimed: claimed, log: log,
             escalating: true)
         let after = await RunnerAccessibilityHealth.probe(port: restarted, repoRoot: repoRoot)
         return (restarted, RunnerAccessibilityHealth.restartHelped(after: after), after)

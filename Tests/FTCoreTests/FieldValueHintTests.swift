@@ -4,9 +4,10 @@ import XCTest
 @testable import FTCore
 
 final class FieldValueHintTests: XCTestCase {
-    private func field(type: String = "textField", label: String? = nil, value: String? = "hello123") -> ElementInfo {
+    private func field(type: String = "textField", label: String? = nil, value: String? = "hello123",
+                       renderer: String? = nil) -> ElementInfo {
         ElementInfo(ref: 1, type: type, identifier: "field_single", label: label, value: value, placeholder: nil,
-                    enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 40), depth: 1)
+                    enabled: true, frame: FTRect(x: 0, y: 0, width: 100, height: 40), depth: 1, renderer: renderer)
     }
 
     func testNamesTheValueOfALabellessField() {
@@ -33,14 +34,14 @@ final class FieldValueHintTests: XCTestCase {
                                                    element: field(type: "secureTextField", value: "••••")), "")
     }
 
-    /// secure の欄は型で決める(値の文字が伏せ字かでは決めない)。value 系だけ・secure の欄だけ
+    /// value 系だけ・secure の欄だけ(型を信じられる実体の View は、値が伏せ字の文字だけでも secure と扱わない)
     func testSecureFieldValueAssertSaysItIsOnlyReadableMasked() {
         let hint = StepExecutor.maskedValueHint(assert: "valueEquals", element: field(type: "secureTextField", value: "••••"))
         XCTAssertTrue(hint.contains("secure field") && hint.contains("masked"), hint)
         XCTAssertTrue(hint.contains("\n"), "対処は次の行: \(hint)")
         XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: field(type: "secureTextField", value: "pw12")).isEmpty, false,
                        "値が伏せ字でなくても型が secure なら言う")
-        XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: field(value: "••••")), "", "伏せ字の文字だけでは決めない")
+        XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: field(value: "••••", renderer: "view")), "", "型を申告する欄は伏せ字の文字だけでは決めない")
         XCTAssertEqual(StepExecutor.maskedValueHint(assert: "textIs", element: field(type: "secureTextField")), "")
         XCTAssertEqual(StepExecutor.maskedValueHint(assert: "valueEquals", element: nil), "")
     }
@@ -54,7 +55,7 @@ final class FieldValueHintTests: XCTestCase {
             XCTAssertNotNil(refusal, assert)
             XCTAssertTrue(refusal?.contains("secure field") == true && refusal?.contains("\n") == true, "\(refusal ?? "")")
             XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: assert, expected: "•••", actual: "•••", element: secure), "伏せ字だけの期待は長さの確かめ: \(assert)")
-            XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: assert, expected: "pw1", actual: "•••", element: field(value: "•••")), "secure でない欄")
+            XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: assert, expected: "pw1", actual: "•••", element: field(value: "•••", renderer: "view")), "secure でない欄")
         }
         XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "valueNotEquals", expected: "", actual: "•••", element: secure), "空の期待 = 空でないことの確かめ")
         XCTAssertNil(StepExecutor.maskedNegativeRefusal(assert: "textNotEquals", expected: "pw1", actual: "Password", element: secure), "読んだ値が伏せ字の形でない")

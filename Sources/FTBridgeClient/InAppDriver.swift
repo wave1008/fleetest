@@ -373,13 +373,14 @@ public final class InAppDriver: AppDriver {
                 + " Drive this device through its XCUITest bridge")
     }
 
-    /// 注入先と違うアプリの launch / activate を断る文(422 = ブリッジにできないではない = XCUITest へ黙って回さない)
+    /// 注入先と違うアプリの launch / activate を断る文(422 = ブリッジにできないではない = XCUITest へ黙って回さない)。
+    /// `.argumentRejected` = 何も起動せずに断った印(DSL の失敗の証跡はこのアプリの生死を訊かない)
     static func foreignLaunchRefusal(bundleID: String, own: String?) -> DriverError? {
         guard let own, bundleID != own else { return nil }
-        return .badResponse(status: 422,
-                     body: "launching \(bundleID) is not supported in this scenario: the in-app bridge is injected into"
-                         + " \(own) and cannot drive another app. Put the steps on \(bundleID) in a separate scenario"
-                         + " run with a run profile for that app")
+        return .argumentRejected(
+            detail: "launching \(bundleID) is not supported in this scenario: the in-app bridge is injected into"
+                + " \(own) and cannot drive another app. Put the steps on \(bundleID) in a separate scenario"
+                + " run with a run profile for that app")
     }
 
     private static func inappOnly(_ action: String) -> DriverError {
@@ -401,6 +402,7 @@ public final class InAppDriver: AppDriver {
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         await client.touchLands(x: x, y: y, refs: refs)
     }
+    public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await client.pageFocus(request) }
     public func inAppApplicationState() async -> String? {
         try? await client.status(timeout: Self.leaveProbeTimeout).applicationState
     }

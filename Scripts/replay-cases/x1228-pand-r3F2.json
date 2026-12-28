@@ -1,0 +1,62 @@
+{
+  "id": "x1228-pand-r3F2",
+  "finding": "長押しで文字が選ばれた欄への打ち足しが、選ばれた文字を消したのに「追記する」とだけ言って ✅",
+  "platform": "android",
+  "redNote": "直しの前(10735efe7)の赤は所見 r3 pand F2: 4つの SUT とも注記が「replace: false appends」だけで、選ばれた文字を置き換えたことを言わない(実機 Pixel 3a・4a)。直しは Android ブリッジ側なので、直しを外した版で確かめるにはブリッジの版を戻す",
+  "rounds": 3,
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2e",
+        "steps": "tap '#nav_input' scroll: .down; type '#field_single' 'abcdefghijklmnopqrstuvwxyzabcdefghijkl'"
+      }
+    ],
+    [
+      "ft_long_press",
+      {
+        "selector": "#field_single",
+        "holdSeconds": 1
+      }
+    ]
+  ],
+  "forms": [
+    {
+      "name": "欄を指定した打ち足し",
+      "steps": [
+        [
+          "ft_type",
+          {
+            "selector": "#field_single",
+            "text": "Z9",
+            "replace": false
+          }
+        ]
+      ],
+      "expect": [
+        "single=Z9"
+      ],
+      "replyExpect": [
+        "was selected in the field, so the text replaced it"
+      ]
+    },
+    {
+      "name": "欄を指定しない打ち足し",
+      "steps": [
+        [
+          "ft_type",
+          {
+            "text": "Z9",
+            "replace": false
+          }
+        ]
+      ],
+      "expect": [
+        "single=Z9"
+      ],
+      "replyExpect": [
+        "was selected in the field, so the text replaced it"
+      ]
+    }
+  ]
+}

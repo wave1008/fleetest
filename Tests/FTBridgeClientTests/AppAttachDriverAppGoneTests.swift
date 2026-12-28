@@ -35,6 +35,37 @@ final class AppAttachDriverAppGoneTests: XCTestCase {
                        "activate で起こした: \(stub.paths)")
     }
 
+    /// 理由つきの 503(プロセスが居ないと確かめた)の back() は app-not-running。起こさず・撃ち直さない。
+    /// 理由の無い 503(state が unknown)は driver-error のまま = 番号や本文の一致で居ないと言わない
+    func testBackOnADeadAppIsAppNotRunningOnlyWithTheReason() async throws {
+        for (reason, expected) in [(#","reason":"app-not-running""#, StepFailureKind.appNotRunning),
+                                   ("", .driverError)] as [(String, StepFailureKind)] {
+            let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":true}"#)
+            defer { stub.stop() }
+            stub.setResponse(status: 503, body: #"{"error":"the target app is not running"\#(reason)}"#, for: "GET /snapshot")
+            stub.setResponse(status: 200, body: status(session: Self.target), for: "GET /status")
+            do {
+                try await driver(stub).back()
+                XCTFail("落ちたアプリへの back は失敗のはず")
+            } catch {
+                XCTAssertEqual(StepFailureKind.of(thrown: error), expected, "\(error)")
+                XCTAssertTrue(error.localizedDescription.contains("(503): the target app is not running"), error.localizedDescription)
+            }
+            XCTAssertEqual(stub.paths.filter { $0 == "GET /snapshot" }.count, 1, "撃ち直した: \(stub.paths)")
+            XCTAssertNil(stub.body(for: "POST /session"), "起こした: \(stub.paths)")
+        }
+    }
+
+    /// 理由つきの 503 でも、セッションが別のアプリを指していた回の付け直しは残る
+    func testReasonedRefusalOfAnotherSessionIsStillReattached() async throws {
+        let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":true}"#)
+        defer { stub.stop() }
+        stub.setResponse(status: 503, body: #"{"error":"x","reason":"app-not-running"}"#, for: "POST /drag")
+        stub.setResponse(status: 200, body: status(session: "com.example.other"), for: "GET /status")
+        _ = try? await driver(stub).drag(fromX: 0, fromY: 0, toX: 0, toY: 100, pressSeconds: 0, durationSeconds: 0.2)
+        XCTAssertEqual(stub.paths.filter { $0 == "POST /drag" }.count, 2, "\(stub.paths)")
+    }
+
     /// 503 でもセッションが別のアプリを指していた(付け直しが揃わなかった)ときは付け直して1回だけ撃ち直す
     func testRunnerSessionOnAnotherAppIsReattached() async throws {
         let stub = try RecordingStubServer(body: #"{"ok":true,"foreground":true}"#)
@@ -56,8 +87,7 @@ final class AppAttachDriverAppGoneTests: XCTestCase {
         do {
             try await driver.swipe(.up)
             XCTFail("居ないアプリへの操作は断るはず")
-        } catch DriverError.badResponse(let code, let body) {
-            XCTAssertEqual(code, 503)
+        } catch DriverError.appNotRunning(let body) {
             XCTAssertTrue(body.contains("is not running (it was not launched in this scenario, or it crashed or exited)"), body)
         }
         XCTAssertEqual(stub.paths, ["POST /appstate"], "activate も操作も撃たない: \(stub.paths)")

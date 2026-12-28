@@ -175,6 +175,8 @@ public final class RunDeviceSession: @unchecked Sendable {
     public let shared: RunSharedSession
     /// 端末の表示条件の「基準へ合わせられない」印(DR-221。デバイスごと・この run の間で、設定が1回成功するまで)
     public let displaySettings = DisplaySettingsLaneState()
+    /// `@RunInOrder` のクラスの間で戻していない表示条件・向き(ClassDisplayCarry.swift)
+    let displayCarry = LockedValue<DisplayCarry?>(nil)
     private let lock = NSLock()
     /// 試行済みのクラスだけを持つ(キー無し = 未試行)
     private var setUpStates: [String: SetUpState] = [:]

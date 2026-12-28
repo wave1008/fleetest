@@ -703,9 +703,11 @@ extension MCPServer {
         let clearedSessionApp = launchedBundleIDs[clearAppDataKey].map { $0 == bundleID } ?? true
         if clearedSessionApp { toolStoppedBundleIDs[clearAppDataKey] = "ft_clear_app_data" }
         recordClearAppData(bundleID: bundleID, args: args)
+        let cookiesKept = clearAppDataDriver.lastActionNote?.contains(StepNote.webViewCookiesKept.text) == true
         return text(springBoardNote + (clearedSessionApp
             ? "Cleared the data of \(bundleID). The app is stopped — ft_launch to continue"
-            : "Cleared the data of \(bundleID). It is stopped; this session's app (\(launchedBundleIDs[clearAppDataKey] ?? "")) was not touched"))
+            : "Cleared the data of \(bundleID). It is stopped; this session's app (\(launchedBundleIDs[clearAppDataKey] ?? "")) was not touched")
+            + (cookiesKept ? "\nnote: \(StepNote.webViewCookiesKept.text)" : ""))
     }
 
     /// Simulator の `com.apple.*`: データコンテナと App Group コンテナを空にする(MCP だけの経路。DSL は通らない)。

@@ -262,6 +262,20 @@ final class WebViewDOMSnapshotTests: XCTestCase {
         XCTAssertEqual(els[0].frame.y, 100, accuracy: 0.001)  // (100-50)*2
     }
 
+    /// 詰める前の枠も同じ式で画面へ写す。JS が付けなかった要素(枠で切っただけの物を含む)には載せない
+    func testElementsCarryTheUntrimmedFrame() throws {
+        let json = """
+        {"viewport":{"offsetLeft":0,"offsetTop":0,"scale":1,"width":360,"height":640,"pageLeft":0,"pageTop":0},
+         "nodes":[{"role":"scroller","x":0,"y":10,"width":300,"height":60,"scroll":["right"]},
+                  {"role":"button","label":"a","x":100,"y":10,"width":250,"height":40,"within":0},
+                  {"role":"button","label":"b","x":220,"y":10,"width":80,"height":40,"within":0,"whole":{"x":220,"y":10,"width":200,"height":40}}]}
+        """
+        let els = WebViewDOM.elements(payload: try WebViewDOM.decode(json), webViewFrame: FTRect(x: 24, y: 100, width: 1080, height: 1920),
+                                      density: 3, startingRef: 1)
+        XCTAssertEqual(els.map(\.untrimmedFrame), [nil, nil, FTRect(x: 684, y: 130, width: 600, height: 120)])
+        XCTAssertEqual(els.last?.frame.width, 240, "操作する枠は変えない")
+    }
+
     /// 潰れた要素は落とす(a11y 側の規約と揃える)
     func testElementsDropsZeroSizedNodes() {
         let json = """

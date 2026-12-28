@@ -125,7 +125,8 @@ extension StepExecutor {
                            expectedText: (ElementInfo) -> String?,
                            phase: inout PhaseAccumulator) async throws -> ElementInfo? {
         guard let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
-              let matches = LocatorResolver.candidates(locator, elements: snapshot.elements) else { return nil }
+              let matches = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen,
+                                                           includingSentenceParts: step.assert == "exists") else { return nil }
         // 失敗の絵は呼び手の失敗文の要素(最初の一致)の切り抜き = 残りの一致の検証で上書きしない。見える代わりが見つかれば呼び手が通す
         let cropBefore = visibilityFailureThisStep
         defer { visibilityFailureThisStep = cropBefore }
@@ -796,7 +797,9 @@ extension StepExecutor {
         // 前面を離れたかもしれない印があり前面の照会が「前面に無い」と答えたときだけ、その事実と戻し方を添える(操作側と同じ `leftForegroundHint`)
         // アプリ自身のダイアログの窓が手前なら名指す(操作側と同じ `ownDialogHint`。窓は木に載らず、裏の要素は待っても出ない)
         // スコープが原因なら自分のダイアログは名指さない(閉じても直らない。理由は notFoundCoverOrScopeHint が言う = 58周目 amax F3)
+        // 閉じた割り込みと一緒に消えた対象も同じ(notFoundCoverOrScopeHint が言う)
         let scopeIsTheReason = !Self.scopeReasonHint(step, lastSnapshot?.elements, isAndroid: isAndroid, framework: uiFramework).isEmpty
+            || interruptTookStepTarget != nil
         var reason = await lockOrLeftForegroundHint(lastSnapshot) ?? (scopeIsTheReason ? nil : ownDialogHint())
         if reason == nil, !scopeIsTheReason { reason = await ownDialogHintOffPool(treeOwner: lastSnapshot?.sessionBundleID) }
         // iOS のアプリ自身のアラート(`inAppAlertHint`)。覆いの申告(modalScope・手前の窓 = `coverReportHint`)は下の coverHint が言うので重ねない
@@ -1064,11 +1067,19 @@ extension StepExecutor {
                 coverHint))
     }
 
-    /// value 系の検証が secure の欄(型 `secureTextField` で決める。値の文字が伏せ字かでは決めない)に当たったときの事実と対処。
+    /// value 系の検証が secure の欄(型 `secureTextField`、または `TypeReadback.readsAsUndeclaredMask`)に当たったときの事実と対処。
     /// OS は secure の欄の値を伏せ字でしか返さない = 入力した文字列とは比べられない。該当しなければ空
     static func maskedValueHint(assert: String, element: ElementInfo?) -> String {
-        guard assert.hasPrefix("value"), let element, TypeReadback.isMaskedInput(element) else { return "" }
-        return " (this is a secure field: its value can only be read masked, so it cannot be compared with the typed text)"
+        guard assert.hasPrefix("value"), let element else { return "" }
+        let fact: String
+        if TypeReadback.isMaskedInput(element) {
+            fact = "this is a secure field: its value can only be read masked"
+        } else if TypeReadback.readsAsUndeclaredMask(element, value: element.value) {
+            fact = "this field reads only as mask dots, as a password field does"
+        } else {
+            return ""
+        }
+        return " (\(fact), so it cannot be compared with the typed text)"
             + FailureTextLayout.remedyLine("Check the length with the masked value (for example valueIs(\"••••\")),"
                                            + " or check what the app shows for it (an echo label)")
     }
@@ -1079,7 +1090,10 @@ extension StepExecutor {
         guard let element, TypeReadback.maskedNegativeIncomparable(
             assert: assert, expected: expected, actual: actual, element: element) else { return nil }
         let subject = assert.hasPrefix("value") ? "value" : "text"
-        return "\(subject) cannot be compared (\(assert)): this is a secure field, its value can only be read masked, so it cannot be compared with the typed text"
+        let fact = TypeReadback.isMaskedInput(element)
+            ? "this is a secure field, its value can only be read masked"
+            : "this field reads only as mask dots, as a password field does"
+        return "\(subject) cannot be compared (\(assert)): \(fact), so it cannot be compared with the typed text"
             + FailureTextLayout.remedyLine("Check the length with the masked value (for example valueIs(\"••••\")),"
                                            + " or check what the app shows for it (an echo label)")
     }
@@ -1246,22 +1260,14 @@ extension StepExecutor {
                 // primary で不在 = pass だが、inapp-boost モードではシステム UI(別プロセスのダイアログ)が
                 // primary の snapshot に映らない。不在を確定する側でだけ fallbackDriver を1回照会する
                 // (pass 経路の固定費 1 回のみ。miss 毎に払う exists 側の間引きとは事情が逆)
-                if let fb = fallbackDriver {
-                    let fbStart = clock.now
-                    let fsnap = try await fb.snapshot()
-                    phase.snapshotMs += DurationConversion.milliseconds(clock.now - fbStart)
-                    if LocatorResolver.resolve(step: step, in: fsnap, strictForAssert: true) != nil {
-                        // アラート自身の不在を検証している = 門に閉じさせない(exists と同じ規律。
-                        // 閉じると「まだ在る」が正しい赤を、閉じた後の再判定で緑にすり替える)
-                        resolvedViaSystemUIThisStep = true
-                        if Date() >= deadline {
-                            return .failed("element still exists (system UI): \(step.locatorSummary)")
-                        }
-                        let waitStart = clock.now
-                        try await Task.sleep(for: backoff.nextDelay())
-                        phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
-                        continue
+                if try await systemUIMatch(step: step, typeOnlyInAlertsOnly: false, phase: &phase) != nil {
+                    if Date() >= deadline {
+                        return .failed("element still exists (system UI): \(step.locatorSummary)")
                     }
+                    let waitStart = clock.now
+                    try await Task.sleep(for: backoff.nextDelay())
+                    phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
+                    continue
                 }
                 // スコープの容器が in-app の木で空の形だけ、XCUITest の木にも居ないことを確かめる(DR-199)。
                 // 居れば不在を結論せず、他の「まだ在る」と同じく締め切りまで待つ。答えられなければ従来どおり(注記だけ残る)
@@ -1651,8 +1657,9 @@ extension StepExecutor {
             lastSnapshot = snapshot
             if let (matched, fallback) = resolvedHere {
                 found = true
-                // 状態を持たない行は中の部品で判定する(`RowStatePart`)。掴んだ要素は一致した行のまま
-                let element = RowStatePart.inner(of: matched, in: snapshot.elements, isAndroid: isAndroid) ?? matched
+                // 状態を持たない行は中の部品で、状態を持たない文字は包む部品で判定する(`RowStatePart`)。掴んだ要素は一致した行のまま
+                let element = RowStatePart.inner(of: matched, in: snapshot.elements, isAndroid: isAndroid)
+                    ?? RowStatePart.outer(of: matched, in: snapshot.elements, isAndroid: isAndroid) ?? matched
                 let accessibilityState = checkState(of: element, step: step)
                 var state = accessibilityState
                 lastClassification = nil

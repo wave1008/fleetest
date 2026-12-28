@@ -45,7 +45,7 @@
 | `enableAnimations` | bool | `false` | 実行のためにアプリのアニメーションを無効化せず残す |
 | `responseMeasurement` | bool | `false` | **Android か iOS の実機 1 台**を対象にしたレスポンス計測モード。使う有効なデバイス(`--device` で絞った後)が 1 台で、`kind: physical` でなければ run を拒否する。アプリのアニメーションを残し(`enableAnimations` を強制的に有効)、iOS は xcuitest モードで走らせ、`fmTextVisibilityCheck`・`ocrTextVisibilityCheck`・`screenLooksLike`・`record`・ホスト負荷による減速を止め、run が終わるまでデバイスモニターを止める。`enableAnimations: false` や、`iosMode`(またはデバイスの `mode`)を `inapp-boost`、FM・OCR・`record` のキーを `true` にした併用はエラー。`--broadcast`・`--fleet`・`--split` とは併用できない。[レスポンス計測](../running/response_measurement_ja.md)参照 |
 | `responseRepeat` | int | `5` | `responseMeasurement: true` のときだけ指定できます(無しで指定するとエラー)。各シナリオをデバイス上で続けて回す回数で、`1` 〜 `50`。どの回も計測します。結果ファイルは `<id>`、`<id>~2`、`<id>~3`、… の名前で並びます |
-| `orientation` | string | 未指定(向きに触らない) | `portrait` / `landscape`(`rotateTo` と同じ値)。各シナリオの `launchApp` / `restartApp` のたびにその直後に回し(起動し直すと向きが残らないことがあるため)、シナリオの終わりに最初の元の向きへ戻す。`--set orientation=landscape` でも指定でき、`--profile` の有無は問わない。それ以外の値(大文字を含む)はエラーで、実行を拒否する。回すのは通常の [`rotateTo`](../commands/navigation_ja.md) のステップとしてで、レポートにもその行が載る。アプリがその向きを許可していないとそのステップで失敗する。`launchApp` / `restartApp` を呼ばないシナリオでは回らない |
+| `orientation` | string | 未指定(向きに触らない) | `portrait` / `landscape`(`rotateTo` と同じ値)。各シナリオの `launchApp` / `restartApp` のたびにその直後に回し(起動し直すと向きが残らないことがあるため)、シナリオの終わりに最初の元の向きへ戻す(`@RunInOrder` のクラスは、`landscape` を[テストの間で戻さず](#注意点)、最後に縦向きへ戻す)。`--set orientation=landscape` でも指定でき、`--profile` の有無は問わない。それ以外の値(大文字を含む)はエラーで、実行を拒否する。回すのは通常の [`rotateTo`](../commands/navigation_ja.md) のステップとしてで、レポートにもその行が載る。アプリがその向きを許可していないとそのステップで失敗する。`launchApp` / `restartApp` を呼ばないシナリオでは回らない |
 | `appearance` | string | 未指定(ライト) | `light` / `dark`。各シナリオの開始時の外観。未指定でも各シナリオはライトで始まるので、ダークのまま残っている端末も開始前にライトへ戻る。`--set appearance=dark` でも指定でき、`--profile` の有無は問わない。それ以外の値はエラーで、実行を拒否する。iOS は Simulator も実機も Xcode の `devicectl`・Android は `cmd uimode night` で設定する。[注意点](#注意点)も参照 |
 | `textSize` | string | 未指定(`default`) | `small` / `default` / `large` / `extraLarge` / `accessibility`。各シナリオの開始時の文字サイズ。名前は本文の文字の大きさでそろえてあり、iOS の段階(`devicectl` の名前)と Android の倍率で、`small` は small・0.85、`default` は iOS の標準(large)・1.0、`large` は extra-large・1.15、`extraLarge` は extra-extra-extra-large・1.3、`accessibility` は accessibility-large・2.0。Android 14 以降は大きい文字ほど拡大が控えめになるので、見た目の大きさが両 OS で一致するとは限らない。iOS の `accessibility` は、そのシナリオの間だけ「より大きな文字」を有効にし、終わりに元の値へ戻す。`--set textSize=extraLarge` でも指定できる。アプリが受け取る値の一覧は [setTextSize の段階](../commands/navigation_ja.md#settextsize-の段階)の表。それ以外の値はエラーで、実行を拒否する。[注意点](#注意点)も参照 |
 | `variants` | 配列 | 未指定(バリアントなし) | 全シナリオを回す表示条件の名前付きの一覧(詳しくは[バリアント](#バリアント))。各要素は `{ "name", "appearance"?, "textSize"?, "orientation"? }` で、実行の単位がシナリオ × バリアントになる |
@@ -74,7 +74,7 @@
 
 - 名前は必須で、重複させず、先頭が英小文字の英小文字・数字・ハイフン(`[a-z][a-z0-9-]*`)で書きます。知らないキー・名前の重複・空の一覧・不正な値は、実行前にエラーです。「総当たり」の書き方は無いので、回したい組み合わせを並べます。
 - バリアントが書かないキーは、プロファイルの最上位の同じキー、それも無ければ基準の値(`light` / `default`)になります。**解決した値は書いたものとして扱う**ので、合わせられないバリアントはそのシナリオが失敗します(`default` という名前のバリアントが、ダークのまま残った端末で緑のまま通ることはありません)。
-- どれかのバリアントが `orientation` を書いたら、全バリアントが書く(またはプロファイルの最上位に `orientation` を書く)必要があり、欠けていれば実行前にエラーになります。`launchApp` / `restartApp` のたびに、そのバリアントの向きへ回します(アプリを起動しないシナリオは回りません)。
+- どれかのバリアントが `orientation` を書いたら、全バリアントが書く(またはプロファイルの最上位に `orientation` を書く)必要があり、欠けていれば実行前にエラーになります。`launchApp` / `restartApp` のたびに、そのバリアントの向きへ回します(アプリを起動しないシナリオは回りません。ただし `@RunInOrder` のクラスでは、前のテストで回した向きが、アプリを起動しない次のテストにも引き継がれます)。
 - `variants` があるプロファイルでは、`--set appearance=` / `textSize=` / `orientation=` を受け付けません(名前と実際の条件がずれるため)。値を変えたいときはバリアントを足します。
 - バリアントの結果・レポート・録画の名前は `<シナリオ ID>@<バリアント名>`(例 `<クラス名>.S0010@dark`)、JUnit のテストケース名はメソッド名に `[バリアント名]` を付けたもの(`S0010[dark]`。クラス名は入りません)です。`variants` が無い run は今までと同じです。
 - バリアントは `--variant <名前>`(繰り返せます)、単位は `--scenario <クラス名>.S0010@dark`(クラス全体なら `--scenario <クラス名>@dark`)で絞ります([テストの実行](../running/running_scenarios_ja.md))。`--failed` は失敗した単位(シナリオ × バリアント)だけを回し直します。
@@ -83,10 +83,11 @@
 
 ## 注意点
 
-- プロファイルに書かなくても、各シナリオはどの端末でもライト・標準の文字サイズで始まる。ツールが各シナリオの前後に端末の値を読み、違っているものを設定する。各シナリオの後はプロファイルの指定に関わらずライト・標準の文字サイズへ戻すので、run の後の端末はライト・標準のままで、run の前の値へは戻さない。ダークモードや大きな文字で回していたときは、プロファイルに `appearance` / `textSize` を書く(書かないと、ダークで撮った学習用画像は合わなくなる)。MCP の `ft_run_scenario` も同じなので、他の `ft_*` での探索で端末を自分の状態のままにできるのは、最初の `ft_run_scenario` までになる。
+- プロファイルに書かなくても、各シナリオはどの端末でもライト・標準の文字サイズで始まる。ツールが各シナリオの前後に端末の値を読み、違っているものを設定する。各シナリオの後はプロファイルの指定に関わらずライト・標準の文字サイズへ戻す(`@RunInOrder` のクラスのテストの間は[戻さない](#注意点))ので、run の後の端末はライト・標準のままで、run の前の値へは戻さない。ダークモードや大きな文字で回していたときは、プロファイルに `appearance` / `textSize` を書く(書かないと、ダークで撮った学習用画像は合わなくなる)。MCP の `ft_run_scenario` も同じなので、他の `ft_*` での探索で端末を自分の状態のままにできるのは、最初の `ft_run_scenario` までになる。
 - 書いた値(`appearance` / `textSize`)を設定できない、または読み返して確認できないときは、そのシナリオは始める前に失敗する。何も書いていないのにライト・標準へ戻せないときは、実行ログに警告を出して run を続け、何かの設定が成功するまでその端末では試みない。iOS の `inapp-boost` モードで、変更をアプリへ届けない Simulator(設定値は読み返せるのにアプリは元の値のまま)では、5 秒待ってそのシナリオを `failureKind=display-not-applied` で失敗にし、次のシナリオの前にその Simulator の SpringBoard を再起動し、失敗したシナリオは結果を捨てて1回だけ回し直す。`xcuitest` モードと Android は端末の設定値だけを確認する。確認した環境は iOS 26.6.2 の実機・iOS 27.2 の Simulator・Android の Emulator と実機で、それより古い iOS や Simulator のランタイムは未確認。
 - フックと run メモはバリアントをまたいで共有する。`beforeAll` / `afterAll` はクラスごとに run で1回(`beforeAll` は最初に走る単位の表示条件で、`afterAll` は基準の状態で)、`setUpDevice` は端末 × クラスで1回、run メモは run 全体で1つ。バリアントごとに値を分けたいときは、メモのキーに `currentVariant` を含める。
 - 配置を固定する属性(`@RunInOrder` など)のクラスは、全バリアントを同じデバイス(同じマシン)で回し、バリアントごとに続けて回る(v1: t1, t2, t3 → v2: t1, t2, t3)。`@RunInOrder` の途中の失敗で止まるのは同じバリアントの残りだけ。
+- `@RunInOrder` のクラスでは、同じバリアントのテストの間は、表示条件(外観・文字サイズ)と、プロファイルかバリアントの `orientation: landscape` で回した向きを戻さない。戻すのは、そのまとまりが終わった後(失敗・中断を含む)。途中で戻して設定し直すと、Android では画面が作り直され、引き継ぐはずの状態が消えるため。テストの中で `setAppearance` / `setTextSize` / `rotateTo` で変えた分は、そのテストの終わりか次のテストの開始時に、バリアント(実行プロファイル)の値へ戻る。`orientation` を書いていないとき(と `portrait` のとき)は、`rotateTo` で変えた向きはテストごとに元へ戻る。MCP の `ft_run_scenario`・`fleetest api run --debug`・`--profile` を付けない実行では、テストの間も向きを戻す。そのため、`launchApp` / `restartApp` を呼ばないテストは端末の元の向きで実行され、そのことが応答か出力に表示される。
 - iOS で、コントロールセンターから「このアプリのみ」に設定した文字サイズはツールからは見えない。各シナリオの結果の `displaySettings` に、期待した値・読んだ値・開始前に設定したキー(シナリオの途中の `setAppearance` / `setTextSize` は含まない)が残る。
 - `slimSimulator` が効くのは Simulator の次の起動からになる。この run が起動した Simulator は、設定を変えた直後に1回だけ起動し直す。すでに起動していた Simulator は、ほかで使っているかもしれないので起動し直さず、次に起動したときから効く。ツールが触るのは決めてある23個のサービスだけで、Simulator の中のほかのものには触れない。
 
@@ -115,7 +116,8 @@ ON**、プロファイルを使わない素の `fleetest run` は既定 OFF で�
 既定の実効モードは `inapp-boost`(XCUITest ブリッジに in-app ブリッジを足したハイブリッド構成。in-app ブリッジで実行できる操作はそちらで速く実行し、できない操作は XCUITest ブリッジで実行する)です。`iosMode: "xcuitest"`
 にすると XCUITest ブリッジのみの実行に切り替わります。iOS の実機も、アプリが**開発署名(get-task-allow)**
 なら inapp-boost モードを使えます(注入するブリッジはアプリと同じチームの証明書でツールが署名します)。
-開発署名でないアプリ(TestFlight / App Store)は自動で xcuitest モードに切り替わります。ランナー機へディスパッチするときは、
+開発署名でないアプリ(TestFlight / App Store)は自動で xcuitest モードに切り替わります。署名はアプリプロファイルの `appPathPhysical`(無ければ `appPath`)のパッケージで
+調べます(`autoInstall: false` でも調べます)。どちらのパスも無いと、実機は xcuitest モードになります。ランナー機へディスパッチするときは、
 ディスパッチする側の Mac がアプリの証明書でブリッジに署名して一緒に送るので、ランナー機に署名の鍵は必要ありません。
 
 通常は既定の inapp-boost のままにしてください。xcuitest モードでは次が変わります: キーボードの「非表示」を確定できない([キーボード](../commands/keyboard_assertion_ja.md))・WebView の HTML の id を `#id` で使えない([WebView](../selector/webview_ja.md))・iOS の Compose アプリでダブルタップが効かない([ジェスチャ](../commands/gestures_ja.md))。

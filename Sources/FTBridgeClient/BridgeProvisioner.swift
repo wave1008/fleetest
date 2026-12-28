@@ -152,8 +152,8 @@ public struct BridgeProvisioner: Sendable {
 
     /// 稼働中ブリッジ(シミュレータ UDID が一致)は再利用し、不足分は空きポートで起動する。
     /// bridge="inapp" のデバイスは XCUITest ではなく dylib 注入で起動する(bundleID が必要)。
-    /// preinstallAppPath: apps プロファイルの appPath+autoInstall が有効なときのアプリパス。
-    /// inapp 起動時に未インストールを検出したらその場で simctl install する
+    /// appPackage: apps プロファイルのパッケージ。実機の注入の可否は autoInstall に関わらずこの署名で決め、
+    /// inapp 起動時に入れるのは autoInstall が有効なときだけ(`ProvisionAppPackage`)
     /// (ProfileWorkerFactory.installIfNeeded は provision の後段のため、それより前にここで埋める)。
     /// 流れ: 差分判定(並列)→ プランニング(直列)→ 共有ビルド(直列)→ 起動(デバイス単位で並列)。
     /// preferredXCUITestPorts: デバイス名 → XCUITest ブリッジの希望ポート(用意し直しで元のポートへ戻す口)。
@@ -161,7 +161,7 @@ public struct BridgeProvisioner: Sendable {
     /// inapp-boost モードは空きの一番若いポート)。
     public func provision(devices: [(name: String, spec: DeviceSpec)],
                           bundleID: String? = nil,
-                          preinstallAppPath: String? = nil,
+                          appPackage: ProvisionAppPackage? = nil,
                           preferredXCUITestPorts: [String: UInt16] = [:],
                           log: @escaping (String) -> Void) async throws -> [ProvisionedIOSDevice] {
         // 呼び出し側の log(logStderr / print 等)はスレッド安全の契約が無い。
@@ -218,7 +218,8 @@ public struct BridgeProvisioner: Sendable {
         // 3. inapp-boost モードの autoInstall 差分判定(バンドル深比較で遅い)を並列に事前評価
         // (プランニングが needsInstall の決定に使うため先に必要)
         let appIsCurrent = await checkInstalledAppCurrency(
-            targets: targets, bundleID: bundleID, preinstallAppPath: preinstallAppPath)
+            targets: targets, bundleID: bundleID,
+            preinstallAppPath: appPackage?.preinstallPath(physical: false))
         PhaseLog.mark("provision-app-currency-checked")
 
         // 3.5. 起動済みだが /status 未応答(= announce 前)の xcuitest ランナー。
@@ -253,13 +254,15 @@ public struct BridgeProvisioner: Sendable {
         let listeners = PortHolder.LazyListenerTable(ports: portRange)
         for (position, target) in targets.enumerated() {
             let index = targetIndices[position]
+            let preinstallAppPath = appPackage?.preinstallPath(physical: target.sim.physical)
             var mode = target.spec.mode ?? IOSMode.xcuitest
             let requestedMode = mode
             var modeFallbackReason: String?
             // 実機の inapp-boost モードは、アプリが開発署名(get-task-allow)で、署名に使える証明書が手元にある
             // ときだけ注入できる。満たさなければ xcuitest モードへ黙って縮退する(ユーザー決定。理由は1行ログに残す)
             if target.sim.physical, mode == IOSMode.inappBoost {
-                let verdict = InAppCodeSign.inspect(appBundle: preinstallAppPath ?? "", sourceDigest: inappSourceDigest)
+                let verdict = InAppCodeSign.inspect(
+                    appBundle: appPackage?.path(physical: true) ?? "", sourceDigest: inappSourceDigest)
                 if !verdict.injectable {
                     let reason = "in-app injection is not available (\(verdict.reason ?? "no app bundle to check"))"
                     safeLog("→ \(target.name): \(reason) — using xcuitest mode")
@@ -367,8 +370,7 @@ public struct BridgeProvisioner: Sendable {
             zip(plans, slotted).map { (item: $0, slotted: $1) }, width: Self.launchSlotWidth) { plan in
             do {
                 return Result<ProvisionedIOSDevice, Error>.success(try await self.executeDevice(
-                    plan: plan, bundleID: bundleID,
-                    preinstallAppPath: preinstallAppPath,
+                    plan: plan, bundleID: bundleID, appPackage: appPackage,
                     claimBarrier: claimBarrier, lockHold: lockHold, log: safeLog))
             } catch {
                 return .failure(error)
@@ -809,7 +811,7 @@ public struct BridgeProvisioner: Sendable {
     /// 1 デバイス分のプラン実行。デバイス間は並列だが、同一デバイス内のブリッジ
     /// (inapp-boost モードの inapp → xcuitest)は同一シミュレータへの simctl 競合を避けるため直列。
     /// inapp が失敗したら xcuitest は実行しない(直列版と同じ)
-    private func executeDevice(plan: DevicePlan, bundleID: String?, preinstallAppPath: String?,
+    private func executeDevice(plan: DevicePlan, bundleID: String?, appPackage: ProvisionAppPackage?,
                                claimBarrier: PortClaimBarrier, lockHold: ProvisionLockHold,
                                log: @escaping @Sendable (String) -> Void) async throws -> ProvisionedIOSDevice {
         var portsByBridge: [String: UInt16] = [:]
@@ -826,7 +828,9 @@ public struct BridgeProvisioner: Sendable {
             do {
                 portsByBridge[bridge.kind] = try await executeBridge(
                     bridge: bridge.kind, plan: bridge.plan, name: plan.name, sim: plan.sim,
-                    bundleID: bundleID, preinstallAppPath: preinstallAppPath,
+                    bundleID: bundleID,
+                    preinstallAppPath: appPackage?.preinstallPath(physical: plan.sim.physical),
+                    signingAppPath: plan.sim.physical ? appPackage?.path(physical: true) : nil,
                     claimed: { await claim.fire() }, log: log, lockHold: lockHold,
                     // inapp-boost モードの実機: in-app のトンネルが相方(先に起動する xcuitest)のトンネルを消さないよう残す
                     keepPeerPort: bridge.kind == "inapp" ? portsByBridge["xcuitest"] : nil)

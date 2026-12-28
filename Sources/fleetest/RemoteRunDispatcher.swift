@@ -326,7 +326,8 @@ struct RemoteRunDispatcher {
             collectJUnit(remotePath: remoteJUnitPath, localPath: localJUnitPath, layout: layout,
                         stamp: stamp, project: project.name, localRoot: Self.packageRoot(of: project).path)
         }
-        let (transferredScenarioPaths, transferredRunJSONPaths) = collectArtifacts(project: project, layout: layout, stamp: stamp)
+        let (transferredScenarioPaths, transferredRunJSONPaths, transferredSupersededPaths) =
+            collectArtifacts(project: project, layout: layout, stamp: stamp)
         // 今回の回収で転送された scenario JSON だけを読む。**読んだ結果は1回だけ作り**、
         // saveHostFacts/relinkCollectedReports/writeLastResults の3箇所へ共有する
         // (同じ全件走査(過去2か月分)を毎ディスパッチ2回行うと重い)
@@ -334,7 +335,10 @@ struct RemoteRunDispatcher {
             project: project, transferredScenarioPaths: transferredScenarioPaths)
         // relink より先に撃つ(relink が reportPath を書き換える前の記録から machine を採る)
         saveHostFacts(project: project, overheadSeconds: overheadSeconds, session: session, texts: texts)
-        relinkCollectedReports(project: project, stamp: stamp, texts: texts, runJSONPaths: transferredRunJSONPaths)
+        relinkCollectedReports(
+            project: project, stamp: stamp,
+            texts: texts + collectedScenarioTexts(project: project, transferredScenarioPaths: transferredSupersededPaths),
+            runJSONPaths: transferredRunJSONPaths)
         // リモートで走った分の `--failed` 記録を手元へ書く。リモート側の
         // ScenarioHost.run() は手元の LastResultsStore を書けないので、回収した scenario JSON
         // (scenarioID/passed/profile)から直接書く

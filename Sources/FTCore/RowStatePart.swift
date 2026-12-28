@@ -19,4 +19,23 @@ public enum RowStatePart {
         guard parts.count == 1, parts[0].label == name else { return nil }
         return parts[0]
     }
+
+    /// 押せるか(自身が有効で、文字なら、それを載せた最も近い押せる部品も有効)。Compose の無効な行の中の文字は無効と申告されないので、
+    /// 文字だけを見ると読み込み中の行を待たずに押す
+    static func isUsable(_ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        guard element.enabled else { return false }
+        guard element.type == "staticText", element.clickable != true, element.web != true else { return true }
+        let ancestors = LocatorResolver.keptAncestors(of: element, in: elements) ?? TapTargetGeometry.ancestors(of: element, in: elements)
+        return ancestors.first(where: AmbiguousMatch.isPressable)?.enabled ?? true
+    }
+
+    /// 文字に一致したとき、その文字だけを中に持つ名前の無い部品が状態を持つなら、その部品。nil = `element` のまま。
+    /// Compose のタブは選ばれると部品からラベルが消えて中の文字だけが名前を持つ = 文字を判定すると選択中のタブが「オフ」になる
+    public static func outer(of element: ElementInfo, in elements: [ElementInfo], isAndroid: Bool) -> ElementInfo? {
+        guard element.type == "staticText", CheckStateReading.state(of: element, isAndroid: isAndroid) == .unknown else { return nil }
+        let ancestors = LocatorResolver.keptAncestors(of: element, in: elements) ?? TapTargetGeometry.ancestors(of: element, in: elements)
+        return ancestors.first {
+            RelativeUnits.isOwnText(element, of: $0, in: elements) && CheckStateReading.state(of: $0, isAndroid: isAndroid) != .unknown
+        }
+    }
 }

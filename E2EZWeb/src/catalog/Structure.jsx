@@ -230,9 +230,11 @@ const Odd = ({ report }) => (
   </>
 );
 
+// 部品の中で作ると、描き直すたびに別の部品とみなされて、欄が初期値へ戻る
+const Cell = (p) => <H as="td" plain="span" {...p} />;
+
 function Cells({ report }) {
   const rows = [["大人", "2"], ["子供", "1"]];
-  const Cell = (p) => <H as="td" plain="span" {...p} />;
   return (
     <H as="table" id="tbl_inputs" className="st-table">
       <H as="tbody">

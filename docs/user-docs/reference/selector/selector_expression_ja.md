@@ -22,7 +22,7 @@
 | `(保存\|OK)` / `text=(保存\|OK)` | **フィルタ内 OR**。`保存\|\|OK` と等価(相対セレクタの引数では括弧を自分で書く: `:right((保存\|OK))`) |
 | `.button&&text!=キャンセル` / `.button&&!キャンセル` | **否定フィルタ**(`!値` は短縮形)。`textContains!=` `!#id` `!.button` も可。**否定だけの節・序数の否定は書けない** |
 | `.input` / `.widget` | 型エイリアス(`.input` = textField\|secureTextField\|searchField と、Web ページの複数行の欄 / `.widget` = `.input` に button・staticText・switch・checkBox を加えたもの。このほかのエイリアスは無い) |
-| `#list >> .clickable[2]` | **スコープ**(祖先 >> 子孫)。序数はスコープ内で数えるので画面クロムやスクロール位置でずれない。**祖先がアプリの a11y ツリーに公開されている必要**があり、まとめられたコンテナ(Flutter の `MergeSemantics` 等)は子孫が消えるためスコープに使えない |
+| `#list >> .clickable[2]` | **スコープ**(祖先 >> 子孫)。序数はスコープ内で数えるので、スコープの外のヘッダーやタブの影響を受けない。**数えるのはその時点でツリーにある要素**なので、見えている行だけを作る一覧では、スクロールすると同じ番号が別の行を指す(`scroll:` の探索で一覧が動いたときは注記 `ordinal-shifted-by-scroll` が付く。スクロールする一覧の行は `#id` か文字で指す)。**祖先がアプリの a11y ツリーに公開されている必要**があり、まとめられたコンテナ(Flutter の `MergeSemantics` 等)は子孫が消えるためスコープに使えない |
 | `通知:rightSwitch` | **相対セレクタ**(**基準が先**)。基準の帯に入り、その方向にある最も近い候補。該当が無ければ失敗する。詳細は[相対セレクタ](./relative_selector_ja.md) |
 | `数量:right(2)` / `#a:below(.button&&項目)` / `見出し:right:belowButton` | 序数 / 任意フィルタ / 連鎖 |
 | `<変更&&.button>:right(数量)` | 基準を `<...>` で囲む(任意。基準の範囲を目で追いやすくする) |
@@ -41,7 +41,7 @@
 | `.型` | `type=` | 型名(先頭小文字) |
 | `[n]` | `pos=n` | 候補内の順番(1 オリジン) |
 | — | `value=` / `placeholder=` | 値・プレースホルダ(`text`/`id` と同じ一致方法が使える) |
-| — | `checked=true\|false` / `enabled=true\|false` | 状態(`checked=false` は状態を持たない要素にも一致する) |
+| — | `checked=true\|false` / `enabled=true\|false` | 状態(`checked=false` は状態を持たない要素にも一致する。オンの部品の中にある同じ文字は除く) |
 | `(a\|b)` | `text=(a\|b)` | フィルタ内 OR |
 | `!値` | `属性!=値` | 否定フィルタ |
 

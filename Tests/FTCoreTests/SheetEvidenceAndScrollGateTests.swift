@@ -679,10 +679,52 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             r.modalScope = modal
             return r
         }
-        XCTAssertTrue(ScrollSearchVerdict.modalGone(start: menu, now: tree([FTRect(x: 4, y: 70, width: 48, height: 48)])))
-        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: menu, now: tree([FTRect(x: 20, y: 200, width: 100, height: 40)])))
-        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: menu, now: tree([FTRect(x: 4, y: 70, width: 48, height: 48)], modal: menu)))
+        XCTAssertTrue(ScrollSearchVerdict.modalGone(start: menu, startElements: [], now: tree([FTRect(x: 4, y: 70, width: 48, height: 48)])))
+        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: menu, startElements: [], now: tree([FTRect(x: 20, y: 200, width: 100, height: 40)])))
+        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: menu, startElements: [], now: tree([FTRect(x: 4, y: 70, width: 48, height: 48)], modal: menu)))
         let cover = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)])
-        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: cover, now: tree([FTRect(x: 16, y: 300, width: 370, height: 56)])))
+        XCTAssertFalse(ScrollSearchVerdict.modalGone(start: cover, startElements: [], now: tree([FTRect(x: 16, y: 300, width: 370, height: 56)])))
+    }
+
+    /// 枠が画面のほぼ全体の形(CMP のボトムシート)は、もとの中身が1つも残らず別の要素に替わったときに閉じたと読む。開いたままのカバーは中身が残る
+    func testModalGoneReadsAReplacedTreeUnderAnAlmostFullScreenFrame() {
+        func el(_ id: String, _ frame: FTRect, scrollable: Bool? = nil) -> ElementInfo {
+            var e = ElementInfo(ref: abs(id.hashValue % 100_000), type: "staticText", identifier: id, label: nil, value: nil, placeholder: nil,
+                                enabled: true, frame: frame, depth: 1)
+            e.scrollable = scrollable
+            return e
+        }
+        func tree(_ elements: [ElementInfo], modal: ModalScopeCover? = nil) -> SnapshotResponse {
+            var r = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874), elements: elements, truncatedCount: 0)
+            r.modalScope = modal
+            return r
+        }
+        let sheet = ModalScopeCover(droppedCount: 1, frames: [FTRect(x: 0, y: 0, width: 402, height: 838)])
+        let list = el("list_sheet", FTRect(x: 0, y: 319, width: 402, height: 519), scrollable: true)
+        let rows = (5...8).map { el("row_sheet_0\($0)", FTRect(x: 0, y: Double($0) * 50, width: 402, height: 48)) }
+        let behind = [el("btn_back", FTRect(x: 4, y: 70, width: 48, height: 48)), el("txt_sheet_result", FTRect(x: 16, y: 142, width: 200, height: 20))]
+        func gone(_ now: SnapshotResponse, from start: [ElementInfo]) -> Bool {
+            ScrollSearchVerdict.modalGone(start: sheet, startElements: start, now: now)
+        }
+        XCTAssertTrue(gone(tree(behind), from: rows + [list]), "中身が総入れ替え = 閉じた")
+        XCTAssertFalse(gone(tree(behind, modal: sheet), from: rows + [list]), "申告が残っている")
+        XCTAssertFalse(gone(tree([rows[3]] + behind), from: rows + [list]), "中身が残っている")
+        // 始めの行が全部流れ去っても、同じ一覧の中で行が連なって入れ替わった分は開いたままの中身
+        let later = (9...12).map { el("row_sheet_0\($0)", FTRect(x: 0, y: Double($0) * 50, width: 402, height: 48)) }
+        func inList(_ rows: [ElementInfo], mixed: [ElementInfo] = []) -> [ElementInfo] {
+            mixed + [list] + rows.map { var e = $0; e.depth = 2; return e }
+        }
+        let open = OpenCoverContent(names: ScrollSearchVerdict.contentNames(rows)).extended(by: inList([rows[3]] + later, mixed: behind))
+        func goneNow(_ now: [ElementInfo]) -> Bool {
+            ScrollSearchVerdict.modalGone(start: sheet, startElements: rows, now: tree(now), open: open)
+        }
+        XCTAssertFalse(goneNow(later), "開いたまま送った")
+        XCTAssertTrue(goneNow(behind), "閉じる途中の読みに裏の要素が混ざっても、裏だけの木は閉じたと読む")
+        let moreRows = (20...24).map { el("row_sheet_\($0)", FTRect(x: 0, y: Double($0 - 13) * 50, width: 402, height: 48)) }
+        let anonymousList = [el("", list.frame, scrollable: true)]
+        XCTAssertFalse(gone(tree(moreRows + anonymousList), from: rows + anonymousList), "行が総入れ替えになっても送れる容器が同じ枠で残る")
+        XCTAssertFalse(gone(tree(behind), from: []), "始めの木に名前のある要素が無い")
+        let before = tree(rows + [list], modal: sheet)
+        XCTAssertNotNil(FrontModalWatch.closed(before: before, after: tree(behind), isAndroid: false), "素の送りの注記も同じ判定")
     }
 }

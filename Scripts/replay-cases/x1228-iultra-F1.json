@@ -1,0 +1,64 @@
+{
+  "id": "x1228-iultra-F1",
+  "finding": "横向きの CMP の DropdownMenu を開いたまま裏の欄を scroll: 付きで押すと、探索の払いがメニューを閉じて裏の欄を押し成功になる(xcuitest)",
+  "platform": "ios",
+  "redConfirmed": false,
+  "redNote": "直す前の版 10735efe7 で赤を観測(探索 2026-12-28 r1 iultra F1): ft_batch 5/5 で裏の欄が押され候補「りんご」が開き、#txt_menu_result は menu=dismissed。DSL の ios-xcuitest は run 20261228-082727Z-3c31d5d4。再生ケースの形では直しを外して確かめていない",
+  "setup": [],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "rotateTo .portrait; tap '#nav_menu' scroll: .down; rotateTo .landscape; tap '#btn_open_menu' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "tap(scroll: .down) で裏の欄",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#field_fruit' scroll: .down maxSwipes: 3"
+          }
+        ]
+      ],
+      "expect": [
+        "id=menu_item_copy"
+      ],
+      "reject": [
+        "りんご",
+        "menu=dismissed"
+      ],
+      "allowErrors": true
+    },
+    {
+      "name": "ft_scroll_to(up) で裏の欄",
+      "steps": [
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#field_fruit",
+            "direction": "up"
+          }
+        ]
+      ],
+      "expect": [
+        "id=menu_item_copy"
+      ],
+      "reject": [
+        "りんご",
+        "menu=dismissed"
+      ],
+      "allowErrors": true
+    }
+  ]
+}

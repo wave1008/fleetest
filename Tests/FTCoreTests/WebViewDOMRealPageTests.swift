@@ -88,6 +88,52 @@ final class WebViewDOMRealPageTests: XCTestCase {
         XCTAssertEqual(read, ["staticText 本文"])
     }
 
+    /// 直に書いた文の端に置いた、囲みのある箱(ボタン・札)は文と別の要素。まとめると、見えている文に `notExist` が成功する
+    func testABoxAtTheEndOfASentenceIsAnotherElement() async throws {
+        let style = "<style>.b{display:inline-block;border:1px solid;background:#eee} .y::before{content:'¥'}</style>"
+        for (body, expected) in [
+            ("<div>素泊まりプラン。<br><div id=c class=b style='cursor:pointer'>取り消す</div></div>", ["staticText 素泊まりプラン。", "button 取り消す #c"]),
+            ("<p>京都の宿 <span class=b>新着</span> <span class=b>人気</span></p>", ["staticText 京都の宿", "staticText 新着", "staticText 人気"]),
+            ("<p>上の文<br><span class=b>箱</span><br>下の文</p>", ["staticText 上の文", "staticText 箱", "staticText 下の文"]),
+            ("<p><span>素泊まり<br><span class=b>取り消す</span></span></p>", ["staticText 素泊まり", "staticText 取り消す"]),
+            ("<p>残り3室 <a href=# class=b>予約</a></p>", ["staticText 残り3室", "link 予約", "  staticText 予約"]),
+            ("<p class=y>8,800 <span class=b>税込</span></p>", ["staticText ¥8,800", "staticText 税込"]),
+            // 全体を1つとして指せる物は、全体も残す
+            ("<p id=price>12,000円 <span class=b>税込</span></p>", ["staticText 12,000円 税込 #price", "  staticText 12,000円", "  staticText 税込"]),
+            ("<div class=b style='cursor:pointer'>宿A <span class=b>新着</span></div>", ["button 宿A 新着", "  staticText 宿A", "  staticText 新着"])] {
+            let read = try await outline(style + body)
+            XCTAssertEqual(read, expected, body)
+        }
+    }
+
+    /// 反例: 文の途中の箱・行内に流れる背景・文字の形に切り抜いた背景・囲みの無い箱・改行だけでは分けない(書式の違う部分と行は、全体を残したまま子に足す)。欄の名前も分けない
+    func testDecorationInsideASentenceDoesNotSplitIt() async throws {
+        let style = "<style>.b{display:inline-block;border:1px solid;background:#eee}</style>"
+        for (body, expected) in [
+            ("<p>保存は <kbd class=b>Ctrl</kbd> <kbd class=b>S</kbd> を押します</p>", ["staticText 保存は Ctrl S を押します", "  staticText Ctrl", "  staticText S"]),
+            ("<p>実行するのは <code style='background:#eee;border:1px solid'>npm ci</code></p>", ["staticText 実行するのは npm ci", "  staticText npm ci"]),
+            ("<p>旅を <span style='display:inline-block;background-image:linear-gradient(red,blue);-webkit-background-clip:text'>もっと</span></p>", ["staticText 旅を もっと"]),
+            ("<p>合計 <span style='display:inline-block'>3室</span></p>", ["staticText 合計 3室"]),
+            ("<style>.u::after{content:'円'}</style><p>8,800<span class=u></span></p>", ["staticText 8,800円"]),
+            ("<p>上<br>下は <b>太字</b></p>", ["staticText 上 下は 太字", "  staticText 上", "  staticText 下は 太字", "    staticText 太字"]),
+            ("<p>続けると <a href=# class=b>規約</a> に同意</p>", ["staticText 続けると 規約 に同意", "  link 規約", "    staticText 規約"]),
+            ("<label for=n>氏名 <span class=b>必須</span></label><input id=n>", ["staticText 氏名 必須", "textField 氏名 必須 #n"])] {
+            let read = try await outline(style + body)
+            XCTAssertEqual(read, expected, body)
+        }
+    }
+
+    /// 文の端の札を分けても、CSS で足した続きの文字は残る(札の外が空白だけの形も)
+    func testCSSTextSurvivesABadgeAtTheEdge() async throws {
+        let style = "<style>.b{display:inline-block;border:1px solid;background:#eee}.a::after{content:'円'}.y::before{content:'¥'}</style>"
+        for (body, expected) in [("<p class=a>1,200 <span class=b>税込</span></p>", "staticText 1,200 円"),
+                                 ("<p class=a>1,200 <span class=b>税込</span> </p>", "staticText 1,200 円"),
+                                 ("<p class=y><span class=b>特価</span> 980</p>", "staticText ¥ 980")] {
+            let read = try await outline(style + body)
+            XCTAssertTrue(read.contains(expected), "\(body): \(read)")
+        }
+    }
+
     /// CSS で足した札は、どの部品に付いていても1つの文字として出す
     func testABadgeDrawnByCSSIsReadOnAnyPart() async throws {
         let read = try await outline("<style>.r::after{content:'必須';color:#fff;background:red}</style><label class=r>氏名 <input></label><br>"
@@ -176,6 +222,36 @@ final class WebViewDOMRealPageTests: XCTestCase {
         let payload = try WebViewDOM.decode(XCTUnwrap(raw))
         let button = try XCTUnwrap(payload.nodes?.first { $0.role == "button" })
         XCTAssertEqual([button.x, button.y, button.width, button.height], [10, 10, 60, 20])
+    }
+
+    /// 横の棚の半分より多く隠れたカードは、詰める前の枠も出す(iframe の中は外側の座標で)。中心の見えるカードは詰めない = 載せない
+    func testATrimmedCardCarriesItsFullFrame() async throws {
+        func cards(_ html: String) async throws -> [String: WebViewDOM.Node] {
+            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 800)), loaded = Loaded()
+            web.navigationDelegate = loaded
+            await withCheckedContinuation { next in
+                loaded.done = { next.resume() }
+                web.loadHTMLString("<!doctype html><body style='margin:0'>" + html, baseURL: nil)
+            }
+            let raw = try await web.evaluateJavaScript(WebViewDOM.javaScript) as? String
+            let nodes = try WebViewDOM.decode(XCTUnwrap(raw)).nodes ?? []
+            return Dictionary(nodes.filter { $0.role == "button" }.map { ($0.label ?? "", $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        func shelf(_ gap: Int) -> String {
+            "<div style='width:300px;height:60px;overflow-x:auto;display:flex'>"
+                + "<button style='flex:none;width:\(gap)px;height:40px;margin:0'>前</button><button style='flex:none;width:200px;height:40px;margin:0'>次</button>"
+                + "<button style='flex:none;width:200px;height:40px;margin:0'>後</button></div>"
+        }
+        var read = try await cards(shelf(220))
+        XCTAssertEqual(read["次"].map { [$0.x, $0.width] }, [220, 80])
+        XCTAssertEqual(read["次"]?.whole.map { [$0.x, $0.width] }, [220, 200])
+        XCTAssertNil(read["前"]?.whole)
+        read = try await cards(shelf(180))
+        XCTAssertEqual(read["次"].map { [$0.x, $0.width] }, [180, 200], "中心が見えている")
+        XCTAssertNil(read["次"]?.whole)
+        read = try await cards("<iframe style='border:0;width:300px;height:100px;position:absolute;left:50px;top:20px' srcdoc=\"<body style='margin:0'>"
+            + shelf(220) + "\"></iframe>")
+        XCTAssertEqual(read["次"]?.whole.map { [$0.x, $0.y, $0.width] }, [270, 20, 200])
     }
 
     /// 中身の高さまで伸ばした iframe は、今見えている所を読む(先頭から数えて上限で打ち切らない)

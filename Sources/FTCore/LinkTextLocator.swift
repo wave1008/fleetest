@@ -19,6 +19,15 @@ public enum LinkTextLocator {
     /// 尽きたら理由を言って失敗する(固まった読みは止めずに放す = `TaskBudget`)
     public static let ocrBudget: Duration = .seconds(10)
 
+    /// 予算を使い切ったときの文(DSL と MCP で同じ)。モデルの準備を待ち切れなかった回は、読みが固まったとは言わない
+    public static func ocrTimedOutText(afterCompileWait outcome: RegionText.ModelCompileWaitOutcome) -> String {
+        if case .capped(let waited) = outcome {
+            return "OCR did not finish within \(ocrBudget) (the OCR model was still being prepared after waiting \(waited.components.seconds)s;"
+                + " this happens in the first runs after a rebuild)"
+        }
+        return "OCR did not finish within \(ocrBudget) (the text recognizer is stuck)"
+    }
+
     /// **OCR の読み(全部の行をつないだもの)が要素のテキストと同じか**(NFKC・空白を除いて比べる)。iOS の in-app の木は行き先の枠を返すのに、
     /// 押し込みの遷移の途中の絵では枠の中に前の画面の文字と途中で切れた文が写る(34周目 iultra F1: 押し違い 12 件はどれも前の画面の
     /// 「スクロール」「チャット」が混ざるか行が切れていた・落ち着いた絵の 170 件は E2EY-iOS・E2EY-CMP の iOS とも全部一致)。
@@ -41,7 +50,7 @@ public enum LinkTextLocator {
         public let source: Source
     }
 
-    /// 木: 要素の子孫のうち label / value が `linkText` に一致する最初のもの(ツリー順)の中心。
+    /// 木: 要素の子孫のうち label / value が `linkText` に一致する最初のもの(ツリー順)の中心。文の部分(`sentencePart`)は、ほかに一致が無いときだけ。
     /// Flutter・RN・UITextView のリンクは子ノードとして出るのでこれで済む。
     /// 枠が潰れている(幅か高さが 0 以下)子孫は位置の根拠にならないので飛ばす
     public static func treePoint(linkText: String, element: ElementInfo, in elements: [ElementInfo]) -> Point? {
@@ -52,12 +61,15 @@ public enum LinkTextLocator {
     public static func treeChild(linkText: String, element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         let needle = TextNormalization.text.apply(linkText)
         guard !needle.isEmpty else { return nil }
+        var part: ElementInfo?
         for child in LocatorResolver.descendants(of: element, in: elements)
         where child.frame.width > 0 && child.frame.height > 0 {
             let matches = [child.label, child.value].contains { $0.map { TextNormalization.text.apply($0) == needle } ?? false }
-            if matches { return child }
+            guard matches else { continue }
+            if child.sentencePart != true { return child }
+            part = part ?? child
         }
-        return nil
+        return part
     }
 
     public static func centrePoint(of child: ElementInfo) -> Point {
@@ -88,7 +100,8 @@ public enum LinkTextLocator {
         let floor = TapTargetGeometry.minimumVisibleTapExtent * scale
         let lineage = TapTargetGeometry.lineage(of: child, in: elements)
         let texts = LocatorResolver.scopeDescendants(of: paragraph, in: elements).filter { other in
-            !lineage.contains(other.ref) && other.frame.width > 0 && other.frame.height > 0
+            // 文の部分は地の文が木に出ている証拠にならない(間の文字は載らない)ので、片に数えない
+            !lineage.contains(other.ref) && other.sentencePart != true && other.frame.width > 0 && other.frame.height > 0
                 && [other.label, other.value].contains { !($0 ?? "").isEmpty }
                 && !TapTargetGeometry.contains(other.frame, child.frame)
         }
@@ -116,6 +129,13 @@ public enum LinkTextLocator {
             guard texts.contains(where: isPlainText) else { return nil }
         }
         return Point(x: best.x + min(best.width, side) / 2, y: best.y + side / 2, source: .tree)
+    }
+
+    /// Android の折り返したリンクを押す点(nil = 中心のまま)。XCTest のような押す点の照会が無いので、折り返しうる高さなら段落の他の片を引いた残りを使う
+    /// (Flutter の子の枠は2行の外接矩形で、中心は行の境目に落ちた。DSL と MCP が共有する)
+    public static func androidWrappedPoint(of child: ElementInfo, paragraph: ElementInfo, in elements: [ElementInfo], scale: Double) -> Point? {
+        guard child.frame.height > wrapSuspectMinHeight * scale else { return nil }
+        return uncoveredPoint(of: child, paragraph: paragraph, in: elements, scale: scale)
     }
 
     /// `text` の中で `linkText` が最初に現れる範囲。OCR の候補文字列の添字を返すので、**正規化した文字列では

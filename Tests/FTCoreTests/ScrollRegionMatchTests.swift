@@ -96,7 +96,7 @@ final class ScrollRegionMatchTests: XCTestCase {
         let body = String(bridge[start.lowerBound..<end.upperBound])
         XCTAssertFalse(bridge.contains("largestWithRoom("), "面積最大への落とし先を戻さない")
         XCTAssertTrue(body.contains("?? centre"), "領域指定が無いときは画面中央を使う")
-        XCTAssertTrue(bridge.contains("centre: CGPoint(x: window.bounds.midX, y: window.bounds.midY)"),
+        XCTAssertTrue(bridge.contains("let centre = CGPoint(x: window.bounds.midX, y: window.bounds.midY)\n            guard let scrollView = Self.target(scrollViews, direction: req.direction, path: req.path, centre: centre)"),
                       "呼び出し側が画面中央を渡していない")
     }
 

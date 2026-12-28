@@ -1,0 +1,58 @@
+{
+  "id": "x1228-pios-r2F7",
+  "finding": "小さいシートに大半を覆われた行の tap が「押せる部分を押した」と注記して緑なのに、押したのはシート(実機 iPhone SE3・XCUITest の経路)",
+  "platform": "ios",
+  "redNote": "直す前の赤は探索の記録: MCP 4/4(findings-r2-pios.md F7。sheet=collapsed → half・player=none)。このケースでの赤は未確認。375x667 の端末で観測。直した版でも押すのはシート(sheet=half)で、直ったのは注記だけなので応答で判定する。直した版は 4/4 で新しい注記(calls-pios.ndjson 20:51・20:53・20:57)。覆われるのは 375x667 の端末だけ(402x874 では行 07・08 とも覆いを避けて正しく押せる = この形は通らない)なので、誤った注記が出ないことだけで判定する",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.ios"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ey.ios",
+        "steps": "tap '#nav_player' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "覆われた行(押せる部分を押したと言わない)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_main_07' scroll: .down"
+          }
+        ]
+      ],
+      "replyOnly": true,
+      "replyReject": [
+        "touched the part of the target that XCUITest reports as touchable"
+      ]
+    },
+    {
+      "name": "対照: 覆いの外まで送って出る行",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_main_12' scroll: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "player=main:row_main_12"
+      ],
+      "reject": [
+        "sheet=half"
+      ]
+    }
+  ]
+}

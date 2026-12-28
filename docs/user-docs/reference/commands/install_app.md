@@ -41,6 +41,9 @@ removeApp()
 - `clearAppData()` clears `NSUserDefaults` / `SharedPreferences`, but **does not clear the
   Keychain (iOS) / Keystore (Android)**. If an app stores its "has been onboarded" flag there,
   first-run cannot be reproduced this way.
+- **On an iOS Simulator, `clearAppData()` does not clear WebView cookies.** They are kept in a device-wide store shared
+  with other apps, so a signed-in web session can survive (note `webview-cookies-kept`, shown when the app has used
+  WebKit). Sign out in the scenario if it must start signed out.
 - **fleetest's own bridge cannot be the target.** Passing the bridge's ID (Android `com.example.ftbridge`, or the iOS runner whose ID ends in `.ftrunner`, `.ftrunner.uitests` or `.ftrunner.uitests.xctrunner`) to `removeApp` / `clearAppData`
   fails without sending anything — removing or wiping it would stop the bridge the run drives the device through.
 - **Removing the app under test breaks the rest of the run** — call `removeApp()` on your own

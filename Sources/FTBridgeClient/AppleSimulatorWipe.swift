@@ -120,7 +120,7 @@ public enum AppleSimulatorWipe {
         }
         // 消したのは容器2種だけ。連絡先は端末全体のストアに残る(Simulator の Library/AddressBook。他のアプリも読むので消さない)
         lines.append("NOT touched: device-wide stores outside these containers (for example the contacts in the simulator's"
-            + " Library/AddressBook, which every app shares), so data the app keeps there remains.")
+            + " Library/AddressBook, which every app shares, and WebView cookies in Library/Cookies), so data the app keeps there remains.")
         return lines.joined(separator: "\n")
     }
 

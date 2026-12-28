@@ -21,14 +21,48 @@ enum SheetScrim {
     /// 反例の確かめ: フィクスチャ 84 枚と全 SUT・両 OS・両モードの失敗の記録の要素一覧 4304 枚で、当たり 72 件は全部本物の暗幕・閉じる幕
     static func find(in snapshot: SnapshotResponse) -> ElementInfo? { find(in: snapshot.elements, screen: snapshot.screen) }
 
-    static func find(in elements: [ElementInfo], screen: FTRect) -> ElementInfo? {
+    /// **`find` が控えられない暗幕が、1回の払いの前後の読みで消えたか**。消えた要素を返す。次の2つの形:
+    /// - 画面全体を覆う押せる面で、木の順で後ろにシートの中身が並ぶ(RN のボトムシートの XCUITest の木 `button (0,0 402x874)`)。`find` の形B は
+    ///   後ろに中身が無いことを求める。子を持つ面は画面の入れ物(キーボードを閉じる全面の押せる view 等)なので数えない
+    /// - 押せる印の無い形Aの面(Flutter の iOS の `staticText` 0,0 402x262)。幾何だけでは画面の上端の大きな見出し・絵も当たるので、
+    ///   **前後の木に共通の要素が1つも残らない**(裏の画面へ替わった)ことを合わせて見る(見出しのある一覧を送っても、行か送れる容器は残る)
+    static func unmarkedScrimClosed(before: SnapshotResponse, after: SnapshotResponse) -> ElementInfo? {
+        guard before.modalScope == nil, before.screen == after.screen, !after.elements.isEmpty else { return nil }
+        if let backdrop = childlessBackdrop(in: before) {
+            guard childlessBackdrop(in: after) == nil, !persists(backdrop, in: after) else { return nil }
+            // 同じ名前の要素が別の位置に残っていれば、閉じたのではなく流れた
+            let named = !(backdrop.identifier ?? "").isEmpty || !(backdrop.label ?? "").isEmpty
+            let flowed = named && after.elements.contains {
+                $0.type == backdrop.type && $0.identifier == backdrop.identifier && $0.label == backdrop.label
+            }
+            return flowed ? nil : backdrop
+        }
+        guard let scrim = find(in: before.elements, screen: before.screen, requiresPressable: false),
+              !isPressable(scrim), find(in: after.elements, screen: after.screen, requiresPressable: false) == nil,
+              ScrollSearchVerdict.modalContentReplaced(before.elements, now: after.elements) else { return nil }
+        return scrim
+    }
+
+    private static func childlessBackdrop(in snapshot: SnapshotResponse) -> ElementInfo? {
+        let screen = snapshot.screen
+        return snapshot.elements.enumerated().first { index, e in
+            isPressable(e) && e.scrollable != true && atTopLeft(e.frame, screen)
+                && e.frame.width >= screen.width - 2 * edgeTolerance && e.frame.height >= screen.height - 2 * edgeTolerance
+                // 送れる容器の中の全面の絵・ページは暗幕ではない(送れば画面から流れ出る)
+                && ContainerGeometry.nearestScrollableAncestor(of: e, at: index, in: snapshot.elements) == nil
+                && LocatorResolver.scopeDescendants(of: e, in: snapshot.elements).allSatisfy { $0.ref == e.ref }
+        }?.element
+    }
+
+    static func find(in elements: [ElementInfo], screen: FTRect, requiresPressable: Bool = true) -> ElementInfo? {
         guard screen.width > 0, screen.height > 0 else { return nil }
         let tol = edgeTolerance
         for (index, e) in elements.enumerated() {
-            guard isPressable(e), e.scrollable != true else { continue }
+            guard !requiresPressable || isPressable(e), e.scrollable != true, hasArea(e) else { continue }
             let f = e.frame
             guard atTopLeft(f, screen), f.width >= screen.width - 2 * tol else { continue }
             if f.height >= screen.height - 2 * tol {
+                guard requiresPressable else { continue }  // 画面いっぱいの押せない要素は背景・入れ物と見分けられない
                 let laterInside = elements[(index + 1)...].contains { hasArea($0) && TapTargetGeometry.contains(f, $0.frame) }
                 if !laterInside { return e }
                 continue
@@ -79,6 +113,14 @@ enum SheetScrim {
     /// nil = 幕が無い・既定の始点が面の上(電話の幅のシート・ドロワー)・面の側が狭い(`minimumRegionRatio`)。面 = 幕(形A・B)を除く要素の外接矩形
     /// (画面の外へはみ出した分は切る)/ 横から出る面は側の幕(`sideScrim`)の反対側
     static func openPanelRegion(in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> FTRect? {
+        guard let region = panelRegion(in: snapshot, finger: finger),
+              ContainerRedirect.searchStartMissed(region, screen: snapshot.screen, finger: finger) else { return nil }
+        return region
+    }
+
+    /// 開いた面の範囲(既定の始点が面の上でも返す)。戻しの遅いドラッグ用: 渡した領域の縁の近くから掴むので、画面全体を渡すと電話の幅でも
+    /// 上の暗幕を掴んで面を閉じる
+    static func panelRegion(in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> FTRect? {
         let screen = snapshot.screen
         guard finger == .up || finger == .down, screen.width > 0, screen.height > 0 else { return nil }
         let region: FTRect
@@ -88,7 +130,10 @@ enum SheetScrim {
             }
             guard let first = content.first?.frame,
                   let visible = ScrollGeometry.intersection(content.dropFirst().reduce(first) { union($0, $1.frame) }, screen) else { return nil }
-            region = visible
+            // 形A: 送った行が暗幕の下端より上から始まって木に残る(`continuesBelow`)ので、面は暗幕の下端から
+            let bottom = scrim.frame.y + scrim.frame.height
+            region = scrim.frame.height < screen.height - 2 * edgeTolerance && visible.y < bottom
+                ? FTRect(x: visible.x, y: bottom, width: visible.width, height: visible.y + visible.height - bottom) : visible
         } else if let side = sideScrim(in: snapshot) {
             let left = side.frame.x - screen.x
             region = left > edgeTolerance
@@ -98,10 +143,21 @@ enum SheetScrim {
         } else {
             return nil
         }
-        guard region.width >= screen.width * minimumRegionRatio, region.height >= screen.height * minimumRegionRatio,
-              ContainerRedirect.searchStartMissed(region, screen: screen, finger: finger) else { return nil }
+        guard region.width >= screen.width * minimumRegionRatio, region.height >= screen.height * minimumRegionRatio else { return nil }
         return region
     }
+
+    /// 指を下へ動かすドラッグの領域 = 上端が画面の途中にある面から、上の見出し・取っ手の帯を除いたもの(下端は見ない = 木の中身の下端で、画面の下端とは限らない)。見出しを下へ引くと、中の一覧でなく面が動いて閉じる
+    /// (E2EX-CMP のシート: 見出しは面の上端から 64〜88pt、始点は上端から 77pt)。木は見出しと一覧の境を申告しないので比で除く
+    static func belowPanelHeader(_ region: FTRect, screen: FTRect) -> FTRect {
+        guard region.y > screen.y + edgeTolerance else { return region }
+        let header = region.height * panelHeaderRatio
+        return FTRect(x: region.x, y: region.y + header, width: region.width, height: region.height - header)
+    }
+
+    /// 見出しの帯の高さ(面の高さに対する比)。実測: 上端から見出しの下端まで 88pt / 面 437pt。ドラッグの始点はこの下の領域からさらに
+    /// `dragGestureMarginRatio` だけ中へ入る。尽きたとき(もっと高い見出し)は面が閉じて探索が止まる(誤った赤)
+    static let panelHeaderRatio = 0.2
 
     /// 面の側の幅・高さの下限(画面に対する比)。全面のキャンバスと下のタブバー(高さ1割前後)の形で、払いをバーへ移さない。
     /// 実測の面は高さ 0.36(iPad Pro 13 の半分のシート)・幅 0.35(同じくドロワー)。尽きたとき(もっと小さい面)は既定の払いのまま = 面が閉じて止まる
@@ -134,10 +190,11 @@ enum SheetScrim {
     }
 
     /// 画面の中央を含まない島で、中身が押せる項目だけ(項目の中の文字・絵は可)のときの項目 = 端に付くメニューの形(CMP の DropdownMenu)。
-    /// 見出し等の押せない中身がある画面は外す = 中身の少ない普通の画面で始点をボタンへ移さない
+    /// 見出し等の押せない中身がある画面は外す = 中身の少ない普通の画面で始点をボタンへ移さない。
+    /// 縦横を問わない(横向きの既定の払いは画面の下寄りの中央から始まり、島の外なのでメニューが閉じる)
     static func edgeMenuItems(in snapshot: SnapshotResponse) -> (island: FTRect, items: [ElementInfo])? {
         let screen = snapshot.screen
-        guard screen.height > screen.width, let island = contentIsland(in: snapshot),
+        guard let island = contentIsland(in: snapshot),
               !island.containsClosed(x: screen.x + screen.width / 2, y: screen.y + screen.height / 2) else { return nil }
         let content = snapshot.elements.filter { hasArea($0) && !TapTargetGeometry.contains($0.frame, screen) }
         let items = content.filter { isPressable($0) && $0.scrollable != true }

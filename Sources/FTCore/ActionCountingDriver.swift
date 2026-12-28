@@ -178,6 +178,9 @@ public final class ActionCountingDriver: AppDriver {
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         await timedProbe("touchLands") { await base.touchLands(x: x, y: y, refs: refs) }
     }
+    public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? {
+        await timedProbe("pageFocus") { await base.pageFocus(request) }
+    }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await timedProbe("semanticsOrder") { await base.semanticsOrder() } }
     public func inAppApplicationState() async -> String? { await base.inAppApplicationState() }
     public func inAppBackGesture() async -> BackGestureFactsResponse? { await base.inAppBackGesture() }

@@ -11,10 +11,12 @@ extension StepExecutor {
     /// 付けるのは2つの事実がそろったときだけ: in-app ドライバが「プロセスは生きているのに答えない」と確かめた(`.aliveButNotAnswering`。
     /// 前面に無い = 落ちた、と区別する。報告より先に落ちたアプリも前面には無い)と、XCUITest ブリッジの前面の照会(画面を動かさない読み)が
     /// 「前面に無い」と答えた。答えない・前面にいる(本当に固まった in-app ブリッジ)・生死が分からない(実機)ときは元のエラーのまま
+    /// **XCUITest ブリッジへの要求の時間切れ(inapp-boost の back 等)も同じ2つで見る**。その不達は生死を持って来ないので `appAliveProbe` に聞く。
+    /// 呼ぶのは失敗の経路だけ・撃ち直さない(要求が届いたかは分からないまま = case は変えない)
     public func attributingBackgroundedApp(_ error: Error) async -> Error {
         guard case .bridgeUnreachable(let context, let detail)? = error as? DriverError,
-              context.bridge == .iosInApp, context.appFate == .aliveButNotAnswering,
               let fallback = fallbackDriver, let bundleID = lastLaunchedAppBundleID,
+              await knownAliveBehindUnreachable(context, bundleID: bundleID),
               case .value(false) = await ForegroundState.inForegroundProbe(fallback, bundleID: bundleID)
         else { return error }
         var foldedNote = ""
@@ -23,6 +25,15 @@ extension StepExecutor {
         }
         return DriverError.bridgeUnreachable(context: context.with(appFate: .inBackground),
                                              detail: [detail, foldedNote].filter { !$0.isEmpty }.joined(separator: " "))
+    }
+
+    /// 届かなかった要求の相手のアプリが、プロセスとしては生きていると確かめられているか
+    private func knownAliveBehindUnreachable(_ context: DriverErrorContext, bundleID: String) async -> Bool {
+        switch context.bridge {
+        case .iosInApp: return context.appFate == .aliveButNotAnswering
+        case .iosXCUITest: return await appAliveProbe?(bundleID) == true
+        case .android: return false
+        }
     }
 
     /// **アプリスイッチャーが前面の間は、アプリを読む・触るステップを撃たずに断る**。スイッチャーを開いてもアプリは inactive のまま

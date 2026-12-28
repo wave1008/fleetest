@@ -36,6 +36,7 @@ final class MCPCoverHitPointTouchTests: XCTestCase {
         XCTAssertEqual(hit?.x, 200)
         XCTAssertEqual(hit?.y, 450)
         XCTAssertTrue(hit?.note.contains("queue_row_03") == true, hit?.note ?? "nil")
+        XCTAssertTrue(hit?.note.contains("may have landed on the cover") == true, hit?.note ?? "nil")
         let (inside, _) = await touch(sheetTree(), target: 2, point: (200, 420))
         XCTAssertNil(inside, "覆いの中の点は使わない")
     }

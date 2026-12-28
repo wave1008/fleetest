@@ -16,7 +16,7 @@ public enum ScopeScrollFrame {
         var pool = snapshot.elements
         var container: ElementInfo?
         for scopeLocator in scope {
-            guard let (found, _) = LocatorResolver.matchDetailed(scopeLocator, elements: pool) else { return nil }
+            guard let (found, _) = LocatorResolver.matchDetailed(scopeLocator, elements: pool, screen: snapshot.screen) else { return nil }
             container = found
             pool = LocatorResolver.scopeDescendants(of: found, in: snapshot.elements)
         }

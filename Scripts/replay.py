@@ -254,6 +254,8 @@ def run_forms(mcp, target, case, rounds_override, emit, record=None, tag=""):
     """tag = 複数宛先のときの " @<宛先>"(行の見分け)。emit = 1行ずつ出す関数"""
     failed_forms = 0
     for name, arguments in case.get("setup", []):
+        if run_directive(target, name, arguments):
+            continue
         text, is_error = mcp.tool(name, {**arguments, **target.args})
         if is_error:
             raise CannotRun(f"{case['id']} の準備 {name} が失敗: {text[:240]}")

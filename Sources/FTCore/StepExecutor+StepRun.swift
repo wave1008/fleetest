@@ -34,7 +34,7 @@ extension StepExecutor {
         pixelsShowedTextThisStep = false
         readableVisionWaitRanOutThisStep = false
         resolvedElementThisStep = nil
-        lastTreeThisStep = nil
+        lastTreeThisStep = nil; treeBeforeSendThisStep = nil
         notVisibleSelectionThisStep = nil
         scrollSwipesThisStep = nil
         slowDragsThisStep = nil; reverseSweepSpentThisStep = nil
@@ -146,6 +146,11 @@ extension StepExecutor {
                     noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
                     if let owner = lastTreeOwnerThisStep { absenceReadWhileStoppedThisStep = (owner, appUnderTestStoppedCommand) }
                 }
+                // 止めていないのに前面が別の画面(アプリが背面へ回った)の回も、条件に使われる「無い」なので同じ注記
+                if action == "select", outcome.selectNotFound, !appUnderTestStopped, otherAppInFront(lastTreeThisStep) != nil {
+                    noteCodesThisStep.insert(.absenceCheckedOnAnotherApp)
+                }
+                if outcome.status.isSuccess { noteActedOnOtherApp(action: action, step: step) }
                 // package なしで配った openURL の後、前面の別のアプリの画面で通った操作(DR-303)
                 if outcome.status.isSuccess { noteOpenedURLLanding(step: step) }
                 // 失敗したなら、登録の無いシステムアラートが前面に無いかを1回だけ聞いて文言に添える

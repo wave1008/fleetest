@@ -166,6 +166,22 @@ extension StepExecutor {
         return (path, frame, after)
     }
 
+    /// 名指しの枠(セレクタ)がキーボードの出ている木に無い回は、閉じて静止した木を返す(隠れた一覧はツリーから落ちる = セレクタは正しい)。
+    /// nil = 当てはまらない・閉じられない・閉じたら画面が変わった(呼び手は従来どおり断る)。返す木で解けないこともある
+    func snapshotRevealingNamedFrame(step: FlowStep, in snapshot: SnapshotResponse,
+                                     phase: inout PhaseAccumulator) async throws -> SnapshotResponse? {
+        guard step.scrollFrame != nil, KeyboardWait.isShown(snapshot),
+              ScrollFrameResolution.scrollFrameUnresolved(step, in: snapshot) else { return nil }
+        guard case .closed(let closedNote, _, _) = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) else { return nil }
+        let after = try await settledSignature(phase: &phase).snapshot
+        if !isAndroid, let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame,
+           !Self.allElementsGoneAfterKeyboardClose(keyboard: keyboard, before: snapshot, after: after).isEmpty { return nil }
+        if pendingScrollFrameNote == nil {
+            pendingScrollFrameNote = "the scrollFrame was not in the tree while the soft keyboard was up, so the step \(closedNote) and looked for it again"
+        }
+        return after
+    }
+
     /// 枠を隠しているキーボードを副作用の無い手段で閉じ、静止した木を返す。閉じる物が無い・閉じない・閉じたら画面が変わった回は投げる。
     /// 探索は閉じた後の木で対象を探し直してから払う(閉じて見えた対象を、確かめずに払って通り過ぎない)
     func closeKeyboardHidingNamedFrame(_ noRoom: ScrollFrameNoRoom, in snapshot: SnapshotResponse, step: FlowStep,

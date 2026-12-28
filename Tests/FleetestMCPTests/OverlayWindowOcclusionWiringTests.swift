@@ -49,6 +49,7 @@ final class OverlayWindowOcclusionWiringTests: XCTestCase {
     /// `OverlayWindowOcclusion.resolve(reported:` を呼ぶファイル(アプリの窓の覆いだけを見る = 断り・ヒント)。新しい呼び出し元は
     /// ここへ足す(足さないと落ちる)。足すときは、引数がそのスナップショットの overlayWindowFrames であること(下の検査)
     private static let resolveSites: [String: String] = [
+        "FTCore/StepExecutor+SystemUIWait.swift": "打つ・消す欄を覆う小窓が消えるのを待つ",
         "FTCore/PointCover.swift": "撃つ点の覆い(linkText と XCUITest の木で押す処理が共有。文言は呼び手)",
         "FTCore/StepExecutor+PreTouch.swift": "打つ・消すの前の断り",
         "fleetest-mcp/MCPServer+Hints.swift": "MCP の遮蔽ヒント",

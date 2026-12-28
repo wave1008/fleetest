@@ -369,6 +369,51 @@ function SlideToBook({ report }) {
   );
 }
 
+const GUIDE_ROWS = Array.from({ length: 20 }, (_, i) => `館内のご案内 ${i + 1}`);
+/** 送りを自前で作る一覧。枠は overflow:hidden で、中身を transform で動かす(scrollTop は常に 0) */
+function OwnList({ report }) {
+  const frame = useRef(null);
+  const body = useRef(null);
+  const y = useRef(0);
+  const [end, setEnd] = useState("top");
+  useEffect(() => {
+    const el = frame.current;
+    let from = null, last = "top";
+    const move = (e) => {
+      if (from === null) return;
+      e.preventDefault();
+      const min = el.clientHeight - body.current.offsetHeight;
+      const next = Math.max(min, Math.min(0, from.y + e.touches[0].clientY - from.touch));
+      y.current = next;
+      body.current.style.transform = `translateY(${next}px)`;
+      const at = next <= min ? "bottom" : next >= 0 ? "top" : "middle";
+      if (at === "bottom" && last !== at) report("own-list:bottom");
+      last = at;
+      setEnd(at);
+    };
+    const start = (e) => { from = { touch: e.touches[0].clientY, y: y.current }; };
+    const stop = () => { from = null; };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", stop);
+    el.addEventListener("touchcancel", stop);
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", stop);
+      el.removeEventListener("touchcancel", stop);
+    };
+  }, []);
+  return (
+    <>
+      <div id="gs_own_list" className="gs-own-list" ref={frame} {...aria({ role: "region", "aria-label": "館内のご案内" })}>
+        <div ref={body}>{GUIDE_ROWS.map((t, i) => <div key={t} id={`gs_own_${i + 1}`} className="gs-own-row">{t}</div>)}</div>
+      </div>
+      <div className="gs-row"><span id="gs_own_state">{{ top: "先頭です", middle: "途中です", bottom: "末尾です" }[end]}</span></div>
+    </>
+  );
+}
+
 export function Gestures({ report }) {
   return (
     <div className={`gs${PLAIN ? " plain" : ""}`}>
@@ -382,6 +427,7 @@ export function Gestures({ report }) {
       <Section title="写真を比べる"><Compare report={report} /></Section>
       <Section title="拡大できる地図"><ZoomMap report={report} /></Section>
       <Section title="運んで確定"><SlideToBook report={report} /></Section>
+      <Section title="自前で送る一覧"><OwnList report={report} /></Section>
     </div>
   );
 }

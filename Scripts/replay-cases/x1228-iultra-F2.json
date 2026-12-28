@@ -1,0 +1,86 @@
+{
+  "id": "x1228-iultra-F2",
+  "finding": "低い一覧(高さ 22pt)への払いがタップになり、探す・送るだけの操作が行を押す(Flutter・横向き・xcuitest)",
+  "platform": "ios",
+  "redConfirmed": false,
+  "redNote": "直す前の版 10735efe7 で赤を観測(探索 2026-12-28 r1 iultra F2): ft_scroll_to 2/2 で tabhdr=post_00、チャットの scrollUp 4/4 で chat=msg_59。DSL の ios-xcuitest は run 20261228-082457Z-d4731e06。再生ケースの形では直しを外して確かめていない",
+  "setup": [],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.flutter"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "rotateTo .portrait"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "ft_scroll_to(up)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_tab_header' scroll: .down; rotateTo .landscape"
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#post_99",
+            "direction": "up"
+          }
+        ]
+      ],
+      "expect": [
+        "tabhdr=none"
+      ],
+      "reject": [
+        "tabhdr=post_"
+      ],
+      "allowErrors": true
+    },
+    {
+      "name": "scrollToTop",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_tab_header' scroll: .down; rotateTo .landscape; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "tabhdr=none"
+      ],
+      "reject": [
+        "tabhdr=post_"
+      ],
+      "allowErrors": true
+    },
+    {
+      "name": "キーボードで低くなったチャットの scrollUp(scrollFrame:)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_chat' scroll: .down; rotateTo .landscape; type '#field_chat' 'abc'; scrollUp scrollFrame: '#list_chat'"
+          }
+        ]
+      ],
+      "expect": [
+        "chat=none"
+      ],
+      "reject": [
+        "chat=msg_"
+      ],
+      "allowErrors": true
+    }
+  ]
+}

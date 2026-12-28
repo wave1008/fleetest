@@ -71,6 +71,8 @@ public enum ScenarioRunner {
                               onEventLogStarted: (@Sendable (URL) -> Void)? = nil,
                               /// ScenarioHost.run(stillFramesDir:) への素通し(静止画方式の録画)
                               stillFramesDir: URL? = nil,
+                              /// ClassCarryRequest.holdsOrientation(true は RunOrchestrator だけ)
+                              holdsOrientationBetweenOrderedTests: Bool = false,
                               onEvent: @escaping (RunEvent) -> Void) async -> ScenarioOutcome {
         onEvent(.flowStarted(worker: worker.label, flowURL: item.url,
                              flowName: item.info.id, isDirty: false, platform: worker.platform))
@@ -107,6 +109,8 @@ public enum ScenarioRunner {
             appPath: appPath, appName: appName, appBundleID: appBundleID,
             hostNotices: hostNotices,
             registerChildProcess: registerChildProcess, stillFramesDir: stillFramesDir,
+            classCarry: ClassCarryRequest(info: item.info, variant: item.variant,
+                                          holdsOrientation: holdsOrientationBetweenOrderedTests),
             onEventLogStarted: onEventLogStarted) { event in
             if event.kind == "step" || event.kind == "scenarioFinished", let actions = event.actions {
                 onActions?(actions)

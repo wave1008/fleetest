@@ -1,0 +1,47 @@
+{
+  "id": "x1228-amax-F5b",
+  "finding": "同上: アクションシート",
+  "platform": "android",
+  "redNote": "直す前(版 10735efe7)の赤: sheet=cancel(MCP 各3回暗幕を押す・DSL 2/2)",
+  "rounds": 3,
+  "setup": [],
+  "reset": [],
+  "forms": [
+    {
+      "name": "写真を撮る:below は ライブラリ",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.rn",
+            "steps": "tap '#nav_dialogs' scroll: .down; tap '#btn_action_sheet'; tap '写真を撮る:below'"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=library"
+      ],
+      "reject": [
+        "sheet=cancel"
+      ]
+    },
+    {
+      "name": "ライブラリから選ぶ:above は 写真",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.rn",
+            "steps": "tap '#nav_dialogs' scroll: .down; tap '#btn_action_sheet'; tap 'ライブラリから選ぶ:above'"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=camera"
+      ],
+      "reject": [
+        "sheet=cancel"
+      ]
+    }
+  ]
+}

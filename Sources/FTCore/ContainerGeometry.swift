@@ -15,7 +15,8 @@ public enum ContainerGeometry {
 
     /// 払う軸で動かせる scrollable(枠の同じものは1つ)。`uniqueScrollContainer` の数え方そのまま = 「唯一」と「複数」が食い違わない
     /// (探索の失敗文が「同じ軸に他の容器がある」と言う条件も同じ数え方を使う)
-    public static func scrollContainers(in snapshot: SnapshotResponse, vertical: Bool) -> [ElementInfo] {
+    /// `mergesSameFrame: false` = 枠が同じ別の一覧(背面の一覧と、広がったシートの中の一覧)も1つずつ数える
+    public static func scrollContainers(in snapshot: SnapshotResponse, vertical: Bool, mergesSameFrame: Bool = true) -> [ElementInfo] {
         let axis: Set<String> = vertical ? ["up", "down"] : ["left", "right"]
         let other: Set<String> = vertical ? ["left", "right"] : ["up", "down"]
         var found: [ElementInfo] = []
@@ -41,7 +42,7 @@ public enum ContainerGeometry {
             // 「横の唯一の容器」にして、縦の本体の中央をもう一度払っていた(SUT Store の iOS の並べ替えチップ・XCUITest の木)
             if !vertical, !ScrollActionsAxis.declares(element.scrollActions, vertical: false),
                directChildrenFlow(of: element, in: snapshot.elements) != .alongX { continue }
-            if found.contains(where: { sameFrame($0.frame, element.frame) }) { continue }
+            if mergesSameFrame, found.contains(where: { sameFrame($0.frame, element.frame) }) { continue }
             found.append(element)
         }
         return found

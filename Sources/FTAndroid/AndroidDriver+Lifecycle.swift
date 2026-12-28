@@ -407,7 +407,7 @@ extension AndroidDriver {
     /// adb keyevent 直行。
     public func openAppSwitcher() async throws {
         beginAction()
-        try sendKeyevent("KEYCODE_APP_SWITCH", what: "opening the app switcher")
+        try await sendKeyevent("KEYCODE_APP_SWITCH", what: "opening the app switcher")
         let sentAt = ContinuousClock.now
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(activate と同様)
         await settleViaBridge()
@@ -440,7 +440,7 @@ extension AndroidDriver {
     /// adb keyevent 直行。
     public func home() async throws {
         beginAction()
-        try sendKeyevent("KEYCODE_HOME", what: "going to the home screen")
+        try await sendKeyevent("KEYCODE_HOME", what: "going to the home screen")
         let sentAt = ContinuousClock.now
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(openAppSwitcher と同様)
         await settleViaBridge()
@@ -451,7 +451,7 @@ extension AndroidDriver {
     /// (実機で確認。KEY_WAKEUP 不発と同型の無音 no-op。機序は home())。adb keyevent 直行。
     public func back() async throws {
         beginAction()
-        try sendKeyevent("KEYCODE_BACK", what: "going back")
+        try await sendKeyevent("KEYCODE_BACK", what: "going back")
         // keyevent は遷移完了を待たないため、直後の snapshot 用の整定待ち(home() と同様)
         await settleViaBridge()
     }

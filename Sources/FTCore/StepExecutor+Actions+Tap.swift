@@ -89,7 +89,7 @@ extension StepExecutor {
             for: element.frame, safeAreaTop: snapshot.safeAreaTop, screen: snapshot.screen) != nil
         if !topBandCanBeCleared { adviseTarget(topBandAdvisory) }
         func bandAdvisoryIfNotCleared() { if topBandCanBeCleared { adviseTarget(topBandAdvisory) } }
-        adviseTarget(enabledWaitTimedOutMs.flatMap { element.enabled ? nil : TapTargetGeometry.disabledAfterWaitAdvisory(waitedMs: $0) }
+        adviseTarget(enabledWaitTimedOutMs.flatMap { RowStatePart.isUsable(element, in: snapshot.elements) ? nil : TapTargetGeometry.disabledAfterWaitAdvisory(waitedMs: $0) }
             ?? TapTargetGeometry.disabledAdvisory(for: element))
         adviseTarget(duplicateRegionAdvisory(element, in: snapshot))
         // 文中リンク: 要素の中の文字列の位置を座標で撃つ(中心へ黙って落とさない)
@@ -213,6 +213,19 @@ extension StepExecutor {
                 driverFallback = Self.joinNotes(driverFallback, note)
             }
         }
+        if keyboardVisiblePartTap == nil, !switchedToFallbackDriver, !actsOnFallbackTreeThisStep,
+           let settled = try await settledOutOfContainerTarget(element, in: snapshot, step: step, phase: &phase) {
+            guard let now = settled.element else {
+                return StepOutcome(status: failed(.notFound, Self.goneOutOfContainerMessage(verb: "tapped")
+                    + (await leftForegroundSuffix(settled.snapshot.sessionBundleID))))
+            }
+            snapshot = settled.snapshot
+            element = now
+            driverFallback = Self.joinNotes(driverFallback, settled.note)
+            resolvedElementThisStep = now
+            await recordInteraction(step: step, element: now, in: snapshot)
+            lastTapTarget = now
+        }
         var coverVisiblePartTap: FTRect?
         var rereadForCover = false
         // 覆いで断られて木を差し替えた回(1回まで)は、押す前の確かめを新しい木で最初から通す
@@ -268,9 +281,11 @@ extension StepExecutor {
                     driverFallback = Self.joinNotes(driverFallback, note)
                 case .refuse(let message):
                     // 読み直しは primary の木なので、fallback の木で解決した手と、中のスイッチへ移した手では使わない
-                    guard !rereadForCover, !switchedToFallbackDriver, !actsOnFallbackTreeThisStep, namedSwitchRow == nil,
-                          let again = await rereadAfterStaleCover(element, in: snapshot, step: step)
+                    guard !rereadForCover, !switchedToFallbackDriver, !actsOnFallbackTreeThisStep, namedSwitchRow == nil
                     else { return StepOutcome(status: failedWithoutKind(message)) }
+                    var reread = await rereadAfterStaleCover(element, in: snapshot, step: step)
+                    if reread == nil { reread = try await waitOutCoverWithinWaitSeconds(element, in: snapshot, step: step, phase: &phase) }
+                    guard let again = reread else { return StepOutcome(status: failedWithoutKind(message)) }
                     rereadForCover = true
                     element = again.element
                     snapshot = again.snapshot

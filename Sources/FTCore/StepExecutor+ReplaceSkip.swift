@@ -33,6 +33,21 @@ extension StepExecutor {
             ? .extra(snapshot: snap, field: field) : .clean
     }
 
+    /// 読み返した木の欄を名指して消す(`tracked` の ref は読み返しの撮影でずれうる)。nil = 消えた
+    func emptyReadField(_ readField: ElementInfo, trackedFrom tracked: ElementInfo, reader: AppDriver) async throws -> String? {
+        do { try await reader.clearInput(ref: readField.ref) } catch let error as DriverError {
+            return Self.readbackRefusal(error, action: "emptying the field") ?? "\(error)"
+        }
+        // **消えたかを確かめる**(残ったまま打ち直すと連結が緑で通る)。残っていれば打ち直さず失敗にする
+        if let after = try? await reader.snapshot(bypassingCache: reader.supportsCacheBypass),
+           let left = TypeReadback.match(of: tracked, in: after.elements),
+           !TypeReadback.isMaskedInput(left), !TypeReadback.normalizedValue(of: left).isEmpty {
+            return "replace read the field as empty and skipped clearing it, but it held other content after typing; emptying it"
+                + " left \"\(SnapshotRenderer.truncate(TypeReadback.normalizedValue(of: left), 40))\" in the field — not retyped, so the text is not typed on top of it"
+        }
+        return nil
+    }
+
     /// 追記が置き換えになった回の失敗文(`AppendOverwrite`)。読むのは該当しうる形だけ。読めない・欄を引けないときは言わない。
     /// 打った文字は届いているので打ち直さない
     func appendOverwriteFailure(reader: AppDriver, before: ElementInfo?, text: String,

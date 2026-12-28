@@ -89,12 +89,10 @@ public final class AppAttachDriver: AppDriver {
     /// 最初の画面から起動し、撃ち直しが読んでいない画面で成功する)。別のアプリを指していた(付け直しが照会に答えず揃わなかった)ときだけ
     /// 付け直す。照会に答えないときは投げる側(落ちたアプリを起こすほうが害が大きい)
     private func recoverSession(after error: Error) async throws {
-        guard let driverError = error as? DriverError,
-              case .badResponse(let code, _) = driverError else { throw error }
-        switch code {
-        case 409:
+        switch error as? DriverError {
+        case .badResponse(409, _)?:
             break
-        case 503:
+        case .appNotRunning?, .badResponse(503, _)?:
             let session = (try? await client.status(timeout: BridgeLauncher.quickProbeTimeoutSeconds))?.sessionBundleID
             guard let session, session != bundleID else { throw error }
         default:
@@ -111,7 +109,7 @@ public final class AppAttachDriver: AppDriver {
     /// 居ないと確かめられたら activate を撃たない(冷間起動 = in-app ブリッジ無しで最初の画面から起動し、この手が別の画面で成功する)
     private func refuseIfAppGone() async throws {
         guard let probe = appIsRunning.withLock({ $0 }), await probe(bundleID) == false else { return }
-        throw DriverError.badResponse(status: 503, body: Self.appGoneMessage(bundleID: bundleID))
+        throw DriverError.appNotRunning(detail: Self.appGoneMessage(bundleID: bundleID))
     }
 
     /// 対象アプリが前面にいないと確かめられたか(`rotate` の付け直しを外す材料)。答えない・食い違うときは false
@@ -551,6 +549,7 @@ public final class AppAttachDriver: AppDriver {
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         await client.touchLands(x: x, y: y, refs: refs)
     }
+    public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await client.pageFocus(request) }
     public func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
         await client.backGestureEdgeWidths()
     }

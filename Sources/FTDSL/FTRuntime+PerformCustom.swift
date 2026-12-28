@@ -109,6 +109,12 @@ extension FTDriveCore {
         case .success:
             status = .passed
         case .failure(var error):
+            // back は FlowStep を通らないので、背面のアプリの帰属をここで付ける(ステップの catch・ifCanSelect と同じ関数)。
+            // home / tapAppIcon / launchApp は背面からも撃つ手 = 「先にアプリを前面へ」は当てはまらないので通さない
+            if command == "back" {
+                let thrown = error
+                error = FTSync.run({ [executor] in await executor.attributingBackgroundedApp(thrown) }) ?? thrown
+            }
             // XCUITest を通る操作の断りは「登録すれば閉じる」と言う。登録している人にはそう言わない
             if let command, Self.alertGatedCommands.contains(command) { error = executor.alertRegistrationNoted(error) }
             status = .failed(error.localizedDescription)
@@ -135,7 +141,14 @@ extension FTDriveCore {
             }
         }
         // 起こし直した(失敗した起動も含む = 起動で落ちた形は疑う)
-        if launches, let launchedBundleID { otherAppsStopped.remove(launchedBundleID) }
+        if launches, let launchedBundleID {
+            otherAppsStopped.remove(launchedBundleID)
+            if failureKind == .argumentRejected {
+                launchRefusedApps.insert(launchedBundleID)
+            } else {
+                launchRefusedApps.remove(launchedBundleID)
+            }
+        }
         let timing = launchTiming?()
         // installApp は成否によらず控える(途中まで入れ直せばアプリは止まる)
         if command == "installApp" { installedSinceAppLaunch = true }

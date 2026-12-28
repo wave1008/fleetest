@@ -101,6 +101,20 @@ final class VisibleUnitTests: XCTestCase {
         XCTAssertEqual(refs("朝食", card), [1])
     }
 
+    /// 提案するセレクタの数え方は解決側と同じ = 文の中の太字「全額」があっても、本物の「全額」は素のラベルで書ける
+    func testSuggestedSelectorsDoNotCountSentenceParts() {
+        var bold = element(2, "staticText", "全額", depth: 2, web: true)
+        bold.sentencePart = true
+        let page = [element(1, "staticText", "当日の取消は全額です", depth: 1, web: true, width: 300), bold, element(3, "staticText", "全額", depth: 1, web: true, y: 60)]
+        func named(_ elements: [ElementInfo], _ ref: Int) -> String? {
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800), elements: elements, truncatedCount: 0)
+            return SelectorNaming(snapshot).graded(for: elements.first { $0.ref == ref }!, in: snapshot)?.selector
+        }
+        XCTAssertEqual(named(page, 3), "全額")
+        XCTAssertNotEqual(named(page, 2), "全額")
+        XCTAssertEqual(named(Array(page[..<2]), 2), "全額")
+    }
+
     /// ボタン・リンクの中の文字は、同じ名前の欄の名前ではない(虫眼鏡の欄の隣の「検索」ボタン)
     func testAButtonsTextIsNotTheNameOfAField() {
         for role in ["button", "link"] {
@@ -119,6 +133,150 @@ final class VisibleUnitTests: XCTestCase {
         XCTAssertEqual(refs("*規約*", page), [2])
         XCTAssertEqual(match("*同意*", page), 1)
         XCTAssertEqual(match("続けると規約に同意します", page), 1)
+    }
+
+    /// 文の一部だけを写した要素(太字・`<br>` の行)は、ほかに一致があれば選ばない・数えない。無ければ選ぶ
+    func testAMarkedPartIsChosenOnlyWhenNothingElseMatches() {
+        func part(_ ref: Int, _ label: String, depth: Int = 2, x: Double = 0, y: Double = 0, width: Double = 60) -> ElementInfo {
+            var e = element(ref, "staticText", label, depth: depth, web: true, x: x, y: y, width: width)
+            e.sentencePart = true
+            return e
+        }
+        func chosen(_ locator: FlowLocator, _ page: [ElementInfo]) -> Int? { LocatorResolver.matchDetailed(locator, elements: page)?.0.ref }
+        func count(_ locator: FlowLocator, _ page: [ElementInfo]) -> Int? { LocatorResolver.resolvedCandidates(locator, elements: page)?.count }
+
+        // 説明文の中の太字は、後ろにある同じ名前のボタンの代わりにならない
+        let sentence = [element(1, "staticText", "入力したら 保存 を押してください", depth: 1, web: true, width: 300), part(2, "保存", x: 80)]
+        let form = sentence + [element(3, "button", "保存", depth: 1, web: true, y: 80), element(4, "staticText", "保存", depth: 2, web: true, y: 80)]
+        XCTAssertEqual(chosen(FlowLocator(label: "保存"), form), 3)
+        XCTAssertEqual(count(FlowLocator(label: "保存"), form), 1)
+        XCTAssertEqual(chosen(FlowLocator(label: "保存"), sentence), 2, "ほかに無ければ部分を指せる")
+        XCTAssertEqual(LocatorResolver.candidates(FlowLocator(label: "保存"), elements: form)?.map(\.ref), [3, 4])
+        XCTAssertEqual(LocatorResolver.candidates(FlowLocator(label: "保存"), elements: form, includingSentenceParts: true)?.map(\.ref), [2, 3, 4], "在る・無いの判定は部分も見る")
+        XCTAssertEqual(AmbiguousMatch.separateCount(FlowLocator(label: "保存"), acted: form[2], in: form), 1, "「複数に一致」と言わない")
+        XCTAssertTrue(AmbiguousMatch.pressedIsFirstMatch(FlowLocator(label: "保存"), pressed: form[2], in: form))
+        XCTAssertEqual(LocatorFingerprint(of: form[3]).resolve(in: form)?.ref, 4)
+
+        // `||` の前の節が部分にしか当たらなければ、後ろの節の本物へ譲る。どの節にも無ければ部分
+        let other = sentence + [element(3, "button", "登録", depth: 1, web: true, y: 80)]
+        func tapped(_ page: [ElementInfo]) -> Int? {
+            LocatorResolver.resolve(step: FlowStep(action: "tap", locator: FlowLocator(label: "保存"), fallbacks: [FlowLocator(label: "登録")]), in: snapshot(page))?.0.ref
+        }
+        XCTAssertEqual(tapped(other), 3)
+        XCTAssertEqual(tapped(sentence), 2)
+        // 番号の無い型だけの節には譲らない
+        let weak = FlowStep(action: "tap", locator: FlowLocator(label: "保存"), fallbacks: [FlowLocator(type: "button")])
+        XCTAssertEqual(LocatorResolver.resolve(step: weak, in: snapshot(other))?.0.ref, 2)
+        // 番号付きなら書き手が相手を決めている
+        let numbered = FlowStep(action: "tap", locator: FlowLocator(label: "保存"), fallbacks: [FlowLocator(type: "button", index: 0)])
+        XCTAssertEqual(LocatorResolver.resolve(step: numbered, in: snapshot(other))?.0.ref, 3)
+        XCTAssertEqual(LocatorResolver.matchFirst([FlowLocator(label: "保存"), FlowLocator(type: "button")], in: snapshot(other))?.ref, 2)
+        XCTAssertEqual(LocatorResolver.unionCandidates([FlowLocator(label: "保存"), FlowLocator(label: "登録")], elements: other).map(\.ref), [3])
+
+        // 同じ名前の欄を、文の中の太字がその名前だとして消さない
+        let search = sentence + [element(3, "button", "保存", depth: 1, web: true, y: 80), element(4, "textField", "保存", depth: 1, web: true, y: 120)]
+        XCTAssertEqual(count(FlowLocator(label: "保存"), search), 2)
+
+        // 部分一致・型だけの指定は、これまでどおり文を指す
+        let lines = [element(1, "staticText", "大人 1,000円 子供 500円", depth: 1, web: true, width: 300), part(2, "大人 1,000円"), part(3, "子供 500円", y: 20)]
+        XCTAssertEqual(chosen(FlowLocator(label: "円", labelMatch: .contains), lines), 1)
+        XCTAssertEqual(count(FlowLocator(label: "円", labelMatch: .contains), lines), 1)
+        XCTAssertEqual(count(FlowLocator(type: "staticText"), lines), 1)
+    }
+
+    /// 相対セレクタは、セルの1行目でなくセルの文を指す
+    func testRelativeSelectorsSkipMarkedParts() {
+        var line = element(3, "staticText", "18:00 開始", depth: 2, web: true, x: 100, width: 60)
+        line.sentencePart = true
+        let row = [element(1, "staticText", "夕食", depth: 1, web: true, width: 80),
+                   element(2, "staticText", "18:00 開始 お部屋にお持ちします", depth: 1, web: true, x: 100, width: 200), line,
+                   element(4, "staticText", "4,400円", depth: 1, web: true, x: 320, width: 80)]
+        func right(_ n: Int, _ filter: [FlowLocator]? = nil) -> Int? {
+            LocatorResolver.resolveRelative(FlowRelativeStep(direction: .right, filter: filter, ordinal: n), from: row[0], pool: row, elements: row, screen: nil)?.element.ref
+        }
+        XCTAssertEqual([right(1), right(2)], [2, 4])
+        XCTAssertEqual(right(1, [FlowLocator(label: "18:00 開始")]), 3, "文字で名指した部分は指せる")
+        // 番号が尽きても部分で埋めない(型だけ・文字のどちらも)。型だけの指定は、その方向に部分しか無くても採らない
+        func part(_ ref: Int, _ label: String, x: Double, width: Double = 60) -> ElementInfo {
+            var e = element(ref, "staticText", label, depth: 2, web: true, x: x, width: width)
+            e.sentencePart = true
+            return e
+        }
+        let named = [row[0], element(2, "staticText", "18:00 開始", depth: 1, web: true, x: 100),
+                     element(3, "staticText", "18:00 開始 広間", depth: 1, web: true, x: 220), part(4, "18:00 開始", x: 220),
+                     element(5, "staticText", "18:00 開始 個室", depth: 1, web: true, x: 340), part(6, "18:00 開始", x: 340)]
+        func from(_ page: [ElementInfo], _ n: Int, _ filter: [FlowLocator]?) -> Int? {
+            LocatorResolver.resolveRelative(FlowRelativeStep(direction: .right, filter: filter, ordinal: n), from: page[0], pool: page, elements: page, screen: nil)?.element.ref
+        }
+        XCTAssertEqual(from(named, 1, [FlowLocator(label: "18:00 開始")]), 2)
+        XCTAssertNil(from(named, 2, [FlowLocator(label: "18:00 開始")]))
+        // 基準が文の1行目なら、隣は同じ文の次の行(包む文でも、次の文でもない)
+        func rowPart(_ ref: Int, _ label: String, _ y: Double) -> ElementInfo {
+            var e = element(ref, "staticText", label, depth: 2, web: true, y: y)
+            e.sentencePart = true
+            return e
+        }
+        let meals = [rowPart(2, "夕食", 0), element(1, "staticText", "夕食 4,400円", depth: 1, web: true, width: 300, height: 40), rowPart(3, "4,400円", 20),
+                     element(4, "staticText", "朝食 2,200円", depth: 1, web: true, y: 60, width: 300, height: 40), rowPart(5, "朝食", 60), rowPart(6, "2,200円", 80)]
+        let page = [meals[1], meals[0]] + meals[2...]
+        for filter in [nil, [FlowLocator(label: "円", labelMatch: .contains)], [FlowLocator(label: "4,400円")]] as [[FlowLocator]?] {
+            for elements in [Array(page), Array(page[..<3])] {
+                let next = LocatorResolver.resolveRelative(FlowRelativeStep(direction: .below, filter: filter), from: elements[1], pool: elements, elements: elements, screen: nil)
+                XCTAssertEqual(next?.element.ref, 3, "\(String(describing: filter)) \(elements.count)")
+            }
+        }
+        // 行の中の小さい文字が基準なら、それを包む行も「隣」ではない
+        var small = element(3, "staticText", "1,000円", depth: 3, web: true, x: 60, y: 6, width: 60, height: 12)
+        small.sentencePart = true
+        let fares = [element(1, "staticText", "大人 1,000円 子供 500円", depth: 1, web: true, width: 300, height: 40), rowPart(2, "大人 1,000円", 0), small, rowPart(4, "子供 500円", 20)]
+        for direction in [FlowDirection.left, .above] {
+            for filter in [FlowLocator(label: "大人", labelMatch: .startsWith), FlowLocator(label: "円", labelMatch: .contains)] {
+                XCTAssertNil(LocatorResolver.resolveRelative(FlowRelativeStep(direction: direction, filter: [filter]), from: small, pool: fares, elements: fares, screen: nil), "\(direction)")
+            }
+        }
+        // 範囲の指定が文そのものでも、次の行が隣
+        var dinner = page[0]
+        dinner.identifier = "dinner"
+        let scoped = FlowLocator(label: "夕食", scope: [FlowLocator(id: "dinner")], relative: [FlowRelativeStep(direction: .below)])
+        XCTAssertEqual(LocatorResolver.matchDetailed(scoped, elements: [dinner] + page[1...])?.0.ref, 3)
+        // 囲みのある押せるカードの中が1つの文だけの形(カードが部分を直に持つ)。隣は同じカードの次の行で、次のカードではない
+        func card(_ ref: Int, _ label: String, _ y: Double) -> ElementInfo {
+            element(ref, "button", label, depth: 1, web: true, y: y, width: 300, height: 40)
+        }
+        let cards = [card(1, "夕食 4,400円", 0), rowPart(2, "夕食", 0), rowPart(3, "4,400円", 20),
+                     card(4, "朝食 2,200円", 60), rowPart(5, "朝食", 60), rowPart(6, "2,200円", 80)]
+        for filter in [nil, [FlowLocator(label: "円", labelMatch: .contains)], [FlowLocator(label: "4,400円")]] as [[FlowLocator]?] {
+            let next = LocatorResolver.resolveRelative(FlowRelativeStep(direction: .below, filter: filter), from: cards[1], pool: cards, elements: cards, screen: nil)
+            XCTAssertEqual(next?.element.ref, 3, "\(String(describing: filter))")
+        }
+        // 文が2つあるカードでは、別の文の行を隣の部分に数えない(文そのものが隣)
+        func deep(_ ref: Int, _ label: String, _ y: Double) -> ElementInfo {
+            var e = element(ref, "staticText", label, depth: 3, web: true, y: y)
+            e.sentencePart = true
+            return e
+        }
+        let pair = [element(1, "button", "夕食 4,400円 朝食 2,200円", depth: 1, web: true, width: 300, height: 100),
+                    element(2, "staticText", "夕食 4,400円", depth: 2, web: true, width: 300, height: 40), deep(3, "夕食", 0), deep(4, "4,400円", 20),
+                    element(5, "staticText", "朝食 2,200円", depth: 2, web: true, y: 60, width: 300, height: 40), deep(6, "朝食", 60), deep(7, "2,200円", 80)]
+        XCTAssertEqual(LocatorResolver.resolveRelative(FlowRelativeStep(direction: .below, filter: [FlowLocator(type: "staticText")], ordinal: 2),
+                                                       from: pair[2], pool: pair, elements: pair, screen: nil)?.element.ref, 5)
+        // 押せる箱(button)の中の部分だけが右に在る
+        let box = [element(2, "button", "18:00 開始 予約", depth: 1, web: true, x: 100, width: 200), part(3, "18:00 開始", x: 100)]
+        XCTAssertNil(from([row[0]] + box, 1, [FlowLocator(type: "staticText")]))
+        XCTAssertNil(from([element(1, "image", "地図", depth: 1, web: true, width: 80)] + box, 1, [FlowLocator(type: "staticText")]))
+        XCTAssertEqual(from([row[0]] + box, 1, [FlowLocator(label: "18:00 開始")]), 3)
+        // 基準の文そのものの太字は「隣」ではない
+        let price = [element(1, "staticText", "大人 1,000円", depth: 1, web: true, width: 300), part(2, "1,000円", x: 200)]
+        for filter in [FlowLocator(label: "円", labelMatch: .contains), FlowLocator(label: "1,000円")] { XCTAssertNil(from(price, 1, [filter])) }
+        // 同じ文字の本物が離れた行に在っても、隣の部分を「無い」と読まない
+        let table = row + [element(5, "staticText", "朝の体操", depth: 1, web: true, y: 60, width: 80),
+                           element(6, "staticText", "18:00 開始", depth: 1, web: true, x: 100, y: 60)]
+        let cell = FlowLocator(label: "夕食", relative: [FlowRelativeStep(direction: .right, filter: [FlowLocator(label: "18:00 開始")])])
+        XCTAssertEqual(LocatorResolver.matchDetailed(cell, elements: table)?.0.ref, 3)
+        XCTAssertEqual(LocatorResolver.resolvedCandidates(cell, elements: table)?.count, 1)
+        // 別の節(入れ子の相対)が離れた行の本物を返しても、隣の部分は残る
+        let nested = FlowLocator(label: "朝の体操", relative: [FlowRelativeStep(direction: .right)])
+        XCTAssertEqual(from(table, 1, [FlowLocator(label: "18:00 開始"), nested]), 3)
     }
 
     /// 文を押したら中のただ1つの押せる部品を押す。2つ以上・押さない操作は文のまま

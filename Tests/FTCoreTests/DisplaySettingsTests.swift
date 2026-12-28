@@ -524,7 +524,7 @@ final class DisplaySettingsTests: XCTestCase {
         let host = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/ScenarioHost.swift"), encoding: .utf8)
         let start = try XCTUnwrap(host.range(of: "DisplaySettingsEngine.start("))
         let launch = try XCTUnwrap(host.range(of: "try process.run()"))
-        let finish = try XCTUnwrap(host.range(of: "        finishDisplaySettings()\n", options: .backwards))
+        let finish = try XCTUnwrap(host.range(of: "        finishDisplaySettings(holds ? classCarry?.key : nil,", options: .backwards))
         XCTAssertLessThan(start.lowerBound, launch.lowerBound, "子を起こす前に開始時の処理")
         XCTAssertGreaterThan(finish.lowerBound, launch.lowerBound, "子が終わった後に終わりの処理")
         XCTAssertTrue(host.contains("lane: deviceSession.displaySettings"))

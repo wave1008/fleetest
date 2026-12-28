@@ -88,7 +88,7 @@ extension MCPServer {
         if locator.index == nil, locator.relative?.isEmpty ?? true,
            let container = scrollFrameContainer(step: step, in: snapshot),
            hit.map({ !usable($0) || !container.contains($0.frame) }) ?? true,
-           let inside = (LocatorResolver.resolvedCandidates(locator, elements: snapshot.elements) ?? [])
+           let inside = (LocatorResolver.resolvedCandidates(locator, elements: snapshot.elements, screen: snapshot.screen) ?? [])
                .first(where: { usable($0) && container.contains($0.frame) }) {
             return inside
         }
@@ -855,7 +855,7 @@ extension MCPServer {
         // 探索ループの条件分岐の中でしか埋まらず、空振りのまま失敗する回では nil のままになる
         if let frame = args["scrollFrame"] as? String {
             let locator = FTSelector.parse(frame).primary
-            let matches = LocatorResolver.candidates(locator, elements: snapshot.elements) ?? []
+            let matches = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen) ?? []
             // **1件も当たらないなら、その事実こそ言う**: 誤字や範囲外の添字でも
             // `scrollContainer` は nil を返し、**探索そのものを打ち切る(fail-fast)**
             // (全画面スワイプへ退化させるとカードのボタン等を誤発火させる実害があった。

@@ -25,6 +25,12 @@ public enum UnobservedAppProcessLoss {
         "the app (\(bundleID)) was not running just before \(command)(), or was running without the in-app bridge (nothing was listening on the bridge port), although this scenario had launched it and had not stopped it — no step observed when or why that changed"
     }
 
+    /// 赤の回の失敗文はクラッシュを知らずに書かれている(アプリが起き直していると「直前のタップが飲まれたかも」と言う)ので、そのことを添える
+    public static func crashNotice(passed: Bool, detail: String) -> String {
+        "the app crashed while this scenario was running, "
+            + (passed ? "but no step observed it" : "and the failure message was written without knowing it") + ": \(detail)"
+    }
+
     public static func notice(package: String) -> String {
         "the app process (\(package)) was not running when this scenario finished green (nothing in this scenario stopped it; why it went away was not measured). If the last steps acted on the app, check their effect with an assertion after them"
     }

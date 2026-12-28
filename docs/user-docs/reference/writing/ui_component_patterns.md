@@ -712,6 +712,7 @@ select("#txt_progress", waitSeconds: 5).textIs("progress=done")
 ```
 
 Intermediate states of a fast progress (such as `progress=running`) can already be gone about 1 second after the tap, so they are timing-dependent. Do not assert them; wait only for the final state.
+On the iOS Simulator with Compose Multiplatform, work paced by an animation finishes at once with the default run profile (`enableAnimations: false`): a 2-second progress was done about 0.1 seconds after the tap. Do not assert its intermediate state.
 
 | Framework | Component / difference |
 |---|---|

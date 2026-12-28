@@ -125,6 +125,15 @@ final class ScrollReverseSweepTests: XCTestCase {
         }
     }
 
+    /// 戻りながら見つけた回も、番号の数え始めが送りで替わったと注記する(前向きに見つけた回と同じ)
+    func testReverseSweepSaysTheOrdinalWasCountedAfterScrolling() async {
+        var step = scrollTo("unused")
+        step.locator = FTSelector.parse("textMatches=^跳 (3|4|5|6)$&&[2]").primary
+        let outcome = await StepExecutor(driver: JumpScreenDriver(), isAndroid: false, tunables: RunTunables()).execute(step)
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(outcome.notes.contains(.ordinalShiftedByScroll), "\(outcome.notes)")
+    }
+
     /// 拾い直したら注記で**指定すべき容器を名指しする**。総称の「scrollFrame を書け」だけだと、
     /// 読み手は名前を探すためにスナップショットを撮り直すことになる
     func testReverseSweepNamesTheContainerToSpecify() async throws {

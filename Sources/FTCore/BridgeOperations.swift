@@ -186,6 +186,13 @@ public enum FTSwipeDirection: String, Codable, CaseIterable {
         case .right: return flipX ? .left : .right
         }
     }
+
+    /// in-app の払いで動かせる一覧が無かった応答の注記。`ended` = 逆の向きになら動く、指の下の一覧(= この向きの端に着いているだけ)。
+    /// 端の回の書き出しはホストが足跡だけに残す(同期相手: `BridgeMeasurementNote.traceOnlyPrefixes`)。nil = どの一覧も動かせない
+    public static func inAppSwipeWithoutRoomNote(ended: String?, candidates: String) -> String {
+        if let ended { return "in-app swipe at the end: \(ended) has no room left in this direction" }
+        return "in-app swipe: no scroll view takes this path; candidates: \(candidates)"
+    }
 }
 
 /// Device orientation for the `rotateTo` DSL command / `ft_rotate` MCP tool / POST /rotate.
@@ -604,8 +611,8 @@ public struct PickerTypeResponse: Codable {
 /// AndroidRunner/.../BridgeRouter.java handleSliderStep)。スライダーを1段動かして値を読み直す。`direction` = "increment" / "decrement"
 /// (in-app = accessibilityIncrement / Decrement・Android = ACTION_SCROLL_FORWARD / BACKWARD)。ref はそのブリッジの直近の木の番号。
 /// 調整できる要素でなければ 422(何も撃たない)。XCUITest ランナーは持たない(404 = ホストが /sliderPosition へ回る)
-/// `area`(Android だけが読む)= セレクタで決まった要素の枠。ブリッジは毎回その中からスライダーを探し直す(Flutter のスライダーは
-/// つまみの大きさで値と一緒に動くので、撮った時点の ref の中心には次の段でもう居ない = 実測)。in-app は ref の AX 要素を直接使う
+/// `area`(Android だけが読む)= セレクタで決まった要素の枠。ref のノードがスライダーならそのノードを動かし、入れ物のときだけ
+/// 毎回この中から探し直す(Flutter のつまみは値と一緒に動くので、撮った時点の中心には居ない)。in-app は ref の AX 要素を直接使う
 public struct SliderStepRequest: Codable {
     public var ref: Int
     public var direction: String
@@ -1074,6 +1081,27 @@ public struct TapProbeResponse: Codable, Sendable, Equatable {
         self.receiver = receiver
         self.reason = reason
     }
+}
+
+/// POST /pagefocus(in-app ブリッジだけ): Web の欄を**別の経路(XCUITest の座標タップ)で押す**前後に、ページの焦点を聞く。
+/// 点(画面座標)つき = 押す前に、その点の欄と今の焦点をページに覚えさせる / 点なし = 覚えた欄へ焦点が移るのを `FocusWait.waitSeconds` まで待って答える
+/// (移っていれば待たない)。in-app が自分で押す欄は `/type`・`/clear` の中で同じことを確かめている
+public struct PageFocusRequest: Codable, Sendable, Equatable {
+    public let x: Double?
+    public let y: Double?
+    public init(x: Double? = nil, y: Double? = nil) { self.x = x; self.y = y }
+}
+
+public enum PageFocusAnswer: String, Codable, Sendable {
+    /// 点つきの答え: 覚えた / 押す点に要素が無い(焦点は確かめられない) / 点に WebView が無い / ページが答えない
+    case marked, noTarget, noPage, noAnswer
+    /// 点なしの答え: 移った / 上限まで待っても移ったと答えなかった(覚えた相手が無い・ページが変わった回を含む)
+    case moved, notMoved
+}
+
+public struct PageFocusResponse: Codable, Sendable {
+    public let answer: PageFocusAnswer
+    public init(answer: PageFocusAnswer) { self.answer = answer }
 }
 
 /// POST /touchlands(in-app ブリッジだけ): 点 (x, y) で実際にタッチを受ける view(UIKit の当たり判定)が、各 ref の要素の

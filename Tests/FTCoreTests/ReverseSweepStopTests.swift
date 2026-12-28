@@ -91,7 +91,9 @@ final class ReverseSweepStopTests: XCTestCase {
 
     func testDragThatClosesTheCoverStopsTheSweepAndSaysSo() async throws {
         let target = el(2, "row_target", targetFrame)
-        let driver = sweepDriver(afterDrag: [target], beforeDrag: [el(1, "scrim", scrim), target])
+        // 画面いっぱいの覆いはシートの暗幕として先に止まる(`SheetScrim.unmarkedScrimClosed`)ので、ダイアログの大きさにする
+        let dialog = FTRect(x: 20, y: 200, width: 360, height: 300)
+        let driver = sweepDriver(afterDrag: [target], beforeDrag: [el(1, "dialog", dialog), target])
         let executor = makeExecutor(driver)
         var phase = StepExecutor.PhaseAccumulator()
 

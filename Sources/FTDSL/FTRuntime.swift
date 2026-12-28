@@ -409,6 +409,8 @@ public final class FTDriveCore {
     public var appProcessEvidenceRequiresLaunch = false
     /// このシナリオが `clearAppData(id)` / `removeApp(id)` で止めた別のアプリ(起こし直したら外す)。居なくて当然 = クラッシュを疑わない
     var otherAppsStopped: Set<String> = []
+    /// 起動が撃つ前に断られ(`.argumentRejected`)、まだ起動していないアプリ。失敗の証跡は生死を訊かない(居ないのは落ちたからではない)
+    var launchRefusedApps: Set<String> = []
     /// 起こしたアプリのプロセスが居るか(Android のみ注入。nil = 聞けない)。executor の `appProcessRunning` へ同期する
     /// (プロセスが居ないのに別アプリの木で tap / exist が通る誤った緑を断る。判定は `AppProcessGone`)
     public var appProcessRunning: (@Sendable (String) async -> Bool?)? {
@@ -479,6 +481,8 @@ public final class FTDriveCore {
                 screenStateDirectory: URL? = nil,
                 // StepExecutor の空打ちゲート(shouldEmptyDrag)へ渡す答え。呼び出し側(ScenarioRunnerMain)が AppUIFrameworkQuery で解決する。nil = 不明(撃たない側)
                 uiFramework: AppUIFramework? = nil,
+                // launch 系で別のアプリを起こしたときの答え(`StepExecutor.uiFrameworkForApp`)
+                uiFrameworkForApp: ((String) -> AppUIFramework?)? = nil,
                 emit: @escaping (ScenarioEvent) -> Void) {
         self.driver = driver
         self.platform = platform
@@ -519,6 +523,8 @@ public final class FTDriveCore {
                                      responseMeasurement: responseMeasurement,
                                      commandTimeoutSeconds: tunables.commandTimeout)
         executor.presenceOCRMode = presenceOCRResolvedMode
+        executor.uiFrameworkForApp = uiFrameworkForApp
+        executor.renderCollapseCheckForFramework = { RenderCollapse.checks(platform: platform, physical: physical, framework: $0) }
         executor.renderCollapseCheckEnabled = RenderCollapse.checks(
             platform: platform, physical: physical, framework: uiFramework)
         executor.appUnderTestBundleID = app
@@ -1012,7 +1018,17 @@ public final class FTDriveCore {
         // driverFallback はロケータの .passedViaFallback とは別物(セレクタは正しくドライバが
         // 変わっただけ、または無言 no-op になり得る経路の注記)。修正提案は出さず、説明文に
         // note 欄(shownNote)で運ぶだけ(説明・コメントには連結しない = DR-283)。値は表示済み文言(StepExecutor.StepOutcome.driverFallback 参照)。
+        // 書いたセレクタがそのまま解決した事実(自己修復の書き戻しが「一部の条件でだけ古い」を見分ける = `HealWriteBack.plan`)
+        var directSelector: String?
+        if executor.healingEnabled, !dryRun, let selectorText, outcome?.resolvedElement != nil,
+           outcome?.notes.contains(.healFingerprintMatch) != true {
+            switch status {
+            case .passed, .passedViaFallback: directSelector = SecretRedactor.shared.redact(selectorText)
+            case .healed, .failed, .skipped, .inconclusive: break
+            }
+        }
         recordStep(description: description, status: status, file: filePath, line: Int(line),
+                   directSelector: directSelector,
                    durationMs: recordedDurationMs,
                    snapshotMs: outcome?.timing?.snapshotMs,
                    actionMs: outcome?.timing?.actionMs,
@@ -1067,6 +1083,8 @@ public final class FTDriveCore {
                     emitEvent: false, file: filePath, line: Int(line))
             }
         }
+
+        if step.action == "rotateTo" { withState { _lastRotation = step.direction } }
 
         // 指紋の記録: **プライマリ/フォールバックで素直に解決できたときだけ**記録する。
         // 指紋やヒール(キャッシュ・FM)で解決した回を記録すると、誤った解決が指紋として
@@ -1126,6 +1144,14 @@ public final class FTDriveCore {
     /// 一度でも成立していれば警告しない = 「出ることも出ないこともある」正しい用途を潰さない
     func noteBranchOutcome(selector: String, met: Bool) {
         branchOutcomes[selector] = (branchOutcomes[selector] ?? false) || met
+    }
+
+    /// `--keep-orientation` の終端: 書き手が向きを変えたままなら実行プロファイルの向きへ戻す(元の向きへは戻さない)。
+    /// executor を通す = iPad の in-app が回せないときの XCUITest への回しが同じに効く
+    public func returnToProfileOrientation() async throws {
+        guard let target = profileOrientation, let last = withState({ _lastRotation }), last != target.rawValue else { return }
+        let outcome = await executor.execute(FlowStep(action: "rotateTo", direction: target.rawValue), fingerprint: nil)
+        if case .failed(let reason) = outcome.status { throw DriverError.badResponse(status: 422, body: reason) }
     }
 
     /// `driver` は internal なので、ScenarioRunnerMain(別モジュール)からのシナリオ終端の
@@ -1274,6 +1300,8 @@ public final class FTDriveCore {
     }
 
     private var _notApplicableReason: String?
+    /// このシナリオで最後に撃った rotateTo の向き
+    private var _lastRotation: String?
     /// このシナリオが `terminateApp()` で止めたアプリが、まだ止まったままか(stateLock で守る)。
     /// 意図して止めたあとの「読めない」は「無い」であり、クラッシュではない(`canSelect` の不成立・失敗の文言が見る)。
     /// アプリを起こしうるコマンド(`wakesStoppedApp`)が失敗でなく通ると解ける。**失敗したステップでは解かない** ——

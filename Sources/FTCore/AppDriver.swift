@@ -238,6 +238,9 @@ public protocol AppDriver {
     /// ref は直近の木の番号。答えられない(in-app でない・旧ブリッジ・通信断)は nil。**プロトコル要件として宣言すること**
     /// (存在型越しの呼び出しが既定実装の nil に落ちる = AppDriverDefaultDispatchTests)
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse?
+    /// Web の欄を座標で押す前後に、ページの焦点を聞く(in-app ブリッジの POST /pagefocus。契約は `PageFocusRequest`)。
+    /// 答えられない(in-app でない・通信断)は nil。**プロトコル要件として宣言すること**(touchLands と同じ理由)
+    func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer?
     /// 直近の木について、Android の Flutter のアプリの VM サービスが答えた塗り順(Android ブリッジの POST /semanticsorder。DR-235)。
     /// 答えられない(Android でない・旧ブリッジ・通信断)は nil(答えられない理由はブリッジが `reason` で返す)。**包むドライバは素通しすること**・
     /// **プロトコル要件として宣言すること**(touchLands と同じ理由)。**名指しの出口と合否を変えない注記だけが使う**(判定と撃ち方には使わない)
@@ -430,7 +433,7 @@ extension DriverError {
     public var deliveryIsUnknown: Bool {
         switch self {
         case .bridgeUnreachable, .deliveryUnknown: return true
-        case .bridgeConnectionRefused, .badResponse, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected,
+        case .bridgeConnectionRefused, .badResponse, .appNotRunning, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected,
              .returnKeyInsertsLine, .notDelivered, .displayNotApplied, .realTouchElsewhere:
             return false
         }
@@ -453,7 +456,7 @@ extension DriverError {
                 context: context,
                 detail: "An earlier gesture of this step had already been delivered; this failure came from a later"
                     + " read of the screen, not from that gesture. \(localizedDescription)")
-        case .bridgeUnreachable, .deliveryUnknown, .badResponse, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected,
+        case .bridgeUnreachable, .deliveryUnknown, .badResponse, .appNotRunning, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected,
              .returnKeyInsertsLine, .displayNotApplied, .realTouchElsewhere:
             return self
         }
@@ -478,6 +481,7 @@ extension DriverError: StepFailureKindProviding {
         case .bridgeIdentityMismatch, .notDelivered: return .driverUnreachable
         // realTouchElsewhere は StepExecutor が XCUITest の本物のタッチへ回すので通常は失敗に出ない。出たときは badResponse(501) と同じ扱い
         case .badResponse, .deliveryUnknown, .realTouchElsewhere: return .driverError
+        case .appNotRunning: return .appNotRunning
         case .staleRef: return .staleRef
         case .clippedOut: return .driverError
         case .systemAlertBlocked: return .systemUICovered
@@ -527,6 +531,7 @@ public enum AppFate: Sendable, Equatable {
     case aliveButNotAnswering
     /// **生きているのに答えず、XCUITest がアプリは前面に無いと答えた**(home・別アプリへ出た後。iOS は背面のアプリを
     /// 約 2 秒で一時停止するので、アプリの中の in-app ブリッジは答えなくなる = ブリッジの故障ではない)。
+    /// XCUITest ブリッジへの要求が時間切れになった回も、同じ2つを確かめられれば付く。
     /// 付けるのは `StepExecutor.attributingBackgroundedApp` の1箇所
     case inBackground
     /// **アプリのプロセスが居ない(確かめた)が、クラッシュ報告(.ips)は無い**(外からの停止・OS による終了。このセッションが止めたのではない)。
@@ -557,6 +562,13 @@ public enum DriverErrorMessage {
         + " did go through would do it twice."
 
     public static func unreachable(context: DriverErrorContext, detail: String) -> String {
+        // in-app の一時停止の文は当てはまらない(答えなかったのはアプリの外のランナー)。ランナーは直後の前面の照会に答えている
+        if context.bridge == .iosXCUITest, context.appFate == .inBackground {
+            return "The app under test is in the background, and the XCUITest bridge could not finish this request"
+                + " — the bridge itself is fine (it answered the foreground check right after). A person could not do this step"
+                + " either" + (detail.isEmpty ? "" : " — \(detail)")
+                + FailureTextLayout.remedyLine("Bring the app back first (DSL: tapAppIcon() or launchApp()).")
+        }
         if let fate = context.appFate, let text = appFateMessage(fate, detail: detail, physicalDevice: context.physicalDevice,
                                                         refused: false) {
             return text
@@ -667,6 +679,9 @@ public enum DriverError: Error, LocalizedError {
     /// (接続拒否・接続断など)。Android ブリッジの自動再プロビジョン判定に使う
     case bridgeConnectionRefused(context: DriverErrorContext, detail: String)
     case badResponse(status: Int, body: String)
+    /// **対象アプリのプロセスが居ないと確かめたので、撃つ前に断った**(503)。XCUITest ランナーの `requireLiveApp`
+    /// (`ErrorResponse.reason == BridgeAPI.appNotRunningReason`)と、ホストのプロセスの照会(`AppAttachDriver`)。detail は断りの文言
+    case appNotRunning(detail: String)
     /// F8b: 事前確認の /status がドライバ自体には届いたが、接続先が期待したデバイスと違った
     /// (ポートが別デバイスのブリッジに奪われた)。detail は BridgeIdentityCheck.verdict が
     /// 組み立てる、事実だけの完成文(呼び出し元で追加の前置きをしない)
@@ -675,7 +690,7 @@ public enum DriverError: Error, LocalizedError {
     /// (`ErrorResponse.reason == BridgeAPI.staleRefReason`)。撃っていないので、木を撮り直して引き直し、
     /// 撃ち直してよい拒否の1つ。detail はブリッジの文言
     case staleRef(detail: String)
-    /// ブリッジが「押す点は対象を切り取る祖先の描画域の外(押せる部分が無い)」と**何も撃たずに**断った(`BridgeAPI.clippedOutReason`)。
+    /// ブリッジが「押す点は対象を切り取る祖先の描画域の外で、代わりに押せる可視域も無い」と**何も撃たずに**断った(`BridgeAPI.clippedOutReason`)。
     /// 木が古いのではなく容器に切り取られている事実なので、stale-ref とは言わない。撃ち直しの扱いは `isRetryableStaleRef`。detail はブリッジの文言
     case clippedOut(detail: String)
     /// システムアラートが前面にあって、ブリッジが**届けていないと確定できる**形で断った
@@ -715,14 +730,16 @@ public enum DriverError: Error, LocalizedError {
             // (am start の「Error: Activity not started」・pm の「Success」無し)で、「error (0)」は矛盾して読める
             return status == 0 ? "The driver returned an error: \(body)"
                 : "The driver returned an error (\(status)): \(body)"
+        case .appNotRunning(let detail):
+            return "The driver returned an error (503): \(detail)"
         case .bridgeIdentityMismatch(let detail):
             return detail
         case .staleRef(let detail):
             return "The driver refused to act on a stale reference; nothing was sent. Take a new snapshot and"
                 + " resolve the target again. \(detail)"
         case .clippedOut(let detail):
-            return "The driver did not act: the target is cut off by a container that clips it, so there is no part of it to touch;"
-                + " nothing was sent. \(detail)"
+            return "The driver did not act: the point to touch is cut off by a container that clips the target, and no visible"
+                + " part of the target could be touched instead; nothing was sent. \(detail)"
         case .systemAlertBlocked(let detail):
             return "The driver returned an error (422): \(detail)"
         case .argumentRejected(let detail):
@@ -838,6 +855,7 @@ public extension AppDriver {
     var lastTapDelivery: TapDelivery? { nil }
     func tapProbe(x: Double, y: Double) async -> TapProbeResponse? { nil }
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? { nil }
+    func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { nil }
     func semanticsOrder() async -> SemanticsOrderResponse? { nil }
     func inAppApplicationState() async -> String? { nil }
     func inAppBackGesture() async -> BackGestureFactsResponse? { nil }

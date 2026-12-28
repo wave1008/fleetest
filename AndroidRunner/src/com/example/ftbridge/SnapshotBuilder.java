@@ -1133,8 +1133,10 @@ final class SnapshotBuilder {
             // 名前のある Slider は id が無くても残す。RN のボトムシートの面は SeekBar「Bottom Sheet」として a11y に出るが
             // id が無く落ちていた = 見出しの帯の下の行を覆う面が木に無く、覆いを名指せなかった(実測 2026-11 E2EY-RN の半分のシート:
             // [0,1638][1280,2784]。生の木 uiautomator dump にはある)
+            // 範囲を持つ Slider は名前も id も無くても残す: Compose は子を持つつまみの contentDescription を仮想の子ノードへ移すので、
+            // RangeSlider のつまみ本体(範囲と SET_PROGRESS を持つ側)が無名になる。落とすと木にラベルだけが残り値を合わせられない
             case "Slider":
-                return hasText || !node.resourceID.isEmpty();
+                return hasText || !node.resourceID.isEmpty() || node.hasRange;
             default:
                 return !node.resourceID.isEmpty();
         }

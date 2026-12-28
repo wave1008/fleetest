@@ -1,0 +1,104 @@
+{
+  "id": "x1228-imax-F1",
+  "finding": "半分のシートの行を基準にした相対セレクタが、シートの裏の行を選んで押し ✅ になる",
+  "platform": "ios",
+  "redNote": "直す前(10735efe7)の DSL・inapp-boost で 2/2 ずつ player=main:row_main_05 / row_main_04(run-20261228-193135-10f76146)。MCP(xcuitest)で直しを外した版の赤は未確認",
+  "setup": [],
+  "reset": [
+    [
+      "ft_terminate",
+      {
+        "bundleId": "com.ftester.e2ey.ios"
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.ios"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_player' scroll: .down; tap '#txt_mini_title'",
+        "waitFor": "#queue_row_02"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "ラベルが基準",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "キュー 00:below"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_01"
+      ]
+    },
+    {
+      "name": "id が基準",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "#queue_row_00:below"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_01"
+      ]
+    },
+    {
+      "name": "見出しが基準",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "トラック 1:below"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_00"
+      ]
+    },
+    {
+      "name": "裏の一覧どうしは従来どおり",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "本文 00:below"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=main:row_main_01"
+      ]
+    }
+  ]
+}

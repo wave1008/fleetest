@@ -1,0 +1,47 @@
+{
+  "id": "x1228-amax-F5",
+  "finding": "シートの中の部品を基準にした相対が、画面全体の暗幕を隣に選びシートを閉じる(RN)",
+  "platform": "android",
+  "redNote": "直す前(版 10735efe7)の赤: sheet=dismissed(MCP 4/4・2/2、DSL 3/3)",
+  "rounds": 3,
+  "setup": [],
+  "reset": [],
+  "forms": [
+    {
+      "name": "選択肢 1:below は 選択肢 2",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.rn",
+            "steps": "tap '#nav_sheet' scroll: .down; tap '#btn_open_sheet'; tap '選択肢 1:below'"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=opt2"
+      ],
+      "reject": [
+        "sheet=dismissed"
+      ]
+    },
+    {
+      "name": "選択肢 2:above は 選択肢 1",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex.rn",
+            "steps": "tap '#nav_sheet' scroll: .down; tap '#btn_open_sheet'; tap '選択肢 2:above'"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=opt1"
+      ],
+      "reject": [
+        "sheet=dismissed"
+      ]
+    }
+  ]
+}

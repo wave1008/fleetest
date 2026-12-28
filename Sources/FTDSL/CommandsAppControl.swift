@@ -186,10 +186,11 @@ public func clearAppData(_ appID: String? = nil,
     let outcome = ClearAppDataOutcome()
     core.performCustom(description: "clearAppData \(bundle)", command: "clearAppData", stoppedBundleID: bundle,
                        file: file, line: line,
-                       note: { outcome.viaReinstall ? .reinstalledToClearData : nil }) {
+                       note: { outcome.viaReinstall ? .reinstalledToClearData : outcome.cookiesKept ? .webViewCookiesKept : nil }) {
         try refuseBridgeItself(command: "clearAppData", bundleID: bundle)
         do {
             try await driver.clearAppData(bundleID: bundle)
+            outcome.cookiesKept = driver.lastActionNote?.contains(StepNote.webViewCookiesKept.text) == true
         } catch let error where ReinstallSource.isClearAppDataUnsupported(error) {
             switch ReinstallSource.resolve(
                 explicit: nil, remembered: profilePackage,
@@ -220,10 +221,11 @@ public func clearAppData(_ appID: String? = nil,
     }
 }
 
-/// `clearAppData` が実機で入れ直しに化けたかを、注記の評価まで運ぶだけの箱。
+/// `clearAppData` が実機で入れ直しに化けたか・WebView の Cookie が残りうるかを、注記の評価まで運ぶだけの箱。
 /// `performCustom` の body と note は別クロージャなので、可変ローカルでは渡せない
 private final class ClearAppDataOutcome: @unchecked Sendable {
     var viaReinstall = false
+    var cookiesKept = false
 }
 
 public func terminateApp(file: StaticString = #filePath, line: UInt = #line) {
@@ -471,6 +473,10 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         // 撃つ前から対象アプリが前面に居なかった(止めた・ホームの後)なら、back の注記は付けない(アプリを抜けたのは back ではない)
         if core.platform == "android",
            BackEffect.startedOutsideTheApp(beforeOwner: before.sessionBundleID, expected: expectedOwners) {
+            // 戻った先が対象アプリなら、別のアプリから帰る back() = 注記しない
+            if case .otherApp = executor.otherAppInFront(before), let owner = after.sessionBundleID, !expectedOwners.contains(owner) {
+                observedNote = .actedOnOtherApp
+            }
             return
         }
         if crossed {
@@ -705,6 +711,7 @@ public func tapAppIcon(_ appIconName: String? = nil,
             // 対象アプリが前面に戻ったと確かめた所だけ戻す(performCustom が tapAppIcon の頭で nil にする。nil のままだと
             // XCUITest の木の照会と前面の基準が次の launchApp まで効かない)
             core.executor.launchedBundleID = core.appBundleID
+            core.executor.noteAppInFront(bundleID: core.appBundleID)
         }
 
         // アイコンを撃つ唯一の口。**inapp-boost モードで対象アプリのプロセスが居なければ、押さずに dylib を注入して起動する**
@@ -1073,11 +1080,12 @@ private func ifCanSelectImpl(_ selector: FTSelector, waitSeconds: Double,
     core.recordStep(description: description,
                     status: found ? .passed : .skipped(StepLogLayout.unmetBranchReason),
                     file: "\(file)", line: Int(line),
-                    notes: (outcome.dismissed == nil ? [] : [.interruptionDismissed]) + (outcome.behindModal.map { [$0] } ?? []),
+                    notes: (outcome.dismissed == nil ? [] : [.interruptionDismissed]) + [outcome.behindModal, outcome.onOtherApp].compactMap { $0 },
                     command: "ifCanSelect",
-                    shownNote: canSelectNote([interruptNote(outcome), stoppedNote(outcome), outcome.behindModal?.text]),
+                    shownNote: canSelectNote([interruptNote(outcome), stoppedNote(outcome), outcome.behindModal?.text,
+                                              outcome.onOtherApp?.text]),
                     branchTaken: found)
-    // シナリオが止めたアプリ・層の裏で読んだ不成立は「セレクタが古い」根拠にならない(修正の提案の集計に数えない)
+    // シナリオが止めたアプリ・層の裏・別のアプリの画面で読んだ不成立は「セレクタが古い」根拠にならない(修正の提案の集計に数えない)
     if outcome.countsForStaleSelectorTally { core.noteBranchOutcome(selector: selector.text, met: found) }
     if found { body() } else { core.noteUnexecutedBlock() }
     return FTBranch(taken: found, enumeratesBothBranches: core.isDryRun)
@@ -1254,6 +1262,8 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
     var dismissedInterruption: FTDriveCore.CanSelectOutcome = .init(found: false, dismissed: nil)
     // 周回を終わらせた「見つからない」の読みがモーダルの陰だったか(ifCanSelect と同じ `absence-behind-modal`。最後の読みだけ = 周ごとには増やさない)
     var behindModal: StepNote?
+    // 同じく最後の読みが前面の別のアプリの木だったか
+    var onOtherApp: StepNote?
     // 周回を終わらせた読みが「止めたアプリだから無い」だったか(ifCanSelect と同じ注記)
     var stopped: String?
     while iterations < maxLoopCount {
@@ -1264,6 +1274,7 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
         // 閉じた事実は**最後に閉じた周回のもの**を残す(周回ごとに記録を増やさない)
         if outcome.dismissed != nil { dismissedInterruption = outcome }
         behindModal = outcome.behindModal
+        onOtherApp = outcome.onOtherApp
         stopped = stoppedNote(outcome)
         guard outcome.found else { break }
         iterations += 1
@@ -1282,10 +1293,10 @@ private func repeatWhileCanSelectImpl(_ selector: FTSelector, maxLoopCount: Int,
     // 上限の注記は note だけに置く(説明に重ねない = DR-283)
     core.recordStep(description: "repeatWhileCanSelect \"\(selector.text)\" → \(iterations) time(s)",
                     status: .passed, file: "\(file)", line: Int(line),
-                    notes: (dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed]) + (behindModal.map { [$0] } ?? []),
+                    notes: (dismissedInterruption.dismissed == nil ? [] : [.interruptionDismissed]) + [behindModal, onOtherApp].compactMap { $0 },
                     command: "repeatWhileCanSelect",
                     shownNote: canSelectNote([interruptNote(dismissedInterruption), reachedMax ? "stopped at the limit; more may remain" : nil,
-                                              behindModal?.text, stopped]))
+                                              behindModal?.text, onOtherApp?.text, stopped]))
 }
 
 // MARK: - 共通ステップ・ライフサイクル
@@ -1535,12 +1546,22 @@ public func procedure(_ title: String,
     var thrown: Error?
     var recordedFailure = false
     core.procedureDepth += 1
+    let lastIndexBefore = core.withState { core.stepCounter }
     core.runGroup(title, file: "\(file)", line: Int(line), closesInside: true) {
         do { try body() } catch { thrown = error }
         // 中で置いて使われなかった説明は締めに当てず中の1行として出す(まとまりの出口と同じ)
         core.flushPendingDescription(closingRanges: false)
         core.procedureDepth -= 1
-        if core.scenarioAborted { return }
+        if core.scenarioAborted {
+            // 中で対象外になった: 失敗の行も締めの行も無いと、畳んだ中の成功が実行ログとレポートから消える
+            if core.notApplicableReason != nil, thrown == nil {
+                core.recordStep(description: description,
+                                status: .skipped(core.stoppedPartwayReason(afterStepIndex: lastIndexBefore)),
+                                file: "\(file)", line: Int(line),
+                                durationMs: DurationConversion.milliseconds(clock.now - start), command: "procedure")
+            }
+            return
+        }
         let durationMs = DurationConversion.milliseconds(clock.now - start)
         if let thrown {
             core.recordStep(description: description, status: .failed(thrown.localizedDescription), file: "\(file)",
@@ -1574,6 +1595,18 @@ func notRunningAppBackRefusal(core: FTDriveCore) async -> StoppedAppRefusal? {
 }
 
 extension FTDriveCore {
+    /// 途中で対象外になった procedure の締めの理由。畳まれた成功のステップ(この番号より後)を実行順に並べる
+    func stoppedPartwayReason(afterStepIndex: Int) -> String {
+        let prefix = "[\(groupStack.joined(separator: "/"))] "
+        let ran = withState { record.scenes.flatMap(\.steps) }.filter { step in
+            step.index > afterStepIndex && step.command != "procedure" && !Self.isDisplayOnly(step.command)
+                && step.status.eventStatus.status == "passed"
+                && StepLineFolding.folds(continuesLine: step.continuesLine, status: "passed")
+        }.map { $0.description.hasPrefix(prefix) ? String($0.description.dropFirst(prefix.count)) : $0.description }
+        let stopped = "stopped partway: not applicable"
+        return ran.isEmpty ? stopped : "\(stopped); ran before that: \(ran.joined(separator: ", "))"
+    }
+
     /// このシナリオが止めた対象アプリが、今も居ないと言えるか(iOS)。照会が答えればその答え(居る = 起きている → false)。
     /// **照会が無い・答えられない**(実機)ときは、inapp-boost モードで「止めた後に起こしうる操作を撃っていない」(`appStoppedByScenario`)
     /// ことを根拠にする = back / tapAppIcon が止めたアプリをブリッジ無しで起こさない(phys F1/F2・31周目)。xcuitest はランナーが別の

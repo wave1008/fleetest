@@ -76,6 +76,48 @@ extension EmptyDragGeometry {
         return movingPolls >= 2 && travel > 0 && flowed > travel
     }
 
+    /// 空打ちが外へ抜けるべき部品。押せない対象(ボタンの中の文字)は、それを載せた最も近い押せる部品 —— 文字の枠の外で離しても
+    /// ボタンの中ならクリックが成立する(E2EY-CMP の行を払って出した「削除」の文字: 終点がボタンの中で、行が消えた)
+    static func pressableToLeave(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo {
+        guard !BridgeSnapshotThinning.operableTypes.contains(element.type), element.clickable != true else { return element }
+        return TapTargetGeometry.ancestors(of: element, in: elements).first {
+            BridgeSnapshotThinning.operableTypes.contains($0.type) && $0.scrollable != true
+                && $0.frame.containsClosed(x: element.frame.centerX, y: element.frame.centerY)
+        } ?? element
+    }
+
+    /// 横に引くと値が変わる部品の型。ここから横の空打ちを始めると、探しただけで値が切り替わる
+    static let horizontalDragValueTypes: Set<String> = ["switch", "toggle", "slider"]
+
+    /// 空打ちの始点と終点。普段は (x,y) から `emptyDragEnd` へ。**横の空打ちの始点が値の部品の上なら、部品の外へ始点を移す**
+    /// (右 → 左の順。抜く距離は同じ。始点の安全は `emptyDragIsSafe`。両端が同じ押せる要素の中に入る形 = 部品を囲む押せる行は除く)。
+    /// 移せなければ探索の指の向きの縦に抜く
+    /// (縦は横向きの部品の値を変えず、遊びを超えるのでクリックにもならない)。撃てる形が無ければ nil
+    static func emptyDragStroke(of element: ElementInfo, x: Double, y: Double, searching direction: String?,
+                                in elements: [ElementInfo], screen: FTRect)
+        -> (from: (x: Double, y: Double), to: (x: Double, y: Double))? {
+        guard let end = emptyDragEnd(of: element, x: x, y: y, searching: direction, screen: screen) else { return nil }
+        func controls(at px: Double, _ py: Double) -> [ElementInfo] {
+            elements.filter { horizontalDragValueTypes.contains($0.type) && $0.frame.containsClosed(x: px, y: py) }
+        }
+        let under = controls(at: x, y)
+        guard end.y == y, !under.isEmpty else { return ((x, y), end) }
+        let travel = abs(end.x - x)
+        let right = (under.map { $0.frame.x + $0.frame.width }.max() ?? x) + 4
+        let left = (under.map(\.frame.x).min() ?? x) - 4
+        for (start, stop) in [(right, right + travel), (left, left - travel)]
+        where min(start, stop) >= screen.x + 1 && max(start, stop) <= screen.x + screen.width - 1
+            && controls(at: start, y).isEmpty
+            && emptyDragIsSafe(x: start, y: y, of: element, in: elements, screen: screen)
+            && !endsInSamePressable(from: (start, y), to: (stop, y), of: element, vertical: true,
+                                    alongAxisMinTravel: emptyDragMinAlongAxisTravelPt, in: elements, screen: screen) {
+            return ((start, y), (stop, y))
+        }
+        guard let endY = emptyDragEndY(of: element, screen: screen, finger: direction),
+              let toY = alongAxisEmptyDragEndY(from: y, preferred: endY, screen: screen) else { return nil }
+        return ((x, y), (x, toY))
+    }
+
     /// 空打ちドラッグの終点。**対象の矩形の外へ横に抜ける**のが要件。
     /// Compose iOS は「離した点が要素の中」ならクリックとして成立させるので、**スクロールに取られない向き(横)では**
     /// 中に留まる限り**距離では消せない**(実測: 2pt / 24pt / 120pt、0.05s / 0.30s のどれでも

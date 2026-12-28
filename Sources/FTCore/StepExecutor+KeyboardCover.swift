@@ -300,13 +300,15 @@ extension StepExecutor {
                 trace(.keyboardCoverLift, facts: coverFacts("no-drag-area"))
                 return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
             }
-            guard await slowDrag(jump: jump, container: dragArea, screen: currentSnapshot.screen,
+            let sent = coverIsKeyboard
+                ? TapTargetGeometry.liftJumpStartingOffInputs(jump, area: dragArea, elements: currentSnapshot.elements) : jump
+            guard await slowDrag(jump: sent, container: dragArea, screen: currentSnapshot.screen,
                                  avoidingInputsIn: currentSnapshot.elements, phase: &phase) else {
                 trace(.keyboardCoverLift, facts: coverFacts("slow-drag-refused",
                                                             extra: ["dragArea": StepTraceFormat.frame(dragArea)]))
                 return retook ? .stillCovered(element: current, snapshot: currentSnapshot) : nil
             }
-            recordContainerNudge(step: step, container: container, finger: jump > 0 ? .up : .down, jump: jump, treeBefore: currentSnapshot.elements)
+            recordContainerNudge(step: step, container: container, finger: jump > 0 ? .up : .down, jump: sent, treeBefore: currentSnapshot.elements)
             let start = clock.now
             let after: SnapshotResponse
             switch snapshotSource {
@@ -413,11 +415,14 @@ extension StepExecutor {
     }
 
     /// キーボードを閉じられなかったときの節。**対処は条件付き**: Done のような閉じる部品が無い画面(WebView 等)では従えない
-    static func keyboardNotClosedClause(_ tried: String) -> String {
+    /// `suggestScroll` = `scroll:` を書けるのに書いていない手で、木に送れる容器がある(一覧の先に居るだけの対象は送れば出る)
+    static func keyboardNotClosedClause(_ tried: String, suggestScroll: Bool) -> String {
         " (the soft keyboard is up and the target is not in the tree; closing it without side effects failed:"
             + " \(tried). While the keyboard is up the screen may be shifted or shrunk to make room for it, so an element"
             + " can leave the tree whether it sat above or below the keyboard; waiting does not bring it back while the"
             + " keyboard stays up)"
+            + (suggestScroll ? FailureTextLayout.remedyLine("If it is in a list on this screen, add scroll: to this step (for example scroll: .down)"
+                + " so the list is scrolled until it appears") : "")
             + FailureTextLayout.remedyLine("If the screen has a control that closes it (a Done button, for example), use that first")
     }
 

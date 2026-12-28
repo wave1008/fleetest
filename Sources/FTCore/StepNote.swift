@@ -150,6 +150,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 「無い」で通った検証(notExist・countIs 0)の指定(`id=2` の形)と同じ文字のラベルが画面にあった = 指定は id 等の
     /// 条件として読まれ、画面の文字は確かめていない。合否は変えない(書き方は `text=id=2`)
     case selectorTextOnScreen = "selector-text-on-screen"
+    /// 「無い」で通った検証(notExist・countIs 0)の、スコープ(`>>`)の容器か相対セレクタの基準が、最後に読んだ画面に無かった =
+    /// 対象が見えていても 0 件になる。合否は変えない(閉じたダイアログの中を `#dialog >> …` で確かめるのは正しい使い方)
+    case absenceReferenceMissing = "absence-reference-missing"
     /// iOS で、このシナリオが止めたアプリへの否定の検証(notExist・countIs 0)を、読まずに「無い」で通した(DR-297)。止めたのはシナリオ自身なので
     /// 「無い」は事実で、別のアプリの画面を読んだ Android の `absence-checked-on-another-app`(対象については何も言っていない)とは意味が逆
     /// なので別のコードにする(コードで集計する利用者が取り違えない)。合否は変えない
@@ -235,6 +238,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// `scrollDown()` 等を送った後、Android の前面が起こしたアプリでも対象アプリでもなかった(送りは前面の別のアプリへ効く)。
     /// 合否は変えない(リンクで開いたブラウザ・openURL の先を意図して送るシナリオと区別できない)
     case scrolledOnOtherApp = "scrolled-on-other-app"
+    /// 対象を持たないジェスチャ・払い・`waitForSettle`・`back()` が通ったとき、Android の前面が起こしたアプリでも対象アプリでもなかった
+    /// (既に読んだ木の持ち主。読みは足さない = 撃つ前に木を読まない座標の tap には付かない)。合否は変えない(`scrolledOnOtherApp` と同じ理由)
+    case actedOnOtherApp = "acted-on-other-app"
     /// iOS の swipe 系の操作が通った直後、SpringBoard の覆い(通知センター・コントロールセンター・アプリスイッチャー)が
     /// アプリの手前にあった(払いが画面の端から覆いを引き出した)。合否は変えない(操作は意図どおりに届いている)。
     /// 以後のステップ・シナリオ終端の向きの復元はアプリが前面でないと断られる。**前面へ戻す操作は撃たない**(観測しただけの相手へ activate しない)
@@ -445,6 +451,10 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 報告から説明できるように残す。判定は `ReinstallSource`
     case reinstalledToClearData = "reinstalled-to-clear-data"
 
+    /// iOS Simulator の `clearAppData` は WebView の Cookie(デバイス全体のストア)を消せない。そのアプリが WebKit を使っていて
+    /// ストアに記録がある回だけ(`BridgeClient.webViewCookiesMayRemain`)。合否は変えない
+    case webViewCookiesKept = "webview-cookies-kept"
+
     /// snapshot 1回の実測がこのステップの待ち予算(`step.timeout ?? tunables.defaultTimeout`)を
     /// 超えた(`TimelineStepRecord.snapshotMs` で内訳を追える)。**判定は変えない** ——
     /// このステップの合否とは無関係に、遅かった事実だけを残す。`SlowSnapshotBudget` が
@@ -575,6 +585,14 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// countIs の一致が、中身が枠の外へ続くスクロール容器の中にあった = 見えている件数が画面の大きさ・向きで変わる(DR-204。判定は変えない)。
     /// **率が上がったら、画面の大きさに依存する数え方のシナリオが増えている**
     case countInScrollingList = "count-in-scrolling-list"
+    /// 番号つきのセレクタ(`#list >> .button[11]`)で探索し、送った後の木で1番目が別の要素に替わっていた(見えている行しか木に無い一覧)=
+    /// 番号が最初の画面とは違う行を指す。合否は変えない。**率が上がったら、送る一覧を番号で指すシナリオが増えている**
+    case ordinalShiftedByScroll = "ordinal-shifted-by-scroll"
+    /// セレクタなしの type(replace)が、直前の type の入れた文字を消して置き換えた(焦点が次の欄へ進んでいなかった)。合否は変えない。
+    /// **率が上がったら、焦点が自動で進む前提のシナリオが増えている**
+    case typedOverPreviousType = "typed-over-previous-type"
+    /// `一覧の行:below` に `scroll:` を付けた探索が、その一覧の外の要素で見つかった(一覧はその向きへまだ送れると申告している)。合否は変えない
+    case relativeLeftTheList = "relative-left-the-list"
 
     /// `type` がソフトキーボードを出した/動かした直後、次のロケータ操作の解決を
     /// `settledSignature` で押し上げアニメーションの収束まで待ったところ、**待っている間に
@@ -944,6 +962,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " tree (full-screen keyboard, WebView, hidden input); otherwise the text may have gone nowhere. Check the screen"
         case .scrolledOnOtherApp:
             return "the app in front after the swipes is not the one this scenario launched, so the swipes may have scrolled that app instead"
+        case .actedOnOtherApp:
+            return "the app in front was not the one this scenario launched, so this step may have acted on, or waited for, that app's"
+                + " screen instead"
         case .refLessInputOnOtherApp:
             return "another app, the notification shade or the lock screen was in front, not the launched app, when this was sent without a selector,"
                 + " so it may have gone to that app's focused field — pass the field's selector"
@@ -953,6 +974,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .selectorTextOnScreen:
             return "an element on the screen has a label spelled like this selector; the selector was read as a condition"
                 + " (for example id=), not as text — write text=<the same string> to check the text"
+        case .absenceReferenceMissing:
+            return "the container (before >>) or the anchor of the relative selector was not on the last screen read, so the target would"
+                + " not have been found even if it was visible — check the target without it, or check that the container or anchor exists first"
         case .landscapeWithoutRotate:
             return "the screen was in landscape and this scenario never rotated it — the rotation"
                 + " came from outside this scenario (an ft_rotate or live-control rotation, or an earlier scenario)"
@@ -965,6 +989,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
         case .firstFrameTimeout:
             return "the screen still looked like the launch storyboard after waiting once more,"
                 + " so this failed as occlusion"
+        case .webViewCookiesKept:
+            return "WebView cookies may remain: on an iOS Simulator they are kept in a device-wide store shared with other"
+                + " apps, which clearAppData does not clear (a signed-in web session can survive)"
         case .reinstalledToClearData:
             return "a physical device has no clearAppData, so the app was reinstalled instead —"
                 + " permission grants are reset too, so the next launch can show system alerts"
@@ -1043,6 +1070,15 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "counted inside a scrolling list whose content continues past its edge — how many are on the screen depends on"
                 + " the screen size and orientation, so this count may differ on another device; count what does not depend on the"
                 + " viewport (or scroll to each item and check it)"
+        case .ordinalShiftedByScroll:
+            return "the [n] in this selector was counted after scrolling: the list had moved, so the first match is no longer the one that was"
+                + " first when the search started, and [n] points at a different element than it did there — point at the target by its label or #id"
+        case .typedOverPreviousType:
+            return "this replaced the text the previous type entered: input focus had not moved to another field in between"
+                + " — if the text was meant for the next field, tap that field first or name it in type(\"<field>\", …)"
+        case .relativeLeftTheList:
+            return "the element this selector is relative to is in a list that can still scroll this way, but the match is outside that list"
+                + " — if you meant the next row, name it (its label or #id), or scroll the list further first"
         case .actedViaXCUITestTree:
             return "not in the in-app tree, but found in the app's XCUITest tree, reported hittable there, and acted on through XCUITest"
         case .xcuitestTreeTap:

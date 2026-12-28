@@ -95,6 +95,26 @@ final class VisibilitySelectionTests: XCTestCase {
                        + " 2 could not be checked): returned an empty element")
     }
 
+    /// 木が先・絵が後: 対象と無関係な行が足され、絵が前とバイト同一のままの「描かれていない」で `.hidden` を緑にしない
+    func testExistHiddenDoesNotPassOnAnUnchangedPictureAfterElementsWereAdded() async {
+        func named(_ ref: Int, _ name: String, y: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "staticText", identifier: nil, label: name, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 16, y: y, width: 200, height: 24), depth: 0)
+        }
+        let first = [named(1, "Other", y: 390), named(2, "Price", y: 120)]  // Other は絵の箱の縁に掛かる = 画面に描かれた文字がある
+        for (shots, passes) in [([0], false), (Array(0..<40), true)] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [first, first + [named(3, "Row", y: 600)]],
+                                       screenshots: shots.map { Self.faintInkPNG(ink: false, shot: $0) })
+            let delegate = SequenceVisibilityDelegate([false], hiddenState: "notRendered")
+            let executor = StepExecutor(driver: driver, delegate: delegate,
+                                        occlusionOCRMode: .off, occlusionGuardEnabled: true, isAndroid: false, tunables: RunTunables())
+            _ = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(label: "Other"), timeout: 0, occlusionGuard: true))
+            executor.invalidateScreenshotCache()
+            let outcome = await executor.execute(exist(.hidden))
+            XCTAssertEqual(outcome.status.isSuccess, passes, "shots=\(shots.count) calls=\(delegate.calls) \(outcome.notes) \(outcome.status)")
+        }
+    }
+
     func testSelectHiddenRefusesScroll() async {
         var step = select(.hidden)
         step.direction = "down"

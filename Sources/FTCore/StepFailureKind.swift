@@ -45,7 +45,8 @@ public enum StepFailureKind: String, Sendable, Codable, CaseIterable {
 
     /// **対象アプリのプロセスが居ない**(このセッションは止めていない。.ips が見つかったか、プロセスの照会で確かめた)ので、アプリの中の
     /// in-app ブリッジが答えなかった。ブリッジの不達ではないので振り直さない —— 実機は .ips を読めず `appCrash` が載らないので、
-    /// この種別が無いと「不達」で結果ごと捨てられ、2回目が緑ならクラッシュするアプリが緑になる(`AppFate.crashed` / `.processGone`)
+    /// この種別が無いと「不達」で結果ごと捨てられ、2回目が緑ならクラッシュするアプリが緑になる(`AppFate.crashed` / `.processGone`)。
+    /// XCUITest ランナー・ホストが同じ事実で撃つ前に断った回(`DriverError.appNotRunning`)も同じ種別
     case appNotRunning = "app-not-running"
 
     /// ドライバは応答したがエラーを返した(HTTP のエラー応答)。到達はしている

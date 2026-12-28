@@ -271,6 +271,7 @@ extension StepExecutor {
                      "avoid": avoid.map { "\($0.ref)" }.joined(separator: ",")]
         let asks = primaryCaptureOmitsSystemUI && !actsOnFallbackTreeThisStep
         facts["asked"] = asks ? "yes" : "no"
+        var confirmed = false
         if asks {
             let lands = await driver.touchLands(x: point.x, y: point.y, refs: [element.ref] + avoid.map(\.ref))
             facts["lands"] = lands.map { $0.lands.map(String.init).joined(separator: ",") } ?? "unanswered"
@@ -281,13 +282,23 @@ extension StepExecutor {
                 trace(.hitPointPart, facts: facts)
                 return nil
             }
+            confirmed = lands?.unresolved.isEmpty == true && lands?.lands == [element.ref]
         }
         facts["outcome"] = "used"
         trace(.hitPointPart, facts: facts)
         let names = avoid.map(TapTargetGeometry.describe).joined(separator: ", ")
         noteCoverSuspect(names, for: element)
         return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
-                     note: "touched the part of the target that XCUITest reports as touchable, away from \(names) drawn over its centre")
+                     note: Self.hitPointPartNote(x: point.x, y: point.y, covers: names, confirmed: confirmed))
+    }
+
+    /// 避けたのは木に出ている覆いの枠だけ。覆いの台(シートの背景)は木に出ないことがあり、XCTest は台の中の点も押せると答えるので、
+    /// in-app の当たり判定が「対象だけに届く」と答えた回(`confirmed`)以外は、覆いに当たった可能性を言う
+    static func hitPointPartNote(x: Double, y: Double, covers: String, confirmed: Bool) -> String {
+        func n(_ v: Double) -> String { String(format: "%g", (v * 10).rounded() / 10) }
+        let base = "touched the target at (\(n(x)), \(n(y))), a point XCUITest chose away from \(covers) over its centre"
+        return confirmed ? base : base + "; the tree may not show all of what covers the target (a sheet's background, for example),"
+            + " so the touch may have landed on the cover instead: check the result"
     }
 
     /// 焦点がすでにその欄にありキーボードが出ている = 打つ・消すは触らずに撃つ(撃つ前の覆い・切り取りの断りを飛ばす条件の1箇所。
@@ -385,6 +396,54 @@ extension StepExecutor {
         else { return nil }
         return (again, next, "\(TapTargetGeometry.describe(cover)) was over the target when the screen was first read"
             + " and was gone when it was read again")
+    }
+
+    /// 可視域の申告が大きさ 0(`DeclaredVisibleFrame.isEmptyDeclared`)で当たり判定も「触れない」= 描かれていない。
+    /// 押す直前の断りと探索の「見つかった」が同じ材料で答える。in-app・Android の木は申告を持たない。答えられない回は false。
+    /// 照会は申告が空のときだけ
+    func reportedNotDrawn(_ element: ElementInfo) async -> Bool {
+        guard !isAndroid, DeclaredVisibleFrame.isEmptyDeclared(element) else { return false }
+        return await driver.hitTest(query: HitTestQuery(element)) == .hittable(false)
+    }
+
+    /// 見つかったにしてよいか: 描かれていない申告で退けるのは触る操作のときだけ。検証・`select`・`scrollTo` は触らない ——
+    /// 切り取らない親の枠の外に描かれたバッジも可視域が空・当たり判定なしと申告されうるので、退けると見えている対象が赤になる
+    func drawnOrUntouched(_ element: ElementInfo, step: FlowStep) async -> Bool {
+        guard step.assert == nil, let action = step.action, action != "scrollTo" else { return true }
+        return await !reportedNotDrawn(element)
+    }
+
+    /// Android の覆いで断る tap のうち、`waitSeconds` を明示した回だけ、その秒数まで読み直して覆いが外れるのを待つ
+    /// (閉じかけの暗幕は画面を覆わないので `awaitClosingFullScreenLayer` に当たらない)。まだ何も送っていない。
+    /// 対象が同じ枠のまま覆いが1つも掛からなくなったときだけ新しい木を返す。外れなければ呼び手の断りのまま
+    func waitOutCoverWithinWaitSeconds(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep,
+                                       phase: inout PhaseAccumulator) async throws
+        -> (element: ElementInfo, snapshot: SnapshotResponse, note: String)? {
+        func cover(_ target: ElementInfo, _ tree: SnapshotResponse) -> TapTargetGeometry.CoveredTouch? {
+            paintOrderIsReal(tree.elements)
+                ? TapTargetGeometry.coveredTouch(for: target, in: tree.elements, screen: tree.screen,
+                                                 inferring: step.containerInference ?? true, scale: driver.pointScale,
+                                                 zIsPaintOrder: true)
+                : nil
+        }
+        guard isAndroid, let seconds = step.timeout, seconds > 0,
+              case .tooThin(_, _, let over)? = cover(element, snapshot) else { return nil }
+        let clock = ContinuousClock()
+        let began = clock.now
+        let deadline = began.advanced(by: .seconds(seconds))
+        var backoff = PollBackoff()
+        while clock.now < deadline {
+            let slept = clock.now
+            try await Task.sleep(for: backoff.nextDelay())
+            phase.waitMs += DurationConversion.milliseconds(clock.now - slept)
+            let next = try await freshSnapshot(.afterOwnMove)
+            guard let (again, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                                originalElements: snapshot.elements, in: next),
+                  again.frame == element.frame, cover(again, next) == nil else { continue }
+            return (again, next, "waited \(DurationConversion.milliseconds(clock.now - began)) ms (waitSeconds) for "
+                + "\(TapTargetGeometry.describe(over)) over the target to go away")
+        }
+        return nil
     }
 
     func coveredTouchPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> CoveredTouchPlan {
@@ -520,10 +579,9 @@ extension StepExecutor {
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
-            } else if !isAndroid, DeclaredVisibleFrame.isEmptyDeclared(element) {
-                // 重なる相手が無くても、可視域の申告が大きさ 0 の対象は描かれていないことがある(CMP の半分のシートの裏の行 =
-                // 隙間に当たると何も起きず ✅)。in-app の木は申告を持たない = XCUITest の木だけ。答えられない回は断らない
-                if await driver.hitTest(query: HitTestQuery(element)) == .hittable(false) {
+            } else {
+                // 重なる相手が無くても描かれていないことがある(CMP の半分のシートの裏の行 = 隙間に当たると何も起きず ✅)
+                if await reportedNotDrawn(element) {
                     return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position,"
                         + " and its visible area is reported as empty, so it may not be drawn there (nothing was touched)."
                         + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)

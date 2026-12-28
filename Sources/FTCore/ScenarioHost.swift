@@ -483,7 +483,7 @@ public enum ScenarioHost {
     /// コンパイル済みなら 0.5 秒)。最初の数本のシナリオは間に合わないことがあるが、以後は全部速い。
     /// OCR の殺しスイッチが効いている run では起こさない(使わない Vision を読ませない)。macOS 26 でも起こす = 消え残りの確かめが
     /// 使う(`RegionText.presenceMode`・DR-334。`mode` を見ると 26 では毎シナリオがコールドのコンパイルを払う)。
-    /// 失敗は握りつぶす(コンパイルであって合否に関わらない)。**起こすのは `listForRun` だけ**
+    /// 失敗は握りつぶす(コンパイルであって合否に関わらない)。**起こすのは `listForRun` と `prepareOCRModelForScenarioRun` だけ**
     /// (dry-run / MCP / codegen の一覧取得(`list`)では起こさない。`OCRModelCompileWiringTests`)
     static func startOCRModelCompile(project: TestProject) {
         guard RegionText.presenceMode(environment: ProcessInfo.processInfo.environment) != .off else { return }
@@ -509,7 +509,7 @@ public enum ScenarioHost {
         // **親の死で巻き込まない**(`FT_PARENT_PID` を渡さない = ParentDeathWatch を武装しない)。
         // 1 シナリオだけの短い run(約 30 秒)では親が先に終わるが、コンパイルはコールドで 20〜45 秒 × 2 で、
         // 親と一緒に死ぬとコンパイルがコミットされず、次の run もまたゼロから払う(このコンパイルが
-        // 直そうとしている当のもの)。自分で終わる有限(≤ 約 1.5 分)の子なので孤児の心配は無い。
+        // 直そうとしている当のもの)。自分で終わる有限(順番待ちを含め ≤ 約 3.5 分)の子なので孤児の心配は無い。
         // 拡張の孤児掃除も `FT_PARENT_PID` の印を持つものだけを殺すので巻き込まれない
         var env = ProcessInfo.processInfo.environment
         env[DispatchRefusalReport.environmentKey] = nil
@@ -522,6 +522,16 @@ public enum ScenarioHost {
         if process.processIdentifier > 0 {
             ocrCompilePID.withLock { $0 = process.processIdentifier }
         }
+    }
+
+    /// `ft_run_scenario` の入口。MCP は1つのプロセスのままシナリオの実行ファイルが何度も作り直されるので、「1プロセスに1回」を外して
+    /// 呼ばれるたびに起こす(コンパイル済みなら約0.5秒。前の子が走っていればそれを待つだけ)。待つのは `run` の入口
+    public static func prepareOCRModelForScenarioRun(project: TestProject, compilesOCR: Bool) {
+        guard compilesOCR else { return }
+        ocrCompileWaitReported.withLock { $0 = false }
+        if let pid = ocrCompilePID.withLock({ $0 }), ProcessLiveness.isAlive(pid) { return }
+        ocrCompileStarted.withLock { $0 = false }
+        startOCRModelCompile(project: project)
     }
 
     /// `startOCRModelCompile` が起こした `compile-ocr` の pid(nil = 起こしていない)。`awaitOCRModelCompile` が待つ相手
@@ -701,6 +711,9 @@ public enum ScenarioHost {
                            /// true = シナリオではなくクラスの afterAll だけを走らせる(runAfterAlls 専用)。
                            /// scenarioID は "<Class>.afterAll"。扱いは deviceTearDownOnly と同じ(記録に載せない)
                            afterAllOnly: Bool = false,
+                           /// `@RunInOrder` の間の持ち越し(ClassDisplayCarry.swift)。非 nil を渡した呼び手は、ループの後に
+                           /// `releaseDisplayCarry` を呼ぶ
+                           classCarry: ClassCarryRequest? = nil,
                            /// イベントログ(inflight)を開いた直後に、その絶対パスを呼び手へ知らせる(run 進捗の台帳へ載せて
                            /// 他のプロセスの `api monitor` に読ませる)。ログを開けなかった・記録の無い経路では呼ばれない
                            onEventLogStarted: (@Sendable (URL) -> Void)? = nil,
@@ -1029,22 +1042,31 @@ public enum ScenarioHost {
         let displayExpected = DisplayExpectation(appearance: variant?.appearance ?? settings.appearance, textSize: variant?.textSize ?? settings.textSize)
         let displayTransport = displaySettingsTransport(connection: connection, dryRun: dryRun, lifecycleOnly: lifecycleOnly)
         var displayStarted: DisplaySettingsStart?
-        // 子の終了後と、起動前に失敗する経路(一部だけ設定できた後)で端末を基準へ戻す。失敗は警告だけ
-        let finishDisplaySettings: () -> Void = {
-            guard let displayTransport else { return }
-            let started: DisplaySettingsStart
-            if let displayStarted {
-                started = displayStarted
-            } else if displayCommandRan.value {
-                // 開始時は何もしなかったがシナリオが変えた = 「合わせられない」の印を外して戻す(撃てたなら届く端末)
-                deviceSession.displaySettings.noteSetSucceeded()
-                started = DisplaySettingsStart(record: nil, notices: [], failureDetail: nil, changed: [], largerAtStart: nil)
-            } else {
-                return
+        var inheritedCarry: DisplayCarry?
+        var keepsOrientation = false
+        if let displayTransport {
+            for line in Self.releaseDisplayCarry(deviceSession: deviceSession, unlessKey: classCarry?.key) ?? [] { hostLog(line) }
+            inheritedCarry = deviceSession.displayCarry.withLock { (slot: inout DisplayCarry?) -> DisplayCarry? in
+                defer { slot = nil }
+                return slot
             }
-            let lines = DisplaySettingsEngine.end(
-                started: started, expected: displayExpected, interrupted: recording?.recorder.isInterrupted ?? false,
-                transport: displayTransport, lane: deviceSession.displaySettings)
+            // 子の引数。向きを指定していない・縦を指定したシナリオは従来どおり子が戻す(戻しは縦へ回すので、縦のままの台には要らない)
+            if classCarry?.holdsOrientation == true, let orientation = variant.childOrientation(fallback: settings.orientation),
+               orientation != .portrait {
+                keepsOrientation = true
+                process.arguments = (process.arguments ?? []) + ["--keep-orientation"]
+            }
+        }
+        // 子の終了後と、起動前に失敗する経路(一部だけ設定できた後)で端末を基準へ戻す(持ち越す回は控える)。失敗は警告だけ
+        let finishDisplaySettings: (_ holdKey: String?, _ keptByChild: Bool) -> Void = { holdKey, keptByChild in
+            guard let displayTransport else { return }
+            let lines = Self.finishDisplay(
+                DisplayScenarioEnd(
+                    expected: displayExpected, transport: displayTransport, platform: connection.platform,
+                    deviceID: connection.platform == "ios" ? connection.udid : connection.serial,
+                    started: displayStarted, inherited: inheritedCarry, displayCommandRan: displayCommandRan.value,
+                    orientationKeptByChild: keptByChild, interrupted: recording?.recorder.isInterrupted ?? false),
+                holdKey: holdKey, deviceSession: deviceSession)
             for line in lines { hostLog(line) }
         }
         if let displayTransport {
@@ -1067,7 +1089,7 @@ public enum ScenarioHost {
                 process.arguments = (process.arguments ?? []) + ["--display-report-en", english, "--display-report-ja", japanese]
             }
             if let detail = started.failureDetail {
-                finishDisplaySettings()
+                finishDisplaySettings(nil, false)
                 return abortBeforeLaunch(DisplaySettingsStart.failureSummary(displayExpected), detail: detail)
             }
         }
@@ -1079,7 +1101,7 @@ public enum ScenarioHost {
         do {
             try process.run()
         } catch {
-            finishDisplaySettings()
+            finishDisplaySettings(nil, false)
             return abortBeforeLaunch("Cannot start the runner: \(error.localizedDescription)")
         }
         // 中断が来ていれば即 SIGTERM(register 自体と中断到着の競合を取りこぼさない。
@@ -1306,7 +1328,10 @@ public enum ScenarioHost {
         for line in errLines where !line.isEmpty {
             emit(.log(line.hasPrefix("⚠️") ? line : "⚠️ \(line)"))
         }
-        finishDisplaySettings()
+        let holds = Self.holdsDisplayCarry(request: classCarry, passed: passed, timedOut: timedOut,
+                                           notApplicable: notApplicable,
+                                           interrupted: recording?.recorder.isInterrupted ?? false)
+        finishDisplaySettings(holds ? classCarry?.key : nil, keepsOrientation && passed != false)
 
         // タイムアウト時は子がレポートも scenarioFinished も出さずに死ぬ。失敗可視化の契約:
         // 合成 scenarioFinished(passed:false) を emit で流し、通常失敗と同じ経路で集計・

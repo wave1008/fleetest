@@ -61,11 +61,12 @@ final class SheetExpansionRevealTests: XCTestCase {
     }
 
     /// **DSL の探索の found の関門と、ここの関門は同じ4つの判定を組む**(組み合わせは2か所にある = StepExecutor の探索の終端を
-    /// 書き換えずに揃えた)。DSL 側の条件の行が変わったら、MCP の `visibleAfterExpansion` も同じ判定に揃えてからこの表を直す
+    /// 書き換えずに揃えた)。DSL の `notDrawn`(当たり判定の照会)は救済に無い = ft_tap は押す前に同じ照会をするので、描かれていない対象は押さずに断る。
+    /// DSL 側の条件の行が変わったら、MCP の `visibleAfterExpansion` も同じ判定に揃えてからこの表を直す
     func testRescueGateComposesTheSameJudgmentsAsTheDSLFoundGate() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let dsl = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
-        XCTAssertTrue(dsl.contains("if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen {"),
+        XCTAssertTrue(dsl.contains("if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen, !notDrawn {"),
                       "DSL の found の関門の条件が変わった: MCPServer.visibleAfterExpansion を同じ判定に揃え、この固定を直す")
         let mcp = try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/MCPServer+Hints.swift"), encoding: .utf8)
         let start = try XCTUnwrap(mcp.range(of: "static func visibleAfterExpansion("))

@@ -74,7 +74,7 @@ extension StepExecutor {
         var message = await scrollSearchFailureMessage(step, result, headlineOverride: ScrollSearchVerdict.absenceUnverifiedHeadline)
         let lead = " — the search did not cover the content, so the element may still be there; nothing here shows it is absent"
         switch kind {
-        case .screenResized, .otherScrollAreas:
+        case .screenResized, .otherScrollAreas, .listNeverScrolled:
             message = FailureTextLayout.addingToFact(lead, to: message)
         }
         return message
@@ -130,6 +130,7 @@ extension StepExecutor {
             ScrollGeometry.intersection(frame, snapshot.screen).map { keys.contains(ScrollFrameCandidates.frameKey($0)) } ?? false
         }
         result.sameAxisAreas = ScrollSearchVerdict.sameAxisAreaCount(containers: areas, swept: swept)
+            + ScrollSearchVerdict.areasInFrontModal(containers: areas, swept: swept, modal: snapshot.modalScope?.frames ?? [])
         result.sweptArea = swept
         var seen = Set<String>()
         result.sameAxisCandidates = Self.directionMatchedScrollFrameCandidates(in: snapshot, vertical: vertical)
@@ -217,6 +218,10 @@ extension StepExecutor {
             base = FailureTextLayout.addingToFact(" (the target was in the tree at \(StepTraceFormat.rect(offscreen.frame)) with its centre outside the screen"
                 + " \(StepTraceFormat.rect(offscreen.screen)) — nothing was touched)", to: base)
         }
+        if let floating = scrollSearchRelativeDrift.floating {
+            base = FailureTextLayout.addingToFact(" (the selector matched \(TapTargetGeometry.describe(floating)) at \(StepTraceFormat.rect(floating.frame)), which stayed"
+                + " in place while the element it is relative to scrolled, so it was not taken as the target — nothing was touched)", to: base)
+        }
         if !scrollSearchTrace.isEmpty {
             base = FailureTextLayout.addingToFact(" [search: " + Self.boundedTrace(scrollSearchTrace).joined(separator: "; ") + "]", to: base)
         }
@@ -224,6 +229,9 @@ extension StepExecutor {
             base = FailureTextLayout.addingToFact(" (\(KeypadPopover.fact))", to: base)
             coverRemedy += FailureTextLayout.remedyLine(KeypadPopover.remedy)
         }
+        // 否定の検証(`headlineOverride`)では、対象が消えたことは失敗の理由にならない。探さずに止めた・後の木に対象が居た回は、そちらが理由
+        if headlineOverride == nil, !ScrollSearchVerdict.searchStoppedWithoutLooking(result), scrollSearchBuriedCover == nil, !underKeyboard, offscreen == nil,
+           let closed = closedWithInterruptionHint() { return FailureTextLayout.appending(closed, to: base + coverRemedy) }
         return base + coverRemedy
     }
 

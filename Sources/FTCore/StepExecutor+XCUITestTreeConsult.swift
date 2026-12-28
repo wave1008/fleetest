@@ -37,7 +37,7 @@ extension StepExecutor {
         } else {
             textToVerify = element.label ?? step.locator?.label ?? ""
         }
-        guard !isCoveredByPage(element, in: tree, page: page) else { return nil }
+        guard !isCoveredByPage(element, in: tree, page: page, usesReport: false) else { return nil }
         let notesBefore = noteCodesThisStep
         let pixelsBefore = pixelsShowedTextThisStep
         pixelsShowedTextThisStep = false
@@ -85,8 +85,8 @@ extension StepExecutor {
     }
 
     /// 見つけた物の場所に、ページの別の部品が見えている(`WebPageCover`)
-    private func isCoveredByPage(_ element: ElementInfo, in tree: SnapshotResponse, page: SnapshotResponse?) -> Bool {
-        guard let page, WebPageCover.cover(of: element, in: tree.elements, page: page) != nil else { return false }
+    private func isCoveredByPage(_ element: ElementInfo, in tree: SnapshotResponse, page: SnapshotResponse?, usesReport: Bool = true) -> Bool {
+        guard let page, WebPageCover.cover(of: element, in: tree.elements, page: page, usesReport: usesReport) != nil else { return false }
         noteCodesThisStep.insert(.xcuitestTreeUnverified)
         return true
     }

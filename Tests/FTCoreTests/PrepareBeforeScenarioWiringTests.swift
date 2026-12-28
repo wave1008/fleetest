@@ -41,7 +41,7 @@ final class PrepareBeforeScenarioWiringTests: XCTestCase {
     func testEveryExitAwaitsPendingPreparationInWrapper() throws {
         let text = try source()
         let wrapper = try XCTUnwrap(text.range(of: "func runWorker(_ worker: RunWorker, queue: ScenarioQueue, revived: Bool) async -> WorkerExit {"))
-        let body = String(text[wrapper.upperBound...].prefix(500))
+        let body = String(text[wrapper.upperBound...].prefix(900))
         XCTAssertTrue(body.contains("await runWorkerLoop(worker, queue: queue, revived: revived, pending: pending)"))
         let awaitIdx = try XCTUnwrap(body.range(of: "await task.value"))
         let returnIdx = try XCTUnwrap(body.range(of: "return exit"))
@@ -59,7 +59,7 @@ final class PrepareBeforeScenarioWiringTests: XCTestCase {
     /// 準備の警告(上限切れ等)はそのシナリオのログへ出す(捨てると「尽きたときの発話」が消える)
     func testPreparationNoticeReachesScenarioLog() throws {
         let text = try source()
-        XCTAssertTrue(text.contains("hostNotices: [prepareNotice, residualAlertNotice, positionNotice].compactMap { $0 },"))
+        XCTAssertTrue(text.contains("hostNotices: (carryLines ?? []) + [prepareNotice, residualAlertNotice, positionNotice].compactMap { $0 },"))
     }
 
     /// ランナーを起動し直した回は、それより前に終わったかもしれない裏の準備を捨てる(次のシナリオの前に同期で撃ち直す)

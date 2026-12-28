@@ -107,6 +107,18 @@ final class OrientationRestoreBeforeScenarioTests: XCTestCase {
         }
     }
 
+    /// アプリの rotate が通っても、デバイスの向きも戻す(in-app ブリッジが受けた回はアプリの画面だけが縦に戻る)。2経路とも
+    func testBothPathsAlsoTurnTheDeviceBack() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/ProfileWorkerFactory.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "try await rotateAppAndDevice(worker.driver, device: client)").count - 1, 2)
+        XCTAssertTrue(source.contains("""
+                _ = try await app.rotate(to: .portrait)
+                try await device?.setDeviceOrientation(.portrait)
+        """))
+    }
+
     // MARK: アプリが前面に無い台: 2つ目のデバイスの向きだけを戻す口
 
     func testBeforeScenarioDeviceRotateRescuesFailedRotate() async {

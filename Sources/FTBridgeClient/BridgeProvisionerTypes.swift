@@ -4,6 +4,20 @@
 import Foundation
 import FTCore
 
+/// 供給へ渡すアプリのパッケージ。**署名を調べるパス(`path`)と入れ直しに使うパス(`preinstallPath`)を分ける** ——
+/// autoInstall を切ったプロファイルでも署名は調べられ、入れ直しだけが起きない
+public struct ProvisionAppPackage: Sendable {
+    private let app: ResolvedAppTarget
+
+    public init(_ app: ResolvedAppTarget) { self.app = app }
+
+    /// 端末の種別で決まる配布物(規則は `ResolvedAppTarget.packagePath` の1箇所)
+    func path(physical: Bool) -> String? { app.packagePath(physical: physical) }
+
+    /// 供給の中で入れてよいパッケージ(autoInstall が無効なら nil)
+    func preinstallPath(physical: Bool) -> String? { app.autoInstall ? path(physical: physical) : nil }
+}
+
 public struct ProvisionedIOSDevice: Sendable {
     /// 実行プロファイル上のデバイス名(例: simulator1)
     public let name: String

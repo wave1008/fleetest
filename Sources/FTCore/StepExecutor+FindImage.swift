@@ -50,6 +50,7 @@ extension StepExecutor {
             var viaXCUITest = false
             var step = step
             var attempt = -1, keyboardClosed = false
+            var keyboardHeldAtSwipes: Int?, frameReopened = false
             while attempt < maxSwipes {
                 attempt += 1
                 // 送った直後は整定を待ってから撮る(スクロール探索と同じ。動いている画面を切り出さない)
@@ -61,10 +62,15 @@ extension StepExecutor {
                 if !scan.found.isEmpty || attempt == maxSwipes { break }
                 // 2周続けて木が変わらなければ端(runScrollSearch と同じ打ち切り。1周で切らないのは
                 // 遅れて描画される行を「動かなかった」と誤断しないため)
-                let signature = Self.edgeSignature(snapshot, contentRegion: edgeContentRegion(step: step, in: snapshot))
+                let signature = Self.edgeSignature(snapshot, contentRegion: edgeContentRegion(step: step, in: snapshot), vertical: direction == .up || direction == .down)
                 unchanged = signature == previous ? unchanged + 1 : 0
                 previous = signature
                 if unchanged >= 2 { break }
+                if !frameReopened, try await snapshotRevealingNamedFrame(step: step, in: snapshot, phase: &phase) != nil {
+                    frameReopened = true
+                    previous = nil; unchanged = 0; attempt -= 1
+                    continue
+                }
                 if ScrollFrameResolution.scrollFrameUnresolved(step, in: snapshot) {
                     return StepOutcome(status: await scrollFrameDisappearedStatus(
                         step, action: "search", swipes: swipes, owner: snapshot.sessionBundleID,
@@ -82,12 +88,20 @@ extension StepExecutor {
                     continue
                 }
                 keyboardClosedBeforeSwipe = nil
+                // 出口がキーボードを閉じた回は送らず、閉じた後の画面を照合し直す(`runScrollSearch` と同じ)
+                let holding = keyboardHeldAtSwipes != swipes
                 if try await swipeWithFallback(direction, intent: .search, path: path,
                                                guardingKeyboardIn: snapshot, step: step,
+                                               holdingAfterKeyboardClose: holding,
                                                phase: &phase) { viaXCUITest = true }
                 if let closed = keyboardClosedBeforeSwipe {
                     step = NamedScrollFrame.reframed(step, before: snapshot, after: closed)
-                    previous = Self.edgeSignature(closed, contentRegion: edgeContentRegion(step: step, in: closed))
+                    if holding {
+                        keyboardHeldAtSwipes = swipes
+                        previous = nil; unchanged = 0; attempt -= 1
+                        continue
+                    }
+                    previous = Self.edgeSignature(closed, contentRegion: edgeContentRegion(step: step, in: closed), vertical: direction == .up || direction == .down)
                 }
                 swipes += 1
             }

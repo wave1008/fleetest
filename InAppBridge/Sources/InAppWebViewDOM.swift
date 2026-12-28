@@ -31,6 +31,8 @@ enum InAppWebViewDOM {
         var truncated: Bool
         /// 部品が動いている途中に読んだ(`WebViewDOM.rereadDelay`)
         var rereadDelay: Double?
+        /// 上に塗る物が乗って `elements` に載せなかった文字(`SnapshotResponse.coveredWebTexts`)
+        var covered: [ElementInfo]
         /// ページがスクロールに追いついていない(`WebViewDOM.isBehindScroll`)
         var isBehindScroll: Bool
         /// 固定・貼り付く要素だけがスクロールの前の位置で答えた(`WebViewDOM.Viewport.fixedBehind`)
@@ -144,6 +146,16 @@ enum InAppWebViewDOM {
         }
     }
 
+    /// ページのどこかに焦点があるか。答えが無い・読めない WebView は nil
+    static func hasFocus(webView: WKWebView, by deadline: Date) -> Bool? {
+        guard !disabled else { return nil }
+        switch evaluate(webView, by: min(.now() + evaluationTimeout, .now() + max(0.1, deadline.timeIntervalSinceNow)), { WebViewDOM.focusPresenceJavaScript }) {
+        case "some": return true
+        case "none": return false
+        default: return nil
+        }
+    }
+
     /// 1往復で文字列を受け取る(スレッド契約は capture と同じ)
     private static func evaluate(_ webView: WKWebView, by limit: DispatchTime? = nil, _ script: @escaping () -> String) -> String? {
         precondition(!Thread.isMainThread, "must not be called on main (deadlocks waiting for evaluateJavaScript)")
@@ -226,9 +238,13 @@ enum InAppWebViewDOM {
             guard let type = area ? "Other" : WebViewDOM.typeName(role: node.role) else { continue }
             let local = WebViewDOM.localRect(node, viewport: viewport)
             // ローカル → 画面。convert は親階層の transform も含めて正しく写す
-            let frame = webView.convert(CGRect(x: local.x + origin.x, y: local.y + origin.y,
-                                               width: local.width, height: local.height),
-                                        to: nil)
+            func onScreen(_ box: FTRect) -> CGRect {
+                webView.convert(CGRect(x: box.x + origin.x, y: box.y + origin.y, width: box.width, height: box.height), to: nil)
+            }
+            let frame = onScreen(local)
+            let whole = node.whole.map {
+                onScreen(WebViewDOM.localRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height, viewport: viewport))
+            }
             // 画面外は a11y 経路と同じく落とす(落とさないと scrollTo が「スクロール前に見つかる」)
             guard frame.width >= 2, frame.height >= 2 else { continue }
             guard screen.isEmpty || frame.intersects(screen) else { continue }
@@ -250,10 +266,21 @@ enum InAppWebViewDOM {
                               width: frame.width, height: frame.height),
                 depth: 0,
                 checked: node.checked,   // オフも送る(省くと、オフのトグルボタンが状態の無いボタンと区別できない)
-                web: true))
+                web: true,
+                untrimmedFrame: whole.map { FTRect(x: $0.origin.x, y: $0.origin.y, width: $0.width, height: $0.height) },
+                sentencePart: node.part))
             if area { elements[elements.count - 1].declareScroll(node.scroll ?? []) }
             frames.append(frame)
             sources.append(source)
+        }
+
+        let covered = (payload.covered ?? []).map { text -> ElementInfo in
+            let local = WebViewDOM.localRect(x: text.x, y: text.y, width: text.width, height: text.height, viewport: viewport)
+            let frame = webView.convert(CGRect(x: local.x + origin.x, y: local.y + origin.y,
+                                               width: local.width, height: local.height), to: nil)
+            return ElementInfo(ref: 0, type: "staticText", identifier: nil, label: text.label, value: nil, placeholder: nil, enabled: true,
+                               frame: FTRect(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height),
+                               depth: 0, web: true)
         }
 
         // 黙って要素ゼロにしない(読めない領域があることを記録へ残す)。文は3経路で共有
@@ -264,6 +291,7 @@ enum InAppWebViewDOM {
                         note: WebViewDOM.payloadNote(payload),
                         truncated: payload.truncated == true,
                         rereadDelay: WebViewDOM.rereadDelay(payload),
+                        covered: covered,
                         isBehindScroll: WebViewDOM.isBehindScroll(
                             origin: origin, insetX: Double(scrollView.adjustedContentInset.left),
                             insetY: Double(scrollView.adjustedContentInset.top)),

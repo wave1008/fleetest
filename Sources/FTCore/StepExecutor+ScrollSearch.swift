@@ -28,6 +28,7 @@ extension StepExecutor {
         let recordedEndFacts = finishSearchGestureLog()
         result.coverHint = cover.hint
         result.scopeHint = cover.scope
+        if !result.found { result.listsNeverScrolled = cover.skippedLists?.neverScrolled ?? [] }
         // 足跡(判定には使わない)。止まった理由は結果の印から順に読む(複数立つときは先に挙げたもの)。
         // 1本も送らずに見つかった回は残さない(`tap(…, scroll:)` の大半 = 材料にならず量だけ増える)
         if result.found, result.swipes == 0, result.hintJumps == 0, result.reverseSweepDrags == 0 { return result }
@@ -70,6 +71,8 @@ extension StepExecutor {
         var hint: String?
         /// 最後に読んだ木でのスコープの理由(`scopeReasonHint`。無ければ "")
         var scope = ""
+        /// 最初の払いが外から始まった、まだ送れる一覧(`SwipeSkippedLists`)。払った後の読みごとに更新する
+        var skippedLists: SwipeSkippedLists?
     }
 
     private func searchBody(step: FlowStep, recoverOnMiss: Bool, cover: CoverHintBox,
@@ -228,10 +231,38 @@ extension StepExecutor {
         let strokeRatio = 1 - FTScrollDefaults.startMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
             - FTScrollDefaults.endMarginRatio(intent: .search, vertical: direction == .up || direction == .down)
         scrollSearchBuriedByOuterList = false; scrollSearchTargetShelf = nil; scrollSearchUnderKeyboard = false; scrollSearchOnlyAreaSwept = nil
-        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil; scrimAtSearchStart = nil; searchStartTreeHasList = true
+        scrollSearchBuriedCover = nil; modalAtSearchStart = nil; androidCoverAtSearchStart = nil; scrimAtSearchStart = nil; searchOpenCover = nil; searchStartTreeHasList = true
         scrollSearchOffscreen = nil
         scrollSearchClipRecoveryVanished = false
+        scrollSearchRelativeDrift = RelativeTargetDrift()
         scrollSearchTrace = []
+        // 払いの出口がキーボードを閉じた回は、閉じる前の軌跡で払わない(閉じて見えた対象を通り越す = notExist が緑になる)。
+        // 次の周で対象を照合し、無ければその木から軌跡を作り直す。払いを1本も挟まずに2回は止めない(閉じ直しで回り続けない)
+        var keyboardHeldAtSwipes: Int?
+        var keyboardFrameReopenTried = false  // キーボードで木から消えた名指しの枠を、閉じて引き直すのは1回だけ
+        /// 閉じた後の木から周回をやり直す(払いの周回は使わない・閉じた動きは払いの移動に数えない)。戻り値 = 画面が変わったので止める結果
+        func lookAgainAfterKeyboardClose(_ closed: SnapshotResponse, before: SnapshotResponse) -> ScrollSearchResult? {
+            if let keyboard = KeyboardOcclusion.swipeBlockedFrame(in: before),
+               let stopped = keyboardCloseStoppedSearch(step: step, closedNote: "closed the keyboard", before: before, keyboard: keyboard,
+                                                        after: closed, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
+            if keyboardHeldAtSwipes != nil {
+                scrollSearchTrace.append("the soft keyboard came back after a swipe (the swipe may have started on a text input)")
+            }
+            step = NamedScrollFrame.reframed(step, before: before, after: closed)
+            searchStep = NamedScrollFrame.reframed(searchStep, before: before, after: closed)
+            // Android の既定の払いは画面の比で長さが決まる = キーボードの出ていた画面の低い一覧より長く、行を飛び越す。
+            // 唯一の一覧があるならその中を払う(複数なら当てない。払うと値が変わるホイールと、Web のページの中の列は除く)
+            if isAndroid, direction == .up || direction == .down, searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil,
+               let list = ContainerGeometry.uniqueListContainer(in: closed, vertical: true), !ContainerRedirect.changesValueWhenSwiped(list),
+               !closed.elements.contains(where: { $0.type == "webView" && $0.ref != list.ref && TapTargetGeometry.frameContains($0.frame, list.frame) }) {
+                if searchStepBeforeAreaFrames == nil { searchStepBeforeAreaFrames = searchStep }
+                searchStep.scrollFrameRect = list.frame
+            }
+            keyboardHeldAtSwipes = swipes
+            previousSnapshot = nil; unmovedRounds = 0; declaredTopRetries += 1; attempt -= 1
+            if swipes == 0 { startSnapshot = closed }
+            return nil
+        }
         while attempt < maxSwipes {
             attempt += 1; let firstRead = !readOnce; readOnce = true  // 最初の読みの準備(基準・始点の断り・関所)は1度だけ
             previousSwipeMoved = true
@@ -285,7 +316,7 @@ extension StepExecutor {
                                                     launched: launchedBundleID ?? base, owner: owner, sentSwipes: swipes))
                     }
                 }
-                if let closed = modalClosedBySearchResult(snapshot, step: step, base: searchBundleID, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
+                if let closed = modalClosedBySearchResult(snapshot, previous: previousSnapshot, step: step, base: searchBundleID, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
             }
             let dismissalsBeforeRead = interruptDismissals.values.reduce(0, +)
             try await dismissInterruption(in: &snapshot, phase: &phase)
@@ -307,6 +338,7 @@ extension StepExecutor {
             }
             let readRound = attempt + declaredTopRetries  // 失敗文の round もこの値(払いの重みで attempt を戻す前の番号 = `read rN` の札と同じ)
             logSearchRead("read r\(readRound)", snapshot, container: SearchContentRegion.region(searchStep, in: snapshot))
+            cover.skippedLists?.read(snapshot)
             // 枠を書かない横の払いが画面を替えた(戻る身振りになった)なら、解決も次の払いもしない。戻る身振りは指が右だけ
             if swipes > 0, !interruptionClosedThisRead, direction == .right,
                step.scrollFrame == nil, step.scrollFrameRect == nil, searchStep.scrollFrameRect == nil, let startSnapshot,
@@ -318,6 +350,21 @@ extension StepExecutor {
                 step = await scrollFrameFromXCUITestTree(step, inApp: snapshot,
                                                          vertical: direction == .up || direction == .down, phase: &phase)
                 searchStep = step
+            }
+            // 名指しの枠がキーボードのせいで木から消えている回は、閉じて引き直してから判断する(断る前)。XCUITest の木で解ける枠は
+            // 上で解いてある(先に閉じると、閉じずに払えた画面でキーボードを閉じる)
+            if !keyboardFrameReopenTried, step.scrollFrameRect == nil,
+               ScrollFrameResolution.searchMatch(step, in: snapshot).match == nil,
+               let reopened = try await snapshotRevealingNamedFrame(step: step, in: snapshot, phase: &phase) {
+                keyboardFrameReopenTried = true
+                snapshot = reopened
+                previousSnapshot = nil; unmovedRounds = 0
+                if swipes == 0 { startSnapshot = reopened }
+                if firstRead {
+                    step = await scrollFrameFromXCUITestTree(step, inApp: snapshot,
+                                                             vertical: direction == .up || direction == .down, phase: &phase)
+                    searchStep = step
+                }
             }
             cover.hint = Self.coverReportHint(snapshot)
             cover.scope = Self.searchScopeHint(step, snapshot.elements, isAndroid: isAndroid, framework: uiFramework)
@@ -370,7 +417,12 @@ extension StepExecutor {
                ScrollSearchBounce.mayBeBouncing(
                    SearchContentRegion.contentElements(SearchContentRegion.region(searchStep, in: earlier), earlier.elements),
                    SearchContentRegion.contentElements(SearchContentRegion.region(searchStep, in: snapshot), snapshot.elements)) {
+                let unsettled = snapshot
                 snapshot = try await settledSignature(phase: &phase).snapshot
+                // 読み直した木でも、覆いが閉じていないかを見る(閉じる途中の読みの後に差し替わると、次の周は閉じた後どうしを比べる。
+                // 途中の読みで暗幕の形が先に崩れた回は、途中の読みとの差では言えないので、払う前の読みとも比べる)
+                if let closed = modalClosedBySearchResult(snapshot, previous: unsettled, step: step, base: searchBundleID, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
+                    ?? modalClosedBySearchResult(snapshot, previous: earlier, step: step, base: searchBundleID, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
             }
             // **キーボードの実効矩形は周回ごとに引き直す**(整定待ち中に閉じることがある)。
             // hintDrag/slowDrag の viewport クリップと、末尾の keyboardFrame 注記の両方で使う
@@ -390,6 +442,7 @@ extension StepExecutor {
                                                   vertical: direction == .up || direction == .down)
                 scrolledContainer = movedContainerThisRead ?? scrolledContainer
                 scrollTraceContainer = scrolledContainer
+                if !interruptionClosedThisRead { declaredEdgeDeparture.scrolledContent.record(before: previousSnapshot, after: snapshot) }
             }
             if sentPlainSwipe, !interruptionClosedThisRead, let previousSnapshot {
                 declaredEdgeDeparture.record(step: searchStep, before: previousSnapshot, after: snapshot, finger: direction)
@@ -426,15 +479,18 @@ extension StepExecutor {
                 let shownExtent = ScrollTravelExtent.shown(
                     vertical: vertical, container: namedContainer,
                     window: snapshot.activeWindowFrame, region: SearchContentRegion.region(searchStep, in: snapshot), screen: snapshot.screen)
-                if let travel = ScrollTravel.measuredTravel(before: previousSnapshot, after: snapshot, vertical: vertical) {
-                    let moved = ScrollTravel.measuredTravel(before: previousSnapshot, after: snapshot, vertical: vertical,
+                // 突き合わせに使う前後の木。動いた共通の要素が貼り付く見出しだけなら、見出しを外す(行は1つも共通でない)
+                let rows = (vertical ? ScrollTravel.withoutPinnedHeaders(before: previousSnapshot, after: snapshot) : nil)
+                    ?? (before: previousSnapshot, after: snapshot)
+                if let travel = ScrollTravel.measuredTravel(before: rows.before, after: rows.after, vertical: vertical) {
+                    let moved = ScrollTravel.measuredTravel(before: rows.before, after: rows.after, vertical: vertical,
                                                     ignoringUnmoved: true) ?? travel
-                    let heading = Self.measuredContentDirection(before: previousSnapshot, after: snapshot, vertical: vertical)
+                    let heading = Self.measuredContentDirection(before: rows.before, after: rows.after, vertical: vertical)
                         .map { ", content went \($0)" } ?? ""
                     measuredShiftMax = max(measuredShiftMax, moved)
                     if !heading.isEmpty { noteOverlap(overlapAcross(previousSnapshot, snapshot, area: searchStep)) }
                     // 共通に残ったのが動かない要素だけで、容器に新しい要素が出た = 中身が入れ替わった(吸着するページャ等)。「moved 0」と書かない
-                    let replaced = heading.isEmpty && (ScrollTravel.contentReplaced(before: previousSnapshot, after: snapshot, region: container)  // ラベルが1つも共通しない読みも飛び越し(`labelsShareNone`)
+                    let replaced = heading.isEmpty && (ScrollTravel.contentReplaced(before: rows.before, after: rows.after, region: container)  // ラベルが1つも共通しない読みも飛び越し(`labelsShareNone`)
                         || ScrollTravel.labelsShareNone(before: previousSnapshot, after: snapshot, region: container))
                     if replaced {
                         contentSkipped = true; skippedThisRead = true
@@ -462,7 +518,7 @@ extension StepExecutor {
                     }
                 } else {
                     // 前後の両方に identifier の付いた要素があったのに共通のものが無い周だけ数える(id の無い画面は量れない ≠ 入れ替わった)
-                    if ScrollTravel.hasIdentifiedElement(previousSnapshot), ScrollTravel.hasIdentifiedElement(snapshot) {
+                    if ScrollTravel.hasIdentifiedElement(rows.before), ScrollTravel.hasIdentifiedElement(rows.after) {
                         contentSkipped = true; skippedThisRead = true
                         noteSkip(ScrollSearchEvidence.skipFacts(label: "r\(readRound)", before: previousSnapshot, after: snapshot, by: "no-common"))
                         noteOverlap(false)
@@ -490,6 +546,14 @@ extension StepExecutor {
             // **明示した scrollFrame の部分木の外の一致は、その一覧の行として扱わない**(`matchInsideScrollFrame`)
             let searchMatch = ScrollFrameResolution.searchMatch(step, in: snapshot)
             var traced = searchMatch.match
+            // 相対セレクタの相手が画面に固定で浮いた物(基準の行は動いた)なら採らずに送り続ける。`notExist` には掛けない(外すと「無い」の緑になる)
+            var floating: ElementInfo?
+            if recoverOnMiss, let (element, used) = traced,
+               scrollSearchRelativeDrift.rejects(step: step, target: element, usedFallback: used, vertical: vertical,
+                                                 previous: previousSnapshot, now: snapshot) {
+                floating = element
+                traced = nil
+            }
             keypadPopoverTreeThisStep = nil  // 下の照会をしない周に、前の周の控えを残さない
             // スコープの容器が in-app の木で空の形(CMP の ScrollableTabRow 等)は、探索の各周の解決を XCUITest の木で補う(DR-199)。
             // 撃つ操作の ref は後段(executeAction の解決)が引き直すので、ここは「見つかったか・どこか」だけに使う
@@ -502,6 +566,7 @@ extension StepExecutor {
             // 待ちの読み直し(払わずに同じ回を読み直す)は1つにまとめる(長い waitSeconds: で記録が膨らみ、前の回の理由が押し出されないように)。
             // **間に払いがあった回はまとめない** —— 動かなかった払いは同じ回の番号で払い直す(`ScrollSearchBudget`)= 払った本数と記録の数を揃える
             let entry = "round \(readRound): " + (traced.map { StepTraceFormat.rect($0.0.frame) }
+                ?? floating.map { "only \(TapTargetGeometry.describe($0)) \(StepTraceFormat.rect($0.frame)), which does not scroll with the element it is relative to" }
                 ?? searchMatch.outside.map { "only outside scrollFrame \(StepTraceFormat.rect($0.frame))" } ?? "not in the tree")
             if !(scrollSearchTrace.last?.hasPrefix(entry) ?? false) || swipes != swipesAtLastTraceEntry {
                 // 払いの端数・動かなかった払いで round を進めなかった追加の送りは印を付ける(同じ round の行が並ぶ理由)
@@ -572,7 +637,10 @@ extension StepExecutor {
                 // 以降の見切れの判定・向き・量を決める(寄せの部品は既存のまま)
                 let flushEstimate = treeTrimsFramesToVisibleSlice
                     ? TapTargetGeometry.flushClipEstimate(of: viewport, element: element, in: snapshot.elements) : nil
-                let clipSubject = flushEstimate ?? element
+                // 枠の縁で詰めた Web の要素は元の枠で見る。送っても収まらない枠(吸着等)で赤にしないよう、本数を限り、距離どおりのドラッグでだけ寄せる
+                let untrimmed = liftedModalFramesThisStep == nil && clipRecoverySent < Self.unmovedRoundsToStopSearch
+                    ? TrimmedWebTarget.searchSubject(element, searching: direction, viewport: viewport, in: snapshot.elements) : nil
+                let clipSubject = untrimmed ?? flushEstimate ?? element
                 // 探索軸と直交する向きだけの見切れ(縦の一覧の中の横の棚)は探索軸の送りでは直らない = 寄せずに見つかったにする(中心は容器の中 = 撃てる)
                 // 中心が直交する向きの外の形(`visibleFloor`)は検証・中心を撃つ操作の探索に効かせない(`searchLeavesAcrossClip`)。中心が容器の中なら全ステップで見つかった
                 let clippedOnlyAcross = TapTargetGeometry.isClippedOnlyAcrossSearchAxis(clipSubject.frame, container: viewport, vertical: vertical, visibleFloor: searchLeavesAcrossClip(step) ? TapTargetGeometry.minimumVisibleTapExtent * driver.pointScale : nil)
@@ -583,7 +651,8 @@ extension StepExecutor {
                    TapTargetGeometry.isClippedByViewport(clipSubject, screen: viewport) {
                     if vertical, scrollSearchTargetShelf == nil { scrollSearchTargetShelf = Self.holdingHorizontalShelf(of: element, in: snapshot) }
                     noteSearchTrace(" clipped by \(StepTraceFormat.rect(viewport))"
-                        + (flushEstimate != nil ? " (flush-clipped, estimated full frame \(StepTraceFormat.rect(clipSubject.frame)))" : ""))
+                        + (untrimmed != nil ? " (its frame is trimmed to the visible part, full frame \(StepTraceFormat.rect(clipSubject.frame)))"
+                           : flushEstimate != nil ? " (flush-clipped, estimated full frame \(StepTraceFormat.rect(clipSubject.frame)))" : ""))
                     // 寄せる前にも関所を通す(木に居て見切れた対象は触れられない側の関所を通らず、モーダルの上で寄せを撃っていた。`modalGateOnce`)
                     if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
                                                              vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
@@ -623,18 +692,19 @@ extension StepExecutor {
                     // E2EY-iOS の入れ子スクロール 9 回中 2 回)。下の +28% は寄せ全体を置き換えた版の値
                     let oneEdgeCentreInside = TapTargetGeometry.isClippedAtOneEdgeWithCentreInside(
                         clipSubject.frame, container: viewport, vertical: back == .up || back == .down)
-                    let widened = pagesPerSwipe || oneEdgeCentreInside
+                    let widened = pagesPerSwipe || oneEdgeCentreInside || untrimmed != nil
                     slowDragRefusedBesidePressables = false  // この寄せで slowDrag を呼んだ回の結果だけを読む(前の周・前のステップの true を持ち越さない)
-                    if liftedModalFramesThisStep == nil, path == nil || pagesPerSwipe || oneEdgeCentreInside,
+                    if liftedModalFramesThisStep == nil, path == nil || widened,
                        !namedFrameIsBehindKeyboard(viewport, keyboard: effectiveKeyboard, in: snapshot),
                        let raw = ScrollRecoveryGeometry.clipRecoveryJump(for: clipSubject, viewport: viewport, finger: back),
                        case let jump = widened ? (raw < 0 ? -1 : 1) * max(abs(raw), Self.clipRecoveryMinimumJump) : raw,
                        abs(jump) >= 40,
-                       // **キーボードを避けて掴む**: slowDrag は渡した container を自分の viewport にも使う(始点・終点の両方)ので事前に帯を切り落とす
+                       // **キーボードを避けて掴む**: slowDrag は渡した container を自分の viewport にも使う(始点・終点の両方)ので事前に帯を切り落とす。
+                       // 置き場が無ければ撃たず、払いの出口(閉じる側)へ
+                       let visible = keyboardFreeDragArea(insideOpenPanel(viewport, in: snapshot, finger: back), screen: snapshot.screen, keyboard: dragBlocked),
                        await slowDrag(jump: jump,
                                       container: clipRecoveryDragArea(
-                                          keyboardAvoidingViewport(insideOpenPanel(viewport, in: snapshot, finger: back), screen: snapshot.screen, keyboard: dragBlocked),
-                                          in: snapshot, jump: jump, vertical: back == .up || back == .down, unmovedRounds: clipRecoveryUnmoved),
+                                          visible, in: snapshot, jump: jump, vertical: back == .up || back == .down, unmovedRounds: clipRecoveryUnmoved),
                                       screen: snapshot.screen,
                                       vertical: back == .up || back == .down,
                                       avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !(swipes > 0 && movedByThisRead(snapshot)), phase: &phase) {
@@ -654,13 +724,22 @@ extension StepExecutor {
                     if slowDragRefusedBesidePressables {
                         noteSearchTrace(" clip recovery not sent (the drag start would be beside a pressable element)")
                         dragRefusedBesidePressables = true
+                    } else if untrimmed != nil {
+                        // 払いは距離を選べず、見えていた対象を通り過ぎうる
+                        noteSearchTrace(" left as found (no measured drag could be sent)")
                     } else {
                         let finger = FTSwipeDirection(rawValue: recovery.direction ?? "") ?? direction
                         keyboardClosedBeforeSwipe = nil
+                        let holding = keyboardHeldAtSwipes != swipes
                         let swipedViaXCUITest = try await swipeWithFallback(finger, intent: .search,
                                                                             path: path,
                                                                             guardingKeyboardIn: snapshot, step: step,
+                                                                            holdingAfterKeyboardClose: holding,
                                                                             phase: &phase)
+                        if holding, let closed = keyboardClosedBeforeSwipe {
+                            if let stopped = lookAgainAfterKeyboardClose(closed, before: snapshot) { return stopped }
+                            continue
+                        }
                         if swipedViaXCUITest { viaXCUITest = true }
                         if !searchSendLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
                         swipes += 1
@@ -699,22 +778,30 @@ extension StepExecutor {
                                                              vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
                     // 送らない回は使い切りにしない(キーボードを閉じた後の周で寄せる)
                     let behindKeyboard = namedFrameIsBehindKeyboard(viewport, keyboard: effectiveKeyboard, in: snapshot)
-                    leadingEdgeNudged = !behindKeyboard
                     let nudgeViewport = insideOpenPanel(viewport, in: snapshot, finger: direction)
                     let extent = alongVertical ? nudgeViewport.height : nudgeViewport.width
                     let jump = (direction == .up || direction == .left ? 1.0 : -1.0) * extent * Self.leadingEdgeNudgeRatio
                     // 関所を外した回はドラッグの代わりに聞いた容器の中の払いを同じ向きへ1本(軌跡が無ければ止める)
                     let liftedPath = liftedModalFramesThisStep != nil ? scrollPath(step: searchStep, intent: .search, in: snapshot).map { ScrollGeometry.shortenedNudge($0, distance: abs(jump)) } : nil
                     if liftedPath == nil, let stopped = liftedNoPathRefusal(step: step, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return stopped }
+                    let visibleForNudge = keyboardFreeDragArea(nudgeViewport, screen: snapshot.screen, keyboard: dragBlocked)
+                    leadingEdgeNudged = !behindKeyboard && (liftedPath != nil || visibleForNudge != nil)
                     var nudged = false
                     slowDragRefusedBesidePressables = false  // 寄せの領域が取れず slowDrag を呼ばない回に、前の true を読まない
                     if let liftedPath {
-                        let viaX = try await swipeWithFallback(direction, intent: .search, path: liftedPath, guardingKeyboardIn: snapshot, step: searchStep, phase: &phase)
+                        keyboardClosedBeforeSwipe = nil
+                        let holding = keyboardHeldAtSwipes != swipes
+                        let viaX = try await swipeWithFallback(direction, intent: .search, path: liftedPath, guardingKeyboardIn: snapshot, step: searchStep, holdingAfterKeyboardClose: holding, phase: &phase)
+                        if holding, let closed = keyboardClosedBeforeSwipe {
+                            leadingEdgeNudged = false
+                            if let stopped = lookAgainAfterKeyboardClose(closed, before: snapshot) { return stopped }
+                            continue
+                        }
                         if viaX { viaXCUITest = true }
                         if !searchSendLeavesNoInertia(swipedViaXCUITest: viaX) { leftInertia = true }
                         nudged = true
-                    } else if !behindKeyboard,
-                              let nudgeArea = await nudgeDragArea(for: element, in: snapshot, viewport: keyboardAvoidingViewport(nudgeViewport, screen: snapshot.screen, keyboard: dragBlocked)),
+                    } else if !behindKeyboard, let visibleForNudge,
+                              let nudgeArea = await nudgeDragArea(for: element, in: snapshot, viewport: visibleForNudge),
                               await slowDrag(jump: jump, container: nudgeArea,
                                              screen: snapshot.screen, vertical: alongVertical,
                                              avoidingPressablesIn: snapshot.elements, refusingStartBesidePressables: !(swipes > 0 && movedByThisRead(snapshot)), phase: &phase) {
@@ -774,18 +861,27 @@ extension StepExecutor {
                 if attempt > 0, swipes > 0, !interruptionClosedThisRead, let previousSnapshot,
                    let closed = swipeClosedCoverResult(step: step, element: element, before: previousSnapshot, after: snapshot,
                                                        viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return closed }
-                if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen {
+                // **描かれていないと申告された対象は見つかったにしない**(送り続ける)。`notExist`(`recoverOnMiss: false`)は
+                // 木に居る対象を外すと「無い」の緑になるので掛けない。触らない手にも掛けない(`drawnOrUntouched`)
+                var notDrawn = false
+                if recoverOnMiss, !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen {
+                    notDrawn = await !drawnOrUntouched(element, step: step)
+                    if notDrawn { noteSearchTrace(" not drawn there (its visible area is reported as empty and it cannot be hit)") }
+                }
+                if !buriedUnderBar, !stackedClamp, !underKeyboard, !offscreen, !notDrawn {
                     // **指を下へ払う探索は、上端の帯の下の対象をもう1本で出す**(`topEdgeHoldBottom`。z の無い iOS の木では
-                    // `touchBlock` が縁のバーを見ず、ステータスバーを押して緑になった)。撃てない・動かない形は下で従来どおり見つかったにする
-                    if direction == .down, attempt < maxSwipes, startedOnOther == nil, liftedModalFramesThisStep == nil,
+                    // `touchBlock` が縁のバーを見ず、ステータスバーを押して緑になった)。撃てない・動かない形は下で従来どおり見つかったにする。
+                    // 指を上へ払う探索も、自分の払いが中身を動かした読みだけ同じ1本で戻す(行き過ぎてバーの裏に入った行。バーを押して緑になった)
+                    if direction == .down || (direction == .up && swipes > 0 && movedByThisRead(snapshot)), attempt < maxSwipes, startedOnOther == nil, liftedModalFramesThisStep == nil,
                        topEdgeSentCentreY.map({ element.frame.centerY > $0 + 1 }) ?? true,
-                       let bandBottom = TapTargetGeometry.topEdgeHoldBottom(element, in: snapshot.elements, screen: snapshot.screen,
-                                                                            safeAreaTop: snapshot.safeAreaTop),
-                       TapTargetGeometry.topEdgeDragAllowed(element, in: snapshot, swiped: swipes > 0) {
+                       let shown = keyboardFreeDragArea(viewport, screen: snapshot.screen, keyboard: dragBlocked),
+                       let bandBottom = TapTargetGeometry.topEdgeHoldBottom(element, in: snapshot, previous: swipes > 0 ? previousSnapshot : nil),
+                       // まだ送っていない探索でも、前の送りで動いたまま戻っていないと行の位置から言えれば上端ではない
+                       TapTargetGeometry.topEdgeDragAllowed(element, in: snapshot, swiped: swipes > 0
+                           || declaredEdgeDeparture.scrolledContent.showsScrolledAway(element, in: snapshot)) {
                         if let refusal = try await modalGateOnce(&modalGateChecked, firstRead: firstRead, snapshot, step: step, searchStep: &searchStep,
                                                                  vertical: vertical, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes) { return refusal }
                         // 指は帯の下に置く(ステータスバーから引くと通知のシェードが開く)
-                        let shown = keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: dragBlocked)
                         let top = max(shown.y, bandBottom)
                         let area = FTRect(x: shown.x, y: top, width: shown.width, height: shown.y + shown.height - top)
                         if liftedModalFramesThisStep == nil,
@@ -818,8 +914,10 @@ extension StepExecutor {
                     var confirmed: ElementInfo? = element
                     if settleCapped {
                         let after = try await freshSnapshot(.afterOwnMove)
-                        confirmed = LocatorResolver.resolve(step: step, in: after, strictForAssert: true).map(\.0).flatMap { again in
-                            !TapTargetGeometry.isOffscreenForSearch(again, in: after.elements, screen: after.screen, vertical: direction == .up || direction == .down, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
+                        confirmed = LocatorResolver.resolve(step: step, in: after, strictForAssert: true).flatMap { again, used in
+                            !(recoverOnMiss && scrollSearchRelativeDrift.rejects(step: step, target: again, usedFallback: used, vertical: vertical,
+                                                                                 previous: snapshot, now: after))
+                                && !TapTargetGeometry.isOffscreenForSearch(again, in: after.elements, screen: after.screen, vertical: direction == .up || direction == .down, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: searchStep.containerInference ?? true, scale: driver.pointScale)
                                 && searchTouchBlock(again, step: step, in: after) == nil ? again : nil
                         }
                         if confirmed != nil { snapshot = after } else { noteSearchTrace(" the settle wait was cut off and the re-read did not show it touchable") }
@@ -863,8 +961,8 @@ extension StepExecutor {
                         slowDragRefusedBesidePressables = false
                         let jump = ContainerEndSliver.boundedJump(element: confirmed, viewport: viewport, finger: direction,
                                                                   ratio: Self.leadingEdgeNudgeRatio)
-                        if let area = await nudgeDragArea(for: confirmed, in: snapshot,
-                                                          viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: dragBlocked)),
+                        if let visible = keyboardFreeDragArea(viewport, screen: snapshot.screen, keyboard: dragBlocked),
+                           let area = await nudgeDragArea(for: confirmed, in: snapshot, viewport: visible),
                            await slowDrag(jump: jump, container: area, screen: snapshot.screen, vertical: true,
                                           avoidingPressablesIn: snapshot.elements,
                                           refusingStartBesidePressables: !movedByThisRead(snapshot), phase: &phase) {
@@ -881,8 +979,8 @@ extension StepExecutor {
                         if attempt < maxSwipes,
                            let left = ContainerEndSliver.remainingJump(element: confirmed, before: drag.frame, jump: drag.jump, viewport: viewport,
                                                                        in: snapshot.elements, finger: direction, ratio: Self.leadingEdgeNudgeRatio),
-                           let area = await nudgeDragArea(for: confirmed, in: snapshot,
-                                                          viewport: keyboardAvoidingViewport(viewport, screen: snapshot.screen, keyboard: dragBlocked)),
+                           let visible = keyboardFreeDragArea(viewport, screen: snapshot.screen, keyboard: dragBlocked),
+                           let area = await nudgeDragArea(for: confirmed, in: snapshot, viewport: visible),
                            await slowDrag(jump: left, container: clipRecoveryDragArea(area, in: snapshot, jump: left, vertical: true, unmovedRounds: 1),
                                           screen: snapshot.screen, vertical: true, avoidingPressablesIn: snapshot.elements,
                                           refusingStartBesidePressables: !movedByThisRead(snapshot), phase: &phase) {
@@ -908,6 +1006,8 @@ extension StepExecutor {
                                                        swipes: swipes,
                                                        maxTruncatedDuringSearch: truncatedDuringSearch,
                                                        element: confirmed)
+                        noteCodesThisStep.formUnion(SearchMatchCaveat.notes(locator: fallback ?? step.locator, target: confirmed, start: startSnapshot, now: snapshot, finger: direction,
+                                                                            hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil, swiped: swipes > 0))
                         found.contentEverMoved = movedByThisRead(snapshot)  // 撃つ前の断りの文が読む
                         if found.contentEverMoved, !contentEverMoved { noteContentMoved(before: previousSnapshot, after: snapshot, site: "found") }
                         // 寄せを撃ったのに、見つけた時点でもまだ容器の縁をはみ出している(合否は変えない = 警告)。直交する向きだけの見切れは寄せなしでも言う
@@ -948,9 +1048,10 @@ extension StepExecutor {
             if !vertical, bringIntoViewDrags < 2, swipes == bringIntoViewDrags,
                step.scrollFrame != nil || step.scrollFrameRect != nil,
                let frame = scrollContainer(step: step, in: snapshot, vertical: false),
+               let visibleScreen = keyboardFreeDragArea(snapshot.screen, screen: snapshot.screen, keyboard: dragBlocked),
                let reach = ScrollGeometry.bringIntoView(
                    frame: frame,
-                   screen: ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: effectiveKeyboard),
+                   screen: visibleScreen,
                    elements: snapshot.elements),
                await slowDrag(jump: reach.jump, container: reach.outer, screen: snapshot.screen, vertical: true,
                               avoidingPickerWheelsIn: snapshot.elements, phase: &phase) {
@@ -1128,7 +1229,9 @@ extension StepExecutor {
                            let frame = scrollContainer(step: step, in: confirmed.snapshot, vertical: true)
                                .flatMap({ ScrollGeometry.intersection($0, confirmed.snapshot.screen) }),
                            SheetGeometry.mayExpandNamedFrame(frame, in: confirmed.snapshot),
-                           let drag = SheetGeometry.sheetExpandDrag(container: frame, screen: confirmed.snapshot.screen,
+                           let touchable = keyboardFreeDragArea(frame, screen: confirmed.snapshot.screen,
+                                                                keyboard: KeyboardOcclusion.swipeBlockedFrame(in: confirmed.snapshot)),
+                           let drag = SheetGeometry.sheetExpandDrag(container: touchable, screen: confirmed.snapshot.screen,
                                                               bottomGestureBand: bottomGestureBand) {
                             sheetExpandTried = true
                             try await dragWithFallback(fromX: drag.x, fromY: drag.fromY, toX: drag.x, toY: drag.toY,
@@ -1204,7 +1307,8 @@ extension StepExecutor {
                             redirected.scrollFrameRect = only.frame
                             if let path = scrollPath(step: redirected, intent: .search, in: confirmed.snapshot)
                                 .map({ ContainerRedirect.clearingFloatingPressable($0, container: only, in: confirmed.snapshot, vertical: vertical,
-                                                                                   reach: TapTargetGeometry.dragStartPressableReachPt * driver.pointScale) }) {
+                                                                                   reach: TapTargetGeometry.dragStartPressableReachPt * driver.pointScale) }),
+                               !flutterReadsAsTap(path) {
                                 // 木だけ渡す = ホイールの始点だけ確かめる(キーボードの寄せは step を渡したときだけ)
                                 let viaX = try await swipeWithFallback(direction, intent: .search, path: path,
                                                                        guardingKeyboardIn: confirmed.snapshot, phase: &phase)
@@ -1333,8 +1437,9 @@ extension StepExecutor {
                     unmovedRounds = 0
                 }
                 // 名指しの Web の枠が端に着いたら、払わずに読み直して端を確かめる(払いの周回は1つ使う = 動き続ける頁でも maxSwipes で終わる)
-                if DeclaredScrollEdge.namedWebAreaAtEnd(step: searchStep, in: snapshot, finger: direction),
-                   !declaredEdgeDeparture.contradicts(step: searchStep, in: snapshot, finger: direction) {
+                // `step` で聞く: `searchStep` の枠はツールが推定して立てることがあり(飛び越し・払い直し)、それは端に着いたら外側を送ってよい
+                if DeclaredScrollEdge.namedWebAreaAtEnd(step: step, in: snapshot, finger: direction),
+                   !declaredEdgeDeparture.contradicts(step: step, in: snapshot, finger: direction) {
                     noteEndFact("namedWebArea", "at-its-end")
                     previousSnapshot = snapshot
                     continue
@@ -1343,9 +1448,10 @@ extension StepExecutor {
                 // ドラッグ後は静止を待たず次周回のスナップショット(25ms)で測り直す(自己補正)
                 if let jump = ScrollHintJump.offscreenJump(step: step, snapshot: snapshot, finger: direction),
                    let container = hintDragArea(step: searchStep, in: snapshot),
-                   // **キーボードを避けて掴む**(ScrollGeometry.viewport 参照。無ければ screen のまま)
+                   // **キーボードを避けて掴む**(置き場が無ければ撃たない。キーボードが無ければ screen のまま)
+                   let visibleScreen = keyboardFreeDragArea(snapshot.screen, screen: snapshot.screen, keyboard: dragBlocked),
                    await hintDrag(jump: jump, container: container,
-                                  viewport: keyboardAvoidingViewport(snapshot.screen, screen: snapshot.screen, keyboard: dragBlocked),
+                                  viewport: visibleScreen,
                                   screen: snapshot.screen,
                                   phase: &phase) {
                     hintJumps += 1
@@ -1376,6 +1482,11 @@ extension StepExecutor {
                     let startPath = scrollPath(step: searchStep, intent: intent, in: snapshot)
                         ?? (avoidingOtherList ? unframedSwipeAvoidingOtherScrollable(step: searchStep, intent: intent, in: snapshot) : nil)
                     noteScrimStart(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
+                    if isAndroid, startPath == nil, searchStep.scrollFrame == nil, searchStep.scrollFrameRect == nil {
+                        cover.skippedLists = SwipeSkippedLists.atFirstSwipe(in: snapshot,
+                            start: ScrollStartCover.androidDefaultSwipeStart(finger: direction, intent: intent, screen: snapshot.screen),
+                            finger: direction)
+                    }
                     scrimStartName = await recordAndroidSearchStartCover(path: startPath, step: step, in: snapshot, finger: direction, intent: intent)
                 }
                 let edgePath = swipesFromPageEdge
@@ -1403,10 +1514,16 @@ extension StepExecutor {
                     continue
                 }
                 keyboardClosedBeforeSwipe = nil
+                let holding = keyboardHeldAtSwipes != swipes
                 let swipedViaXCUITest = try await swipeWithFallback(direction, intent: intent,
                                                                     path: searchPath,
                                                                     guardingKeyboardIn: snapshot, step: searchStep,
+                                                                    holdingAfterKeyboardClose: holding,
                                                                     phase: &phase)
+                if holding, let closed = keyboardClosedBeforeSwipe {
+                    if let stopped = lookAgainAfterKeyboardClose(closed, before: snapshot) { return stopped }
+                    continue
+                }
                 if swipedViaXCUITest { viaXCUITest = true }
                 if !searchSendLeavesNoInertia(swipedViaXCUITest: swipedViaXCUITest) { leftInertia = true }
                 swipes += 1

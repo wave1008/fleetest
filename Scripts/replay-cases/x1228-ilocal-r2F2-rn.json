@@ -1,0 +1,70 @@
+{
+  "id": "x1228-ilocal-r2F2-rn",
+  "finding": "RN(@gorhom/bottom-sheet)のシートを開いたまま上へ探すと、払いがシートを閉じ、裏のボタンを押して緑になる",
+  "platform": "ios",
+  "redNote": "直す前(10735efe7)の赤は所見の記録: findings-r2-ilocal.md F2。MCP 2/2・DSL 2/2 でシートが開き直した。MCP は XCUITest の木なので、DSL(inapp-boost)の経路は確認用の一時シナリオで見た(verify-ilocal.md)",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.rn"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_terminate",
+      {
+        "bundleId": "com.ftester.e2ex.rn"
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.rn"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_sheet' scroll: .down; tap '#btn_open_sheet'"
+      }
+    ]
+  ],
+  "resetSeconds": 1.5,
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "払いでシートが閉じたら裏のボタンを押さない",
+      "allowErrors": true,
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#row_sheet_13'; tap 'シートを開く' scroll: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=dismissed"
+      ],
+      "reject": [
+        "row_sheet_00"
+      ]
+    },
+    {
+      "name": "対照: シートの中の対象には届く",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#row_sheet_21'; tap '#btn_sheet_opt_2' scroll: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=opt2"
+      ]
+    }
+  ]
+}

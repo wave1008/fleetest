@@ -100,6 +100,27 @@ extension StepExecutor {
     /// 「timeout Ns」が書いた値と食い違う)。操作と `scroll:` 付きの検証(払う)は撃ち直さない(DR-136)。アプリが居なければ待たない
     func executeStepRereadingUnreadableWindow(_ step: FlowStep,
                                               fingerprint: LocatorFingerprint?) async -> StepOutcome {
+        var outcome = await rereadingUnreadableWindow(step, fingerprint: fingerprint)
+        // 前面の照会は、やり直しが尽きて赤と決まった後の1回だけ(やり直しで緑になる回に払わない)
+        if case .failed(let text) = outcome.status, let error = outcome.thrownDriverError {
+            outcome.status = .failed(await namingUnreadableAppInFront(text, error: error))
+        }
+        return outcome
+    }
+
+    /// 画面が読めない(422)失敗文のうちブリッジの文(「アプリが前面に戻れば消える」)を、起こしたアプリが前面のままだと
+    /// 確かめられた回だけ、その事実と起こし直しの案内に差し替える。止まっているとは断定しない(画面が切り替わる途中でも起きる)
+    public func namingUnreadableAppInFront(_ text: String, error: Error) async -> String {
+        let bridgeText = error.localizedDescription
+        guard isAndroid, DriverError.isNoReadableWindow(error), text.contains(bridgeText), let launched = launchedBundleID,
+              await ForegroundState.confirmedInFront(driver, bundleID: launched) else { return text }
+        return text.replacingOccurrences(of: bridgeText, with: "\(launched) is in front, but the device is not returning the"
+                + " elements of its screen, so the screen could not be read")
+            + FailureTextLayout.remedyLine("This also happens while a screen is changing. If it repeats, the app may have stopped"
+                + " responding: relaunch it with launchApp() or restartApp()")
+    }
+
+    private func rereadingUnreadableWindow(_ step: FlowStep, fingerprint: LocatorFingerprint?) async -> StepOutcome {
         let clock = ContinuousClock()
         let started = clock.now
         var outcome = await executeStep(step, fingerprint: fingerprint)

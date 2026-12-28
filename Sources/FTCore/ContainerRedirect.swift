@@ -106,7 +106,7 @@ enum ContainerRedirect {
     }
 
     /// ホイール・スライダーは scrollable を申告するが、払うと一覧が送られずに値が変わる
-    private static func changesValueWhenSwiped(_ element: ElementInfo) -> Bool {
+    static func changesValueWhenSwiped(_ element: ElementInfo) -> Bool {
         ["pickerwheel", "slider"].contains(element.type.lowercased())
     }
 

@@ -466,6 +466,7 @@ extension MCPServer {
         if error.deliveryIsUnknown { return true }
         switch error {
         case .badResponse(let status, _): return status == 503 || status == 409
+        case .appNotRunning: return true
         // returnKeyInsertsLine は in-app ブリッジだけが返す(MCP の画面操作では来ない)。網羅の switch のために置く
         case .bridgeConnectionRefused, .notDelivered, .bridgeIdentityMismatch, .returnKeyInsertsLine: return true
         case .bridgeUnreachable, .deliveryUnknown, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected, .displayNotApplied, .realTouchElsewhere: return false

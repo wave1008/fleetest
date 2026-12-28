@@ -17,3 +17,4 @@ pointer events で作る(指とマウスの両方)。ジェスチャーには同
 | `gs_compare` `gs_divider` | 2枚を中央の線で比べる | `compare:20` | `gs_compare_before` `half` `after` | |
 | `gs_map` `gs_zoom_in` `gs_zoom_out` `gs_zoom_value` | 拡大縮小できる図 | 2本指か +/−。`zoom:2` | ボタン | 拡大中は1本指で動く |
 | `gs_knob` | 右へ運んで確定 | `slide-book:done` | `gs_book_alt`(戻すのは `gs_book_reset`) | 途中で離すと戻る |
+| `gs_own_list` `gs_own_1`〜`20` `gs_own_state` | 送りを自前で作る一覧(`touchmove` で中身を `transform` で動かす) | 末尾まで送ると `own-list:bottom` | なし(比較の相手が無い形を残す) | 枠は `overflow:hidden` で `scrollTop` は常に 0。送れる一覧として DOM からは見えない |

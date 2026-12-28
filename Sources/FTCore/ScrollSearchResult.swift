@@ -142,6 +142,8 @@ struct ScrollSearchResult {
     var searchedVertically = true
     /// 払いの始点が全面の押せる幕の上だった(`ScrollSearchVerdict.scrimStartName`)ときのその名指し。失敗文が「端に着いた」と言わない
     var startedOnScrim: String? = nil, scrimStillOnScreen = false, scrimStartTreeHasList = true  // 2つ目 = 止めた時点の木にも全面の押せる要素が居る(閉じていない)/ 3つ目 = 探索の始めの木に送れる一覧があった
+    /// 払う前に「その向きへまだ送れる」と申告していて、一度も送られなかった一覧の名指し(`SwipeSkippedLists`)。空でなければ端に着いたと言わない
+    var listsNeverScrolled: [String] = []
     var targetShelf: String?  // 探索中の木で対象を窓の外に持っていた横の棚(`scrollSearchTargetShelf`)。あれば失敗文はその棚だけを名指す
     var horizontalShelves: [String] = []  // 縦の探索の終わりの木に居る横の棚(`horizontalOverflowingShelves`)。失敗文が横へ送る形を添える
     /// 横の探索の終わりの木に、中身が縁をはみ出す縦の一覧があるか(`overflowingVerticalList`)と、書けるセレクタ。失敗文が縦へ送る形を添える

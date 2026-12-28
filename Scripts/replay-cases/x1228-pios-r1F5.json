@@ -1,0 +1,78 @@
+{
+  "id": "x1228-pios-r1F5",
+  "finding": "Flutter のスイッチを scrollTo / tap(scroll: .up)で探すと、見つけた後の横向きの空打ちがスイッチを切り替える(実機 iPhone SE3・XCUITest の経路)",
+  "platform": "ios",
+  "redNote": "直す前の赤は探索の記録: MCP 8/8・DSL xcuitest モード run 20261228-083730Z-fe747bbf(Pios1_R4.J010・J011・J020)。このケースでの赤は未確認。375x667 の端末で観測。直した版は scrollTo 3/3・tap 2/2 が期待どおり(calls-pios.ndjson 20:52)",
+  "setup": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.flutter"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2e.flutter",
+        "steps": "tap '#tab_controls'; tap '#btn_controls_reset' scroll: .down"
+      }
+    ]
+  ],
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "探すだけ(scrollTo)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#sw_notify' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "notify=off"
+      ],
+      "reject": [
+        "notify=on"
+      ]
+    },
+    {
+      "name": "探すだけ(ft_scroll_to)",
+      "steps": [
+        [
+          "ft_scroll_to",
+          {
+            "selector": "#sw_notify",
+            "direction": "up"
+          }
+        ]
+      ],
+      "expect": [
+        "notify=off"
+      ],
+      "reject": [
+        "notify=on"
+      ]
+    },
+    {
+      "name": "探して押す",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#sw_notify' scroll: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "notify=on"
+      ],
+      "reject": [
+        "notify=off"
+      ]
+    }
+  ]
+}

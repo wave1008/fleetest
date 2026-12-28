@@ -134,8 +134,11 @@ final class ScrollSearchContainerRedirectTests: XCTestCase {
         driver.keyboard = FTRect(x: 0, y: 20, width: 2400, height: 1060)
         let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
         XCTAssertNil(driver.keyboard, "前提: キーボードを閉じている")
-        XCTAssertTrue(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes) \(result.status)")
+        // 閉じた後は唯一の一覧の中を払う(画面の比の長さで払うと低い一覧の行を飛び越す)。閉じた分を移動と数えていない
         XCTAssertGreaterThan(driver.containerPathSwipes, 0)
+        XCTAssertEqual(driver.defaultSwipes, 0, "\(result.status)")
+        guard case .failed(let reason) = result.status else { return XCTFail("\(result.status)") }
+        XCTAssertFalse(reason.contains("round 1: not in the tree (moved"), reason)
     }
 
     /// 閉じた後の払いが実際に動かした分は移動と数える(払い直しは撃たない)
@@ -146,7 +149,7 @@ final class ScrollSearchContainerRedirectTests: XCTestCase {
         driver.scrollActions = ["backward", "up"]  // 送り切った後は端と申告している一覧
         let result = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables()).execute(step())
         XCTAssertFalse(result.notes.contains(.scrollRedirectedToContainer), "\(result.notes)")
-        XCTAssertEqual(driver.containerPathSwipes, 0)
+        XCTAssertEqual(driver.defaultSwipes, 0, "閉じた後は一覧の中を払う")
     }
 
     /// 既定の払いが少し動かしてから止まっても、一覧がまだ送れると申告していれば容器の中で払い直す
@@ -192,5 +195,18 @@ final class ScrollSearchContainerRedirectTests: XCTestCase {
         XCTAssertEqual(driver.pathSwipes, 1, "払い直しは1回だけ")
         XCTAssertGreaterThanOrEqual(ContinuousClock.now - start, .seconds(2), "払い直しの後に予算を待たずに打ち切った")
         guard case .failed = result.status else { return XCTFail("\(result.status)") }
+    }
+
+    /// Flutter の iOS(指で払う構成)は、遊び以下の払いをタップと読む = 低い容器の中では払い直さない(行が押される)。
+    /// 探索と端送りの両方。同じ高さでも他のフレームワークは払い直す(対照)
+    func testFlutterDoesNotRedirectIntoAListShorterThanTheTouchSlop() async throws {
+        for edge in [false, true] {
+            for (framework, height, redirects) in [(AppUIFramework.flutter, 22.0, false), (.uikit, 22, true), (.flutter, 300, true)] {
+                let driver = LowListDriver(containers: [FTRect(x: 0, y: 700, width: 2400, height: height)])
+                let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: framework)
+                _ = await executor.execute(edge ? FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 6) : step())
+                XCTAssertEqual(driver.containerPathSwipes > 0, redirects, "edge=\(edge) \(framework) \(height)")
+            }
+        }
     }
 }

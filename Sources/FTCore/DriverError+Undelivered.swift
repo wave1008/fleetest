@@ -47,7 +47,7 @@ extension DriverError {
         case .badResponse(let status, _): return !((400..<500).contains(status) || status == 503)
         case .bridgeUnreachable, .deliveryUnknown: return true
         case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .realTouchElsewhere,
-             .argumentRejected, .returnKeyInsertsLine, .notDelivered, .displayNotApplied: return false
+             .argumentRejected, .returnKeyInsertsLine, .notDelivered, .displayNotApplied, .appNotRunning: return false
         }
     }
 }

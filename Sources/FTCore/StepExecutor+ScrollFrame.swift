@@ -4,6 +4,18 @@
 import Foundation
 
 extension StepExecutor {
+    /// Flutter の iOS は遊び以下の払いをタップと読み、行が押される。指で払う構成(主が XCUITest)でだけ掛ける
+    /// (in-app の送りはアクセシビリティの scroll = 長さに依らない)
+    func flutterReadsAsTap(_ path: FTSwipePath) -> Bool {
+        !isAndroid && uiFramework == .flutter && typeDriver == nil && path.distance <= ScrollGeometry.flutterTouchSlopPt
+    }
+
+    /// 端送りの払い直し先(唯一の容器)の中の払いがタップになるか
+    func redirectReadsAsTap(_ area: ElementInfo, step: FlowStep, in snapshot: SnapshotResponse) -> Bool {
+        var framed = step
+        framed.scrollFrameRect = area.frame
+        return scrollPath(step: framed, intent: .edge, in: snapshot).map(flutterReadsAsTap) ?? false
+    }
 
     /// `scrollFrame` を解決するためだけの snapshot。**scroll/flick は scrollFrame の有無に
     /// 関わらず毎回呼ぶ**(未指定でも画面全体を対象に座標を作る必要があり、かつ
@@ -14,6 +26,7 @@ extension StepExecutor {
         let start = clock.now
         let snapshot = try await driver.snapshot()
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+        treeBeforeSendThisStep = snapshot
         return snapshot
     }
 
@@ -84,7 +97,7 @@ extension StepExecutor {
               locator.relative?.isEmpty ?? true else { return nil }
         var untyped = locator
         untyped.type = nil
-        let others = (LocatorResolver.candidates(untyped, elements: snapshot.elements) ?? [])
+        let others = (LocatorResolver.candidates(untyped, elements: snapshot.elements, screen: snapshot.screen) ?? [])
             .filter { $0.type != type && !$0.type.isEmpty }
         guard let other = others.first(where: { $0.scrollable == true }) ?? others.first,
               let id = other.identifier, !id.isEmpty else { return nil }
@@ -173,7 +186,7 @@ extension StepExecutor {
     static func ambiguousScrollFrameNote(_ locator: FlowLocator, picked: ElementInfo,
                                          in snapshot: SnapshotResponse) -> String? {
         guard locator.index == nil,
-              let matches = LocatorResolver.candidates(locator, elements: snapshot.elements),
+              let matches = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen),
               matches.count >= 2 else { return nil }
         let f = picked.frame
         let position = matches.firstIndex { $0.ref == picked.ref } ?? 0
@@ -269,6 +282,10 @@ extension StepExecutor {
             reachable = namedFrameViewport(in: snapshot); usesBandMargins = path != nil
             if path != nil { path = keyboardFreeSwipeBand(keyboard, in: snapshot).flatMap { keyboardBandPath(in: container, band: $0, direction: direction) } }
         }
+        // 名指しの枠だけ(ツールが選んだ唯一の容器の払い直しは、撃つ所で見る)
+        if namedScrollFrameThisStep != nil, let made = path, flutterReadsAsTap(made) {
+            path = nil
+        }
         // **容器は解決したのに動かせる幅が無い**(margin で潰れた・画面と交差しない等)。書き手の名指しなら事実を控え、
         // `swipeWithFallback` が画面全体を払わずに止める(DR-386)。ツールが内部で借りた枠(モーダル・見切れ・キーボードの帯等)は
         // ブリッジ既定の払いへ落ち、黙らずに理由を残す(1ステップにつき1回 = pendingScrollFrameNote の空きで判定)
@@ -316,6 +333,17 @@ extension StepExecutor {
               let overlap = ScrollGeometry.intersection(clipped, keyboard), overlap.width > 0, overlap.height > 0,
               let band = KeyboardGeometry.keyboardFreeBand(screen: screen, keyboard: keyboard, topReserve: Self.keyboardBandTopReserveDp * driver.pointScale), band.height > 0,
               let inside = ScrollGeometry.intersection(clipped, band), inside.height > 0 else { return clipped }
+        return inside
+    }
+
+    /// 寄せ・戻しのドラッグの指の置き場。画面の端に付いたキーボードを避けられないなら nil = ドラッグを撃たない
+    /// (キーの上をなぞると焦点の欄へ文字が入る)。浮いたキーボードは空きが残るので `area` の中のまま
+    func keyboardFreeDragArea(_ area: FTRect, screen: FTRect, keyboard: FTRect?) -> FTRect? {
+        guard let keyboard else { return area }
+        // `area` と交わらせる: 画面を前提にした切り詰めは、キーボードの上で終わる容器を下へ伸ばす
+        guard let inside = ScrollGeometry.intersection(area, keyboardAvoidingViewport(area, screen: screen, keyboard: keyboard)) else { return nil }
+        let attached = keyboard.y + keyboard.height >= screen.y + screen.height - 1 || keyboard.y <= screen.y + 1
+        if attached, let hidden = ScrollGeometry.intersection(inside, keyboard), hidden.width > 0, hidden.height > 0 { return nil }
         return inside
     }
 
@@ -489,7 +517,7 @@ extension StepExecutor {
             StaleFrameDetector.treeFingerprint(of: snapshot.elements.filter { e in region.map { ScrollGeometry.intersection(e.frame, $0) != nil } ?? true })
         }
         func matchCount(_ snapshot: SnapshotResponse) -> [Int] {  // 代替セレクタ(fallbacks)も1つずつ数える = どれかが現れたら戻す(近道は対象が木に無いときだけ = 最初はどれも 0)
-            ([step.locator].compactMap { $0 } + (step.fallbacks ?? [])).map { LocatorResolver.candidates($0, elements: snapshot.elements)?.count ?? 0 }
+            ([step.locator].compactMap { $0 } + (step.fallbacks ?? [])).map { LocatorResolver.candidates($0, elements: snapshot.elements, screen: snapshot.screen)?.count ?? 0 }
         }
         let firstPrint = contentPrint(first), firstMatches = matchCount(first)
         var composeSeen = ElementRenderer.containsCompose(first.elements)  // Compose の遅れはキャッシュを迂回して読む(他の待ちと同じ)
@@ -596,7 +624,8 @@ extension StepExecutor {
 
     /// 寄せのドラッグの領域を、開いた面の側へ狭めたもの(面が無い・重ならないなら `area` のまま)。始点が外の幕に乗ると面が閉じる
     func insideOpenPanel(_ area: FTRect, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> FTRect {
-        guard !isAndroid, let panel = SheetScrim.openPanelRegion(in: snapshot, finger: finger) else { return area }
+        guard !isAndroid, let region = SheetScrim.panelRegion(in: snapshot, finger: finger) else { return area }
+        let panel = finger == .down ? SheetScrim.belowPanelHeader(region, screen: snapshot.screen) : region
         return ScrollGeometry.intersection(area, panel) ?? area
     }
 

@@ -23,7 +23,7 @@ extension AndroidDriver {
         case .deliveryUnknown(let context, let detail):
             return .deliveryUnknown(context: context, detail: "\(note) \(detail)" + remedy)
         case .bridgeConnectionRefused, .bridgeIdentityMismatch, .staleRef, .clippedOut, .systemAlertBlocked, .argumentRejected, .displayNotApplied,
-             .returnKeyInsertsLine, .realTouchElsewhere:
+             .returnKeyInsertsLine, .realTouchElsewhere, .appNotRunning:
             return error
         }
     }
@@ -82,7 +82,7 @@ extension AndroidDriver {
     static func coveredFieldError() -> DriverError {
         .badResponse(status: 422, body: "nothing was cleared: com.android.systemui (the notification shade, quick settings or the lock"
             + " screen) is in front and holds the input focus, so the app's field is not the one that would be cleared."
-            + FailureTextLayout.remedyLine("Close it first (DSL: back() / MCP: ft_navigate back, or unlock the device), then retry."))
+            + FailureTextLayout.remedyLine(OtherAppInFront.closeShadeAdvice))
     }
 
     /// 欄ではなく前面が原因のフォーカス不在(type / clearInput 共通)。前面からは言えないとき nil
@@ -92,14 +92,14 @@ extension AndroidDriver {
             return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
                 " — com.android.systemui (the notification shade, quick settings, the lock screen or an assistant) is"
                 + " in front and holds the input focus, so the field is not the problem.", to: body)
-                + FailureTextLayout.remedyLine("Close it first (DSL: back() / MCP: ft_navigate back, or unlock the device), then retry."))
+                + FailureTextLayout.remedyLine(OtherAppInFront.closeShadeAdvice))
         }
         // 直近の木のアプリが前面から消えている(落ちた・離れた)と、欄の話ではない
         if let front, let lastTreePackage, front != lastTreePackage {
             return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
                 " — \(front) is in front, not \(lastTreePackage) (the app of the last tree): that app may have crashed or"
                 + " been left, so there is no field to type into.", to: body)
-                + FailureTextLayout.remedyLine("Bring the app back first (DSL: tapAppIcon() or launchApp() / MCP: ft_launch)."))
+                + FailureTextLayout.remedyLine(OtherAppInFront.bringBackAdvice))
         }
         return nil
     }

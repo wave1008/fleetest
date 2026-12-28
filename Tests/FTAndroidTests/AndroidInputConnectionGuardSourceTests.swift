@@ -62,8 +62,8 @@ final class AndroidInputConnectionGuardSourceTests: XCTestCase {
     }
 
     func testPressImeEnterRefusesWhenInputConnectionIsClosed() throws {
-        let enter = try body(of: "static void pressImeEnter(UiAutomation ua) {", in: try read("AndroidRunner/src/com/example/ftbridge/InputInjector.java"))
-        guard let guardAt = enter.range(of: "Boolean.FALSE.equals(servedInputConnection(ua))"),
+        let enter = try body(of: "static String pressImeEnter(UiAutomation ua) {", in: try read("AndroidRunner/src/com/example/ftbridge/InputInjector.java"))
+        guard let guardAt = enter.range(of: "Boolean.FALSE.equals(served.live)"),
               let fireAt = enter.range(of: "performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER") else {
             return XCTFail("接続の確認か ACTION_IME_ENTER の発火が見つからない")
         }
@@ -79,6 +79,9 @@ final class AndroidInputConnectionGuardSourceTests: XCTestCase {
         let read = try body(of: "static Boolean servedInputConnection(UiAutomation ua) {", in: source)
         XCTAssertTrue(read.contains("!value.equals(\"null\")"), "null と明示されたときだけ FALSE")
         XCTAssertTrue(read.contains("return null;"), "読めないときは null(断らない)")
+        // pressEnter は入力欄の情報と1回で読む。同じ3値(null = 読めない)
+        let combined = try body(of: "private static ServedEditor servedEditor(UiAutomation ua) {", in: source)
+        XCTAssertTrue(combined.contains("out.live = !value.equals(\"null\")"))
     }
 
     func testTypeWithRefFallsBackToFocusedConnectionAfterFocusGrace() throws {
@@ -105,8 +108,8 @@ final class AndroidInputConnectionGuardSourceTests: XCTestCase {
     /// type が拾って渡し、読んだら消える(後の別の操作に古い注記を付けない)
     func testAndroidDriverCarriesTheTypeNoteOnceToTheReader() throws {
         let src = try read("Sources/FTAndroid/AndroidDriver.swift") + "\n" + read("Sources/FTAndroid/AndroidDriver+TextInput.swift")
-        XCTAssertEqual(src.components(separatedBy: "return $0.lastActionNote").count - 1, 2,
-                       "type の2経路(末尾の改行の有無)の両方で注記を拾っていない")
+        XCTAssertEqual(src.components(separatedBy: "return $0.lastActionNote").count - 1, 3,
+                       "type の2経路(末尾の改行の有無)と pressEnter のどれかで注記を拾っていない")
         let getter = try body(of: "public var lastActionNote: String? {", in: src)
         XCTAssertTrue(getter.contains("defer { pendingTypeNote = nil }"), "読んだ後に消していない")
     }

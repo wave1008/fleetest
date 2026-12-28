@@ -73,7 +73,7 @@ final class InputInjectorHeldFieldSourceTests: XCTestCase {
         let injector = try read("InputInjector.java")
         XCTAssertTrue(injector.contains("readBack.contains(written)"))
         XCTAssertTrue(injector.contains("!decoratedNode.equals(node) || !current.equals(decoratedRead)) return null;"))
-        XCTAssertEqual(injector.components(separatedBy: "decorated = decorationNote(").count - 1, 2, "ref あり・なしの2経路")
+        XCTAssertEqual(injector.components(separatedBy: "decorated = joinNotes(decorationNote(").count - 1, 2, "ref あり・なしの2経路")
         XCTAssertEqual(injector.components(separatedBy: "rememberDecoration(").count - 1, 3)
         XCTAssertTrue(injector.contains("!= android.text.InputType.TYPE_CLASS_NUMBER) return \"\";"))
         XCTAssertEqual(injector.components(separatedBy: "webNumberFact(pinned != null ? pinned : held)").count - 1, 2,

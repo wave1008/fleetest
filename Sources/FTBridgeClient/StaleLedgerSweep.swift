@@ -146,8 +146,12 @@ enum StaleLedgerSweep {
     /// ランナーも持たない)ので、トンネルの印も読む(`mayStopTunnel`)。起動中のブリッジは `.pid` を**トンネルより先に**
     /// 書く(`executeBridge` / `LiveBridgeAutoStarter.launchBridge` とも startDetached → establish の順)
     /// ので、進行中の起動を巻き込まない
+    ///
+    /// `onlyInAppOf` = その端末の in-app の台帳があるポートだけを見る。新しい in-app ブリッジが答えた直後に呼ぶ ——
+    /// 供給の入口の時点では直前まで使っていたポートも死んでいて「別のポートが答えている」が成り立たず、印のある端末
+    /// (MCP が持っている)では1本ずつ溜まる。ProvisionLock の外で呼ぶので、起動中かもしれない別の端末のポートは見ない
     static func sweepTunnelOnlyPorts(
-        portRange: ClosedRange<UInt16>, stateDir: URL,
+        portRange: ClosedRange<UInt16>, stateDir: URL, onlyInAppOf deviceUDID: String? = nil,
         probe: (UInt16) async -> BridgeDiscovery.StatusProbe = { port in
             await BridgeDiscovery.probeStatus(port: port, repoRoot: nil)
         },
@@ -167,14 +171,18 @@ enum StaleLedgerSweep {
             guard let listener = PortHolder.describe(port: port, in: listeners),
                   PortHolder.isHeldByTunnelOnly(port: port, in: listeners) else { continue }
             let udid = PortHolder.udidFromListener(listener)
+            if deviceUDID != nil, !hasInApp || udid != deviceUDID { continue }
             if hasInApp {
                 // 実機の in-app ブリッジは待受がデバイス側にあり、ホストで待受するのはトンネルだけ。
                 // アプリが死んでもトンネルが待受し続けるので、`.inapp` を「待受あり = 生きている」と
                 // 読む台帳の掃除(sweepStaleLedgers)はこの残骸を一生消さない。
                 // 台帳は手掛かりにならない代わりに、そのポートの /status が**固まった転送**
-                // (connect は通るのに応答無しで即切れる)で、宛先のデバイスに run/MCP の印が無いときだけ止める
-                guard shouldReapDeadInAppTunnel(probe: await probe(port),
-                                                leaseHeld: deviceLeaseHeld(stateDir: stateDir, udid: udid))
+                // (connect は通るのに応答無しで即切れる)で、宛先のデバイスに run/MCP の印が無いか、
+                // 同じデバイスの別の in-app ポートが答えている(= こちらは使い終わった残り)ときだけ止める
+                let leaseHeld = deviceLeaseHeld(stateDir: stateDir, udid: udid)
+                guard shouldReapDeadInAppTunnel(probe: await probe(port), leaseHeld: leaseHeld,
+                                                otherPortAnswers: leaseHeld ? await otherInAppPortAnswers(
+                                                    than: port, udid: udid, portRange: portRange, stateDir: stateDir, probe: probe) : false)
                 else { continue }
             }
             guard await mayStopTunnel(mark: PortHolder.tunnelMark(port: port), ownStateDir: stateDir,
@@ -212,10 +220,21 @@ enum StaleLedgerSweep {
     }
 
     /// `.inapp` の残るポートのトンネルを止めてよいか(純粋関数)。**応答が固まった転送の形**
-    /// (`.transportFailed`)かつ宛先に run/MCP の印が無いときだけ —— 応答した・busy・待受が読めない
-    /// ものは生きているかもしれず、アプリの起こし直しの最中も待受が消える
-    static func shouldReapDeadInAppTunnel(probe: BridgeDiscovery.StatusProbe, leaseHeld: Bool) -> Bool {
-        probe == .transportFailed && !leaseHeld
+    /// (`.transportFailed`)のときだけ —— 応答した・busy・待受が読めないものは生きているかもしれない。
+    /// 宛先に run/MCP の印があれば、同じデバイスの in-app の別のポートが答えている(= 使っているのはそちら)ときに限る。
+    /// アプリの起こし直しの最中は使っているポートも答えないので、止めない側に倒れる
+    static func shouldReapDeadInAppTunnel(probe: BridgeDiscovery.StatusProbe, leaseHeld: Bool, otherPortAnswers: Bool) -> Bool {
+        probe == .transportFailed && (!leaseHeld || otherPortAnswers)
+    }
+
+    static func otherInAppPortAnswers(than port: UInt16, udid: String?, portRange: ClosedRange<UInt16>, stateDir: URL,
+                                      probe: (UInt16) async -> BridgeDiscovery.StatusProbe) async -> Bool {
+        guard let udid else { return false }
+        for other in portRange where other != port
+            && InAppBridgeState.isRecordedForDevice(stateDir: stateDir, port: other, udid: udid) {
+            if await probe(other) == .answered { return true }
+        }
+        return false
     }
 
     /// `.fleetest/iproxy-<port>.pid`(実機 USB トンネル。IOSDeviceTransport.startIproxy が書く)の

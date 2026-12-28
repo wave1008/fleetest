@@ -1,0 +1,29 @@
+{
+  "id": "x1228-amax-F1b",
+  "finding": "同上: 画面の下端で切れた行を基準にした :below + scroll: .down が自分自身を押す",
+  "platform": "android",
+  "redNote": "直す前(版 10735efe7)の赤: sticky=row_s_B1(MCP 1/1・DSL 1/1)",
+  "rounds": 3,
+  "setup": [],
+  "reset": [],
+  "forms": [
+    {
+      "name": "行 B1:below は 行 B2",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex",
+            "steps": "tap '#nav_sticky' scroll: .down; tap '行 B1:below' scroll: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "sticky=row_s_B2"
+      ],
+      "reject": [
+        "sticky=row_s_B1"
+      ]
+    }
+  ]
+}

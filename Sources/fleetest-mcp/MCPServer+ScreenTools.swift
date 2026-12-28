@@ -8,6 +8,39 @@ import FTBridgeClient
 import FTCore
 
 extension MCPServer {
+    /// 中心が容器の外にある ref は見えている部分の座標で押す = ブリッジが送る直前に枠を取り直す守りが効かないので、枠が続けて同じに
+    /// なるまで確かめ直してから押す(DSL の `StepExecutor.settledOutOfContainerTarget` と同じ。めくられる途中のカレンダーで隣の日を押した)。
+    /// 居なくなれば `verifiedRef` が何も送らずに断る。iOS だけ
+    func settledOutOfContainerRef(_ first: (ref: Int, note: String), driver: AppDriver, args: [String: Any]) async throws
+        -> (ref: Int, note: String) {
+        let key = Self.sessionKey(args)
+        func partlyOutside(_ ref: Int) -> ElementInfo? {
+            guard let tree = lastSnapshots[key]?.elements, let element = tree.first(where: { $0.ref == ref }),
+                  TapTargetGeometry.isPartlyOutsideContainer(element, in: tree, inferring: containerInferenceEnabled(args),
+                                                             scale: driver.pointScale) else { return nil }
+            return element
+        }
+        guard Self.platformName(args) != "android", var last = partlyOutside(first.ref) else { return first }
+        let retarget = sessions[key]?.refRetarget
+        var ref = first.ref, still = false
+        let clock = ContinuousClock()
+        let start = clock.now
+        while !still, clock.now - start < ElementCorrespondence.movingFrameLimit {
+            try await ElementCorrespondence.pauseBeforeReread(driver)
+            ref = try await verifiedRef(ref, driver: driver, args: args, operation: "tap").ref
+            guard let now = lastSnapshots[key]?.elements.first(where: { $0.ref == ref }) else { return (ref, first.note) }
+            still = ElementCorrespondence.near(now.frame, last.frame)
+            last = now
+        }
+        // 容器の外へ出切った枠の中心は隣の物の上(DSL の `settledOutOfContainerTarget` と同じ)
+        if containerInferenceEnabled(args), let tree = lastSnapshots[key],
+           ContainerGeometry.isOutsideContainer(last, in: tree.elements, screen: tree.screen) {
+            throw MCPError("refusing tap [\(first.ref)]: \(RefGuard.describe(last)) was partly outside its container, and when the screen"
+                + " was read again it had moved completely out of it, so nothing was sent. Take a new ft_snapshot after the screen stops changing, or bring it back with ft_scroll_to")
+        }
+        if let retarget { sessions[key]?.refRetarget = (ref, retarget.note) }
+        return (ref, still ? first.note : first.note + " (warning: \(ElementCorrespondence.stillMovingNote))")
+    }
 
     func ftSnapshot(_ args: [String: Any]) async throws -> [[String: Any]] {
         // **木を返す他のツールと同じく継承する**(省略したキーは記憶の値・明示した値は記憶を上書き)。
@@ -365,8 +398,11 @@ extension MCPServer {
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: covers.map(\.frame),
                                                                    in: snapshot.elements) else { return nil }
         let names = covers.map { RefGuard.describe($0) }.joined(separator: ", ")
-        return (point.x, point.y, " Its centre is under \(names), so the point XCUITest reports as touchable away from it was used at"
-            + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
+        return (point.x, point.y, " Its centre is under \(names), so a point XCUITest chose away from it was used at"
+            + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged."
+            // 覆いの台は木に出ないことがあり、XCTest は台の中の点も押せると答える(DSL の `hitPointPartNote` と同じ事実)
+            + " The tree may not show all of what covers it (a sheet's background, for example), so the touch may have landed on the"
+            + " cover instead: check the result.")
     }
 
     /// 別の層の押せる要素が中心に重なる対象(`TapTargetGeometry.otherLayerCoverSuspect` = DSL の `coveredTouchPlan` と同じ3つの門)を、
@@ -438,7 +474,8 @@ extension MCPServer {
             return try await tapSystemAlertButton(button, driver: d, args: args)
         }
         if let ref = try Self.intArgument(args, "ref") {
-            let target = try await verifiedRef(ref, driver: d, args: args, operation: "tap")
+            let target = try await settledOutOfContainerRef(
+                try await verifiedRef(ref, driver: d, args: args, operation: "tap"), driver: d, args: args)
             SlowCallWatchdog.mark(Self.choosingTapPointPhase)
             // **target.ref はセッション ref**。ブリッジは native の番号しか知らないので、
             // 撃つ直前にだけ nativeRef で戻す(応答・記録には引き続きセッション ref を使う)。
@@ -632,6 +669,12 @@ extension MCPServer {
             note = verified.note
             priorElement = lastSnapshots[Self.sessionKey(args)]?
                 .elements.first { $0.ref == verified.ref }
+            if let text = priorElement, let elements = lastSnapshots[Self.sessionKey(args)]?.elements,
+               let field = TypedFieldEvidence.fieldUnderText(text, in: elements) {
+                targetRef = field.ref
+                priorElement = field
+                note += Self.fieldUnderTextNote(field, text: verified.ref)
+            }
             // **「入っている値」の判定は DSL と同じ**。素の `value` を見ていたので、
             // `placeholder` と同値の空欄(iOS 全般 / Android の CMP)でも MCP だけが
             // 追記警告を出していた —— StepExecutor は normalizedValue で黙る側
@@ -652,7 +695,7 @@ extension MCPServer {
                 switch TapTargetGeometry.typeTargetVerdict(priorElement, in: elements) {
                 case .textInput:
                     // XCUITest が押せないと答えた欄は撃たずに断る(DSL の type と同じ門。DR-252)。容器は欄ではないので聞かない
-                    try await clippedRefTouchRefusal(priorElement, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
+                    try await clippedRefTouchRefusal(priorElement, in: lastSnapshots[Self.sessionKey(args)], ref: priorElement.ref,
                                                      operation: "type", driver: typeDriver, args: args, field: true,
                                                      note: verified.note)
                 case .containerWithOneField(nil):
@@ -776,7 +819,19 @@ extension MCPServer {
                 noteMayHaveArrived(error, "clear \(sentTargetName(ref: targetRef, args: args)) before typing", args: args)
             }
             do {
-                try await typeDriver.clearInput(ref: rescuedNativeRef ?? targetRef.map { nativeRef($0, args: args) })
+                do {
+                    try await typeDriver.clearInput(ref: rescuedNativeRef ?? targetRef.map { nativeRef($0, args: args) })
+                } catch DriverError.staleRef(let detail) where rescuedNativeRef != nil {
+                    // 直前のタップで上がるキーボードが欄を動かした。stale-ref は「撃つ前に断った」と確定した断りなので、読み直して1回だけやり直す
+                    // (打鍵の側の下の枝と同じ)
+                    let reread = try? await typeDriver.snapshot(bypassingCache: typeDriver.supportsCacheBypass)
+                    guard let field = rescuedField,
+                          let moved = reread.flatMap({ Self.relocateAfterClear(field, in: $0.elements, before: rescuedFieldTree) }) else {
+                        throw DriverError.staleRef(detail: detail)
+                    }
+                    rescuedNativeRef = moved.ref
+                    try await typeDriver.clearInput(ref: moved.ref)
+                }
             } catch {
                 // ref 無しの消去が前面のアラートで断られた形(ランナーの 422「nothing has keyboard focus」)は、打鍵の失敗と同じにアラートを名指しする
                 if (rescuedNativeRef ?? targetRef) == nil, let annotated = await alertAnnotated(error) { throw annotated }
@@ -1361,6 +1416,12 @@ extension MCPServer {
             clearNote = verified.note
             clearTarget = lastSnapshots[Self.sessionKey(args)]?
                 .elements.first { $0.ref == verified.ref }
+            if let text = clearTarget, let elements = lastSnapshots[Self.sessionKey(args)]?.elements,
+               let field = TypedFieldEvidence.fieldUnderText(text, in: elements) {
+                clearRef = field.ref
+                clearTarget = field
+                clearNote += Self.fieldUnderTextNote(field, text: verified.ref)
+            }
             treeBeforeClear = lastSnapshots[Self.sessionKey(args)]?.elements ?? []
             // ft_type と同じ門(そちらの doc 参照)。容器(内側に入力欄がちょうど1つ)は
             // 警告のうえで撃つが、それ以外の非入力欄は撃つ前に拒否する
@@ -1368,7 +1429,7 @@ extension MCPServer {
                 switch TapTargetGeometry.typeTargetVerdict(clearTarget, in: elements) {
                 case .textInput:
                     // XCUITest が押せないと答えた欄は撃たずに断る(DSL の clearInput と同じ門。DR-252)。容器は欄ではないので聞かない
-                    try await clippedRefTouchRefusal(clearTarget, in: lastSnapshots[Self.sessionKey(args)], ref: verified.ref,
+                    try await clippedRefTouchRefusal(clearTarget, in: lastSnapshots[Self.sessionKey(args)], ref: clearTarget.ref,
                                                      operation: "clear input", driver: clearDriver, args: args, field: true,
                                                      note: verified.note)
                 case .containerWithOneField(nil): wrappedField = TypeReadback.sameFrameInput(of: clearTarget, in: elements)

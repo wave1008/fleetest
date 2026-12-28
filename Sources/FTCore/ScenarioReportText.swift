@@ -30,13 +30,17 @@ public enum ScenarioReportText {
         "\(serial): このシナリオが失敗したとき、デバイスは deep idle(Doze。dumpsys deviceidle get deep = \(state))でした"
     }
 
-    public static func unobservedAppCrash(path: String, reason: String?) -> String {
-        "このシナリオの実行中にアプリがクラッシュしましたが、それを見たステップはありませんでした: \(path)" + (reason.map { "(\($0))" } ?? "")
+    public static func unobservedAppCrash(passed: Bool, path: String, reason: String?) -> String {
+        "このシナリオの実行中にアプリがクラッシュしました(\(crashUnseen(passed))): \(path)" + (reason.map { "(\($0))" } ?? "")
     }
 
     /// Android(crash バッファの先頭行)
-    public static func unobservedAppCrash(summary: String) -> String {
-        "このシナリオの実行中にアプリがクラッシュしましたが、それを見たステップはありませんでした: \(summary)"
+    public static func unobservedAppCrash(passed: Bool, summary: String) -> String {
+        "このシナリオの実行中にアプリがクラッシュしました(\(crashUnseen(passed))): \(summary)"
+    }
+
+    private static func crashUnseen(_ passed: Bool) -> String {
+        passed ? "それを見たステップはありませんでした" : "失敗の文は、このことを知らずに書かれています"
     }
 
     /// Android: 緑で終わったときに対象アプリのプロセスが居なかった

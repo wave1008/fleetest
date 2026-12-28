@@ -93,14 +93,23 @@ enum KeyboardGeometry {
             let hidden = occlusion.frame.flatMap { ScrollGeometry.intersection(onScreen, $0) }.map { $0.width * $0.height } ?? 0
             return onScreen.width * onScreen.height - hidden
         }
-        if let centred = onAxis.filter({ $0.frame.containsClosed(x: cx, y: cy) && visibleArea($0) > 0 })
-            .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) {
-            return centred
+        let centred = onAxis.filter({ $0.frame.containsClosed(x: cx, y: cy) && visibleArea($0) > 0 })
+            .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+        // Web のページは scrollable と申告されないことがあり、中の小さい一覧(回して選ぶ列)が選ばれて利用者の選択を書き換えた。
+        // 残りの領域の中心を覆うページがあれば、中の容器ではなくページを払う(キーボードが無いときの既定の払いと同じ)。
+        // 見えているページの半分以上を占める容器はページの本文(ページ自体は動かず中の一覧だけが動く作り)なので替えない
+        let chosen = centred ?? onAxis.filter { visibleArea($0) > 0 }.max { visibleArea($0) < visibleArea($1) }
+        if let chosen, let page = snapshot.elements.first(where: {
+            $0.type == "webView" && $0.ref != chosen.ref && $0.frame.containsClosed(x: cx, y: cy)
+                && TapTargetGeometry.frameContains($0.frame, chosen.frame)
+                && visibleArea($0) > visibleArea(chosen) * 2
+        }) {
+            return page
         }
         // 中心を含む容器が無い(一覧が画面の下寄せで、上半分が固定の帯)ときは、キーボードの上に見えている面積が最大の容器。
         // 画面全体へ落とすと、探索が容器の上へはみ出した行を「見えている」と読んで1本も払わずに止まり、払っても始点が一覧の外で動かない
         // (E2E-iOS のキーボードの覆い画面: 一覧 (0,380 402x460)・キーボード上端 573 = 中心 286 を含まない)
-        return onAxis.filter { visibleArea($0) > 0 }.max { visibleArea($0) < visibleArea($1) }
+        return chosen
     }
 }
 
@@ -111,7 +120,13 @@ extension KeyboardGeometry {
     static func visibleDragArea(_ container: FTRect, in snapshot: SnapshotResponse) -> FTRect? {
         let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
                                                  screen: snapshot.screen).frame
-        return ScrollGeometry.intersection(container, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: keyboard))
+        guard let shown = ScrollGeometry.intersection(container, ScrollGeometry.viewport(snapshot.screen, excludingKeyboard: keyboard))
+        else { return nil }
+        // viewport は帯が画面の中心線をまたぐ(横向き)と画面全体を返す。画面の端に付いたキーボードの分はここで除く
+        guard let keyboard, let hidden = ScrollGeometry.intersection(shown, keyboard), hidden.width > 0, hidden.height > 0,
+              keyboard.y + keyboard.height >= snapshot.screen.y + snapshot.screen.height - 1 || keyboard.y <= snapshot.screen.y + 1
+        else { return shown }
+        return keyboardFreeBand(screen: snapshot.screen, keyboard: keyboard).flatMap { ScrollGeometry.intersection(shown, $0) }
     }
 
     /// キーボードの案内を添えてよいか。対象がキーボードの出る前の木に居たときだけ。

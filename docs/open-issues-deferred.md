@@ -220,6 +220,7 @@
 出典: `_work/explore-20261107h/findings-*.md`(37周目・11/7)。③iOS の inapp-boost で `home()` の後の読み・操作が待ちの上限まで前面に戻るのを待ってから「did not read or touch it」で赤(im4 F1・17/17。`terminateApp()` の後は 0.47 秒で断る。openURL の直後の戻る途中を断らないための待ち = `StepExecutor.backgroundedAppRefusal`)
 - 据え置きの理由: ③の待ちは openURL の直後の戻る途中を断らないための待ち(遅さとの兼ね合い)
 - 追記(2026-12-13・探索 r4 im4 F1): DSL の外から背面へ回された形 — M4Max iPhone 18 Pro(iOS 27.2)-01・inapp-boost・E2E-iOS / E2E-Flutter・3/3(run 20261212-192654Z-6e27ebfa ほか): `wait(20)` の間に `xcrun simctl launch <udid> com.apple.Preferences` → 次の `tap` / `exist` が約 49 秒(trace `slow-driver-calls: main.snapshot 49208ms`)待ってから「in the background, so iOS suspended it」・failureKind app-in-background。帰属は正しいが、in-app の読みが時間切れになるまで背面を判定しない(home の印が無いので openURL の待ちの理由も当たらない)。時間切れの前に前面を確かめる経路の有無は未読
+- 再発(2026-12-28・r2 iultra): iPhone 18 Pro(iOS 27.3)・inapp-boost で、外から設定アプリを前面にされた後、12 種の操作が約 49 秒待ってから「in the background」で赤
 
 ### OI-193 覆われた要素への exist・テキストの検証が注記付きの緑
 - 状態: 再現済み
@@ -288,6 +289,7 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 追記(探索 2026-12-04): (関連・探索 2026-12-04): r1-iultra の E2E-Flutter の iOS(-01・`setTextSize(.accessibility)`・横向き)で `tap("#field_single", scroll: .up)` が送らずに撃ち、注記「the target's centre is covered by #tab_controls, so this may have hit #tab_controls instead」付きの ✅。実際にはタブ「コントロール」へ移り(失敗時の木の `txt_screen_title`=コントロール)、次の `type("#field_single")` が not found で赤(1/1)。`scroll:` を付けていても、タブバーの下に潜った欄を送って出さずに押す点は OI-181 の逆の形。
 - 再発(2026-12-07・探索 iultra): E2EX-RN の iOS でメニューを開いたまま `tap("#field_fruit")`・`tap("#txt_fruit_result", scroll: .down)`(縦・横向き)が注記「real touch … lands on another view (RCTViewComponentView)」付きの ✅ で、実際はメニューが閉じる(`menu=dismissed`)。3/3。
 - 再発(2026-12-10・探索 r2 imax F1): SwiftUI の `.swipeActions` の横向きの形 — 払ってボタンを出したままの行の本体への `tap` が「in-app operated the element directly, but a real touch … lands on another view (_UICollectionViewListSwipeActionsView …)」の注記つきの ✅ で `action=rowN:open`(人は `action=none`)。M1Max・2/2。縦の形(注記なし)も含めて DR-306 で XCUITest の本物のタッチへ回すように直した(縦は一覧にスワイプのボタンが見えていることで見分ける)
+- 再発(2026-12-28・r1 iultra): E2EX-RN・横向き・inapp-boost で、メニューを開いたままの `tap("#field_fruit", scroll: .down)` が「別の view に当たる」の注記つき ✅ で、実際はメニューが閉じる(1/1・run 20261228-080233Z-e8add596)
 
 ### OI-140 存在しない `--scenario` 名でも、先に全台のブリッジの供給が走ってから「scenario not found」になる
 - 状態: 再現済み
@@ -320,6 +322,51 @@ E2EY-RN の iOS(inapp-boost)の A1 入れ子スクロールで、`scrollDown()` 
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — 扱いは DR-264 で決まっている(木に焦点の欄が無い type はキーイベントで送らない)
 - 追記(2026-12-08・探索 r2 phys F2): 同型 — セレクタなしの `clearInput()` も同じ形で断る。Pixel 3a(実機・Android 12)・E2E-CMP・横向き(キーボード (0,344 2220x736)・欄は木から外れる)で `type '#field_single' 'cN'` → `clearInput` → 「the Android bridge refused to clear the focused field (HTTP 409)」(DSL 1/1 + ft_batch 3/3)・欄は消えない(`single=c1` → `c1c2` → `c1c2c3`)。MCP の本文は「no-input-focus: nothing has input focus … the IME window is in front」。同じ状態の `pressEnter` はキーイベントで届く(ime=1→2→3)。Pixel 4a の CMP の横向き(全画面キーボード)も 3/3 で同じ 409。対照: 4a の縦の CMP 2/2・4a の横の View 3/3 は消える
   - 材料: 推測(セレクタなしの消去は木の焦点の欄 `focusedEditable` を要し、押し潰されて木から外れると no-input-focus で断ると読める。消去側のコードは読んでいない)。DR-264(木に焦点の欄が無い type はキーイベントで送らない)と同じ扱いなら断るのは決まりどおりで、残るのは失敗文に対処の行が無い点(`inputFocusMissMessage`)
+- 再発(2026-12-28・r1 alocal・r1 pand): 手元の Pixel 10 Pro(Android 17)の E2EX-Flutter の横向きで、欄を指定しない `type` / `clearInput` が `no-input-focus`(複数行・ダイアログ・下の欄で各1回)。実機 Pixel 3a の E2EX-Flutter `#field_multiline`・`#field_prompt` も横向きで各 1/1。**縦向き**でも、Android の複数行の欄がキーボードで縮んだ窓の外へ出る画面で `tap("#field_multiline")` → `type("m1")` / `clearInput` が 409(4a・3a で 4/4)
+
+### OI-1027 型を書かない相対セレクタが、押せるとだけ申告された行(RN の iOS の `other`・Android の OS の日付ピッカーの `clickable`)を飛ばし、先にある別の部品を選ぶ
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・方針で直さない
+- 運用: 要注意 — 注記なしの ✅。`:below(.clickable)` のように型か文字を書けば正しく選ぶ
+- 優先度: 中 — 誤った ✅ だが、押した後の結果を検証すれば赤になる
+- 費用: 重 — 既定の候補を広げると、書いてあるシナリオの指す先が変わる
+
+出典: 探索的テスト(2026-12-28・`_work/explore-20261228/`)の r3 imax F3・r3 amax F7
+- 観測(Android): M1Max の Pixel 10 Pro(Android 17)・E2EX-RN の日付ピッカーで `tap("15:below")` が真下の 22 日を飛ばして「キャンセル」を押す(3/3・run 20261228-111804Z-97eab68d)。型を書いた `15:below(.clickable)` は 22 を選ぶ(MCP 3/3)
+- 観測(iOS・M1Max の iPhone 18 Pro・inapp-boost): E2EX-RN「展開するリスト」の行(`other`)は3つの指定で見出しを押す(run 20261228-185730-8d3275fa)、「メニュー」は3つの指定 × 2周とも裏を押してメニューを閉じる(run 20261228-191753-037ecc4d)。UIKit の一覧の行(`clickable`・E2EY-iOS「反転チャット」)も飛ばす(2周とも・run 20261228-192056-47d79074)
+- 見送った案: 既定の候補(`.widget`)に `other` / `clickable` を足す。実アプリの固定データで 86 件の選び先が変わり、地図の店名のような囲みを隣と読む形が混じる
+- 直した範囲: 相対セレクタのページに、型か文字を書く案内を足した
+- 見直す条件: 利用者のシナリオで同じ選び違いが出たとき・一覧の行だと言える申告が木に載ったとき
+
+### OI-1028 短い見出しを基準にした `棚 2:below` が、真下のカードを飛ばして離れた次の見出しを選ぶ
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・方針で直さない
+- 運用: 要注意 — 注記なしの ✅。型か文字(`棚 2:below(カード*)`)を書けば正しく選ぶ
+- 優先度: 中 — 誤った ✅ だが、押した後の結果を検証すれば赤になる
+- 費用: 重 — 並べ方を変えると、書いてあるシナリオの指す先が変わる
+
+出典: 探索的テスト(2026-12-28・`_work/explore-20261228/`)の r3 imax F4
+- 観測(2026-12-28・M1Max の iPhone 18 Pro・inapp-boost・各 1/1): 「入れ子スクロール」の `tap("棚 2:below")` が、真下の「カード 2-00」でなく「棚 3」を押して ✅・`nested=none`(SwiftUI run 20261228-185920-02037246・Compose run 20261228-190104-ddab6d94・Flutter run 20261228-190517-dc35bb99)。見出しが画面の幅いっぱいの RN は正しく選ぶ。E2EX-Flutter「貼り付く見出し」の `セクション A:below` も、間の10行を飛ばして「セクション B」を選ぶ(run 20261228-192416-6698a100)
+- 原因の観測: 中心が基準の幅の中に入る候補を先に並べる決まり(DR-391)のとおり。短い見出しでは、横に広いカードの中心が幅の外になる
+- 見送った案: 基準の幅より広い候補を近い順に先に並べる(2026-12-28 に試作して取り下げ)。固定データで 269 組の選び先が変わり(多くは見た目に近い側)、「書いてあるシナリオの指す先を変えない」に反する
+- 見直す条件: 利用者のシナリオで同じ選び違いが出たとき・DR-391 の並べ方を見直すとき
+
+### OI-1010 Compose の iOS(xcuitest モード)で、`hideKeyboard()` が Enter で閉じた後の、欄を指定しない `type(…, replace: false)` が文字を入れられず赤になる
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・方針で直さない
+- 運用: 回避可 — 続きの文字は `hideKeyboard()` の前に入力する
+- 優先度: 低 — 赤になる側。inapp-boost モードと Flutter・SwiftUI では起きない
+- 費用: 軽 — 直前に入力した欄を1回押してから打つ形。直さない理由は費用でなく、人もキーボードを閉じた後は欄を押し直すので赤が妥当なこと
+
+出典: 2026-12-28 の「桁ごとの入力欄」(A18)のシナリオ作り
+- 観測: 手元の Simulator(iPhone 18 Pro・iOS 27.3)で `tap("#field_digit_4")` → `type("1")` → `hideKeyboard()`(「closed the keyboard: … so sent Enter」の注記)→ `type("2", replace: false)` が
+  `the field did not change after re-sending the missing text (2 round(s) of keystrokes left 1 character(s) against the expected 2)` の 422 で赤(2/2。88f647f4e でも同じ)。MCP は Enter を送らず、キーボードが閉じないままなので起きない
+- 検証の所要(2026-12-28): 直し前の版との比べ・15分
+- 原因の観測(2026-12-28): Enter の後はキーボードが木から消え、入力の受け口も閉じている。同じ欄を1回押すとキーボードが戻り、続きの文字も入る(1/1)
+- 見直す条件: 欄を押し直しても入らない形が出たとき
 
 ### 据え置きの理由: OS や機械の側
 ### OI-406 `fleetest` という名前のプロセスだけ OCR が何も読めなくなり、doctor が ❌ と再起動を案内する(同じバイナリを別の名前にすると読める・シナリオの実行は読める)
@@ -399,6 +446,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
   - 次に起きたら: `/usr/bin/log show --start … --end … --predicate 'eventMessage BEGINSWITH "Execution of the command buffer was aborted"'` を失敗の時刻で見る(統合ログが消える前に)
   - 直しの候補(未着手): GPU の異常を検知して、失敗文を「文字が描かれていない」でなく「GPU の異常で読めなかった」にする。シナリオのプロセスから検知できるかは未確認。待ちの上限を延ばす案は採らない(エラーは約2分半続いた。DR-216 のまま)
 - 再発(2026-12-28 の回帰・f4bc17078): 手元の E2EZ-CMP/android「画面遷移を同じ書き方で通せること」S0090 の `exist "残り3室*"` が 1 回(注記・待ち切った 10 秒とも同じ形。FM は4回とも空)。run の開始の直後で、OCR のモデルの準備を 36 秒待った回。切り抜きは負荷なしなら FM 5/5・OCR 6/6 で読め、M1Ultra の同じシナリオは緑。**GPU のエラーが重なっていた**: 統合ログの `(Metal) Execution of the command buffer was aborted … Internal Error` が、FM と Vision を動かす `fleetest` のプロセスで 11:36:21〜11:36:59 にほぼ 2 秒ごとに出ている(赤は 11:36:46)。11:20〜11:49 に `qemu-system-aarch64-headless` 約 1,250 件・シナリオのプロセス約 1,360 件(手元で E2E の回帰と E2EZ を続けて回した後)
+- 再発(2026-12-28 深夜の回帰): 手元の E2EY-CMP/android「シートが畳まれていても背面を操作できること」S0010 の `textIs("#txt_mini_title")` が 1 回(Pixel 10 Pro(Android 17)-02)。FM は空の転写、OCR はモデルの準備の待ちを同じシナリオの前のステップで使い切っていて読み直さず。切り抜きの文字は鮮明。手元の Mac を再起動した約 1 時間後
 
 ### OI-255 iOS の文字の子を持たない行の OCR だけの判定で、字形の紛らわしい文字が並ぶ行("Il1o0O")を Vision が1文字少なく読み("11000")、描かれた行への `exist` が赤
 - 状態: 再現済み
@@ -491,6 +539,27 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 次の一手: 再発したら、落ち始める前の数分の Simulator の統合ログ(`xcrun simctl spawn <udid> log show --last 15m`。今回は取り出せなかった)と、その台に撃った最後の操作を採る
 - 評価 14回目(12/02): duo_swiftui(Duo -02・作成)で `ft_fold unfold` の直後に `Lost connection to the application` → `the simulator's SpringBoard is not running (launchctl lists it with no pid)` のまま数分戻らず(無人の作成では Simulator を起動し直せない)。本番の Duo@M1Ultra(m1ultra-duomix)でも `unfold` が `devicectl reports 0 active built-in displays` で赤・別の回は Duo のブリッジが落ちて離脱。作成側は評価の構成の誤り(ランナーの持ち主の取り違え)が重なっていて切り分けられていない
 - 据え置き(2026-12-05・DR-268): 測った結果、軽く収まらない — OS 側(Duo 専用ランタイム)で落ち続けるもので、ツールにできるのは検知と止めるまで
+
+### OI-692 Pixel 4a(実機・Android 13)の横向き(全画面の入力ビュー)で、パスワード欄へのセレクタなしの `type` が「no-input-focus: nothing has input focus … the IME window is in front」の 500 で赤(人はそのまま打てる)
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・OS や機械の側
+- 運用: 回避可 — 欄を指定して `type("#field_password", …)` と書く(1/1)・縦向きで打つ・Pixel 3a では通る・1行の欄(`#field_single`)は通る。横向きのパスワード欄に、欄を指定せずに打つ書き方で出る
+- 優先度: 低 — 回避可・特定の機種の横向き。誤った失敗
+- 費用: 重 — 入力の接続へ直接文字を送る口をブリッジに足す必要がある
+
+出典: 探索的テスト(2026-12-09・版 4d5d05670・`_work/explore-20261209/`)の r2 phys F3
+- 観測: Pixel 4a(14141JEC204922・Android 13・Gboard・2340x1080)・E2E-Android(View)のテキスト入力画面・横向き。DSL 4/4(run 20261208-201722Z-5e1940db の Phys9b_横.S0010 1/1・run 20261208-202224Z-7e2c9866 の Phys9b_横2.S0010〜S0030 3/3): `type("h1")`(セレクタなし・注記 `type-focus-not-reported` 付きで通り値も入る)→ `pressEnter()` → `tap("#field_password", scroll: .down)` ✅ → `type("p1")` ❌ 500「no-input-focus: nothing has input focus … the IME window is in front」。
+  対照(run 20261208-202652Z-2edd0c83・1/1): キーボード無しから `rotateTo(.landscape)` → `tap("#field_password", scroll: .down)` → `type("p7")` も同じ 500 = pressEnter の前段は要らない。1行の欄 `#field_single` への同じ形のセレクタなし type は 5/5 通る。縦向きの同じ欄は通る(Phys9b_本筋.S0010 = `password=m9` ✅)
+- trace(tap "#field_password"): `g01 read r0 top=none`(木が空)→ `g02 [swipe] swipe-up 1170,810>1170,248`(入力ビューが前面の画面の上)→ `g03 read r1 top=btn_back ids +14` → found `#field_password (180,714 2116x124)` で押下。type は `main.type 2196ms` の後に 500。失敗時の絵: Gboard の全画面の入力ビュー・入力行の placeholder「パスワード」・右に「NEXT」= 焦点はパスワード欄に移っている。失敗時の要素一覧は `screen: 2340x1080` だけ(空)
+- 対照(別の端末・経路): Pixel 3a(Android 12)の DSL(run 20261208-203700Z-e728eacf)は同じ `tap("#field_password")` → `type("p7")` が type-focus-not-reported 付きで ✅(1/1)・MCP は `ft_tap` → `ft_type "k1"` が「Typed … no element reports input focus (… full-screen keyboard …)」で通る(1/1)= 割れているのは端末(4a・Android 13)の側で、DSL と MCP の差ではない。MCP の `ft_tap "#field_password"` は 3a で「A full-screen soft keyboard … hides the app's whole window from the tree」で撃たずに断り、DSL は払ってから押す
+- 期待: 焦点が欄に移って全画面の入力ビューが出ているなら、セレクタなしの type は最初の type と同じく打てる(または注記付きで通る)。探索が木の空の画面で入力ビューの上を払わない
+- 原因の観測: 一部 — 症状は trace・絵で観測済み。type が断った理由は `ACTION_SET_TEXT accepted 0 times`・`nothing was read back` の文言まで(焦点の節の木は取っていない)= 材料不足 / 12/15 に再現 2/2(Pixel 4a 実機・横向き・全画面キーボード)— パスワード欄だけ `500 no-input-focus … ACTION_SET_TEXT accepted 0 times`、同じ画面の単一行の欄は 200 で入った(木はどちらも空)。`dumpsys input_method` は `mServedView=…field_password`・入力接続は有効、`dumpsys accessibility` でアプリの窓が Active/Focused。ブリッジの `focusedEditable(root)` だけがパスワード欄で null を返す。単一行で通る理由は未特定。`pressImeEnter` には `liveConnectionOwnedBy` の救済があるが `type` には無い / Pixel 4a で 1/1 再現。logcat: root=FrameLayout children=3 findFocus(INPUT)=null focusedEditable=null。root は null でないが焦点の欄が無い。root が IME 側の窓の木である疑い(窓の種類は未採取)
+- 関係: OI-378 の近縁(別の形)
+- 追記(機種横断の探索 2026-12-25): 同じ 409 `no-input-focus` が Pixel 8 の Emulator(Android 14・横向き)の E2E-CMP で決定的に出る(9/9。縦向き 0/3・同じ台の View / RN / Flutter 0/11)。何も打っていない。`adb shell input text` は届く = 入力の接続は生きている。`setTextAppending` は焦点のある節だけを待ち、`pressImeEnter` にある入力の接続を見る救済(`liveConnectionOwnedBy`)を持たない
+- 近い形の再発(2026-12-28・r1 pand): 実機 Pixel 4a・横向き・E2E-CMP `#field_single` で、欄を指定しない `type(…, replace: false)` が 500 `no-input-focus`(1/1)。同じ端末の E2E-Flutter・E2E-RN は注記つきで通り、値も正しい
+- 原因の観測(2026-12-28・実機 Pixel 4a): キーボードが出るとアプリの窓が縮み、パスワード欄の**高さが 0** になって焦点を失う(3/3)。1行の欄は高さ 122 で焦点を保つ。Pixel 3a のパスワード欄は高さ 64 で残り、入力できる。失敗文の「窓が縮んで欄が押し出された」は事実に合っている(以前の「事実と違う」は誤り)
+- 見直す条件: 縦向きか、普通の高さの画面でも、パスワード欄の高さが 0 になる形が出たとき。縦向きの Android の複数行の欄で出た 409(OI-526 の 2026-12-28 の追記)は、欄が縮んだ窓の外へ出た形として分けてある(高さが 0 になっていたかは未確認)
 
 ### 据え置きの理由: 費用に見合わない
 ### OI-986 `ft_batch` の最後の画面が、払いの後のアニメーションの途中を写す(E2EX-Flutter「スワイプで削除」・Pixel 9 Pro Fold)
@@ -809,6 +878,49 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 - 判断(2026-12-26): 直すには消した直後に木を毎回読み直して枠を比べることになり、得の約 0.3 秒が読み直し1回で相殺される
 - 見直す条件: 画面の位置が戻る間を、読みを足さずに知る手段(ブリッジの応答に枠を載せる等)が入ったとき
 
+### OI-1017 Compose の iOS(xcuitest モード)の横向きで、`scrollFrame:` に指定した低い一覧を探索が「自分ではスクロールしない」と読み、画面全体の容器へ差し替えて、ある行を見つけられず赤になる
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・費用に見合わない
+- 運用: 回避可 — 既定の inapp-boost モードでは届く。xcuitest モードでは同じ枠への `scrollDown(scrollFrame:)` は動く
+- 優先度: 低 — 赤になる側。既定でないモードの横向きだけ
+- 費用: 重 — 見込み・不確か: 低い一覧で1回のスワイプの動く量を増やす必要がある
+
+出典: 探索的テスト(2026-12-28・`_work/explore-20261228/`)の r1 iultra F3 と追記
+- 観測: E2EY-CMP「引き伸ばせるシート」・横向き・全開。`scrollTo("#queue_row_05", direction: .down, scrollFrame: "#list_queue")` が「scrollFrame (117,338 640x44) does not scroll itself and sits inside a scroll container … searched inside the container [1] instead」「nothing moved at all」で赤(MCP 3/3・ios-xcuitest の DSL 2/2)。`containerInference: false` でも同じ(1/1)
+- 対照: 同じ状態の `scrollDown(scrollFrame: "#list_queue")` は一覧が動く(MCP・DSL)。縦向きの同じ探索は届く(1/1)。inapp-boost の DSL は 2/2 で届く
+- 原因の観測: 差し替えは失敗文、指定した枠が自分で動くことは `scrollDown` で確認。差し替えは `ScrollFrameResolution.enclosingScrollable`。低い窓で「中身が枠の外へ続く」と言う証拠が3つとも立たなかった、という部分は推測
+- 次の一手: 低い一覧で1回のスワイプの動く量を増やせる見込みが立ったら着手する。判定(3つの証拠)は緩めない(行を `scrollFrame:` に書いた画面で差し替えが要る)
+- 見送った案: 差し替え先が動かなかったら指定した枠でスワイプし直す(2026-12-28 に試作して取り下げ)。44pt の一覧は1回のスワイプで約4pt しか動かず(実測 338 → 334、5回で 321)、`maxSwipes: 20` でも約280pt 先の行には届かない = 赤の理由の文が変わるだけ
+- 見直す条件: 低い一覧で1回のスワイプの動く量を増やせる見込みが立ったとき・既定の inapp-boost モードで出たとき
+
+### OI-1026 右から左へ読む言語(アラビア語)の Android で、`scrollToRightEdge` / `scrollToLeftEdge` が ViewPager2 を1ページも動かさないまま「端に着いた」として ✅ になる
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・費用に見合わない
+- 運用: 要注意 — 注記つきの ✅ のまま動かない。`swipe` でページを移す形は未確認なので、移った先を必ず検証する
+- 優先度: 中 — 注記つきの誤った ✅。移った先を検証すれば赤になる。右から左の言語で、汎用の前後しか申告しない容器だけ
+- 費用: 重 — 汎用の前後(backward / forward)と左右の対応は言語の向きで逆になり、容器ごとに確かめる必要がある
+
+出典: 探索的テスト(2026-12-28・`_work/explore-20261228/`)の r3 aultra F1
+- 観測(2026-12-28・M1Ultra の Pixel 10 Pro(Android 17)・E2EX-Android「ページャ」・アプリの言語 ar-EG): ページ 0 の `scrollToLeftEdge` とページ 4 の `scrollToRightEdge` が、スワイプ 0 本で ✅・ページはそのまま(各1回・run 20261228-100234Z-bac723b2。後の版でも 2/2・run 20261228-112612Z-7fded46a)。注記は「スワイプを送らず申告だけで端とした」と言うが、言語の向きが原因とは言わない
+- 原因の観測: ViewPager2 は左右でなく汎用の backward / forward だけを申告する。右から左の言語では前後と左右の対応が逆になるのに、端の判定は左から右の対応で読む
+- 次の一手: ブリッジが窓の読む向き(`layoutDirection`)を申告し、汎用の申告を読む側で左右を入れ替える。同じ画面の Compose(向きつきの申告)と左から右の言語を対照にする
+- 見直す条件: 利用者のアプリが右から左の言語で赤か誤った ✅ になったとき・ブリッジが読む向きを申告するようになったとき
+
+### OI-1029 行の下に敷かれて隠れた部品(スワイプで出るボタン)を、相対セレクタの基準に選ぶ
+- 状態: 再現済み
+- 確認: 10735efe7(2026-12-28)
+- 属性: 据え置き・費用に見合わない
+- 運用: 回避可 — 基準を `#id` か、見えている文字で書く
+- 優先度: 低 — 隠れた部品を基準に書いたときだけ
+- 費用: 重 — 基準を選ぶ段は通常のセレクタと共有で、隠れた部品を外すと他の書き方の指す先が変わる
+
+出典: 探索的テスト(2026-12-28・`_work/explore-20261228/`)の r3 imax F5 の残り
+- 観測: E2EY-RN「スワイプの操作」で、基準「アーカイブ」が、スワイプしていない1行目の行の下のボタンを選ぶ。候補の側(隣に選ぶ物)は 2026-12-28 に直した
+- 確認(2026-12-28・直した版): E2EY-RN で3行目を払った後の `tap("アーカイブ:right")` も同じ理由で赤(1/1)。`tap("アーカイブ")` は正しい
+- 見直す条件: 利用者のシナリオで隠れた部品が基準に選ばれたとき
+
 ### 据え置きの理由: アプリの作り
 ### OI-1006 Compose Multiplatform の iOS アプリで、WebView を出している画面が、まれにアプリごと落ちる(Compose の中の EXC_BAD_ACCESS)
 - 状態: 再現済み
@@ -820,6 +932,7 @@ E2E-Flutter の Android の「画像で要素を探す」S0040 の `existImage("
 
 出典: E2EZ-CMP(2026-12-27・28)
 - 観測: M1Max の iPhone 18 Pro(iOS 27.3)・Compose Multiplatform 1.12.1・inapp-boost。55本の通し2回で 3件。3件とも起動から約 11.6 秒後・番地 0x8。他の殻(SwiftUI・Flutter・RN)では 0件
+- 再発: 2026-12-29 の E2EZ の回帰(手元の iPhone 18 Pro・57本×1回)で 1件。同じスタック・同じ番地
 - 原因の観測: スタックは `InteropWrappingView` の `actualAccessibilityContainer` ← `accessibilityContainer` ← UIAccessibility ← WebKit `applyAccessibilityFrameScreenPosition`。fleetest のコードは載っていない。Compose が何を失っているかは見ていない
 - 見直す条件: Compose Multiplatform の版を上げたとき(出なくなれば消す)・利用者のアプリで繰り返し出たとき
 

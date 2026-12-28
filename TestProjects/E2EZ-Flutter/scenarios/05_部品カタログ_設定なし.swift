@@ -830,10 +830,7 @@ class 部品カタログを見た目どおりに操作できること {
                 }.action {
                     type("招待コード:belowInput", "ONSEN", scroll: .down)
                     hideKeyboard()
-                    // Flutter の iOS は、押した直後に焦点を確かめずに打つ(OI-1008)。先に押して、焦点が移るのを待つ
-                    tap("合言葉:belowInput", scroll: .down)
-                    wait(1)
-                    type("合言葉:belowInput", "ゆけむり")
+                    type("合言葉:belowInput", "ゆけむり", scroll: .down)
                     hideKeyboard()
                 }.expectation {
                     select("合言葉:belowInput", scroll: .down).valueIs("ゆけむり")

@@ -154,6 +154,7 @@ final class FTInAppBridge {
             case ("POST", "/hidekeyboard"): return try handleHideKeyboard()
             case ("POST", "/tapprobe"): return try handleTapProbe(req.body)
             case ("POST", "/touchlands"): return try handleTouchLands(req.body)
+            case ("POST", "/pagefocus"): return try handlePageFocus(req.body)
             case ("POST", "/swipe"): return try handleSwipe(req.body)
             case ("POST", "/doubletap"): return try handleDoubleTap(req.body)
             case ("POST", "/pinch"): return try handlePinch(req.body)
@@ -392,7 +393,8 @@ final class FTInAppBridge {
             bulkExemptCount: merged.bulkExempt > 0 ? merged.bulkExempt : nil,
             safeAreaTop: safeAreaTop,
             coveredByFrontWindow: base.frontWindowCover,
-            modalScope: base.modalScope))
+            modalScope: base.modalScope,
+            coveredWebTexts: merged.coveredWebTexts.isEmpty ? nil : merged.coveredWebTexts))
     }
 
     /// keyboardWillChangeFrame の最新値(画面座標)。nil = 非表示または不明。
@@ -510,6 +512,8 @@ final class FTInAppBridge {
         var truncatedTiers: [String: Int] = [:]
         /// 要素上限の外で送った bulk の件数(SnapshotResponse.bulkExemptCount)
         var bulkExempt: Int = 0
+        /// SnapshotResponse.coveredWebTexts
+        var coveredWebTexts: [ElementInfo] = []
     }
 
     /// WebView コンテナの**直後**に DOM 由来の要素を差し込み、ref を採番し直す
@@ -663,13 +667,14 @@ final class FTInAppBridge {
         return MergedSnapshot(elements: elements, frames: frames, nodes: nodes, clips: clips,
                               truncated: base.truncated + dropped + domTruncated, note: note,
                               webViewPath: anyInterop ? "dom-interop" : "dom",
-                              truncatedTiers: truncatedTiers, bulkExempt: base.bulkExempt)
+                              truncatedTiers: truncatedTiers, bulkExempt: base.bulkExempt,
+                              coveredWebTexts: containers.flatMap { domByRef[$0.ref]?.covered ?? [] })
     }
 
     /// 直近の ref の tap(叩いた要素の id・叩く直前の受け口)。ref 付きの type / clear が叩き直したとき、
     /// 受け口が動かない理由が「直前の tap で既に焦点が立った」ことかを `FocusLanding.priorTapLanded` で判定する材料。
     /// ref の tap 以外(座標 tap)は捨てる。リクエストは1本ずつ処理されるので錠は要らない
-    private var lastRefTap: (targetID: String?, before: ReceiverMark?)?
+    private var lastRefTap: (targetID: String?, before: ReceiverMark?, tappedInput: Bool)?
 
     /// main で呼ぶ。直近の ref の tap が `ref` の要素へ焦点を立てていたか(根拠と条件は `FocusLanding.priorTapLanded`)。
     /// 判定したら記録は捨てる(type / clear を挟んだ後の叩き直しに使い回さない。空にできた clear だけは焦点の記録を作り直す = handleClear)
@@ -706,8 +711,9 @@ final class FTInAppBridge {
                 (self.nodes.object(forKey: NSNumber(value: ref)) as? NSObject).flatMap { FTAccessibilityIdentifier($0) }
             }
             let before = mainSync { Self.receiverMark() }
+            let tappedInput = textInputRefs.contains(ref)
             let (note, hitAreaMiss, delivery) = try tapByRef(ref, req: req)
-            lastRefTap = (targetID, before)
+            lastRefTap = (targetID, before, tappedInput)
             return ok(note, hitAreaMiss: hitAreaMiss, tapDelivery: delivery)
         }
         let clippedNote = NoteBox()
@@ -812,6 +818,7 @@ final class FTInAppBridge {
         // (stored frame はコールドラウンチ直後のレイアウト確定を跨ぐと古く、RN で1要素ぶん
         // 上のナビを叩いた実害。2026-08-08)
         var freshTapPoint: CGPoint?
+        var freshTapFrame: CGRect?
         // この tap リクエストの世代。下で sem.wait が timeout してもメインの処理は取り消せず
         // 後で実際に走るので、その遅延コールバックが別リクエストの note を汚さないよう比較する
         let myGeneration = requestGeneration
@@ -830,6 +837,7 @@ final class FTInAppBridge {
         // 整定後に外れが消えていたら合成タッチは撃たず 422(stale-ref)= ホストが木を撮り直して最初から(最初の試みでは activate の前、
         // retry では false を返した = 届いていない activate の後に回す)
         var deferredHandOff = false
+        var activateRefused = false  // activate を撃って false だった(撃たずに見送った回と注記の文を分ける)
         func realTouchElsewhere(_ miss: TapHitAreaMiss?) -> InAppError? {
             guard handOff, let miss, case .receivedBy(let receiver) = miss.kind else { return nil }
             return InAppError(501, "in-app did not press it because a real touch at the centre (\(Int(miss.x)), \(Int(miss.y)))"
@@ -846,12 +854,24 @@ final class FTInAppBridge {
             // (throw はしない: 見た目を変えないタップ = 正常もあるので、誤った赤で正常系を壊す方が害が大きい)。
             // 反応しない場合は accessibilityIdentifier(testTag)を付けるか xcuitest モードを検討
             // (inapp-boost モードの XCUITest ブリッジへの回し先は springboard 参照でアプリ要素には効かない)。
-            note = "activate did not fire -> synthetic touch (if the element does not respond,"
-                + " consider adding a testTag or iosMode: \"xcuitest\")"
+            note = deferredHandOff && !activateRefused  // 中心の本物のタッチが別の物に当たると出て、activate を見送った
+                ? "activate was not used -> synthetic touch"
+                : "activate did not fire -> synthetic touch (if the element does not respond,"
+                    + " consider adding a testTag or iosMode: \"xcuitest\")"
             delivery = .syntheticTouch
             let before: Int
             do {
-                let p = try freshTapPoint ?? self.resolvePoint(ref: ref, x: req.x, y: req.y)
+                var p = try freshTapPoint ?? self.resolvePoint(ref: ref, x: req.x, y: req.y)
+                var movedToVisiblePart = false
+                // 中心が切り取られていても、見えている部分があり当たり先が対象ならそこを押す(xcuitest モードの可視域と同じ扱い)
+                if let node = targetNode, let clip = Self.drawnClip(of: node), !clip.contains(p),
+                   !Self.landsOnTargetOrInside(node: node, at: p), let frame = freshTapFrame ?? self.frames[ref],
+                   let part = FocusLanding.visibleTouchPoint(frame: frame, clip: clip, window: window.bounds),
+                   Self.landsOnTargetOrInside(node: node, at: part) {
+                    p = part
+                    movedToVisiblePart = true
+                    note = (note.map { $0 + "; " } ?? "") + "the centre is cut off by a view that clips the element, so the touch was sent to its visible part"
+                }
                 hitAreaMiss = targetNode.flatMap { Self.hitAreaMiss(node: $0, at: p) }
                 // 点が対象を切り取る祖先の外で、当たり先が対象でもその子孫でもない = 描かれていない所を押す。撃たずに断る
                 // (ホストの木が古い = 開く途中のメニュー。撮り直した木では容器の枠が絞られ、ホストが寄せる・送る)。
@@ -870,13 +890,23 @@ final class FTInAppBridge {
                     hitAreaMiss = nil
                     throw refusal
                 }
-                if deferredHandOff {
+                // 見えている部分へ点を移した回は撮り直しても同じ点になる(中心は切り取られたまま)ので、断らずにここで押す
+                if deferredHandOff, !movedToVisiblePart {
                     note = nil
                     delivery = nil
                     hitAreaMiss = nil
                     throw InAppError(422, "reference [\(ref)] settled after the snapshot and a real touch at its centre"
                         + " \(Self.describe(CGRect(origin: p, size: .zero))) now reaches it; nothing was sent — take a new snapshot and tap again",
                         reason: BridgeAPI.staleRefReason)
+                }
+                // SwiftUI のジェスチャは合成タッチを受け付けない(下の activate 不発の枝と同じ 501)。見えている部分へ移した回はここが最初の確かめ
+                if deferredHandOff, let node = targetNode,
+                   AppUIFramework(rawValue: self.uiFramework)?.rejectsSyntheticTap(nodeIsView: node is UIView) == true {
+                    note = nil
+                    delivery = nil
+                    hitAreaMiss = nil
+                    throw InAppError(501, "a synthetic touch on the visible part of this SwiftUI element would be silently ignored;"
+                        + " nothing was sent. inapp-boost mode hands it to the XCUITest bridge")
                 }
                 before = InAppRenderCatchUp.pixelPrint(window)
                 self.synthTap(window, p)
@@ -912,6 +942,7 @@ final class FTInAppBridge {
             if let orig = self.frames[ref],
                abs(fresh.frame.midX - orig.midX) + abs(fresh.frame.midY - orig.midY) <= 120 {
                 freshTapPoint = CGPoint(x: fresh.frame.midX, y: fresh.frame.midY)
+                freshTapFrame = fresh.frame
             }
         }
         /// 撃ち直しをしないフレームワーク(retriesUnfiredActivate == false)の不発。
@@ -953,6 +984,7 @@ final class FTInAppBridge {
                     finish(window)
                     return
                 }
+                activateRefused = true
             }
             guard remaining > 1 else {
                 synthFallback(window)
@@ -1010,6 +1042,7 @@ final class FTInAppBridge {
                 finish(window)
                 return
             }
+            activateRefused = true
             // SwiftUI の合成タッチは onTapGesture / Button のジェスチャを発火しない(無言の空振りになる)。
             // 501 でホストに XCUITest の座標タップへ回させる(UIKit / RN は合成タッチが効く形があるので対象外)
             if AppUIFramework(rawValue: self.uiFramework)?.rejectsSyntheticTap(nodeIsView: node is UIView) == true {
@@ -1313,13 +1346,38 @@ final class FTInAppBridge {
 
     /// 上限まで「移った」と答えなければ断る(まだ何も書いていない。ホストは XCUITest で行う)
     private func requirePageFocusMoved(_ page: WKWebView?, action: String) throws {
-        guard let page else { return }
+        guard let page, !pageFocusMoved(page) else { return }
+        throw InAppError(409, "the web page's focus did not move to the tapped field, so \(action) would act on another field")
+    }
+
+    /// `InAppPageFocus.swift`(ホストが別の経路で押した欄)と共有。main から呼ばない(ページの答えが main へ戻る)
+    func pageFocusMoved(_ page: WKWebView) -> Bool {
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
         while InAppWebViewDOM.focusMoved(webView: page, by: deadline) != true {
-            guard Date() < deadline else {
-                throw InAppError(409, "the web page's focus did not move to the tapped field, so \(action) would act on another field")
-            }
+            guard Date() < deadline else { return false }
             Thread.sleep(forTimeInterval: 1.0 / 60)
+        }
+        return true
+    }
+
+    /// 欄を指定しない打鍵・消去の前: 受け口が Web(ページ全体に1つ)なら、ページに焦点があることを聞く。無ければ `insertText:` は
+    /// どこにも入らないのに成功する。待つのは焦点が無いと答えた間だけ・答えないページは通す
+    private func requireFocusOnPage(action: String) throws {
+        let web: WKWebView? = mainSync {
+            guard let receiver = FTCurrentTextReceiver() as? UIView,
+                  let content = NSClassFromString("WKContentView"), receiver.isKind(of: content) else { return nil }
+            var view: UIView? = receiver
+            while let current = view, !(current is WKWebView) { view = current.superview }
+            return view as? WKWebView
+        }
+        guard let web else { return }
+        let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
+        while InAppWebViewDOM.hasFocus(webView: web, by: deadline) == false {
+            guard Date() < deadline else {
+                throw InAppError(409, "did not \(action): no field on the web page has the focus, so nothing would change."
+                    + " Tap the input field first, or name the field in the step")
+            }
+            Thread.sleep(forTimeInterval: FocusWait.pollSeconds)
         }
     }
 
@@ -1389,6 +1447,8 @@ final class FTInAppBridge {
         // 追記になる(inapp F5)ので、同じ状況だけ挿入の直前に空にして本物と揃える
         var replacesSecureText = false
         var tappedField = false
+        // 直前の tap が入力欄を叩いた欄指定なしの打鍵は、カーソルが叩いた点(値の途中・途中の行)にある
+        let followsFieldTap = req.ref == nil && lastRefTap?.tappedInput == true
         if req.ref == nil { lastRefTap = nil }
         if let ref = req.ref {
             restAfterNearbyPageTap(ref: ref, x: nil, y: nil, retaps: { self.retapsBeforeText(ref: ref) })
@@ -1412,6 +1472,8 @@ final class FTInAppBridge {
             try requirePageFocusMoved(page, action: "type")
             replacesSecureText = mainSync { Self.refocusedSecureFieldHasText(before: before) }
             tappedField = true
+        } else {
+            try requireFocusOnPage(action: "type")
         }
         // 末尾の改行1つは本文と分けて **pressEnter と同じ経路**へ流す(「type の末尾改行 = pressEnter」が
         // 契約。Compose は "\n" 完全一致の insertText でだけ IME アクションに変換し、UITextField は
@@ -1433,7 +1495,8 @@ final class FTInAppBridge {
             if replacesSecureText { _ = FTClearTextInFirstResponder() }
             // ref 付きは自分の合成タップの後なので、キャレットは常に末尾へ畳む(同じ欄への続けての type は同じ点への
             // 2連タップ = ダブルタップで語/全文が選択され、insertText が選択範囲を置換した。xcuitest の追記と揃える)
-            if tappedField { FTMoveCursorToEndInFirstResponder() }
+            // 直前の tap で欄を叩いた欄指定なしの打鍵も同じ(replace: false は内容の後ろへ足す)
+            if tappedField || followsFieldTap { FTMoveCursorToEndInFirstResponder() }
             if hasTrailingNewline {
                 inserted = FTInsertTextIntoFirstResponder(main)
                 // Return の無いキーボードの欄には Enter を合成しない(人が押せない。pressEnter と同じ判定)
@@ -1476,7 +1539,7 @@ final class FTInAppBridge {
     private func handleClear(_ body: Data) throws -> InAppHTTPServer.Response {
         let req = try decode(ClearRequest.self, body)
         if req.ref == nil { lastRefTap = nil }
-        var focusRecord: (targetID: String?, before: ReceiverMark?)?
+        var focusRecord: (targetID: String?, before: ReceiverMark?, tappedInput: Bool)?
         if let ref = req.ref {
             restAfterNearbyPageTap(ref: ref, x: nil, y: nil, retaps: { self.retapsBeforeText(ref: ref) })
             try requireExpectedRef(ref, expect: req.expect)
@@ -1502,7 +1565,9 @@ final class FTInAppBridge {
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
                                   page: page, action: "clear")
             try requirePageFocusMoved(page, action: "clear")
-            focusRecord = (targetID, focusedFrom)
+            focusRecord = (targetID, focusedFrom, textInputRefs.contains(ref))
+        } else {
+            try requireFocusOnPage(action: "clear")
         }
         var cleared = false
         try performWithSettle { _ in cleared = FTClearTextInFirstResponder() }
@@ -1735,11 +1800,15 @@ final class FTInAppBridge {
             }
             // 余地なし = 端。no-op で 200 を返し、**動かしていないので整定も待たない**。
             // **端送りならその事実を返す**(ホストが署名の2回不変を待たずに切り上げられる)
-            guard let scrollView = Self.target(scrollViews, direction: req.direction, path: req.path,
-                                               centre: CGPoint(x: window.bounds.midX, y: window.bounds.midY)) else {
+            let centre = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+            guard let scrollView = Self.target(scrollViews, direction: req.direction, path: req.path, centre: centre) else {
                 atEdge = req.edge == true
-                let candidates = scrollViews.prefix(4).map { Self.describeScrollView($0, in: window) }.joined(separator: ", ")
-                swipeNote = "in-app swipe: no scroll view takes this path; candidates: \(candidates)"
+                // 逆の向きなら同じ選び方で動く一覧がある = 端に着いているだけ。無ければ、この経路を取る一覧そのものが無い
+                let ended = Self.target(scrollViews, direction: req.direction.inContentSpace(flipX: true, flipY: true),
+                                        path: req.path, centre: centre)
+                swipeNote = FTSwipeDirection.inAppSwipeWithoutRoomNote(
+                    ended: ended.map { Self.describeScrollView($0, in: window) },
+                    candidates: scrollViews.prefix(4).map { Self.describeScrollView($0, in: window) }.joined(separator: ", "))
                 return false
             }
             let offsetBefore = scrollView.contentOffset

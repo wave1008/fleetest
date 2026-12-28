@@ -58,6 +58,11 @@ extension StepExecutor {
                 uncoveredHit = true
             }
         }
+        if isAndroid, let primary = point, primary.source == .tree, let child = primaryChild,
+           let free = LinkTextLocator.androidWrappedPoint(of: child, paragraph: element, in: snapshot.elements, scale: driver.pointScale) {
+            point = free
+            uncoveredHit = true
+        }
         // どちらの木にも無くて OCR が要るのに OCR が使えない環境(macOS 26)は、撮る前に断る(「読めなかった」と言わない)
         if point == nil, !OCRSupport.isSupported {
             return StepOutcome(status: failed(.notFound, Self.linkTextOCRUnsupportedMessage(linkText: linkText, element: element)))
@@ -74,13 +79,13 @@ extension StepExecutor {
         if point == nil {
             // コンパイルを待つ(待った分は DeadlineExclusion が締め切りから差し引く。テキストの可視性検証の OCR と同じ使い方)
             let compileStart = lookupClock.now
-            _ = await RegionText.awaitModelCompile(mode: .on)
+            let compiled = await RegionText.awaitModelCompile(mode: .on)
             // コンパイルの待ちは締め切りから外す(DeadlineExclusion)ので、読み直しの予算にも数えない
             let compileWait = lookupClock.now - compileStart
             let clock = ContinuousClock()
             let stepStart = clock.now - (lookupClock.now - lookupStart - compileWait)
             var roundStart = clock.now
-            if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, phase: &phase,
+            if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, compiled: compiled, phase: &phase,
                                                 point: &point, lines: &ocrLines, attempts: &ocrAttempts, blanks: &blankShots, unsettled: &unsettledShots) {
                 return failure
             }
@@ -105,7 +110,7 @@ extension StepExecutor {
                     let readerUp = allShotsBlank ? true : await RegionText.readerCheckWithoutOverlap() != .dead
                     guard readerUp else { roundMs = DurationConversion.milliseconds(clock.now - roundStart); continue }
                     blankShots = 0
-                    if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, phase: &phase,
+                    if let failure = try await ocrRound(linkText, element: element, snapshot: snapshot, compiled: compiled, phase: &phase,
                                                         point: &point, lines: &ocrLines, attempts: &ocrAttempts,
                                                         blanks: &blankShots, unsettled: &unsettledShots) {
                         return failure
@@ -195,7 +200,7 @@ extension StepExecutor {
 
     /// OCR の1周: 最大 `ocrShotAttempts` 回撮って読む。位置が決まるか、文字が読めたら(= その絵にリンクの語が無い)止める。
     /// 戻り値は OCR が固まったときの失敗(それ以外は nil)
-    private func ocrRound(_ linkText: String, element: ElementInfo, snapshot: SnapshotResponse,
+    private func ocrRound(_ linkText: String, element: ElementInfo, snapshot: SnapshotResponse, compiled: RegionText.ModelCompileWaitOutcome,
                           phase: inout PhaseAccumulator, point: inout LinkTextLocator.Point?, lines: inout [String],
                           attempts: inout Int, blanks: inout Int, unsettled: inout Int) async throws -> StepOutcome? {
         let clock = ContinuousClock()
@@ -217,7 +222,7 @@ extension StepExecutor {
             guard case .value(let located) = outcome else {
                 return StepOutcome(status: failed(.timeout,
                     "cannot find the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)):"
-                        + " OCR did not finish within \(LinkTextLocator.ocrBudget) (the text recognizer is stuck)"))
+                        + " " + LinkTextLocator.ocrTimedOutText(afterCompileWait: compiled)))
             }
             attempts += located?.attempts ?? 0
             // **iOS は読みが要素のテキストと一致しない絵を撮り直す**(押し込みの遷移の途中 = 木は行き先の枠・絵は動いている途中。

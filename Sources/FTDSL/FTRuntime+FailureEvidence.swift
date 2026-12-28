@@ -188,7 +188,7 @@ extension FTDriveCore {
     /// 居なかったアプリの表示行。どのアプリのことかを各アプリの先頭行に添える
     private func collectProcessEvidence() -> [String] {
         Self.processEvidenceBundleIDs(lastLaunched: executor.lastLaunchedAppBundleID, appUnderTest: appBundleID,
-                                      life: appUnderTestLife, otherAppsStopped: otherAppsStopped)
+                                      life: appUnderTestLife, otherAppsStopped: otherAppsStopped.union(launchRefusedApps))
             .flatMap { bundleID -> [String] in
                 let lines = appProcessEvidence?(AppProcessEvidenceRequest(
                     bundleID: bundleID,

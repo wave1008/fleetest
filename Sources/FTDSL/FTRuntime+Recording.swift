@@ -44,6 +44,7 @@ extension FTDriveCore {
     /// command: DSL のコマンド名(`tap` / `exist` …)。**説明文から切り出さない**ために運ぶ。
     /// failureKind: 失敗の素性(`StepFailureKind`)。failed 以外では常に nil
     func recordStep(description: String, status: StepResult.Status, file: String, line: Int,
+                    directSelector: String? = nil,
                     launchedBundleID: String? = nil, stoppedBundleID: String? = nil,
                     durationMs: Int? = nil, snapshotMs: Int? = nil,
                     actionMs: Int? = nil, waitMs: Int? = nil,
@@ -158,6 +159,7 @@ extension FTDriveCore {
         // false は載せない(notes と同じ流儀)—— 毎ステップ流れる NDJSON で大多数の「入らなかった」を書くと帯域だけ食う
         event.guarded = guarded ? true : nil
         event.command = command
+        event.directSelector = directSelector
         event.response = response
         if let taken = actionCounter?.take(), taken > 0 { event.actions = taken }
         // 素性は失敗にだけ付ける(呼び出し側が誤って渡しても落とす)

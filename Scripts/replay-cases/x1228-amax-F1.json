@@ -1,0 +1,47 @@
+{
+  "id": "x1228-amax-F1",
+  "finding": "相対セレクタが基準自身の中の文字を隣と読み、基準自身を押す(Compose のメニュー・プルダウン・画面の下端で切れた行・分割ボタン)",
+  "platform": "android",
+  "redNote": "直す前(版 10735efe7・M1Max Android・2026-12-28)の赤: menu=copy 3/3(MCP)+1/1(DSL)、fruit=apple 1/1(MCP)+1/1(DSL)",
+  "rounds": 3,
+  "setup": [],
+  "reset": [],
+  "forms": [
+    {
+      "name": "メニューの コピー:below は 共有",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex",
+            "steps": "tap '#nav_menu' scroll: .down; tap '#btn_open_menu'; tap 'コピー:below'"
+          }
+        ]
+      ],
+      "expect": [
+        "menu=share"
+      ],
+      "reject": [
+        "menu=copy"
+      ]
+    },
+    {
+      "name": "プルダウンの りんご:below は バナナ",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex",
+            "steps": "tap '#nav_menu' scroll: .down; tap '#field_fruit'; tap 'りんご:below'"
+          }
+        ]
+      ],
+      "expect": [
+        "fruit=banana"
+      ],
+      "reject": [
+        "fruit=apple"
+      ]
+    }
+  ]
+}

@@ -154,6 +154,10 @@ extension StepExecutor {
                                                          remedy: ScrollFrameRemedy(action: step.action, finger: direction)))
                 stopped = split.fact
                 extraRemedyLines += split.remedyLines
+            } else if result?.contentEverMoved == true, let lists = result?.listsNeverScrolled, !lists.isEmpty {
+                let note = ScrollSearchVerdict.listsNeverScrolledNote(lists, remedy: ScrollFrameRemedy(action: step.action, finger: direction))
+                stopped = " (the content stopped moving, but \(note.fact))"
+                stoppedRemedy = "Raising maxSwipes will not help; " + note.remedy
             } else if result?.contentEverMoved == true {
                 stopped = " (the scroll area reached its end — the content stopped moving)"
                 stoppedRemedy = "Raising maxSwipes will not help."
@@ -219,6 +223,12 @@ extension StepExecutor {
                 : Double(limit) >= ArgumentBounds.swipeCountCeiling
                 ? "\(limit) swipes is the ceiling: scroll part of the way first, or search from nearer the target."
                 : "Raise maxSwipes (now \(limit)) to search further."
+            // 本数を上げても、一覧の外から始まる払いは同じ所を送る
+            if let lists = result?.listsNeverScrolled, !lists.isEmpty {
+                let note = ScrollSearchVerdict.listsNeverScrolledNote(lists, remedy: ScrollFrameRemedy(action: step.action, finger: direction))
+                stopped += " (\(note.fact))"
+                stoppedRemedy = note.remedy.prefix(1).uppercased() + note.remedy.dropFirst()
+            }
         } else {
             stopped = ""
             // 上限が止まりの判定(`unmovedRoundsToStopSearch`)より先に尽きた回(maxSwipes: 1 など)は上の分岐を通らない。
@@ -226,6 +236,11 @@ extension StepExecutor {
             if result?.contentEverMoved != true, result?.coverHint == nil, !frontAlert, let dialog = ownDialog() {
                 stopped = FailureTextLayout.splitRemedy(dialog).fact
                 stoppedRemedy = "If the target is behind it, close the dialog first — swipes do not reach what is behind it."
+            }
+            if result?.contentEverMoved == true, let lists = result?.listsNeverScrolled, !lists.isEmpty {
+                let note = ScrollSearchVerdict.listsNeverScrolledNote(lists, remedy: ScrollFrameRemedy(action: step.action, finger: direction))
+                stopped = " (\(note.fact))"
+                stoppedRemedy = note.remedy.prefix(1).uppercased() + note.remedy.dropFirst()
             }
         }
         // シート展開のヒント: 半開ボトムシート内のリストは容器が動いても中身は動かず、「動かなくなった」だけではシートの状態に気付けない。
@@ -293,7 +308,8 @@ extension StepExecutor {
             ? " (it did not sweep back the opposite way: after every scroll, at least two rows of the previous read were still wholly"
               + " inside the scroll area, so it judged that no row was passed over; anything that appears only when scrolling back was not searched)"
             : ""
-        if result?.reverseSweepWithheldNoOvershoot == true
+        // 一度も送られなかった一覧がある回は、逆向きでなくその一覧を名指す
+        if result?.listsNeverScrolled.isEmpty != false, result?.reverseSweepWithheldNoOvershoot == true
             || (result?.reverseSweepRan == true && result?.reverseSweepMovedNothing != true && !targetStayedCovered) {
             extraRemedyLines += FailureTextLayout.remedyLine(
                 "If the element is on that side, search with \(step.action == "scrollTo" ? "direction" : "scroll"): .\(direction.rawValue)")
@@ -342,6 +358,7 @@ extension StepExecutor {
         if keypadPopoverTreeThisStep != nil || snapshot.map(KeypadPopover.hidesApp) == true {
             return " (\(KeypadPopover.fact))" + FailureTextLayout.remedyLine(KeypadPopover.remedy)
         }
+        if askFlutterDialog, let closed = closedWithInterruptionHint() { return closed }
         let scope = Self.scopeReasonHint(step, snapshot?.elements, isAndroid: isAndroid, framework: uiFramework)
         if !scope.isEmpty { return scope }
         if let inModal = Self.scopeIsTheModalHint(step, snapshot) { return inModal }

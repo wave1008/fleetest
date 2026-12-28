@@ -103,7 +103,9 @@ class ジェスチャが正しく検出されること {
                     tap("#nav_gesture")
                     // x=540(≈0.5w)は ui-contract §ジェスチャ画面の「中央列 x=0.5w を空ける」制約により
                     // ボタンが置かれていない帯。座標スワイプの始点・終点として安全に使える
-                    swipePointToPoint(startX: 540, startY: 1500, endX: 540, endY: 700, durationSeconds: 0.3)
+                    // 値は高さの小さい画面(タブレットの横向き・720x1280)でもパッドの内側に入りボタンに当たらないもの
+                    // (DSL は要素の枠を読めないので固定値)
+                    swipePointToPoint(startX: 540, startY: 900, endX: 540, endY: 400, durationSeconds: 0.3)
                 }.expectation {
                     select("#txt_swipe_dir").textIs("swipe=up")
                 }
@@ -149,7 +151,7 @@ class ジェスチャが正しく検出されること {
                     select("#txt_double_count").textIs("double=1")
                 }.action {
                     // 座標形(`doubleTap(x:y:)`)も同じ経路で届く。点は #pad_map(コンテンツ領域いっぱい)の中央付近
-                    doubleTap(x: 540, y: 1200)
+                    doubleTap(x: 540, y: 900)
                 }.expectation {
                     select("#txt_double_count").textIs("double=2")
                 }

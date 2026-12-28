@@ -49,6 +49,7 @@ SWIFT_SOURCES=(
   Sources/DisplayHeartbeat.swift
   Sources/InAppTapProbe.swift
   Sources/InAppTouchLands.swift
+  Sources/InAppPageFocus.swift
   Sources/InAppBridge.swift
 )
 

@@ -45,6 +45,8 @@ expectation {
   (Android の全画面のキーボードが窓ごと隠した場合を含む)とき、`ifCanSelect` と `select` は
   「無い」と読まず、`notExist` と同じく「判定できない」で失敗します。シート・メニュー・
   ダイアログの裏では、分岐は「無い」のままで、ステップに注記 `absence-behind-modal` が付きます。
+  Android で、シナリオが別のアプリへ切り替えていないのに、アプリが前面から外れていたときも、分岐は「無い」のままで、
+  注記 `absence-checked-on-another-app` が付きます。
 - 値や画面の状態による分岐は2つです — 既に読んだ値に対する素の Swift `if` と、
   「画面に出ているか」に対する `ifCanSelect` です。
 - `ios { }` / `android { }` は、両 OS で共有するシナリオの中に片方の OS だけに当てはまる

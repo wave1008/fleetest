@@ -348,6 +348,32 @@ public enum WebViewDOM {
           if ((role !== "" && role !== "link" && role !== "image") || !isInlineBox(el)) return false;
           return kidsOf(el).every(function(kid) { return flows(kid, budget); });
         }
+        // 囲みのある1つの箱か(札・ボタン。箱だけを包んだ枠も)。行内に流れる背景(`<code>`・蛍光ペン)と、背景を文字の形に切り抜いた物
+        // (グラデーションの文字)は、文字の飾り
+        function isBoxPart(n) {
+          if (n.nodeType !== 1 || isHidden(n) || squash(writtenText(n)) === "") return false;
+          var s = css(n);
+          if (s.display === "inline-block" && isBoxed(n, s) && s.webkitBackgroundClip !== "text") return true;
+          if (hasBareText(n) || joined(n, "::before") + joined(n, "::after") !== "") return false;
+          return kidsOf(n).every(function(k) { return squash(writtenText(k)) === "" || isBoxPart(k); });
+        }
+        // 直に文字を書いた塊の中身。boxes = 文と別の1つに見える箱。前後とも同じ行の文字に挟まれた箱(「[Enter] を押す」の途中のキー)は文の一部。
+        // 欄の名前は分けない(欄は全体の文字を名前に持つ。分けると `名前:belowInput` の基準が欄だけになり、次の欄へ打つ)
+        function sentenceOf(el) {
+          var kids = Array.prototype.filter.call(nodesOf(el), function(n) { return n.nodeType === 3 || (n.nodeType === 1 && !isHidden(n)); });
+          var inFlow = kids.map(function(n) { return n.nodeType === 3 || flows(n, { count: 0 }); });
+          var boxed = kids.map(function(n, i) { return inFlow[i] && isBoxPart(n); });
+          function textBeside(i, step) {
+            for (var j = i + step; kids[j]; j += step) {
+              if (!inFlow[j] || (kids[j].nodeType === 1 && tagOf(kids[j]) === "br")) return false;
+              if (!boxed[j] && squash(writtenText(kids[j])) !== "") return true;
+            }
+            return false;
+          }
+          var boxes = boxed.map(function(b, i) { return b && !(textBeside(i, -1) && textBeside(i, 1)); });
+          if (boxes.indexOf(true) >= 0 && isTied(el)) boxes = boxes.map(function() { return false; });
+          return { kids: kids, inFlow: inFlow, boxes: boxes, split: boxes.indexOf(true) >= 0 };
+        }
         function textRects(node) {
           // 差し込み口と影の木の持ち主は、範囲で囲んでも描かれている中身に届かない
           if (node.nodeType === 1 && (node.shadowRoot || tagOf(node) === "slot")) {
@@ -360,7 +386,7 @@ public enum WebViewDOM {
         // 直に文字を持たない塊を、文字を持つ要素の単位に分ける。文の流れでなければ null。
         // row = flex の横並び(子は display が block になるので、直下だけは表示の種類を問わない)
         function unitsOf(el, row) {
-          var budget = { count: 0 }, found = { units: [], marked: false, link: false, image: false }, before = [], broken = false;
+          var budget = { count: 0 }, found = { units: [], marked: false, link: false, image: false, split: false }, before = [], broken = false;
           function gather(parent, box, direct) {
             return Array.prototype.every.call(nodesOf(parent), function(node) {
               if (node.nodeType === 3) { before.push(node); return true; }
@@ -379,6 +405,7 @@ public enum WebViewDOM {
               var fine = kidsOf(node).every(function(kid) { return flows(kid, budget); });
               if (!fine) return false;
               if (holdsPart(node)) found.marked = true;
+              if (hasBareText(node) && sentenceOf(node).split) found.split = true;
               found.units.push({ el: node, box: own, spaces: before, broken: broken });
               before = []; broken = false;
               return true;
@@ -396,7 +423,7 @@ public enum WebViewDOM {
         // 見た目で分かれた部品か。文字のスタイルが違う・囲みが違う・改行・語の間の空白より広く空いている。
         // 0.25em = 欧文の空白1つ分の幅。文の空白そのものは引いてから比べるので、文の途中では 0 になる
         function looksApart(el, found, row) {
-          if (found.marked || found.link) return true;
+          if (found.marked || found.link || found.split) return true;
           return found.units.some(function(b, i) {
             if (i === 0) return false;
             var a = found.units[i - 1], sa = css(a.el), sb = css(b.el);
@@ -643,6 +670,13 @@ public enum WebViewDOM {
           t.width = t.right - t.left; t.height = t.bottom - t.top;
           return t;
         }
+        // trimmed の枠を node に載せる。枠の縁で詰めた回だけ、詰める前の枠を whole に残す(1 CSS px までは端数)
+        function fit(node, rect, seen) {
+          var t = trimmed(rect, seen);
+          if (!node.whole && (rect.right - rect.left - t.width > 1 || rect.bottom - rect.top - t.height > 1))
+            node.whole = { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top };
+          node.x = t.left; node.y = t.top; node.width = t.width; node.height = t.height;
+        }
         function cuts(p) {
           if (p === document.documentElement || (p === document.body && scrollers.indexOf(p) < 0)) return false;
           var s = css(p);
@@ -717,6 +751,21 @@ public enum WebViewDOM {
           return ["up", "down", "left", "right"].filter(function(d) { return own.indexOf(d) >= 0 || extra.indexOf(d) >= 0; });
         }
 
+        // 塗る物が上に乗って載せなかった文字(暗幕・固定の帯の下)。XCUITest の木はこれも残して押せると答える = ホストが採らない根拠
+        var covered = [];
+        function isPaintedOver(el, x, y) {
+          var stack = stackAt(document, x, y);
+          for (var i = 0; i < stack.length; i++) {
+            var e = stack[i];
+            if (holds(el, e) || holds(e, el)) return false;
+            if (paints(e)) return true;
+          }
+          return false;
+        }
+        function reportCovered(el, label, box) {
+          if (label && covered.length < MAX_NODES && isPaintedOver(el, (box.left + box.right) / 2, (box.top + box.bottom) / 2))
+            covered.push({ label: label, x: box.left, y: box.top, width: box.width, height: box.height });
+        }
         var nodes = [];
         var MAX_NODES = 400;   // ホスト側の上限(120)より多めに採り、絞り込みはホストへ任せる
         var stopped = false;
@@ -734,11 +783,13 @@ public enum WebViewDOM {
           }
           if (!hit && !hittable(el, box, control)) {
             box = control ? uncovered(el, box) : null;
-            if (!box) return -1;
+            if (!box) {
+              reportCovered(el, node.label, overlap(rect, seen));
+              return -1;
+            }
             rect = box;
           }
-          rect = trimmed(rect, seen);
-          node.x = rect.left; node.y = rect.top; node.width = rect.width; node.height = rect.height;
+          fit(node, rect, seen);
           // 送れる枠を跨ぐ親子は作らない(木は枠ごとに並べる)
           if (host >= 0 && nodes[host].within === node.within) node.host = host;
           nodes.push(node);
@@ -771,11 +822,59 @@ public enum WebViewDOM {
         // 見た目の label が代わりに載る、隠した欄
         function isStoodFor(el) { return tagOf(el) === "input" && /^(checkbox|radio|file)$/.test(el.type) && !!standIn(el) && isUndrawn(el); }
         function visitKids(el, host) { kidsOf(el).forEach(function(kid) { visit(kid, host); }); }
-        // 文の中の部品だけを載せる(文の途中の飾りは載せない)
-        function visitParts(el, host) {
+        // 文の中の部品だけを載せる。styled = 書式の違う部分(太字・大きい数字)も載せる(文とその部分の両方で指せる = DR-390)
+        function visitParts(el, host, styled) {
           if (isHidden(el) || tagOf(el) === "svg") return;
           if (isPart(el)) return visit(el, host);
-          kidsOf(el).forEach(function(kid) { visitParts(kid, host); });
+          if (styled && TEXT_STYLES.some(function(k) { return css(el)[k] !== css(up(el))[k]; })) {
+            var text = squash(writtenText(el));   // ふりがなは空
+            // 文の全体が同じ書式なら、同じ文字を2度出さない
+            var at = text === "" || text === nodes[host].label ? -1 : addText(el, text, frameOf(el), host, true, false);
+            if (at >= 0) { nodes[at].part = true; host = at; }
+          }
+          // 大きい数字の中の小さい単位(「合計 <strong>12,840<small>円</small></strong>」)
+          if (styled && hasBareText(el)) return visitPieces(el, sentenceOf(el).kids, host);
+          kidsOf(el).forEach(function(kid) { visitParts(kid, host, styled); });
+        }
+        // 文の中身。改行で分かれていれば行ごとの部分を置き、その中を載せる
+        function visitInside(el, run, host) {
+          var lines = linesOf(el, run);
+          lines.forEach(function(line) {
+            var own = addText(el, squash(line.map(writtenText).join("")), rectAround(line), host, false, false);
+            if (own >= 0) nodes[own].part = true;
+            visitPieces(el, line, own >= 0 ? own : host);
+          });
+          if (lines.length === 0) visitPieces(el, run, host);
+        }
+        // 文(または1行)の中身。同じ書体で大きさの違う要素があれば(`<code>` は書体も違う)、親に直に書いた側(「12,840<small>件</small>」の 12,840)も部分として載せる
+        function visitPieces(el, list, host) {
+          function differs(n) { return n.nodeType === 1 && squash(writtenText(n)) !== "" && css(n).fontSize !== css(el).fontSize && css(n).fontFamily === css(el).fontFamily; }
+          var sized = list.some(differs) && !isPressable(el) && !isTied(el), piece = [];
+          function flush() {
+            var text = squash(piece.map(writtenText).join("")), own = -1;
+            if (sized && text !== "") own = addText(el, text, rectAround(piece), host, false, false);
+            if (own >= 0) nodes[own].part = true;
+            piece.forEach(function(n) { if (n.nodeType === 1) visitParts(n, own >= 0 ? own : host, true); });
+            piece = [];
+          }
+          list.forEach(function(n) {
+            if (!differs(n)) { piece.push(n); return; }
+            flush();
+            visitParts(n, host, true);
+          });
+          flush();
+        }
+        // `<br>` で分けた行。全体を1つとして指す物(押せる物・欄の名前)と、1行だけの文では空
+        function linesOf(el, run) {
+          var lines = [[]];
+          run.forEach(function(n) { if (n.nodeType === 1 && tagOf(n) === "br") lines.push([]); else lines[lines.length - 1].push(n); });
+          lines = lines.filter(function(line) { return squash(line.map(writtenText).join("")) !== ""; });
+          return lines.length < 2 || isPressable(el) || isTied(el) ? [] : lines;
+        }
+        function rectAround(list) {
+          var range = document.createRange();
+          range.setStartBefore(list[0]); range.setEndAfter(list[list.length - 1]);
+          return range.getBoundingClientRect();
         }
         // 塊で組んだカードや、絵だけの押せる物。中に別の部品があれば、まとめない(部品のほうを押す)。1つでも載せたら true。
         // 50 = 1つの押せる物に入る要素の数の足切り(超える物は画面の一部)
@@ -793,9 +892,13 @@ public enum WebViewDOM {
           if (at < 0) return false;
           addBadges(el, frameOf(el), at);
           visitKids(el, at);
-          // 全体と同じ1つの文字だけなら、2度出さない
-          var only = nodes.length === at + 2 ? nodes[at + 1] : null;
-          if (only && only.role === "staticText" && only.label === node.label && !only.identifier) nodes.pop();
+          // 全体と同じ1つの文字だけなら、2度出さない(その中の部分は全体の子にする)
+          var only = nodes[at + 1];
+          if (only && only.role === "staticText" && only.label === node.label && !only.identifier && (nodes.length === at + 2 || only.host === at)
+            && nodes.slice(at + 2).every(function(n) { return n.part; })) {
+            nodes.splice(at + 1, 1);
+            for (var i = at + 1; i < nodes.length; i++) if (nodes[i].host > at) nodes[i].host--;
+          }
           return true;
         }
         // 押せるカードの上に置いた、絵だけの物(写真の角のハート)。指の形はカードから受け継ぐので、自分の印を持たない。
@@ -835,34 +938,44 @@ public enum WebViewDOM {
           var at = addText(el, squash(written(el)), frameOf(el), host, true, !apart || pressable);
           if (at < 0) return false;
           if (apart || (row && !pressable)) visitKids(el, at);
-          else kidsOf(el).forEach(function(kid) { visitParts(kid, at); });
+          else if (!pressable && !found.image && found.units.length === 1 && hasBareText(found.units[0].el)) {
+            // 文を1つの要素で包んだだけの塊。中は文と同じに載せる
+            var only = found.units[0].el;
+            visitInside(only, sentenceOf(only).kids, at);
+          } else kidsOf(el).forEach(function(kid) { visitParts(kid, at); });
           return true;
         }
         function addSentences(el, host) {
-          var kids = Array.prototype.filter.call(nodesOf(el), function(n) { return n.nodeType === 3 || (n.nodeType === 1 && !isHidden(n)); });
-          var inFlow = kids.map(function(n) { return n.nodeType === 3 || flows(n, { count: 0 }); });
+          var parsed = sentenceOf(el), kids = parsed.kids, inFlow = parsed.inFlow;
           var whole = inFlow.every(function(f) { return f; });
           if (!whole && addPressable(el, host)) return;
-          if (!whole) addBadges(el, frameOf(el), host);
+          function isLinked(list) { return list.some(function(n) { return n.nodeType === 1 && (roleOf(n) === "link" || holdsPart(n)); }); }
+          var kept = -1;
+          // 全体を1つとして指す物(id・押せる物・選ぶ物)は、箱を分けても全体を残し、分けた物をその子にする
+          if (whole && parsed.split && (idOf(el) || isPressable(el) || ariaRole(el) === "option" || markedOn(el) !== undefined)) {
+            kept = addText(el, squash(written(el)), frameOf(el), host, true, !isLinked(kids));
+            if (kept >= 0) host = kept;
+          }
+          if (parsed.split) whole = false;
+          if (!whole && kept < 0) addBadges(el, frameOf(el), host);
+          var texts = kids.filter(function(n, i) { return inFlow[i] && !parsed.boxes[i] && isWritten(n); });
           var run = [];
           function flush() {
             var parts = run.filter(function(n) { return n.nodeType === 1; }), at = -1;
             if (run.some(isWritten)) {
-              var linked = parts.some(function(n) { return roleOf(n) === "link" || holdsPart(n); });
+              var linked = isLinked(parts);
               var rect;
-              if (whole && !linked) rect = frameOf(el);
-              else {
-                var range = document.createRange();
-                range.setStartBefore(run[0]); range.setEndAfter(run[run.length - 1]);
-                rect = range.getBoundingClientRect();
-              }
-              at = addText(el, squash(whole ? written(el) : run.map(writtenText).join("")), rect, host, whole, !linked);
+              rect = whole && !linked ? frameOf(el) : rectAround(run);
+              // CSS で足した続きの文字(「¥」)は、最初と最後の文字に付ける(端に分けた箱があっても失わない)
+              var text = whole ? written(el) : (run.indexOf(texts[0]) >= 0 ? joined(el, "::before") : "") + run.map(writtenText).join("")
+                + (run.indexOf(texts[texts.length - 1]) >= 0 ? joined(el, "::after") : "");
+              at = addText(el, squash(text), rect, host, whole, !linked);
             }
-            parts.forEach(function(n) { if (at >= 0) visitParts(n, at); else visit(n, host); });
+            if (at >= 0) visitInside(el, run, at); else parts.forEach(function(n) { visit(n, host); });
             run = [];
           }
           kids.forEach(function(n, i) {
-            if (inFlow[i]) { run.push(n); return; }
+            if (inFlow[i] && !parsed.boxes[i]) { run.push(n); return; }
             flush();
             visit(n, host);
           });
@@ -1023,14 +1136,16 @@ public enum WebViewDOM {
           (inner.nodes || []).forEach(function(node, i) {
             if (nodes.length >= MAX_NODES) { stopped = true; return; }
             node.x = left + node.x * zoomX; node.y = top + node.y * zoomY; node.width *= zoomX; node.height *= zoomY;
+            if (node.whole) node.whole = { x: left + node.whole.x * zoomX, y: top + node.whole.y * zoomY, width: node.whole.width * zoomX, height: node.whole.height * zoomY };
             if (node.role === "scroller") { scrollers.push(null); areas.push(node); }
             var whole = { left: node.x, top: node.y, right: node.x + node.width, bottom: node.y + node.height };
             var box = overlap(whole, seen);
             // 枠の番号は送れる枠の出てきた順で数えるので、枠そのものは見えていなくても載せる
-            if (node.role !== "scroller" && (box.width < 2 || box.height < 2 || hitAt((box.left + box.right) / 2, (box.top + box.bottom) / 2) !== el)) return;
+            if (node.role !== "scroller" && (box.width < 2 || box.height < 2)) return;
+            if (node.role !== "scroller" && hitAt((box.left + box.right) / 2, (box.top + box.bottom) / 2) !== el) { reportCovered(el, node.label, box); return; }
             if (node.role === "scroller" && box.width >= 2 && box.height >= 2) { node.x = box.left; node.y = box.top; node.width = box.width; node.height = box.height; }
             // 中の窓の縁は、外から見れば枠の縁
-            if (node.role !== "scroller") { whole = trimmed(whole, seen); node.x = whole.left; node.y = whole.top; node.width = whole.width; node.height = whole.height; }
+            if (node.role !== "scroller") fit(node, whole, seen);
             node.within = node.within === undefined ? own.within : node.within + base;
             var parent = node.host === undefined ? host : moved[node.host];
             delete node.host;
@@ -1038,6 +1153,12 @@ public enum WebViewDOM {
             if (node.within === undefined) delete node.within;
             moved[i] = nodes.length;
             nodes.push(node);
+          });
+          // 中の窓が「塗る物の下」と申告した文字も、外側の座標で申告する
+          (inner.covered || []).forEach(function(c) {
+            var x = left + c.x * zoomX, y = top + c.y * zoomY;
+            var box = overlap({ left: x, top: y, right: x + c.width * zoomX, bottom: y + c.height * zoomY }, seen);
+            if (box.width >= 2 && box.height >= 2 && covered.length < MAX_NODES) covered.push({ label: c.label, x: box.left, y: box.top, width: box.width, height: box.height });
           });
         }
         visit(document.body, -1);
@@ -1066,7 +1187,7 @@ public enum WebViewDOM {
         try { moving = movingFor(); } catch (e) {}
         // 上限で打ち切った = まだ歩いていない要素が残っている(黙ると切り詰めた木を「これが全部」と読まれる)
         return { readyState: state, viewport: viewport, crossOriginFrames: crossOriginFrames, closedParts: closedParts, unread: unread,
-                 truncated: stopped, pageScroll: pageDirections(), moving: moving, nodes: nodes };
+                 truncated: stopped, pageScroll: pageDirections(), moving: moving, nodes: nodes, covered: covered };
         }
       try {
         return emit(read(window, document));
@@ -1116,12 +1237,22 @@ public enum WebViewDOM {
         /// JS が `MAX_NODES` で走査を打ち切ったとき true(読み手は木を切り詰めたと名乗る = truncatedCount を立てる)
         public var truncated: Bool?
         public var nodes: [Node]?
+        /// 上に塗る物が乗って `nodes` に載せなかった文字(同じサイトの iframe の中も含む)
+        public var covered: [CoveredText]?
         /// ページ自身がまだ送れる向き(up / down / left / right = 中身の動く向き)
         public var pageScroll: [String]?
         /// 文字を持つ部品の、終わりのある動きの残り時間 [ms](0 = 動いていない)
         public var moving: Double?
         /// JS 側で例外になったときだけ入る(この場合は XCUITest 経路へ落とす)
         public var error: String?
+    }
+
+    public struct CoveredText: Decodable, Sendable {
+        public var label: String
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
     }
 
     /// ピンチズーム時の可視ビューポート。scale=1・offset=0 が既定(未ズーム)。
@@ -1217,6 +1348,10 @@ public enum WebViewDOM {
         })()
         """
 
+    /// ページのどこかに焦点があるか。'none' = どこにも無い(打った文字はどこにも入らない)。中を読めない焦点
+    /// (別オリジンの iframe・閉じた shadow root)は要素そのものが残るので 'some'
+    public static let focusPresenceJavaScript = "(\(deepActiveElement)) ? 'some' : 'none'"
+
     /// 人に見えない欄か(大きさが無い・透明・ページの左の外へ追い出してある)。上の外は見ない(枠の中で上へ送られた普通の欄と区別できない)
     private static let unseen = """
         (function (el) {
@@ -1262,6 +1397,8 @@ public enum WebViewDOM {
         public var height: Double
         public var enabled: Bool?
         public var checked: Bool?
+        /// 文の一部だけを写した物(`ElementInfo.sentencePart`)
+        public var part: Bool?
         /// role "scroller"(ページの内側の、指で送れる枠)だけが持つ、まだ送れる向き。`typeName` はこの role に型を返さない =
         /// 木の組み立て(`WebViewDOM.elements`・`InAppWebViewDOM.build`)が "other" として載せる
         public var scroll: [String]?
@@ -1269,6 +1406,15 @@ public enum WebViewDOM {
         public var within: Int?
         /// この要素を中に含む載せた要素(文の全体・ボタン・リンク)の、`nodes` の中での番号。必ず自分より前。無ければ nil
         public var host: Int?
+        /// 中心が枠に隠れて、枠を見えている部分へ詰めた要素の、詰める前の枠(`ElementInfo.untrimmedFrame`)。詰めていなければ nil
+        public var whole: Box?
+    }
+
+    public struct Box: Decodable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
     }
 
     public static func decode(_ json: String) throws -> Payload {
@@ -1280,11 +1426,15 @@ public enum WebViewDOM {
     /// レイアウトビューポート基準なので、ピンチ中は素の値だと画面上の位置とずれる)。
     /// ここから先(ローカル → 画面)は UIView.convert が担う = 親のスケール/回転も含めて正しくなる。
     public static func localRect(_ node: Node, viewport: Viewport) -> FTRect {
+        localRect(x: node.x, y: node.y, width: node.width, height: node.height, viewport: viewport)
+    }
+
+    public static func localRect(x: Double, y: Double, width: Double, height: Double, viewport: Viewport) -> FTRect {
         let scale = viewport.scale > 0 ? viewport.scale : 1
-        return FTRect(x: (node.x - viewport.offsetLeft) * scale,
-                      y: (node.y - viewport.offsetTop) * scale,
-                      width: node.width * scale,
-                      height: node.height * scale)
+        return FTRect(x: (x - viewport.offsetLeft) * scale,
+                      y: (y - viewport.offsetTop) * scale,
+                      width: width * scale,
+                      height: height * scale)
     }
 
     /// `localRect`(可視ビューポートの左上が原点)の原点が WKWebView のローカル座標のどこにあるか(pt)。

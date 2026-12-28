@@ -31,11 +31,12 @@ public extension WebViewDOM {
         for (index, node) in nodes.enumerated() {
             let area = node.role == "scroller"
             guard let type = area ? "other" : typeName(role: node.role) else { continue }
-            let local = localRect(node, viewport: viewport)
-            var frame = FTRect(x: webViewFrame.x + local.x * density,
-                               y: webViewFrame.y + local.y * density,
-                               width: local.width * density,
-                               height: local.height * density)
+            func onScreen(_ local: FTRect) -> FTRect {
+                FTRect(x: webViewFrame.x + local.x * density, y: webViewFrame.y + local.y * density,
+                       width: local.width * density, height: local.height * density)
+            }
+            var frame = onScreen(localRect(node, viewport: viewport))
+            let whole = node.whole.map { onScreen(localRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height, viewport: viewport)) }
             frame = alignedToEdges(frame, of: webViewFrame, within: density)
             if let within = node.within, clips.indices.contains(within) {
                 let clip = clips[within]
@@ -48,7 +49,7 @@ public extension WebViewDOM {
             if area { clips.append(frame) }
             // 高さ・幅が 0 の要素は a11y 側の規約に合わせて落とす(SnapshotBuilder と同じ扱い)
             guard frame.width >= 1, frame.height >= 1 else { continue }
-            drawn.append(Drawn(node: node, index: index, type: type, frame: frame, area: area ? clips.count - 1 : nil))
+            drawn.append(Drawn(node: node, index: index, type: type, frame: frame, whole: whole, area: area ? clips.count - 1 : nil))
         }
         let hostDepths = BridgeAPI.keptDepths(keptParents: BridgeAPI.keptParents(parents: nodes.map(\.host), order: drawn.map(\.index)))
         for (at, depth) in hostDepths.enumerated() { drawn[at].hostDepth = depth }
@@ -64,7 +65,7 @@ public extension WebViewDOM {
                                    label: nilIfEmpty(node.label), value: nilIfEmpty(node.value),
                                    placeholder: nilIfEmpty(node.placeholder),
                                    enabled: node.enabled ?? true, frame: item.frame, depth: 1 + depth,
-                                   checked: node.checked, web: true))
+                                   checked: node.checked, web: true, untrimmedFrame: item.whole, sentencePart: node.part))
             if item.area != nil { out[out.count - 1].declareScroll(node.scroll ?? []) }
             ref += 1
         }
@@ -87,6 +88,7 @@ public extension WebViewDOM {
         var hostDepth = 0
         let type: String
         let frame: FTRect
+        let whole: FTRect?
         let area: Int?
     }
 

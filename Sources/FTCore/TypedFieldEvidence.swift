@@ -3,7 +3,7 @@
 
 import Foundation
 
-enum TypedFieldEvidence {
+public enum TypedFieldEvidence {
     /// Enter の前に焦点を持っていた欄の値が、後の木の同じ欄で変わったか(純粋)。同じ欄 = identifier(あれば)、無ければ枠の左上。
     /// 見つからない・前に焦点の欄が無ければ false(言えないことは言わない)
     static func focusedValueChanged(before: ElementInfo?, after: SnapshotResponse) -> Bool {
@@ -31,6 +31,25 @@ enum TypedFieldEvidence {
                 && x >= $0.frame.x && x <= $0.frame.x + $0.frame.width && y >= $0.frame.y && y <= $0.frame.y + $0.frame.height
         }
         return fields.count == 1 ? fields.first : nil
+    }
+
+    /// 欄の見出し等の文字(`staticText`)を指した入力の行き先 = その中心を含むただ1つの入力欄。人がその文字を押すと下の欄に焦点が移る
+    /// (RN の Paper の見出しは欄の子でなく、欄に重なる文字で来る)。ボタン等の型は対象外(押すと別の事が起きる)。
+    /// **文字が、欄を含まず欄からはみ出す入れ物(ダイアログ・シート・トースト)の中に在るなら nil**: 裏の欄は人の指では届かない
+    public static func fieldUnderText(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        guard element.type == "staticText",
+              TapTargetGeometry.typeTargetVerdict(element, in: elements) == .notATextField(positively: false),
+              let field = textInputUnderCentre(of: element, in: elements) else { return nil }
+        let around = Set(TapTargetGeometry.ancestors(of: field, in: elements).map(\.ref))
+        // 見出しの入れ物は欄の枠線の上へ文字の高さの分だけ出ることがある
+        let slack = element.frame.height
+        let inAnotherLayer = TapTargetGeometry.ancestors(of: element, in: elements).contains { box in
+            box.ref != field.ref && !around.contains(box.ref)
+                && (box.frame.x < field.frame.x - slack || box.frame.y < field.frame.y - slack
+                    || box.frame.x + box.frame.width > field.frame.x + field.frame.width + slack
+                    || box.frame.y + box.frame.height > field.frame.y + field.frame.height + slack)
+        }
+        return inAnotherLayer ? nil : field
     }
 
     /// 焦点の欄の枠の内側にあった文字付きの要素のうち、閉じた後の同じ欄の枠の内側に**同じ型・同じ文字で id だけ違う**要素が居るもの

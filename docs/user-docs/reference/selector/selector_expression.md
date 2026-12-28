@@ -22,7 +22,7 @@ Combination strength (tightest first): `&&` > `>>` > `||`.
 | `(Save\|OK)` / `text=(Save\|OK)` | **OR inside a filter**. Equivalent to `Save\|\|OK` (in a relative-selector argument you write the parentheses yourself: `:right((Save\|OK))`) |
 | `.button&&text!=Cancel` / `.button&&!Cancel` | **negated filter** (`!value` is the short form). `textContains!=`, `!#id`, `!.button` also work. **A clause of only a negation, or a negated ordinal, cannot be written** |
 | `.input` / `.widget` | type aliases (`.input` = textField\|secureTextField\|searchField, plus a multi-line field on a web page; `.widget` = `.input` plus button, staticText, switch and checkBox. There are no other aliases) |
-| `#list >> .clickable[2]` | **scope** (ancestor >> descendant). Ordinals are counted within the scope, so screen chrome or scroll position doesn't shift them. **The ancestor must be exposed in the app's accessibility tree** — a collapsed container (e.g. Flutter's `MergeSemantics`) hides its descendants and can't be scoped into |
+| `#list >> .clickable[2]` | **scope** (ancestor >> descendant). Ordinals are counted within the scope, so headers and tabs outside it don't shift them. **They count the elements in the tree at that moment**, so in a list that builds only its visible rows the same number points at a different row after scrolling (the note `ordinal-shifted-by-scroll` says so when a search with `scroll:` moved the list; point at rows of a scrolling list by `#id` or text). **The ancestor must be exposed in the app's accessibility tree** — a collapsed container (e.g. Flutter's `MergeSemantics`) hides its descendants and can't be scoped into |
 | `Notification:rightSwitch` | **relative selector** (**anchor comes first**). The nearest candidate in that direction within the anchor's band; fails if none matches — see [Relative selector](./relative_selector.md) |
 | `Quantity:right(2)` / `#a:below(.button&&Item)` / `Heading:right:belowButton` | ordinal / arbitrary filter / chained relative selector |
 | `<Change&&.button>:right(Quantity)` | anchor wrapped in `<...>` (optional, makes the anchor's extent easier to read) |
@@ -41,7 +41,7 @@ Combination strength (tightest first): `&&` > `>>` > `||`.
 | `.type` | `type=` | type name (lowercase first letter) |
 | `[n]` | `pos=n` | ordinal within the candidate set (1-origin) |
 | — | `value=` / `placeholder=` | value / placeholder (same match modes as `text`/`id`) |
-| — | `checked=true\|false` / `enabled=true\|false` | state (`checked=false` also matches elements with no checked state at all) |
+| — | `checked=true\|false` / `enabled=true\|false` | state (`checked=false` also matches elements with no checked state at all, except the text inside a checked control with the same label) |
 | `(a\|b)` | `text=(a\|b)` | **OR inside a filter** |
 | `!value` | `attr!=value` | **negated filter** |
 

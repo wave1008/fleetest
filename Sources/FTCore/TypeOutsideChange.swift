@@ -61,6 +61,17 @@ public enum TypeOutsideChange {
         }
     }
 
+    /// 打った文字が欄の placeholder と同じで、欄に入ったか。値の正規化は placeholder と同じ値を「未入力」と読むので、入っていても
+    /// 「値が変わらない」になる(E2E-iOS の `type("#field_single", "単一行")` = 欄自身の echo を別の欄へ入った証拠と取り違えて赤)。
+    /// 生の値が打つ前は違い、打った後に打った文字と同じになったときだけ言う(空の欄の value に placeholder を出す木では言えない)
+    public static func placeholderTextLanded(typed: String, field: ElementInfo, before: [ElementInfo], after: [ElementInfo]) -> Bool {
+        let typed = FlowMatchMode.normalizeInvisibleCharacters(typed)
+        guard !typed.isEmpty, let was = TypeReadback.match(of: field, in: before), let now = TypeReadback.match(of: field, in: after),
+              FlowMatchMode.normalizeInvisibleCharacters(now.placeholder ?? "") == typed else { return false }
+        return FlowMatchMode.normalizeInvisibleCharacters(now.value ?? "") == typed
+            && FlowMatchMode.normalizeInvisibleCharacters(was.value ?? "") != typed
+    }
+
     public static func misdeliveryMessage(_ other: ElementInfo) -> String {
         "the text did not go into the field — \(TypeReadback.isTextInput(other) ? "another input field" : "an element showing another field's text") (\(TypedInputVerdict.describe(other))) changed instead;"
             + " not re-sent so that field does not receive it twice"

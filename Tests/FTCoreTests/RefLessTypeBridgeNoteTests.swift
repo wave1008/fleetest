@@ -53,6 +53,87 @@ final class RefLessTypeBridgeNoteTests: XCTestCase {
     }
 }
 
+/// 時刻ピッカーで「時」から「分」へ焦点が進まず、続くセレクタなしの type が前の文字を置き換えた回の注記(OI-1014)
+final class TypedOverPreviousTypeTests: XCTestCase {
+    private func run(_ driver: TwoFieldDriver, _ steps: [FlowStep]) async -> [StepOutcome] {
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+        var outcomes: [StepOutcome] = []
+        for step in steps { outcomes.append(await executor.execute(step)) }
+        for outcome in outcomes { XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)") }
+        return outcomes
+    }
+    private func type(_ text: String, id: String? = nil, replace: Bool = true) -> FlowStep {
+        var step = FlowStep(action: "type", locator: id.map { FlowLocator(id: $0) }, text: text, timeout: 0.1)
+        step.replace = replace
+        return step
+    }
+
+    func testReplacingTheTextThePreviousTypeEnteredIsNoted() async {
+        let driver = TwoFieldDriver(advancesAfter: nil)
+        let outcomes = await run(driver, [type("14"), type("05")])
+        XCTAssertEqual(driver.values, ["05", ""], "偽のドライバが置き換えになっていない")
+        XCTAssertFalse(outcomes[0].notes.contains(.typedOverPreviousType), "\(outcomes[0].notes)")
+        XCTAssertTrue(outcomes[1].notes.contains(.typedOverPreviousType), "\(outcomes[1].notes)")
+        // 前の手が欄を名指しした type でも同じ
+        let named = await run(TwoFieldDriver(advancesAfter: nil), [type("14", id: "hour"), type("05")])
+        XCTAssertTrue(named[1].notes.contains(.typedOverPreviousType), "\(named[1].notes)")
+    }
+
+    func testNothingIsNotedWhenTheTextIsNotLost() async {
+        // 焦点が次の欄へ進んだ
+        let driver = TwoFieldDriver(advancesAfter: 2)
+        let advanced = await run(driver, [type("14"), type("05")])
+        XCTAssertEqual(driver.values, ["14", "05"])
+        // 焦点が進んだ先の欄に、元から同じ文字があった(14:14)
+        let same = await run(TwoFieldDriver(advancesAfter: 2, values: ["", "14"]), [type("14"), type("05")])
+        // 前から入っていた文字を置き換えただけ
+        let filled = await run(TwoFieldDriver(advancesAfter: nil, values: ["99", ""]), [type("05")])
+        // 間に tap を挟んで打ち直した
+        let tapped = await run(TwoFieldDriver(advancesAfter: nil),
+                               [type("14"), FlowStep(action: "tap", locator: FlowLocator(id: "hour"), timeout: 0.1), type("05")])
+        // 欄を名指しした・追記した
+        let named = await run(TwoFieldDriver(advancesAfter: nil), [type("14"), type("05", id: "hour")])
+        let appended = await run(TwoFieldDriver(advancesAfter: nil), [type("14"), type("05", replace: false)])
+        for outcomes in [advanced, same, filled, tapped, named, appended] {
+            XCTAssertFalse(outcomes.last!.notes.contains(.typedOverPreviousType), "\(outcomes.last!.notes)")
+        }
+    }
+}
+
+/// 「時」「分」の2つの欄。`advancesAfter` 文字入ったら焦点が「分」へ進む(nil = 進まない)
+private final class TwoFieldDriver: AppDriver {
+    private let advancesAfter: Int?
+    private(set) var values: [String]
+    private var focus = 0
+    init(advancesAfter: Int?, values: [String] = ["", ""]) { self.advancesAfter = advancesAfter; self.values = values }
+
+    func snapshot() async throws -> SnapshotResponse {
+        let fields = ["hour", "minute"].enumerated().map { i, id in
+            ElementInfo(ref: i + 1, type: "textField", identifier: id, label: nil, value: values[i], placeholder: nil,
+                        enabled: true, frame: FTRect(x: 10 + Double(i) * 150, y: 100, width: 100, height: 60), depth: 1, focused: focus == i)
+        }
+        return SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 360, height: 800),
+                                elements: fields, truncatedCount: 0)
+    }
+    func type(ref: Int?, text: String) async throws {
+        if let ref { focus = ref - 1 }
+        values[focus] += text
+        if let advancesAfter, focus == 0, values[0].count >= advancesAfter { focus = 1 }
+    }
+    func clearInput(ref: Int?) async throws { values[ref.map { $0 - 1 } ?? focus] = "" }
+    func tap(ref: Int) async throws { focus = ref - 1 }
+    func status() async throws -> StatusResponse { StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil) }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func tap(x: Double, y: Double) async throws { focus = x < 135 ? 0 : 1 }
+    func press(ref: Int, duration: Double) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func terminate() async throws {}
+}
+
 /// pressEnter を 409(焦点の欄が in-app の扱えない種類)で断る primary
 private final class EnterRefusingDriver: AppDriver {
     func snapshot() async throws -> SnapshotResponse {

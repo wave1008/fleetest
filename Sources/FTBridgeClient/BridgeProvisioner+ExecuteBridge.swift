@@ -7,6 +7,7 @@ import FTCore
 extension BridgeProvisioner {
     func executeBridge(bridge: String, plan: BridgePlan, name: String, sim: SimDeviceInfo,
                                bundleID: String?, preinstallAppPath: String?,
+                               signingAppPath: String?,
                                claimed: @escaping @Sendable () async -> Void,
                                log: @escaping @Sendable (String) -> Void,
                                lockHold: ProvisionLockHold? = nil,
@@ -36,7 +37,7 @@ extension BridgeProvisioner {
         if bridge == "xcuitest", !escalating, case .launch = plan {
             let launched = try await executeBridge(
                 bridge: bridge, plan: plan, name: name, sim: sim, bundleID: bundleID,
-                preinstallAppPath: preinstallAppPath, claimed: claimed, log: log, lockHold: lockHold,
+                preinstallAppPath: preinstallAppPath, signingAppPath: signingAppPath, claimed: claimed, log: log, lockHold: lockHold,
                 escalating: true, replanned: replanned)
             return try await probeAndRestartIfDegraded(
                 name: name, sim: sim, port: launched, claimed: claimed, log: log) ?? launched
@@ -93,7 +94,7 @@ extension BridgeProvisioner {
                         bridge: bridge,
                         plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
                         name: name, sim: sim, bundleID: bundleID,
-                        preinstallAppPath: preinstallAppPath, claimed: claimed, log: log)
+                        preinstallAppPath: preinstallAppPath, signingAppPath: signingAppPath, claimed: claimed, log: log)
                 } catch {}
             }
             // **ツールチェーンが変わっていれば再利用しない**(BridgeToolchainLedger。起動時点の
@@ -123,7 +124,7 @@ extension BridgeProvisioner {
                     bridge: bridge,
                     plan: .launch(port: port, needsInstall: false, stopStalePort: port, reclaimInApp: false),
                     name: name, sim: sim, bundleID: bundleID,
-                    preinstallAppPath: preinstallAppPath, claimed: claimed, log: log)
+                    preinstallAppPath: preinstallAppPath, signingAppPath: signingAppPath, claimed: claimed, log: log)
             }
             await claimed()
             log("✅ \(name): reusing the running \(bridge) bridge (port \(port), \(sim.name))")
@@ -181,7 +182,7 @@ extension BridgeProvisioner {
                     plan: .launch(port: port, needsInstall: false,
                                   stopStalePort: nil, reclaimInApp: false),
                     name: name, sim: sim, bundleID: bundleID,
-                    preinstallAppPath: preinstallAppPath,
+                    preinstallAppPath: preinstallAppPath, signingAppPath: signingAppPath,
                     claimed: { await claimed(); endRestart() }, log: log)
             }
             // **Shutdown のシミュレータに張り付いたランナーは待たない**(decide の simulatorBooted)
@@ -348,7 +349,7 @@ extension BridgeProvisioner {
                         plan: .launch(port: next.port, needsInstall: needsInstall, stopStalePort: nil,
                                       reclaimInApp: next.reclaimInApp),
                         name: name, sim: sim, bundleID: bundleID, preinstallAppPath: preinstallAppPath,
-                        claimed: claimed, log: log, lockHold: lockHold, keepPeerPort: keepPeerPort,
+                        signingAppPath: signingAppPath, claimed: claimed, log: log, lockHold: lockHold, keepPeerPort: keepPeerPort,
                         escalating: true, replanned: true)
                 }
                 log("⚠️ \(name): port \(port) is held by an unrelated process (\(holder))")
@@ -381,7 +382,7 @@ extension BridgeProvisioner {
                 // reclaimInAppOrphans は simctl 掃除なので実機では撃たない(実機は iproxy のトンネルだけで、ゾンビの溜まり方が違う)
                 if !sim.physical { reclaimInAppOrphans(udid: sim.udid, exceptPort: port, name: name, log: log) }
                 let launcher = InAppLauncher(repoRoot: repoRoot, udid: sim.udid, port: port,
-                                             physical: sim.physical, appBundle: preinstallAppPath, wired: sim.wired,
+                                             physical: sim.physical, appBundle: signingAppPath, wired: sim.wired,
                                              keepPeerPort: sim.physical ? keepPeerPort : nil)
                 let supplyStage = self.supplyStage
                 // **段の境目ごとに止まった run を見る**(起動 → 入れ直し → 起動し直し)。見ないと、止めた run が入れ直しと
@@ -428,6 +429,11 @@ extension BridgeProvisioner {
                             port: port, underlying: LauncherError.portInUse(port: port, holder: holder))
                     }
                     throw error
+                }
+                // 今のブリッジが答えてから、同じ端末の使い終えたトンネルを止める(入口の掃除では見分けられない)
+                if sim.physical {
+                    await StaleLedgerSweep.sweepTunnelOnlyPorts(portRange: BridgeDiscovery.portRange, stateDir: stateDir,
+                                                                onlyInAppOf: sim.udid, log: { log("\(name): \($0)") })
                 }
             } else {
                 let launcher = BridgeLauncher(repoRoot: repoRoot, device: sim.udid, port: port,

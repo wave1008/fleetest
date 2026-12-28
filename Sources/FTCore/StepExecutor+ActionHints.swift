@@ -75,6 +75,16 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine("Waiting or scrolling will not find it. Bring the app back first (tapAppIcon() or launchApp())")
     }
 
+    /// 対象が、宣言に従って閉じた割り込みと一緒に画面から消えた回の案内。待っても送っても出ないので、待ち・スクロールの案内の代わりに言う
+    /// (`interruptTookStepTarget` が無ければ nil)
+    func closedWithInterruptionHint() -> String? {
+        guard let key = interruptTookStepTarget else { return nil }
+        return " — the target was on screen together with the declared interruption \(key), and was gone after this step closed that interruption"
+            + FailureTextLayout.remedyLine("Waiting or scrolling will not find it. If this step is meant to use the interruption itself,"
+                + " wrap the step in suppressHandler { } so the interruption is not closed first,"
+                + " or limit how many times irregularHandler closes it with times:")
+    }
+
     /// 直近のステップが照合した要素の中心(失敗した操作の点の近似。解決していなければ nil)。`resolvedElementThisStep` は次のステップの入口まで残る
     public var lastOperationPoint: (x: Double, y: Double)? {
         resolvedElementThisStep.map { (x: $0.frame.centerX, y: $0.frame.centerY) }
@@ -130,10 +140,10 @@ extension StepExecutor {
             + FailureTextLayout.remedyLine("Waiting or scrolling will not find it. Wake and unlock the screen, then bring the app back")
     }
 
-    /// 失敗文の「理由」の先頭: ロック画面 → 前面を離れた。どちらも無ければ nil
+    /// 失敗文の「理由」の先頭: ロック画面 → シナリオの移動で前面を離れた → 読んだ木が別の画面のもの。どれも無ければ nil
     func lockOrLeftForegroundHint(_ snapshot: SnapshotResponse?) async -> String? {
         if let lock = Self.lockScreenHint(snapshot) { return lock }
-        return await leftForegroundHint()
+        return await leftForegroundHint() ?? otherAppInFrontHint(snapshot)
     }
 
     func leftForegroundHint() async -> String? {

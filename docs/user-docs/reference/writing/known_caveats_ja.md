@@ -48,6 +48,7 @@
 - [iOS の inapp-boost では OS の編集メニューの「無い」を確認できない](../commands/existence_assertion_ja.md#注意点) — Cut / Copy / Paste が出ていても `notExist` / `countIs(…, 0)` は通ります。確認するなら xcuitest モードを使います。
 - [notExist は可視性を見ない](../commands/existence_assertion_ja.md#注意点) — 別のモーダルに覆われてツリーに残っている要素は「まだある」と扱われ、待ち時間後に失敗します。
 - [モーダルの裏で通った「無い」には absence-behind-modal の注記が付く](../commands/existence_assertion_ja.md#注意点) — 裏の要素がツリーから外れると、要素が在っても `notExist` が通ります。合否は変わらないので注記を確認します。
+- [コンテナや基準が画面に無いまま通った「無い」には absence-reference-missing の注記が付く](../commands/existence_assertion_ja.md#注意点) — `notExist("#list >> りんご")` は `#list` が画面に無くても通ります。先にコンテナがあることを確認します。
 - [Android で別アプリの画面を読んで通った「無い」には注記が付く](../commands/existence_assertion_ja.md#注意点) — 前面がテスト対象でないと、検証は対象について何も言っていません。合否は変わらないので注記を確認します。
 - [iOS でシナリオが止めたアプリへの「無い」には absence-on-stopped-app の注記が付く](../commands/existence_assertion_ja.md#注意点) — 止めたのはシナリオ自身なので、画面を読まずに通り、アプリに要素が無いのは事実です。画面を確認するなら先にアプリを起動します。
 - [スクロールする一覧の中を数えた countIs には count-in-scrolling-list の注記が付く](../commands/existence_assertion_ja.md#注意点) — 見えている行の数は画面の大きさ・向きで変わるので、別の端末では別の数になりえます。画面の大きさに依らないものを数えます。
@@ -55,6 +56,8 @@
 - [exist のセレクタに一致する要素が複数あれば、どれか1つの文字が見えていれば緑](../commands/existence_assertion_ja.md#注意点) — 最初の一致が見えなければ残りの一致を確認します。`[n]` と相対セレクタはその1つだけを確認します。
 - [screen rendering check の赤はシナリオの誤りではない](../commands/existence_assertion_ja.md#注意点) — iOS Simulator の描画が壊れて文字が描かれていない事実です。書き換えずにもう一度実行し、続けば Simulator を起動し直します。
 - [exist(sel, visibility: .hidden) は描かれていないことを確認する](../commands/existence_assertion_ja.md#注意点) — ボタン・画像・説明だけのラベル・文字の無い入力欄は画面外のとき以外は判定できずに失敗します(`notExist` か `.any` を使います)。キーボードに隠れるかは画面の大きさで変わります。文字の位置に模様があるとき(グラデーションや画像の上の透明な文字)・別の文字や文字の一部が読めたとき・画面全体が描かれていないときも判定できない側です。消えたことの確認は `notExist` です。
+- [countIs は番号 [n] を使わず、相対セレクタは多くても1と数える](../commands/existence_assertion_ja.md#注意点) — n 番目が無いことは `notExist` で、一覧の中の数は `#list >> 項目` で確認します。
+- [ラベルの指定は入力欄の値に一致しない](../commands/existence_assertion_ja.md#注意点) — 欄に残った文字があっても `notExist("文字")` は通ります。欄の中身は `valueIs` で確認します。
 - [`#id` で指しても可視性検証はラベルが描かれているかを見る](../commands/existence_assertion_ja.md#注意点) — Android の View・Compose の部品の読み上げ用のラベルは描かれた文字を求めません。Flutter のアプリと部品の種類が分からない端末では、描かれないラベルの要素は失敗します。あることだけなら `visibility: .any` です。
 - [可視性検証は、枠の中に濃淡があれば文字を読まずに緑にする](../testclass/text_visibility_check_ja.md#制限) — 要素ツリーに現れない板に覆われた文字・ぼかした文字・半分だけの文字・途中で切れた文字は、読めなくても緑です。
 - [iOS の inapp-boost のツリーには部品の中の飾りの画像が出ない](../commands/existence_assertion_ja.md#注意点) — 検索バーの虫眼鏡などは xcuitest モード(MCP の画面操作など)のツリーにだけ出て、本番の run で `element not found` になります。部品そのものを確認します。
@@ -91,13 +94,14 @@
 - [Android の `setPickerValue` は他のホイールを戻すことがある](../commands/gestures_ja.md#注意点) — 回している間に1行だけ動いたホイール(分が 59 と 00 の境を越えたときの時、午前・午後)は、元の値へ戻して警告に残します。それ以外の変化は警告に出すだけです。
 - [スライダーは `swipeBy` では動かないことがある](../commands/gestures_ja.md#注意点) — `swipeBy` は要素の中心を挟んでスワイプするので、つまみが中心に無いと動きません。値は `setSliderValue` で合わせます。
 - [`setSliderValue` はスライダーの帯をタップすることがある](../commands/gestures_ja.md#注意点) — アクセシビリティの操作で動かせないスライダーは、帯の上のタップで値を合わせます(途中の値を通ります)。
-- [`setSliderValue` はスイッチ・文字入力欄と、Android で重なった範囲スライダーのつまみを受け付けない](../commands/gestures_ja.md#注意点) — 何も送りません。重なったつまみは先に離してください。
+- [`setSliderValue` はスイッチと文字入力欄を受け付けない](../commands/gestures_ja.md#注意点) — 何も送りません。Android で重なった範囲スライダーのつまみは、どちらを指定したか決められないときだけ失敗します。
 - [`setSliderValue` / `setPickerValue` は `scroll:` を持たない](../commands/gestures_ja.md#注意点) — 画面の外の部品は先に `scrollTo()` で出すか、`withScrollDown { }` で包みます。
 - [スナップショットに値が出ないスライダーは setSliderValue で合わせられない](../commands/gestures_ja.md#注意点) — iOS の xcuitest モードの Flutter のスライダーがこれにあたります。既定の inapp-boost モードでは合わせられます。
 - [React Native の `@react-native-community/slider` は iOS ではどちらのモードでも setSliderValue で合わせられない](../commands/gestures_ja.md#注意点) — スナップショットに値の無い `other` として出ます。値は画面の表示で確認します。
 - [setSliderValue の値は割合の小数でなくスナップショットに出る数](../commands/gestures_ja.md#注意点) — `75%` と出るスライダーには `75` を渡します。
-- [範囲スライダー(つまみ2本)は入れ物を指すと動かさずに失敗にする](../commands/gestures_ja.md#注意点) — つまみを1つ指定します(Flutter は `#range_slider >> .slider[1]`・Compose Multiplatform はつまみのラベル。失敗メッセージに書き方が出ます)。iOS の Compose Multiplatform のつまみは1段で値を飛び越して合わせられないことがあり、そのときは `gesture` のドラッグと表示の正規表現で確認します。
+- [範囲スライダー(つまみ2本)は入れ物を指すと動かさずに失敗にする](../commands/gestures_ja.md#注意点) — つまみを1つ指定します(Flutter は `#range_slider >> .slider[1]`・Compose Multiplatform はつまみのラベル。Android では `.slider[1]` の形でも指定できます。失敗メッセージに書き方が出ます)。iOS の Compose Multiplatform のつまみは1段で値を飛び越して合わせられないことがあり、そのときは `gesture` のドラッグと表示の正規表現で確認します。
 - [離す速さで結果が変わる部品はモードで結果が分かれる](../commands/gestures_ja.md#注意点) — 途中までスワイプするとボタンが出る行は inapp-boost で削除まで走り、xcuitest(MCP の確認)ではボタンで止まることがあります。本番と同じモードで確認し、ボタンだけなら小さめの比率にします。
+- [Android では別のアプリに効いた操作に注記 `acted-on-other-app` が付く](../commands/gestures_ja.md#注意点) — 別のアプリが前面にあると、ジェスチャ・`flick*`・`swipe`・`back()`・`waitForSettle()` はこの注記付きで通ります。`tap(x:y:)` には付きません。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/gestures_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 
 ### 画像の検証(imageIs)
@@ -111,6 +115,7 @@
 - [clearAppData() は権限も未許可へ戻す](../commands/install_app_ja.md#注意点) — 権限ダイアログが再び出るので、初回起動の権限フローの検証に使えます。
 - [iOS 実機の clearAppData() はアプリを入れ直して消す](../commands/install_app_ja.md#注意点) — 時間がかかり、アプリプロファイルの `appPathPhysical` と `--profile` が必要で、有効な入れ元が無ければアンインストールせずに失敗します(注記 `reinstalled-to-clear-data`)。
 - [キーチェーン / Keystore の値は clearAppData() で消えない](../commands/install_app_ja.md#注意点) — オンボーディング判定をそこに置くアプリでは初回起動が再現しません。
+- [iOS Simulator では WebView の Cookie が clearAppData() で消えない](../commands/install_app_ja.md#注意点) — Web のログイン状態が次に持ち越されることがあります(注記 `webview-cookies-kept`)。必要ならシナリオでログアウトします。
 - [fleetest 自身のブリッジは removeApp / clearAppData の対象にできない](../commands/install_app_ja.md#注意点) — ブリッジの ID を渡すと何も送らずに失敗します。消すとデバイスを操作できなくなるためです。
 - [自分のテスト対象アプリを removeApp() で消すと以降が壊れる](../commands/install_app_ja.md#注意点) — そこでシナリオを終える意図があるときだけ呼びます。
 - [Android のインストール中だけ Play Protect の検証を切る](../commands/install_app_ja.md#注意点) — アプリは Google へ送られず、終わると設定を元に戻します。有効のままだと `adb install` がダイアログで止まります。この切り替えを止めるには `playProtectBypass` を false にします。
@@ -196,6 +201,7 @@
 
 ### pressEnter, hideKeyboard
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
+- [Android の View の検索・移動・送信キーの欄は `pressEnter()` で確定しないことがある](../commands/press_enter_hide_keyboard_ja.md#注意点) — アクション ID だけを見るリスナーは動きません。ステップの注記を見て、結果を検証します。
 - [欄にほかの中身が残った `type` の直後の `pressEnter()` は失敗する(iOS・xcuitest モード)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `type` の注記にそう出たときは Enter を送りません。欄をタップして入力し直します。
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
 - [iOS の hideKeyboard はフレームワークで閉じ方が違う](../commands/press_enter_hide_keyboard_ja.md#注意点) — 背景タップで閉じるか Enter で閉じるかが違います。React Native・Flutter・WebView の画面の inapp-boost は先にフォーカスの欄から外して閉じ、Enter を送りません。複数行の欄では Enter が改行を入れます(inapp-boost の Flutter はリターンキーが ↵ の欄では送らずに失敗します)。閉じなければ失敗します。シナリオ作成中の MCP の `ft_hide_keyboard` は Enter を送らないので、MCP で失敗した画面でもシナリオの `hideKeyboard()` は閉じることがあります。
@@ -248,6 +254,7 @@
 - [select 単体ではシナリオを失敗させない](../commands/select_ja.md#注意点) — 見つからなければ空要素になるだけです。失敗しうるのはチェーンした検証側です。ただし、画面を読めない・探索できないときは失敗します。
 - [Android と iOS の inapp-boost モードでは、アプリが前面に無い間の select は拒否される](../commands/select_ja.md#注意点) — 空要素を「要素が無い」と取り違えないための失敗です。先に `launchApp()` か `tapAppIcon()` で戻します。
 - [lastElement は各 scene の開始時に空になる](../commands/select_ja.md#注意点) — 一度も取得していなければ空(+警告)です。
+- [iOS の select はシステムアラートのボタンも取得する](../commands/select_ja.md#注意点) — アプリの画面に無いとき、空要素を返す直前に1回だけ確認します。型だけ、または部分一致のセレクタは、アラートとシートの中だけを探します。
 - [waitSeconds: を省くと defaultTimeout(既定 5 秒)まで探す](../commands/select_ja.md#注意点) — 今の画面を1回だけ見て分岐するなら `select(sel, waitSeconds: 0)` と書きます。
 
 ### 状態の検証(enabledIsTrue, enabledIsFalse, checkIsON, checkIsOFF)
@@ -257,7 +264,9 @@
 - [押せると申告されない文字は prefer: .classifier を書いたときだけ画像で判定する](../commands/state_assertion_ja.md#注意点) — 実行プロファイルの既定だけでは画像に回しません。記号で描いた自作のチェックボックスは `prefer: .classifier` を書きます。
 - [スクロール領域の外・画面の外の要素は画像で判定しない](../commands/state_assertion_ja.md#注意点) — 学習用画像を置いたプロジェクトでは、状態を報告しない要素に対して `checkIsON` も `checkIsOFF` も失敗します。先に見える位置へ出します。
 - [状態を持たない行は、中のスイッチで判定する](../commands/state_assertion_ja.md#注意点) — 行の中に状態を持つ要素がちょうど1つあり、ラベルが行と同じときだけです。`tap` は行を押します。
+- [文字だけを中に持つ名前の無い部品は、その部品の状態で判定する](../commands/state_assertion_ja.md#注意点) — 選択中の Compose のタブなど、文字のほうが状態を持たないときです。
 - [「一部だけ選択」の要素は checkIsON でも checkIsOFF でも失敗する](../commands/state_assertion_ja.md#注意点) — indeterminate は別の状態として扱われます。
+- [enabledIsTrue / enabledIsFalse は一致した要素の申告だけを読む](../commands/state_assertion_ja.md#注意点) — Compose の無効な行の中の文字は有効と申告されます。行の状態は行の `#id` で確認します。
 - [select の後の enabledIsTrue / enabledIsFalse は選んだ時点の状態で判定する](../commands/state_assertion_ja.md#注意点) — 文字を描かない要素(骨組みの行など)も、選んだ時点の状態で判定します。
 
 ### suppressHandler, useHandler, disableHandler, enableHandler
@@ -331,10 +340,11 @@
 - [1000 文字を超える type は入力する前に失敗する](../commands/type_ja.md#注意点) — 長い打鍵がランナーの見張りを超えてブリッジごと落ちるのを防ぐ上限です。何回かの `type` に分け、2回目以降に `replace: false` を付けます。
 - [値のある複数行の欄への打ち足しは、途中の行に入ると失敗する(iOS の XCUITest ブリッジ)](../commands/type_ja.md#注意点) — 文字は入力済みなので、入力し直す前に `clearInput` で空にします。最後の行の途中に入った場合や、元の値が改行で終わる場合などは検出できないので、位置が大事なときは `valueIs` で値全体を確認します。
 - [値の入っている欄への `type(replace: false)` は追記で、失敗しない](../commands/type_ja.md#注意点) — 置き換えるつもりなら `replace: false` を外します。Android のパスワード欄は例外で、中身があると追記は失敗します。
+- [Web ページでどの欄にもフォーカスが無いと、セレクタなしの `type` は失敗する](../commands/type_ja.md#注意点) — iOS の inapp-boost モードです。欄を `tap` するか、セレクタを渡します。
 - [改行(\n)は OS 既定の挙動になる](../commands/type_ja.md#注意点) — iOS は Return キーで、単一行なら確定アクションが発火します。Android は文中の改行を文字として書きます。確定には `pressEnter()` を使います。iOS では(どちらのモードでも)、文中に改行のある文は読み返して確認しません。
 - [次の操作がソフトキーボードの表示を待つ](../commands/type_ja.md#注意点) — `type` はキーボードが出る前に返ることがあるため、次の操作は最大 1.5 秒待ちます。
 - [tap(入力欄) → type("文字列") の書き方に対応している](../commands/type_ja.md#注意点) — Android でフォーカスが当たらなかったときだけ、`type` が入力欄を指定して入れ直します。
-- [1文字ごとに次の欄へ進む画面では、続けて type を書ける](../commands/type_ja.md#注意点) — アプリがフォーカスを移した先へ入力します。間に `hideKeyboard()` を挟むと最初にタップした欄へ戻ることがあるので、欄を指定して続けます。
+- [1文字ごとに次の欄へ進む画面では、続けて type を書ける](../commands/type_ja.md#注意点) — アプリがフォーカスを移した先へ入力します。間に `hideKeyboard()` を挟むと最初にタップした欄へ戻ることがあるので、欄を指定して続けます。時刻ピッカー(Android と、iOS の Compose Multiplatform)は「時」に入力しても「分」へ進まないことがあるので(Android では結果 JSON に注記 `typed-over-previous-type` が付く)、「分」の欄をタップしてから入力します。
 - [Android のセレクタなし type は入力した先を確認し、フォーカスが出ないと注記が付く](../commands/type_ja.md#注意点) — 注記 `type-focus-not-reported` が出たら、文字がどこにも入っていない可能性があります。欄のセレクタを渡します。
 - [Android で別のアプリが前面のままセレクタなしで入力すると注記が付く](../commands/type_ja.md#注意点) — 文字が別のアプリへ入った可能性があります。欄のセレクタを渡して確実に入力します。
 - [伏せ字の欄は ASCII でない文字を受け付けないことがある](../commands/type_ja.md#注意点) — 伏せ字の数が足りなければ `type` が失敗します。パスワードは英数字と記号で書きます。
@@ -348,7 +358,8 @@
 - [入力欄の内容は value* で見る](../commands/value_assertion_ja.md#注意点) — 一部のフレームワーク(Compose Multiplatform と Flutter の iOS・React Native)では入力欄の `text` が placeholder を返すので、`textIs` / `textIsEmpty` を当てません。空欄は `valueIsEmpty` で判定します。
 - [否定系と空判定は可視性を見ず、scroll: も無い](../commands/value_assertion_ja.md#注意点) — テキストの検証と同じ規則です。
 - [チェーンした検証は取得した時点の値でまず判定する](../commands/value_assertion_ja.md#注意点) — 満たしていなければデバイスをポーリングします。
-- [伏せ字の欄への否定の value* / text* の検証は失敗する](../commands/value_assertion_ja.md#注意点) — 伏せ字しか読めず比べられません。伏せ字の長さかアプリのエコーの表示で確認します。
+- [伏せ字の欄への否定の value* / text* の検証は失敗する](../commands/value_assertion_ja.md#注意点) — 伏せ字しか読めず比べられません。伏せ字の長さかアプリのエコーの表示で確認します。iOS の `text*` はラベルを読むので成功します。
+- [プレースホルダーと同じ文字を入れた欄は空と読まれる(iOS の SwiftUI・React Native、`xcuitest` モード)](../commands/value_assertion_ja.md#注意点) — `valueIsEmpty` が成功します。プレースホルダーと違う文字を入れます。
 
 ### まとめて検証(verify)
 - [アサーションが0個だと inconclusive(結論なし)になる](../commands/verify_ja.md#注意点) — passed でも failed でもなく、シナリオも中断しません。レポートには理由が出るので、検証を入れ忘れていないか確認します。
@@ -435,6 +446,7 @@
 - [配置を固定する属性のクラスは全バリアントを同じデバイス(同じマシン)で回し、バリアントごとに続けて回る](../project/run_profile_ja.md#注意点) — `@RunInOrder` の途中の失敗で止まるのは同じバリアントの残りだけ。
 - [iOS の「このアプリのみ」の文字サイズは見えない](../project/run_profile_ja.md#注意点) — コントロールセンターでアプリ単位に設定した大きさはツールから読めない。各結果の `displaySettings` に期待・読んだ値・設定したキーが残る。
 - [`slimSimulator` は Simulator の次の起動から効く](../project/run_profile_ja.md#注意点) — すでに起動していた Simulator は起動し直さない。run が自分で起動した Simulator は1回だけ起動し直す。止めるのはツールが決めた23個のサービスだけで、`false` で元へ戻す。
+- [`@RunInOrder` のテストの間は、表示条件と、実行プロファイルで `landscape` にした向きを戻さない](../project/run_profile_ja.md#注意点) — 同じバリアントのまとまりが終わってから戻す。プロファイルに `orientation` が無ければ、`rotateTo` の向きはテストごとに戻る。MCP の `ft_run_scenario`・デバッグ実行(`--debug`)・`--profile` を付けない実行は、テストの間も向きを戻す。
 
 ## UI 部品ごとの癖(現時点の制約)
 

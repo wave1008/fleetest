@@ -46,7 +46,7 @@ separate process — they never appear in the app's own accessibility tree, so
 
 | mode | how to handle alerts |
 |---|---|
-| **inapp-boost** (run profile default) | Write them normally — `tap("Allow")`, `exist(...)`, `ifCanSelect(...)` all reach across to SpringBoard when the app itself cannot resolve the selector. Nothing closes automatically unless you register it with `iosAlertHandler`. |
+| **inapp-boost** (run profile default) | Write them normally — `tap("Allow")`, `exist(...)`, `select(...)`, `ifCanSelect(...)` all reach across to SpringBoard when the app itself cannot resolve the selector. Nothing closes automatically unless you register it with `iosAlertHandler`. |
 | **xcuitest** | Write them as with inapp-boost. |
 
 The only alert closed automatically without any declaration is `openURL`'s first-time

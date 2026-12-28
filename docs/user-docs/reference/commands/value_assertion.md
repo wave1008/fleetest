@@ -50,7 +50,14 @@ select("#email").valueContains("@example.com")
   that value doesn't yet satisfy the assertion — see [Text Assertion](./text_assertion.md).
 - A negative `value*` / `text*` check on a secure field (a password field) fails as "cannot be compared": the OS only returns the masked
   value, so a negation would always pass without reading what was typed. Check the length with the masked value
-  (`valueIs("••••")`) or check what the app shows for it (an echo label).
+  (`valueIs("••••")`) or check what the app shows for it (an echo label). An input field that does not declare itself as a password
+  field (Flutter and Compose Multiplatform on iOS) is treated the same when its value is only `•`.
+  The exception is `text*` on iOS (`textIsNot` and the like): it compares the label (the placeholder in some frameworks),
+  not the value, so it passes without checking the password. The note `text-assert-ignored-value` appears only when the field has no
+  label. Check the content with `value*`.
+- On iOS with SwiftUI and React Native, a field whose content is exactly its placeholder text cannot be told apart from an empty field in
+  the `xcuitest` mode: `valueIsEmpty` passes and `valueIs("that text")` fails. Type a value that differs from the placeholder, or check
+  what the app shows for it.
 
 ### Link
 - [index](../../index.md)

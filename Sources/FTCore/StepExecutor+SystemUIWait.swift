@@ -346,6 +346,33 @@ extension StepExecutor {
         }
     }
 
+    /// Android で、打つ・消す欄の中心が木に出ない小窓の下なら、小窓が消えるのを待つ(別の欄を触った直後のカーソルのつまみは約4秒で消える)。
+    /// 予算はステップの `timeout`、無ければ既定の待ち。消えなければ nil(後段の `overlayWindowFieldRefusal` が撃たずに断る)。
+    /// 焦点がその欄にありキーボードが出ていれば欄に触れずに打つので待たない
+    func awaitOverlayWindowGone(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep,
+                                phase: inout PhaseAccumulator) async throws -> (element: ElementInfo, snapshot: SnapshotResponse, note: String)? {
+        func covered(_ e: ElementInfo, _ s: SnapshotResponse) -> Bool {
+            OverlayWindowOcclusion.resolve(reported: s.overlayWindowFrames).covers(e)
+        }
+        guard covered(element, snapshot), !fieldFocusedWithKeyboardShown(element, in: snapshot) else { return nil }
+        let clock = ContinuousClock()
+        let began = clock.now
+        let deadline = began.advanced(by: .seconds(step.timeout ?? tunables.defaultTimeout))
+        var backoff = PollBackoff()
+        while clock.now < deadline {
+            var start = clock.now
+            try await Task.sleep(for: backoff.nextDelay())
+            phase.waitMs += DurationConversion.milliseconds(clock.now - start)
+            start = clock.now
+            var fresh = try await freshSnapshot(.afterOwnMove)
+            phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+            try await dismissInterruption(in: &fresh, phase: &phase)
+            guard let (again, _) = LocatorResolver.resolve(step: step, in: fresh), !covered(again, fresh) else { continue }
+            return (again, fresh, "waited \(DurationConversion.milliseconds(clock.now - began))ms for a window drawn over the field to go away")
+        }
+        return nil
+    }
+
     /// 有効待ちの結果。呼び手(`StepExecutor+Actions`)が `.timedOut` のときだけ
     /// `TapTargetGeometry.disabledAfterWaitAdvisory` を言う(待たなかった `.notWaited` は従来の文言)
     enum EnabledWaitOutcome {
@@ -389,7 +416,7 @@ extension StepExecutor {
                 lastElement = nil; lastSnapshot = nil; lastReadUnresolved = true
                 continue
             }
-            if element.enabled {
+            if RowStatePart.isUsable(element, in: snapshot.elements) {
                 return .enabled(element: element, snapshot: snapshot, waitedMs: DurationConversion.milliseconds(clock.now - began))
             }
             lastElement = element; lastSnapshot = snapshot; lastReadUnresolved = false

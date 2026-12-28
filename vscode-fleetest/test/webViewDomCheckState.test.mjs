@@ -48,6 +48,13 @@ test("DOM 走査はチェック状態を value で出し、ARIA と indeterminat
     const y = all.indexOf(this) * 30;
     return { left: 0, top: y, right: 300, bottom: y + 20, width: 300, height: 20, x: 0, y };
   };
+  // 文字の矩形は Range で測る(jsdom は空を返す = 文の中の部品が「描かれていない」になる)。文字を持つ要素の行で答える
+  const rowOf = (range) => {
+    const at = range.startContainer.childNodes[range.startOffset] ?? range.startContainer;
+    return (at.nodeType === 1 ? at : at.parentElement).getBoundingClientRect();
+  };
+  window.Range.prototype.getBoundingClientRect = function () { return rowOf(this); };
+  window.Range.prototype.getClientRects = function () { return [rowOf(this)]; };
   window.document.elementFromPoint = (_x, y) => all[Math.floor(y / 30)] ?? null;
   Object.defineProperty(window, "innerHeight", { value: 10000 });
   Object.defineProperty(window, "innerWidth", { value: 400 });

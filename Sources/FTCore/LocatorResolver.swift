@@ -33,14 +33,18 @@ public enum LocatorResolver {
 
         // **ステップの実効値を解決経路へ流す**(execute の入口で畳んである。nil = 既定 on)
         let inferring = step.containerInference ?? ContainerGeometry.containerInferenceEnabled
-        for (locator, isPrimary) in chain {
+        // 文の一部しか当たらない節は、後ろの節に本物の一致があればそちらへ譲る。番号の無い型だけの節には譲らない(無関係な先頭のボタンを押す)
+        var partOnly: (element: ElementInfo, usedFallback: FlowLocator?, quality: MatchQuality)?
+        for (locator, isPrimary) in chain where partOnly == nil || locator.index != nil || !locator.isWeakForAssert {
             if let (matched, quality) = matchDetailed(locator, in: snapshot, inferring: inferring) {
                 let control = locator.label != nil && usesControl(step, from: matched) ? controlNamed(by: matched, in: snapshot.elements) : nil
                 let element = control ?? (pressesInside(step) ? pressableInside(matched, in: snapshot.elements) : nil) ?? matched
-                return (element, isPrimary ? nil : locator, quality)
+                let answer = (element, isPrimary ? nil : locator, quality)
+                guard element.sentencePart == true else { return answer }
+                partOnly = partOnly ?? answer
             }
         }
-        return nil
+        return partOnly
     }
 
     public static func match(_ locator: FlowLocator, in snapshot: SnapshotResponse) -> ElementInfo? {
@@ -50,16 +54,17 @@ public enum LocatorResolver {
     public static func matchDetailed(_ locator: FlowLocator, in snapshot: SnapshotResponse,
                                      inferring: Bool = ContainerGeometry.containerInferenceEnabled)
         -> (ElementInfo, MatchQuality)? {
-        matchDetailed(locator, elements: snapshot.elements, inferring: inferring)
+        matchDetailed(locator, elements: snapshot.elements, screen: snapshot.screen, inferring: inferring)
     }
 
     /// ロケータに一致する要素を 1 つ選ぶ。選択規則:
     /// 属性フィルタ(全て AND)で絞る → `[n]` 番目を採る → 相対ステップがあれば順に辿る。
     /// 相対セレクタ(`通知:rightSwitch`)では属性フィルタが**対象ではなく基準**を指す。
     public static func matchDetailed(_ locator: FlowLocator, elements: [ElementInfo],
+                                     screen: FTRect? = nil,
                                      inferring: Bool = ContainerGeometry.containerInferenceEnabled)
         -> (ElementInfo, MatchQuality)? {
-        guard let matches = candidates(locator, elements: elements, inferring: inferring),
+        guard let matches = candidates(locator, elements: elements, screen: screen, inferring: inferring),
               !matches.isEmpty else {
             return nil
         }
@@ -70,12 +75,12 @@ public enum LocatorResolver {
         let baseQuality = Self.quality(of: current, for: locator)
         guard let steps = locator.relative, !steps.isEmpty else { return (current, baseQuality) }
         // 相対ステップの候補もスコープの中から採る(節の中は全部同じ pool で解決する)
-        guard let pool = scopedPool(locator.scope, elements: elements) else { return nil }
+        guard let pool = scopedPool(locator.scope, elements: elements, screen: screen) else { return nil }
         // 品質は**返す要素**の話なので、最後のステップの判定だけが残る
         // (基準や途中のステップを部分一致で書いても、最終的に掴んだ要素の一致品質とは無関係)
         var quality = MatchQuality.exact
         for step in steps {
-            guard let next = resolveRelative(step, from: current, pool: pool) else { return nil }
+            guard let next = resolveRelative(step, from: current, pool: pool, elements: elements, screen: screen ?? RelativeUnits.fixedExtent(of: elements)) else { return nil }
             current = next.element
             quality = next.quality
         }
@@ -95,20 +100,14 @@ public enum LocatorResolver {
     /// (`:right(.button||.switch)` = 「両者のうち最も近い1つ」。節の順は同着の並びにだけ効く)。
     /// フィルタ省略時は `.widget`(役割が確定した要素だけ = 容器やレイアウトノードを掴まない)
     static func resolveRelative(_ step: FlowRelativeStep, from anchor: ElementInfo,
-                                pool: [ElementInfo]) -> (element: ElementInfo, quality: MatchQuality)? {
+                                pool: [ElementInfo], elements: [ElementInfo], screen: FTRect?) -> (element: ElementInfo, quality: MatchQuality)? {
         let filters = (step.filter?.isEmpty ?? true)
             ? [FlowLocator(type: "widget")] : step.filter!
-        var union: [(element: ElementInfo, filter: FlowLocator)] = []
-        var seen: Set<Int> = []
-        for filter in filters {
-            for element in resolvedCandidates(filter, elements: pool) ?? [] {
-                guard seen.insert(element.ref).inserted else { continue }
-                union.append((element, filter))
-            }
+        // 文字で指した文の一部は、その方向に本物の一致が1つも無いときだけ採る(離れた行の本物を理由に、隣にある部分を「無い」と読まない)
+        var (ordered, clauses) = arranged(filters, partsOnly: false, direction: step.direction, from: anchor, pool: pool, elements: elements, screen: screen)
+        if ordered.isEmpty {
+            (ordered, clauses) = arranged(filters.filter { $0.label != nil || !($0.relative?.isEmpty ?? true) }, partsOnly: true, direction: step.direction, from: anchor, pool: pool, elements: elements, screen: screen)
         }
-        guard !union.isEmpty else { return nil }
-        let ordered = directionalCandidates(union.map(\.element), anchor: anchor,
-                                            direction: step.direction)
         // 序数は `:right(2)` が本線。`:right(.button&&[2])` はパースが step.ordinal へ畳むので、
         // ここに残る節ごとの `[n]` は「節で違う値を手書きした」場合だけ = 最初の1つを和集合の序数に使う。
         // 節自身が相対セレクタのときの index は基準の選択で消費済みなので見ない
@@ -117,8 +116,55 @@ public enum LocatorResolver {
         guard ordinal >= 1, ordinal <= ordered.count else { return nil }
         let picked = ordered[ordinal - 1]
         // 一致品質は**掴んだ要素を出した節**で判定する(和集合なので節は要素ごとに違う)
-        let filter = union.first { $0.element.ref == picked.ref }?.filter ?? filters[0]
-        return (picked, quality(of: picked, for: filter))
+        return (picked, quality(of: picked, for: clauses[picked.ref] ?? filters[0]))
+    }
+
+    /// 全節の候補の和集合をその方向の近い順に並べた列と、要素(ref)ごとの出した節。
+    /// `partsOnly` = 文の一部だけ(基準の文の中にある部分は「隣」ではないので除く)。false なら部分は入れない
+    private static func arranged(_ filters: [FlowLocator], partsOnly: Bool, direction: FlowDirection, from anchor: ElementInfo,
+                                 pool: [ElementInfo], elements: [ElementInfo], screen: FTRect?) -> (ordered: [ElementInfo], clauses: [Int: FlowLocator]) {
+        var union: [ElementInfo] = []
+        var clauses: [Int: FlowLocator] = [:]
+        let insideAnchor = partsOnly ? Set(scopeDescendants(of: anchor, in: pool).map(\.ref)) : []
+        // 基準が文の一部なら、同じ文のほかの部分(次の行)は隣の要素として扱い、基準を包む文は候補にしない
+        // (範囲の指定が文そのものを指すと pool に文が入らないので、絞る前の木で見る)
+        let (holders, siblings) = anchor.sentencePart == true ? sentenceAround(anchor, in: elements) : ([], [])
+        for filter in filters {
+            var found = resolvedCandidates(filter, elements: pool, screen: screen) ?? []
+            if partsOnly {
+                if filter.relative?.isEmpty ?? true {
+                    found = candidates(filter, elements: pool, screen: screen, includingSentenceParts: true) ?? []
+                    found = visibleUnits(found.filter { $0.sentencePart == true }, for: filter, in: pool)
+                }
+                found.removeAll { $0.sentencePart != true || insideAnchor.contains($0.ref) || holders.contains($0.ref) }
+            } else {
+                if !siblings.isEmpty, filter.relative?.isEmpty ?? true {
+                    found = candidates(filter, elements: pool, screen: screen, includingSentenceParts: true) ?? []
+                    found.removeAll { holders.contains($0.ref) || ($0.sentencePart == true && !siblings.contains($0.ref)) }
+                    found = visibleUnits(found, for: filter, in: pool)
+                }
+                found.removeAll { holders.contains($0.ref) || ($0.sentencePart == true && !siblings.contains($0.ref)) }
+            }
+            for element in found where clauses[element.ref] == nil {
+                clauses[element.ref] = filter
+                union.append(element)
+            }
+        }
+        let ordered = RelativeUnits.arranged(
+            directionalCandidates(union, anchor: anchor, direction: direction), anchor: anchor, in: pool, screen: screen)
+        return (ordered, clauses)
+    }
+
+    /// 文の一部を包む物(文・外側の部分・部分を直に持つ押せるカード)と、同じ文のほかの部分(基準の中と外側は除く)。
+    /// 同じ文 = 部分でない最も内側の祖先の中(文が2つあるカードで、別の文の行まで隣にしない)
+    private static func sentenceAround(_ part: ElementInfo, in elements: [ElementInfo]) -> (holders: Set<Int>, siblings: Set<Int>) {
+        let around = elements.filter { $0.web == true && $0.ref != part.ref }
+            .map { (element: $0, inside: scopeDescendants(of: $0, in: elements)) }
+            .filter { $0.inside.contains { $0.ref == part.ref } }
+        guard let owner = around.filter({ $0.element.sentencePart != true }).min(by: { $0.inside.count < $1.inside.count }) else { return ([], []) }
+        let holders = Set(around.map(\.element).filter(isWebSentence).map(\.ref)).union([owner.element.ref])
+        let parts = Set(owner.inside.filter { $0.sentencePart == true }.map(\.ref))
+        return (holders, parts.subtracting(holders).subtracting(scopeDescendants(of: part, in: elements).map(\.ref)).subtracting([part.ref]))
     }
 
     /// 節連鎖(`||`)が指す候補集合。**Shirates 準拠の和集合**で、順序は「節の順 → 節内のツリー順」、
@@ -126,9 +172,9 @@ public enum LocatorResolver {
     /// 要素を1つ選ぶ経路(resolveDetailed)が「最初に解決した節」を採るのと優先順位が一致するので、
     /// `#id||ラベル` のヒール連鎖は和集合にしても先頭が変わらない。
     /// **節ごとの `[n]` はここでは見ない**(集合を数える用途では `.button[2]` も全 button を指す)
-    public static func unionCandidates(_ chain: [FlowLocator], elements: [ElementInfo])
+    public static func unionCandidates(_ chain: [FlowLocator], elements: [ElementInfo], screen: FTRect? = nil)
         -> [ElementInfo] {
-        unionByClause(chain, elements: elements).flatMap(\.elements)
+        unionByClause(chain, elements: elements, screen: screen).flatMap(\.elements)
     }
 
     /// 「親子で重ねて数えている」ときだけ付ける案内。**直し方(型で絞る)まで書く**。
@@ -169,31 +215,32 @@ public enum LocatorResolver {
     /// 和集合を**節ごとの寄与に分けて**返す(countIs の失敗メッセージの内訳用)。
     /// 重複は先に現れた節に数えるので、**各節の件数の合計 = 和集合の総数**になる
     /// (合計が表示件数と合わないと、内訳がかえって混乱のもとになる)
-    public static func unionByClause(_ chain: [FlowLocator], elements: [ElementInfo])
+    public static func unionByClause(_ chain: [FlowLocator], elements: [ElementInfo], screen: FTRect? = nil)
         -> [(clause: FlowLocator, elements: [ElementInfo])] {
         var result: [(clause: FlowLocator, elements: [ElementInfo])] = []
         var seen: Set<Int> = []
         for locator in chain {
             var mine: [ElementInfo] = []
-            for element in resolvedCandidates(locator, elements: elements) ?? [] {
+            for element in resolvedCandidates(locator, elements: elements, screen: screen) ?? [] {
                 guard seen.insert(element.ref).inserted else { continue }
                 mine.append(element)
             }
             result.append((locator, mine))
         }
-        return result
+        guard result.contains(where: { $0.elements.contains { $0.sentencePart != true } }) else { return result }
+        return result.map { ($0.clause, $0.elements.filter { $0.sentencePart != true }) }
     }
 
     /// 節が指す候補集合。**相対ステップ付きは解決結果の 0 or 1 件**になる
     /// (`candidates` は属性フィルタしか見ないので、countIs のような「集合を数える」用途が
     /// `通知:rightSwitch` を基準の個数で数えてしまうのを防ぐ)。
     /// 相対ステップのフィルタ自身がさらに相対セレクタでもよい(連鎖は有限なので停止する)
-    public static func resolvedCandidates(_ locator: FlowLocator, elements: [ElementInfo])
+    public static func resolvedCandidates(_ locator: FlowLocator, elements: [ElementInfo], screen: FTRect? = nil)
         -> [ElementInfo]? {
         guard locator.relative?.isEmpty ?? true else {
-            return matchDetailed(locator, elements: elements).map { [$0.0] } ?? []
+            return matchDetailed(locator, elements: elements, screen: screen).map { [$0.0] } ?? []
         }
-        return candidates(locator, elements: elements).map { visibleUnits($0, for: locator, in: elements) }
+        return candidates(locator, elements: elements, screen: screen).map { visibleUnits($0, for: locator, in: elements) }
     }
 
     /// 1件を選ぶときの並び。`[n]` を書いた節は見えている単位で数え、書かない節は木の先頭(アプリの選び方は変えない)。
@@ -207,6 +254,13 @@ public enum LocatorResolver {
 
     /// WebView の DOM から組んだ文字の要素。文の全体は中の部品(リンク・押せる語)を子に持つ
     static func isWebSentence(_ element: ElementInfo) -> Bool { element.web == true && element.type == "staticText" }
+
+    /// 文の一部だけを写した要素は、ほかに一致が無いときだけ候補にする(文の中の太字「保存」が、後ろの「保存」ボタンの代わりに押されない・
+    /// `夕食:right` がセルの1行目でなくセルの文を指す・件数と `[n]` が増えない)。`candidates` の出口で外す = 選ぶ・替える・数える経路は全部通る。在る・無いの判定と、相対セレクタでその方向に本物が無いときだけ `includingSentenceParts`
+    public static func droppingSentenceParts(_ matches: [ElementInfo]) -> [ElementInfo] {
+        let whole = matches.filter { $0.sentencePart != true }
+        return whole.isEmpty ? matches : whole
+    }
 
     /// 文字で指した節の一致を、**画面に見えている1つを1つ**に数え直す。ボタンと中の文字・リンクとその文字・文の全体と中の部品は
     /// 木では別の要素だが、見えている文字は1つ。中に一致した子孫を持つ要素は数えず、いちばん内側の一致だけを数える。
@@ -317,10 +371,13 @@ public enum LocatorResolver {
 
     /// スコープ連鎖(`#list >> ...`)を外側から順に適用した候補プール。
     /// 途中の容器が解決できなければ nil(= その節は不一致)
-    static func scopedPool(_ scope: [FlowLocator]?, elements: [ElementInfo]) -> [ElementInfo]? {
+    /// 画面の大きさ(`screen`)は**絞る前の木**で決める(絞った後の要素から見積もると、カードの面が画面いっぱいの暗幕に見える)
+    static func scopedPool(_ scope: [FlowLocator]?, elements: [ElementInfo], screen: FTRect? = nil) -> [ElementInfo]? {
+        guard let scope, !scope.isEmpty else { return elements }
+        let screen = screen ?? RelativeUnits.fixedExtent(of: elements)
         var pool = elements
-        for scopeLocator in scope ?? [] {
-            guard let (container, _) = matchDetailed(scopeLocator, elements: pool) else { return nil }
+        for scopeLocator in scope {
+            guard let (container, _) = matchDetailed(scopeLocator, elements: pool, screen: screen) else { return nil }
             pool = scopeDescendants(of: container, in: elements)
         }
         return pool
@@ -330,15 +387,26 @@ public enum LocatorResolver {
     /// iOS の Compose Multiplatform は testTag だけの Row/Column を子の無い葉で出し、中身を兄弟へ繰り上げる
     /// (CMP 1.11 の AX を直に読んで確認)。中身を矩形で補う案は実測で無関係な重なりを拾ったので採らず(DR-181)、
     /// 「見つからない」の失敗文でこの事実を言うだけにする(DSL と MCP が共有する判定・文言は呼び手ごと)
-    public static func childlessScopeContainer(of locator: FlowLocator, in elements: [ElementInfo]) -> ElementInfo? {
+    public static func childlessScopeContainer(of locator: FlowLocator, in elements: [ElementInfo], screen: FTRect? = nil) -> ElementInfo? {
+        guard let scope = locator.scope, !scope.isEmpty else { return nil }
+        let screen = screen ?? RelativeUnits.fixedExtent(of: elements)
         var pool = elements
-        for scopeLocator in locator.scope ?? [] {
-            guard let (container, _) = matchDetailed(scopeLocator, elements: pool) else { return nil }
+        for scopeLocator in scope {
+            guard let (container, _) = matchDetailed(scopeLocator, elements: pool, screen: screen) else { return nil }
             let inside = scopeDescendants(of: container, in: elements)
             if inside.isEmpty { return container }
             pool = inside
         }
         return nil
+    }
+
+    /// 対象を探す手がかり(スコープの容器・相対セレクタの基準)が木に無いか。無ければ対象が見えていても一致は0件になる
+    static func referenceIsAbsent(_ locator: FlowLocator, in elements: [ElementInfo], screen: FTRect? = nil) -> Bool {
+        guard let pool = scopedPool(locator.scope, elements: elements, screen: screen) else { return true }
+        guard locator.relative?.isEmpty == false else { return false }
+        var base = locator
+        base.relative = nil; base.scope = nil
+        return matchDetailed(base, elements: pool, screen: screen) == nil
     }
 
     /// 中身の無い容器が「入れ物の型」か(`other` = 型の無い group)。それ以外(文字・ボタン・画像など)は元から中身を
@@ -358,9 +426,11 @@ public enum LocatorResolver {
     /// (スコープだけは条件として認める。`#list >> [2]` を書けるようにするため)。
     /// 相対ステップ(`relative`)と序数(`index`)はここでは見ない —
     /// 呼び手(matchDetailed)が基準を決めてから辿る。
-    public static func candidates(_ locator: FlowLocator, elements: [ElementInfo],
-                                  inferring: Bool = ContainerGeometry.containerInferenceEnabled) -> [ElementInfo]? {
-        candidates(locator, elements: elements, inferring: inferring, excludesImagesForLabel: true)
+    public static func candidates(_ locator: FlowLocator, elements: [ElementInfo], screen: FTRect? = nil,
+                                  inferring: Bool = ContainerGeometry.containerInferenceEnabled,
+                                  includingSentenceParts: Bool = false) -> [ElementInfo]? {
+        candidates(locator, elements: elements, screen: screen, inferring: inferring, excludesImagesForLabel: true)
+            .map { includingSentenceParts ? $0 : droppingSentenceParts($0) }
     }
 
     /// ホスト側の画像の型名(ブリッジの `Image` を小文字化したもの。iOS・Android・WebView の DOM で共通)
@@ -437,9 +507,18 @@ public enum LocatorResolver {
         return written
     }
 
-    private static func candidates(_ locator: FlowLocator, elements: [ElementInfo], inferring: Bool,
+    /// 状態を持たない文字が、オン(一部だけの選択を含む)の部品の中の同じ文字か。CMP は選択中のボタンの中に状態の無い文字を出し、
+    /// `日&&checked=false` がその文字に一致して、選んである「日」を押した
+    private static func isTextOfACheckedControl(_ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        guard element.type == "staticText", element.checked == nil, let label = element.label, !label.isEmpty else { return false }
+        return (keptAncestors(of: element, in: elements) ?? TapTargetGeometry.ancestors(of: element, in: elements)).contains {
+            $0.label == label && CheckStateReading.onOrIndeterminate($0) != nil
+        }
+    }
+
+    private static func candidates(_ locator: FlowLocator, elements: [ElementInfo], screen: FTRect? = nil, inferring: Bool,
                                    excludesImagesForLabel: Bool) -> [ElementInfo]? {
-        guard var pool = scopedPool(locator.scope, elements: elements) else { return [] }
+        guard var pool = scopedPool(locator.scope, elements: elements, screen: screen) else { return [] }
         if locator.hasNoFilter, locator.scope?.isEmpty ?? true { return nil }
         // 素の文字列は**完全一致**。部分一致は `*x*` 等で明示したときだけ
         func narrow(_ text: String?, _ mode: FlowMatchMode?, _ attribute: @escaping (ElementInfo) -> String?) {
@@ -475,7 +554,8 @@ public enum LocatorResolver {
         narrow(locator.placeholder, locator.placeholderMatch) { $0.placeholder }
         // `checked=false` は「オフ、または状態を持たない要素」(indeterminate は含めない)。判定は CheckStateReading
         if let checked = locator.checked {
-            pool = pool.filter { checked ? CheckStateReading.onOrIndeterminate($0) == .on : CheckStateReading.onOrIndeterminate($0) == nil }
+            pool = pool.filter { checked ? CheckStateReading.onOrIndeterminate($0) == .on
+                : CheckStateReading.onOrIndeterminate($0) == nil && !isTextOfACheckedControl($0, in: elements) }
         }
         if let enabled = locator.enabled { pool = pool.filter { $0.enabled == enabled } }
         // 除外条件(`text!=キャンセル`)は**肯定フィルタで絞ったあと**に引く。
@@ -690,10 +770,17 @@ public enum LocatorResolver {
     /// スコープ付きのロケータで、**スコープを外せば一致する要素**(木の順の先頭)。スコープが無い・外しても一致しないなら nil。
     /// 似た名前の候補(SimilarLabels は完全一致を挙げない)の代わりに「対象は居る」と言うための判定(DSL と MCP が共有)
     public static func targetOutsideScope(_ locator: FlowLocator, in elements: [ElementInfo]) -> ElementInfo? {
-        guard !(locator.scope ?? []).isEmpty else { return nil }
+        guard !(locator.scope ?? []).isEmpty, locator.index == nil else { return nil }  // 番号は数える範囲が変わると別の要素を指す
         var unscoped = locator
         unscoped.scope = nil
         return candidates(unscoped, elements: elements)?.first
+    }
+
+    /// スコープの中に一致はあるが、書かれた番号(1 始まりで `index + 1`)に足りないときの、一致の数。それ以外は nil
+    public static func ordinalBeyondScope(_ locator: FlowLocator, in elements: [ElementInfo]) -> Int? {
+        guard !(locator.scope ?? []).isEmpty, let index = locator.index, let matches = candidates(locator, elements: elements), !matches.isEmpty else { return nil }
+        let count = choices(matches, for: locator, in: elements).count
+        return count <= index ? count : nil
     }
 
     /// 候補の名指し(`型 #id "ラベル"`)。ゼロ幅文字は落とす(見た目が正しいのに一致しない事故を防ぐ)が、これは
@@ -903,7 +990,7 @@ public enum LocatorResolver {
         guard let scope = step.locator?.scope, !scope.isEmpty else { return false }
         var pool = snapshot.elements
         for locator in scope {
-            guard let (found, _) = matchDetailed(locator, elements: pool) else { return false }
+            guard let (found, _) = matchDetailed(locator, elements: pool, screen: snapshot.screen) else { return false }
             pool = scopeDescendants(of: found, in: snapshot.elements)
         }
         return true
@@ -976,10 +1063,10 @@ public enum LocatorResolver {
     ///  3. 順序: 条件を満たすものを方向軸の中心間距離の昇順に並べる。同距離はツリー順。
     ///     Web では、基準を丸ごと含む物(基準の載ったカード)は最後 = カードの中の文字の「上のボタン」は、カード自身ではなくカードの中のボタン。
     ///     アプリでは、基準の帯に入る物が先・条件1の「逆」で入った物が後(書いてあるシナリオの指す先を変えない。
-    ///     行の中の住所から行を指す `住所:above.clickable` が、囲む物を後にすると隣の行を指した)
+    ///     行の中の住所から行を指す `住所:above.clickable` が、囲む物を後にすると隣の行を指した)。
     /// 戻り値が空 = **解決失敗**。条件を満たす候補が無いとき「最も近いものを返す」ことはしない
     /// (レイアウトが変わったときに黙って別要素を掴ませないため)。序数(`:right(2)`)はこの並びの n 番目。
-    /// 基準自身は候補から除く。画面外要素は frame が丸められる環境があるため可視要素にのみ有効。
+    /// 基準自身は候補から除く(基準の中の同じ文字・裏に隠れた候補・親子の数え方は `RelativeUnits`)。画面外要素は frame が丸められる環境があるため可視要素にのみ有効。
     static func directionalCandidates(_ candidates: [ElementInfo], anchor: ElementInfo,
                                       direction: FlowDirection) -> [ElementInfo] {
         let base = anchor.frame
@@ -1029,10 +1116,13 @@ extension LocatorResolver {
 
     /// ロケータ列を順に照合し、最初に当たった要素を返す(`||` の規則)
     public static func matchFirst(_ locators: [FlowLocator], in snapshot: SnapshotResponse) -> ElementInfo? {
-        for locator in locators {
-            if let element = LocatorResolver.match(locator, in: snapshot) { return element }
+        var partOnly: ElementInfo?
+        for locator in locators where partOnly == nil || locator.index != nil || !locator.isWeakForAssert {
+            guard let element = LocatorResolver.match(locator, in: snapshot) else { continue }
+            guard element.sentencePart == true else { return element }
+            partOnly = partOnly ?? element
         }
-        return nil
+        return partOnly
     }
 }
 

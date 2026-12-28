@@ -11,6 +11,22 @@ public enum ExplicitScrollFrame {
             && !LocatorResolver.descendants(of: element, in: snapshot.elements).contains { $0.scrollable == true }
     }
 
+    /// 送りの前後で、書いた scrollFrame(セレクタ)の見えている長さがこの比を下回ったら「縮んだ」と言う。
+    /// 半分 = 一覧の大半が画面から退いた形(ヘッダの伸縮のような小さな変化では言わない)
+    static let shrunkFrameRatio = 0.5
+
+    /// 縮んでいれば前後の長さ(軸に沿う・画面と交差)。引けないときは nil。**注記専用**(合否は変えない)
+    static func writtenFrameShrank(_ locator: FlowLocator?, before: SnapshotResponse, after: SnapshotResponse,
+                                   vertical: Bool) -> (before: Double, after: Double)? {
+        func extent(_ tree: SnapshotResponse) -> Double? {
+            guard let locator, let element = ScrollFrameResolution.resolve(locator, in: tree, vertical: vertical),
+                  let visible = ScrollGeometry.intersection(element.frame, tree.screen) else { return nil }
+            return vertical ? visible.height : visible.width
+        }
+        guard let was = extent(before), let now = extent(after), now < was * shrunkFrameRatio else { return nil }
+        return (was, now)
+    }
+
     /// 明示 scrollFrame の容器が、探索の軸(`vertical`)と**違う軸にしか動かない**か。申告した向きがあればそれが全て、
     /// 無ければ中の子の並び(同じ段に横へ並ぶ = 横)で言う。**縦横比は使わない**(横向きの低い縦の一覧が横に見える)。
     /// 言い切れなければ false(従来の文言)

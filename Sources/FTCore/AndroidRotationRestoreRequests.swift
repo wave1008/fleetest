@@ -19,6 +19,7 @@ public final class AndroidRotationRestoreRequests: Sendable {
     private let baselines = LockedValue<[String: AndroidRotationSettings]>([:])
     private let seen = LockedValue<Set<String>>([])
     private let serials = LockedValue<Set<String>>([])
+    private let afterClass = LockedValue<Set<String>>([])
     public init() {}
 
     /// この serial を初めて見たときだけ true(最初のシナリオの前 = 控えを取る機会)
@@ -28,8 +29,20 @@ public final class AndroidRotationRestoreRequests: Sendable {
     public func request(serial: String) { serials.withLock { _ = $0.insert(serial) } }
     public func take(serial: String) -> Bool { serials.withLock { $0.remove(serial) != nil } }
 
+    /// `@RunInOrder` のクラスの間で向きを持ち越した後の要求(戻す動作は `request` と同じ・文だけ分ける)
+    public func requestAfterClass(serial: String) {
+        afterClass.withLock { _ = $0.insert(serial) }
+        request(serial: serial)
+    }
+    public func takeAfterClass(serial: String) -> Bool { afterClass.withLock { $0.remove(serial) != nil } }
+
     public static func restoredMessage(label: String, baseline: AndroidRotationSettings) -> String {
         "🧹 \(label): the previous scenario ended before restoring the rotation settings; restored"
+            + " auto-rotate=\(baseline.accelerometerRotation), user_rotation=\(baseline.userRotation)"
+    }
+
+    public static func restoredAfterClassMessage(label: String, baseline: AndroidRotationSettings) -> String {
+        "🧹 \(label): a @RunInOrder class that kept the device rotated between its tests has ended; restored"
             + " auto-rotate=\(baseline.accelerometerRotation), user_rotation=\(baseline.userRotation)"
     }
 

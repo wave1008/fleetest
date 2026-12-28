@@ -1072,7 +1072,8 @@ struct ApiRunCommand: AsyncParsableCommand {
                 settings: settings, reportDir: reportDirPath,
                 dryRun: dryRun, debug: debugOptions, recording: recording,
                 appBundleID: common.appID,
-                registerChildProcess: { interruptState.registerChildProcess($0) }) { event in
+                registerChildProcess: { interruptState.registerChildProcess($0) },
+                classCarry: ClassCarryRequest(info: info, variant: nil, holdsOrientation: false)) { event in
                 // host 発の log イベント等、scenario 未設定のものは現在のシナリオ ID を補う
                 var event = event
                 if event.scenario == nil { event.scenario = info.id }
@@ -1086,6 +1087,17 @@ struct ApiRunCommand: AsyncParsableCommand {
             placementGate.record(info, variant: nil, passed: passed)
             if passed && declaredNotApplicable { skippedCount += 1 }
             else if passed { passedCount += 1 } else { failedCount += 1 }
+        }
+        // この経路は向きを持ち越さない(`holdsOrientation: false`)= 黙って向きの違う緑にしない
+        if !dryRun, ClassCarryRequest.losesOrientationBetweenTests(
+            selected.map { ($0, nil) }, orientationSet: ResolvedVariant?.none.childOrientation(fallback: settings.orientation) != nil) {
+            logStderr("⚠️ a run without --profile does not keep the orientation between the tests of a @RunInOrder class:"
+                + " a test that does not call launchApp() or restartApp() runs in the device's own orientation (a run with --profile keeps it)")
+        }
+        // @RunInOrder の持ち越し(ClassDisplayCarry.swift)は中断でも解く
+        for scenarioPlatform in Set(selected.map { $0.platform ?? effectivePlatform }).sorted() {
+            (ScenarioHost.releaseDisplayCarry(deviceSession: deviceSessions.session(for: scenarioPlatform),
+                                              interrupted: interruptState.isStopped) ?? []).forEach(logStderr)
         }
         // デバイスの仕事が終わった後の tearDownDevice(結果は NDJSON の契約に載せず stderr へ)
         if !interruptState.isStopped {
@@ -1252,7 +1264,8 @@ struct ApiRunCommand: AsyncParsableCommand {
                     .packagePath(physical: connection.physical),
                 appName: resolved.apps[scenarioPlatform]?.appName,
                 appBundleID: resolved.apps[scenarioPlatform]?.bundleID,
-                registerChildProcess: { interruptState.registerChildProcess($0) }) { event in
+                registerChildProcess: { interruptState.registerChildProcess($0) },
+                classCarry: ClassCarryRequest(info: info, variant: nil, holdsOrientation: false)) { event in
                 var event = event
                 if event.scenario == nil { event.scenario = info.id }
                 if event.kind == "scenarioFinished", event.notApplicableReason != nil {
@@ -1275,6 +1288,18 @@ struct ApiRunCommand: AsyncParsableCommand {
             timing.recordSequential(start: scenarioStart, finish: scenarioEnd)
             if passed && declaredNotApplicable { skippedCount += 1 }
             else if passed { passedCount += 1 } else { failedCount += 1 }
+        }
+        // この経路は向きを持ち越さない(`holdsOrientation: false`)= 黙って向きの違う緑にしない(MCP の ft_run_scenario と同じ)
+        if !dryRun, ClassCarryRequest.losesOrientationBetweenTests(
+            selected.map { ($0, nil) },
+            orientationSet: ResolvedVariant?.none.childOrientation(fallback: ScenarioExecutionSettings(resolved).orientation) != nil) {
+            logStderr("⚠️ --debug does not keep the orientation between the tests of a @RunInOrder class:"
+                + " a test that does not call launchApp() or restartApp() runs in the device's own orientation (a run without --debug keeps it)")
+        }
+        // @RunInOrder の持ち越し(ClassDisplayCarry.swift)は中断でも解く
+        for key in sessionTargets.keys.sorted() {
+            (ScenarioHost.releaseDisplayCarry(deviceSession: deviceSessions.session(for: key),
+                                              interrupted: interruptState.isStopped) ?? []).forEach(logStderr)
         }
         if !interruptState.isStopped {
             for key in sessionTargets.keys.sorted() {

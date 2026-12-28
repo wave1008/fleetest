@@ -1639,6 +1639,19 @@ struct RunScenarios: AsyncParsableCommand {
             if outcome == .notApplicable { skippedCount += 1 }
             else if outcome != .passed { failedCount += 1 }
         }
+        // この経路は向きを持ち越さない(`ClassCarryRequest.holdsOrientation` = false)= 黙って向きの違う緑にしない
+        if ClassCarryRequest.losesOrientationBetweenTests(
+            items.map { ($0.info, $0.variant) }, orientationSet: ResolvedVariant?.none.childOrientation(fallback: settings.orientation) != nil) {
+            ConsoleOut.out("⚠️ a run without --profile does not keep the orientation between the tests of a @RunInOrder class:"
+                + " a test that does not call launchApp() or restartApp() runs in the device's own orientation (a run with --profile keeps it)")
+        }
+        // @RunInOrder の持ち越し(ClassDisplayCarry.swift)は中断でも解く
+        for platform in deviceSessions.keys.sorted() {
+            guard let session = deviceSessions[platform] else { continue }
+            for line in ScenarioHost.releaseDisplayCarry(deviceSession: session, interrupted: interruptState.isStopped) ?? [] {
+                ConsoleOut.out(line)
+            }
+        }
         if !interruptState.isStopped {
             for platform in deviceSessions.keys.sorted() {
                 guard let session = deviceSessions[platform], let connection = sessionConnections[platform] else { continue }

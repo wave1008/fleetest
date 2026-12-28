@@ -221,4 +221,5 @@ public final class SystemUIDriver: AppDriver {
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         await client.touchLands(x: x, y: y, refs: refs)
     }
+    public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await client.pageFocus(request) }
 }

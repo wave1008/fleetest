@@ -180,7 +180,7 @@ extension MCPServer {
         switch error {
         case let driverError as DriverError where driverError.deliveryIsUnknown:
             deliveryNote = Self.deliveryUnknownNote(mayHaveTakenEffect: mayHaveTakenEffect)
-        case DriverError.bridgeConnectionRefused, DriverError.badResponse, DriverError.notDelivered:
+        case DriverError.bridgeConnectionRefused, DriverError.badResponse, DriverError.notDelivered, DriverError.appNotRunning:
             deliveryNote = ""
         default:
             return ""

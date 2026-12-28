@@ -1,0 +1,58 @@
+{
+  "id": "x1228-alocal-r3F1",
+  "finding": "相対セレクタが基準の部品の中の文字を隣と読み、基準自身を押す",
+  "platform": "android",
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_tab_header' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "redNote": "直す前(main 10735efe7)は両方とも tab=media(ft_batch 各1/1・DSL 各1/1。本物の run 20261228-103420Z-e143f3a7 は View の :left)",
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "ラベルが基準",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'メディア:right'"
+          }
+        ]
+      ],
+      "expect": [
+        "tab=likes"
+      ],
+      "reject": [
+        "tab=media"
+      ]
+    },
+    {
+      "name": "id が基準",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#tab_media:right'"
+          }
+        ]
+      ],
+      "expect": [
+        "tab=likes"
+      ],
+      "reject": [
+        "tab=media"
+      ]
+    }
+  ]
+}

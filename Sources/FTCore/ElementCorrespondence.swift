@@ -4,7 +4,20 @@
 
 import Foundation
 
-enum ElementCorrespondence {
+public enum ElementCorrespondence {
+    /// 動いている要素の枠が続けて同じになるまで読み直す上限。標準のめくりの動き(約 0.4 秒)の 5 倍。**回数で数えない**: 1回の読みは
+    /// in-app で数 ms・XCUITest で数百 ms と違い、回数だと in-app は動きが終わる前に尽きる。使い切っても動き続ける要素は最後に読んだ枠を
+    /// 押し、`stillMovingNote` を付ける(人も動いている物を押す)
+    public static let movingFrameLimit: Duration = .seconds(2)
+
+    /// 読み直しの前の間。続く2枚の間が短いと、動き始めや減速の途中を「止まった」と読む(周期の根拠は `SettlePolling`)
+    public static func pauseBeforeReread(_ reader: AppDriver, lastReadMs: Int = 0) async throws {
+        let ms = SettlePolling.settleSleepMs(afterSnapshotMs: lastReadMs, bypassing: false, treeLags: reader.treeLagsBehindMotion)
+        try await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+    }
+
+    public static let stillMovingNote = "the element was still moving when it was touched, so the touch went to where it was last seen"
+
     /// select の撮り直しで、撮り直した要素が最初に掴んだ要素と同じ状態か(押せるか・ラベル・値・チェック)。違えば画面が先へ進んだ
     static func sameStateForRetake(_ first: ElementInfo, _ again: ElementInfo) -> Bool {
         first.enabled == again.enabled && first.label == again.label && first.value == again.value && first.checked == again.checked
@@ -16,11 +29,32 @@ enum ElementCorrespondence {
             let byID = elements.filter { $0.identifier == id }
             return byID.count == 1 ? byID[0] : nil
         }
-        func near(_ a: FTRect, _ b: FTRect) -> Bool {
-            abs(a.x - b.x) <= 1 && abs(a.y - b.y) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
-        }
         let byFrame = elements.filter { near($0.frame, element.frame) && $0.label == element.label }
         return byFrame.count == 1 ? byFrame[0] : nil
+    }
+
+    public static func near(_ a: FTRect, _ b: FTRect) -> Bool {
+        abs(a.x - b.x) <= 1 && abs(a.y - b.y) <= 1 && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
+    }
+
+    /// 動いた後でも引ける `sameElement`: 同じ枠に居ればそれ、居なければ、id(無ければ型+ラベル)が一致する唯一の要素。決まらなければ nil
+    static func sameElementMoved(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+        if let id = element.identifier, !id.isEmpty {
+            let byID = elements.filter { $0.identifier == id }
+            if byID.count == 1 { return byID[0] }
+            let there = byID.filter { near($0.frame, element.frame) && $0.label == element.label }
+            return there.count == 1 ? there[0] : nil
+        }
+        if let same = sameElement(element, in: elements) { return same }
+        guard !(element.label ?? "").isEmpty else { return nil }
+        let named = elements.filter { ($0.identifier ?? "").isEmpty && $0.type == element.type && $0.label == element.label }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    /// 撮った木の中で、id(無ければ型+ラベル)で1つに決まるか
+    static func isTheOnlyOne(_ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        if let id = element.identifier, !id.isEmpty { return elements.filter { $0.identifier == id }.count == 1 }
+        return elements.filter { $0.type == element.type && $0.label == element.label }.count == 1
     }
 
     /// 領域の中で最も上(y、同じなら x)の id 付き要素。中心が領域の中にあるものだけで、領域の 9 割以上を占める要素(容器そのもの)は除く。

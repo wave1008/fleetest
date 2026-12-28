@@ -91,7 +91,7 @@ extension StepExecutor {
     func visibilityCandidates(_ step: FlowStep, in snapshot: SnapshotResponse) -> [ElementInfo] {
         guard let locator = step.locator else { return [] }
         if locator.index == nil, locator.relative?.isEmpty ?? true {
-            return LocatorResolver.candidates(locator, elements: snapshot.elements) ?? []
+            return LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen) ?? []
         }
         return LocatorResolver.resolveDetailed(step: step, in: snapshot, strictForAssert: true).map { [$0.element] } ?? []
     }

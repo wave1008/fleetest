@@ -100,8 +100,10 @@ class ジェスチャが正しく検出されること {
                     tap("#nav_gesture")
                     // 座標は snapshot の screen 座標系(iOS pt / Android px)。中央列(x=0.5w 付近)は
                     // ui-contract のジェスチャ画面レイアウト制約により操作要素が置かれず空いている
-                    ios { swipePointToPoint(startX: 200, startY: 550, endX: 200, endY: 250, durationSeconds: 0.3) }
-                    android { swipePointToPoint(startX: 540, startY: 1500, endX: 540, endY: 700, durationSeconds: 0.3) }
+                    // 値は背の低い端末(iPhone SE の下端ボタン帯より上・Android はタブレットの横向き・720x1280)でも
+                    // パッドの内側に入りボタンに当たらないもの(DSL は要素の枠を読めないので固定値)
+                    ios { swipePointToPoint(startX: 200, startY: 500, endX: 200, endY: 250, durationSeconds: 0.3) }
+                    android { swipePointToPoint(startX: 540, startY: 900, endX: 540, endY: 400, durationSeconds: 0.3) }
                 }.expectation {
                     select("#txt_swipe_dir").textIs("swipe=up")
                 }
@@ -154,7 +156,7 @@ class ジェスチャが正しく検出されること {
                     android { select("#txt_double_count").textIs("double=1") }
                 }.action {
                     // 座標形(`doubleTap(x:y:)`)も同じ経路で届く。点は #pad_map(コンテンツ領域いっぱい)の中央付近
-                    android { doubleTap(x: 540, y: 1200) }
+                    android { doubleTap(x: 540, y: 900) }
                 }.expectation {
                     android { select("#txt_double_count").textIs("double=2") }
                 }

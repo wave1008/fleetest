@@ -69,7 +69,7 @@ final class TypeFocusElsewhereTests: XCTestCase {
         let code = try String(contentsOf: root.appendingPathComponent(
             "Runner/FleetestRunnerUITests/BridgeRouter+TextInput.swift"), encoding: .utf8)
         let tap = try XCTUnwrap(code.range(of: "Self.tapBeforeTyping(coordinate(app, point))"))
-        let check = try XCTUnwrap(code.range(of: "try requireFocusLeftPreviousField(app, ref: ref)"), "打つ前の確かめが未配線")
+        let check = try XCTUnwrap(code.range(of: "try requireFocusLeftPreviousField(app, ref: ref, before: markBefore, tapped: point)"), "打つ前の確かめが未配線")
         let cursor = try XCTUnwrap(code.range(of: "moveCursorToEndAfterRefocus(app, ref: ref)"))
         XCTAssertLessThan(tap.lowerBound, check.lowerBound)
         XCTAssertLessThan(check.lowerBound, cursor.lowerBound, "打鍵(Cmd+↓ を含む)より前に断ること")

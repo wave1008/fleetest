@@ -639,6 +639,14 @@ extension RemoteArtifactCollection {
             .filter { $0.contains("/scenarios/") && $0.hasSuffix(".json") }
     }
 
+    /// 同じ出力から、再実行に置き換えられた記録(`<run>/superseded/*.json`)の相対パス。使うのは reportPath の向け直しだけ ——
+    /// `transferredScenarioJSONPaths` へ混ぜると、取り消した合否が `--failed` の記録と自己修復の書き戻しに入る
+    public static func transferredSupersededJSONPaths(rsyncOutput: String) -> [String] {
+        rsyncOutput.split(separator: "\n", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.contains("/superseded/") && $0.hasSuffix(".json") }
+    }
+
     /// 同じ出力から、転送された run.json(`<run>/run.json`)の相対パス。記録が1本も無い run(供給の失敗・始まる前の中断)の
     /// 要約のパス(`summaryPath`)も向け直すため(scenario JSON から run.json を引くだけでは拾えない)
     public static func transferredRunJSONPaths(rsyncOutput: String) -> [String] {

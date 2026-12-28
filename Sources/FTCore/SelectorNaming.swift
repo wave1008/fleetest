@@ -57,6 +57,8 @@ public enum Durability {
 public struct SelectorNaming {
     private let idCounts: [String: Int]
     private let labelCounts: [String: Int]
+    /// 文の部分でない要素のラベル(画像を除く)。部分がこのラベルを名乗ると、本物を指す
+    private let wholeLabels: Set<String>
     /// 「型 × ラベル」の出現数。**候補を組む前のゲート**で、これが 1 のときだけ
     /// `.型&&ラベル` を試す —— 数え上げは木1周(O(N))で済むのに対し、候補の検証は
     /// `matchDetailed` + `resolvedCandidates` の2周を候補ごとに払う。
@@ -67,18 +69,24 @@ public struct SelectorNaming {
         var ids: [String: Int] = [:]
         var labels: [String: Int] = [:]
         var typeLabels: [String: Int] = [:]
+        // 解決側と同じく、ほかに同じラベルの要素があれば文の部分を数えない(`LocatorResolver.droppingSentenceParts`)
+        var partLabels: [String: Int] = [:], partTypeLabels: [String: Int] = [:]
         for e in snapshot.elements {
             if let id = e.identifier, !id.isEmpty { ids[id, default: 0] += 1 }
             let label = SnapshotRenderer.displayText(e.label ?? "")
-            if !label.isEmpty {
+            if !label.isEmpty, e.sentencePart == true {
+                partLabels[label, default: 0] += 1
+                partTypeLabels[Self.typeLabelKey(e.type, label), default: 0] += 1
+            } else if !label.isEmpty {
                 // 素のラベルは画像に当たらない(DR-270)ので、素の形の一意性にも画像を数えない(数えると文字に `.staticText&&…` を勧め続ける)
                 if e.type != LocatorResolver.imageType { labels[label, default: 0] += 1 }
                 typeLabels[Self.typeLabelKey(e.type, label), default: 0] += 1
             }
         }
         idCounts = ids
-        labelCounts = labels
-        typeLabelCounts = typeLabels
+        wholeLabels = Set(labels.keys)
+        labelCounts = labels.merging(partLabels) { whole, _ in whole }
+        typeLabelCounts = typeLabels.merging(partTypeLabels) { whole, _ in whole }
     }
 
     /// 型名とラベルの区切りは**要素の文字に現れない値**を使う(型名に混ざると別の組を
@@ -96,13 +104,10 @@ public struct SelectorNaming {
     static func labelCountsInScope(_ scope: ElementInfo, of element: ElementInfo,
                                    in snapshot: SnapshotResponse,
                                    label: String) -> (plain: Int, typed: Int) {
-        var plain = 0, typed = 0
-        for e in LocatorResolver.scopeDescendants(of: scope, in: snapshot.elements)
-        where SnapshotRenderer.displayText(e.label ?? "") == label {
-            if e.type != LocatorResolver.imageType { plain += 1 }
-            if e.type == element.type { typed += 1 }
-        }
-        return (plain, typed)
+        let named = LocatorResolver.scopeDescendants(of: scope, in: snapshot.elements)
+            .filter { SnapshotRenderer.displayText($0.label ?? "") == label }
+        return (LocatorResolver.droppingSentenceParts(named.filter { $0.type != LocatorResolver.imageType }).count,
+                LocatorResolver.droppingSentenceParts(named.filter { $0.type == element.type }).count)
     }
 
     /// ラベルを素で書くと記法として読まれてしまう形か。`=` 逃がしはこのときだけ足す ——
@@ -421,6 +426,7 @@ public struct SelectorNaming {
         if element.type == LocatorResolver.imageType {
             return typeLabelCounts[Self.typeLabelKey(element.type, label)] == 1 ? "<.image&&\(label)>" : nil
         }
+        if element.sentencePart == true, wholeLabels.contains(label) { return nil }
         return labelCounts[label] == 1 ? label : nil
     }
 }
@@ -436,7 +442,7 @@ public extension SelectorNaming {
         let parsed = FTSelector.parse(selector)
         guard parsed.fallbacks.isEmpty else { return false }
         return LocatorResolver.matchDetailed(parsed.primary,
-                                          elements: snapshot.elements)?.0.ref == element.ref
+                                          elements: snapshot.elements, screen: snapshot.screen)?.0.ref == element.ref
     }
 
     /// **その要素**を選び、かつ**候補が1件しかない**か。`picksExactly` は `matchDetailed` の
@@ -449,7 +455,7 @@ public extension SelectorNaming {
                              in snapshot: SnapshotResponse) -> Bool {
         guard picksExactly(element, with: selector, in: snapshot) else { return false }
         let parsed = FTSelector.parse(selector)
-        return LocatorResolver.resolvedCandidates(parsed.primary, elements: snapshot.elements)?.count == 1
+        return LocatorResolver.resolvedCandidates(parsed.primary, elements: snapshot.elements, screen: snapshot.screen)?.count == 1
     }
 
     /// id が「データで変わる番号」を持つ形か(`_` `-` `.` で区切られた数字だけの節。`row_25` `item-3` `slot_07`)。
@@ -580,8 +586,8 @@ public extension SelectorNaming {
     static func scopedSelector(scope: ElementInfo, for element: ElementInfo,
                                in snapshot: SnapshotResponse) -> String? {
         guard let scopeID = scope.identifier else { return nil }
-        let siblings = LocatorResolver.scopeDescendants(of: scope, in: snapshot.elements)
-            .filter { $0.type == element.type }
+        let siblings = LocatorResolver.droppingSentenceParts(LocatorResolver.scopeDescendants(of: scope, in: snapshot.elements)
+            .filter { $0.type == element.type })
         guard let position = siblings.firstIndex(where: { $0.ref == element.ref }) else { return nil }
         return "#\(scopeID) >> .\(element.type)[\(position + 1)]"
     }

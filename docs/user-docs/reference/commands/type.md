@@ -34,6 +34,7 @@ field.type("alice")                // same as type("#login_id", "alice")
 - **A text longer than 1000 characters fails before anything is typed.** One `type` is capped so a long run of keystrokes cannot outlast the runner's watchdog and take the bridge down. Split it into several `type` calls, giving the later ones `replace: false` so each call adds the next piece instead of clearing the previous one.
 - **On Android, `type(sel, …)` into a field whose centre is under a popup window (such as autocomplete suggestions) fails before anything is typed.**
   The tap that focuses the field would select the suggestion instead. Close the popup first.
+  For something that goes away by itself, such as the cursor handle of the field you just touched, `type` waits up to `waitSeconds` and then types.
 - **Pointing it at a button or another non-input element fails before anything is typed.** `type` taps its target
   first, so typing into a button would press it (a submit or a purchase). It refuses whatever the UI framework (Compose and Flutter
   included), only when the element's type is a button, switch, link and so on. Pointing at an
@@ -50,6 +51,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   clear of `type("some text")` (no selector) always gets the note `clear-input-unverified`. To add to what the field already
   holds, pass `replace: false` — the step does not fail when the field already had a value (it only gets a note saying so).
   The exception is an Android password field: its value reads back masked, so appending to a filled one fails before anything is typed. Drop `replace: false` to replace it, or pass the whole value in one `type`.
+  On Android, `type("text", replace: false)` without a selector replaces the text that is selected in the field (by a long press, for example), as it would when a person types. The note quotes the text that was replaced.
   A multi-line field typed in two steps (`type("line 1\n")` then `type("line 2")`) loses line 1 unless the second step is
   `type("line 2", replace: false)`. See [clearInput](./clear_input.md).
 - **Appending to a multi-line field that already holds text fails if the text lands in an earlier line (iOS XCUITest bridge).** This applies to the `xcuitest` mode, to MCP, and to text with line breaks in the `inapp-boost` mode. When the field holds a value with line breaks and has lost focus, `type` with `replace: false` moves the cursor to the end before typing. If the text still goes into an earlier line, the step fails. The text has already been typed, so empty the field with `clearInput` before typing again. Some cases are not detected, such as text that lands in the middle of the last line, text that arrives only in part, a field whose value ends with a line break, or a value longer than 512 characters; check the whole value with `valueIs` when the position matters.
@@ -91,6 +93,9 @@ field.type("alice")                // same as type("#login_id", "alice")
   fleetest can no longer tell where focus went and may type into the field you tapped first. The same applies to Compose Multiplatform and Flutter in the iOS
   `inapp-boost` mode while the software keyboard is not showing. Name the field with
   `type(sel, "some text")` to continue.
+  A time picker in its text-input mode (Android, and Compose Multiplatform on iOS) is another exception: after `type("14")` focus can stay on the hour, and
+  the next `type("05")` overwrites the hour. The step passes. On Android the result JSON gets the note `typed-over-previous-type` (the run log does not show it); Compose Multiplatform on iOS does not report which field has focus, so the note is not added there. Tap the minute field before typing into it, and
+  check the time that was set.
 
 - **On Android, `type("some text")` without a selector checks where the text went.** After typing, if no element in the screen reports input focus, the step still passes but gets the note `type-focus-not-reported`: where the text went could not be confirmed (a full-screen keyboard in landscape, a field inside a WebView, or a hidden input may not show focus in the tree; otherwise the text may have gone nowhere). Check the screen, or write the selector form `type(sel, "some text")`.
 
@@ -100,6 +105,7 @@ field.type("alice")                // same as type("#login_id", "alice")
   text may have gone there. `clearInput()` and `pressEnter()` without a selector are noted the same
   way. Pass the field's selector to make sure the text goes to your app.
 
+- **A `type("text")` without a selector fails on a WebView page where no field has focus (iOS, inapp-boost mode)**, because the text would go nowhere. `tap` the field first, or pass its selector.
 - **The typed value is read back and repaired.** A missing tail is re-sent, a doubled value is
   trimmed, and **a character dropped mid-string (`hello123` → `hllo123`) clears the field and
   retypes the whole text** (note `type-retyped`). It retypes at most once — if the same

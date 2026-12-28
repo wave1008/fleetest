@@ -9,6 +9,14 @@ final class ScrollActionAvailabilityTests: XCTestCase {
 
     // MARK: - 縦(scrollToTop = finger "down" / scrollToBottom = finger "up")
 
+    /// 右から左へ書く言語の左端: right と backward を申告し、left は無い
+    func testNamedHorizontalActionsWinOverTheGenericOnes() {
+        XCTAssertTrue(ScrollActionAvailability.atEdge(scrollActions: ["backward", "right"], forSwipe: .right))
+        XCTAssertFalse(ScrollActionAvailability.atEdge(scrollActions: ["backward", "right"], forSwipe: .left))
+        XCTAssertFalse(ScrollActionAvailability.atEdge(scrollActions: ["backward"], forSwipe: .right), "汎用だけの容器は従来どおり")
+        XCTAssertFalse(ScrollActionAvailability.atEdge(scrollActions: ["backward", "right"], forSwipe: .down), "縦は変えない")
+    }
+
     func testVerticalTopOnlyForwardMeansAtEdge() {
         // 先頭に着いた: forward/down しか申告しない = もう上(backward/up)へは動けない
         XCTAssertTrue(ScrollActionAvailability.atEdge(scrollActions: ["forward", "down"], forSwipe: .down))

@@ -287,7 +287,7 @@ extension MCPServer {
             // ルート(root(of:))を渡してはいけない — 外部パッケージ構成では別ディレクトリで、
             // InAppBridge/build.sh が無く provision が必ず落ちる(.fleetest の状態も CLI と食い違う)
             let provisioner = BridgeProvisioner(repoRoot: try RepoRoot.find())
-            // bundleID/preinstallAppPath は in-app ブリッジのコールドスタートに必須。
+            // bundleID/appPackage は in-app ブリッジのコールドスタートに必須。
             // 稼働中ブリッジ再利用時は使われないため、欠落しても露見しにくい(実際に欠落バグが起きた)
             let iosApp = resolved.apps["ios"]
             // provision の進捗クロージャは @escaping のため inout の prologue を直接キャプチャできない
@@ -299,7 +299,7 @@ extension MCPServer {
             let provisioned = try await provisioner.provision(
                 devices: [(device.name, spec)],
                 bundleID: iosApp?.bundleID,
-                preinstallAppPath: iosApp?.autoInstall == true ? iosApp?.appPath : nil) { provisionLog.append($0) }
+                appPackage: iosApp.map(ProvisionAppPackage.init)) { provisionLog.append($0) }
             prologue.append(contentsOf: provisionLog)
             return (platform, resolved, .ios(provisioned[0], iosApp: iosApp))
         } else {
@@ -1519,6 +1519,10 @@ extension MCPServer {
             + " tends to fire whatever it is instead — a button, a link — or land on an unrelated"
             + " field that currently has focus). Take a fresh ft_snapshot and target the actual"
             + " input field, or omit ref: to act on whatever currently has focus."
+    }
+
+    static func fieldUnderTextNote(_ field: ElementInfo, text ref: Int) -> String {
+        " ([\(ref)] is a text drawn over the input field [\(field.ref)] \(TapTargetGeometry.describe(field)); used that field)"
     }
 
     /// 座標で撃ったときの断り(E-4)。**推測のセレクタを出さない** —— 座標には

@@ -12,6 +12,11 @@ public enum ScrollActionAvailability {
     /// **scrollActions が nil なら常に false**(未申告 = 分からない。実際に撃って確かめる)。
     public static func atEdge(scrollActions: [String]?, forSwipe finger: FTSwipeDirection) -> Bool {
         guard let scrollActions else { return false }
+        // 左右を名指しで申告する容器は、その名指しだけを見る: 右から左へ書く言語では backward / forward の左右が逆になる
+        // (同期相手: AndroidRunner の BridgeRouter.scrollActionFor)
+        if finger == .left || finger == .right, scrollActions.contains("left") || scrollActions.contains("right") {
+            return !scrollActions.contains(finger == .right ? "left" : "right")
+        }
         let needed = requiredActionNames(forSwipe: finger)
         return !needed.contains { scrollActions.contains($0) }
     }

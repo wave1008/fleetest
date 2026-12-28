@@ -902,7 +902,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     private static final long PICKER_POLL_MS = 16;
 
     /**
-     * POST /sliderSet {ref, value}。ref の中心にあるスライダーを ACTION_SET_PROGRESS で value(RangeInfo の単位 = 木の value と同じ数)へ置き、
+     * POST /sliderSet {ref, value}。ref が指すスライダーを ACTION_SET_PROGRESS で value(RangeInfo の単位 = 木の value と同じ数)へ置き、
      * 値が変わるまで読み直して {supported, performed, value} を返す。**SET_PROGRESS を持たないノード(Flutter のスライダーは送りだけ)は
      * supported:false で何も撃たない**(ホストが /sliderStep で1段ずつ合わせる)。合ったかの判定はホスト(FTCore.SliderValueMatch)。
      * 同期相手: Sources/FTCore/BridgeDTO.swift SliderSetRequest / SliderSetResponse・Sources/FTAndroid/AndroidDriver.swift setSliderValue
@@ -966,44 +966,62 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     }
 
     /**
-     * ref の中心を含むスライダーのうち最小のもの(RangeInfo を持つ・SeekBar・SET_PROGRESS を持つノード)。
-     * **木の id が外側の入れ物に付いていても中のスライダーを引く**(Flutter = 入れ物の中心にスライダーがある)。
-     * 無ければ何も撃たずに 422(ホストの文言で「止まった値」にならないよう、事実だけ言う)
+     * ref が指すスライダー(RangeInfo を持つ・SeekBar・SET_PROGRESS を持つノード)。**木を撮った時に控えたノードそのものを読み直して使う** ——
+     * 範囲スライダーのつまみは枠が重なり、値と一緒に動くので、位置で探すと隣のつまみを動かして緑になる。
+     * 控えがスライダーでない(id が外側の入れ物に付いた形 = Flutter)・もう無い回だけ位置で探し、**1つに決まらなければ何も撃たずに 422**
      */
     private AccessibilityNodeInfo sliderAt(int ref, JSONObject area) {
         double[] center = centerOf(ref);
-        AccessibilityNodeInfo root = ua().getRootInActiveWindow();
-        AccessibilityNodeInfo slider = null;
-        // **枠の中にスライダーがちょうど1つならそれ**(撮った時点の ref の中心には、動いたつまみがもう居ないことがある)。
-        // 0 か 2 以上なら ref の中心で探す(外側の入れ物を名指した範囲スライダーはホストが撃つ前に断っている)
-        if (root != null && area != null) {
-            Rect bounds = new Rect((int) Math.round(area.optDouble("x")), (int) Math.round(area.optDouble("y")),
-                    (int) Math.round(area.optDouble("x") + area.optDouble("width")),
-                    (int) Math.round(area.optDouble("y") + area.optDouble("height")));
-            java.util.List<AccessibilityNodeInfo> inside = new java.util.ArrayList<>();
-            collectSlidersIn(root, bounds, inside);
-            if (inside.size() == 1) slider = inside.get(0);
+        TouchTargetCheck.Target named = touchTargets.get(ref);
+        // 控えの性質は refresh の前に読む(refresh は中身を書き換える)
+        boolean namedIsSlider = named != null && isSliderLike(named.node) && !holdsSlider(named.node);
+        if (namedIsSlider && named.node.refresh() && isSliderLike(named.node)
+                && (!named.visible || named.node.isVisibleToUser())) {
+            return named.node;
         }
-        if (slider == null && root != null) {
-            // 重なった範囲スライダーのつまみは木で同じ枠になり、どちらの ref の中心にも両方が入る。後の方を黙って選ぶと
-            // 名指したつまみと別のつまみを動かして緑になるので、枠まで同じ2つ以上は撃たずに断る
-            java.util.List<AccessibilityNodeInfo> atPoint = new java.util.ArrayList<>();
-            collectSlidersAt(root, (int) Math.round(center[0]), (int) Math.round(center[1]), atPoint);
-            if (atPoint.size() >= 2 && sameBounds(atPoint)) {
-                throw new BridgeException(422, "reference [" + ref + "]'s position holds " + atPoint.size()
-                        + " sliders with the same frame (overlapping thumbs of a range slider), so which one to move"
-                        + " cannot be decided; nothing was sent");
+        AccessibilityNodeInfo root = ua().getRootInActiveWindow();
+        java.util.List<AccessibilityNodeInfo> found = new java.util.ArrayList<>();
+        if (root != null && namedIsSlider) {
+            // 名指したスライダーのノードが作り直された: 撮った時と枠が同じ物だけを同じスライダーとみなす(近くの別のつまみを代わりに動かさない)
+            collectSlidersAt(root, (int) Math.round(center[0]), (int) Math.round(center[1]), found);
+            for (int i = found.size() - 1; i >= 0; i--) {
+                Rect bounds = new Rect();
+                found.get(i).getBoundsInScreen(bounds);
+                if (!bounds.equals(named.bounds)) found.remove(i);
             }
-            slider = smallestSliderAt(root, center[0], center[1]);
+        } else if (root != null) {
+            if (area != null) {
+                Rect bounds = new Rect((int) Math.round(area.optDouble("x")), (int) Math.round(area.optDouble("y")),
+                        (int) Math.round(area.optDouble("x") + area.optDouble("width")),
+                        (int) Math.round(area.optDouble("y") + area.optDouble("height")));
+                collectSlidersIn(root, bounds, found);
+            }
+            if (found.size() != 1) {
+                found.clear();
+                collectSlidersAt(root, (int) Math.round(center[0]), (int) Math.round(center[1]), found);
+            }
+        }
+        if (found.size() > 1) {
+            throw new BridgeException(422, "reference [" + ref + "]'s position holds " + found.size()
+                    + " overlapping sliders (the thumbs of a range slider?), so which one to move cannot be decided; nothing was sent");
         }
         // 取り直せていない(false)ノードは中身が古いままなので撃たない(.claude/rules/android.md)。
         // **何も撃っていないので stale-ref**(ホストが木を撮り直して引き直す。Pixel 3a・Android 12 で、直後の問い合わせでは見つかる
         // スライダーをこの瞬間だけ見つけられなかった = 実測)
-        if (slider == null || !slider.refresh()) {
+        if (found.isEmpty() || !found.get(0).refresh()) {
             throw new BridgeException(422, "no slider (a node with a range, a SeekBar, or one that takes SET_PROGRESS)"
                     + " is at reference [" + ref + "]'s position now; nothing was sent", STALE_REF_REASON);
         }
-        return slider;
+        return found.get(0);
+    }
+
+    /** 子孫にスライダーを持つか(Material の範囲スライダーの本体は SeekBar を名乗り、値を持つのは中のつまみ) */
+    private static boolean holdsSlider(AccessibilityNodeInfo node) {
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null && (isSliderLike(child) || holdsSlider(child))) return true;
+        }
+        return false;
     }
 
     /** 中心が `area` の中にあるスライダーを集める(入れ子のスライダーは内側だけ = 外側の入れ物がスライダーを名乗っても数えない) */
@@ -1028,34 +1046,10 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         if (bounds.contains(x, y)) out.add(node);
     }
 
-    private static boolean sameBounds(java.util.List<AccessibilityNodeInfo> nodes) {
-        Rect first = new Rect();
-        nodes.get(0).getBoundsInScreen(first);
-        for (int i = 1; i < nodes.size(); i++) {
-            Rect other = new Rect();
-            nodes.get(i).getBoundsInScreen(other);
-            if (!first.equals(other)) return false;
-        }
-        return true;
-    }
-
     private static boolean isSliderLike(AccessibilityNodeInfo node) {
         return node.getRangeInfo() != null
                 || String.valueOf(node.getClassName()).endsWith("SeekBar")
                 || hasAction(node, AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId());
-    }
-
-    private static AccessibilityNodeInfo smallestSliderAt(AccessibilityNodeInfo node, double x, double y) {
-        if (node == null) return null;
-        AccessibilityNodeInfo best = null;
-        Rect bounds = new Rect();
-        node.getBoundsInScreen(bounds);
-        if (isSliderLike(node) && bounds.contains((int) Math.round(x), (int) Math.round(y))) best = node;
-        for (int i = 0; i < node.getChildCount(); i++) {
-            AccessibilityNodeInfo inner = smallestSliderAt(node.getChild(i), x, y);
-            if (inner != null) best = inner;
-        }
-        return best;
     }
 
     private static boolean hasAction(AccessibilityNodeInfo node, int actionId) {
@@ -1320,7 +1314,8 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     /**
      * 指の向きに中身を動かす操作。**指と中身は逆向き**(指を下へ = 先頭側 = UP / BACKWARD。
      * FTCore.ScrollActionAvailability と同じ対応。片方だけ変えない)。方向つきを先に採り、
-     * 汎用は軸が一致している容器(呼び手が保証)でだけ使う。RTL の横送りは考えない
+     * 汎用は軸が一致している容器(呼び手が保証)でだけ使う。左右のどちらかを名指しで申告する容器では、
+     * 横の汎用を使わない(右から左へ書く言語では BACKWARD が逆へ送り、端で折り返した)。汎用しか申告しない容器は左から右の前提のまま
      */
     private static AccessibilityNodeInfo.AccessibilityAction scrollActionFor(AccessibilityNodeInfo node,
                                                                              String finger, boolean vertical) {
@@ -1342,6 +1337,8 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
                 generic = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD; break;
         }
         if (actions.contains(directional)) return directional;
+        if (!vertical && (actions.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+                || actions.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT))) return null;
         if (actions.contains(generic)) return generic;
         return null;
     }
@@ -1489,8 +1486,9 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         if (Build.VERSION.SDK_INT < 30) {
             throw new BridgeException(501, "ACTION_IME_ENTER is not supported below API 30");
         }
-        InputInjector.pressImeEnter(ua());
+        String note = InputInjector.pressImeEnter(ua());
         settle();
+        if (note != null) return BridgeHttpServer.Response.json(200, "{\"ok\":true,\"note\":" + JSONObject.quote(note) + "}");
         return ok();
     }
 

@@ -572,6 +572,19 @@ final class UncoverOutsideContainerTests: XCTestCase {
         XCTAssertEqual(sends, 0)
     }
 
+    /// 指を上へ払う探索で、自分の払いが対象をバーの裏まで送り過ぎた回は、1本戻してから見つかったにする(そのまま押すとバーを押して緑になる)
+    func testSearchDownwardBringsBackATargetItOvershotUnderTheTopBar() async {
+        let absent = listedUnderTopBar(el(4, "staticText", id: "other", FTRect(x: 16, y: 300, width: 370, height: 34)))
+        let under = listedUnderTopBar(el(3, "textField", id: "field_number", FTRect(x: 16, y: 40, width: 370, height: 52)))
+        let clear = listedUnderTopBar(el(3, "textField", id: "field_number", FTRect(x: 16, y: 400, width: 370, height: 52)))
+        let (outcome, sends) = await search([absent, under, clear], finger: "up")
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(sends, 2, "探す払い1本 + 戻すドラッグ1本")
+        let (reached, plain) = await search([absent, clear], finger: "up")
+        guard case .passed = reached.status else { return XCTFail("\(reached.status)") }
+        XCTAssertEqual(plain, 1, "バーの外で見つけた回は足さない")
+    }
+
     /// 探索の「見つかった」ゲートがこの判定を通っていること(外すと覆いの下のまま撃って緑になる)
     func testScrollSearchFoundGateConsultsTheCoverCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

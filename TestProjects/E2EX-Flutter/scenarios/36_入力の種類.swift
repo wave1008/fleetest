@@ -111,7 +111,7 @@ class 入力の種類ごとに入力できること {
                     type("#field_number", "12")
                 }.action {
                     tap("#field_first")
-                    tap("#field_number")
+                    tap("#field_number", scroll: .up)
                     type("3", replace: false)
                 }.expectation {
                     select("#txt_number_echo").textIs("number=123")

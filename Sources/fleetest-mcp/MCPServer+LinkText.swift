@@ -28,6 +28,11 @@ extension MCPServer {
             + " no descendant in the tree has that label, and "
         var point = LinkTextLocator.treePoint(linkText: linkText, element: element, in: tree.elements)
             .map { (x: $0.x, y: $0.y, source: $0.source) }
+        let isAndroid = bridges[Self.sessionKey(args)] == "android" || d is AndroidDriver
+        if isAndroid, let child = LinkTextLocator.treeChild(linkText: linkText, element: element, in: tree.elements),
+           let free = LinkTextLocator.androidWrappedPoint(of: child, paragraph: element, in: tree.elements, scale: d.pointScale) {
+            point = (x: free.x, y: free.y, source: free.source)
+        }
         if point == nil {
             guard args["fmAndVision"] as? Bool == true else {
                 throw MCPError(head + "reading the element's pixels (OCR) is off in MCP unless fmAndVision is true —"
@@ -37,8 +42,7 @@ extension MCPServer {
             guard OCRSupport.isSupported else {
                 throw MCPError(head + "reading the element's pixels is unavailable (\(OCRSupport.requirement))")
             }
-            _ = await RegionText.awaitModelCompile(mode: .on)
-            let isAndroid = bridges[Self.sessionKey(args)] == "android" || d is AndroidDriver
+            let compiled = await RegionText.awaitModelCompile(mode: .on)
             let elementTexts = [element.label, element.value].compactMap { $0 }
             var lines: [String] = []
             for attempt in 1...LinkTextLocator.ocrShotAttempts {
@@ -52,7 +56,7 @@ extension MCPServer {
                                                   elementTexts: elementTexts)
                 }
                 guard case .value(let located) = outcome else {
-                    throw MCPError(head + "OCR did not finish within \(LinkTextLocator.ocrBudget) (the text recognizer is stuck)")
+                    throw MCPError(head + LinkTextLocator.ocrTimedOutText(afterCompileWait: compiled))
                 }
                 // iOS は読みが要素のテキストと食い違う絵(遷移の途中)を撮り直す(DSL の ocrRound と同じ)
                 if !isAndroid, attempt < LinkTextLocator.ocrShotAttempts, let located, !located.lines.isEmpty,

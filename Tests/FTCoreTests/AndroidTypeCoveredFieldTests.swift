@@ -25,6 +25,20 @@ final class AndroidTypeCoveredFieldTests: XCTestCase {
         }
     }
 
+    /// 欄の上に出ている小窓(別の欄を触った直後のカーソルのつまみ)は、消えるのを待ってから打つ。消えなければ触れずに断る
+    func testWaitsForAWindowOverTheFieldToGoAway() async {
+        for (reads, passes) in [(3, true), (Int.max, false)] {
+            let driver = CoveredFieldDriver(covered: false)
+            driver.overlayReads = reads
+            var step = typeStep()
+            step.timeout = 2
+            let outcome = await run(step, driver)
+            XCTAssertEqual(driver.touches > 0, passes, "\(outcome.status)")
+            XCTAssertEqual(outcome.driverFallback?.contains("for a window drawn over the field to go away") == true, passes, outcome.driverFallback ?? "nil")
+            if !passes, case .failed(let message) = outcome.status { XCTAssertTrue(message.contains("overlay window"), message) }
+        }
+    }
+
     func testTypeIntoAnUncoveredFieldIsNotRefused() async {
         let driver = CoveredFieldDriver(covered: false)
         _ = await run(typeStep(), driver)
@@ -60,17 +74,22 @@ final class AndroidTypeCoveredFieldTests: XCTestCase {
 private final class CoveredFieldDriver: AppDriver {
     let covered: Bool
     var touches = 0
+    /// この回数の読みまで、欄の中心の上に小窓がある
+    var overlayReads = 0
+    private var reads = 0
     private var value = ""
     init(covered: Bool) { self.covered = covered }
     var supportsCacheBypass: Bool { true }
     func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse { try await snapshot() }
     func snapshot() async throws -> SnapshotResponse {
+        reads += 1
         let field = ElementInfo(ref: 1, type: "textField", identifier: "field_mid", label: nil, value: value, placeholder: nil,
                                 enabled: true, frame: FTRect(x: 0, y: 600, width: 1000, height: 120), depth: 1, z: 1)
         let button = ElementInfo(ref: 2, type: "button", identifier: "btn_buy", label: "buy", value: nil, placeholder: nil,
                                  enabled: true, frame: FTRect(x: 340, y: covered ? 600 : 1200, width: 320, height: 130), depth: 1, z: 2)
         return SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 1280, height: 2856),
-                                elements: [field, button], truncatedCount: 0)
+                                elements: [field, button], truncatedCount: 0,
+                                overlayWindowFrames: reads <= overlayReads ? [FTRect(x: 450, y: 610, width: 110, height: 110)] : nil)
     }
     func status() async throws -> StatusResponse { StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil) }
     func install(packagePath: String) async throws -> String? { nil }

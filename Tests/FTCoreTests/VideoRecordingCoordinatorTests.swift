@@ -290,7 +290,7 @@ final class VideoRecordingCoordinatorExportTests: XCTestCase {
         XCTAssertTrue(start.lowerBound < lookup.lowerBound, "撮影先は録画を起動した後に引く")
         XCTAssertTrue(lookup.lowerBound < interval.lowerBound,
                       "録画の確かめ(撮り直しの待ち)はシナリオの区間を始める前に済ませる = 待ちをシナリオに数えない")
-        XCTAssertTrue(orchestrator.contains("stillFramesDir: stillFramesDir,\n                onEvent:"),
+        XCTAssertTrue(orchestrator.contains("stillFramesDir: stillFramesDir,\n                holdsOrientationBetweenOrderedTests: true,\n                onEvent:"),
                       "runOne へ撮影先を渡していない")
         XCTAssertTrue(try source("Sources/FTCore/ScenarioRunner.swift")
                         .contains("registerChildProcess: registerChildProcess, stillFramesDir: stillFramesDir,"),

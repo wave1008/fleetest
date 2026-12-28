@@ -88,6 +88,12 @@ final class AbsenceUnverifiedTests: XCTestCase {
         let shelf2 = FTRect(x: 0, y: 500, width: 400, height: 100)
         // 送った容器が分かる: 包む・包まれるは数えない
         XCTAssertEqual(ScrollSearchVerdict.sameAxisAreaCount(containers: [outer, inner], swept: inner), 1)
+        // 手前の半分のシートの中の一覧は、枠では背面の一覧に入るが別の層(E2EY-iOS「引き伸ばせるシート」の枠)
+        let back = FTRect(x: 0, y: 163, width: 402, height: 710), sheet = FTRect(x: 8, y: 415, width: 386, height: 451)
+        let queue = FTRect(x: 8, y: 465, width: 386, height: 400)
+        XCTAssertEqual(ScrollSearchVerdict.areasInFrontModal(containers: [back, queue], swept: back, modal: [sheet]), 1)
+        XCTAssertEqual(ScrollSearchVerdict.areasInFrontModal(containers: [back, queue], swept: queue, modal: [sheet]), 0)
+        XCTAssertEqual(ScrollSearchVerdict.areasInFrontModal(containers: [back, queue], swept: back, modal: []), 0)
         XCTAssertEqual(ScrollSearchVerdict.sameAxisAreaCount(containers: [shelf1, shelf2], swept: shelf1), 2)
         // 分からない: いちばん内側だけ数える
         XCTAssertEqual(ScrollSearchVerdict.sameAxisAreaCount(containers: [outer, inner], swept: nil), 1)

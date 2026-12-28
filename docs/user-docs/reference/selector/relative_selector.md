@@ -29,6 +29,15 @@ When there are several candidates, the nearest one is chosen. On an app screen, 
 other candidate. With a hotel name inside a card as the anchor, `Hanagasumi:aboveButton` means the button above the name,
 not the card.
 
+Some elements are left out, or come after the other candidates, even when they are close:
+
+- An element inside the anchor that carries the same text as the anchor (the text inside a button) is never a candidate. A switch inside the anchor's row can still be chosen, as in `Notification:rightSwitch`.
+- A button hidden under a row of the same list, such as one that a swipe reveals, comes after that row.
+- When the anchor is on a sheet, menu, dialog or mini player, what is hidden behind it (rows of the list, the dimmed backdrop) comes after the other candidates.
+
+Without a type, only `.widget` elements are candidates, so a row whose type is `other` (some rows in React Native on iOS) is skipped. Check the type with `ft_snapshot` and name the target, as in `Fruit:below(Apple)` or `:below(.other&&Apple)`.
+With `scroll:`, an anchor that is the last visible row of a list can match an element below the list instead of the next row. On Android the step then gets the note `relative-left-the-list` (not on iOS, nor with `scrollFrame:`). On either OS, point at the next row by its text or `#id`.
+
 ## Ordinal
 
 ```swift
@@ -36,6 +45,7 @@ tap("Quantity:right(2)")
 ```
 
 Picks the 2nd-nearest candidate in that direction (1-origin, default 1).
+A parent and a child with the same text, such as a button and the text inside it, count as the one item you see on screen.
 
 ## Arbitrary filter
 
@@ -74,6 +84,17 @@ tap("#row >> Quantity:rightButton")
 
 A scope (`>>`) can precede a relative selector; it narrows both the anchor and the
 candidates to inside the scoped container.
+
+## Searching with a scroll
+
+```swift
+tap("Sunset Inn:rightButton", scroll: .down)
+```
+
+With `:right` / `:left` in a vertical search (`:above` / `:below` in a sideways one), a button that floats at a
+fixed place on the screen is not taken as the row's button. If the row moved with the scroll but the match stayed
+in place, the search keeps scrolling until the row's own button appears. If it never does, the step fails and the
+message names the element that was left out. When neither the row nor the match moves (both in a fixed bar), the selector works as usual.
 
 ### Link
 - [index](../../index.md)

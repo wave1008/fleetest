@@ -70,6 +70,9 @@ the interruption appeared during this step — an interaction sent just before i
 may have been swallowed by it (nothing was re-sent: repeating it could double-fire)
 ```
 
+ステップが指す要素が、割り込みを閉じたときに一緒に画面から消えていた場合は、代わりにそのことが失敗の文に出ます。
+割り込みの中の要素を操作するときは、そのステップを [suppressHandler](./suppress_handler_ja.md) で囲むか、`times:` で閉じる回数を制限してください。
+
 ここからの復帰はシナリオ側の仕事です —— 意図した状態になっているか確認し(`ifCanSelect` 等)、
 なっていなければタップし直しますが、**もう一度実行しても安全な操作にだけ**行ってください。
 画面遷移のタップは安全ですが、確定・送信・支払いの操作は安全かどうかを書き手だけが判断

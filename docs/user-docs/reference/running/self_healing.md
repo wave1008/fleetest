@@ -68,6 +68,9 @@ git: review the changes with `git diff` and commit them (the tool never commits)
     replaced by the new selector.
   - If the same place (file, line, old selector) got different new selectors (for example the same
     scenario on several devices matched different elements), nothing is written for that place.
+  - If the old selector at the same place also resolved as written (without repair) at any point in
+    the same run, nothing is written for that place: it is outdated only under some conditions
+    (another OS, app version or display condition, or another pass of a loop).
   - Identical suggestions are written once.
   - Files outside this project's `scenarios/` folder and symbolic-link files are never written.
   - If the line already contains the new selector and not the old one, it counts as already

@@ -1,0 +1,75 @@
+{
+  "id": "x1228-alocal-r3F3",
+  "finding": "下部のバーを基準にした相対セレクタが、裏に隠れた一覧の行を押す",
+  "platform": "android",
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.android"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_hide_bars' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "redNote": "直す前は hide=row_h_12(ft_batch 3/3・DSL 3形 各1/1・本物の run 20261228-103420Z-e143f3a7 の T03/T05)",
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "右の隣",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '受信:right'"
+          }
+        ]
+      ],
+      "expect": [
+        "hide=bottom_b"
+      ],
+      "reject": [
+        "hide=row_h_12"
+      ]
+    },
+    {
+      "name": "左の隣",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'フォルダ:left'"
+          }
+        ]
+      ],
+      "expect": [
+        "hide=bottom_a"
+      ],
+      "reject": [
+        "hide=row_h_12"
+      ]
+    },
+    {
+      "name": "id が基準",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_bottom_a:right'"
+          }
+        ]
+      ],
+      "expect": [
+        "hide=bottom_b"
+      ],
+      "reject": [
+        "hide=row_h_12"
+      ]
+    }
+  ]
+}

@@ -686,6 +686,19 @@ public struct FixSuggestionRecord: Codable, Sendable {
     }
 }
 
+/// 書いたセレクタがそのまま解決した場所(`ScenarioRunRecord.directSelectors`)
+public struct DirectSelectorRecord: Codable, Sendable, Hashable {
+    public var file: String
+    public var line: Int
+    public var selector: String
+
+    public init(file: String, line: Int, selector: String) {
+        self.file = file
+        self.line = line
+        self.selector = selector
+    }
+}
+
 /// results/runs/<YYYY-MM>/<runID>/scenarios/<シナリオID>.json
 /// `RunRecorder.recordSkipped` が書いた合成レコードの理由。**混ぜてはいけない2種**:
 /// 意図された対象外と、実行できなかった事故。同じ顔にすると「緑だが1本も走っていない」run を
@@ -738,6 +751,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         case passed, timedOut, startedAt, durationMs, scenes, steps, reportPath, failedSteps
         case fixSuggestions, errorLogs, fm, timeline, skipKind, skipReason, interrupted, appCrash, mode
         case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure, hostNotices, appLossNotices
+        case directSelectors
     }
 
     public init(from decoder: Decoder) throws {
@@ -774,6 +788,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         orientationRestoreFailure = try c.decodeIfPresent(String.self, forKey: .orientationRestoreFailure)
         hostNotices = try c.decodeIfPresent([String].self, forKey: .hostNotices)
         appLossNotices = try c.decodeIfPresent([String].self, forKey: .appLossNotices)
+        directSelectors = try c.decodeIfPresent([DirectSelectorRecord].self, forKey: .directSelectors)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -810,6 +825,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         try c.encodeIfPresent(orientationRestoreFailure, forKey: .orientationRestoreFailure)
         try c.encodeIfPresent(hostNotices, forKey: .hostNotices)
         try c.encodeIfPresent(appLossNotices, forKey: .appLossNotices)
+        try c.encodeIfPresent(directSelectors, forKey: .directSelectors)
     }
 
     public var schemaVersion: Int
@@ -891,6 +907,8 @@ public struct ScenarioRunRecord: Codable, Sendable {
     /// (iOS Simulator の .ips / Android の crash バッファの FATAL。事実の英文)。合否は変えない。**見つけたときだけ書く**
     /// (欄が無い = 見つからなかった・測っていない・古い記録 = DR-75)。同じ行はシナリオのレポート(.md)と run の要約の ⚠️ にも出る
     public var appLossNotices: [String]?
+    /// 修復なしで解決したセレクタの場所(重複なし。自己修復が有効な run だけ)。無ければ省く
+    public var directSelectors: [DirectSelectorRecord]?
 
     /// 所要の見積りに使う値 = `durationMs` からロックの待ちを引いたもの(欄が無ければ引かない。最小 1。0 にすると「短いシナリオ」と誤認される)
     public var estimateDurationMs: Int { max(1, durationMs - (lockWaitMs ?? 0)) }
@@ -914,7 +932,9 @@ public struct ScenarioRunRecord: Codable, Sendable {
                 displaySettings: DisplaySettingsRecord? = nil,
                 orientationRestoreFailure: String? = nil,
                 hostNotices: [String]? = nil,
-                appLossNotices: [String]? = nil) {
+                appLossNotices: [String]? = nil,
+                directSelectors: [DirectSelectorRecord]? = nil) {
+        self.directSelectors = directSelectors
         self.orientationRestoreFailure = orientationRestoreFailure
         self.hostNotices = hostNotices
         self.appLossNotices = appLossNotices
@@ -975,6 +995,8 @@ public struct ScenarioRecordBuilder {
     private var lockWaitMs: Int?
     private var orientationRestoreFailure: String?
     private var appLossNotices: [String]?
+    private var directSelectors: [DirectSelectorRecord] = []
+    private var seenDirectSelectors: Set<DirectSelectorRecord> = []
     /// 親が開始前にしたこと(`ScenarioHost.run` が子を起こす前に直接入れる。空なら欄ごと省く)
     public var hostNotices: [String] = []
     /// 開始時の表示条件の処理の結果。`ScenarioHost.run` が子を起こす前に直接入れる(子のイベントではない)
@@ -1042,6 +1064,10 @@ public struct ScenarioRecordBuilder {
     private mutating func consumeStep(_ event: ScenarioEvent) {
         if let scene = event.scene, let duration = event.durationMs {
             sceneDurationAccum[scene, default: 0] += duration
+        }
+        if let selector = event.directSelector, let file = event.file, let line = event.line {
+            let direct = DirectSelectorRecord(file: file, line: line, selector: selector)
+            if seenDirectSelectors.insert(direct).inserted { directSelectors.append(direct) }
         }
         guard let status = event.status else { return }
         stepCounts.total += 1
@@ -1155,7 +1181,8 @@ public struct ScenarioRecordBuilder {
             displaySettings: displaySettings,
             orientationRestoreFailure: orientationRestoreFailure,
             hostNotices: hostNotices.isEmpty ? nil : hostNotices,
-            appLossNotices: appLossNotices)
+            appLossNotices: appLossNotices,
+            directSelectors: directSelectors.isEmpty ? nil : directSelectors)
     }
 
     private static func relativize(_ path: String?, packageRoot: URL?) -> String? {

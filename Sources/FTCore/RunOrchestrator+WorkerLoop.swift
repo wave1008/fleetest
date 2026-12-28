@@ -9,12 +9,25 @@ extension RunOrchestrator {
     func runWorker(_ worker: RunWorker, queue: ScenarioQueue, revived: Bool) async -> WorkerExit {
         let pending = LockedValue<Task<String?, Never>?>(nil)
         let exit = await runWorkerLoop(worker, queue: queue, revived: revived, pending: pending)
+        // 離脱の出口(通常の終わりはループの後で解いている)
+        await releaseDisplayCarry(worker, restoresOrientation: true)
         // ここに残るのは離脱の return だけ(通常の終わりはループ直後で済む)。警告は出す(詰まりの発話を消さない。
         // 凍結の回復の再起動と重なった回は離脱の理由と無関係な警告になりうるが、黙るより害が小さい)
         if let task = Self.takePending(pending), let line = await task.value {
             continuation.yield(.workerLog(worker: worker.label, message: line))
         }
         return exit
+    }
+
+    /// `@RunInOrder` の持ち越しを解く(`ClassDisplayCarry.swift`)
+    private func releaseDisplayCarry(_ worker: RunWorker, restoresOrientation: Bool) async {
+        guard let lines = ScenarioHost.releaseDisplayCarry(
+            deviceSession: deviceSessions.session(for: BroadcastPlan.laneKey(of: worker)),
+            interrupted: await interruptRequested.isRequested()) else { return }
+        for line in lines { continuation.yield(.workerLog(worker: worker.label, message: line)) }
+        if restoresOrientation, let line = await restoreOrientationAtRunEnd?(worker) {
+            continuation.yield(.workerLog(worker: worker.label, message: line))
+        }
     }
 
     /// 裏の準備を取り出して空にする(取り出した側が待つ。空にし忘れると次のシナリオが撃ち直さずに古い準備を使う)
@@ -124,6 +137,11 @@ extension RunOrchestrator {
             // 録画の区間・進捗の開始より前に置く(消すのに掛かった時間をシナリオに数えない)。
             // 何をしたかは**そのシナリオのログ**に残す(結果のイベントログに載る = 権限を拒否で閉じた等が残る)
             // 準備の完了 → 片付けの順を守る(片付けの SpringBoard の起こし直しが設定の書き直しの後に来る)
+            // 別のクラス・バリアントへ移るなら持ち越しを解いてから準備する(向きの戻しは準備の中で撃つので、裏で先に済んだ分は捨てる)
+            let carryLines = ScenarioHost.releaseDisplayCarry(
+                deviceSession: deviceSessions.session(for: BroadcastPlan.laneKey(of: worker)),
+                unlessKey: ClassCarryRequest.key(info: item.info, variant: item.variant))
+            if carryLines != nil { await discardPendingPreparation(pending, worker: worker) }
             let prepared = Self.takePending(pending)
             let prepareNotice: String? = if let prepared { await prepared.value } else { await prepareBeforeScenario?(worker) ?? nil }
             let residualAlertNotice = await clearResidualSystemAlert?(worker)
@@ -155,7 +173,7 @@ extension RunOrchestrator {
                 appBundleID: appBundleIDs[worker.platform],
                 appPath: appTargets[worker.platform]?
                     .packagePath(physical: worker.connection.physical),
-                hostNotices: [prepareNotice, residualAlertNotice, positionNotice].compactMap { $0 },
+                hostNotices: (carryLines ?? []) + [prepareNotice, residualAlertNotice, positionNotice].compactMap { $0 },
                 registerChildProcess: registerChildProcess,
                 humanOperationsStateDir: humanOperationsStateDir,
                 onActions: { [weak self] actions in
@@ -168,6 +186,7 @@ extension RunOrchestrator {
                     Task { await self.progressState?.setLaneEventLog(laneKey: laneKey, path: url.path) }
                 },
                 stillFramesDir: stillFramesDir,
+                holdsOrientationBetweenOrderedTests: true,
                 onEvent: { [continuation, fmCounter = self.fmUnavailable] event in
                     // **FM 全滅のまま走ったシナリオを数える**(合否は変えない。summary の
                     // fmUnavailableScenarios。ここで数えるのは、実行結果に FM の可否が
@@ -532,6 +551,8 @@ extension RunOrchestrator {
         }
         // もうシナリオを取らないので、切り離しの判定で「引き取れるレーン」に数えない(片付けの間も含めて)
         renderingBook.withLock { $0.leave(laneKey: progressLaneKey) }
+        // 持ち越した向きの戻しは下で撃つので、その前に解く
+        await releaseDisplayCarry(worker, restoresOrientation: false)
         // 向きを戻せなかった台は、次のシナリオの前の復元が走らない最後のシナリオの後にここで戻す。
         // **利用者の中断でも撃つ**(省くと、横向きの途中で止めた Android の台が横向きの固定のまま残り、次の run がそれを最初の値として控える。
         // 画面を戻すだけの操作で、1台ぶんは既存のドライバの上限の中)

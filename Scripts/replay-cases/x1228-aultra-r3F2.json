@@ -1,0 +1,87 @@
+{
+  "id": "x1228-aultra-r3F2",
+  "finding": "右から左の言語(ar-EG)の Android の CMP で、scrollToLeftEdge が端に着いた後に逆へ送り返し、途中で止まって ✅(2026-12-28 の探索 aultra r3 F2。DSL 3/3・MCP 4/4)。最後のタブ 12 が画面に在れば着いている。撃った後は `adb shell cmd locale set-app-locales com.ftester.e2ex --user 0 --locales` で言語を戻す",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "cmd",
+          "locale",
+          "set-app-locales",
+          "com.ftester.e2ex",
+          "--user",
+          "0",
+          "--locales",
+          "ar-EG"
+        ],
+        "seconds": 1
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2ex"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_tabs' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "forms": [
+    {
+      "name": "左端へ(所見の手順)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToLeftEdge scrollFrame: '#stab_row'"
+          }
+        ]
+      ],
+      "expect": [
+        "stab_12"
+      ]
+    },
+    {
+      "name": "左端へ行って右端へ戻る",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollToLeftEdge scrollFrame: '#stab_row'; scrollToRightEdge scrollFrame: '#stab_row'"
+          }
+        ]
+      ],
+      "expect": [
+        "stab_01"
+      ],
+      "reject": [
+        "stab_12"
+      ]
+    }
+  ],
+  "redConfirmed": false,
+  "redNote": "直す前の版での赤は DSL run 20261228-100521Z-3635f608(3/3)と MCP 4/4。このケースを直しを外した版では撃っていない(Android ブリッジ 184 以前が要る)"
+}

@@ -33,10 +33,12 @@ extension FTDriveCore {
         var stoppedCommand: String? = nil
         /// 層(シート・メニュー・ダイアログ)の裏で読んだ不成立に付ける、notExist と同じ注記(`absence-behind-modal` 等)。合否は変えない
         var behindModal: StepNote? = nil
+        /// 前面の別のアプリ・通知の一覧の木で読んだ不成立に付ける、notExist と同じ注記(`absence-checked-on-another-app`)。合否は変えない
+        var onOtherApp: StepNote? = nil
 
         /// 「毎回不成立 = セレクタが古い」の集計(`noteBranchOutcome`)に数えてよい結果か。成立は数える。不成立のうち、シナリオが止めたアプリ・
-        /// 層の裏で読んだもの(層を閉じれば出るかもしれない)は、セレクタが古い根拠にならない
-        var countsForStaleSelectorTally: Bool { found || (!stoppedByScenario && behindModal == nil) }
+        /// 層の裏・別のアプリの画面で読んだものは、セレクタが古い根拠にならない
+        var countsForStaleSelectorTally: Bool { found || (!stoppedByScenario && behindModal == nil && onOtherApp == nil) }
     }
 
     /// canSelect の最後の読みが失敗した理由。kind は**エラーの型**から採る(文言で仕分けない)

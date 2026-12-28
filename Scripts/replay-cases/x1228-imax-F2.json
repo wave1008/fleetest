@@ -1,0 +1,86 @@
+{
+  "id": "x1228-imax-F2",
+  "finding": "CMP の iOS で :below(2) がボタンと中の文字を2つに数え、1番目の行を押して ✅ になる",
+  "platform": "ios",
+  "redNote": "直す前(10735efe7)の DSL・inapp-boost で赤(findings-r3-imax.md F2)。MCP(xcuitest)で直しを外した版の赤は未確認",
+  "setup": [],
+  "reset": [
+    [
+      "ft_terminate",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_player' scroll: .down; tap '#txt_mini_title'",
+        "waitFor": "#queue_row_02"
+      }
+    ]
+  ],
+  "resetSeconds": 1,
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "2つ下",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "キュー 00:below(2)"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_02"
+      ]
+    },
+    {
+      "name": "1つ下は従来どおり",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "キュー 00:below"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_01"
+      ]
+    },
+    {
+      "name": "型を添えた形は従来どおり",
+      "steps": [
+        [
+          "ft_tap",
+          {
+            "selector": "キュー 00:belowButton(2)"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "expect": [
+        "player=queue:queue_row_02"
+      ]
+    }
+  ]
+}

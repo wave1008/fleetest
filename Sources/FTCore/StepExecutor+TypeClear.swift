@@ -175,6 +175,9 @@ extension StepExecutor {
                     let afterSnapshot = try await driver.snapshot()
                     let after = afterSnapshot.elements
                     phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+                    if TypeOutsideChange.placeholderTextLanded(typed: typedOnly, field: element, before: consumptionBaseline, after: after) {
+                        return nil
+                    }
                     if let other = TypeReadback.otherInputThatChanged(element, before: consumptionBaseline, after: after) {
                         return "the text did not go into the field — another input field (\(TypedInputVerdict.describe(other)))"
                             + " changed instead; not re-sent so that field does not receive it twice"
@@ -763,6 +766,10 @@ extension StepExecutor {
             }
             return .refused("the target's centre (\(Int(saturating: element.frame.centerX)), \(Int(saturating: element.frame.centerY))) is under"
                 + " the soft keyboard and the keyboard could not be closed without side effects (\(tried)) — \(nothing)"
+                + (step.direction == nil && ContainerGeometry.clippingContainer(of: element, in: snapshot.elements,
+                                                                               inferring: step.containerInference ?? true) != nil
+                    ? FailureTextLayout.remedyLine("It is in a container that scrolls: add scroll: to this step (for example scroll: .down)"
+                        + " to bring it above the keyboard") : "")
                 + FailureTextLayout.remedyLine("The return key may close it, but it also fires the field's action (submit, search or moving to the"
                     + " next field), so it is not pressed automatically: call pressEnter() before this step if that is"
                     + " intended"))

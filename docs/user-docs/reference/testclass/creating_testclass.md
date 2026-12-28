@@ -204,7 +204,7 @@ class OrderFlow {
   they still collide (use a separate account per scenario).
 - **`@RunInOrder`** runs the tests on one device in `@Order` order. It hinders parallelism, the rest of the class is not run once a test
   fails, and a retest starts from the first test of the class. Use it only when needed — **first ask whether the flow can be folded into a
-  single `@Test`**. The tests of the class run on one device in turn, so unless a later test calls `launchApp()` / `clearAppData()`, the app screen the earlier test left behind carries over into it as it is.
+  single `@Test`**. The tests of the class run on one device in turn, so unless a later test calls `launchApp()` / `clearAppData()`, the app screen the earlier test left behind carries over into it as it is. The [display settings, and an orientation the run profile sets to `landscape`](../project/run_profile.md#notes), are not restored between the tests either.
 
 The flow in this example is normally folded into one `@Test`. Split it only when it is too long and you want to see a failure in the middle separately.
 

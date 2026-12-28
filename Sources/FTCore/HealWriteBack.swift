@@ -27,9 +27,10 @@ public enum HealWriteBack {
         public let file: String
         public let line: Int
         public let oldSelector: String
-        public let newSelector: String
+        /// nil = 提案ではなく「この場所の `oldSelector` は修復なしで解決した」という事実
+        public let newSelector: String?
 
-        public init(scenarioID: String, file: String, line: Int, oldSelector: String, newSelector: String) {
+        public init(scenarioID: String, file: String, line: Int, oldSelector: String, newSelector: String?) {
             self.scenarioID = scenarioID
             self.file = file
             self.line = line
@@ -49,18 +50,25 @@ public enum HealWriteBack {
         public let skipped: [Skip]
     }
 
-    /// 結果の記録から修正提案を集める。**旧・新セレクタと場所が揃った提案だけ**(指紋で治した回が出す強い提案)
+    /// 結果の記録から修正提案と、修復なしで解決した事実を集める。提案は**旧・新セレクタと場所が揃ったものだけ**(指紋で治した回が出す強い提案)
     public static func suggestions(from records: [ScenarioRunRecord]) -> [Suggestion] {
         records.flatMap { record in
             (record.fixSuggestions ?? []).compactMap {
                 suggestion(scenarioID: record.scenarioID, file: $0.file, line: $0.line,
                            oldSelector: $0.oldSelector, newSelector: $0.newSelector)
+            } + (record.directSelectors ?? []).map {
+                Suggestion(scenarioID: record.scenarioID, file: $0.file, line: $0.line,
+                           oldSelector: $0.selector, newSelector: nil)
             }
         }
     }
 
     /// 実行のイベント(`fixSuggestion`)から1件。記録を作らずにシナリオを回す呼び手(MCP の `ft_run_scenario`)用
     public static func suggestion(from event: ScenarioEvent, fallbackScenarioID: String) -> Suggestion? {
+        if event.kind == "step", let file = event.file, let line = event.line, let selector = event.directSelector {
+            return Suggestion(scenarioID: event.scenario ?? fallbackScenarioID, file: file, line: line,
+                              oldSelector: selector, newSelector: nil)
+        }
         guard event.kind == "fixSuggestion" else { return nil }
         return suggestion(scenarioID: event.scenario ?? fallbackScenarioID, file: event.file, line: event.line,
                           oldSelector: event.oldSelector, newSelector: event.newSelector)
@@ -77,13 +85,23 @@ public enum HealWriteBack {
     /// 書き戻す計画。`scenariosDir` = 手元のプロジェクトの `scenarios/`(実体パス)、`projectDirNames` = ランナー機の
     /// パスで探すプロジェクトのフォルダ名(ランナー機は `TestProjects/<プロジェクト名>/` へ写すので、手元のフォルダ名と
     /// プロジェクト名の両方)。**同じ場所(ファイル・行・旧セレクタ)に違う新セレクタが提案されたら書き戻さない**(どちらが正しいか
-    /// ツールには言えない = 同じシナリオを複数のデバイスで回して、別々の要素に一致した形)
+    /// ツールには言えない = 同じシナリオを複数のデバイスで回して、別々の要素に一致した形)。
+    /// **同じ場所の旧セレクタが同じ run のどこかで修復なしで解決していたら書き戻さない**(一部の条件(OS・版・表示条件・
+    /// ループの周回)でだけ古い = 書き換えると通っていた側が赤になる)
     public static func plan(_ suggestions: [Suggestion], scenariosDir: String, projectDirNames: [String],
                             currentDirectory: String, fileExists: (String) -> Bool) -> Plan {
         var skipped: [Skip] = []
         var grouped: [String: (fix: HealFixInput, news: Set<String>)] = [:]
         var order: [String] = []
+        var direct: Set<String> = []
+        for s in suggestions where s.newSelector == nil {
+            if let local = localPath(for: s.file, scenariosDir: scenariosDir, projectDirNames: projectDirNames,
+                                     currentDirectory: currentDirectory, fileExists: fileExists) {
+                direct.insert("\(local)\u{0}\(s.line)\u{0}\(s.oldSelector)")
+            }
+        }
         for s in suggestions {
+            guard let newSelector = s.newSelector else { continue }
             guard let local = localPath(for: s.file, scenariosDir: scenariosDir, projectDirNames: projectDirNames,
                                         currentDirectory: currentDirectory, fileExists: fileExists) else {
                 skipped.append(Skip(place: "\(s.file):\(s.line)",
@@ -92,18 +110,24 @@ public enum HealWriteBack {
             }
             let key = "\(local)\u{0}\(s.line)\u{0}\(s.oldSelector)"
             if var entry = grouped[key] {
-                entry.news.insert(s.newSelector)
+                entry.news.insert(newSelector)
                 grouped[key] = entry
             } else {
                 grouped[key] = (HealFixInput(scenarioID: s.scenarioID, file: local, line: s.line,
-                                             oldSelector: s.oldSelector, newSelector: s.newSelector,
-                                             newComment: nil), [s.newSelector])
+                                             oldSelector: s.oldSelector, newSelector: newSelector,
+                                             newComment: nil), [newSelector])
                 order.append(key)
             }
         }
         var fixes: [HealFixInput] = []
         for key in order {
             guard let entry = grouped[key] else { continue }
+            if direct.contains(key) {
+                skipped.append(Skip(place: "\(entry.fix.file):\(entry.fix.line)",
+                                    reason: "\"\(entry.fix.oldSelector)\" still resolved as written elsewhere in this run, so it is"
+                                        + " outdated only under some conditions (not rewritten)"))
+                continue
+            }
             if entry.news.count > 1 {
                 skipped.append(Skip(place: "\(entry.fix.file):\(entry.fix.line)",
                                     reason: "different selectors were suggested for \"\(entry.fix.oldSelector)\" ("

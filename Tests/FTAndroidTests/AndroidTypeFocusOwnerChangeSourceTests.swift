@@ -24,6 +24,15 @@ final class AndroidTypeFocusOwnerChangeSourceTests: XCTestCase {
         XCTAssertTrue(body.contains("TEXT_INPUT_CONFIRM_BUDGET_MS, focusBeforePress,"), "控えを setTextAppendingAt へ渡す")
     }
 
+    /// 受理された直後に焦点が次の欄へ進んだだけの欄を押し直さない(押し直すと 13/240 で焦点が前の欄へ戻った)
+    func testAnAcceptedFieldIsNotClickedAgainRightAway() throws {
+        let source = try read("AndroidRunner/src/com/example/ftbridge/InputInjector.java")
+        let from = try XCTUnwrap(source.range(of: "static String setTextAppendingAt("))
+        let typeAt = String(source[from.upperBound...].prefix(12000))
+        XCTAssertTrue(typeAt.contains("else focusedFireAt = SystemClock.uptimeMillis();"))
+        XCTAssertTrue(typeAt.contains("&& (focusedFireAt == 0 || SystemClock.uptimeMillis() - focusedFireAt >= REINJECT_AFTER_MS)) {"))
+    }
+
     func testFallbackRequiresTheFocusOwnerToDifferFromBeforeThePress() throws {
         let source = try read("AndroidRunner/src/com/example/ftbridge/InputInjector.java")
         guard let r = source.range(of: "static String setTextAppendingAt(") else { return XCTFail("見つからない") }

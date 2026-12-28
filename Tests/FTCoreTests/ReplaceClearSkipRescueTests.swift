@@ -89,4 +89,56 @@ final class ReplaceClearSkipRescueTests: XCTestCase {
         XCTAssertTrue(message.contains("skipped clearing"), message)
         XCTAssertEqual(driver.clearRefs, [], "前提: 消去は省いた")
     }
+
+    /// 打つと整形して次の欄へ進む画面(前の欄の値を消していないかも見る)
+    private final class AdvancingDriver: AppDriver, @unchecked Sendable {
+        var values = [1: "", 2: "", 3: ""]
+        var focus = 2
+        var clearRefs: [Int?] = []
+        var verifiesTypedText: Bool { true }
+
+        func status() async throws -> StatusResponse {
+            StatusResponse(ready: true, device: "-", osVersion: "-", sessionBundleID: nil)
+        }
+        func install(packagePath: String) async throws -> String? { nil }
+        func uninstall(bundleID: String) async throws {}
+        func launch(bundleID: String) async throws {}
+        func isAppForeground(bundleID: String) async throws -> Bool { true }
+        func snapshot() async throws -> SnapshotResponse {
+            let fields = (1...3).map { ref -> ElementInfo in
+                let value = values[ref]!
+                var field = ElementInfo(ref: ref, type: "textField", identifier: "part\(ref)", label: nil, value: value.isEmpty ? nil : value,
+                                        placeholder: nil, enabled: true, frame: FTRect(x: 20, y: Double(ref) * 60, width: 300, height: 44),
+                                        depth: 1, inputEmpty: value.isEmpty ? true : nil)
+                field.focused = ref == focus ? true : nil
+                return field
+            }
+            return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800), elements: fields, truncatedCount: 0)
+        }
+        func tap(ref: Int) async throws {}
+        func tap(x: Double, y: Double) async throws {}
+        func type(ref: Int?, text: String) async throws {
+            let target = ref ?? focus
+            values[target]! += text + "-"
+            focus = min(target + 1, 3)
+        }
+        func clearInput(ref: Int?) async throws {
+            clearRefs.append(ref)
+            values[ref ?? focus] = ""
+        }
+        func swipe(_ direction: FTSwipeDirection) async throws {}
+        func press(ref: Int, duration: Double) async throws {}
+        func screenshot() async throws -> Data { Data() }
+        func terminate() async throws {}
+    }
+
+    /// 焦点が次の欄へ進んだ後の消し直しは、打った欄を消す(焦点の欄 = 次の欄を消すと、打った欄に同じ文字が続けて入る)
+    func testSafetyNetEmptiesTheTypedFieldWhenFocusMovedOn() async {
+        let driver = AdvancingDriver()
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(FlowStep(action: "type", text: "555", replace: true))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.clearRefs, [2])
+        XCTAssertEqual(driver.values, [1: "", 2: "555-", 3: ""])
+    }
 }

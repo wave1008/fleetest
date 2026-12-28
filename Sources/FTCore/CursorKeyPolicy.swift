@@ -74,6 +74,13 @@ public enum BlindDeletePolicy {
         text == "\n" && isTextView && rounds >= 2 && stagnantRounds >= 1 && onWebPage()
     }
 
+    /// Web の欄は空白だけの中身も値に出る(`TypeReadback.whitespaceOnlyValueIsReadable`)ので、値が無ければ空。空の欄で削除を
+    /// 受けると前の欄へ戻るページ(桁ごとの確認コード)があり、当て推量の削除が前の桁を消す。値がプレースホルダと同じ形はどちらか
+    /// 決まらないのでここでは空と言わない
+    public static func isKnownEmptyWebField(value: String?, onWebPage: () -> Bool) -> Bool {
+        (value ?? "").isEmpty && onWebPage()
+    }
+
     /// 伏せ字の欄は空白も伏せ字で値に出る(実測: Flutter・React Native・Compose・SwiftUI で空白3つが `•••`)ので、値が空なら中身は無い。
     /// 例外はプレースホルダ自体が伏せ字の並びの欄(`••••••`)= 値がどちらか決まらないので、空と言わない
     public static func isKnownEmpty(isMasked: Bool, value: String?, placeholder: String?) -> Bool {

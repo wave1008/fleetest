@@ -1,0 +1,52 @@
+{
+  "id": "x1228-alocal-r3F5",
+  "finding": "読み込み中の無効な行を中の文字で指した tap が、有効になるのを待たずに押す",
+  "platform": "android",
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_loading' scroll: .down"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "redNote": "直す前は loading=none(DSL 3形 各1/1・ft_batch 1/1)。注意: reset の後の間(0.5 秒)で骨組みの2秒が過ぎないこと。ここが延びると直しの無い版でも緑になる",
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "相対セレクタ",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '記事 04:below'"
+          }
+        ]
+      ],
+      "expect": [
+        "loading=row_l_05"
+      ]
+    },
+    {
+      "name": "型つきのラベル",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '.staticText&&記事 04'"
+          }
+        ]
+      ],
+      "expect": [
+        "loading=row_l_04"
+      ]
+    }
+  ]
+}

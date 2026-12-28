@@ -127,7 +127,7 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
         guard let r = source.range(of: "if slowDragRefusedBesidePressables {") else { return XCTFail("断りの分岐が無い") }
-        let after = source[r.upperBound...].prefix(1400)
+        let after = source[r.upperBound...].prefix(1700)
         let elseBranch = try XCTUnwrap(after.range(of: "else {"), "断った回の else が無い")
         let send = try XCTUnwrap(after.range(of: "scrollTraceLastSend = \"clip-recovery-swipe\""), "寄せの払いの控えが無い")
         XCTAssertLessThan(elseBranch.lowerBound, send.lowerBound, "寄せの払いは断りの else の中だけ")
@@ -154,7 +154,7 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
         let reset = try XCTUnwrap(source.range(of: "slowDragRefusedBesidePressables = false"), "寄せの前の消去が無い")
-        let chain = try XCTUnwrap(source.range(of: "if liftedModalFramesThisStep == nil, path == nil || pagesPerSwipe"), "寄せの slowDrag の連鎖が無い")
+        let chain = try XCTUnwrap(source.range(of: "if liftedModalFramesThisStep == nil, path == nil || widened"), "寄せの slowDrag の連鎖が無い")
         let read = try XCTUnwrap(source.range(of: "if slowDragRefusedBesidePressables {"), "断りの分岐が無い")
         XCTAssertLessThan(reset.lowerBound, chain.lowerBound)
         XCTAssertLessThan(chain.lowerBound, read.lowerBound)

@@ -22,7 +22,7 @@ public enum ScrollFrameResolution {
               !snapshot.elements.contains(where: {
                   $0.ref != first.ref && $0.scrollable == true && first.frame.contains($0.frame)
               }),
-              let scrollable = (LocatorResolver.candidates(locator, elements: snapshot.elements) ?? [])
+              let scrollable = (LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen) ?? [])
                   .first(where: { $0.scrollable == true })
         else { return first }
         return scrollable
@@ -39,7 +39,7 @@ public enum ScrollFrameResolution {
     public static func resolve(_ locator: FlowLocator, in snapshot: SnapshotResponse, vertical: Bool) -> ElementInfo? {
         guard let picked = resolve(locator, in: snapshot) else { return nil }
         guard locator.index == nil, locator.relative?.isEmpty ?? true else { return picked }
-        let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements) ?? []
+        let candidates = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen) ?? []
         if ScrollActionsAxis.declaresOnlyOtherAxis(picked.scrollActions, vertical: vertical),
            let onAxis = candidates.first(where: { $0.scrollable == true && ScrollActionsAxis.declares($0.scrollActions, vertical: vertical) }) {
             return onAxis

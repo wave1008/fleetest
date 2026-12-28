@@ -38,6 +38,8 @@ public final class WebViewDelegatingDriver: AppDriver {
     /// **値を報告しない要素は nil のまま持つ**(空文字と同一視すると、value を持たない
     /// フィールドが「入力前後で不変」に見えて毎回二重入力になる。既存テストが検出した)
     private var domValues: [Int: String?] = [:]
+    /// domInterop の直近 snapshot の入力欄の ref(押した後にページの焦点を確かめる相手)
+    private var domInputs: Set<Int> = []
     /// この委譲区間で Web コンテンツを一度でも観測したか。
     /// XCUITest 側は WebView の AX 活性化に時間がかかる(実測 約2.3秒)ので初回だけ待つ。
     /// 一度見えたら待たない(空ページや全要素が画面外の画面で毎ステップ待たされないため)
@@ -165,6 +167,7 @@ public final class WebViewDelegatingDriver: AppDriver {
                 domFrames = Dictionary(uniqueKeysWithValues: inapp.elements.map { ($0.ref, $0.frame) })
                 // 値も控える: type の読み返し(下記 type の注記)で「入力前の値」を比べるため
                 domValues = Dictionary(uniqueKeysWithValues: inapp.elements.map { ($0.ref, $0.value) })
+                domInputs = Set(inapp.elements.filter { SnapshotRenderer.textInputTypes.contains($0.type) }.map(\.ref))
             } else {
                 mode = .normal
                 domFrames = [:]
@@ -300,20 +303,60 @@ public final class WebViewDelegatingDriver: AppDriver {
         let before = domValues[ref]
         let frameBefore = domFrames[ref]
         await pingDelegatedBeforeEvent()
-        try await delegated.tap(x: point.x, y: point.y)
-        try await delegated.type(ref: nil, text: text)
+        let moved = try await tapField(ref: ref, at: point, action: "typing")
+        if moved { try await delegated.type(ref: nil, text: text) }
         // **値を報告する要素だけ**読み返す(報告しない要素は検証不能 = 撃ちっぱなしのまま。
         // ここを空文字で代用すると、value を持たない要素で毎回二重入力になる)
-        guard !text.isEmpty, let before, before != nil else { return }
+        // 焦点が移らず打たなかった回も、同じ条件が揃うときだけ同じ1回を使う。揃わなければ断る
+        let refusal = moved ? nil : Self.focusDidNotMove("typing")
+        guard !text.isEmpty, let before, before != nil else { if let refusal { throw refusal }; return }
         // 読み返しは DOM の再取得(in-app 経路。実測 1手 3ms 級なので正常系でも重くない)
         _ = try await readMidOperation { try await self.snapshot() }
         // ref は snapshot ごとに振り直される: 同じ枠に居る要素だけを同じ欄とみなす
         // (別の欄の値と比べて「不変」と誤認すると、届いていた入力を二重に打つ)
-        guard domFrames[ref] == frameBefore, let after = domValues[ref], after != nil, after == before else { return }
-        operationNote = "the typed text did not reach the WebView field; tapped and typed again"
-        try await delegated.tap(x: point.x, y: point.y)
+        guard domFrames[ref] == frameBefore, let after = domValues[ref], after != nil, after == before else {
+            if let refusal { throw refusal }
+            return
+        }
+        operationNote = moved ? "the typed text did not reach the WebView field; tapped and typed again"
+            : "the first tap did not move the page's focus to the WebView field; tapped again before typing"
+        var refocused = false
+        do { refocused = try await tapField(ref: ref, at: point, action: "typing") }
+        catch where moved && DriverError.isTextInputFallback(error) {}
+        guard refocused else {
+            // 409 を返すと「何も打っていない」と読まれて XCUITest がもう一度打つ。1回目を打った後は届いたか分からない
+            if moved {
+                throw DriverError.deliveryUnknown(
+                    context: DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false),
+                    detail: "the text was typed once, but the WebView field still showed its earlier value, and tapping the field again"
+                        + " did not move the page's focus back to it; not typed again")
+            }
+            throw Self.focusDidNotMove("typing")
+        }
         try await delegated.type(ref: nil, text: text)
     }
+
+    /// 欄を座標で押し、ページの焦点がその欄へ移るのを in-app に確かめる(押してから遅れて焦点を移すページでは、直後に打つと文字が失われる)。
+    /// false = 上限まで待っても移らなかった(呼び手は打たない)。true には「確かめる相手が無い」(入力欄でない・押す点に要素が無い)と
+    /// 「聞けなかった」を含み、聞けなかった回は注記に残す
+    private func tapField(ref: Int, at point: (x: Double, y: Double), action: String) async throws -> Bool {
+        guard domInputs.contains(ref) else { try await delegated.tap(x: point.x, y: point.y); return true }
+        let marked = await primary.pageFocus(PageFocusRequest(x: point.x, y: point.y))
+        if marked == .noAnswer {
+            throw DriverError.badResponse(status: 409, body: "the web page did not answer which field has the focus, so \(action) could act on another field")
+        }
+        try await delegated.tap(x: point.x, y: point.y)
+        if marked == .noTarget { return true }
+        if marked == .marked, let answer = await primary.pageFocus(PageFocusRequest()) { return answer == .moved }
+        operationNote = [operationNote, "could not ask the web page whether its focus moved to the tapped field"].compactMap { $0 }.joined(separator: " / ")
+        return true
+    }
+
+    /// in-app の断り(`requirePageFocusMoved`)と同じ文と 409 = 何も打っていない。ホストは XCUITest で行う
+    private static func focusDidNotMove(_ action: String) -> DriverError {
+        .badResponse(status: 409, body: "the web page's focus did not move to the tapped field, so \(action) would act on another field")
+    }
+
     public func pressEnter() async throws {
         beginOperation(nil)
         try await screenDriver.pressEnter()
@@ -324,7 +367,7 @@ public final class WebViewDelegatingDriver: AppDriver {
         if let ref {
             let p = try domInteropPoint(ref: ref)
             await pingDelegatedBeforeEvent()
-            try await delegated.tap(x: p.x, y: p.y)
+            guard try await tapField(ref: ref, at: p, action: "clearing") else { throw Self.focusDidNotMove("clearing") }
         }
         try await delegated.clearInput(ref: nil)
     }
@@ -564,6 +607,8 @@ public final class WebViewDelegatingDriver: AppDriver {
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         await screenDriver.touchLands(x: x, y: y, refs: refs)
     }
+    // ページに聞けるのは in-app だけ(押すのが XCUITest でも primary へ)
+    public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await primary.pageFocus(request) }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await screenDriver.semanticsOrder() }
     // in-app の状態は primary(in-app)だけが答える(XCUITest 側は nil)
     public func inAppApplicationState() async -> String? { await primary.inAppApplicationState() }

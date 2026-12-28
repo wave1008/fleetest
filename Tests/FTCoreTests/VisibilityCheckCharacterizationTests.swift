@@ -311,23 +311,33 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
 
     // MARK: - 古い絵・インク・黒い絵・WebView
 
-    /// V10: 古い絵(木が変わったのに絵がバイト同一)→ 素通り + stale-screenshot。同じ executor で2ステップ
+    /// V10: 古い絵(木の要素が動いたのに絵がバイト同一)→ 素通り + stale-screenshot。同じ executor で2ステップ
     func testV10StaleFramePassesWithNote() async {
         let delegate = FakeVisibilityDelegate(visible: true)
-        let first = Self.element(ref: 1)
+        let first = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 200, width: 50, height: 20))]
         let second = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 100, width: 50, height: 20))]
-        let r = rig([[first], second], shots: [blank], delegate: delegate, ink: 0)
+        let r = rig([first, second], shots: [blank], delegate: delegate, ink: 0)
         check("V10 step1", await r.step(), "passed | notes=[] | fm=1 | gate=false | blank=false | pixels=true")
         r.executor.invalidateScreenshotCache()
         check("V10 step2", await r.step(), "passed | notes=[stale-screenshot] | fm=1 | gate=false | blank=false | pixels=false")
     }
 
+    /// V10 足されただけ: 対象と関係の無い要素が足されただけの木では、絵が同じでも古いと言わず確かめる
+    func testV10ElementsOnlyAddedIsNotAStaleFrame() async {
+        let first = Self.element(ref: 1)
+        let second = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 100, width: 50, height: 20))]
+        let r = rig([[first], second], shots: [blank], delegate: FakeVisibilityDelegate(visible: true), ink: 0)
+        _ = await r.step()
+        r.executor.invalidateScreenshotCache()
+        check("V10 only added", await r.step(), "passed | notes=[] | fm=1 | gate=false | blank=false | pixels=true")
+    }
+
     /// V10 キーボード: 絵を撮った段の緑(古い絵の出口は `e.screenshot` を積む前に返る)にはキーボードの注記を付けない
     func testV10StaleFrameUnderKeyboardIsNotNotedAsUnchecked() async {
         let delegate = FakeVisibilityDelegate(visible: true)
-        let first = Self.element(ref: 1)
+        let first = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 200, width: 50, height: 20))]
         let second = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 100, width: 50, height: 20))]
-        let r = rig([[first], second], shots: [blank], delegate: delegate, ink: 0)
+        let r = rig([first, second], shots: [blank], delegate: delegate, ink: 0)
         _ = await r.step()
         r.executor.invalidateScreenshotCache()
         r.driver.keyboardFrame = FTRect(x: 0, y: 0, width: 400, height: 300)
@@ -337,9 +347,9 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
     /// V11: 既知の古い絵(V10 の後、木は変えず同じ絵のまま3ステップ目)→ 素通り + stale-screenshot
     func testV11KnownStaleFramePassesWithNote() async {
         let delegate = FakeVisibilityDelegate(visible: true)
-        let first = Self.element(ref: 1)
+        let first = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 200, width: 50, height: 20))]
         let second = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 100, width: 50, height: 20))]
-        let r = rig([[first], second, second], shots: [blank], delegate: delegate, ink: 0)
+        let r = rig([first, second, second], shots: [blank], delegate: delegate, ink: 0)
         _ = await r.step()
         r.executor.invalidateScreenshotCache()
         _ = await r.step()
@@ -350,9 +360,9 @@ final class VisibilityCheckCharacterizationTests: XCTestCase {
     /// V10 + 門: 古い絵で素通りしても起動直後の門は消費しない
     func testV10StaleFrameKeepsFirstFrameGate() async {
         let delegate = FakeVisibilityDelegate(visible: true)
-        let first = Self.element(ref: 1)
+        let first = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 200, width: 50, height: 20))]
         let second = [Self.element(ref: 1), Self.element(id: "extra", label: "extra", ref: 2, frame: FTRect(x: 0, y: 100, width: 50, height: 20))]
-        let r = rig([[first], second], shots: [blank], delegate: delegate, ink: 0)
+        let r = rig([first, second], shots: [blank], delegate: delegate, ink: 0)
         _ = await r.step()
         r.executor.noteAppLaunched()
         r.executor.invalidateScreenshotCache()

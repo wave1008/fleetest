@@ -284,6 +284,17 @@ final class MCPWritableSelectorTests: XCTestCase {
         XCTAssertTrue(note.contains("#zoom_a") && note.contains("#zoom_b"), note)
     }
 
+    /// 文の部分は、同じラベルのほかの要素があれば選ばれないので数えない(部分どうしは数える)
+    func testAmbiguousNoteDoesNotCountSentenceParts() throws {
+        func part(_ ref: Int, y: Double) -> ElementInfo {
+            var part = element(ref, type: "staticText", label: "規約", depth: 3, y: y)
+            part.sentencePart = true
+            return part
+        }
+        XCTAssertEqual(MCPServer.ambiguousLabelsNote(snapshot([part(1, y: 10), element(2, label: "規約", y: 60)])), "")
+        XCTAssertTrue(MCPServer.ambiguousLabelsNote(snapshot([part(1, y: 10), part(2, y: 60)])).contains("\"規約\""))
+    }
+
     /// 行の「×N」(同じ id の件数)を省くのはラベルだけで指せる行だけ。画像はラベルだけでは指せないので省かない
     func testRenderKeepsSharedIDCountOnImageRows() throws {
         // 画像だけのラベル(数えると1)と、同じラベルの文字が1つある画像(数えると文字の1)の両方

@@ -204,7 +204,7 @@ extension StepExecutor {
                 noteCodesThisStep.insert(.scopeResolvedViaXCUITestTree)
             }
             lastSnapshot = snapshot
-            breakdown = LocatorResolver.unionByClause(chain, elements: snapshot.elements)
+            breakdown = LocatorResolver.unionByClause(chain, elements: snapshot.elements, screen: snapshot.screen)
             actual = breakdown.reduce(0) { $0 + $1.elements.count }
             nestingHint = LocatorResolver.nestingHint(breakdown.flatMap(\.elements),
                                            in: snapshot.elements)
@@ -219,7 +219,20 @@ extension StepExecutor {
                         "the count", step: step,
                         evidence: Self.ceilingTruncationEvidence(snapshot)))
                 }
-                if expectedCount == 0 { await noteAbsenceBehindModal(snapshot, step: step) }
+                if expectedCount == 0 {
+                    // 0 件は notExist と同じ「無い」の答え = 通す前に同じ照会を1回。1 以上はアプリの木の件数を答えるので見ない
+                    if try await systemUIMatch(step: step, typeOnlyInAlertsOnly: true, phase: &phase) != nil {
+                        if Date() >= deadline {
+                            return .failed("count mismatch: expected 0, but it still exists in the system UI in front of the app"
+                                + " (such as a system alert): \(step.locatorSummary)")
+                        }
+                        let waitStart = clock.now
+                        try await Task.sleep(for: backoff.nextDelay())
+                        phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
+                        continue
+                    }
+                    await noteAbsenceBehindModal(snapshot, step: step)
+                }
                 if ViewportCount.dependsOnViewport(matches: breakdown.flatMap(\.elements), in: snapshot.elements) {
                     noteCodesThisStep.insert(.countInScrollingList)
                 }

@@ -390,7 +390,8 @@ extension FTDriveCore {
             // 周回の中の自分の理由のスキップは、周の名前に畳まずコマンドの形で出す(周全体が飛んだように読める)
             // procedure の中の自分の理由のスキップ(不成立の ifCanSelect・ダイアログの裏の select の空要素。注記の有無を問わない = xcuitest
             // モードの空要素は注記が付かない)も同じ: 名前を付けて先に出すと、締めの名前の行と2回出て、1行目が「procedure が飛ばされた」と読める
-            if skippedOnItsOwn { comment = nil }
+            // verify の締めの失敗も同じ: 中の失敗の行が名前を持つので、名前を付けると同じ名前の ❌ が2行並ぶ
+            if skippedOnItsOwn || (command == "verify" && aborts) { comment = nil }
         } else {
             continuesLine = _lineContinuation.next(
                 lineKey: dynamicKey ?? (comment == nil ? nil : "\(stepFile):\(line)"), command: command,

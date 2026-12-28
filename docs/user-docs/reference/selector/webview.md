@@ -29,8 +29,11 @@ tap("cancellation fee")                     // the link inside that sentence
 
 - **Text that reads as one piece is one element**, however finely the HTML splits it, as long as the style is the same.
 - **Text that looks separate is separate elements** — a different size, weight or color, a box around it, or a gap — just as in an app.
-- **A link or bold part inside a sentence can be addressed on its own or as the whole sentence.** Tapping the sentence presses
+  A badge or button before or after a sentence is separate too. A boxed word in the middle of a sentence ("Enter" in "press Enter to save") is part of the sentence.
+- **A link, a bold part, a number in a different size, and a line separated by `<br>` can each be addressed on its own or as the whole sentence.** Tapping the sentence presses
   the link or button inside it when there is exactly one.
+  A bold part or a line is picked and counted only when nothing else matches (for a relative selector, nothing else in that direction): if a sentence has a bold "Save" and the page also has a "Save" button,
+  `tap("Save")` presses the button. `exist` and `notExist` also look at the parts.
 - **A button or link counts as one together with the text inside it.** `countIs("Details", 3)` matches the number of "Details" you see.
 
 - **The inside of a same-site `iframe` and of an open shadow DOM** is addressed in the same way.

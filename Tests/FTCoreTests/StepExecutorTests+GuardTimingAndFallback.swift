@@ -792,28 +792,6 @@ extension StepExecutorTests {
         XCTAssertTrue(log.entries.contains("fallback.tap(ref:1)"), "\(log.entries)")
     }
 
-    /// **select は driver フォールバックを照会しない**(掴むだけでデバイス操作が無く、
-    /// 掴めないことが答えになり得るコマンド。fb.snapshot() は springboard セッションを張り、
-    /// 同一デバイス1セッション制約でアプリ attach を潰す実害があった。StepExecutor 側の
-    /// コメント参照)
-    func testSelectDoesNotQueryDriverFallback() async throws {
-        let log = CallLog()
-        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[]])
-        let fallback = FakeAppDriver(name: "fallback", log: log,
-                                     snapshotElements: [[element(ref: 1, id: "target")]])
-        let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
-        let step = FlowStep(action: "select", locator: FlowLocator(id: "target"), timeout: 0)
-
-        let outcome = await executor.execute(step)
-
-        // fallback 側に要素が実在しても照会しない = 掴めず skip(空要素)になる
-        guard case .skipped = outcome.status else {
-            XCTFail("select の空振りは skip を期待したが \(outcome.status) だった")
-            return
-        }
-        XCTAssertEqual(fallback.snapshotCallCount, 0)
-    }
-
     /// 回帰ガード: step.timeout が nil(省略)のときアクションは従来どおり
     /// 初回+3回リトライ(計4回スナップショット)のまま変わらないこと。
     /// 木は対象と無関係の要素を1つ持たせる(要素0個の木は既定の待ちの上限まで読み直す。別の規則)

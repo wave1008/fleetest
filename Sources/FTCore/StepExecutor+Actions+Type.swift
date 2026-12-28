@@ -34,6 +34,8 @@ extension StepExecutor {
             throw clearedContent ? Self.notingClearedContent(error) : error
         }
         // 中身を消した後の失敗は、消した事実を言う(読み手が欄の今の中身を取り違えない)
+        // nil = 打ち終えて共通の後始末へ進む(成功)
+        if outcome?.status.isSuccess ?? true { typedTextMemory.typed(step.text, into: lastTypedField) }
         guard clearedContent, let outcome, case .failed(let message) = outcome.status else { return outcome }
         return StepOutcome(status: .failed(TypeReadback.notingClearedContent(message)))
     }
@@ -124,7 +126,7 @@ extension StepExecutor {
                     // 予告は外れる。**ここでは読み返さない**(型ステップごとの往復を増やさない)
                     // ので、観測していない値は名乗らず「撃つ前に入っていた値」だけを言う
                     : "the field already held \"\(SnapshotRenderer.truncate(priorValue, 30))\";"
-                        + " replace: false appends, so the result will not simply be what you typed."
+                        + " replace: false does not clear it, so the result will not simply be what you typed."
                         + " Drop replace: false if you meant to replace it" + Self.severalFieldsMatchedNote(step, in: snapshot.elements))
         // **キーボードの下の欄へは打たない**。焦点を当てるタップがキーボードに
         // 当たるので焦点が移らず、**打鍵が直前に焦点のあった欄へ流れ込む**

@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 420
+    public static let bridgeProtocolVersion = 427
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -62,7 +62,8 @@ public enum BridgeAPI {
     /// 同期相手: BridgeRouter.java(`INPUT_NOT_SENT_REASON`)
     public static let inputNotSentReason = "input-not-sent"
 
-    /// `ErrorResponse.reason` の値: 押す点が対象を切り取る祖先の描画域の外で、**何も撃たずに**断った(in-app の ref タップ・422)。
+    /// `ErrorResponse.reason` の値: 押す点が対象を切り取る祖先の描画域の外で、代わりに押せる可視域(`FocusLanding.visibleTouchPoint`)も
+    /// 無く、**何も撃たずに**断った(in-app の ref タップ・422)。
     /// 木が古い場合(開く途中のメニュー等)と、容器が恒久的に潰れて押せる部分が無い場合の両方で出る = ブリッジは区別できない。
     /// 木を撮り直せば前者は押せるので撃ち直しの対象には数える(`DriverError.isRetryableStaleRef`)が、失敗文は stale-ref と言わない。
     /// 同期相手: InAppBridge.swift(`tapByRef`)・`DriverError.clippedOut`(BridgeClient.check が写す)
@@ -88,6 +89,9 @@ public enum BridgeAPI {
     public static let invalidArgumentReason = "invalid-argument"
     /// `ErrorResponse.reason`: 焦点の Flutter の欄のリターンキーが既定(↵ = 改行)で**何も撃たずに**断った 409(`DriverError.returnKeyInsertsLine`。同期相手: InAppBridge.swift `handlePressEnter`)
     public static let returnKeyInsertsLineReason = "return-key-inserts-line"
+    /// `ErrorResponse.reason` の値: セッションのアプリのプロセスが居ない(XCUITest の `state == .notRunning`)ので、XCUI に触る前に断った 503。
+    /// `state` が `.unknown` の 503 には付けない(居ないと確かめていない)。同期相手: BridgeRouter.swift(`requireLiveApp`)・`DriverError.appNotRunning`
+    public static let appNotRunningReason = "app-not-running"
 
     /// **アラートのボタンのラベルを、ラベルと枠の組で重複を除いて最初の出現の順に並べる**。XCUITest はアラートの各ボタンを
     /// 2 つずつ返す(`alert.buttons` が 4 件・ログ `Element at index 0…3`)ので、そのまま並べると文言のボタンが2回ずつ出た。
@@ -710,6 +714,9 @@ public struct ElementInfo: Codable, Sendable {
     /// 中身を読めたときに立てる。ホストは「in-app で中身が読めているか」をこれで判定する
     /// (幾何で判定すると WebView と同じ矩形を持つ interop 容器を中身と誤認する実害があった)
     public var web: Bool?
+    /// **Web の文の一部だけを写した要素**(太字・`<br>` の1行。true のときだけ送る)。同じ文字は文の全体にも載っている =
+    /// 選ぶ・数える側は、ほかに一致があれば外す(`LocatorResolver.droppingSentenceParts`)
+    public var sentencePart: Bool?
     /// **スクロールできる容器か**(true のときだけ送る = checked/web と同じ省略規約)。
     /// 取得元: Android=`AccessibilityNodeInfo.isScrollable` / iOS xcuitest=要素の型
     /// (scrollView / table / collectionView)/ iOS in-app=`UIScrollView` かどうか。
@@ -829,6 +836,10 @@ public struct ElementInfo: Codable, Sendable {
     /// 追加 optional フィールドだが読み手が挙動を変えるので iOS は bridgeProtocolVersion・Android は AndroidBridge.expectedBridgeVersionCode を上げた
     public var inputEmpty: Bool?
 
+    /// **枠の縁で `frame` を見えている部分へ詰めた Web の要素の、詰める前の枠**(`WebViewDOM.javaScript` の `fit` が、中心の隠れた部品にだけ付ける。
+    /// 省略 = 詰めていない)。`frame` は操作する点のための枠なので変えない。読み手は探索の見切れの判定(`TrimmedWebTarget`)だけ
+    public var untrimmedFrame: FTRect?
+
     public init(ref: Int, type: String, identifier: String?, label: String?, value: String?,
                 placeholder: String?, enabled: Bool, frame: FTRect, depth: Int,
                 checked: Bool? = nil, web: Bool? = nil, focused: Bool? = nil,
@@ -838,7 +849,9 @@ public struct ElementInfo: Codable, Sendable {
                 inOverlayWindow: Bool? = nil, clickable: Bool? = nil, keptDepth: Int? = nil,
                 labelSource: String? = nil, renderer: String? = nil, renderHost: Int? = nil,
                 drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil, visibleFrame: FTRect? = nil,
-                inputEmpty: Bool? = nil) {
+                inputEmpty: Bool? = nil, untrimmedFrame: FTRect? = nil, sentencePart: Bool? = nil) {
+        self.sentencePart = sentencePart
+        self.untrimmedFrame = untrimmedFrame
         self.inputEmpty = inputEmpty
         self.scrollExtent = scrollExtent
         self.visibleFrame = visibleFrame
@@ -901,6 +914,8 @@ public struct ElementInfo: Codable, Sendable {
         scrollExtent = try container.decodeIfPresent(ScrollExtent.self, forKey: .scrollExtent)
         visibleFrame = try container.decodeIfPresent(FTRect.self, forKey: .visibleFrame)
         inputEmpty = try container.decodeIfPresent(Bool.self, forKey: .inputEmpty)
+        untrimmedFrame = try container.decodeIfPresent(FTRect.self, forKey: .untrimmedFrame)
+        sentencePart = try container.decodeIfPresent(Bool.self, forKey: .sentencePart)
     }
 
     /// 先頭 1 文字だけ小文字化する(`StaticText` → `staticText`)。冪等なので二重適用しても安全
@@ -1022,6 +1037,10 @@ public struct SnapshotResponse: Codable, Sendable {
     /// 0,0 0x0 で来て、大きさの門で木から消えていた(画面には描かれている)
     public var framelessTexts: [FramelessText]?
 
+    /// **WebView の中で、上に塗る物(暗幕・固定の帯)が乗っているので `elements` に載せなかった文字**。**in-app だけが申告する**(無ければ nil)。
+    /// 読み手は XCUITest の木の一致を採らない判定(`WebPageCover`)だけ。**要素解決には使わない**。ref は全て 0
+    public var coveredWebTexts: [ElementInfo]?
+
     /// `truncatedTiers` を出すときの並びと表示名。**ホストの表示順を固定する**ため、
     /// 辞書の列挙順に頼らない
     public static let truncatedTierOrder: [(key: String, label: String)] = [
@@ -1041,7 +1060,9 @@ public struct SnapshotResponse: Codable, Sendable {
                 coveredByFrontWindow: FrontWindowCover? = nil,
                 modalScope: ModalScopeCover? = nil,
                 activeWindowFrame: FTRect? = nil,
-                framelessTexts: [FramelessText]? = nil, systemWindows: SystemWindowReport? = nil) {
+                framelessTexts: [FramelessText]? = nil, systemWindows: SystemWindowReport? = nil,
+                coveredWebTexts: [ElementInfo]? = nil) {
+        self.coveredWebTexts = coveredWebTexts
         self.systemWindows = systemWindows
         self.framelessTexts = framelessTexts
         self.activeWindowFrame = activeWindowFrame

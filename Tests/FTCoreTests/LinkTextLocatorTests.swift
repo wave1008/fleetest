@@ -41,6 +41,21 @@ final class LinkTextLocatorTests: XCTestCase {
         XCTAssertEqual(point.y, 15)
     }
 
+    /// 文の部分(太字・大きさの違う語)が先に並んでいても、リンクのほうを押す。部分しか無ければ部分
+    func testTreeChildPrefersTheLinkOverASentencePart() {
+        func item(_ ref: Int, _ type: String, _ label: String, depth: Int, x: Double, part: Bool? = nil) -> ElementInfo {
+            var e = ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                                frame: FTRect(x: x, y: 0, width: 60, height: 20), depth: depth, web: true)
+            e.sentencePart = part
+            return e
+        }
+        let sentence = item(1, "staticText", "利用規約(必読)は利用規約を参照", depth: 1, x: 0)
+        let part = item(2, "staticText", "利用規約", depth: 2, x: 0, part: true)
+        let link = item(3, "link", "利用規約", depth: 2, x: 120)
+        XCTAssertEqual(LinkTextLocator.treeChild(linkText: "利用規約", element: sentence, in: [sentence, part, link])?.ref, 3)
+        XCTAssertEqual(LinkTextLocator.treeChild(linkText: "利用規約", element: sentence, in: [sentence, part])?.ref, 2)
+    }
+
     func testTreePointRequiresAWholeLabelMatch() {
         let parent = element(ref: 1, depth: 1, label: nil, frame: FTRect(x: 0, y: 0, width: 300, height: 40))
         let child = element(ref: 2, depth: 2, label: "利用規約に同意", frame: FTRect(x: 0, y: 0, width: 50, height: 20))
@@ -234,6 +249,31 @@ final class LinkTextLocatorTests: XCTestCase {
                     link, span(9, "に同意したものとみなされます。", 12, 234, 365, 70)]
         let p = LinkTextLocator.uncoveredPoint(of: link, paragraph: terms, in: tree, scale: 1)
         XCTAssertEqual(p.map { [$0.x, $0.y] }, [292, 215])
+    }
+
+    /// Android の Flutter(px・倍率 3)で測った枠: 中心 (616.5, 664.5) は2行の境目。1行目の「と」の後ろ・「 さんが 」の後ろを押す
+    func testAndroidWrappedPointIsOnTheFirstLineInPixels() {
+        let terms = span(1, "", 48, 555, 1184, 324, depth: 8), link = span(5, "プライバシーポリシー", 36, 543, 1161, 243)
+        let tree = [terms, span(2, "続行すると", 36, 543, 405, 135), span(3, "利用規約", 414, 543, 330, 135), span(4, "と", 717, 543, 102, 135),
+                    link, span(6, "に同意したものとみなされます。", 36, 651, 1161, 243)]
+        XCTAssertEqual(LinkTextLocator.androidWrappedPoint(of: link, paragraph: terms, in: tree, scale: 3).map { [$0.x, $0.y] }, [873, 597])
+        let post = span(1, "", 48, 951, 1184, 228, depth: 8), url = span(4, "https://example.com/a", 36, 954, 768, 228)
+        let postTree = [post, span(2, "@alice", 36, 954, 255, 114), span(3, " さんが ", 264, 939, 291, 135), url, span(5, " を共有しました", 567, 1050, 576, 135)]
+        let p = LinkTextLocator.androidWrappedPoint(of: url, paragraph: post, in: postTree, scale: 3)
+        XCTAssertEqual(p?.x ?? 0, 603, accuracy: 20)
+        XCTAssertEqual(p?.y ?? 0, 1002, accuracy: 20)
+        XCTAssertNil(LinkTextLocator.androidWrappedPoint(of: span(9, "こちら", 627, 1281, 252, 60), paragraph: terms, in: tree, scale: 3), "1行のリンクは中心のまま")
+    }
+
+    /// 行頭の太字(文の部分)は、地の文が木に出ている証拠にしない(間の「お申し込み前に」は載らず、そこを押してしまう)
+    func testUncoveredPointIgnoresSentenceParts() {
+        let para = span(1, "ご注意お申し込み前に取消料の一覧をご確認ください", 0, 0, 300, 48, depth: 8)
+        var bold = span(2, "ご注意", 0, 0, 48, 24)
+        let link = span(3, "取消料の一覧を", 0, 0, 300, 48)
+        XCTAssertNotNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, bold, link], scale: 1))
+        bold.sentencePart = true
+        XCTAssertNil(LinkTextLocator.uncoveredPoint(of: link, paragraph: para, in: [para, bold, link], scale: 1))
+        XCTAssertNil(LinkTextLocator.androidWrappedPoint(of: link, paragraph: para, in: [para, bold, link], scale: 1))
     }
 
     /// 段落の最後のリンク(後ろに片が無い): 最後の行の帯(字の後ろの空白を含む)は使わず、1行目の前の片の後ろ

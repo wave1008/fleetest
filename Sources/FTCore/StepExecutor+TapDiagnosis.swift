@@ -350,6 +350,17 @@ extension StepExecutor {
     static func scopeReasonHint(_ step: FlowStep, _ elements: [ElementInfo]?, isAndroid: Bool, framework: AppUIFramework? = nil) -> String {
         let childless = childlessScopeHint(step, elements, isAndroid: isAndroid, framework: framework)
         if !childless.isEmpty { return childless }
+        if let locator = step.locator, let index = locator.index, let elements,
+           let count = LocatorResolver.ordinalBeyondScope(locator, in: elements) {
+            return " (inside the scope, \(count) element\(count == 1 ? " matches" : "s match") in the tree now, so there is no [\(index + 1)]"
+                + " — the number counts what is in the tree at that moment, and a list that builds only the visible rows never holds the later ones:"
+                + " point at the target by its label or #id)"
+        }
+        if let locator = step.locator, let index = locator.index, let elements, LocatorResolver.scopedPool(locator.scope, elements: elements) != nil,
+           !(locator.scope ?? []).isEmpty, LocatorResolver.candidates(locator, elements: elements)?.isEmpty ?? true {
+            return " (inside the scope, nothing in the tree now matches the part before [\(index + 1)]"
+                + " — check its type or text against the tree, or point at the target by its label or #id)"
+        }
         guard let locator = step.locator, let elements,
               let target = LocatorResolver.targetOutsideScope(locator, in: elements) else { return "" }
         let named = LocatorResolver.nearMatchSummary(target)

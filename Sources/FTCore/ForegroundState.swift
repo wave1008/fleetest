@@ -182,6 +182,14 @@ extension ForegroundState {
         await driver.foregroundAppID()
     }
 
+    /// そのアプリが前面で、通知シェード・ロック画面も入力フォーカスを持っていないと**両方の照会が答えた**か(Android だけが答える)。
+    /// 答えない・読めない・違う前面は false = 言わない。照会は dumpsys 1〜2回なので、失敗の経路からだけ呼ぶ
+    public static func confirmedInFront(_ driver: AppDriver, bundleID: String) async -> Bool {
+        guard case .value(bundleID) = await driver.foregroundAppID(),
+              case .value(false) = await driver.systemUIHoldsInputFocus() else { return false }
+        return true
+    }
+
     public static func inForegroundProbe(_ driver: AppDriver, bundleID: String) async -> Probe<Bool> {
         await Probe.of { try await driver.isAppForeground(bundleID: bundleID) }
     }

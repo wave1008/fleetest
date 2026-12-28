@@ -110,6 +110,14 @@ public enum SliderValueLoop {
         return " (the direct set had already moved it from '\(before)' to '\(after)' before the steps; it was not moved back to '\(before)')"
     }
 
+    /// 動かした後の段をブリッジが断った回の失敗文。断りの「nothing was sent」はその段だけの事実なので、そのまま出すと
+    /// 値を動かした後に「何も送っていない」と読める
+    public static func refusedAfterMoving(before: String?, now: String?, refusal: String) -> String {
+        "the slider was already moved" + (before.map { " from '\($0)'" } ?? "") + (now.map { " to '\($0)'" } ?? "")
+            + " when the bridge refused the next step (it was not moved back): "
+            + refusal.replacingOccurrences(of: "nothing was sent", with: "that step was not sent")
+    }
+
     public static func format(_ value: Double) -> String {
         value == value.rounded() && abs(value) < 1e15 ? String(Int(value)) : String(value)
     }
@@ -334,6 +342,12 @@ public enum SliderTarget {
         // 外側が slider 型でも、値も範囲も無く(木から動かし先を決められない)中にスライダーが2つ以上あれば範囲スライダーの枠 =
         // 曖昧さの断りにする(Android の View の RangeSlider = `slider id=…`(値なし)の下につまみが2つ)。値か範囲を持つものはそのまま
         if element.type == "slider", element.value != nil || element.range != nil { return .target(element) }
+        // スライダーの直下のラベルは、そのスライダーの名前(Android の Compose の範囲スライダーは、つまみの説明を子ノードに出す)。
+        // 枠で探すと、近いつまみの中心も入って曖昧になる
+        if element.type == "staticText", let owner = LocatorResolver.keptAncestors(of: element, in: elements)?.first,
+           owner.type == "slider", owner.value != nil || owner.range != nil {
+            return .target(owner)
+        }
         // 子孫は `>>` の解決と同じ集合(`scopeDescendants`)で数える = 提案する `#id >> .slider[n]` の n が同じ並びを指す
         var inner = LocatorResolver.scopeDescendants(of: element, in: elements).filter { $0.type == "slider" }
         var descendants = true
@@ -348,7 +362,7 @@ public enum SliderTarget {
         return .target(inner.first ?? element)
     }
 
-    /// 中心が `area` の中にある slider 型の要素(Android のブリッジが毎回探し直すのと同じ考え方)
+    /// 中心が `area` の中にある slider 型の要素
     public static func sliders(inside area: FTRect, in elements: [ElementInfo]) -> [ElementInfo] {
         elements.filter {
             $0.type == "slider" && area.x <= $0.frame.centerX && $0.frame.centerX <= area.x + area.width
@@ -446,7 +460,12 @@ public enum SliderTapPosition {
     /// `operation` = 値を置いた操作の呼び名(帯のタップは "tap"・`/sliderSet` の直接の置きは "set")
     public static func heldFailure(reported: SliderValueOutcome, tappedFrame: FTRect, area: FTRect, identifier: String?,
                                    wanted: Double, settled: [ElementInfo], operation: String = "tap") -> String? {
-        let slider = findSlider(identifier: identifier, area: area, in: settled)
+        heldFailure(reported: reported, tappedFrame: tappedFrame, slider: findSlider(identifier: identifier, area: area, in: settled),
+                    wanted: wanted, operation: operation)
+    }
+
+    private static func heldFailure(reported: SliderValueOutcome, tappedFrame: FTRect, slider: ElementInfo?,
+                                    wanted: Double, operation: String) -> String? {
         let now = slider.flatMap { SliderTarget.currentValue($0) }
         if let now, SliderValueMatch.matches(current: now, wanted: wanted) { return nil }
         var text = "the slider read \"\(reported.value)\" right after the \(operation), but "
@@ -454,8 +473,11 @@ public enum SliderTapPosition {
         if let slider {
             let f = slider.frame
             if abs(f.x - tappedFrame.x) > 1 || abs(f.y - tappedFrame.y) > 1 {
-                text += "; its frame moved from (\(Int(saturating: tappedFrame.x)),\(Int(saturating: tappedFrame.y))) to (\(Int(saturating: f.x)),\(Int(saturating: f.y))),"
-                    + " so the content scrolled during the \(operation) and the \(operation) did not set the slider"
+                text += "; its frame moved from (\(Int(saturating: tappedFrame.x)),\(Int(saturating: tappedFrame.y))) to (\(Int(saturating: f.x)),\(Int(saturating: f.y)))"
+                // 横だけの動きは、値と一緒に動くつまみ(枠がつまみの大きさ)でも出る = スクロールとは言わない
+                if abs(f.y - tappedFrame.y) > 1 {
+                    text += ", so the content scrolled during the \(operation) and the \(operation) did not set the slider"
+                }
             }
         } else {
             text += "; the slider is not in the tree"
@@ -469,24 +491,45 @@ public enum SliderTapPosition {
     /// それより遅い書き戻しは見逃す = 後続の valueIs が赤にする側)
     public static let settleGraceSeconds: Double = 0.4
 
+    /// `before` = 置く前の木のスライダー。id の無いつまみの隣に別のつまみがあるとき、並びの順で同じつまみを引く
+    /// (置いたつまみは元の枠から去り、その枠には隣のつまみだけが残る = 枠で探すと隣の値を読む)
     public static func rereadHeldFailure(driver: AppDriver, reported: SliderValueOutcome, frame: FTRect, area: FTRect,
-                                         identifier: String?, wanted: Double) async throws -> String? {
+                                         identifier: String?, wanted: Double,
+                                         before: [ElementInfo] = []) async throws -> String? {
+        let row = identifier == nil ? thumbRow(at: frame, in: before) : []
+        func find(in elements: [ElementInfo]) -> ElementInfo? {
+            guard row.count > 1 else {
+                return findSlider(identifier: identifier, area: identifier == nil ? frame : area, in: elements)
+            }
+            // 同じ枠のつまみが2つあれば、どちらを置いたかを木から言えない
+            let own = row.indices.filter { row[$0].frame == frame }
+            let now = thumbRow(at: frame, in: elements)
+            guard own.count == 1, now.count == row.count else { return nil }
+            return now[own[0]]
+        }
         try await Task.sleep(nanoseconds: UInt64(settleGraceSeconds * 1_000_000_000))
         let tree = driver.supportsCacheBypass ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
         // id が無いときは入れ物の枠(範囲スライダーでは複数のつまみを含む)でなく、置いたスライダー自身の枠で探す。
         // それでも1つに決まらなければ確かめられない = 断らない(「木に無い」と誤って赤にしない)
         // id がある側も同じ: 落ち着いた後の木でそのスライダーを1つに決められなければ確かめられない = 断らない
-        let searchArea = identifier == nil ? frame : area
-        guard let first = findSlider(identifier: identifier, area: searchArea, in: tree.elements) else { return nil }
-        guard let failure = heldFailure(reported: reported, tappedFrame: frame, area: searchArea, identifier: identifier, wanted: wanted,
-                                        settled: tree.elements, operation: "set") else { return nil }
+        guard let first = find(in: tree.elements) else { return nil }
+        guard let failure = heldFailure(reported: reported, tappedFrame: frame, slider: first, wanted: wanted,
+                                        operation: "set") else { return nil }
         // 置いた値から離れていても、もう1回の読みでさらに動いていれば(再生位置のように動き続けるスライダー)離れた理由が分からない = 断らない。
         // 2回目の読みは離れていた回だけ(保たれた大多数に往復を足さない)。同じ値に落ち着いていた回だけ「保たれなかった」と言う
         try await Task.sleep(nanoseconds: UInt64(settleGraceSeconds * 1_000_000_000))
         let again = driver.supportsCacheBypass ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
-        guard let second = findSlider(identifier: identifier, area: searchArea, in: again.elements),
+        guard let second = find(in: again.elements),
               SliderTarget.currentValue(second) == SliderTarget.currentValue(first) else { return nil }
         return failure
+    }
+
+    /// `frame` と同じ高さに並ぶ、値の読めるスライダー(木の順)。値の読めない入れ物は数えない
+    private static func thumbRow(at frame: FTRect, in elements: [ElementInfo]) -> [ElementInfo] {
+        elements.filter {
+            $0.type == "slider" && abs($0.frame.centerY - frame.centerY) <= 1
+                && SliderTarget.currentValue($0).flatMap(SliderValueMatch.number) != nil
+        }
     }
 
     static func findSlider(identifier: String?, area: FTRect, in elements: [ElementInfo]) -> ElementInfo? {

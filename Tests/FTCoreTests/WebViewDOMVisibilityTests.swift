@@ -104,8 +104,11 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         }
         let atScreenEdge = try XCTUnwrap(frame(cardHeight: 320))
         XCTAssertEqual(atScreenEdge.height, 30, "画面の下端(650)で切れている")
+        XCTAssertNil(atScreenEdge.whole, "詰めていない要素には載せない")
         let atCardEdge = try XCTUnwrap(frame(cardHeight: 148))
         XCTAssertEqual(atCardEdge.height, 8, "カードの下端(648)で切れている")
+        XCTAssertEqual(atCardEdge.whole?.y, 640)
+        XCTAssertEqual(atCardEdge.whole?.height, 30, "詰める前の枠を残す")
         // 横に切れた物は横だけを詰める(画面の下端で縦に切れていることは残る)
         let both = try XCTUnwrap(node(try scan(body: """
         { tag: "body", rect: { left: 0, top: 0, width: 402, height: 2000 }, children: [
@@ -114,6 +117,7 @@ final class WebViewDOMVisibilityTests: XCTestCase {
         """), id: "card"))
         XCTAssertEqual(both.width, 86, "棚の右端(386)で切れている")
         XCTAssertEqual(both.height, 30)
+        XCTAssertEqual(both.whole.map { [$0.x, $0.width] }, [300, 200])
     }
 
     // MARK: - テキスト塊の id
@@ -160,10 +164,15 @@ final class WebViewDOMVisibilityTests: XCTestCase {
                        ["詳しくは規約を見る", ">link:規約", ">>規約"])
     }
 
-    /// 文の途中の飾りは部品として載せない(装飾された語を、別に出た表示と取り違えない)
-    func testDecorationInsideASentenceIsNotAPart() throws {
-        XCTAssertEqual(try outline("\(span("完了", x: 0, width: 40, "fontWeight: \"700\"")), \(run("までお待ちください", x: 40, width: 100))"),
-                       ["完了までお待ちください"])
+    /// 文の途中の飾りは、文の全体を残したまま、部分の印を付けた子として載せる(印が無いと、選ぶ・数える側が別に出た表示と取り違える)
+    func testDecorationInsideASentenceIsAMarkedPart() throws {
+        let inner = "\(span("完了", x: 0, width: 40, "fontWeight: \"700\"")), \(run("までお待ちください", x: 40, width: 100))"
+        XCTAssertEqual(try outline(inner), ["完了までお待ちください", ">完了"])
+        let nodes = try scan(body: """
+        { tag: "body", rect: { left: 0, top: 0, width: 402, height: 650 }, children: [
+          { tag: "p", rect: { left: 0, top: 40, width: 402, height: 20 }, children: [ \(inner) ] } ] }
+        """).nodes ?? []
+        XCTAssertEqual(nodes.filter { $0.part == true }.compactMap(\.label), ["完了"])
     }
 
     /// 包まれた文字だけの塊は、見た目が同じなら1件・違えば部品ごと

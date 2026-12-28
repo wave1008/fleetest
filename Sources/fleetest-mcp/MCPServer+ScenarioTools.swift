@@ -441,6 +441,8 @@ extension MCPServer {
             exec = Self.withoutFMAndVision(exec)
             prologue.append(Self.fmAndVisionOffNote)
         }
+        ScenarioHost.prepareOCRModelForScenarioRun(project: project, compilesOCR: ScenarioHost.ocrCompileNeeded(
+            fmTextVisibilityCheck: exec.fm.fmTextVisibilityCheck, ocrTextVisibilityCheck: exec.occlusionOCR))
         if connection.platform == "ios" {
             prologue.append(Self.iosRunModeNote(mode: connection.recordedMode ?? IOSMode.xcuitest, fromProfile: args["profile"] != nil,
                                                   physical: connection.physical))
@@ -504,7 +506,9 @@ extension MCPServer {
                                        scenarioTimeoutOverride: info.scenarioTimeout,
                                        settings: exec, reportDir: reportDir,
                                        appPath: appPath, appName: appName,
-                                       appBundleID: appBundleID) { event in
+                                       appBundleID: appBundleID,
+                                       classCarry: ClassCarryRequest(info: info, variant: variantChoice.variant?.name,
+                                                                     holdsOrientation: false)) { event in
                 lines.append(contentsOf: ScenarioLogFormatter.lines(for: event, showsComments: false))
                 if let suggestion = HealWriteBack.suggestion(from: event, fallbackScenarioID: info.id) {
                     healSuggestions.append(suggestion)
@@ -521,6 +525,15 @@ extension MCPServer {
             placementGate.record(info, variant: variantChoice.variant?.name, lane: "", passed: passed)
             if passed && declaredNotApplicable { skippedCount += 1 }
             else if passed { passedCount += 1 } else { failedCount += 1 }
+        }
+        // @RunInOrder の持ち越し(ClassDisplayCarry.swift)
+        lines.append(contentsOf: ScenarioHost.releaseDisplayCarry(deviceSession: deviceSession) ?? [])
+        // この経路は向きを持ち越さない(戻しを消化する口が無い)= 黙って向きの違う緑にしない
+        if ClassCarryRequest.losesOrientationBetweenTests(
+            infos.map { ($0, variantChoice.variant?.name) },
+            orientationSet: variantChoice.variant.childOrientation(fallback: exec.orientation) != nil) {
+            lines.append("⚠️ ft_run_scenario does not keep the orientation between the tests of a @RunInOrder class:"
+                + " a test that does not call launchApp() or restartApp() runs in the device's own orientation (a profile run keeps it)")
         }
         for outcome in await ScenarioHost.runDeviceTearDowns(
             project: project, connection: connection, deviceSession: deviceSession,

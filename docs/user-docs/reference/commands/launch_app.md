@@ -37,7 +37,8 @@ terminateApp()
 - **Start every scenario with `launchApp()`.** On iOS in the default mode (inapp-boost), if the app under test is not in the foreground at the first
   operation or check of a scenario that has launched nothing, that step fails and tells you to call `launchApp()` first. Do not rely on the screen a previous scenario left behind.
 - **`launchApp` does not erase the app's data** (saved content, login state, and so on). Only the
-  process and the screen state are lost. To erase data, use `clearAppData()`.
+  process and the screen state are lost. To erase data, use `clearAppData()` (on an iOS
+  Simulator it leaves WebView cookies).
 - **On iOS in the default mode (inapp-boost), `launchApp` / `restartApp` of an app other than the scenario's own app
   fails in the middle of a scenario.** The in-app bridge runs inside the app under test and cannot drive another app.
   Put the steps on another app (such as Settings) in a separate scenario under a run profile whose app profile names that app; that scenario is driven through the XCUITest bridge automatically.

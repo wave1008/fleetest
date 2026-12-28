@@ -478,9 +478,12 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
 
     /// clearInput が投げるエラー(呼び出しは calls に積んでから投げる)。ランナーの 422 の扱いを見るテスト用
     var clearInputError: Error?
+    /// 先頭から順に1回ずつ投げる(尽きたら `clearInputError`)
+    var clearInputErrors: [Error] = []
 
     func clearInput(ref: Int?) async throws {
         try record("clearInput(ref:\(ref.map(String.init) ?? "nil"))", "clearInput")
+        if !clearInputErrors.isEmpty { throw clearInputErrors.removeFirst() }
         if let clearInputError { throw clearInputError }
         if clearInputEmptiesField {
             for i in snapshotResponse.elements.indices where ref == nil || snapshotResponse.elements[i].ref == ref {

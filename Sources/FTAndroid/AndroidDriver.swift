@@ -28,6 +28,8 @@ public final class AndroidDriver: AppDriver {
     /// 最後の snapshot(重複の除去・DOM の差し込みの後 = ステップ実行器が見る木)の ref ごとの目印。永続化しない
     /// (別プロセスで復元した表には無い = 照合しない)。`RefExpectationScope` の照合相手
     var refExpectationTable: [Int: RefExpectation] = [:]
+    /// 最後の snapshot のスライダー(木の順)。値を置いた後の読み直しが、隣のつまみと取り違えないための控え
+    var lastSliders: [ElementInfo] = []
     /// DOM 由来の要素の ref → ブリッジが知っている a11y の ref(自作アプリの WebView のときだけ埋まる)。
     /// **注入(type / clear)でだけ差し替える**。ブリッジは自分の snapshot の ref しか受け付けない
     /// (未知の ref は 404)ので、これが無いと WebView 内の入力だけが落ちる
@@ -62,9 +64,10 @@ public final class AndroidDriver: AppDriver {
     /// 焦点なしの文が「直近の木のアプリ」として名指す相手(離れていれば離れた側)
     var noFocusTreePackage: String? { departedTreePackage ?? lastTreeForegroundPackage ?? currentPackage }
 
-    /// 木の前面の控えの更新(純関数)。前面が移ったら移る前を departed に残し、戻ったら消す
-    static func treeForegroundUpdate(previous: String?, departed: String?, new: String?) -> (last: String?, departed: String?) {
-        if let new, new == departed { return (new, nil) }
+    /// 木の前面の控えの更新(純関数)。前面が移ったら移る前を departed に残し、戻ったら消す。
+    /// `appUnderTest` へ来たときも消す: アイコンを tap して戻ると departed は先に nil になっていて、ランチャーを「離れたアプリ」と読んだ
+    static func treeForegroundUpdate(previous: String?, departed: String?, new: String?, appUnderTest: String?) -> (last: String?, departed: String?) {
+        if let new, new == departed || new == appUnderTest { return (new, nil) }
         if let previous, let new, previous != new { return (new, previous) }
         return (new, departed)
     }
@@ -292,15 +295,34 @@ public final class AndroidDriver: AppDriver {
     /// キーを撃ち終えることがあり、`error: closed` は終了コード 1 でも届いていた回がある(実測: back 2/2 が届いていた)。
     /// 255 だけを見る長押し・ドラッグ(`shellInputCutOff`)と違い、終了コードだけでは送る前の失敗(1)と送った後の切断(1 か 255)を
     /// 分けられないので、文言の一致で仕分けず、すべて撃ち直さない側へ倒す。失敗は `bridgeUnreachable`(= 配達不明)で投げる
-    func sendKeyevent(_ key: String, what: String) throws {
-        let result = try adbAnswering(["shell", "input", "keyevent", key])
+    /// **例外は、送るコマンドが返らず打ち切られ、その後も端末が adb に答えて対象アプリが前面だと確かめられた回**: 端末には届いていて
+    /// ブリッジはこの経路に居ないので `deliveryUnknown`(run は振り直さない)。`input keyevent` はアプリがキーを処理し終えるまで返らず、応答しない
+    /// アプリの上では打ち切りまで待つ。打ち切りは外では `ShellError.timedOut`、サンドボックスの中では仲介の `didNotCompleteStatus`
+    func sendKeyevent(_ key: String, what: String) async throws {
+        let sent: Shell.Result?
+        do {
+            sent = try adbProbe(["shell", "input", "keyevent", key], timeout: Self.deviceAnswerTimeoutSeconds)
+        } catch ShellError.timedOut {
+            sent = nil
+        }
         // **キーの後の次の1枚はキャッシュを迂回する**(届いたか分からない失敗の回も = 画面が替わったかもしれない)。Compose の画面は
         // 画面が替わった後も a11y のキャッシュが前の画面の木を返し続ける(back の後・整定が返った直後の素取得 5/5 が前の画面、
         // tap で進んだ後の素取得は 3/5 が6秒経っても前の画面・キャッシュを捨てる読みはどちらも 5/5 が新しい画面。View は素取得でも
         // 新しい画面)。キーの操作(back・Enter・ホーム・スイッチャー・キーボードを閉じる)は StepExecutor の「画面を動かした
         // 操作の後の迂回」を通らない経路(DSL の back() 等)からも撃たれるので、ドライバで立てる
         nextSnapshotBypassesCache = true
-        guard result.status != 0 else { return }
+        if sent?.status == 0 { return }
+        if sent == nil || sent?.status == SandboxBroker.didNotCompleteStatus, let package = currentPackage,
+           await ForegroundState.confirmedInFront(self, bundleID: package) {
+            throw DriverError.deliveryUnknown(context: androidContext(),
+                detail: "\(what) did not complete: adb shell input keyevent did not return and was cut off. The device still answers"
+                    + " adb, and \(package) is in front — look at the screen before sending it again"
+                    + FailureTextLayout.remedyLine("If it repeats, the app may have stopped responding: relaunch it"
+                        + " (DSL: launchApp() or restartApp() / MCP: ft_launch)"))
+        }
+        guard let result = sent else {
+            throw noAnswerError(consequence: "the command was cut off, so whether it took effect is unknown")
+        }
         throw DriverError.bridgeUnreachable(context: androidContext(),
             detail: "\(what) failed (adb exit \(result.status)): whether the key reached the device is unknown"
                 + " — look at the screen before sending it again\(result.tail.isEmpty ? "" : " (\(result.tail))")")
@@ -533,7 +555,8 @@ public final class AndroidDriver: AppDriver {
             }
         }
         (lastTreeForegroundPackage, departedTreePackage) = Self.treeForegroundUpdate(
-            previous: lastTreeForegroundPackage, departed: departedTreePackage, new: snapshot.sessionBundleID ?? currentPackage)
+            previous: lastTreeForegroundPackage, departed: departedTreePackage, new: snapshot.sessionBundleID ?? currentPackage,
+            appUnderTest: currentPackage)
         lastTreeHasWebView = readBrowserDOM || WebViewDOM.webViewElement(in: snapshot.elements) != nil
         lastURLBarValue = AndroidWebViewDOM.urlBarValue(in: snapshot.elements)
         syncLocalState(from: snapshot)
@@ -795,20 +818,34 @@ public final class AndroidDriver: AppDriver {
         guard let ref else {
             throw DriverError.badResponse(status: 501, body: "setting a slider on Android needs the tree's ref; nothing was sent")
         }
+        let before = lastSliders
         let set = try await withBridge { try await $0.sliderSet(ref: ref, value: value, area: area) }
         if set.supported, set.performed, let read = set.value, SliderValueMatch.matches(current: read, wanted: value) {
             let direct = SliderValueOutcome(value: read, steps: 1)
-            try await requireSliderHeld(direct, frame: frame, area: area, identifier: identifier, wanted: value)
+            try await requireSliderHeld(direct, frame: frame, area: area, identifier: identifier, wanted: value, before: before)
             return direct
         }
         // 置けたが合わなかった(範囲の外・刻みに丸められた)回は、その値から送りで合わせ直す
         let start = set.supported && set.performed ? set.value : currentValue
+        var sent = set.supported && set.performed
+        var reached = start
         do {
             var outcome = try await SliderValueLoop.byStepping(start: start, wanted: value) { direction in
-                try await self.withBridge { try await $0.sliderStep(ref: ref, direction: direction, area: area) }
+                do {
+                    let result = try await self.withBridge { try await $0.sliderStep(ref: ref, direction: direction, area: area) }
+                    if result.performed {
+                        sent = true
+                        reached = result.value
+                    }
+                    return result
+                } catch let refusal as DriverError where sent {
+                    guard let detail = Self.sliderStepRefusal(refusal) else { throw refusal }
+                    throw DriverError.badResponse(status: 422, body: SliderValueLoop.refusedAfterMoving(
+                        before: currentValue, now: reached, refusal: detail))
+                }
             }
             if set.supported { outcome.steps += 1 }
-            try await requireSliderHeld(outcome, frame: frame, area: area, identifier: identifier, wanted: value)
+            try await requireSliderHeld(outcome, frame: frame, area: area, identifier: identifier, wanted: value, before: before)
             return outcome
         } catch let failure as SliderValueLoop.Failure {
             // 値を置く操作も送る操作も持たない(タッチだけで値を決める自前の View = 実測)= このブリッジでは動かせない。
@@ -824,10 +861,19 @@ public final class AndroidDriver: AppDriver {
 
     /// 置いた直後の値が落ち着いた後も保たれているか(帯のタップの経路と同じ `SliderTapPosition.heldFailure`)。保たれていなければ 422
     private func requireSliderHeld(_ outcome: SliderValueOutcome, frame: FTRect, area: FTRect, identifier: String?,
-                                   wanted: Double) async throws {
+                                   wanted: Double, before: [ElementInfo]) async throws {
         if let failure = try await SliderTapPosition.rereadHeldFailure(driver: self, reported: outcome, frame: frame, area: area,
-                                                                       identifier: identifier, wanted: wanted) {
+                                                                       identifier: identifier, wanted: wanted, before: before) {
             throw DriverError.badResponse(status: 422, body: failure)
+        }
+    }
+
+    /// ブリッジが何も撃たずに断った段か(422)。それ以外(通信の失敗など)は元のエラーのまま出す
+    static func sliderStepRefusal(_ error: DriverError) -> String? {
+        switch error {
+        case .staleRef(let detail): return detail
+        case .badResponse(status: 422, body: let body): return body
+        default: return nil
         }
     }
 

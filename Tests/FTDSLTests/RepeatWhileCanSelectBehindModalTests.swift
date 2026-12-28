@@ -13,7 +13,7 @@ final class RepeatWhileCanSelectBehindModalTests: XCTestCase {
         }
         let body = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(body.contains("behindModal = outcome.behindModal"), "最後の読みの behindModal を控える")
-        XCTAssertTrue(body.contains("(behindModal.map { [$0] } ?? [])"), "notes へ写す(`absence-behind-modal`)")
+        XCTAssertTrue(body.contains("[behindModal, onOtherApp].compactMap { $0 }"), "notes へ写す(`absence-behind-modal`)")
         XCTAssertTrue(body.contains("behindModal?.text"), "shownNote にも出す")
     }
 }

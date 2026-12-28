@@ -43,8 +43,11 @@ public enum HealSourceWriteBack {
                 return Outcome()
             } catch {
                 // 渡せなかった提案を捨てない(ここで書く。子をまたぐ食い違いの検出だけが効かなくなる)
-                emit("⚠️ Self-healing could not hand \(suggestions.count) selector fix(es) to the parent run"
-                    + " (\(error.localizedDescription)); writing them back here")
+                let fixes = suggestions.filter { $0.newSelector != nil }.count
+                if fixes > 0 {
+                    emit("⚠️ Self-healing could not hand \(fixes) selector fix(es) to the parent run"
+                        + " (\(error.localizedDescription)); writing them back here")
+                }
             }
         }
         let outcome = write(suggestions, project: project)

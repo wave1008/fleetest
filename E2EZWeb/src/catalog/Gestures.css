@@ -75,3 +75,6 @@
 .gs-slide-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--ai-deep); }
 .gs-knob { position: absolute; top: 3px; left: 3px; display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; color: #fff; background: var(--ai); font-size: 1.4rem; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
 .gs-slide-track.done .gs-knob { background: var(--matsu); }
+
+.gs-own-list { height: 220px; overflow: hidden; border: 1px solid #d5dae3; border-radius: 10px; touch-action: none; }
+.gs-own-row { padding: 14px 16px; border-bottom: 1px solid #eceff4; }

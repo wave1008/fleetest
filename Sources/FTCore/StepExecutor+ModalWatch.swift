@@ -45,16 +45,27 @@ extension StepExecutor {
         return ScrollStartCover.treeHasList(now)
     }
 
+    /// 探索の始めの覆いの中身に、この読みまで行が連なって入れ替わった分を足したもの。覆いが無かった探索は nil
+    private func openCover(at snapshot: SnapshotResponse) -> OpenCoverContent? {
+        let start: OpenCoverContent?
+        if let content = searchOpenCover { start = content }
+        else if let modal = modalAtSearchStart {
+            start = OpenCoverContent(names: ScrollSearchVerdict.contentNames(modal.elements)).extended(by: modal.elements)
+        } else if case .sheetScrim(_, _, _, _, _, let names)? = androidCoverAtSearchStart { start = OpenCoverContent(names: names) }
+        else { start = nil }
+        return start?.extended(by: snapshot.elements)
+    }
+
     /// **探索の始めにモーダルが開いていて、自分の送りの後の読みで閉じていたら(`ScrollSearchVerdict.modalGone`)、そこで止めて断る**
     /// (続けると閉じたモーダルの裏だった要素を押して緑になる = CMP のメニューの形: 送りがメニューでなく画面中央を含む背面の一覧へ届き、
     /// 1本目の直後に閉じた。どの容器へ届くかはブリッジが実際の AX の木で決めるので、送る前には言えない)。反例 = シートの中の一覧を送る探索は
     /// 申告が残る(E2EX-CMP: 5本送って `dropped=1` のまま)。木が対象アプリのものでない回は見ない(落ちた・前面を離れた = 呼び手の別の門)。
     /// **送りの帰属は文に書かない**(閉じたのが送りのせいか、自分で閉じたのかを分ける材料が無い)
-    func modalClosedBySearchResult(_ snapshot: SnapshotResponse, step: FlowStep, base: String?, viaXCUITest: Bool, hintJumps: Int,
+    func modalClosedBySearchResult(_ snapshot: SnapshotResponse, previous: SnapshotResponse?, step: FlowStep, base: String?, viaXCUITest: Bool, hintJumps: Int,
                                    swipes: Int) -> ScrollSearchResult? {
         if swipes > 0, let cover = androidCoverAtSearchStart,
            base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
-           ScrollSearchVerdict.androidCoverGone(cover, now: snapshot), !cardBecameList(cover, now: snapshot) {
+           ScrollSearchVerdict.androidCoverGone(cover, now: snapshot, open: openCover(at: snapshot)), !cardBecameList(cover, now: snapshot) {
             trace(.modalWatch, facts: ["at": "search-read", "androidCover": cover.traceText])
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — \(cover.describe) was in front when the search"
@@ -65,27 +76,32 @@ extension StepExecutor {
             result.modalStopped = true
             return result
         }
-        // 申告の無い iOS の木で、始めに控えたシートの暗幕が消えた = 払いがシートを閉じた(CMP のボトムシート。DR-331)。シートの中を払う探索は暗幕が残る
-        if swipes > 0, let scrim = scrimAtSearchStart, !snapshot.elements.isEmpty,
+        // 申告の無い iOS の木で、始めに控えたシートの暗幕が消えた = 払いがシートを閉じた(CMP のボトムシート。DR-331)。シートの中を払う探索は暗幕が残る。
+        // 押せる印の無い暗幕(Flutter のボトムシート)は控えられないので、直前の読みとの差で見る(`SheetScrim.unmarkedScrimClosed`)
+        if swipes > 0, !snapshot.elements.isEmpty,
            base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
-           !SheetScrim.persists(scrim, in: snapshot) {
+           let scrim = scrimAtSearchStart.flatMap({ SheetScrim.persists($0, in: snapshot) ? nil : $0 })
+               ?? (isAndroid ? nil : previous.flatMap { SheetScrim.unmarkedScrimClosed(before: $0, after: snapshot) }) {
             trace(.modalWatch, facts: ["at": "search-read", "scrim": StepTraceFormat.frame(scrim.frame), "scrimGone": "true"])
             var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
             result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a sheet's dimmed background at"
-                + " \(StepTraceFormat.rect(scrim.frame)) was in front when the search began, and after \(swipes) scroll(s) it was gone, so the search stopped"
+                + " \(StepTraceFormat.rect(scrim.frame)) was in front during the search, and after \(swipes) scroll(s) it was gone, so the search stopped"
                 + " instead of acting on what is now on the screen (a swipe can close the sheet)"
                 + FailureTextLayout.remedyLine("If the target is behind the sheet, close it first; if it is inside, \(ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up).naming("the scroll area inside it"))")
             result.modalStopped = true
             return result
         }
+        let open = openCover(at: snapshot)
+        defer { searchOpenCover = open }
         guard swipes > 0, let start = modalAtSearchStart,
               base == nil || snapshot.sessionBundleID == nil || snapshot.sessionBundleID == base,
-              ScrollSearchVerdict.modalGone(start: start, now: snapshot) else { return nil }
+              ScrollSearchVerdict.modalGone(start: start.scope, startElements: start.elements, now: snapshot,
+                                            open: open) else { return nil }
         traceModalWatch("search-read", snapshot)
-        let frames = start.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", ")
+        let frames = start.scope.frames.map { StepTraceFormat.rect($0) }.joined(separator: ", ")
         var result = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest, hintJumps: hintJumps, swipes: swipes)
         result.immediateRefusal = "\(ScrollSearchVerdict.refusalHeadline(for: step)): \(step.locatorSummary) — a modal at \(frames) was open when the search began, and after"
-            + " \(swipes) scroll(s) it was no longer reported and elements outside its frame were back in the tree, so the search stopped"
+            + " \(swipes) scroll(s) it was no longer reported and the elements behind it were back in the tree, so the search stopped"
             + " instead of acting on what is now on the screen"
             + FailureTextLayout.remedyLine("If the target is behind the modal, close it first; if it is inside, \(ScrollFrameRemedy(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up).naming("the scroll area inside the modal"))")
         result.modalStopped = true
@@ -114,6 +130,7 @@ extension StepExecutor {
     /// 探索の最初の払いの前に、Android の前面の覆い(`ScrollSearchVerdict.androidCoverAtSearchStart`)を控え、始点の幕の名指しを返す
     /// (`ScrollSearchVerdict.scrimStartName`。失敗文の材料)。始点が木の空白で `dismiss` を申告する要素があるときだけ窓の行を引き、
     /// アプリ自身のダイアログの窓が前面ならその要素を控える(`ScrollStartCover.dismissibleBehindVoidStart`。窓の行を引けない構成は控えない)。
+    /// どれも立たなければ、始点の外の `dismiss` を申告するシートの暗幕を控える(`AndroidSearchCover.init(sheetScrimIn:)`)。
     /// 枠なしの払いでは始点と控えを `modal-watch`(at=search-start)に残す(控えが立たなかった回の材料)
     func recordAndroidSearchStartCover(path: FTSwipePath?, step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection,
                                        intent: FTSwipeIntent) async -> String? {
@@ -127,6 +144,7 @@ extension StepExecutor {
                OwnDialogWindows.linesLandedOn(lines, point: start).contains(where: { $0.hasSuffix(OwnDialogWindows.marker) }) {
                 cover = AndroidSearchCover(dismissible: dismissible)
             }
+            if cover == nil { cover = AndroidSearchCover(sheetScrimIn: snapshot) }
             trace(.modalWatch, facts: ["at": "search-start", "start": "\(StepTraceFormat.number(start.x)),\(StepTraceFormat.number(start.y))",
                                        "androidCover": cover?.traceText ?? "none"])
         }
@@ -160,7 +178,7 @@ extension StepExecutor {
         let container = named.map { ScrollSearchVerdict.clippedToScreen([$0], screen: snapshot.screen).first ?? $0 }
         let scrollables = ScrollSearchVerdict.clippedToScreen(snapshot.elements.filter { $0.scrollable == true }.map(\.frame), screen: snapshot.screen)
         var outside = ScrollSearchVerdict.searchesOutsideModalScope(scope, container: container, scrollables: scrollables, screen: snapshot.screen)
-        modalAtSearchStart = scope.droppedCount > 0 ? scope : nil
+        modalAtSearchStart = scope.droppedCount > 0 ? (scope, snapshot.elements) : nil
         // 断る前に、背面の容器の、モーダルの外の点で本物のタッチの届く先を聞く。背面の容器に届くと言い切れたら外す。
         // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)・
         // view を持つ UI フレームワークと分かっている回だけ(自前描画は全要素が同じ view に写り、どの点でも「届く」と答える。不明も聞かない)。

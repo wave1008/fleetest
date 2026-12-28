@@ -84,6 +84,52 @@ private final class LowEdgeListDriver: AppDriver {
     }
 }
 
+// 枠つきの端送りを in-app が「受け付けない」で端と返した回は、末尾側だけ本物の指で確かめる。
+// 破ると: Flutter の折りたたみヘッダの内側の一覧へ `scrollToBottom(scrollFrame:)` が途中で動かないまま ✅
+private final class ListState { var offset = 0.0; var room: Double; init(room: Double) { self.room = room } }
+
+private final class SharedListDriver: AppDriver {
+    let list: ListState
+    /// true = in-app(枠つきの送りを受け付けず「もう端」と返す)/ false = 本物の指(1本 60pt)
+    let refuses: Bool
+    private(set) var framed = 0
+    private var claim: Bool?
+    var reachedEdgeOnLastSwipe: Bool? { claim }
+    init(_ list: ListState, refuses: Bool) { self.list = list; self.refuses = refuses }
+
+    func status() async throws -> StatusResponse {
+        StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
+    }
+    func install(packagePath: String) async throws -> String? { nil }
+    func uninstall(bundleID: String) async throws {}
+    func launch(bundleID: String) async throws {}
+    func isAppForeground(bundleID: String) async throws -> Bool { true }
+    func terminate() async throws {}
+    func screenshot() async throws -> Data { Data() }
+    func type(ref: Int?, text: String) async throws {}
+    func tap(ref: Int) async throws {}
+    func tap(x: Double, y: Double) async throws {}
+    func press(ref: Int, duration: Double) async throws {}
+    func swipe(_ direction: FTSwipeDirection) async throws {}
+    func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {
+        guard path != nil else { return }
+        framed += 1
+        if refuses { claim = intent == .edge; return }
+        list.offset = min(list.room, max(0, list.offset + (direction == .up ? 60 : -60)))
+    }
+    func snapshot() async throws -> SnapshotResponse {
+        let frame = FTRect(x: 60, y: 236, width: 750, height: 166)
+        let rows = (0..<12).map { n in
+            ElementInfo(ref: 10 + n, type: "button", identifier: "post_\(n)", label: "投稿 \(n)", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: 60, y: 236 + Double(n) * 56 - list.offset, width: 750, height: 56), depth: 2)
+        }
+        let list = ElementInfo(ref: 1, type: "other", identifier: "list", label: nil, value: nil, placeholder: nil, enabled: true,
+                               frame: frame, depth: 1, scrollable: true)
+        return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 874, height: 402),
+                                elements: [list] + rows, truncatedCount: 0)
+    }
+}
+
 final class ScrollEdgeContainerRedirectTests: XCTestCase {
     private let low = FTRect(x: 0, y: 680, width: 2400, height: 400)
     private func step() -> FlowStep { FlowStep(action: "scrollToEdge", direction: "up", maxSwipes: 20) }
@@ -403,5 +449,48 @@ final class ScrollEdgeContainerRedirectTests: XCTestCase {
         assertStarts(finger, inside: whole)
         assertEdge(outcome, confirmed: true)
     }
-}
 
+    // MARK: in-app が受け付けない枠つきの端送り
+
+    private func runRefusedInApp(_ finger: String, start: Double = 0, room: Double = 180, framework: AppUIFramework? = .flutter)
+        async -> (list: ListState, inApp: SharedListDriver, touch: SharedListDriver, executor: StepExecutor, outcome: StepOutcome) {
+        let list = ListState(room: room)
+        list.offset = start
+        let inApp = SharedListDriver(list, refuses: true), touch = SharedListDriver(list, refuses: false)
+        let executor = StepExecutor(driver: inApp, primaryCaptureOmitsSystemUI: true, typeDriver: touch, isAndroid: false,
+                                    tunables: RunTunables(), uiFramework: framework)
+        var step = FlowStep(action: "scrollToEdge", direction: finger, maxSwipes: 20)
+        step.scrollFrame = FlowLocator(id: "list")
+        let outcome = await executor.execute(step)
+        return (list, inApp, touch, executor, outcome)
+    }
+
+    func testARefusalTowardsTheEndIsCheckedWithAFingerAndTheListReachesItsEnd() async {
+        let r = await runRefusedInApp("up")
+        guard case .passed = r.outcome.status else { return XCTFail("\(r.outcome.status)") }
+        XCTAssertEqual(r.list.offset, 180, "一覧の途中を端と確定した")
+        XCTAssertEqual(r.inApp.framed, 1, "受け付けない送りを繰り返した")
+        XCTAssertFalse(r.executor.pathSwipeFallbackLatched, "この端送りの外の枠つきの払いまで XCUITest へ回る")
+    }
+
+    /// 反例: 本当に端に居るなら、動かない指の送り(猶予の後の1本を含めて2本)で終わる
+    func testARealEndCostsOneFingerSwipe() async {
+        let r = await runRefusedInApp("up", start: 180)
+        guard case .passed = r.outcome.status else { return XCTFail("\(r.outcome.status)") }
+        XCTAssertLessThanOrEqual(r.touch.framed, 2)
+        XCTAssertGreaterThan(r.touch.framed, 0)
+    }
+
+    /// 反例: 先頭側は指で確かめない(引っ張って更新が走る)
+    func testTheTopIsNotCheckedWithAFinger() async {
+        let r = await runRefusedInApp("down")
+        guard case .passed = r.outcome.status else { return XCTFail("\(r.outcome.status)") }
+        XCTAssertEqual(r.touch.framed, 0)
+    }
+
+    /// 反例: ネイティブ描画の「もう端」は contentOffset の余地 = 事実なので、確かめない
+    func testANativeListIsNotChecked() async {
+        let r = await runRefusedInApp("up", start: 180, framework: .swiftUI)
+        XCTAssertEqual(r.touch.framed, 0)
+    }
+}

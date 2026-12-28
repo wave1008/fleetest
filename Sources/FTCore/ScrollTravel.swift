@@ -217,6 +217,39 @@ enum ScrollTravel {
         return seen.filter { !dup.contains($0.key) }
     }
 
+    /// 動いた共通の要素が**一覧の縁に貼り付く見出しだけ**の読みから、その見出しを外した前後の木。それ以外は nil(元の木のまま量る)。
+    /// 見出しは縁で止まるので、行が1つも共通に残らない払いでも共通に残り、見出しの移動量を行の移動量と読んで飛び越しを見落とす。
+    /// 縁に居るのは、止まる側(後の読み)か、外れる前(前の読み)のどちらか。縁に居ない見出しは行と一緒に流れている = 外さない。
+    /// 縁を見る容器は申告された一覧だけ・押せる要素は行なので見出しと読まない
+    static func withoutPinnedHeaders(before: SnapshotResponse, after: SnapshotResponse) -> (before: SnapshotResponse, after: SnapshotResponse)? {
+        let index = uniquelyIdentified(before.elements)
+        var headers: [(old: Int, new: Int)] = []
+        for (key, element) in uniquelyIdentified(after.elements) {
+            guard let old = index[key] else { continue }
+            let delta = element.frame.y - old.frame.y
+            guard abs(delta) > 1 else { continue }
+            guard pinnedHeader(element, in: after, atTop: delta < 0) || pinnedHeader(old, in: before, atTop: delta > 0) else { return nil }
+            headers.append((old.ref, element.ref))
+        }
+        guard !headers.isEmpty else { return nil }
+        var a = before, b = after
+        let oldRefs = Set(headers.map(\.old)), newRefs = Set(headers.map(\.new))
+        a.elements.removeAll { oldRefs.contains($0.ref) }
+        b.elements.removeAll { newRefs.contains($0.ref) }
+        return (a, b)
+    }
+
+    private static func pinnedHeader(_ element: ElementInfo, in snapshot: SnapshotResponse, atTop: Bool) -> Bool {
+        guard !TapTargetGeometry.isOperableCover(element), element.scrollable != true else { return false }
+        return ContainerGeometry.scrollContainers(in: snapshot, vertical: true).contains { area in
+            let edge = atTop ? element.frame.y - area.frame.y
+                : element.frame.y + element.frame.height - area.frame.y - area.frame.height
+            return abs(edge) <= TapTargetGeometry.pinnedBandEdgeTolerance
+                && TapTargetGeometry.isPinnedTextBand(element, in: area.frame)
+                && LocatorResolver.scopeDescendants(of: area, in: snapshot.elements).contains { $0.ref == element.ref }
+        }
+    }
+
     /// `ignoringUnmoved`: 動かなかった要素を中央値から外す(探索の記録用)。固定の見出し・タブなど id 付きで動かない要素が
     /// 多い木では、中身が動いても中央値が 0 になる(Google マップの場所シートの口コミ一覧で実測)。刻みの自己補正は今の値のまま
     static func measuredTravel(before: SnapshotResponse, after: SnapshotResponse,

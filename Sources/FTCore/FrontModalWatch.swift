@@ -58,13 +58,13 @@ public enum FrontModalWatch {
     }
 
     /// 前面の覆い(`cover`)が送った後の木(`after`)で閉じたと言えるか。前後でアプリが替わった(`sessionBundleID` が両方あって違う)・
-    /// 後の木が空のときは言わない。**閉じたと言うのは、もとの覆いの枠の外の要素が木に戻ったときだけ**(`modalGone` と同じ証拠)
+    /// 後の木が空のときは言わない。**閉じたと言うのは、覆いの裏の要素が木に戻ったときだけ**(申告のある形の証拠は `modalGone`)
     public static func gone(_ cover: Cover, before: SnapshotResponse, after: SnapshotResponse) -> Bool {
         guard !after.elements.isEmpty else { return false }
         if let a = before.sessionBundleID, let b = after.sessionBundleID, a != b { return false }
         switch cover.kind {
         case .modalScope(let scope):
-            return ScrollSearchVerdict.modalGone(start: scope, now: after)
+            return ScrollSearchVerdict.modalGone(start: scope, startElements: before.elements, now: after)
         case .android(let android):
             return ScrollSearchVerdict.androidCoverGone(android, now: after)
         case .surface(let type, let frame):

@@ -235,6 +235,8 @@ extension MCPServer {
         for (label, members) in groups where members.contains(where: { $0.type != LocatorResolver.imageType }) {
             groups[label] = members.filter { $0.type != LocatorResolver.imageType }
         }
+        // 文の部分は、ほかに同じラベルの要素があれば選ばれない
+        groups = groups.mapValues(LocatorResolver.droppingSentenceParts)
         let ambiguous = groups
             .filter { $0.value.count >= ambiguousLabelMinimum && !isSingleChain($0.value, in: snapshot) }
             // **全員が飾りの葉なら列挙しない**(実アプリ監査): 地図 POI の

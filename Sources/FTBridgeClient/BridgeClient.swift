@@ -265,6 +265,12 @@ public final class BridgeClient: AppDriver, Sendable {
         try? await post("/touchlands", body: TouchLandsRequest(x: x, y: y, refs: refs), timeout: interactionTimeout)
     }
 
+    /// POST /pagefocus(in-app ブリッジだけが答える)。失敗は nil = 答えられない(呼び手が注記に残す)
+    public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? {
+        let response: PageFocusResponse? = try? await post("/pagefocus", body: request, timeout: interactionTimeout)
+        return response?.answer
+    }
+
     public func hitTest(ref: Int) async throws -> HitTestAnswer {
         try await hitTestWithPoint(ref: ref).answer
     }
@@ -889,6 +895,7 @@ public final class BridgeClient: AppDriver, Sendable {
                 if err.reason == BridgeAPI.realTouchElsewhereReason { throw DriverError.realTouchElsewhere(detail: err.error) }
                 if err.reason == BridgeAPI.invalidArgumentReason { throw DriverError.argumentRejected(detail: err.error) }
                 if err.reason == BridgeAPI.returnKeyInsertsLineReason { throw DriverError.returnKeyInsertsLine(detail: err.error) }
+                if err.reason == BridgeAPI.appNotRunningReason { throw DriverError.appNotRunning(detail: err.error) }
                 if err.reason == BridgeAPI.inputNotSentReason { FocusedInputProbe.current?.answeredNotSent() }
                 message = err.error
             } else {

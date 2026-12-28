@@ -80,7 +80,12 @@ public enum PickerValueMatch {
     }
 
     static func canonical(_ s: String) -> String {
-        TextNormalization.selector.apply(TextNormalization.text.apply(s))
+        // 端末の言語の数字(アラビア語の ٧ 等)は ASCII の数字として比べる
+        String(TextNormalization.selector.apply(TextNormalization.text.apply(s)).map { c in
+            guard !c.isASCII, c.unicodeScalars.count == 1, c.unicodeScalars.first?.properties.generalCategory == .decimalNumber,
+                  let digit = c.wholeNumberValue else { return c }
+            return Character(String(digit))
+        })
     }
 
     /// 合わせた輪の他で値が変わった輪(撮る前と後の pickerWheel を、輪がまとめて動いた分 = `wheelShift` を差し引いた枠で突き合わせる。

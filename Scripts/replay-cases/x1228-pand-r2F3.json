@@ -1,0 +1,50 @@
+{
+  "id": "x1228-pand-r2F3",
+  "finding": "Flutter のボトムシートを開いたまま枠なしで上へ探すと、払いがシートを閉じて裏のボタンを押し ✅(3ボタンのナビゲーションバーの端末)",
+  "platform": "android",
+  "redNote": "1回目の直しの版では赤のまま(3ボタンのナビゲーションバーの実機 Pixel 3a・4a。木の #navigationBarBackground が前後に残る)。2回目の直しで 6/6・6/6 とも止まる。ジェスチャナビゲーションの Emulator での赤は未確認。スワイプでシートが閉じない端末(1280x2856 の Emulator)では「見つからない」で失敗するので、成功にならないことだけで判定する",
+  "rounds": 3,
+  "reset": [
+    [
+      "ft_batch",
+      {
+        "launch": "com.ftester.e2ex.flutter",
+        "steps": "tap '#nav_sheet' scroll: .down; tap '#btn_open_sheet'; scrollTo '#row_sheet_13'"
+      }
+    ]
+  ],
+  "forms": [
+    {
+      "name": "裏のボタンを上へ探して押す",
+      "allowErrors": true,
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'シートを開く' scroll: .up"
+          }
+        ]
+      ],
+      "replyOnly": true,
+      "replyReject": [
+        "step(s) passed"
+      ]
+    },
+    {
+      "name": "裏の文字を上へ探す(scrollTo)",
+      "allowErrors": true,
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#txt_sheet_result' direction: .up"
+          }
+        ]
+      ],
+      "replyOnly": true,
+      "replyReject": [
+        "step(s) passed"
+      ]
+    }
+  ]
+}
