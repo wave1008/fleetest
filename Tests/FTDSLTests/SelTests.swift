@@ -193,6 +193,13 @@ final class SelTests: XCTestCase {
         XCTAssertNotNil(Sel.text("\n").ftSelector.preflightError, "改行だけも空(44周目 im4 F1)")
         XCTAssertNotNil(Sel.placeholder("\t\n").ftSelector.preflightError)
         XCTAssertNil(Sel.text("OK").ftSelector.preflightError)
+        // 型名の空も同じ(どの要素にも一致せず notExist が緑になる)
+        for bad in [Sel.type(.custom("")), Sel.text("A").type(.custom(" ")), Sel.text("A").right(.custom("")),
+                    Sel.text("A").right().type(.custom("")), Sel.type(.button).not(.type(.custom("")))] {
+            XCTAssertTrue(bad.ftSelector.preflightError?.contains("empty type name") == true, bad.ftSelector.text)
+        }
+        XCTAssertNil(Sel.type(.custom("Cell")).ftSelector.preflightError)
+        XCTAssertNil(Sel.text("A").right(.custom("cell")).ftSelector.preflightError)
     }
 
     /// 断った Sel の説明行は空の引用にせず、呼び出しの形を見せる(`notExist ""` ではどの Sel か読めなかった)
@@ -200,6 +207,7 @@ final class SelTests: XCTestCase {
         XCTAssertEqual(Sel.text("").ftSelector.text, "Sel.text(\"\")")
         XCTAssertEqual(Sel.text("  ", .contains).ftSelector.text, "Sel.text(\"  \", .contains)")
         XCTAssertEqual(Sel.id("").ftSelector.text, "Sel.id(\"\")")
+        XCTAssertEqual(Sel.type(.custom("")).ftSelector.text, "Sel.type(.custom(\"\"))")
         // 組み立てに残った部分があればその記法のまま(従来どおり)
         XCTAssertEqual(Sel.type(.button).text("").ftSelector.text, ".button")
         XCTAssertEqual(Sel.text("OK").ftSelector.text, "OK")
@@ -228,7 +236,13 @@ final class SelScrollVariantDispatchTests: XCTestCase {
         private var revealed = false
         private let revealDirection: FTSwipeDirection
 
-        init(revealDirection: FTSwipeDirection) { self.revealDirection = revealDirection }
+        /// 最初から出ている要素
+        private let shown: [ElementInfo]
+
+        init(revealDirection: FTSwipeDirection, shown: [ElementInfo] = []) {
+            self.revealDirection = revealDirection
+            self.shown = shown
+        }
 
         func status() async throws -> StatusResponse {
             StatusResponse(ready: true, device: "stub", osVersion: "-", sessionBundleID: nil)
@@ -242,7 +256,7 @@ final class SelScrollVariantDispatchTests: XCTestCase {
                 ? [ElementInfo(ref: 1, type: "button", identifier: "target", label: "対象",
                                value: nil, placeholder: nil, enabled: true,
                                frame: FTRect(x: 1, y: 1, width: 10, height: 10), depth: 0)]
-                : []
+                : shown
             return SnapshotResponse(sessionBundleID: nil,
                                     screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                                     elements: elements, truncatedCount: 0)
@@ -426,5 +440,48 @@ final class SelScrollVariantDispatchTests: XCTestCase {
                           bad.ftSelector.preflightError ?? "nil")
         }
         XCTAssertNil(base.not(.text("a").or(.id("b"))).ftSelector.preflightError)
+    }
+
+    /// 否定だけの節は文字列版(`A:right(!B)`)と同じく実行前に断る。解決すると何にも一致せず、
+    /// notExist / countIs(…, 0) が何も確認しないまま緑になる
+    func testNegationOnlyClauseIsRejectedWhereverItIs() {
+        let base = Sel.text("A")
+        let bare = base.right().not(.text("B"))
+        for bad in [bare, bare.nth(2), base.or(bare), bare.right(.button), bare.find(.type(.button)), Sel.id("list").find(bare),
+                    base.below(matching: Sel.text("C").left().not(.text("B")))] {
+            XCTAssertTrue(bad.ftSelector.preflightError?.contains("only a negation") == true,
+                          "\(bad.ftSelector.text): \(bad.ftSelector.preflightError ?? "nil")")
+        }
+        XCTAssertNotNil(FTSelector.parse("A:right(!B)").preflightError, "文字列版と扱いが揃っていること")
+    }
+
+    /// 肯定の条件があれば、書いた順を問わず通す(検査は組み立ての途中でなく最後に掛ける)
+    func testNegationWithAPositiveConditionPassesInAnyOrder() {
+        let base = Sel.text("A")
+        for good in [base.not(.text("B")), base.right().type(.button).not(.text("B")), base.right().not(.text("B")).type(.button),
+                     base.right(.button).not(.text("B")), base.right().not(.text("B")).enabled(), base.right(), base.right(nth: 2),
+                     Sel.id("list").find(.type(.button).not(.text("B")))] {
+            XCTAssertNil(good.ftSelector.preflightError, good.ftSelector.text)
+        }
+    }
+
+    func testNegationOnlyNotExistFailsInsteadOfPassing() {
+        // A の右に C がある = 「A の右の B 以外」は在るので、notExist が緑なら誤り
+        let shown = [("A", 10.0), ("C", 200.0)].enumerated().map { index, item in
+            ElementInfo(ref: index + 1, type: "button", identifier: nil, label: item.0, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: item.1, y: 100, width: 80, height: 40), depth: 0)
+        }
+        let core = makeCore(driver: ScrollRevealDriver(revealDirection: .up, shown: shown))
+        FTRuntime.bootstrap(core: core, dslThread: Thread.current)
+        defer { FTRuntime.tearDown() }
+
+        scenario { scene(1, "s") { action { notExist(Sel.text("A").right().not(.text("B"))) } } }
+
+        XCTAssertFalse(core.finalRecord.passed, "何も確認していない notExist を緑にしないこと")
+        let reasons = core.finalRecord.scenes.flatMap(\.steps).compactMap { step -> String? in
+            if case .failed(let reason) = step.status { return reason }
+            return nil
+        }
+        XCTAssertTrue(reasons.first?.contains("only a negation") == true, "\(reasons)")
     }
 }

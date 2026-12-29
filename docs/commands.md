@@ -12,7 +12,7 @@ docs/user-docs/reference/testclass/testcode_structure_ja.md と docs/user-docs/r
 引数の `sel` はセレクタ式(文字列)。**対象セレクタを取る全コマンドに型付きセレクタ(`Sel`)版が併設**
 されている(`tap(.id("login_btn"))` 等。意味・記録・ヒールは文字列版と同一)。**例外は `scrollFrame:` 引数で、こちらは
 文字列のみ**(`scrollDown(scrollFrame: "#list")`。`Sel` 版のコマンドでも同じ)。
-`Sel.not(…)` の除外は属性だけで照合する = 引数に `nth`・相対(`right` 等)・`find` を使うと実行前に失敗する。
+`Sel.not(…)` の除外は属性だけで照合する = 引数に `nth`・相対(`right` 等)・`find` を使うと実行前に失敗する。否定だけの条件(`Sel.text("A").right().not(…)`)と空の型名(`.custom("")`)も、何にも一致せず `notExist` が緑になるので実行前に失敗する。
 
 ## 目次
 

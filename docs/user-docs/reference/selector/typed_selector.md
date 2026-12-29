@@ -28,8 +28,8 @@ execution, reporting, and self-healing behave identically either way.
   `.matches`. Also `.type(_)`, `.checked(_)`, `.enabled(_)`, `.nth(_)` (1-origin ordinal).
 - Compose with `.or(_)` (union) and `.find(_)` (scope into a descendant).
 - Exclude with `.not(_)` — the typed form of the string notation's `attr!=value` / `!value`.
-  Pair it with a positive condition, exactly as the string form requires: a clause of only a
-  negation matches containers and layout nodes too. If the argument itself contains `.or(_)`,
+  As in the string form, a condition of only a negation fails before the step runs: pair it with a
+  positive condition, as in `.type(.button).not(.text("Cancel"))`. If the argument itself contains `.or(_)`,
   **every** alternative is excluded. Exclusions match attributes only (id, text, value, type, …), so using `nth`,
   `right` / `left` / `above` / `below` or `find` inside the argument fails before the step runs.
 - Relative: `.right(_)`, `.left(_)`, `.above(_)`, `.below(_)` — take an optional `matching:`

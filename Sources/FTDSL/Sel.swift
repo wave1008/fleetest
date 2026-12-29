@@ -74,7 +74,15 @@ public struct Sel: Sendable, Equatable {
         // どの Sel かが読めないので、断った呼び出しの形を見せる(実行前に断るので解決・指紋には使われない)
         return FTSelector(text: serialized.isEmpty ? (invalidExpression ?? serialized) : serialized,
                           primary: primary, fallbacks: fallbacks, structured: true,
-                          structuredError: invalidReason)
+                          structuredError: invalidReason ?? negationOnlyReason)
+    }
+
+    /// 否定だけの節(`.right().not(...)`)を断る理由。解決では何にも一致せず、notExist が何も確認しないまま緑になる。
+    /// **組み立ての途中で断らない** —— `.right().not(...).type(.button)` は後から肯定の条件が付く正しい書き方
+    private var negationOnlyReason: String? {
+        guard let clause = ([primary] + fallbacks).lazy.compactMap(\.firstNegationOnlyClause).first else { return nil }
+        return "a relative target with only a negation is not allowed: \"\(FTSelector.serialize(primary: clause, fallbacks: []))\""
+            + " (add a positive condition, e.g. .right(.button).not(.text(\"Cancel\")))"
     }
 
     /// 断った呼び出しの形(`Sel.text("")`)。説明行の表示だけに使う
@@ -154,21 +162,28 @@ public struct Sel: Sendable, Equatable {
         FTSelector.isBlank(value) ? "Sel.\(attribute)(\"\(value)\") is empty — it would match nothing or anything" : nil
     }
 
+    /// 空の型名を作れるのは `.custom` だけ
+    private static func emptyTypeReason(_ type: SelType) -> String? {
+        FTSelector.isBlank(type.name) ? ".custom(\"\(type.name)\") is an empty type name — it would match nothing" : nil
+    }
+
     /// exact は mode を持たせない(文字列版の parseNamedFilter と同じ正規化。
     /// 揃えないと同じ意味のセレクタが型付き版だけ別構造になり、比較・往復・キャッシュが割れる)
     private static func stored(_ match: FlowMatchMode) -> FlowMatchMode? {
         match == .exact ? nil : match
     }
 
-    public func type(_ type: SelType) -> Sel { updatingTarget { $0.type = type.name } }
+    public func type(_ type: SelType) -> Sel {
+        if let reason = Self.emptyTypeReason(type) { return invalidated(reason, expression: "Sel.type(.custom(\"\(type.name)\"))") }
+        return updatingTarget { $0.type = type.name }
+    }
 
     public func checked(_ checked: Bool = true) -> Sel { updatingTarget { $0.checked = checked } }
 
     public func enabled(_ enabled: Bool = true) -> Sel { updatingTarget { $0.enabled = enabled } }
 
     /// 除外条件(記法の `text!=キャンセル`)。引数に設定された属性を持つ要素を候補から取り除く。
-    /// **肯定条件と併用する**(否定だけでは容器やレイアウトノードまで掴むため、文字列版では
-    /// 検証エラーになる形。型付き版も同じ意味で使う)。
+    /// **肯定条件と併用する**(否定だけの節は文字列版と同じく実行前に断る = `negationOnlyReason`)。
     /// 引数が `or` を含むなら**全節を除外する**(`not` の各要素は「どれかに当たれば除く」)
     /// **除外の照合は属性だけ**: 序数・相対・スコープを持つ除外は効かないので実行前に断る
     public func not(_ other: Sel) -> Sel {
@@ -312,6 +327,7 @@ public struct Sel: Sendable, Equatable {
 
     private func appendingRelative(_ direction: FlowDirection, type: SelType?, nth: Int) -> Sel {
         guard nth >= 1 else { return invalidated("nth is 1-origin: \(nth)") }
+        if let type, let reason = Self.emptyTypeReason(type) { return invalidated(reason) }
         return appendingStep(FlowRelativeStep(direction: direction,
                                               filter: type.map { [FlowLocator(type: $0.name)] },
                                               ordinal: nth > 1 ? nth : nil))

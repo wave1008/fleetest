@@ -1170,7 +1170,7 @@ public struct FTSelector {
         }
         // 絞り込み条件が1つも無い節(`[2]` だけ等)はスコープの中でしか意味を持たない
         let locator = parseFilters(text)
-        if locator.hasNoFilter, !(locator.not?.isEmpty ?? true) {
+        if locator.isNegationOnly {
             // 「〇〇以外の全要素」は容器・レイアウトノードまで掴む。肯定条件との併用を促す
             return "a clause with only negative conditions (`!=`) is not allowed: \"\(text)\""
                 + " (combine it with a narrowing condition, e.g. `.button&&text!=Cancel`)"

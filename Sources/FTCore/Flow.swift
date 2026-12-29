@@ -530,6 +530,16 @@ public struct FlowLocator: Codable, Equatable, Sendable {
             && type == nil && checked == nil && enabled == nil
     }
 
+    /// 否定だけの節か(解決では何にも一致しない)。文字列版の構文検証と型付き(Sel)の実行前の検査が共有する
+    public var isNegationOnly: Bool { hasNoFilter && !(not?.isEmpty ?? true) }
+
+    /// この節・スコープ・相対ステップの絞り込みのどこかにある、最初の否定だけの節
+    public var firstNegationOnlyClause: FlowLocator? {
+        if isNegationOnly { return self }
+        let nested = (scope ?? []) + (relative ?? []).flatMap { $0.filter ?? [] }
+        return nested.lazy.compactMap(\.firstNegationOnlyClause).first
+    }
+
     public var summary: String {
         if let raw { return raw }
         var text = baseSummary
