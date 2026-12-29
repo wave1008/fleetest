@@ -58,7 +58,7 @@
   モデル提供元へ送られます(fleetest の通信ではなく AIアシスタントの通信です。ローカル LLM なら外へ出ません)。
 - 外へ出るのは、**導入・更新・更新の有無の確認(VSCode 拡張が1日1回、`git ls-remote` で)・Android の
   システムイメージと iOS Simulator のランタイムの取得・署名を伴う iOS 実機のブリッジのビルド**のときだけです。**シナリオの実行中は外へ出ません**(シナリオが
-  `sandbox.allowedDomains` に書いた宛先へ通信する分と、compose.yaml を持つプロジェクトの run が手元に無いイメージをコンテナレジストリ(docker.io・ghcr.io 等)から取得する分を除きます。
+  `sandbox.allowedDomains` に書いた宛先へ通信する分、compose.yaml の `forwardTo` に書いた宛先(`allowedDomains` にあるものだけ)へ fleetest がアプリのリクエストを送る分、compose.yaml を持つプロジェクトの run が手元に無いイメージをコンテナレジストリ(docker.io・ghcr.io 等)から取得する分を除きます。
   中継用のイメージも docker.io の alpine から作ります。自分でビルドしたイメージを `image:` に書けば取得は起きません。閉じたネットワークでは先に
   `fleetest services pull` か `fleetest services load <tar>` で載せます。何も書かなければシナリオは外へ一切出られません。
   [サンドボックスの既定](../reference/running/sandbox_access_ja.md))。
@@ -74,6 +74,7 @@
 | iOS Simulator のランタイム(入っていない場合だけ) | Apple の配信元(Xcode が接続) | Simulator を作るとき |
 | iOS 実機用の署名とプロビジョニングプロファイル | Apple の開発者サービス(Xcode が接続) | iOS 実機のブリッジをビルドするとき(run の開始時に起動し直してビルドする場合を含む) |
 | コンテナイメージ(compose.yaml を使うとき) | `image:` に書いたイメージのレジストリ(中継用に docker.io。サンプルアプリは `ghcr.io` も) | run の開始時・`fleetest services pull` |
+| アプリのリクエスト(compose.yaml に `forwardTo` を書いたとき) | `forwardTo` のサーバー(`allowedDomains` にあるものだけ) | サービスの起動中 |
 
 **量が一番大きいのは Swift の依存**で、fleetest 自身のリポジトリではありません。
 Android ブリッジの APK はリポジトリに同梱してあるため、Android のビルドツールは必要ありません。
@@ -107,7 +108,7 @@ macOS のファイアウォール(システム設定 → ネットワーク → 
 
 ### 社内のファイアウォール
 
-テストの実行中、fleetest 本体は外へ出ません(シナリオが `allowedDomains` へ通信する分を除きます)。外へ出るのは
+テストの実行中、fleetest 本体は外へ出ません(シナリオが `allowedDomains` へ通信する分と、`forwardTo` のサーバーへ送る分を除きます)。外へ出るのは
 導入と更新、iOS 実機のブリッジのビルドなどのときだけで、その行き先は上の「外向きの通信」、閉域網での運用は下の「閉域網(インターネットに出さない場合)」にあります。
 
 ## 閉域網(インターネットに出さない場合)

@@ -9,13 +9,13 @@ import FTCore
 extension FTDriveCore {
     /// 代役のコマンドの共通の骨組み。`checked` = 宣言の検査(書き方の誤りは dry-run でも失敗にする)。`apply` は dry-run では呼ばない
     func standInCommand(_ description: String, command: String, file: String, line: Int,
-                        checked error: StubDeclarationError? = nil, apply: () -> String?) {
+                        checked error: StubDeclarationError? = nil, waitSeconds: Double = 0, apply: () -> String?) {
         if scenarioAborted {
             recordStep(description: description, status: .skipped(skipReason), file: file, line: line, command: command)
             return
         }
         let started = ContinuousClock().now
-        let reason = error?.message ?? (dryRun ? nil : IdleAllowance.during(seconds: StubScenarioState.replySeconds) { apply() })
+        let reason = error?.message ?? (dryRun ? nil : IdleAllowance.during(seconds: waitSeconds + StubScenarioState.replySeconds) { apply() })
         let durationMs = dryRun ? nil : DurationConversion.milliseconds(ContinuousClock().now - started)
         guard let reason else {
             recordStep(description: description, status: .passed, file: file, line: line, durationMs: durationMs, command: command)
@@ -111,6 +111,12 @@ extension FTDriveCore {
                            + report.unserved.joined(separator: ", "),
                            japanese: ScenarioReportText.standInUnserved(requests: report.unserved))
         }
+        if !report.unreachable.isEmpty {
+            warnAboutStubs("the external server (forwardTo) could not be reached or did not answer these requests"
+                           + " (the app got 502, unless it had already closed the connection): "
+                           + report.unreachable.joined(separator: ", "),
+                           japanese: ScenarioReportText.standInUnreachable(requests: report.unreachable))
+        }
         if report.dropped > 0 {
             warnAboutStubs("\(report.dropped) request(s) were cut off by the stub relay because it could not tell which device sent them",
                            japanese: ScenarioReportText.stubDropped(count: report.dropped))
@@ -178,12 +184,16 @@ enum ServerStandInRun {
                       _ body: () throws -> ServerResponse) -> StubHTTPReply {
         let response = ServerStandInProblem.scoped(scope) { () -> ServerResponse? in
             do { return try body() } catch {
-                scope.problems.append("the block threw an error: \(ErrorText.user(error))")
+                scope.add("the block threw an error: \(ErrorText.user(error))")
                 return nil
             }
         }
+        if scope.isAbandoned {
+            for problem in scope.problems { problems("\(place): \(problem)") }
+            return ServerResponse.disconnect.raw
+        }
         if let response, !response.raw.disconnect, !(200...599).contains(response.status) {
-            scope.problems.append("the response status must be 200-599 (got \(response.status))")
+            scope.add("the response status must be 200-599 (got \(response.status))")
         }
         guard scope.problems.isEmpty, let response else {
             for problem in scope.problems { problems("\(place): \(problem)") }

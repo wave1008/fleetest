@@ -165,6 +165,48 @@ final class ServerStandInCommandTests: XCTestCase {
         XCTAssertTrue(failures(core).first?.contains("no real server") == true)
     }
 
+    func testAnAppThatGaveUpDoesNotFailTheScenario() {
+        func problems(isAbandoned: Bool) -> (reply: StubHTTPReply, problems: [String]) {
+            var problems: [String] = []
+            let request = StubbedRequest(app: AppRequest(raw: StubHTTPRequest(method: "GET", target: "/a", headers: [], body: Data()))) {
+                .failure(.init("gone", isAbandoned: isAbandoned))
+            }
+            let reply = ServerStandInRun.reply("stub", scope: .init(), problems: { problems.append($0) }) {
+                let response = request.forward()
+                _ = response.json["items"]  // 502 には JSON が無い
+                return response
+            }
+            return (reply, problems)
+        }
+        let abandoned = problems(isAbandoned: true)
+        XCTAssertEqual(abandoned.problems, [])
+        XCTAssertTrue(abandoned.reply.disconnect)
+        XCTAssertFalse(problems(isAbandoned: false).problems.isEmpty)
+    }
+
+    func testAFailureBeforeTheAppGaveUpIsStillReported() {
+        var results: [Result<StubHTTPReply, StubDeclarationError>] = [.failure(.init("no answer")), .failure(.init("gone", isAbandoned: true))]
+        let request = StubbedRequest(app: AppRequest(raw: StubHTTPRequest(method: "GET", target: "/a", headers: [], body: Data()))) { results.removeFirst() }
+        start()
+        let counter = fake("/n", state: 0) { f in f.on("GET /n") { _, _ in .status(204) } }
+        var problems: [String] = []
+        _ = ServerStandInRun.reply("stub", scope: .init(), problems: { problems.append($0) }) {
+            // 切られたことは外側の処理にも伝わり、内側で先に起きた失敗は残る
+            counter.update { _ in _ = request.forward(); _ = request.forward() }
+            return .json(ServerResponse.status(502).json)
+        }
+        XCTAssertEqual(problems, ["stub: forward(): no answer"])
+
+        results = [.failure(.init("gone", isAbandoned: true))]
+        problems = []
+        _ = ServerStandInRun.reply("stub", scope: .init(), problems: { problems.append($0) }) {
+            let response = request.forward()
+            counter.update { $0 = response.json["count"].int }
+            return response
+        }
+        XCTAssertEqual(problems, [], "切られた後に始めた処理の誤りは数えない")
+    }
+
     func testCommandsInsideABlockAreRefused() {
         let core = start()
         stub("GET /a") { _ in home(); return .status(200) }
@@ -367,6 +409,22 @@ final class ServerStandInCommandTests: XCTestCase {
         XCTAssertTrue(steps(core)[0].description.contains("turned off"))
         _ = shop.state
         XCTAssertEqual(failures(core).count, 1)
+    }
+
+    func testRequestsThatNoServerAnsweredAreWarnedAtTheEnd() throws {
+        let external = try ExternalUpstream(url: "https://127.0.0.1:1", allowedDomains: ["127.0.0.1"], destinationPolicy: { .permissive }, extraAnchors: [])
+        let forwarding = try StubProxy(listenAddress: "127.0.0.1", listenPort: 0, upstreamPort: nil, external: external, control: control,
+                                       findOwner: { _, _ in .device(.simulator(udid: "A"), pid: 1) })
+        defer { forwarding.stop() }
+        let core = start()
+        recordRequests()
+        send("GET", "/unserved")
+        _ = performHTTP(session: .init(configuration: .ephemeral), url: "http://127.0.0.1:\(forwarding.listenPort)/unreachable", method: "GET",
+                        headers: [:], body: nil, timeout: 10)
+        core.reportStubs()
+        let warnings = sink.logs.filter { $0.hasPrefix("⚠️") }
+        XCTAssertTrue(warnings.contains { $0.contains("without a real server") && $0.contains("GET /unserved") }, "\(warnings)")
+        XCTAssertTrue(warnings.contains { $0.contains("(forwardTo)") && $0.contains("GET /unreachable (cannot reach https://127.0.0.1:1") }, "\(warnings)")
     }
 
     func testRepliesAreShownUnderTheStepAndSummedAtTheEnd() throws {

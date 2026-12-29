@@ -45,7 +45,7 @@
 
 | キー | 型 | 既定 | 意味 | 詳細 |
 |---|---|---|---|---|
-| `sandbox.allowedDomains` | 文字列の配列 | なし(外部へは一切出られない) | シナリオから通してよい外部の宛先(`api.example.com:443`・`*.example.org`) | [サンドボックスの既定](../running/sandbox_access_ja.md)・[シナリオから外部へ通信する](../writing/network_access_ja.md) |
+| `sandbox.allowedDomains` | 文字列の配列 | なし(外部へは一切出られない) | シナリオと、compose.yaml の `forwardTo` から通してよい外部の宛先(`api.example.com:443`・`*.example.org`) | [サンドボックスの既定](../running/sandbox_access_ja.md)・[シナリオから外部へ通信する](../writing/network_access_ja.md) |
 | `sandbox.denyRead` | 文字列の配列 | なし | 内蔵の「読めない場所」の一覧に**足す**読ませない場所(置き換えない。`~` を使えます) | [サンドボックスの既定](../running/sandbox_access_ja.md) |
 | `sandbox.allowDirectAdb` | 真偽値 | `false` | `true` でシナリオが adb と bundletool を自分で使えます。そのぶん Emulator の中のシェル経由で外部へ出られ、繋がった全 Android 端末に届きます | [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md) |
 | `sandbox.disabled` | 真偽値 | `false` | `true` でこの Mac ではサンドボックスを外します | [サンドボックスを確認して、必要な穴をあける](../../security/sandbox_ja.md) |

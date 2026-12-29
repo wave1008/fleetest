@@ -15,13 +15,31 @@ final class ServicesStubRelay {
         let relay = ServicesStubRelay()
         do {
             for forward in forwards {
+                let external: ExternalUpstream?
+                do {
+                    external = try forward.forwardTo.map {
+                        try ExternalUpstream(url: $0, allowedDomains: try ScenarioSandbox.machineSettings().allowedDomains ?? [])
+                    }
+                } catch {
+                    throw ServicesError(phase: .start, detail: "x-fleetest-fakes.\(forward.service).forwardTo: \(error.localizedDescription)")
+                }
+                let service = forward.service, said = LockedValue<Set<String>>([])
                 do {
                     relay.proxies.append(try StubProxy(
                         listenAddress: forward.listenIP, listenPort: UInt16(clamping: forward.listenPort),
-                        upstreamPort: forward.upstreamPort.map { UInt16(clamping: $0) }, control: relay.control))
+                        upstreamPort: forward.upstreamPort.map { UInt16(clamping: $0) }, external: external, control: relay.control,
+                        onUnreachable: { reason in  // 同じ理由は1回だけ(シナリオの分はシナリオの警告にも出る)
+                            guard said.withLock({ $0.insert(reason).inserted }) else { return }
+                            ConsoleOut.err("⚠️ services: the relay of \(service) \(reason)")
+                        }))
                 } catch {
                     throw ServicesError(phase: .start, detail: "the \(forward.upstreamPort == nil ? "stand-in" : "stub") relay of \(forward.service) cannot listen on"
                         + " \(forward.listenIP):\(forward.listenPort) (\(error.localizedDescription))")
+                }
+                if let url = forward.forwardTo {
+                    log("→ services: relay on \(forward.listenIP):\(forward.listenPort) (\(forward.service)) → \(url)"
+                        + " (requests that no stub or fake answers are sent there)")
+                    continue
                 }
                 log(forward.upstreamPort == nil
                     ? "→ services: stand-in relay on \(forward.listenIP):\(forward.listenPort) (\(forward.service), no real server)"

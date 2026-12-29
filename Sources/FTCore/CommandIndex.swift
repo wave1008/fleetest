@@ -598,9 +598,11 @@ public enum DSLCommandIndex {
                   + " until the scenario ends. Every request to its paths is answered by the fake and never reaches the real server;"
                   + " one without a matching f.on fails the scenario. Change state in the block (it is inout) and return"
                   + " .json([...], status:), .text, .status(204) or .disconnect. Read a copy with let shop = fake(...); shop.state,"
-                  + " change it with shop.update { $0... }. The state survives an app restart and clearAppData(). A stub on the same path"
-                  + " answers first. Needs x-fleetest-stub: true on the service, or x-fleetest-fakes for an address without a real"
-                  + " server, in workspace/scripts/compose.yaml. Prefer the real server, then stub, then fake. The run profile's"
+                  + " change it with shop.update { $0... }. For a WebSocket (ws://) write f.onConnect(\"/ws\") { request, state in [.json([...])] } and"
+                  + " f.onMessage(\"/ws\") { message, state in [.text(\"...\")] } (return [] to send nothing; .close / .disconnect end it), and send"
+                  + " from the scenario with chat.send(.json([...])). The state survives an app restart and clearAppData(). A stub on the same path"
+                  + " answers first. Needs x-fleetest-stub: true on the service, or x-fleetest-fakes for an address without a server"
+                  + " in compose.yaml (forwardTo sends the rest to an external HTTPS server), in workspace/scripts/compose.yaml. Prefer the real server, then stub, then fake. The run profile's"
                   + " fakes: false turns fakes off."),
         .init("recordRequests", "data", "recordRequests()",
               "Starts recording the requests the app sends, for receivedRequests. Not needed when the scenario already uses stub or fake."

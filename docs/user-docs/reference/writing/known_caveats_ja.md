@@ -69,10 +69,11 @@
 - [dry-run では fake の state は初期値のまま](../commands/fake_ja.md#注意点) — 空の配列の要素を読むと異常終了します。`first` や `count` を使います。
 - [clearStubs() を呼んでも fake は無効にならない](../commands/fake_ja.md#注意点) — `fake` とその状態は、シナリオが終わるまで残ります。
 - [fake の状態は次のシナリオに引き継がれない](../commands/fake_ja.md#注意点) — 必要な状態は、シナリオごとに `state` の初期値か `update` で用意します。
-- [fakes: false で実行すると、fake の state と update を使う行は失敗する](../commands/fake_ja.md#注意点) — `if shop.isEnabled` の中に書きます。
-- [fake のブロックの中ではコマンドを使えない](../commands/fake_ja.md#注意点) — 処理は30秒、本文は 8 MiB までです。超えたときやエラーが起きたときは、シナリオが失敗します。
+- [fakes: false で実行すると、fake の state・update・send を使う行は失敗する](../commands/fake_ja.md#注意点) — `if shop.isEnabled` の中に書きます。
+- [fake のブロックの中ではコマンドを使えない](../commands/fake_ja.md#注意点) — 処理は30秒、本文と WebSocket のメッセージは 8 MiB までです。超えたときやエラーが起きたときは、シナリオが失敗します。
 - [キャッシュがあると fake にリクエストが届かないことがある](../commands/fake_ja.md#注意点) — `clearAppData()` でキャッシュを消してからテストします。
-- [fake を使えるデバイスと通信の種類は stub と同じ](../commands/fake_ja.md#注意点) — 実機・HTTPS・外部のサーバーには使えません。シナリオが終わるとアプリを終了します。
+- [Socket.IO などを使うアプリでは、fake でもその形式のままメッセージを読み書きする](../commands/fake_ja.md#注意点) — 接続の開始や死活確認のメッセージも `f.onConnect` と `f.onMessage` に書きます。
+- [fake を使えるデバイスと通信の種類は stub と同じ](../commands/fake_ja.md#注意点) — 実機と、アプリが HTTPS で接続するサーバーには使えません。シナリオが終わるとアプリを終了します。
 
 ### 画像で探す(findImage, findImages, existImage)
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
@@ -233,7 +234,7 @@
 - [`stub` で通信を切ったリクエストも数える](../commands/received_requests_ja.md#注意点) — アプリが送ったリクエストは、応答の内容に関係なくすべて記録します。
 - [receivedRequests は dry-run では常に0件](../commands/received_requests_ja.md#注意点) — `first` と `last` を使っても、dry-run では失敗しません。
 - [記録できる本文は1件 8 MiB・シナリオの合計 32 MiB まで](../commands/received_requests_ja.md#注意点) — 超えた分も件数には入りますが、本文を読むとシナリオが失敗します。
-- [receivedRequests を使えるデバイスと通信の種類は stub と同じ](../commands/received_requests_ja.md#注意点) — 実機・HTTPS・外部のサーバーには使えません。シナリオの `httpRequest` は記録されません。
+- [receivedRequests を使えるデバイスと通信の種類は stub と同じ](../commands/received_requests_ja.md#注意点) — 実機と、アプリが HTTPS で接続するサーバーには使えません。シナリオの `httpRequest` は記録されません。
 
 ### repeatWhileCanSelect, doUntilTrue
 - [maxLoopCount: は暴走防止の上限](../commands/repeat_ja.md#注意点) — 「ちょうどこの回数繰り返した」ことの検証にはなりません。
@@ -291,7 +292,9 @@
 - [select の後の enabledIsTrue / enabledIsFalse は選んだ時点の状態で判定する](../commands/state_assertion_ja.md#注意点) — 文字を描かない要素(骨組みの行など)も、選んだ時点の状態で判定します。
 
 ### stub, clearStubs
-- [compose.yaml のサーバーだけが対象](../commands/stub_ja.md#注意点) — 外部のサーバーへの通信は差し替えられません。
+- [compose.yaml に書いたサーバーだけが対象](../commands/stub_ja.md#注意点) — 外部のサーバーには `forwardTo` を書き、アプリの接続先を変更します。
+- [forwardTo を書くと、差し替えていないリクエストは外部のサーバーに届く](../commands/stub_ja.md#注意点) — テスト用のサーバーだけを書きます。`fake` に指定したパスも、`fake` の行より前とシナリオの後は届きます。
+- [本物のサーバーのデータはデバイスごとに分かれない](../commands/stub_ja.md#注意点) — 並列に実行すると互いの注文やカートが混ざります。シナリオごとに新しいアカウントを作るか、`fake` で処理します。
 - [stub は実機で使えない](../commands/stub_ja.md#注意点) — iOS Simulator と Android Emulator だけです。実機を含む run では `@ExcludesDevice(.physical)` を付けます。
 - [stub はリクエストが出る操作より前に書く](../commands/stub_ja.md#注意点) — 後に書くと本物の応答のまま緑になることがあります。使われなかった指定は警告だけです。
 - [times はリクエストの回数](../commands/stub_ja.md#注意点) — アプリが同じ API を何回も呼ぶことがあるので、再試行の検証は `clearStubs()` で元に戻してから再試行のボタンをタップします。

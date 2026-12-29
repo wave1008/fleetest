@@ -154,6 +154,10 @@ public enum ScenarioReportText {
             + requests.joined(separator: "、")
     }
 
+    public static func standInUnreachable(requests: [String]) -> String {
+        "外部のサーバー(forwardTo)につなげなかったか、応答がありませんでした(アプリが先に接続を閉じていなければ、502 を返しています)。対象のリクエスト: " + requests.joined(separator: "、")
+    }
+
     public static func stubDropped(count: Int) -> String {
         "どのデバイスから来たか分からないリクエストを、スタブの中継が \(count) 件切断しました"
     }

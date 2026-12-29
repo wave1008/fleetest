@@ -435,3 +435,4 @@
 - DR-395 MCP の iOS は、自作アプリの WebView の中をページから読む(操作は XCUITest のまま・シミュレータだけ)
 - DR-396 サーバーの応答の差し替えは、compose.yaml のサービスの前に置く中継で行う
 - DR-397 サーバーの代役は、本物を使う `stub` と、状態を持ち本物を使わない `fake` に分ける
+- DR-398 外部のサーバーへは、`x-fleetest-fakes` の `forwardTo` で中継から流す

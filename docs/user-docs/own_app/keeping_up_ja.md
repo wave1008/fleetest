@@ -39,5 +39,9 @@ fleetest のテストプロジェクト myshop のどのテストでも、この
 - [長く使うためのメンテナンス](../in_action/maintenance_ja.md)
 - [自己修復](../reference/running/self_healing_ja.md)
 
+<br>
+
+次へ: [サーバーのエラーや特別な状態を再現する](simulating_server_ja.md)
+
 ### Link
 - [index](../index_ja.md)

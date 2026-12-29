@@ -21,13 +21,16 @@ public struct StubHTTPRequest: Codable, Sendable, Equatable {
     public let body: Data
     /// 本文が大きすぎて控えていない(`body` は空)
     public let bodyOmitted: Bool
+    /// fake の WebSocket の出来事。そのとき他の欄は接続したときのリクエスト
+    public let socket: StubSocketEvent?
 
-    public init(method: String, target: String, headers: [StubHeader], body: Data, bodyOmitted: Bool = false) {
+    public init(method: String, target: String, headers: [StubHeader], body: Data, bodyOmitted: Bool = false, socket: StubSocketEvent? = nil) {
         self.method = method
         self.target = target
         self.headers = headers
         self.body = body
         self.bodyOmitted = bodyOmitted
+        self.socket = socket
     }
 
     public var path: String { StubEndpoint.pathOnly(target) }
@@ -40,6 +43,8 @@ public struct StubHTTPReply: Codable, Sendable, Equatable {
     public var body: Data
     /// 応答を返さずに接続を切る
     public var disconnect: Bool
+    /// WebSocket の出来事への答え(`status` 101 のときだけ送る)
+    public var messages: [StubSocketMessage] = []
 
     public init(status: Int, headers: [StubHeader] = [], body: Data = Data(), disconnect: Bool = false) {
         self.status = status
@@ -65,6 +70,8 @@ enum StubRequest: Codable, Equatable {
     case clear
     case received(StubEndpoint)
     case report
+    /// つながっている WebSocket のうち、どれかのパスに当たるもの全部へ送る
+    case push(StubSocketMessage, to: [StubEndpoint])
 }
 
 struct StubResponse: Codable, Equatable {
@@ -74,6 +81,9 @@ struct StubResponse: Codable, Equatable {
     var received: [StubHTTPRequest]?
     /// `received` と一緒に返す。送り主が分からず切った数(件数に入っていない)
     var dropped: Int?
+    /// `push` が当たった、つながっている接続の数と、そのうち書けた数
+    var open: Int?
+    var pushed: Int?
 }
 
 /// 中継がシナリオに処理を頼む1回
@@ -94,6 +104,8 @@ enum StubRelayLine: Codable {
     case call(id: Int, StubCall)
     /// `reply` が nil なら `error`(英語)
     case fetched(call: Int, reply: StubHTTPReply?, error: String?)
+    /// `fetched` の代わり: アプリが先に切ったので取り寄せなかった
+    case abandoned(call: Int)
     case exchange(StubExchange)
     case problem(String)
 }

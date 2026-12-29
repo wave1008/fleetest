@@ -15,7 +15,7 @@ public enum StubAccess: Codable, Sendable, Equatable {
     case unavailable(reason: String)
 
     public static let notRunning = "no stub relay is running for this workspace."
-        + " Add `x-fleetest-stub: true` to the service (or x-fleetest-fakes for an address without a real server) in scripts/compose.yaml; the relay runs while the services are up"
+        + " Add `x-fleetest-stub: true` to the service (or x-fleetest-fakes for an address without a server in compose.yaml; its forwardTo sends the rest to an external HTTPS server) in scripts/compose.yaml; the relay runs while the services are up"
         + " (a run starts them; when running one scenario on its own, start them first with `fleetest services up`)"
     public static let physicalDevice = "stub and fake work only on iOS Simulators and Android Emulators (this is a physical device)."
         + " Exclude physical devices from this test with @ExcludesDevice(.physical)"
@@ -65,6 +65,8 @@ public final class StubControl: Sendable {
         let nextCall = LockedValue(0)
         /// このシナリオの代役が応えている途中のアプリの接続。**閉じる前に外す**(`detach`)= ここにある番号は生きている
         let clients = LockedValue<Set<Int32>?>([])
+        /// fake が応えている WebSocket(接続したときの送信を終えたもの)
+        let sockets = LockedValue<[ObjectIdentifier: StubSocketConnection]>([:])
         init(channel: StubLineChannel) { self.channel = channel }
     }
 
@@ -109,6 +111,9 @@ public final class StubControl: Sendable {
     func noteUnserved(_ session: Int, method: String, target: String) {
         table.withLock { $0.noteUnserved(session, method: method, target: target) }
     }
+    func noteUnreachable(_ session: Int, method: String, target: String, reason: String) {
+        table.withLock { $0.noteUnreachable(session, method: method, target: target, reason: reason) }
+    }
     func noteConsulted(_ fake: StubFake, in session: Int) { table.withLock { $0.noteConsulted(fake, in: session) } }
     func record(_ request: StubHTTPRequest, in session: Int) { table.withLock { $0.record(request, in: session) } }
     func note(_ exchange: StubExchange, to session: Int) { link(session)?.channel.send(StubRelayLine.exchange(exchange)) }
@@ -124,6 +129,13 @@ public final class StubControl: Sendable {
             return clients != nil
         }
         return attached ? { session.clients.withLock { _ = $0?.remove(client) } } : nil
+    }
+
+    /// シナリオから送れるようにする。戻り値で外す。nil = もう終わっている
+    func attach(_ socket: StubSocketConnection, to session: Int) -> (() -> Void)? {
+        guard let session = link(session) else { return nil }
+        session.sockets.withLock { $0[ObjectIdentifier(socket)] = socket }
+        return { session.sockets.withLock { _ = $0.removeValue(forKey: ObjectIdentifier(socket)) } }
     }
 
     /// シナリオのブロックを1回動かして答えを待つ。`fetch` = ブロックが `forward()` を呼んだときに、呼んだこのスレッドで動かす。
@@ -145,6 +157,7 @@ public final class StubControl: Sendable {
             case .fetch:
                 switch fetch() {
                 case .success(let reply): session.channel.send(StubRelayLine.fetched(call: number, reply: reply, error: nil))
+                case .failure(let error) where error.isAbandoned: session.channel.send(StubRelayLine.abandoned(call: number))
                 case .failure(let error): session.channel.send(StubRelayLine.fetched(call: number, reply: nil, error: error.message))
                 }
             case nil:
@@ -213,10 +226,31 @@ public final class StubControl: Sendable {
             switch message {
             case .fetch(let call): post(.fetch, to: call, session: session)
             case .answer(let call, let reply): post(.answer(reply), to: call, session: session)
+            case .request(let id, .push(let message, let endpoints)):
+                // 受け取らないアプリを待つ間も、他の問い合わせの答えを読み続ける
+                let sockets = session.flatMap(link)?.sockets.withLock { Array($0.values) } ?? []
+                Thread.detachNewThread {
+                    channel.send(StubRelayLine.response(id: id, Self.push(message, to: endpoints, among: sockets)))
+                }
             case .request(let id, let request):
                 guard channel.send(StubRelayLine.response(id: id, respond(to: request, session: &session, channel: channel))) else { return }
             }
         }
+    }
+
+    private static func push(_ message: StubSocketMessage, to endpoints: [StubEndpoint], among sockets: [StubSocketConnection]) -> StubResponse {
+        let targets = sockets.filter { socket in
+            endpoints.contains { $0.matches(method: "GET", target: socket.target) } && !socket.hasEnded
+        }
+        let pushed = LockedValue(0)
+        // 順に書くと、受け取らない接続の数だけ待ちが延びる
+        DispatchQueue.concurrentPerform(iterations: targets.count) { index in
+            if targets[index].send(message) { pushed.withLock { $0 += 1 } }
+        }
+        var response = StubResponse()
+        response.open = targets.count
+        response.pushed = pushed.value
+        return response
     }
 
     private func post(_ letter: Mailbox.Letter, to call: Int, session: Int?) {
@@ -255,6 +289,7 @@ public final class StubControl: Sendable {
                 response.received = $0.received(endpoint, in: session)
                 response.dropped = $0.report(session).dropped
             }
+        case .push: break  // `serve` が別のスレッドで答える
         case .report: response.report = table.withLock { $0.report(session) }
         }
         return response

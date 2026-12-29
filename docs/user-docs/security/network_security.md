@@ -64,7 +64,8 @@ How the files and destinations that test code (scenarios) can reach are restrict
   your machine).
 - Outbound traffic happens **only during setup, updates, the update check (once a day by the VSCode extension, with
   `git ls-remote`), when Android system images or the iOS Simulator runtime are downloaded, and when the bridge for a physical iPhone is built (signing)**. **Nothing goes out while scenarios run** (except what a
-  scenario sends to destinations listed in `sandbox.allowedDomains`, and the images a run of a project with compose.yaml pulls
+  scenario sends to destinations listed in `sandbox.allowedDomains`, the app requests fleetest sends to a server in `forwardTo` of compose.yaml
+  (only those listed in `allowedDomains`), and the images a run of a project with compose.yaml pulls
   from a container registry (docker.io, ghcr.io etc.) when they are not on the Mac; the relay image is also built from alpine on docker.io.
   An image you built yourself and wrote in `image:` is not pulled. On a closed network, load images first with
   `fleetest services pull` or `fleetest services load <tar>`. With nothing listed in `allowedDomains`, a scenario cannot reach
@@ -81,6 +82,7 @@ How the files and destinations that test code (scenarios) can reach are restrict
 | iOS Simulator runtime (only if not installed yet) | Apple's download servers (contacted by Xcode) | Creating a Simulator |
 | Signing and provisioning profiles for physical iPhones | Apple's developer services (contacted by Xcode) | Building the bridge for a physical iPhone (including when a run restarts and builds it at its start) |
 | Container images (when you use compose.yaml) | The registries of the images named in `image:` (docker.io for the relay image; the sample app also uses `ghcr.io`) | Start of a run, `fleetest services pull` |
+| The app's requests (when you write `forwardTo` in compose.yaml) | The server in `forwardTo` (only one listed in `allowedDomains`) | While the services are up |
 
 **By volume the Swift dependencies dominate** — not the fleetest repository itself. The Android
 bridge APK ships inside the repository, so no Android build tooling is needed.
@@ -117,7 +119,7 @@ traffic a scenario sends out. What allows a scenario's outbound traffic per dest
 
 ### Company firewalls
 
-While tests run, fleetest itself does not go outside (except for scenarios connecting to `allowedDomains`). It goes
+While tests run, fleetest itself does not go outside (except for scenarios connecting to `allowedDomains` and requests sent to a `forwardTo` server). It goes
 outside only for installation, updates, building the bridge for a physical iPhone and the like; the destinations are in "Outbound traffic" above, and how to run in a closed
 network is in "Closed networks (no internet access)" below.
 

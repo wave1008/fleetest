@@ -6,7 +6,7 @@ public struct ServiceSpec: Sendable, Equatable {
     public var services: [ServiceDef]
     public var networks: [NetworkDef]
     public var volumes: [VolumeDef]
-    /// 最上位の `x-fleetest-fakes`(本物が無い相手。コンテナは起こさず中継だけ置く)。記述順
+    /// 最上位の `x-fleetest-fakes`(コンテナの無い相手。中継だけ置く。本物は `forwardTo` の外部のサーバーか、無し)。記述順
     public var fakes: [FakeEndpoint]
     /// 無視して通した最上位のキー(`version`・`x-*`)。起動時に1行言うための記録。
     public var ignoredTopLevelKeys: [String]
@@ -26,10 +26,13 @@ public struct FakeEndpoint: Sendable, Equatable {
     /// nil = 省略(127.0.0.1 と同じ)
     public var hostIP: String?
     public var hostPort: Int
-    public init(name: String, hostIP: String? = nil, hostPort: Int) {
+    /// 代役が答えないリクエストを流す先(`https://host[:port]`)。nil = 本物が無い
+    public var forwardTo: String?
+    public init(name: String, hostIP: String? = nil, hostPort: Int, forwardTo: String? = nil) {
         self.name = name
         self.hostIP = hostIP
         self.hostPort = hostPort
+        self.forwardTo = forwardTo
     }
 }
 

@@ -83,6 +83,32 @@ public final class StubScenarioState: Sendable {
         exchange(.received(endpoint)).map { ($0.received ?? [], $0.dropped ?? 0) }
     }
 
+    /// つながっている WebSocket へ送る。1つも無ければ `waitSeconds` まで待つ(画面が出てから接続するまでの間がある)
+    public func push(_ message: StubSocketMessage, to endpoints: [StubEndpoint], of fake: String, waitSeconds: Double) -> String? {
+        let deadline = ProcessInfo.processInfo.systemUptime + waitSeconds
+        while true {
+            switch exchange(.push(message, to: endpoints)) {
+            case .failure(let error): return error.message
+            case .success(let response) where response.pushed ?? 0 > 0:
+                let missed = (response.open ?? 0) - (response.pushed ?? 0)
+                if missed > 0 {
+                    let text = "\(fake) WebSocket: the message could not be sent to \(missed) of \(response.open ?? 0) connections"
+                    state.withLock { $0.exchanges.append(StubExchange(isFake: true, text: text)) }
+                }
+                return nil
+            case .success(let response) where response.open ?? 0 > 0:
+                // 途中まで届いたかもしれないので、送り直さない
+                return "the app has an open WebSocket, but the message could not be sent (the app closed the connection or stopped reading)"
+            case .success: break
+            }
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                return "the app has no open WebSocket to \(endpoints.map { $0.path + ($0.isPrefix ? "*" : "") }.joined(separator: ", "))"
+                    + " (waited \(FTSeconds.format(waitSeconds))s)"
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
     /// 1度もつないでいなければ nil
     public func report() -> Result<StubReport, StubDeclarationError>? {
         guard isOpen else { return nil }
@@ -205,6 +231,8 @@ public final class StubScenarioState: Sendable {
                     case .fetched(let call, let reply, let error):
                         let result: Result<StubHTTPReply, StubDeclarationError> = reply.map { .success($0) } ?? .failure(.init(error ?? "no response"))
                         state.withLock { $0.fetches.removeValue(forKey: call) }?.deliver(result)
+                    case .abandoned(let call):
+                        state.withLock { $0.fetches.removeValue(forKey: call) }?.deliver(.failure(.init("the app closed the connection", isAbandoned: true)))
                     case .exchange(let exchange): onExchange(exchange)
                     case .problem(let message): onProblem(message)
                     case .call(let id, let call):

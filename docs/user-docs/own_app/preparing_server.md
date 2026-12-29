@@ -24,14 +24,8 @@ Expected result:
 - `services up` prints the published ports, and `/health` returns ok.
 - After `services down`, `services status` shows `leases: none` and lists no containers (named volumes and images remain; `services reset` removes them).
 
-To verify server errors and delays in scenarios, add `x-fleetest-stub: true` to the service. A scenario can then replace its
-responses with `stub`, with no change to the app ([Replacing the server's response](../reference/commands/stub.md)).
-
-A stand-in server (a fake) can also be written in the scenario, without making a container. It can hold state, so it can
-reproduce behavior such as "what you register appears in the list" ([A stand-in server with state](../reference/commands/fake.md)).
-For an external service you cannot use in tests, such as a payment provider, write the address to listen on under
-`x-fleetest-fakes` in compose.yaml and point the app at it
-([A service with no real server](../reference/commands/fake.md#a-service-with-no-real-server)).
+To reproduce server errors and delays, or when there is a server you cannot have in a test environment, such as a payment
+service, see [Reproducing server errors and special states](simulating_server.md).
 
 ## 2. Point the app at the server
 

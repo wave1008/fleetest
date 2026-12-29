@@ -24,13 +24,8 @@ fleetest services up --project myshop で起動して、/health が ok を返す
 - `services up` が公開ポートを印字し、`/health` が ok を返します。
 - `services down` の後は、`services status` に `leases: none` と出て、コンテナが並ばなくなります(名前付きボリュームとイメージは残ります。消すのは `services reset`)。
 
-サーバーのエラーや遅延をシナリオで検証したいときは、そのサービスに `x-fleetest-stub: true` を足してください。シナリオの
-`stub` で応答を差し替えられるようになり、アプリは変更しません([サーバーの応答の差し替え](../reference/commands/stub_ja.md))。
-
-フェイクサーバーは、コンテナを用意せずに、シナリオの中に書くこともできます。登録した内容が一覧に表示されるような、状態のある動作も
-再現できます([状態を持つフェイクサーバー](../reference/commands/fake_ja.md))。決済サービスのように、テスト環境に本物を用意できない
-サーバーの場合は、compose.yaml の `x-fleetest-fakes` にアドレスを書き、アプリの接続先をそのアドレスに変更します
-([本物のサーバーが無い場合](../reference/commands/fake_ja.md#本物のサーバーが無い場合))。
+サーバーのエラーや遅延を再現したいときや、決済サービスのようにテスト環境に本物を用意できないサーバーがあるときは、
+[サーバーのエラーや特別な状態を再現する](simulating_server_ja.md)を参照してください。
 
 ## 2. アプリの接続先を合わせる
 

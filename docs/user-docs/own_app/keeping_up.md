@@ -39,5 +39,9 @@ Related:
 - [Maintenance for long-term use](../in_action/maintenance.md)
 - [Self-healing](../reference/running/self_healing.md)
 
+<br>
+
+Next: [Reproducing server errors and special states](simulating_server.md)
+
 ### Link
 - [index](../index.md)

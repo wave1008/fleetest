@@ -1,6 +1,8 @@
 // compose.yaml の検査(RR-17「compose.yaml の検査」「ビルドとデータ投入の規則」)。純粋関数:
 // ファイルシステムは読まない。パスの実体・symlink・存在は呼び手が PathFact で渡す(枠の外の親が埋める)。
 
+import FTCore
+
 public enum ServiceRuntime: String, Sendable { case docker, apple }
 
 /// 宣言どおりの文字列 → その実体。
@@ -184,6 +186,9 @@ public enum ComposePolicy {
                 refusals.append(.invalidValue(path: path, reason: "the name is already used by a service"))
             }
             if let hostIP = fake.hostIP, hostIP != "127.0.0.1" { refusals.append(.hostIPNotLoopback(path: path)) }
+            if let url = fake.forwardTo, ExternalUpstream.destination(of: url) == nil {
+                refusals.append(.invalidValue(path: path.append(key: "forwardTo"), reason: ExternalUpstream.expectedForm))
+            }
             if !validPorts.contains(fake.hostPort) {
                 refusals.append(.invalidValue(path: path, reason: "port is out of range 1-65535"))
             }

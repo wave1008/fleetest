@@ -77,7 +77,7 @@ receivedRequests("POST /api/v1/orders").count.thisIs(1)
   where the same expression finds at least one, too.
 - **Recorded bodies are limited to 8 MiB per request and 32 MiB per scenario.** Requests over the limit are still counted, but
   reading their body fails the scenario.
-- **The devices and kinds of traffic are the same as for `stub`.** Physical devices, HTTPS and external servers are out of
+- **The devices and kinds of traffic are the same as for `stub`.** Physical devices and servers the app connects to over HTTPS are out of
   scope, and the scenario's own `httpRequest` is not recorded. See the [notes of `stub`](stub.md#notes).
 
 ### Link

@@ -9,7 +9,19 @@ import FTCore
 enum ServerStandInProblem {
     /// 処理1回ぶん。作ったスレッドの上だけで使う
     final class Scope {
-        var problems: [String] = []
+        private(set) var problems: [String] = []
+        /// アプリが応答を待たずに切った。応答は届かないので、後の誤り(502 の本文を JSON として読んだ等)は積まない
+        fileprivate(set) var isAbandoned = false
+
+        func add(_ problem: String) { if !isAbandoned { problems.append(problem) } }
+        /// 内側の処理に積まれた分。切られた後の誤りは内側が既に除いている
+        func merge(_ inner: Scope) { problems += inner.problems }
+
+        /// 外側の処理(`stub` のブロックの中の `fake.update` 等)も同じリクエストに答えている
+        func abandon() {
+            isAbandoned = true
+            outer?.abandon()
+        }
         /// 実行中の fake(同じ fake の `state` を処理の中から読む誤りを見分ける)
         weak var fake: AnyObject?
         fileprivate(set) var outer: Scope?
@@ -23,13 +35,14 @@ enum ServerStandInProblem {
     static func scoped<Value>(_ scope: Scope, _ body: () -> Value) -> Value {
         let outer = current
         scope.outer = outer
+        if outer?.isAbandoned == true { scope.isAbandoned = true }
         Thread.current.threadDictionary[key] = scope
         defer { Thread.current.threadDictionary[key] = outer; scope.outer = nil }
         return body()
     }
 
     static func report(_ message: String) {
-        if let scope = current { scope.problems.append(message) } else { FTRuntime.currentCore?.failServerValue(message) }
+        if let scope = current { scope.add(message) } else { FTRuntime.currentCore?.failServerValue(message) }
     }
 }
 
@@ -108,6 +121,10 @@ public struct StubbedRequest {
         switch fetch() {
         case .success(let reply): return ServerResponse(reply)
         case .failure(let error):
+            if error.isAbandoned, let scope = ServerStandInProblem.current {
+                scope.abandon()
+                return .status(502)
+            }
             ServerStandInProblem.report("forward(): \(error.message)")
             return .status(502)
         }
@@ -148,6 +165,44 @@ public struct ServerResponse: Sendable {
     private static func make(_ value: JSONValue, _ status: Int) -> ServerResponse {
         ServerResponse(StubHTTPReply(status: status, headers: [StubHeader("Content-Type", "application/json")], body: Data(value.text.utf8)))
     }
+}
+
+/// アプリが WebSocket で送ったメッセージ
+public struct AppMessage: Sendable {
+    /// 接続したときのリクエスト(パス・クエリ・ヘッダ)
+    public let request: AppRequest
+    let event: StubSocketEvent
+
+    /// 文字列のメッセージか(false = バイナリ)
+    public var isText: Bool { if case .text = event { return true } else { return false } }
+    public var data: Data {
+        switch event {
+        case .text(let text): return Data(text.utf8)
+        case .data(let data): return data
+        case .opened: return Data()
+        }
+    }
+    /// UTF-8 として読んだもの(読めなければ "")
+    public var text: String { String(data: data, encoding: .utf8) ?? "" }
+    /// JSON でなければ、中身を読んだときにシナリオの失敗になる
+    public var json: JSONValue { ServerJSON.read(data, of: "the message sent to \(request.path)") }
+}
+
+/// WebSocket でアプリへ送るメッセージ
+public struct ServerMessage: Sendable {
+    let raw: StubSocketMessage
+
+    /// JSON の文字列。辞書・配列・`JSONValue`・`Codable` の値を渡せる
+    public static func json(_ value: [String: Any]) -> ServerMessage { .text(JSONValue(value).text) }
+    public static func json(_ value: [Any]) -> ServerMessage { .text(JSONValue(value).text) }
+    public static func json(_ value: JSONValue) -> ServerMessage { .text(value.text) }
+    public static func json(_ value: some Encodable) -> ServerMessage { .text(JSONValue(value).text) }
+    public static func text(_ value: String) -> ServerMessage { ServerMessage(raw: .text(value)) }
+    public static func data(_ value: Data) -> ServerMessage { ServerMessage(raw: .data(value)) }
+    /// 接続を正常に閉じる
+    public static let close = ServerMessage(raw: .close)
+    /// 閉じる合図を送らずに接続を切る(通信が途切れたときの形)
+    public static let disconnect = ServerMessage(raw: .disconnect)
 }
 
 enum ServerJSON {

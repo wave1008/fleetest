@@ -91,6 +91,62 @@ struct StubBodyReader {
     }
 }
 
+/// 本文を溜めずに流しながら、1リクエストの終わりを見つける
+struct StubBodyCutter {
+    private enum State { case length(Int), size(Int?, isExtension: Bool), data(Int), dataEnd(Int), trailer(lineLength: Int), unlimited, done }
+    private var state: State
+    var isDone: Bool { if case .done = state { return true } else { return false } }
+
+    /// `framing` nil = 終わりが無い(WebSocket)
+    init(_ framing: StubBodyReader.Framing?) {
+        state = switch framing {
+        case nil, .untilClose: .unlimited
+        case .none?: .done
+        case .length(let length): .length(length)
+        case .chunked: .size(nil, isExtension: false)
+        }
+    }
+
+    /// `bytes` のうち、この本文に含まれる先頭のバイト数。chunked の枠が壊れていたら、そこで終わりにする
+    mutating func take(_ bytes: ArraySlice<UInt8>) -> Int {
+        var index = bytes.startIndex
+        while index < bytes.endIndex {
+            let byte = bytes[index], available = bytes.endIndex - index
+            switch state {
+            case .done: return index - bytes.startIndex
+            case .unlimited: return bytes.count
+            case .length(let left):
+                let count = min(left, available)
+                index += count
+                state = left == count ? .done : .length(left - count)
+            case .data(let left):
+                let count = min(left, available)
+                index += count
+                state = left == count ? .dataEnd(2) : .data(left - count)
+            case .dataEnd(let left):
+                guard byte == (left == 2 ? 0x0D : 0x0A) else { state = .done; continue }
+                index += 1
+                state = left == 2 ? .dataEnd(1) : .size(nil, isExtension: false)
+            case .size(let size, let isExtension):
+                if byte == 0x0A {
+                    guard let size else { state = .done; continue }
+                    state = size == 0 ? .trailer(lineLength: 0) : .data(size)
+                } else if isExtension || byte == 0x0D || byte == 0x20 || byte == 0x09 || byte == 0x3B {
+                    state = .size(size, isExtension: isExtension || byte == 0x3B)
+                } else {
+                    guard let digit = Character(UnicodeScalar(byte)).hexDigitValue, size ?? 0 < 1 << 48 else { state = .done; continue }
+                    state = .size((size ?? 0) * 16 + digit, isExtension: false)
+                }
+                index += 1
+            case .trailer(let lineLength):
+                index += 1
+                state = byte == 0x0A ? (lineLength == 0 ? .done : .trailer(lineLength: 0)) : .trailer(lineLength: lineLength + (byte == 0x0D ? 0 : 1))
+            }
+        }
+        return bytes.count
+    }
+}
+
 enum StubHTTPMessage {
     /// 応答を作り直すと変わる・1つの接続だけに意味があるヘッダ
     private static let connectionHeaders: Set<String> = ["connection", "keep-alive", "proxy-connection", "transfer-encoding", "content-length",
@@ -152,7 +208,7 @@ enum StubHTTPMessage {
             func value(_ name: String) -> String? { headers.first { $0.name.lowercased() == name }?.value }
             let framing: StubBodyReader.Framing
             if method == "HEAD" || status == 204 || status == 304 { framing = .none }
-            else if value("transfer-encoding")?.lowercased().contains("chunked") == true { framing = .chunked }
+            else if StubRequestHead.isChunked(lines) { framing = .chunked }
             else if let length = value("content-length").flatMap(Int.init) { framing = .length(max(0, length)) }
             else { framing = .untilClose }
             let body = StubBodyReader(descriptor, first: received, framing: framing)

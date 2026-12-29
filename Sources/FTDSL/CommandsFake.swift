@@ -10,6 +10,10 @@ public final class FakeRoutes<State> {
     public typealias Respond = (_ request: AppRequest, _ state: inout State) throws -> ServerResponse
     struct Route { let text: String; let endpoint: StubEndpoint; let respond: Respond }
     private(set) var routes: [Route] = []
+    public typealias Connect = (_ request: AppRequest, _ state: inout State) throws -> [ServerMessage]
+    public typealias Receive = (_ message: AppMessage, _ state: inout State) throws -> [ServerMessage]
+    struct SocketRoute { let path: String; let endpoint: StubEndpoint; var connect: Connect?; var receive: Receive? }
+    private(set) var sockets: [SocketRoute] = []
     private(set) var error: StubDeclarationError?
     private let ranges: [StubEndpoint]
 
@@ -34,6 +38,39 @@ public final class FakeRoutes<State> {
         }
     }
 
+    /// アプリが WebSocket で `path` につないだときの処理。返したメッセージを順に送る(送らないなら `[]`)
+    public func onConnect(_ path: String, _ respond: @escaping Connect) {
+        socket("onConnect", path, isWritten: { $0.connect != nil }) { $0.connect = respond }
+    }
+
+    /// アプリが WebSocket で `path` へメッセージを送ったときの処理。返したメッセージを順に送る(送らないなら `[]`)
+    public func onMessage(_ path: String, _ respond: @escaping Receive) {
+        socket("onMessage", path, isWritten: { $0.receive != nil }) { $0.receive = respond }
+    }
+
+    private func socket(_ name: String, _ path: String, isWritten: (SocketRoute) -> Bool, _ set: (inout SocketRoute) -> Void) {
+        guard error == nil else { return }
+        switch StubFake.make(paths: [path], name: "", handler: 0) {
+        case .failure(let failure): error = .init("\(name): \(failure.message)")
+        case .success(let made):
+            let endpoint = made.ranges[0]
+            guard ranges.contains(where: { $0.covers(endpoint) }) else {
+                error = .init("\(name)(\"\(path)\") is outside the paths of this fake")
+                return
+            }
+            let index = sockets.firstIndex { $0.endpoint == endpoint } ?? sockets.endIndex
+            if index == sockets.endIndex { sockets.append(SocketRoute(path: path, endpoint: endpoint)) }
+            if isWritten(sockets[index]) { error = .init("\(name)(\"\(path)\") is written twice") }
+            set(&sockets[index])
+        }
+    }
+
+    func socket(target: String) -> SocketRoute? {
+        sockets.filter { $0.endpoint.matches(method: "GET", target: target) }.max { Self.weight($0.endpoint) < Self.weight($1.endpoint) }
+    }
+
+    var isEmpty: Bool { routes.isEmpty && sockets.isEmpty }
+
     func route(method: String, target: String) -> Route? {
         routes.filter { $0.endpoint.matches(method: method, target: target) }.max { Self.weight($0.endpoint) < Self.weight($1.endpoint) }
     }
@@ -52,10 +89,10 @@ public final class Fake<State>: @unchecked Sendable {
     /// false = 実行プロファイルの `fakes: false` で外してある(リクエストは本物のサーバーへ流れる)
     public let isEnabled: Bool
     private let initial: State
-    private var current: State
-    private let lock = NSLock()
-    private let routes: FakeRoutes<State>
-    private let place: String
+    fileprivate var current: State
+    fileprivate let lock = NSLock()
+    fileprivate let routes: FakeRoutes<State>
+    fileprivate let place: String
 
     init(name: String, isEnabled: Bool, state: State, routes: FakeRoutes<State>, place: String) {
         self.name = name
@@ -80,7 +117,41 @@ public final class Fake<State>: @unchecked Sendable {
         scope.fake = self
         ServerStandInProblem.scoped(scope) { body(&current) }
         lock.unlock()
-        for problem in scope.problems { ServerStandInProblem.report(problem) }
+        if let outer = ServerStandInProblem.current { outer.merge(scope) }
+        else { for problem in scope.problems { ServerStandInProblem.report(problem) } }
+    }
+
+    /// WebSocket でつないでいるアプリへメッセージを送る。まだつないでいなければ `waitSeconds` まで待ち、つながらなければ失敗。
+    /// `path` 省略時は、この fake の WebSocket 全部
+    public func send(_ message: ServerMessage, to path: String? = nil, waitSeconds: Double = 5,
+                     file: StaticString = #filePath, line: UInt = #line) {
+        guard isReachable("send") else { return }
+        let core = FTRuntime.requireCore(command: "fake")
+        var endpoints = routes.sockets.map(\.endpoint)
+        var problem: StubDeclarationError?
+        if endpoints.isEmpty { problem = .init("the fake \(name) has no WebSocket; write onConnect or onMessage in its block") }
+        else if let path {
+            switch StubFake.make(paths: [path], name: name, handler: 0) {
+            case .failure(let error): problem = error
+            case .success(let made):
+                if !endpoints.contains(where: { $0.covers(made.ranges[0]) }) {
+                    problem = .init("\"\(path)\" is not a WebSocket of the fake \(name)"
+                                    + " (written: \(routes.sockets.map(\.path).joined(separator: ", ")))")
+                }
+                endpoints = made.ranges
+            }
+        }
+        if !waitSeconds.isFinite || waitSeconds < 0 { problem = problem ?? .init("waitSeconds must be 0 or greater") }
+        let stubs = core.stubs, fakeName = name
+        let what = switch message.raw {
+        case .close: "close the WebSocket"
+        case .disconnect: "disconnect the WebSocket"
+        case .text, .data: "send a WebSocket message"
+        }
+        core.standInCommand("fake \(name): \(what)\(path.map { " (\($0))" } ?? "")", command: "fake", file: "\(file)", line: Int(line),
+                            checked: problem, waitSeconds: waitSeconds) {
+            stubs.push(message.raw, to: endpoints, of: fakeName, waitSeconds: waitSeconds)
+        }
     }
 
     /// 戻らないブロックを待ち続けない(中継がブロックを見切る上限と同じ。超えたらもう答えは使われない)
@@ -108,6 +179,7 @@ public final class Fake<State>: @unchecked Sendable {
         let scope = ServerStandInProblem.Scope()
         scope.fake = self
         let request = AppRequest(raw: raw)
+        if let event = raw.socket { return respond(event, request, scope: scope, problems: problems) }
         guard let route = routes.route(method: raw.method, target: raw.target) else {
             // 別の origin のページ(WebView)が送る事前の問い合わせ。アプリの通信ではないので宣言を求めない
             if let allowed = raw.preflightReply { return allowed }
@@ -120,6 +192,34 @@ public final class Fake<State>: @unchecked Sendable {
         return lock.withLock {
             ServerStandInRun.reply("\(place) \(route.text)", scope: scope, problems: problems) { try route.respond(request, &current) }
         }
+    }
+}
+
+extension Fake {
+    /// 101 = つなぐ・続ける。ほかは断る・閉じる
+    fileprivate func respond(_ event: StubSocketEvent, _ request: AppRequest, scope: ServerStandInProblem.Scope,
+                             problems: (String) -> Void) -> StubHTTPReply {
+        guard let route = routes.socket(target: request.raw.target) else {
+            problems("\(place): a WebSocket to \(request.path) reached the fake, but it has no onConnect or onMessage for it."
+                     + " The real server is not used for a fake's paths")
+            return StubHTTPReply(status: 501)
+        }
+        var messages: [ServerMessage] = []
+        var reply = lock.withLock {
+            ServerStandInRun.reply("\(place) WebSocket \(route.path)", scope: scope, problems: problems) {
+                if event == .opened { messages = try route.connect?(request, &current) ?? [] }
+                else if let receive = route.receive { messages = try receive(AppMessage(request: request, event: event), &current) }
+                else { scope.add("the app sent a message, but there is no onMessage(\"\(route.path)\")") }
+                if let end = messages.firstIndex(where: { $0.raw == .close || $0.raw == .disconnect }), end < messages.count - 1 {
+                    scope.add("messages after .close or .disconnect are never sent; put it last")
+                }
+                return .status(200)
+            }
+        }
+        guard reply.status == 200 else { return reply }
+        reply.status = 101
+        reply.messages = messages.map(\.raw)
+        return reply
     }
 }
 
@@ -146,7 +246,7 @@ public func fake<State>(_ paths: String..., state: State, name: String? = nil, f
     let routes = FakeRoutes<State>(ranges: ranges)
     if problem == nil {
         define(routes)
-        problem = routes.error ?? (routes.routes.isEmpty ? .init("write at least one on(\"<METHOD> <path>\") in the block") : nil)
+        problem = routes.error ?? (routes.isEmpty ? .init("write at least one on(\"<METHOD> <path>\") in the block (onConnect / onMessage for a WebSocket)") : nil)
     }
     let fake = Fake(name: name, isEnabled: core.fakesEnabled, state: state, routes: routes, place: place)
     let description = core.fakesEnabled ? shown : "\(shown) → turned off in this run (fakes: false); requests go to the real server"

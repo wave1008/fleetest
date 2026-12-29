@@ -47,6 +47,8 @@ final class ComposePolicyTests: XCTestCase {
         XCTAssertFalse(withFake(FakeEndpoint(name: "db", hostIP: nil, hostPort: 9090)).isEmpty, "サービス名と重なる")
         XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostIP: nil, hostPort: 15432)).isEmpty, "公開ポートと重なる")
         XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostIP: "0.0.0.0", hostPort: 9090)).isEmpty, "loopback 以外")
+        XCTAssertEqual(withFake(FakeEndpoint(name: "payment", hostPort: 9090, forwardTo: "https://api.example.com")), [])
+        XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostPort: 9090, forwardTo: "http://api.example.com")).isEmpty, "https だけ")
         XCTAssertFalse(refusals(mutated {
             $0.fakes = [FakeEndpoint(name: "a", hostIP: nil, hostPort: 9090), FakeEndpoint(name: "b", hostIP: nil, hostPort: 9090)]
         }, baseContext()).isEmpty, "fake 同士の重なり")

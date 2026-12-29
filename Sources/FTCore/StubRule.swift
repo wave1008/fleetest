@@ -63,7 +63,9 @@ public struct StubEndpoint: Codable, Sendable, Equatable {
 
 public struct StubDeclarationError: Error, Sendable, Equatable {
     public let message: String
-    public init(_ message: String) { self.message = message }
+    /// 送り終える前にアプリが切っただけ(サーバーの不調は、アプリが先に切っていても失敗のまま)。シナリオの失敗にしない
+    public let isAbandoned: Bool
+    public init(_ message: String, isAbandoned: Bool = false) { self.message = message; self.isAbandoned = isAbandoned }
 }
 
 /// 検査済みの宣言1つ。`status`・`body`・`handler` が全部 nil で `disconnect` でもない = 応答は本物のサーバーのまま(`delaySeconds` だけ遅らせる)
@@ -183,6 +185,8 @@ public struct StubReport: Codable, Sendable, Equatable {
     public var real = 0
     /// 本物のサーバーが無い待ち受けで、何にも当たらず 502 を返したリクエスト(重複なし)
     public var unserved: [String] = []
+    /// 外部のサーバー(`forwardTo`)につなげず 502 を返したリクエストと理由(重複なし)
+    public var unreachable: [String] = []
     public init() {}
 
     /// 宣言が無ければ nil
@@ -215,7 +219,7 @@ struct StubTable {
     private struct Session {
         let device: StubDevice
         var rules: [Active] = [], fakes: [ActiveFake] = []
-        var seen: [String] = [], unserved: [String] = []
+        var seen: [String] = [], unserved: [String] = [], unreachable: [String] = []
         var dropped = 0, real = 0
         var recorded: [StubHTTPRequest] = [], recordedBytes = 0
     }
@@ -250,6 +254,7 @@ struct StubTable {
         report.dropped = session.dropped
         report.real = session.real
         report.unserved = session.unserved
+        report.unreachable = session.unreachable
         return report
     }
 
@@ -282,6 +287,10 @@ struct StubTable {
     mutating func noteUnserved(_ id: Int, method: String, target: String) {
         guard sessions[id] != nil else { return }
         Self.note("\(method) " + Self.hidingQueryValues(target), in: &sessions[id]!.unserved)
+    }
+    mutating func noteUnreachable(_ id: Int, method: String, target: String, reason: String) {
+        guard sessions[id] != nil else { return }
+        Self.note("\(method) " + Self.hidingQueryValues(target) + " (\(reason))", in: &sessions[id]!.unreachable)
     }
     mutating func noteDropped() { for id in sessions.keys { sessions[id]?.dropped += 1 } }
 

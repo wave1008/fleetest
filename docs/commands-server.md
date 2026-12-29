@@ -5,12 +5,12 @@
 | 正典 | `stub` / `clearStubs` / `fake` / `recordRequests` / `receivedRequests` の引数と挙動 | サーバーの代役のコマンドの挙動を確かめる/変えるとき | 中継と制御ソケットの設計(→ RR-17 = [remote-runner/17.md](remote-runner/17.md))・他のコマンド(→ [commands.md](commands.md)) |
 
 読者は保守者(利用者向けは docs/user-docs/reference/commands/ の `stub`・`fake`・`received_requests`。挙動を変えたらそちらも直す)。
-すべて fleetest 独自で、決定は DR-396(中継で行う)と DR-397(`stub` と `fake` に分ける)。
+すべて fleetest 独自で、決定は DR-396(中継で行う)と DR-397(`stub` と `fake` に分ける)・DR-398(外部のサーバーへ流す)。
 
 ## 共通
 
-- 前提は compose.yaml のサービスの `x-fleetest-stub: true` か、トップレベルの `x-fleetest-fakes`(本物の無い待ち受け)。
-  Simulator と Emulator だけ・HTTP/1.x だけ。`ft_batch` は受けない
+- 前提は compose.yaml のサービスの `x-fleetest-stub: true` か、トップレベルの `x-fleetest-fakes`(コンテナの無い待ち受け。`forwardTo` で外部の HTTPS のサーバーへ流せる)。
+  Simulator と Emulator だけ・HTTP/1.x と、`fake` の WebSocket(`ws://`)だけ。`ft_batch` は受けない
 - 効くのは**そのデバイスのそのシナリオの間だけ**。対象はデバイスからのリクエストだけ(`httpRequest`・コンテナどうしは通すだけ)
 - **`request` の書式**は `"<METHOD> <path>"`。メソッドは `*` 可・パス末尾の `*` は前方一致・途中の `*` と `#` は不可・`?` を書かなければクエリは見ない
 - **失敗(中断)**: 書き方の誤り(dry-run でも)・中継が無い・実機・デバイスを見分けられないとき。dry-run は中継につながない
@@ -49,6 +49,9 @@ clearStubs()
 ```swift
 fake(_ paths: String..., state: State, name: String? = nil) { f in … } -> Fake<State>
 f.on(_ request: String) { request, state in ServerResponse }
+f.onConnect(_ path: String) { request, state in [ServerMessage] }
+f.onMessage(_ path: String) { message, state in [ServerMessage] }
+Fake.send(_ message: ServerMessage, to: String? = nil, waitSeconds: Double = 5)
 ```
 
 - **範囲のリクエストは本物へ1つも流さない**。範囲の外は本物へ流れる。`paths` にメソッドとクエリ(`?`)は書けない・末尾の `*` は前方一致
@@ -59,10 +62,16 @@ f.on(_ request: String) { request, state in ServerResponse }
 - 状態はシナリオのプロセスに置く = シナリオ・デバイスごとに独立し、アプリの再起動・`clearAppData()` では消えず、シナリオの終わりで消える。
   処理は `fake` ごとに1つずつ(ロックを持って動くので、`f.on` と `.update` の中から同じ `Fake` の `.state` / `.update` を使うのは失敗)
 - `state` に渡せるのは値型だけ(class は宣言で失敗)。`Fake`: `.state`(写し)・`.update { $0… }`・`.isEnabled`。`name` 省略時は State の型名
+- **WebSocket**: `ServerMessage` は `.json` / `.text` / `.data` / `.close`(1000 で閉じる)/ `.disconnect`(RST)。`AppMessage` は `json`・`text`・`data`・`isText`・`request`(接続したときのリクエスト)。
+  `onConnect` は省略可(何も送らない)。`onMessage` の無いパスにメッセージが届いたら失敗。どちらも無いパスへの接続は 501 と失敗。ブロックの中の誤りは失敗にして 1011 で閉じる。
+  `send` はつながっている接続の全部へ送る(`to` で絞る)。1つも無ければ `waitSeconds` まで待って失敗。`stub` が重なれば、`status` / `disconnect` は接続を断り、`delaySeconds` だけなら接続を遅らせ、ブロックの `forward()` は失敗。
+  圧縮の拡張は使わない・サブプロトコルは最初の候補を選ぶ・1メッセージ 8 MiB まで。アプリが閉じた番号はそのまま返す。`.close` / `.disconnect` の後ろにメッセージがある配列は失敗。`send` は届いたか分からない失敗を送り直さない。ログは接続と受信ごとに1行(件数だけ。中身は出さない)
 - 1度もリクエストが来なかった `fake` は警告
 - 実行プロファイルの `fakes: false`(`--set fakes=false`)で外す。外した回は `.isEnabled` が false で、`.state` を読む・`.update` を呼ぶとその行が失敗
 - `x-fleetest-fakes` の待ち受けで `stub` にも `fake` にも当たらないリクエストは **502 + 警告**(シナリオが `stub` / `fake` / `recordRequests` のどれも書いていなければ、502 だけで警告は出ない)。`delaySeconds` だけの `stub` に当たった分も同じ。
   そこで `fake` の範囲の外の `forward()` は失敗
+- **`forwardTo` のある待ち受け**(DR-398)では、当たらないリクエストは外部のサーバーへ流れ、`forward()` も `delaySeconds` だけの指定も本物の応答を使う。
+  `fake` の範囲は流さない。つなげない・応答の無いまま切られたら **502 + 警告**(本物の応答には数えない。再送しない)、`forward()` は失敗(送り終える前にアプリが切っただけなら失敗にせず、ログに `→ no response (the app closed the connection first)`)
 - `stub` / `fake` / `receivedRequests` は宛先のポートを見ない(同じパスを持つ複数のサービスのどれにも当たる)
 
 ## 届いたリクエスト(`recordRequests` / `receivedRequests`)

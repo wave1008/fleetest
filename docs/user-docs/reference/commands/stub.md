@@ -3,10 +3,10 @@
 [in Japanese(日本語)](stub_ja.md)
 
 Replaces, from the scenario, the server's response to the app's request. Return an error, a delay or any JSON and verify
-what the app does then. Neither the app's build nor the address it connects to changes.
+what the app does then. The app's code does not change.
 
 What can be replaced is an HTTP/1.x request from an iOS Simulator or Android Emulator to a
-[server started by compose.yaml](../writing/services.md).
+[server written in compose.yaml](../writing/services.md).
 
 ### How to choose
 
@@ -244,16 +244,67 @@ in a log.
 These lines say only that the reply happened while that step was running. The step's operation is not necessarily what
 caused the request (the app may be polling in the background, for example).
 
+## Using an external server
+
+You can also replace responses of a server you cannot run in a container, such as a staging environment. Under
+`x-fleetest-fakes` at the top level of compose.yaml, write the address fleetest listens on (`port`) and the URL of the real
+server (`forwardTo`).
+
+```yaml
+x-fleetest-fakes:
+  api:
+    port: "127.0.0.1:8080"
+    forwardTo: https://staging.example.com
+```
+
+Then allow that server in `~/.config/fleetest/config.json` on the Mac that runs the tests. Without it, starting the services
+fails. **Do not write a production server.** Every request you do not replace reaches the real server, including ones that
+place an order.
+
+```json
+{
+  "sandbox": {
+    "allowedDomains": ["staging.example.com:443"]
+  }
+}
+```
+
+In the build settings, point the app at `http://127.0.0.1:8080` on an iOS Simulator and at `http://10.0.2.2:8080` on an Android
+Emulator. The app connects to fleetest over HTTP, and fleetest connects to the real server over HTTPS. `stub`,
+[`fake`](fake.md) and [`receivedRequests`](received_requests.md) are written the same way as for a server in a container.
+From the `fake` line until the scenario ends, requests within its paths are not sent to the real server.
+
+- Write an `https://` URL without a path in `forwardTo`. This Mac must trust the server's certificate; for a company
+  certificate authority, add its certificate to the keychain and trust it.
+- When the real server cannot be reached or closes the connection without a response, the app gets a 502 and a warning shows the reason. When a `stub` block uses
+  `request.forward()`, the scenario fails instead.
+- Redirects to the same server and cookies are rewritten so that the app can use them as they are. Cookies whose names start with
+  `__Secure-` or `__Host-` do not work.
+- URLs in response bodies are not rewritten. When an image URL, for example, starts with `https://`, the app connects to that server
+  directly and it cannot be replaced. The same goes for traffic to other servers, such as an external sign-in page.
+- Write the address the app connects to as an IP address (`127.0.0.1`, `10.0.2.2`) or `localhost`. Any other name gets a 403.
+- Servers that need a client certificate, or that can be reached only through an HTTP proxy, are not supported.
+
 ## Added time
 
 A service with the relay in front closes the connection after every request. The added time is about 1 ms or less per
 request while no `stub` is in use, and about 0.5-2 ms per request from a Simulator or Emulator while one is (measured on
 an M2 Ultra, 2026-12-29).
 
+With `forwardTo`, fleetest connects to the external server again for every request, which adds that much time.
+Screens also appear later, so add `waitSeconds:` to the step right after a screen transition.
+
 ## Notes
 
-- **Only compose.yaml servers can be replaced.** Traffic to external servers is out of scope. To stand in
-  for an external service, use [`x-fleetest-fakes`](fake.md#a-service-with-no-real-server).
+- **Only servers written in compose.yaml can be replaced.** For an external server, write
+  [`forwardTo`](#using-an-external-server) and change the address the app connects to. For a service with no real server to use,
+  [`x-fleetest-fakes`](fake.md#a-service-with-no-real-server) alone is enough.
+- **With `forwardTo`, requests you do not replace reach the external server.** Write only servers meant for testing.
+  Requests to a `fake`'s paths also reach it before the `fake` line and after the scenario ends. Take care in a `@RunInOrder`
+  class, where the app keeps running between scenarios.
+- **Data on the real server is not separated by device.** `stub` and `fake` are independent on each device, but orders, carts and other data
+  saved on the real server are shared by every device running in parallel, and on an external server possibly by other Macs and people too.
+  Create a new account in each scenario, or let a `fake` handle the requests that change data.
 - **Only iOS Simulators and Android Emulators are supported.** On a physical device the `stub` line fails. Add
   `@ExcludesDevice(.physical)` so that the scenario is not run on physical devices.
 - **Write it before the step that sends the request.** A replacement written later is not used, and the verification can
@@ -264,7 +315,9 @@ an M2 Ultra, 2026-12-29).
 - **When `delaySeconds` exceeds the app's own network timeout, the app treats the request as failed.** Keep it shorter to verify
   the loading state, and longer to verify what the app does on a timeout.
 - **Only HTTP/1.x requests are replaced.** HTTPS and gRPC are out of scope, and WebSocket is passed through as is
-  unless its path matches a `stub` or a `fake`: then the opening request is replaced and the connection fails.
+  unless its path matches a `stub`: then the opening request is replaced and the connection fails
+  (with only `delaySeconds`, it is delayed). To send WebSocket messages in place of
+  the server, use [`fake`](fake.md#answering-a-websocket).
   A port where the server sends first after connecting (SMTP, a database) stops working; publish such a port from another
   service without `x-fleetest-stub`.
 - **Services are not told apart.** `request` contains only a method and a path. When several services have `x-fleetest-stub`

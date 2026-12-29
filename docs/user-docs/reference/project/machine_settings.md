@@ -48,7 +48,7 @@ type, default, meaning and the page that covers it in detail.
 
 | Key | Type | Default | Meaning | Details |
 |---|---|---|---|---|
-| `sandbox.allowedDomains` | array of strings | none (scenarios cannot reach the outside at all) | External destinations scenarios may reach (`api.example.com:443`, `*.example.org`) | [Sandbox defaults](../running/sandbox_access.md), [Network access from scenarios](../writing/network_access.md) |
+| `sandbox.allowedDomains` | array of strings | none (scenarios cannot reach the outside at all) | External destinations that scenarios and `forwardTo` in compose.yaml may reach (`api.example.com:443`, `*.example.org`) | [Sandbox defaults](../running/sandbox_access.md), [Network access from scenarios](../writing/network_access.md) |
 | `sandbox.denyRead` | array of strings | none | Places **added** to the built-in unreadable list (it does not replace it; `~` is accepted) | [Sandbox defaults](../running/sandbox_access.md) |
 | `sandbox.allowDirectAdb` | boolean | `false` | When `true`, scenarios can use adb and bundletool themselves. In exchange they can reach the outside through the shell inside an Emulator and reach every connected Android device | [Checking the sandbox and opening the holes you need](../../security/sandbox.md) |
 | `sandbox.disabled` | boolean | `false` | When `true`, the sandbox is removed on this Mac | [Checking the sandbox and opening the holes you need](../../security/sandbox.md) |

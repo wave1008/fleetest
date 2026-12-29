@@ -70,7 +70,8 @@ volumes:
   [アプリが送ったリクエスト](../commands/received_requests_ja.md)を確認したりできるようにします。TCP のポートを `ports` で公開している必要があります。
 - トップレベルの `x-fleetest-fakes`(fleetest 独自): 本物のサーバーを用意できないサービスを、フェイクだけで動かします。`payment: "127.0.0.1:9090"` のように
   サービスの名前とアドレスを書きます。コンテナは起動せず、fleetest がそのアドレスでリクエストを受け取ります
-  ([本物のサーバーが無い場合](../commands/fake_ja.md#本物のサーバーが無い場合))。
+  ([本物のサーバーが無い場合](../commands/fake_ja.md#本物のサーバーが無い場合))。`{port: "127.0.0.1:9090", forwardTo: "https://staging.example.com"}` のように書くと、
+  差し替えていないリクエストを外部のサーバーに送ります([外部のサーバーを使う場合](../commands/stub_ja.md#外部のサーバーを使う場合))。
 - トップレベル: `networks` と `volumes`。`version` と、`x-fleetest-` で始まらない `x-*` は無視します(無視したことを1行知らせます)。`x-fleetest-` で始まるキーは `x-fleetest-fakes` だけを書けます。`x-fleetest-stub` などをトップレベルに書くとエラーになります。
 - **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・ホストの任意パスの bind
   (bind できるのは `scripts/` と `data/` の下だけ。`scripts/` は読み取り専用)・外部ネットワーク。Apple Container では、追加のネットワーク(`networks`)も書けません。知らないキーや型は、

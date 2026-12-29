@@ -213,6 +213,10 @@ final class ServicePlanTests: XCTestCase {
             XCTAssertEqual(plan.stubForwards, [StubForward(service: "payment", listenIP: "127.0.0.1", listenPort: 9090, upstreamPort: nil)])
             XCTAssertTrue(plan.containers.isEmpty)
             XCTAssertNil(plan.relay)
+            var forwarding = spec
+            forwarding.fakes[0].forwardTo = "https://api.example.com"
+            XCTAssertEqual(try ServicePlanner.make(.init(spec: forwarding, realpaths: [:]), options: options(runtime)).get().stubForwards.map(\.forwardTo),
+                           ["https://api.example.com"])
         }
     }
 

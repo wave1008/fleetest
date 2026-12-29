@@ -58,7 +58,7 @@ inapp-boost is the default mode. You can also choose xcuitest mode, which runs w
 
 ## Fully local execution
 
-- Tests can be run entirely locally on a Mac. **While tests run**, your app and screen data never leave your own fleet of Macs and devices (scenarios can reach the destinations you write in the machine setting `sandbox.allowedDomains`; the default is empty, so none; with a runner machine, the data is sent to that other Mac). When you create tests, the screen contents are sent to the AI assistant you use. With an MCP-capable local LLM client, even creating the tests can be kept fully local (not verified by fleetest). This makes fleetest easy to adopt in projects with high security requirements, such as those where cloud services are restricted.
+- Tests can be run entirely locally on a Mac. **While tests run**, your app and screen data never leave your own fleet of Macs and devices (scenarios, and the app's requests sent through `forwardTo` in compose.yaml, can reach the destinations you write in the machine setting `sandbox.allowedDomains`; the default is empty, so none; with a runner machine, the data is sent to that other Mac). When you create tests, the screen contents are sent to the AI assistant you use. With an MCP-capable local LLM client, even creating the tests can be kept fully local (not verified by fleetest). This makes fleetest easy to adopt in projects with high security requirements, such as those where cloud services are restricted.
 
 <br>
 

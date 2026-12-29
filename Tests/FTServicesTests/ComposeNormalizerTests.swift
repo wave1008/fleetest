@@ -36,6 +36,15 @@ final class ComposeNormalizerTests: XCTestCase {
         XCTAssertEqual(try spec(svc("") + "x-fleetest-fakes:\n  payment: 9090\n").fakes.map(\.name), ["payment"])
     }
 
+    func testAFakeCanForwardToAnExternalServer() throws {
+        let fakes = try spec("x-fleetest-fakes:\n  a: {port: 9090, forwardTo: \"https://api.example.com\"}\n  b: {port: \"127.0.0.1:9091\"}\n").fakes
+        XCTAssertEqual(fakes, [FakeEndpoint(name: "a", hostPort: 9090, forwardTo: "https://api.example.com"),
+                               FakeEndpoint(name: "b", hostIP: "127.0.0.1", hostPort: 9091)])
+        for bad in ["{forwardTo: \"https://api.example.com\"}", "{port: 9090, forwardTo: 1}", "{port: 9090, forwardto: \"https://api.example.com\"}"] {
+            XCTAssertFalse(try refusals("x-fleetest-fakes:\n  a: \(bad)\n").isEmpty, bad)
+        }
+    }
+
     func testBadFakesAndUnknownFleetestKeysAreRefused() throws {
         for yaml in ["x-fleetest-fakes:\n  payment: 0\n", "x-fleetest-fakes:\n  payment: 70000\n",
                      "x-fleetest-fakes:\n  payment: \"a:b:9090\"\n", svc("") + "x-fleetest-fake:\n  payment: 9090\n"] {

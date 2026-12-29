@@ -33,9 +33,7 @@ Claude Code in natural language.
 - [Testing an app that needs a login](own_app/logging_in.md)
 - [Creating and running tests](own_app/creating_and_running.md)
 - [Keeping tests up with app changes](own_app/keeping_up.md)
-- [Reproducing server errors and delays with stubs (stub)](reference/commands/stub.md)
-- [Making a stand-in server with state (fake)](reference/commands/fake.md)
-- [Checking how many times and what the app sent (mock, spy)](reference/commands/received_requests.md)
+- [Reproducing server errors and special states](own_app/simulating_server.md)
 
 ## Security
 

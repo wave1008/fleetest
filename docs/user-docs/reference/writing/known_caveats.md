@@ -69,10 +69,11 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [In a dry-run, the state of a fake stays at its initial value](../commands/fake.md#notes) — reading an element of an empty array crashes. Use `first` or `count`.
 - [clearStubs() does not remove a fake](../commands/fake.md#notes) — The `fake` and its state remain until the scenario ends.
 - [A fake's state is not carried to the next scenario](../commands/fake.md#notes) — Each scenario prepares it with the initial `state` or `update`.
-- [With fakes: false, a line that reads state or calls update fails](../commands/fake.md#notes) — Verify the result on the screen, or wrap the line in `isEnabled`.
-- [Commands cannot be used inside a fake block](../commands/fake.md#notes) — At most 30 seconds, bodies up to 8 MiB; an error fails the scenario.
+- [With fakes: false, a line that reads state or calls update or send fails](../commands/fake.md#notes) — Verify the result on the screen, or wrap the line in `isEnabled`.
+- [Commands cannot be used inside a fake block](../commands/fake.md#notes) — At most 30 seconds, bodies and WebSocket messages up to 8 MiB; an error fails the scenario.
 - [With a cache, no request reaches the fake](../commands/fake.md#notes) — Start without the WebView cache or the device's image cache.
-- [fake works on the same devices and traffic as stub](../commands/fake.md#notes) — Not on physical devices, HTTPS or external servers; the app is terminated when the scenario ends.
+- [With Socket.IO and similar libraries, a fake reads and writes messages in their format](../commands/fake.md#notes) — Connection and keep-alive messages also go in `f.onConnect` and `f.onMessage`.
+- [fake works on the same devices and traffic as stub](../commands/fake.md#notes) — Not on physical devices or servers the app connects to over HTTPS; the app is terminated when the scenario ends.
 
 ### Find by image (findImage, findImages, existImage)
 - [Distance is recorded](../commands/find_image.md#notes) — read the recorded distance and number of candidates to choose `threshold`.
@@ -233,7 +234,7 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [Requests that a `stub` cut off are counted too](../commands/received_requests.md#notes) — Every request the app sent is recorded, whatever the response was.
 - [`receivedRequests` is always 0 in a dry-run](../commands/received_requests.md#notes) — Using `first` or `last` does not fail in a dry-run.
 - [Recorded bodies are limited to 8 MiB each and 32 MiB per scenario](../commands/received_requests.md#notes) — Requests over the limit are still counted, but reading their body fails the scenario.
-- [receivedRequests works on the same devices and traffic as stub](../commands/received_requests.md#notes) — Not on physical devices, HTTPS or external servers; the scenario's own `httpRequest` is not recorded.
+- [receivedRequests works on the same devices and traffic as stub](../commands/received_requests.md#notes) — Not on physical devices or servers the app connects to over HTTPS; the scenario's own `httpRequest` is not recorded.
 
 ### repeatWhileCanSelect, doUntilTrue
 - [`maxLoopCount:` is only a cap](../commands/repeat.md#notes) — it stops a runaway loop and is not an assertion that the loop ran a specific number of times.
@@ -291,7 +292,9 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [`enabledIsTrue` / `enabledIsFalse` judge the state at select time](../commands/state_assertion.md#notes) — an element drawing no text (a loading skeleton row) returns an empty element, yet the state at select time is used.
 
 ### stub, clearStubs
-- [Only compose.yaml servers can be replaced](../commands/stub.md#notes) — Traffic to external servers cannot be replaced.
+- [Only servers written in compose.yaml can be replaced](../commands/stub.md#notes) — For an external server, write `forwardTo` and change the address the app connects to.
+- [With forwardTo, requests you do not replace reach the external server](../commands/stub.md#notes) — Write only servers meant for testing; a `fake`'s paths also reach it before the `fake` line and after the scenario.
+- [Data on the real server is not separated by device](../commands/stub.md#notes) — Parallel devices mix their orders and carts; create a new account in each scenario or let a `fake` handle them.
 - [stub does not work on physical devices](../commands/stub.md#notes) — Only iOS Simulators and Android Emulators; add `@ExcludesDevice(.physical)` in a run that includes physical devices.
 - [Write stub before the step that sends the request](../commands/stub.md#notes) — Written later, the run can stay green against the real response; an unused replacement only warns.
 - [times counts requests](../commands/stub.md#notes) — An app may call the same API several times, so verify retry by restoring with `clearStubs()` before tapping the retry button.
