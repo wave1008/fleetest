@@ -347,8 +347,8 @@ export const panelsStrings = {
   },
   // 発動の線(90%)は CLI の RetentionPolicy.sweepTriggerPercent と同じ値。「今すぐクリーンアップ」も同じ規則
   "panels.settings.cleanupHint": {
-    ja: "指定した上限の90%に達した時にクリーンアップが実行されます",
-    en: "Cleanup runs when usage reaches 90% of the specified limit.",
+    ja: "使用量が指定した上限の90%を超えた時にクリーンアップが実行されます",
+    en: "Cleanup runs when usage exceeds 90% of the specified limit.",
   },
   "panels.settings.cleanupDeviceCapturesLabel": {
     ja: "デバイスの録画・スクショの上限",
