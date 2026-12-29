@@ -7,7 +7,7 @@
 
 import { vscode } from './vscodeApi.js';
 import { t } from '../i18n.js';
-import { clearChildren, revealSection, td, tdNum } from './domUtil.js';
+import { clearChildren, revealSection, stopReason, td, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { machineLabel } from './machineNames.js';
 import { recordMark, requestTrend } from './trend.js';
@@ -88,6 +88,13 @@ function renderMeta(run) {
     metaRow(t('wvDashboard.runDetail.labelTrigger'), run.trigger),
     metaRow(t('wvDashboard.runDetail.colResult'), countsText(run)),
   );
+  const stopped = stopReason(run);
+  if (stopped) {
+    const warn = document.createElement('div');
+    warn.className = 'status-message status-error detail-stop-reason';
+    warn.textContent = t('wvDashboard.render.stopReason', { reason: stopped });
+    wrap.appendChild(warn);
+  }
   if (run.measurementInvalid === true) {
     const warn = document.createElement('div');
     warn.className = 'status-message status-error detail-measurement-warning';

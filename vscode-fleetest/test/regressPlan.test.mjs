@@ -319,3 +319,47 @@ test('SIGHUP も SIGINT と同じ中断にする。nohup の「無視」は上�
   assert.equal(handled(false), '_on_hangup')
   assert.equal(handled(true), 'ignored')
 })
+
+test('手元を外した回は in-app の証人を回さず、E2E の inapp の印も書かない', () => {
+  const targets = 'm.build_targets(["e2e", "e2ex"], True)'
+  assert.equal(py(`m.has_local([("M1", "h")])`), false)
+  assert.equal(py(`m.has_local([("local", None), ("M1", "h")])`), true)
+  const modes = (suite, local) => py(`[m_ for m_, _ in m.marker_modes(${targets}, "${suite}", ${local})]`)
+  assert.deepEqual(modes('e2e', 'True'), ['inapp', 'xcuitest'])
+  assert.deepEqual(modes('e2e', 'False'), ['xcuitest'])
+  assert.deepEqual(modes('e2ex', 'False'), ['inapp', 'xcuitest'])
+  assert.ok(py(`m.witness_target(${targets}, ["e2e"])`))
+  assert.ok(!py(`m.witness_target(m.build_targets(["e2ex"], False), ["e2ex"])`))
+})
+
+test('起動し直しの失敗は、終了コードが 0 でもログの machineFailed と ❌ の行から機械ごとに拾う', () => {
+  const events = [
+    { kind: 'machineFailed', machine: 'M1', error: 'x' },
+    { kind: 'log', message: '[M2] ❌ did not restart' },
+    { kind: 'log', message: '❌ did not restart' },
+    { kind: 'log', message: '[M3] booted' },
+    { kind: 'deviceFinished', machine: 'M4' },
+  ]
+  const found = py(`[m.regress_device_restart.failed_machine(e) for e in json.loads(${JSON.stringify(JSON.stringify(events))})]`)
+  assert.deepEqual(found, ['M1', 'M2', 'local', null, null])
+
+  const root = mkdtempSync(join(tmpdir(), 'ft-restart-report-'))
+  try {
+    mkdirSync(join(root, '.fleetest'))
+    writeFileSync(join(root, 'restart.log'), `plain text\n${JSON.stringify(events[0])}\n`)
+    writeFileSync(join(root, 'restart.done'), 'exit=0\n')
+    writeFileSync(join(root, '.fleetest/regress-restart.json'),
+      JSON.stringify({ log: join(root, 'restart.log'), done: join(root, 'restart.done') }))
+    const code = [
+      'import sys',
+      `sys.path.insert(0, ${JSON.stringify(join(ROOT, 'Scripts'))})`,
+      'sys.dont_write_bytecode = True',
+      'import regress_device_restart as r',
+      `r.report_previous_failure(${JSON.stringify(root)})`,
+    ].join('\n')
+    const out = execFileSync('python3', ['-B', '-c', code], { encoding: 'utf8' })
+    assert.match(out, /失敗した機械: M1/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

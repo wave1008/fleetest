@@ -80,8 +80,8 @@ test("handleGridAction: 別のデバイスへは openDevice で選び直して�
 
 test("handleGridAction: 座標の操作は画面サイズ(lastScreen)が揃うまで観測を待つ", () => {
   const body = handleGridActionBody();
-  assert.match(body, /action\.type === "tapPoint" \|\| action\.type === "doubleTapPoint" \|\| action\.type === "tracePoints"\s*\|\| action\.type === "dragPoints" \|\| action\.type === "pressPoint"\) && !this\.lastScreen/);
-  assert.match(body, /await this\.waitForIdle\(SERVE_REQUEST_TIMEOUT_MS\);[^;]*if \(!this\.lastScreen && !\(switching && this\.serveTargetError !== undefined\)\) \{\s*await this\.refreshSnapshot\(\);/,
+  assert.match(body, /action\.type === "tapPoint" \|\| action\.type === "doubleTapPoint" \|\| action\.type === "tracePoints"\s*\|\| action\.type === "dragPoints" \|\| action\.type === "pressPoint"\) && !this\.screenFits\(action\)/);
+  assert.match(body, /await this\.waitForIdle\(SERVE_REQUEST_TIMEOUT_MS\);[\s\S]*?if \(!this\.screenFits\(action\) && !\(switching && this\.serveTargetError !== undefined\)\) \{\s*await this\.refreshSnapshot\(\);/,
     "画面サイズが無ければ取り直す。切り替えで宛先が取れなかった直後だけは、同じ取り直しを二度待たせない");
 });
 
@@ -120,8 +120,8 @@ test("観測(画面の撮り直し・一覧の取り直し)は busy.observing �
   assert.match(body("private async runAction(", "private async runTapAtPoint("), /this\.setBusy\(true\);/,
     "操作は観測ではない(画面が変わる最中は受け付けない)");
   const handle = body("private runGridAction(message: GridLiveAction): void {", "switch (message.type) {");
-  assert.match(handle, /if \(this\.busy && this\.busyObserving && OBSERVATION_DEFERRABLE_ACTIONS\.has\(message\.type\)\) \{\s*void this\.waitForIdle\(SERVE_REQUEST_TIMEOUT_MS\)\.then\(\(\) => this\.runGridAction\(message\)\);\s*return;/,
-    "観測の最中の画面の操作は断らずに待って撃つ");
+  assert.match(handle, /if \(this\.busy && this\.busyObserving && OBSERVATION_DEFERRABLE_ACTIONS\.has\(message\.type\)\) \{\s*const closeEpoch = this\.closeEpoch;\s*void this\.waitForIdle\(SERVE_REQUEST_TIMEOUT_MS\)\.then\(\(\) => \{\s*if \(closeEpoch === this\.closeEpoch\) \{\s*this\.runGridAction\(message\);\s*\}\s*\}\);\s*return;/,
+    "観測の最中の画面の操作は断らずに待って撃つ(待つ間にパネルを閉じていたら撃たない)");
   const set = body("const OBSERVATION_DEFERRABLE_ACTIONS", "]);");
   for (const type of ["tapPoint", "doubleTapPoint", "pressPoint", "dragPoints", "tracePoints", "typeText", "home"]) {
     assert.ok(set.includes(`"${type}"`), `${type} は観測の終わりを待って撃つ`);

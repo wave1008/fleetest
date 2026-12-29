@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Scripts/e2e.sh --record が各 run 後に呼ぶ録画パイプラインの整合チェック。
-<project>/results/runs/ 配下の最新 runDir を検査する:
+<project>/results/runs/ 配下の最新 runDir と、同じ runGroup の runDir(機械をまたぐ run は機械ごとに別)をすべて検査する:
   (a) recordings/index.json が schemaVersion 2
   (b) クリップの無いシナリオ記録が、切り出しの下限(MIN_CLIP_MS)未満の短いものだけであること
       (VideoRecordingCoordinator.makeClips は実長 500ms 未満の区間を黙って捨てる。クリップ数 == シナリオ数と比べると、
@@ -44,16 +44,29 @@ def unexplained_missing_clips(recordings: list[dict], scenario_records: dict[str
     return problems
 
 
-def find_latest_run_dir(project_root: Path) -> Path | None:
+def find_latest_run_dirs(project_root: Path) -> list[Path]:
+    """最新の runDir と、同じ runGroup の runDir(無ければ最新の1つだけ)"""
     runs_root = project_root / "results" / "runs"
     if not runs_root.is_dir():
-        return None
+        return []
     # runID(<YYYY-MM>/<runID>)は先頭 yyyyMMdd-HHmmss なので辞書順=時系列順(RunResultsStore と同じ規則)
     candidates = sorted(
         (p for p in runs_root.glob("*/*") if (p / "run.json").is_file()),
         key=lambda p: p.name,
     )
-    return candidates[-1] if candidates else None
+    if not candidates:
+        return []
+
+    def group_of(run_dir: Path):
+        try:
+            return load_json(run_dir / "run.json").get("runGroup")
+        except (json.JSONDecodeError, OSError):
+            return None
+
+    group = group_of(candidates[-1])
+    if not group:
+        return candidates[-1:]
+    return [p for p in candidates if group_of(p) == group]
 
 
 def load_json(path: Path):
@@ -71,11 +84,18 @@ def main() -> int:
     repo_root = Path(args.repo_root) if args.repo_root else Path(__file__).resolve().parent.parent
     project_root = repo_root / "TestProjects" / args.project
 
-    run_dir = find_latest_run_dir(project_root)
-    if run_dir is None:
+    run_dirs = find_latest_run_dirs(project_root)
+    if not run_dirs:
         print(f"❌ [check-recordings] {args.project}: results/runs/ に実行結果がありません", file=sys.stderr)
         return 1
 
+    failed = [run_dir for run_dir in run_dirs if check_run_dir(run_dir) != 0]
+    print(f"{'❌' if failed else '✅'} [check-recordings] {args.project}: {len(run_dirs)} 件の実行結果を検査し、"
+          f"不一致は {len(failed)} 件", file=sys.stderr if failed else sys.stdout)
+    return 1 if failed else 0
+
+
+def check_run_dir(run_dir: Path) -> int:
     index_path = run_dir / "recordings" / "index.json"
     if not index_path.is_file():
         print(f"❌ [check-recordings] {run_dir}: recordings/index.json がありません"

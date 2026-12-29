@@ -129,6 +129,17 @@ export class MonitorDeviceStreamController {
     return [...this.streamingDeviceIds];
   }
 
+  /** monitor プロセスを起こした直後に呼ぶ(monitorProcessManager.ts)。抑止はプロセス内の状態なので入れ替えで
+   * 消える = 控え(lastSuppressedIds)を捨て、今あるべき集合(表示中は配信中の台・非表示中は全台)を送り直す。 */
+  resyncSuppressFrames(): void {
+    this.lastSuppressedIds = new Set(); // 新しいプロセスは何も抑止していない
+    if (!this.visible) {
+      this.sendSuppress(new Set((this.lastDevices ?? []).map((device) => device.id)));
+      return;
+    }
+    this.syncSuppressFramesNow();
+  }
+
   /** monitorDevices イベントのたびに呼ぶ(monitorProcessManager.ts 参照)。対象外になったデバイスは
    * 破棄し、新たに対象になったデバイスはパイプラインを起動する。 */
   applyDevices(devices: readonly MonitorDevice[]): void {

@@ -204,3 +204,30 @@ test('既知の見逃しは ⚠️・記録されるようになったら ❌(�
   assert.equal(judge(spec, failed(offscreen, { appCrash: { evidence: 'fatalException' } })).verdict, 'fail')
   assert.equal(judge(spec, { passed: true }).verdict, 'fail')
 })
+
+test('実行段は最初に中断のハンドラを登録し、確認の間に止められたらレーンを立てずに 130', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ft-neg-int-'))
+  const file = (name, body) => {
+    writeFileSync(join(dir, name), body)
+    return join(dir, name)
+  }
+  const table = file('table.json', '{"controls": []}')
+  const selected = file('selected.tsv', '')
+  const code = [
+    'import os, signal, sys',
+    'sys.dont_write_bytecode = True',
+    `sys.path.insert(0, ${JSON.stringify(join(ROOT, 'Scripts'))})`,
+    'import negative_controls_dispatch as d',
+    'signal.signal(signal.SIGINT, signal.SIG_IGN)', // bash が `&` で起こした子と同じ
+    'def machines():',
+    '    os.kill(os.getpid(), signal.SIGINT)',
+    '    return [("local", None)]',
+    'd.regress.machines = machines',
+    `sys.argv = ["x", "--table", ${JSON.stringify(table)}, "--selected", ${JSON.stringify(selected)}, "--plan", ${JSON.stringify(join(dir, 'plan'))},`,
+    `            "--result", ${JSON.stringify(join(dir, 'result'))}, "--log-dir", ${JSON.stringify(join(dir, 'logs'))}]`,
+    'print(d.main())',
+  ].join('\n')
+  const out = execFileSync('python3', ['-B', '-c', code], { encoding: 'utf8' })
+  assert.equal(out.trim().split('\n').at(-1), '130')
+  assert.ok(!existsSync(join(dir, 'logs')), 'レーンの準備まで進んだ')
+})

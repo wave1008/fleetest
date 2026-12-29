@@ -247,7 +247,8 @@ export function applyRunProfileData(message) {
       renderRunProfileAppSelect(runProfileApp.value);
       applyRunProfilePlatformScope();
     }
-    if (deviceCatalogChanged()) {
+    // 識別子だけの外部編集はカタログに出ないことがある。行の body は Wipe Data の宛先になる
+    if (deviceCatalogChanged() || !runProfileDeviceBodiesEqual(currentDeviceEntries(), message.fields.devices)) {
       renderDeviceRows(message.fields.devices);
     }
     return;
@@ -411,6 +412,13 @@ function runProfileDevicesEqual(a, b) {
   }
   const setB = new Set(b.map(deviceSetKey));
   return a.every((ref) => setB.has(deviceSetKey(ref)));
+}
+
+// 行の表示と操作の宛先に使う欄まで同じか(順序無視)。保存の要否の比較には使わない
+function runProfileDeviceBodiesEqual(a, b) {
+  const key = (ref) => JSON.stringify([deviceSetKey(ref),
+    ref.kind, ref.udid, ref.avd, ref.serial, ref.model, ref.osVersion].map((v) => v ?? ''));
+  return a.map(key).sort().join('\n') === b.map(key).sort().join('\n');
 }
 
 function runProfileValuesEqual(fields) {

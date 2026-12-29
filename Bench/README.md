@@ -153,6 +153,16 @@ Scripts/mcp-bench.sh --task ios-authoring-fix-drift --repeat 3 --tool-root /tmp/
 ツールを `package: "fleetest"` で参照し、SPM はパス依存をディレクトリ名で識別するので、
 別の名前だと `unknown package 'fleetest'` で init が落ちる(台本は起動時に名指しで止める)。
 
+**正解と狙いはフィクスチャ(.swift)に書かない** —— エージェントは直すファイルを最初に読むので、
+コメントが答えになる。.swift の冒頭には普通のシナリオらしい説明だけを置き、ずれの正解はここに書く。
+
+| フィクスチャ | ずれ・落とし穴(正解) |
+|---|---|
+| `ios-` / `android-authoring-fix-late` | 最後の段の送信ボタンの id(正: `#btn_input_submit`) |
+| `ios-authoring-heal-late` | 同じ。控え(`fleetest/locator-fingerprints.json`)の鍵は .swift の行番号を含むので、行を動かしたら鍵も直す |
+| `ios-authoring-fix-drift` | 遷移ボタンの id(正: `#nav_selector`)と、セレクタ画面の見出しの期待値(正: `"セレクタ"`) |
+| `ios-authoring-add-expectations-controls` | `#cb_agree` は状態を a11y に出さず `checkIsON` が通らない(正: echo の `agree=true`)・`#slider_volume` の value は `"50%"` |
+
 **フィクスチャを足すときの規律**: ①アプリは正しくシナリオが古い形にする(アプリの不具合を
 直させない)②**コンパイルは通り、実行時にだけ落ちる**形にする(コンパイルエラーは失敗の証跡の
 経路を通らない)③正解が**失敗時の要素一覧から読める**ずれにする(推測でしか直せない盤面は

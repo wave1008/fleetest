@@ -125,3 +125,17 @@ test("writeHookScriptTemplates: 既にあるファイルは1バイトも触ら�
 test("hookScriptTemplates: .sh は FTCore.RunHook.Kind.script と同じ2本 + compose.yaml", () => {
   assert.deepEqual([...hookScriptTemplates().keys()], ["run-setup.sh", "run-teardown.sh", "compose.yaml"]);
 });
+
+test("雛形が挙げる FT_* の一覧は、実際に渡す変数(RunHooks.swift)と過不足なく一致する", () => {
+  const swift = fs.readFileSync(path.resolve("../Sources/FTCore/RunHooks.swift"), "utf8");
+  const passed = [...swift.matchAll(/^\s+"(FT_[A-Z_]+)":/gm)].map((m) => m[1]).sort();
+  assert.ok(passed.length >= 5, "定義元を読めている");
+  for (const [key, entry] of Object.entries(hookScaffoldStrings)) {
+    if (!/(setup|teardown)Template/.test(key)) continue;
+    for (const [lang, text] of Object.entries(entry)) {
+      const listed = [...text.matchAll(/^#   (FT_[A-Z_]+) /gm)].map((m) => m[1]).sort();
+      assert.deepEqual(listed, passed, `${key} ${lang}`);
+      for (const name of text.match(/FT_[A-Z_]+/g)) assert.ok(passed.includes(name), `${key} ${lang}: ${name}`);
+    }
+  }
+});

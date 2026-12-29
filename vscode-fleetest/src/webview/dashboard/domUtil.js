@@ -2,6 +2,13 @@
 // DOM 組み立ての小さな共通ヘルパー(ダッシュボードの各ビューで共用)。innerHTML は使わない
 // 方針(CLAUDE.md)を守るため、値を持つセルは必ず textContent 経由で組み立てる。
 
+import { t } from '../i18n.js';
+
+/** run が途中で止まった理由。止まっていなければ null(abortReason = ツールが止めた / interrupted = 中断の信号)。 */
+export function stopReason(run) {
+  return run.abortReason || (run.interrupted ? t('wvDashboard.render.stopInterrupted') : null);
+}
+
 export function clearChildren(el) {
   while (el.firstChild) {
     el.removeChild(el.firstChild);

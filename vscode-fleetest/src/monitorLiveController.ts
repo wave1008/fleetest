@@ -50,6 +50,7 @@ import {
   gestureCapFor,
   parseLiveServeEvent,
   pointFromClick,
+  sameScreenOrientation,
   sameLiveDeviceRef,
   serializeLiveServeCommand,
   serveCommandAllowanceMs,
@@ -141,6 +142,8 @@ interface PendingServeOutcome {
 interface PendingServeRequest {
   /** refresh は actionResult を出さないため false。 */
   readonly expectsAction: boolean;
+  /** 送った子。別の子(古い serve)の遅い出力・終了でこの待ちを終わらせない */
+  readonly proc: ServeProcess;
   /** 送ったコマンドの cmd(gesture の応答だけ webview へ即座に知らせる = gestureActionDone) */
   readonly cmd: LiveServeCommand["cmd"];
   /** actionResult イベントが先に届いたら保持し、snapshot イベント到着時にまとめて resolve する。 */
@@ -212,6 +215,8 @@ export class MonitorLiveController implements vscode.Disposable {
    * (stopProcesses)なら起動しない —— 起動すると閉じたパネルの裏で serve がデバイスの lease を
    * 掴んだまま居続ける(monitorProcessManager.ts の monitorStopEpoch と同じ)。 */
   private serveStopEpoch = 0;
+  /** stopProcesses のたびに進む番号。待っていた操作は、番号が変わっていたら捨てる(撃つと閉じたパネルの裏で serve が起き直す) */
+  private closeEpoch = 0;
   /** 最後に起動を求めた時点の serveStopEpoch。取り直しの途中でパネルを開き直した再バインドもここを進める */
   private serveWantedEpoch = 0;
   /** 予期しない終了後の自動再起動タイマー(5秒後)。dispose/停止時に必ずクリアする。 */
@@ -286,6 +291,9 @@ export class MonitorLiveController implements vscode.Disposable {
   /** パネル close 時・dispose 時の両方から呼ばれる。パネル再オープン後は次のグリッド操作の
    * handleGridAction→openDevice→applyDevices→ensureServeProcessForSelection で serve が再起動される。 */
   stopProcesses(): void {
+    this.closeEpoch += 1;
+    this.pendingSelectId = undefined;
+    this.openObservationPending = false;
     this.killActiveChild();
     this.stopServeProcess();
   }
@@ -524,8 +532,13 @@ export class MonitorLiveController implements vscode.Disposable {
     }
 
     this.setBusy(true, true);
+    const closeEpoch = this.closeEpoch;
     try {
       const result = await this.runCli(this.listDevicesArgs(resolution.project, config));
+      // 閉じた後に一覧を反映しない(applyDevices は serve を起こす)
+      if (closeEpoch !== this.closeEpoch) {
+        return;
+      }
       const parsed = parseListDevicesResult(result.json);
       if (!parsed) {
         const detail = result.stderrTail.length > 0 ? result.stderrTail : `exit code: ${String(result.exitCode)}`;
@@ -534,6 +547,9 @@ export class MonitorLiveController implements vscode.Disposable {
       }
       this.applyDevices(devicesToOptions(parsed.devices), undefined);
     } catch (error) {
+      if (closeEpoch !== this.closeEpoch) {
+        return;
+      }
       this.applyFallback(config, t("live.deviceListFailedError", { error: errorMessage(error) }));
     } finally {
       this.setBusy(false);
@@ -580,11 +596,21 @@ export class MonitorLiveController implements vscode.Disposable {
     }
   }
 
+  /** 控えの画面サイズがあり、座標の操作が指す絵と向きが一致するか */
+  private screenFits(action: GridLiveAction): boolean {
+    if (!this.lastScreen) {
+      return false;
+    }
+    return !("displayWidth" in action)
+      || sameScreenOrientation({ width: action.displayWidth, height: action.displayHeight }, this.lastScreen);
+  }
+
   /** グリッドビュー(1台表示)のツールバー・修飾キー操作(liveTabHost.ts の gridAction)。
    * serve は1本だけ(同じデバイスへ2本の常駐を立てない)—— 選択中のデバイスが id と違えば、
    * id へ切り替えてから撃つ。
    * 座標の操作は画面サイズ(lastScreen)が要るので、切り替え直後の観測が済むのを待ってから撃つ。 */
   async handleGridAction(id: string, action: GridLiveAction): Promise<void> {
+    const closeEpoch = this.closeEpoch;
     const switching = this.selectedDeviceId !== id;
     if (switching) {
       if (this.busy) {
@@ -592,6 +618,9 @@ export class MonitorLiveController implements vscode.Disposable {
         return;
       }
       await this.openDevice(id);
+      if (closeEpoch !== this.closeEpoch) {
+        return;
+      }
       if (this.selectedDeviceId !== id) {
         this.post({ type: "gridActionError", id, message: t("live.deviceNotOpenable", { id }) });
         return;
@@ -601,16 +630,35 @@ export class MonitorLiveController implements vscode.Disposable {
     if (switching && action.type === "refreshSnapshot" && this.lastScreen) {
       return;
     }
+    // 操作の最中は受け付けない(画面が変わる最中)。待つのは観測の busy だけ
+    if (this.busy && !this.busyObserving && action.type !== "refreshSnapshot") {
+      this.post({ type: "gridActionError", id, message: t("live.busyRetry") });
+      return;
+    }
     if ((action.type === "tapPoint" || action.type === "doubleTapPoint" || action.type === "tracePoints"
-      || action.type === "dragPoints" || action.type === "pressPoint") && !this.lastScreen) {
+      || action.type === "dragPoints" || action.type === "pressPoint") && !this.screenFits(action)) {
       // 上限は観測1回の応答待ち(sendServeCommand のタイムアウト)と同じ
       await this.waitForIdle(SERVE_REQUEST_TIMEOUT_MS);
+      if (closeEpoch !== this.closeEpoch) {
+        return;
+      }
       // 切り替えで宛先が取れなかった直後に、同じ取り直しをもう一度待たせない
-      if (!this.lastScreen && !(switching && this.serveTargetError !== undefined)) {
+      if (!this.screenFits(action) && !(switching && this.serveTargetError !== undefined)) {
         await this.refreshSnapshot();
+        if (closeEpoch !== this.closeEpoch) {
+          return;
+        }
+      }
+      // 取り直しても向きが合わない = 絵と画面サイズが食い違ったまま。換算すると別の点へ送る
+      if (this.lastScreen && !this.screenFits(action)) {
+        this.post({ type: "gridActionError", id, message: t("live.orientationMismatch") });
+        return;
       }
     } else {
       await this.waitForIdle(SERVE_REQUEST_TIMEOUT_MS);
+      if (closeEpoch !== this.closeEpoch) {
+        return;
+      }
       // 切り替えで宛先が取れなかった直後は、撃つ口(ensureServeProcess)が同じ一覧の取り直しをもう一度走らせる
       if (switching && this.serveTargetError !== undefined) {
         this.post({ type: "gridActionError", id, message: this.serveTargetError });
@@ -636,7 +684,11 @@ export class MonitorLiveController implements vscode.Disposable {
       this.ensureServeProcessForSelection();
     } else {
       this.pendingSelectId = id;
+      const closeEpoch = this.closeEpoch;
       await this.refreshDevices();
+      if (closeEpoch !== this.closeEpoch) {
+        return;
+      }
     }
     if (this.selectedDeviceId !== id) {
       // 開けなかった旨は呼び手(handleGridAction)が gridActionError で言う
@@ -828,7 +880,7 @@ export class MonitorLiveController implements vscode.Disposable {
     this.serveStartedAt = Date.now();
 
     const stdoutParser = new NdjsonParser(
-      (value) => this.handleServeEvent(value),
+      (value) => this.handleServeEvent(value, proc),
       (line) => this.deps.outputChannel.appendLine(`[live serve stdout] ${line}`),
     );
     const stderrParser = new NdjsonParser(
@@ -858,7 +910,9 @@ export class MonitorLiveController implements vscode.Disposable {
       // 自分で止めた(デバイスの切り替え・破棄)ときは「もう一度押さない」の案内を次の画面へ持ち越さない。断って終わった serve は
       // その後の命令を読まない = 届いていない。それ以外の終了は、起動の失敗に見えても命令を読んだ後に落ちたのと見分けられない =
       // 届いたか分からない側(二重に押させない)
-      this.failPendingServeRequest(serveClosedMessage(), !selfInitiated && !endedByItself);
+      if (this.pendingServeRequest?.proc === proc) {
+        this.failPendingServeRequest(serveClosedMessage(), !selfInitiated && !endedByItself);
+      }
       this.stoppingServe.delete(proc);
       if (selfInitiated) {
         return;
@@ -1008,14 +1062,14 @@ export class MonitorLiveController implements vscode.Disposable {
 
   /** serve の stdout から届いた NDJSON 1行を pendingServeRequest に配る。actionResult は
    * 保持だけして、続く snapshot イベントで resolve する(ファイル冒頭プロトコル参照)。 */
-  private handleServeEvent(value: unknown): void {
+  private handleServeEvent(value: unknown, proc: ServeProcess): void {
     const event = parseLiveServeEvent(value);
     if (!event) {
       this.deps.outputChannel.appendLine(t("live.serveUnknownLine", { value: JSON.stringify(value) }));
       return;
     }
     const pending = this.pendingServeRequest;
-    if (!pending) {
+    if (!pending || pending.proc !== proc) {
       this.deps.outputChannel.appendLine(t("live.serveNoPendingRequest", { kind: event.kind }));
       return;
     }
@@ -1084,7 +1138,9 @@ export class MonitorLiveController implements vscode.Disposable {
   private async sendServeCommandNow(command: LiveServeCommand): Promise<ServeRequestOutcome> {
     await this.awaitServeRebind();
     const proc = this.serveProcess;
-    if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
+    // 時間切れで止めている最中の子は stdin を閉じてある = 書いても届かない。「届いたか分からない」にしない
+    if (!proc || proc.exitCode !== null || proc.signalCode !== null
+      || this.wedgedServes.has(proc) || proc.stdin.writable === false) {
       const message = this.serveTargetError ?? serveUnavailableMessage();
       // serve プロセス自体が居ない(bridgeStarting とは無関係の host 側の障害)
       return Promise.resolve({
@@ -1102,6 +1158,7 @@ export class MonitorLiveController implements vscode.Disposable {
       this.pendingServeRequest = {
         expectsAction: command.cmd !== "refresh",
         cmd: command.cmd,
+        proc,
         action: undefined,
         resolve: (outcome) =>
           resolve({
@@ -1265,7 +1322,12 @@ export class MonitorLiveController implements vscode.Disposable {
     // 走る(webview の整定の撮り直し・グリッドビューの絵の変化)ので、その窓に押したタップが黙って消えていた
     // (実地: 画面が止まっているのにタップが空振りした)。まだ撃っていない操作を後で撃つだけ = 撃ち直しではない
     if (this.busy && this.busyObserving && OBSERVATION_DEFERRABLE_ACTIONS.has(message.type)) {
-      void this.waitForIdle(SERVE_REQUEST_TIMEOUT_MS).then(() => this.runGridAction(message));
+      const closeEpoch = this.closeEpoch;
+      void this.waitForIdle(SERVE_REQUEST_TIMEOUT_MS).then(() => {
+        if (closeEpoch === this.closeEpoch) {
+          this.runGridAction(message);
+        }
+      });
       return;
     }
     switch (message.type) {

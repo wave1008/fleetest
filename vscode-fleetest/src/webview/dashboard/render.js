@@ -14,7 +14,7 @@ import {
 } from './format.js';
 import { t } from '../i18n.js';
 import { scenarioUnitLabel } from '../../scenarioUnitKey';
-import { clearChildren, td, tdMid, tdNum } from './domUtil.js';
+import { clearChildren, stopReason, td, tdMid, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { machineLabels } from './machineNames.js';
 import { requestRunDetail } from './runDetail.js';
@@ -57,11 +57,6 @@ export function renderHeadline(latestGroup) {
   }
 
   el.append(badge, meta);
-}
-
-/** 途中で止まった理由。止まっていなければ null(abortReason = ツールが止めた / interrupted = 中断の信号)。 */
-function stopReason(run) {
-  return run.abortReason || (run.interrupted ? t('wvDashboard.render.stopInterrupted') : null);
 }
 
 function anomalyBreakdown(anomalies) {
@@ -186,6 +181,15 @@ function groupResultCell(members) {
   const cell = td(counts
     ? counts.passed + ' / ' + counts.failed
     : t('wvDashboard.render.runCountsIncomplete'));
+  // 途中で止まった run を「0 / 0」や普通の失敗数だけで読ませない
+  const stopReasons = [...new Set(members.map(stopReason).filter(Boolean))];
+  if (stopReasons.length > 0) {
+    const stopped = document.createElement('span');
+    stopped.className = 'anomaly-warn run-stopped';
+    stopped.textContent = ' ' + t('wvDashboard.render.stoppedMark');
+    stopped.title = t('wvDashboard.render.stopReason', { reason: stopReasons.join(' / ') });
+    cell.appendChild(stopped);
+  }
   const anomalies = members.flatMap((r) => r.workerAnomalies || []);
   if (anomalies.length > 0) {
     const warn = document.createElement('span');

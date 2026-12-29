@@ -4,9 +4,11 @@
 // 渡し、合成 run を作らない経路(ツリーに leaf が無い = onResultsApplied だけ呼ばれる)で観測する。
 
 import assert from "node:assert/strict";
+import * as esbuild from "esbuild";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { absorbIntoSnapshot, diffLastResults, registerLastResultsSync } from "../src/lastResultsSync";
 
@@ -187,6 +189,71 @@ test("dispose 後は書き込みが反映されない(watch と timer が閉じ�
     await sleep(DEBOUNCE_WAIT_MS);
     assert.equal(applied, 0);
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// 合成 run を作る経路は `new vscode.TestRunRequest()` を通る。ビルドの vscode スタブは
+// コンストラクタを持たないので、TestRunRequest だけを持つ代役で束ね直す
+async function registerWithTestRunRequest() {
+  const out = await esbuild.build({
+    entryPoints: [path.resolve("src/lastResultsSync.ts")],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    write: false,
+    plugins: [{
+      name: "vscode-test-run-request",
+      setup(build) {
+        build.onResolve({ filter: /^vscode$/ }, () => ({ path: "vscode", namespace: "stub" }));
+        build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+          contents: "exports.TestRunRequest = class {}; exports.TestMessage = class {};",
+          loader: "js",
+        }));
+      },
+    }],
+  });
+  const module = { exports: {} };
+  const require = createRequire(path.resolve("package.json"));
+  new Function("module", "exports", "require", out.outputFiles[0].text)(module, module.exports, require);
+  return module.exports.registerLastResultsSync;
+}
+
+test("反映先のアイテムが無かった結果は、ツリーを作り直した後の reapply で反映する", async () => {
+  const root = makeWorkspace(["ProjA"]);
+  writeResult(root, "ProjA", "ios-inapp-boost", "Login.S0010", "passed");
+  const leaves = [];
+  const passed = [];
+  let applied = 0;
+  const register = await registerWithTestRunRequest();
+  const sync = register({
+    controller: {
+      items: { forEach: (f) => leaves.forEach(f) },
+      createTestRun: () => ({ passed: (item) => passed.push(item.id), failed() {}, end() {} }),
+    },
+    workspaceRoot: root,
+    getConfig: () => ({ project: "ProjA" }),
+    isGuiRunActive: () => false,
+    outputChannel: { appendLine: () => {} },
+    onResultsApplied: () => { applied += 1; },
+  });
+  try {
+    sync.reapply();
+    await sleep(DEBOUNCE_WAIT_MS);
+    assert.equal(applied, 1, "前提: ストアは読まれた");
+    assert.deepEqual(passed, []);
+
+    leaves.push({ id: "Login.S0010", children: { forEach: () => {} } });
+    sync.reapply();
+    await sleep(DEBOUNCE_WAIT_MS);
+    assert.deepEqual(passed, ["Login.S0010"]);
+    assert.equal(applied, 1, "ストアは変わっていないので通知は重ねない");
+
+    sync.reapply();
+    await sleep(DEBOUNCE_WAIT_MS);
+    assert.deepEqual(passed, ["Login.S0010"], "反映済みは合成 run を作り直さない");
+  } finally {
+    sync.dispose();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

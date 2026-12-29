@@ -27,6 +27,7 @@ import { FORCE_KILL_REQUEST, type ScenarioFinishedEventBody, STILL_RUNNING_EVENT
 import { isRunEvent } from "./model";
 import { type RunEventBus } from "./runEventBus";
 import { failureMessageText } from "./scenarioUnitKey";
+import { RunResultLedger } from "./runResultLedger";
 import { workerDisplayLabel } from "./runLaneModel";
 import { Utf8LineSplitter } from "./utf8Chunks";
 import {
@@ -794,14 +795,7 @@ async function executeRun(
   watcher.setSuspended(true);
   activeRunCount += 1;
 
-  // finished は「現在 終端状態(passed/failed)にある」シナリオ。started で解除する:
-  // 振り直し(凍結/ブリッジ離脱→別デバイス再実行)は同一シナリオに scenarioStarted を再度出し
-  // VS Code の項目を「完了→再び実行中」へ戻すため、add-only だと最終状態を取りこぼす。
-  const finished = new Set<string>();
-  // 各シナリオの直近の終端結果を再適用するクロージャ(reconcile で未終端項目を埋める)。
-  const reapplyTerminal = new Map<string, () => void>();
-  // バリアント付きで赤になったシナリオ ID(項目はシナリオ単位なので、後続のバリアントの緑で隠さない)
-  const failedVariantScenarios = new Set<string>();
+  const ledger = new RunResultLedger();
   let sawEnd = false;
   // 異常終了・キャンセル時に未終端項目へ付けるメッセージ(正常終了時は undefined)。
   let abnormalMessage: string | undefined;
@@ -823,12 +817,13 @@ async function executeRun(
     return new vscode.Location(vscode.Uri.file(absolute), new vscode.Position(line, 0));
   };
 
-  const applyAction = (action: RunAction): void => {
+  // value はアクションの元の NDJSON(デバイスと「結果を捨てた」印は RunAction に載らない)
+  const applyAction = (action: RunAction, value: unknown): void => {
+    const source = value as { worker?: string; resultDiscardedReason?: string };
     switch (action.type) {
       case "started": {
         const item = targets.get(action.scenario);
-        // 振り直しで再開したシナリオは「実行中」へ戻す(最終結果は次の passed/failed で確定する)。
-        finished.delete(action.scenario);
+        ledger.started(action.scenario, action.variant, source.worker);
         if (item) {
           item.description = descriptionOnStarted(item.description);
           run.started(item);
@@ -842,32 +837,25 @@ async function executeRun(
         break;
       }
       case "passed": {
-        finished.add(action.scenario);
+        ledger.passed(action.scenario, action.variant);
         const item = targets.get(action.scenario);
         // シナリオ単位の項目は、どれかのバリアントが赤なら赤のまま(後の緑で上書きしない)
-        if (item && !failedVariantScenarios.has(action.scenario)) {
-          const durationMs = action.durationMs;
-          reapplyTerminal.set(action.scenario, () => run.passed(item, durationMs));
-          run.passed(item, durationMs);
+        if (item && !ledger.hasFailure(action.scenario)) {
+          run.passed(item, action.durationMs);
           item.description = descriptionOnPassed(item.description, action.healedSteps);
         }
         break;
       }
       case "skipped": {
-        finished.add(action.scenario);
+        ledger.skipped(action.scenario, action.variant);
         const item = targets.get(action.scenario);
         if (item) {
-          reapplyTerminal.set(action.scenario, () => run.skipped(item));
           run.skipped(item);
         }
         break;
       }
       case "failed": {
-        finished.add(action.scenario);
         const item = targets.get(action.scenario);
-        if (action.variant) {
-          failedVariantScenarios.add(action.scenario);
-        }
         if (item) {
           const messages = action.messages.map((m) => {
             // バリアントのある run だけ、どのバリアントで赤になったかを先頭に付ける
@@ -883,18 +871,17 @@ async function executeRun(
             messages.push(link);
           }
           const durationMs = action.durationMs;
-          reapplyTerminal.set(action.scenario, () => run.failed(item, messages, durationMs));
-          run.failed(item, messages, durationMs);
+          ledger.failed(action.scenario, action.variant, {
+            worker: source.worker,
+            discarded: source.resultDiscardedReason !== undefined,
+            apply: () => run.failed(item, messages, durationMs),
+          });
         }
         break;
       }
       case "requeued": {
-        // 振り直し: 前回の結果アイコン(✗ 等)のまま放置すると「全部終わっているのに run が
-        // 終わらない」ように見えるため、再実行待ち(準備中)としてスピナー(started)にする。
-        // 再実行されないまま run が終わった場合は reconcile が errored にする(直前の結果は取り消し
-        // 済みのため再適用しない)。
-        finished.delete(action.scenario);
-        reapplyTerminal.delete(action.scenario);
+        // 振り直し: 再実行待ちのスピナー(started)にする。走らないまま run が終われば errored になる
+        ledger.requeued(action.scenario, action.variant);
         const item = targets.get(action.scenario);
         if (item) {
           run.started(item);
@@ -903,6 +890,7 @@ async function executeRun(
       }
       case "end":
         sawEnd = true;
+        ledger.flush();
         break;
       case "workers":
         for (const worker of action.workers) {
@@ -945,7 +933,7 @@ async function executeRun(
         const { state, actions } = reduceRunEvent(reducerState, value, Date.now());
         reducerState = state;
         for (const action of actions) {
-          applyAction(action);
+          applyAction(action, value);
         }
       },
       onLog: (line, stream) => {
@@ -982,16 +970,10 @@ async function executeRun(
     abnormalMessage = message;
   } finally {
     // 未終端(振り直しでイベントを取りこぼした・異常終了で結果未着)の項目を必ず終端化する。
-    // これをしないと VS Code の進捗が 70/75 のように途中で止まって見える。直近の終端結果が
-    // あれば再適用、無ければ errored にする(正常終了時も含めて常に実行)。
+    // これをしないと VS Code の進捗が 70/75 のように途中で止まって見える(正常終了時も含めて常に実行)
+    ledger.flush();
     for (const [id, item] of targets) {
-      if (finished.has(id)) {
-        continue;
-      }
-      const reapply = reapplyTerminal.get(id);
-      if (reapply) {
-        reapply();
-      } else {
+      if (ledger.isUnfinished(id, sawEnd)) {
         run.errored(
           item,
           new vscode.TestMessage(abnormalMessage ?? runStoppedReason ?? t("run.result.missing")),

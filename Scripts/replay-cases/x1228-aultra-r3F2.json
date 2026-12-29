@@ -1,8 +1,11 @@
 {
   "id": "x1228-aultra-r3F2",
-  "finding": "右から左の言語(ar-EG)の Android の CMP で、scrollToLeftEdge が端に着いた後に逆へ送り返し、途中で止まって ✅(2026-12-28 の探索 aultra r3 F2。DSL 3/3・MCP 4/4)。最後のタブ 12 が画面に在れば着いている。撃った後は `adb shell cmd locale set-app-locales com.ftester.e2ex --user 0 --locales` で言語を戻す",
+  "finding": "右から左の言語(ar-EG)の Android の CMP で、scrollToLeftEdge が端に着いた後に逆へ送り返し、途中で止まって ✅(2026-12-28 の探索 aultra r3 F2。DSL 3/3・MCP 4/4)。最後のタブ 12 が画面に在れば着いている",
   "platform": "android",
   "rounds": 3,
+  "teardown": [
+    ["$adb", {"args": ["shell", "cmd", "locale", "set-app-locales", "com.ftester.e2ex", "--user", "0", "--locales"], "seconds": 1}]
+  ],
   "setup": [
     [
       "$adb",

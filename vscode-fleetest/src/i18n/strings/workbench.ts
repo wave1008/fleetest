@@ -40,6 +40,10 @@ export const workbenchStrings = {
     ja: "テストクラス「{className}」(.swift ファイルごと)",
     en: "test class \"{className}\" (including its .swift file)",
   },
+  "workbench.delete.targetClassWithOthers": {
+    ja: "テストクラス「{className}」と同じファイルの他のテストクラス({others})(.swift ファイルごと)",
+    en: "test class \"{className}\" together with every other test class in the same .swift file ({others})",
+  },
   "workbench.delete.targetTest": {
     ja: "テスト「{label}」",
     en: "test \"{label}\"",

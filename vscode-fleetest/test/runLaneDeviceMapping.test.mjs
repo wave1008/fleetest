@@ -111,7 +111,13 @@ test("monitorPanel.ts は reduceLaneEvent の前にレーン id を揃え、判�
     assert.match(body[0], /this\.devicesForLaneMapping = \[\];/, `${fn} で一覧を捨てる`);
   }
   // 埋めるのは今動いていて止めていないモニターの観測だけ・予期せず落ちたときも捨てる
-  assert.match(manager, /if \(this\.monitorProcess === proc && !this\.stoppingMonitors\.has\(proc\)\) \{\s*\n\s*this\.devicesForLaneMapping = value\.devices;/);
+  // 弾くのは stdout の入口の1箇所(止めたプロセスは stop の番号が進んでいる)。弾いた後の観測だけが代入へ届く
+  const gate = /if \(value\.kind !== "monitorRunLog"\s*&& \(this\.monitorProcess !== proc \|\| spawnEpoch !== this\.monitorStopEpoch\)\) \{\s*return;\s*\}/.exec(manager);
+  assert.ok(gate, "今のプロセスでない・止めたプロセスの観測は入口で捨てる");
+  assert.ok(gate.index < manager.indexOf("this.devicesForLaneMapping = value.devices;"), "代入より前に捨てる");
+  // 止めたと数えるのは stopMonitorProcess だけで、そこで番号を進める(入口の条件が「止めていない」を含む根拠)
+  assert.equal((manager.match(/this\.stoppingMonitors\.add\(/g) ?? []).length, 1);
+  assert.match(manager, /\n  stopMonitorProcess\(\): void \{\s*this\.monitorStopEpoch \+= 1;[\s\S]*?this\.stoppingMonitors\.add\(proc\);/);
   assert.match(manager, /this\.monitorProcess = undefined;\s*\n\s*\/\/[^\n]*\n\s*this\.devicesForLaneMapping = \[\];/);
   assert.equal((manager.match(/this\.devicesForLaneMapping = /g) ?? []).length, 4, "書くのは開始・停止・落ちた時・観測の4か所だけ");
 });

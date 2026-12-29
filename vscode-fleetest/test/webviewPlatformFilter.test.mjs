@@ -166,6 +166,20 @@ test("唯一 ON の側を押すと入れ替わり、両方 OFF にはならな�
     [[true, false], [false, true], [true, false], [true, true], [false, true], [true, true]]);
 });
 
+test("絞り込みで落としたタイルを作り直したときだけ、配信の起こし直しを求める", (t) => {
+  const { window, document, posted } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window);
+  const recreated = () => posted.filter((m) => m?.type === "tileRecreated").map((m) => m.device);
+  assert.deepEqual(recreated(), [], "初めて作るときは求めない");
+  toggle(window, document, "android");
+  assert.deepEqual(recreated(), [], "落とすだけでは求めない");
+  toggle(window, document, "android");
+  assert.deepEqual(recreated(), ["and:C"]);
+  sendDevices(window);
+  assert.deepEqual(recreated(), ["and:C"], "次の監視サイクルでは重ねない");
+});
+
 test("host の復元値はバッジに入り、投げ返さない", (t) => {
   const { window, document, posted } = createWebview();
   t.after(() => window.close());
@@ -225,4 +239,20 @@ test("setPlatformFilter は host 側の検証を通り、知らない形と両�
   for (const value of ["all", "ios", "android", null, { ios: true }, { ios: 1, android: 0 }, { ios: false, android: false }]) {
     assert.equal(isMonitorFromWebviewMessage({ type: "setPlatformFilter", value }), false, JSON.stringify(value));
   }
+});
+
+test("絞り込みで隠した台の実行ログの行は、戻して選ぶと残っている", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  sendDevices(window);
+  post(window, { type: "runEvent", action: { type: "line", laneId: "and:C", text: "kept line" } });
+  const has = () => [...document.querySelectorAll("#lanes-grid .lane-line")].some((l) => l.textContent === "kept line");
+  assert.ok(has(), "前提: 行がある");
+  toggle(window, document, "android");
+  sendDevices(window);
+  assert.ok(has(), "隠れている間も行を持つ");
+  toggle(window, document, "android");
+  assert.ok(has(), "戻しても残る");
+  post(window, { type: "devices", devices: [] });
+  assert.ok(!has(), "一覧から消えた台のレーンは捨てる");
 });

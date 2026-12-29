@@ -288,6 +288,34 @@ function namesOnCurrentMachine(platform, source) {
   return names;
 }
 
+// 上書き作成で消える iOS シミュレータの udid(名前ごと)。作り直すと udid が変わるので、host が
+// 登録の udid を新しい実体へ差し替える。Android は AVD の id が変わらないので要らない
+function replacedIosUdids(names, platform, source) {
+  if (platform !== 'ios') {
+    return {};
+  }
+  const machine = source.kind === 'remote' ? source.machine : undefined;
+  const byName = {};
+  for (const name of names) {
+    const udids = new Set();
+    for (const d of catalogEntries()) {
+      if (d.platform === 'ios' && (d.machine ?? undefined) === machine && d.name === name
+          && d.kind !== 'physical' && d.udid) {
+        udids.add(d.udid);
+      }
+    }
+    for (const row of devicePickIosRows) {
+      if (!row.physical && row.device && row.device.name === name && row.device.udid) {
+        udids.add(row.device.udid);
+      }
+    }
+    if (udids.size > 0) {
+      byName[name] = [...udids];
+    }
+  }
+  return Object.keys(byName).length > 0 ? { replacedIosUdids: byName } : {};
+}
+
 function nameClashesOnCurrentMachine(name, platform, source) {
   return namesOnCurrentMachine(platform, source).includes(name);
 }
@@ -371,6 +399,8 @@ function refreshErrorOrInfo(platform) {
     dlgError.textContent = info;
   }
   dlgOk.disabled = issue.blocked;
+  // 機種・OS が空のままバッチ作成を送ると host の検証で落ちて応答が来ず、ダイアログが閉じられなくなる
+  dlgBatch.disabled = issue.blocked;
   dlgInstallRow.hidden = !issue.installable;
 }
 
@@ -594,11 +624,12 @@ export function applyCreateDeviceResult(message) {
     reloadDevicePickIfOpen();
     return;
   }
-  dlgOk.disabled = false;
   setDialogControlsEnabled(true);
   // setDialogControlsEnabled(true) は両ラジオを一律 enabled にするため、applyPlatformAvailability で
   // available:false 側を戻す。
   applyPlatformAvailability();
+  // OK / バッチ作成の可否は機種・OS が空かで決まる(直に enabled にしない)
+  refreshErrorOrInfo(getDialogPlatform());
   dlgError.classList.remove('info');
   dlgError.textContent = message.error || t('wvMonitor.deviceAdd.createFailed');
 }
@@ -675,6 +706,7 @@ dlgOk.addEventListener('click', () => {
     // source が remote のときはホスト側が register によらず --no-register を強制する(RR-13)。
     register: !deviceAddFromPicker,
     overwrite: overwrite,
+    ...(overwrite ? replacedIosUdids([name], getDialogPlatform(), source) : {}),
     ...installFields,
     source: currentDeviceSource(),
   });
@@ -730,7 +762,7 @@ function restoreDeviceAddAfterBatch(error) {
   deviceAddCreating = false;
   setDialogControlsEnabled(true);
   applyPlatformAvailability();
-  dlgOk.disabled = false;
+  refreshErrorOrInfo(getDialogPlatform());
   dlgCancel.disabled = false;
   dlgError.classList.remove('info');
   dlgError.textContent = error || '';
@@ -783,6 +815,7 @@ dlgBatch.addEventListener('click', () => {
     model: dlgModel.value,
     os: dlgOs.value,
     overwriteNames: overwriteNames,
+    ...replacedIosUdids(overwriteNames, platform, source),
     ...installFields,
     source: source,
   });

@@ -140,9 +140,9 @@ export interface MonitorPanelDeps {
   /** MonitorDeviceStreamController.isStreamingへの委譲。monitorProcessManager.tsがmonitorFrameを
    * タイルへ転送する前にストリーミング中かどうか判定し、真なら間引く。 */
   isDeviceStreaming(deviceId: string): boolean;
-  /** MonitorDeviceStreamController.streamingIdsへの委譲。monitor プロセス(再)起動直後の
-   * suppressFrames 再送に使う(monitorProcessManager.ts 参照)。 */
-  getStreamingDeviceIds(): readonly string[];
+  /** MonitorDeviceStreamController.resyncSuppressFramesへの委譲。monitor プロセス(再)起動直後に呼ぶ
+   * (monitorProcessManager.ts 参照)。 */
+  notifyMonitorProcessStarted(): void;
   /** monitorDevicesイベントをMonitorDeviceStreamControllerへ渡す(パイプラインの張り替え判定に使う。
    * monitorProcessManager.tsのmonitorDevices処理から呼ぶ)。 */
   notifyMonitorDevices(devices: readonly MonitorDevice[]): void;
@@ -177,8 +177,12 @@ export interface MonitorPanelDeps {
   unregisterDeletedDevice(
     platform: "ios" | "android",
     name: string,
+    identifier: string,
     machine: string | undefined,
   ): { readonly runs: readonly string[] };
+  /** MonitorProfilesController.replaceRegisteredIosUdidへの委譲。iOS シミュレータを上書きで作り直したあと、
+   * 古い udid を指す登録を新しい udid へ差し替える(create-device --overwrite 成功時)。 */
+  replaceRegisteredIosUdid(oldUdids: readonly string[], udid: string, machine: string | undefined): void;
   /** MonitorDeviceStreamController.disposeForDeviceNameへの委譲。MonitorDeviceOpsのstop-deviceジョブが
    * 実行を開始する時点(simctl/adbで実際に殺す前)で呼び、タイルを即座に切断表示へ倒す。 */
   stopDeviceStreams(name: string, machine?: string): void;
@@ -279,6 +283,12 @@ export class MonitorPanelController implements vscode.Disposable {
   private panelVisible = true;
   /** 登録簿を1度でも CLI から読めたか。読む前の空の控えを「無効な機械は無い」と読まない */
   private remoteHostsLoaded = false;
+  /** この webview へ remoteConfig を送ったか。送る前の表は空なので、その setRemoteConfig は受け付けない
+   * (控えとの差分で、登録済みの機械が全部削除になる) */
+  private remoteConfigSentToWebview = false;
+  /** 鎖に積んでまだ終えていない setRemoteConfig の同期の本数(実行中の1本を含む) */
+  private queuedRemoteHostsSyncs = 0;
+  private heldRemoteHostsError: string | undefined;
 
   /** 配信helperを動かすのはパネルが見えていて かつ 「ライブ更新」が ON のときだけ。どちらかが欠けると
    * 画面の配信・取り込み(suppressFrames)を全台止める(OFF は利用者がマシンの負荷を下げる口。観測は monitor が続ける)。
@@ -418,10 +428,12 @@ export class MonitorPanelController implements vscode.Disposable {
           this.processManager.restartMonitorProcess();
         }
       },
-      unregisterDeletedDevice: (platform, name, machine) =>
-        this.profiles.unregisterDeletedDevice(platform, name, machine),
+      unregisterDeletedDevice: (platform, name, identifier, machine) =>
+        this.profiles.unregisterDeletedDevice(platform, name, identifier, machine),
+      replaceRegisteredIosUdid: (oldUdids, udid, machine) =>
+        this.profiles.replaceRegisteredIosUdid(oldUdids, udid, machine),
       isDeviceStreaming: (deviceId) => this.deviceStream.isStreaming(deviceId),
-      getStreamingDeviceIds: () => this.deviceStream.streamingIds(),
+      notifyMonitorProcessStarted: () => this.deviceStream.resyncSuppressFrames(),
       notifyMonitorDevices: (devices) => {
         this.deviceOps.syncCpuRenderNames(devices);
         this.deviceStream.applyDevices(devices);
@@ -668,6 +680,8 @@ export class MonitorPanelController implements vscode.Disposable {
     });
     panel.onDidDispose(() => {
       this.panel = undefined;
+      // 名前入力欄は webview の中 = 応答はもう来ない(解かないと project の4操作が無言で効かないまま)
+      this.profiles.disposePendingNameInput();
       this.processManager.stopMonitorProcess();
       this.processManager.stopHostMetricsProcess();
       this.deviceStream.dispose();
@@ -705,6 +719,8 @@ export class MonitorPanelController implements vscode.Disposable {
     if (!this.panel) {
       return;
     }
+    // 作り直した webview は入力欄を持たない = 名前入力の応答待ちはここで解く
+    this.profiles.disposePendingNameInput();
     this.panel.webview.html = renderHtml(this.panel.webview, this.extensionUri);
     this.deviceStream.restartAllStreams();
   }
@@ -775,6 +791,14 @@ export class MonitorPanelController implements vscode.Disposable {
     }
     this.lastKnownRemoteHosts = finalHosts;
 
+    // 後ろに同期が待っている間は返さない —— 途中の形で表を作り直すと、まだ書いていない編集が画面から戻り、
+    // 次の送信(表の全体)がその古い値を登録簿へ書き戻す。失敗の理由は最後の応答に載せる
+    this.heldRemoteHostsError ??= error;
+    if (this.queuedRemoteHostsSyncs > 1) {
+      return;
+    }
+    error = this.heldRemoteHostsError;
+    this.heldRemoteHostsError = undefined;
     // CLI が返した確定形(書き込めなかった行の除外・machine の実値を含む)で webview を必ず作り直す。
     this.post({ type: "remoteConfig", hosts: finalHosts, error,
                 defaultFMConcurrency: this.lastKnownDefaultFMConcurrency,
@@ -912,7 +936,8 @@ export class MonitorPanelController implements vscode.Disposable {
     }
     const withUsage = await fetchRetentionUsage(deps);
     if (withUsage.error === undefined) {
-      this.post({ type: "retention", ...withUsage });
+      // 使用量だけ配る: 読んだ上限は集計の間に変えられうる
+      this.post({ type: "retention", usage: withUsage.usage });
     }
   }
 
@@ -1084,6 +1109,9 @@ export class MonitorPanelController implements vscode.Disposable {
 
   private handleWebviewMessage(message: unknown): void {
     if (!isMonitorFromWebviewMessage(message)) {
+      // 黙って捨てると、応答を待つ画面が固まった理由を追えない(中身は値を含みうるので型名だけ)
+      const type = (message as { type?: unknown } | null)?.type;
+      this.outputChannel.appendLine(t("monitor.webviewMessageRejected", { type: String(type) }));
       return;
     }
     switch (message.type) {
@@ -1371,10 +1399,15 @@ export class MonitorPanelController implements vscode.Disposable {
           .update("language", message.value, vscode.ConfigurationTarget.Global);
         break;
       case "setRemoteConfig": {
+        if (!this.remoteConfigSentToWebview) {
+          break;
+        }
         const hosts = message.hosts;
+        this.queuedRemoteHostsSyncs += 1;
         this.remoteHostsSyncChain = this.remoteHostsSyncChain
           .then(() => this.syncRemoteHostsFromWebview(hosts))
-          .catch(() => {});   // 失敗は syncRemoteHostsFromWebview が remoteConfig.error で返す。鎖は止めない
+          .catch(() => {})   // 失敗は syncRemoteHostsFromWebview が remoteConfig.error で返す。鎖は止めない
+          .then(() => { this.queuedRemoteHostsSyncs -= 1; });
         break;
       }
       case "requestRemoveRemoteHost":
@@ -1442,6 +1475,9 @@ export class MonitorPanelController implements vscode.Disposable {
           );
           this.deviceStream.restartDevice(message.device);
         }
+        break;
+      case "tileRecreated":
+        this.deviceStream.restartDevice(message.device);
         break;
       case "codecError":
         if (message.device) {
@@ -1516,6 +1552,7 @@ export class MonitorPanelController implements vscode.Disposable {
   }
 
   private sendInitialState(): void {
+    this.remoteConfigSentToWebview = false;
     this.hydrateLaneUi();
     this.profiles.postProfileInfo();
     // webview再読込がジョブ実行中に起きた場合にボタン無効状態・タイルのバッジを復元するため。
@@ -1566,6 +1603,7 @@ export class MonitorPanelController implements vscode.Disposable {
                     defaultFMConcurrency: this.lastKnownDefaultFMConcurrency,
                 local: this.lastKnownLocalMachine,
                 machineColors: this.lastKnownMachineColors });
+        this.remoteConfigSentToWebview = true;
         this.processManager.setMachineOrder(this.lastKnownRemoteHosts.map((host) => host.machine));
       });
     }
@@ -1584,7 +1622,8 @@ export class MonitorPanelController implements vscode.Disposable {
       }
       void fetchRetentionUsage(this.retentionDeps()).then((withUsage) => {
         if (withUsage.error === undefined) {
-          this.post({ type: "retention", ...withUsage });
+          // 使用量だけ配る: 読んだ上限は集計の間に変えられうる
+          this.post({ type: "retention", usage: withUsage.usage });
         }
       });
     });

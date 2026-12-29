@@ -120,6 +120,25 @@ PROJECT_SUFFIX = {"cmp": "CMP", "ios-native": "iOS", "android-native": "Android"
 WITNESS = ("E2E-CMP", "絵の追いつきを待ってから撮る.S0010")
 
 
+def witness_target(targets, suites):
+    """in-app の証人の対象(E2E の inapp-boost)を回す回か"""
+    return "e2e" in suites and ("e2e", WITNESS[0], "ios-inapp-boost") in targets
+
+
+def has_local(fleet):
+    """この回のマシンに手元がいるか(証人は `--runner local` 固定 = 外した手元では回さない。明示の --runner に
+    マシンの無効・除外は効かない)"""
+    return any(m == "local" for m, _ in fleet)
+
+
+def marker_modes(targets, suite, local):
+    """検証済みの印を書いてよい (モード, プロファイル)。証人を回せない回は E2E の inapp を書かない"""
+    return [(mode, profile)
+            for mode, profile in (("inapp", "ios-inapp-boost"), ("xcuitest", "ios-xcuitest"))
+            if any(s == suite and p == profile for s, _, p in targets)
+            and (local or (suite, mode) != ("e2e", "inapp"))]
+
+
 def build_targets(suites, xcuitest, suts=None, xcuitest_only=False):
     """(スイート, プロジェクト, プロファイル) の一覧。プロファイル名は各スクリプトが回すものと同じ。
     xcuitest_only = iOS の xcuitest モードの対象だけ(inapp-boost と Android は入れない = その印は書かない)"""
@@ -467,14 +486,15 @@ def start_warmup(targets, fleet, run_dir, env):
                         event = json.loads(line)
                     except ValueError:
                         continue
-                    machine = event.get("machine") or "local"
+                    failed = regress_device_restart.failed_machine(event)
                     if event.get("kind") == "deviceFinished":
+                        machine = event.get("machine") or "local"
                         m = results["machines"].get(machine, {})
                         note(machine, "finished", m.get("finished", 0) + 1)
                         note(machine, "ended", time.time())
-                    elif event.get("kind") == "log" and "❌" in event.get("message", ""):
-                        m = results["machines"].get(machine, {})
-                        note(machine, "failed", m.get("failed", 0) + 1)
+                    elif failed:
+                        m = results["machines"].get(failed, {})
+                        note(failed, "failed", m.get("failed", 0) + 1)
                 while True:
                     try:
                         results["codes"].append(proc.wait())
@@ -493,7 +513,7 @@ def start_warmup(targets, fleet, run_dir, env):
 
 def finish_warmup(warmup, stage2_started=None):
     """背景の用意を待って、機械ごとの所要と、段2の開始から見た終わりの時刻を出す(段2の準備とどれだけ重なったかを読む測る口)。
-    2回目以降は何もしない(段2の後と run_stages の finally の両方から呼ぶ)。失敗の数は start-all-devices が ❌ で言った行"""
+    2回目以降は何もしない(段2の後と run_stages の finally の両方から呼ぶ)。失敗の数は start-all-devices の ❌ の行と machineFailed"""
     if warmup is None or warmup["done"]:
         return
     warmup["done"] = True
@@ -502,7 +522,7 @@ def finish_warmup(warmup, stage2_started=None):
     r = warmup["results"]
     if not warmup["threads"]:
         return
-    ok = all(c == 0 for c in r["codes"])
+    ok = all(c == 0 for c in r["codes"]) and not any(m["failed"] for m in r["machines"].values())
     print(f"   先に用意した iOS: {'✅' if ok else '⚠️ ' + str(r['codes'])} {r.get('ended', time.time()) - r['began']:.0f}s(warmup.log)")
     for machine, m in sorted(r["machines"].items()):
         end = "" if stage2_started is None or m["ended"] is None else f" / 段2の開始から {m['ended'] - stage2_started:+.0f}s で終わり"
@@ -640,7 +660,7 @@ def main():
     targets = build_targets(suites, opts.ios_xcuitest, suts, opts.ios_xcuitest_only)
     if not targets:
         sys.exit("❌ 回す対象がありません(--suites / --suts を見直してください)")
-    witness = "e2e" in suites and ("e2e", WITNESS[0], "ios-inapp-boost") in targets
+    witness = witness_target(targets, suites)
 
     if opts.dry_run:
         for suite, project, profile in targets:
@@ -652,12 +672,18 @@ def main():
                 print("+ 段1と並行(先に用意): " + " ".join(shlex.quote(a) for a in warmup_command(project, profile)))
         print(" ".join(shlex.quote(a) for a in run_args(targets, opts.record, opts.sets)))
         if witness:
-            print(f"+ in-app の証人: {WITNESS[0]} / {WITNESS[1]}")
+            if has_local(machines()):
+                print(f"+ in-app の証人: {WITNESS[0]} / {WITNESS[1]}")
+            else:
+                print("+ in-app の証人: 手元を外しているので回しません(E2E の inapp の印も書きません)")
         if not opts.no_restart:
             print("+ 終わりに: 起動してから決めた回数の回帰を通った台を裏で起動し直す(api start-all-devices --restart-machine)")
         return 0
 
     fleet = machines()
+    if witness and not has_local(fleet):
+        witness = False
+        print("⚠️ 手元を外しているので in-app の証人は回しません(E2E の inapp の検証済みの印も書きません)")
     stale = misaligned(fleet)
     if stale:
         for machine, (why, _) in stale.items():
@@ -833,9 +859,7 @@ def stage2(opts, fleet, targets, suts, suites, witness, run_dir, env, started, w
     if (all_green or (excluded and witness_ok and not degraded and not placement and not memo_failures)) and not suts and not opts.sets:
         # スクリプトが全体を回したときと同じ印。iOS の対象をそのモードで全部回したスイートだけ書く
         for suite in suites:
-            for mode, profile in (("inapp", "ios-inapp-boost"), ("xcuitest", "ios-xcuitest")):
-                if not any(s == suite and p == profile for s, _, p in targets):
-                    continue
+            for mode, _ in marker_modes(targets, suite, has_local(fleet)):
                 digest = subprocess.run([FLEETEST, "api", "bridge-sources", "--bridge", mode, "--digest"],
                                         capture_output=True, text=True)
                 if digest.returncode != 0 or not digest.stdout.strip():

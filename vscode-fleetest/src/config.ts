@@ -208,9 +208,9 @@ export function resolveAndroidStream(config: FleetestConfig): string | undefined
 let adbPathCache: string | undefined;
 
 /**
- * adb 実行ファイルの絶対パス。候補順は ANDROID_HOME→$HOME/Library/Android/sdk→$PATH 各ディレクトリ→
- * /opt/homebrew/bin→/usr/local/bin(Sources/fleetest-androidstream/main.m・FTAndroid/AndroidDriver.swift の
- * 解決順と揃えること。ただし当拡張は対話シェルの PATH を素直に使えるため $PATH 探索を追加している)。
+ * adb 実行ファイルの絶対パス。候補順は ANDROID_HOME→ANDROID_SDK_ROOT→$HOME/Library/Android/sdk→$PATH 各ディレクトリ→
+ * /usr/local/bin→/opt/homebrew/bin(Sources/FTCore/AdbPolicy.swift の AdbLocator の順と揃えること。
+ * 当拡張は対話シェルの PATH を素直に使えるため $PATH 探索だけ足している)。
  * 見つからなければ undefined(呼び出し側はポーリングにフォールバック)。正の結果のみキャッシュする
  * (resolveSimStream と同じ理由: 後から adb を導入すれば Reload 無しで有効化される)。
  */
@@ -219,9 +219,10 @@ export function resolveAdb(): string | undefined {
     return adbPathCache;
   }
   const candidates: string[] = [];
-  const androidHome = process.env.ANDROID_HOME;
-  if (androidHome) {
-    candidates.push(path.join(androidHome, "platform-tools", "adb"));
+  for (const sdk of [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT]) {
+    if (sdk) {
+      candidates.push(path.join(sdk, "platform-tools", "adb"));
+    }
   }
   candidates.push(path.join(os.homedir(), "Library", "Android", "sdk", "platform-tools", "adb"));
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
@@ -229,7 +230,7 @@ export function resolveAdb(): string | undefined {
       candidates.push(path.join(dir, "adb"));
     }
   }
-  candidates.push("/opt/homebrew/bin/adb", "/usr/local/bin/adb");
+  candidates.push("/usr/local/bin/adb", "/opt/homebrew/bin/adb");
   for (const candidate of candidates) {
     if (isExecutableFile(candidate)) {
       adbPathCache = candidate;

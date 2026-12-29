@@ -591,3 +591,47 @@ test("バッチ作成: インストール済みの OS を選んだままなら i
   assert.ok(message, "batchCreateDevices を送る");
   assert.equal("installSystemImage" in message, false);
 });
+
+test("機種か OS が空なら「バッチ作成」も押せず、何も送らない", (t) => {
+  const posted = [];
+  const { window, document } = createWebview((m) => posted.push(m));
+  t.after(() => window.close());
+  openAddModal(window, document);
+  const catalog = structuredClone(READY_CATALOG);
+  catalog.ios.runtimes = [];
+  post(window, { type: "deviceCatalog", ok: true, catalog, error: null });
+  const name = document.getElementById("dlg-name");
+  name.value = "my";
+  name.dispatchEvent(new window.Event("input", { bubbles: true }));
+  const button = document.getElementById("dlg-batch");
+  assert.equal(button.disabled, true);
+  click(window, button);
+  assert.deepEqual(posted.filter((m) => m?.type === "batchCreateDevices"), []);
+});
+
+test("バッチの確認を取り消しても、機種か OS が空なら OK とバッチ作成は押せないまま", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  openAddModal(window, document);
+  click(window, document.getElementById("dlg-batch"));
+  const catalog = structuredClone(READY_CATALOG);
+  catalog.ios.runtimes = [];
+  post(window, { type: "deviceCatalog", ok: true, catalog, error: null });
+  post(window, { type: "batchCreateFinished", started: false, error: null, created: [], failed: [] });
+  assert.equal(document.getElementById("dlg-ok").disabled, true);
+  assert.equal(document.getElementById("dlg-batch").disabled, true);
+});
+
+test("上書き作成は、消える iOS シミュレータの udid を名前ごとに載せる", (t) => {
+  const posted = [];
+  const { window, document } = createWebview((m) => posted.push(m));
+  t.after(() => window.close());
+  openAddModal(window, document, [{ name: "mine", udid: "SIM-OLD", os: "27.0" }]);
+  const name = document.getElementById("dlg-name");
+  name.value = "mine";
+  name.dispatchEvent(new window.Event("input", { bubbles: true }));
+  click(window, document.getElementById("dlg-ok"));
+  const message = posted.find((m) => m.type === "createDevice");
+  assert.equal(message.overwrite, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(message.replacedIosUdids)), { mine: ["SIM-OLD"] });
+});

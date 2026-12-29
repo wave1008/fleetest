@@ -118,8 +118,8 @@ function createWebview({ tab = "recordings" } = {}) {
 }
 
 const VIDEOS = [
-  { scenarioID: "デモ.ログイン.S0010", videoUri: "https://localhost/videos/S0010.mp4" },
-  { scenarioID: "デモ.ログイン.S0030", videoUri: "https://localhost/videos/S0030.mp4" },
+  { key: "デモ.ログイン.S0010", scenarioID: "デモ.ログイン.S0010", videoUri: "https://localhost/videos/S0010.mp4" },
+  { key: "デモ.ログイン.S0030", scenarioID: "デモ.ログイン.S0030", videoUri: "https://localhost/videos/S0030.mp4" },
   // S0020 は録画対象外(videos に無い) → ツリーでグレーアウト+「録画なし」表示になる
 ];
 
@@ -127,10 +127,10 @@ const TREE = [
   {
     classID: "デモ.ログイン",
     status: "failed",
-    firstScenarioID: "デモ.ログイン.S0010",
+    firstKey: "デモ.ログイン.S0010",
     scenarios: [
       {
-        scenarioID: "デモ.ログイン.S0010",
+        key: "デモ.ログイン.S0010", scenarioID: "デモ.ログイン.S0010",
         title: "ログインできる",
         method: "S0010",
         startedAt: "2026-07-24T00:00:00.000Z",
@@ -150,7 +150,7 @@ const TREE = [
         ],
       },
       {
-        scenarioID: "デモ.ログイン.S0020",
+        key: "デモ.ログイン.S0020", scenarioID: "デモ.ログイン.S0020",
         title: "ログアウトできる",
         method: "S0020",
         startedAt: "2026-07-24T00:05:00.000Z",
@@ -159,7 +159,7 @@ const TREE = [
         scenes: [],
       },
       {
-        scenarioID: "デモ.ログイン.S0030",
+        key: "デモ.ログイン.S0030", scenarioID: "デモ.ログイン.S0030",
         title: "パスワードを変更できる",
         method: "S0030",
         startedAt: "2026-07-24T00:10:00.000Z",
@@ -173,7 +173,7 @@ const TREE = [
 
 const ERRORS = [
   {
-    scenarioID: "デモ.ログイン.S0010",
+    key: "デモ.ログイン.S0010", scenarioID: "デモ.ログイン.S0010",
     scene: 1,
     stepIndex: 1,
     sceneTitle: "ログイン画面",
@@ -713,4 +713,25 @@ test("遅れて届いた別セッション・戻った後の応答は、今の�
   doc.getElementById("recordings-back").click();
   sendToWebview({ ...SESSION_MESSAGE, runID: "B", project: "SampleApp" }); // 戻った後の遅れた応答
   assert.equal(doc.getElementById("recordings-tree").querySelectorAll(".recordings-tree-row").length, 0 + doc.getElementById("recordings-tree").querySelectorAll(".recordings-tree-row").length);
+});
+
+test("鍵が scenarioID と違っても、録画のある行は「録画なし」にならない", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  const keyed = (v) => ({ ...v, key: `${v.scenarioID}|ios:A` });
+  sendToWebview({ ...SESSION_MESSAGE, videos: VIDEOS.map(keyed), errors: ERRORS.map(keyed),
+    tree: TREE.map((c) => ({ ...c, firstKey: `${c.firstKey}|ios:A`, scenarios: c.scenarios.map(keyed) })) });
+  const noVideo = [...window.document.querySelectorAll("#recordings-tree .recordings-tree-row-no-video .recordings-tree-label")]
+    .map((el) => el.textContent);
+  assert.deepEqual(noVideo, ["ログアウトできる"]);
+});
+
+test("一覧へ戻った後でも focus の応答(テストセッションを開く)は表示する", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  sendToWebview(SESSION_MESSAGE);
+  window.document.getElementById("recordings-back").click();
+  const exportBtn = window.document.getElementById("recordings-export");
+  sendToWebview({ ...SESSION_MESSAGE, runID: "other", focus: true });
+  assert.equal(exportBtn.disabled, false);
 });

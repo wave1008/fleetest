@@ -1466,16 +1466,53 @@ function readDeviceRef(
   return { platform: value.platform, name: value.name, machine: normalizeDeviceMachine(value.machine) };
 }
 
+/** 同じ機械の iOS の登録で udid が oldUdids のものを udid へ差し替えた中身。差し替えが無ければ null。 */
+export function replaceIosUdidInRunProfile(
+  profileObject: unknown,
+  change: { readonly machine?: string; readonly oldUdids: readonly string[]; readonly udid: string },
+): Record<string, unknown> | null {
+  if (typeof profileObject !== "object" || profileObject === null || Array.isArray(profileObject)) {
+    return null;
+  }
+  const source = profileObject as Record<string, unknown>;
+  if (!Array.isArray(source.devices)) {
+    return null;
+  }
+  let changed = false;
+  const devices = source.devices.map((device) => {
+    const ref = readDeviceRef(device);
+    if (ref?.platform !== "ios" || ref.machine !== normalizeDeviceMachine(change.machine)) {
+      return device;
+    }
+    const entry = device as Record<string, unknown>;
+    if (typeof entry.udid !== "string" || !change.oldUdids.includes(entry.udid) || entry.udid === change.udid) {
+      return device;
+    }
+    changed = true;
+    return { ...entry, udid: change.udid };
+  });
+  return changed ? { ...source, devices } : null;
+}
+
 /**
  * runs/<name>.json の devices[] から (platform, machine, name) が一致するエントリを取り除いた
  * 新オブジェクトを返す(未知キー保持)。**実体を消したあとの後始末**(delete-device 成功時)と
  * **プロファイルタブの「除去」**(利用者操作)の両方から、対象の実行プロファイルすべてへ
  * 順に適用する。非オブジェクトなら null(「不正なファイル」)、removed は取り除いた件数
  * (通常 0 か 1。同じ鍵の重複エントリがあれば全部取り除く)。
+ *
+ * **key.identifier(実体を消した後: iOS=udid / Android=AVD id)があるときは実体で引く** —— 同じ機械に同名の
+ * 実体が複数あり、登録名も実体の名前と同じとは限らない。識別子(udid / avd)を持つ登録は識別子の一致だけで
+ * 外し(Sources/FTCore/DeviceDeletion.swift の referencedBy と同じ)、持たない登録(実機を除く)だけ名前で引く。
  */
 export function removeDeviceFromRunProfile(
   profileObject: unknown,
-  key: { readonly platform: MonitorPlatform; readonly machine?: string; readonly name: string },
+  key: {
+    readonly platform: MonitorPlatform;
+    readonly machine?: string;
+    readonly name: string;
+    readonly identifier?: string;
+  },
 ): { readonly object: Record<string, unknown>; readonly removed: number } | null {
   if (typeof profileObject !== "object" || profileObject === null || Array.isArray(profileObject)) {
     return null;
@@ -1485,10 +1522,24 @@ export function removeDeviceFromRunProfile(
   if (!Array.isArray(devices)) {
     return { object: { ...source }, removed: 0 };
   }
-  const targetKey = runProfileDeviceRefKey(key);
+  const targetKey = runProfileDeviceRefKey({ ...key, machine: normalizeDeviceMachine(key.machine) });
   const filtered = devices.filter((device) => {
     const ref = readDeviceRef(device);
-    return ref === undefined || runProfileDeviceRefKey(ref) !== targetKey;
+    if (ref === undefined) {
+      return true;
+    }
+    if (key.identifier === undefined) {
+      return runProfileDeviceRefKey(ref) !== targetKey;
+    }
+    if (ref.platform !== key.platform || ref.machine !== normalizeDeviceMachine(key.machine)) {
+      return true;
+    }
+    const entry = device as Record<string, unknown>;
+    const registered = ref.platform === "ios" ? entry.udid : entry.avd;
+    if (typeof registered === "string" && registered !== "") {
+      return registered !== key.identifier;
+    }
+    return entry.kind === "physical" || ref.name !== key.name;
   });
   if (filtered.length === devices.length) {
     return { object: { ...source }, removed: 0 };

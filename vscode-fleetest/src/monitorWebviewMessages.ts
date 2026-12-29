@@ -757,6 +757,9 @@ export type MonitorFromWebviewMessage =
       /** 同名の実体が既にあるとき、消してから作り直す(`api create-device --overwrite`)。
        * webview が同名の衝突を見て true を送り、破壊的なのでホストがモーダルで確認してから実行する。 */
       readonly overwrite?: boolean;
+      /** overwrite で消える iOS シミュレータの udid(名前ごと)。作成に成功したら host が全実行プロファイルの
+       * 登録の udid を新しい実体へ差し替える(作り直すと udid が変わる) */
+      readonly replacedIosUdids?: Readonly<Record<string, readonly string[]>>;
       /** 選んだ OS バージョンがダウンロードが要る(インストール済みでない)Android システムイメージの
        * ときだけ載る。ホストは1枚の確認モーダル(ライセンス同意)を挟んでから
        * `api install-system-image` → 成功後に通常の create-device という順で実行する
@@ -785,6 +788,8 @@ export type MonitorFromWebviewMessage =
       readonly model: string;
       readonly os: string;
       readonly overwriteNames: readonly string[];
+      /** createDevice の replacedIosUdids と同じ(overwriteNames のぶん) */
+      readonly replacedIosUdids?: Readonly<Record<string, readonly string[]>>;
       /** バッチ全体で共有する OS バージョンがダウンロードが要るときだけ載る(createDevice の
        * installSystemImage と同じ形・同じ扱い)。バッチは全台が同じ model/os で作られるため、
        * 導入は1回だけ行い、成功後にデバイスごとの create-device ループへ進む。 */
@@ -988,6 +993,9 @@ export type MonitorFromWebviewMessage =
   // キーフレーム未受信のままデルタチャンクが流れ続けている(初期キーフレームの取り逃し)。受け手:
   // monitorPanel.ts → monitorDeviceStreamController.restartDevice(ヘルパー再起動で新キーフレームを得る)。
   | { readonly type: "streamStall"; readonly scope?: "tile"; readonly device: string }
+  // 表示フィルタ(OS のバッジ・「マシン有効」)で捨てたタイルを作り直した。受け手: monitorPanel.ts →
+  // monitorDeviceStreamController.restartDevice(捨てた絵は静止画面では届き直さない)。
+  | { readonly type: "tileRecreated"; readonly device: string }
   // ---- 録画タブ ---------------------------------------------------------------------------
   | { readonly type: "recordingsRefresh" }
   // project = 名前: 「(すべて)」を解除して設定 fleetest.project を書き換える。
@@ -1084,6 +1092,12 @@ function isInstallSystemImageRequestLike(
 /** createDevice/batchCreateDevices の installRuntime の検証(version は非空文字列必須)。 */
 function isInstallRuntimeRequestLike(value: unknown): value is { version: string } {
   return isRecord(value) && typeof value.version === "string" && value.version !== "";
+}
+
+/** createDevice/batchCreateDevices の replacedIosUdids の検証(名前 → udid の配列)。 */
+function isReplacedIosUdidsLike(value: unknown): value is Record<string, string[]> {
+  return isRecord(value) && Object.values(value).every(
+    (udids) => Array.isArray(udids) && udids.every((udid) => typeof udid === "string" && udid !== ""));
 }
 
 /** deviceRestartGpu の1台ぶん(name 必須・machine は省略か非空文字列)。 */
@@ -1186,6 +1200,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
         // 破壊的(--overwrite)。ホストは確認の文言を `=== true` で、CLI への付与を値の有無で選ぶので、
         // 真偽値以外を通すと確認は「作成」の文言なのに上書きが走る
         (value.overwrite === undefined || typeof value.overwrite === "boolean") &&
+        (value.replacedIosUdids === undefined || isReplacedIosUdidsLike(value.replacedIosUdids)) &&
         (value.installSystemImage === undefined || isInstallSystemImageRequestLike(value.installSystemImage)) &&
         (value.installRuntime === undefined || isInstallRuntimeRequestLike(value.installRuntime)) &&
         isDeviceCommandSourceLike(value.source)
@@ -1203,6 +1218,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
         value.os !== "" &&
         Array.isArray(value.overwriteNames) &&
         value.overwriteNames.every((name) => typeof name === "string" && name !== "") &&
+        (value.replacedIosUdids === undefined || isReplacedIosUdidsLike(value.replacedIosUdids)) &&
         (value.installSystemImage === undefined || isInstallSystemImageRequestLike(value.installSystemImage)) &&
         (value.installRuntime === undefined || isInstallRuntimeRequestLike(value.installRuntime)) &&
         isDeviceCommandSourceLike(value.source)
@@ -1395,6 +1411,7 @@ export function isMonitorFromWebviewMessage(value: unknown): value is MonitorFro
     case "codecError":
       return value.scope === "tile" && typeof value.device === "string";
     case "streamRendered":
+    case "tileRecreated":
       return typeof value.device === "string" && value.device !== "";
     case "streamStall":
       return (value.scope === undefined || value.scope === "tile") && typeof value.device === "string" && value.device !== "";

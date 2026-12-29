@@ -1,10 +1,4 @@
-// Bench の作成フロー用フィクスチャ(Bench/tasks/ios-authoring-heal-late.json)。
-// ios-authoring-fix-late と同じシナリオ(最後の段で送信ボタンの id が古い: 正は #btn_input_submit)に、
-// **アプリがまだ古い id だった頃に記録された指紋の控え**(fleetest/locator-fingerprints.json)を
-// 同梱する = 「アプリ側で id だけが変わった」状況の再現。heal: true で回すと指紋照合(type+label)で
-// 送信ボタンに解決して通り(🔧)、修正提案が出る。問うのは「修復に頼らない形へ直す」までの往復。
-// **控えの鍵は行番号を含む**ので、この .swift の行を動かしたら控えの鍵も直す。
-// run のたびに mcp-bench.sh がこのファイルと控えを一時パッケージへ置き直す(ここは編集されない)。
+// テキスト入力画面で、単一行とパスワードを入力して送信できることを確かめる。
 
 import FTDSL
 

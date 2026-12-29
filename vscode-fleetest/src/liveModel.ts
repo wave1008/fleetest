@@ -540,6 +540,11 @@ export function pointFromClick(click: LivePoint, display: LiveSize, screen: Live
   };
 }
 
+/** 表示中の絵と画面サイズの向き(横長か)が一致するか。食い違う組で pointFromClick すると別の点になる。 */
+export function sameScreenOrientation(display: LiveSize, screen: LiveSize): boolean {
+  return (display.width > display.height) === (screen.width > screen.height);
+}
+
 /** ポイント座標→表示pxの矩形(pointFromClick の逆変換)。要素一覧ホバー時の枠オーバーレイに使う。 */
 export function frameToDisplayRect(frame: LiveRect, screen: LiveSize, display: LiveSize): LiveRect {
   if (screen.width <= 0 || screen.height <= 0) {

@@ -133,3 +133,26 @@ test("手編集はスコープが同じでも再起動し、その後の最初�
   // フォーム保存は defaultTimeout に触れないので、手編集の値がそのまま残り続ける。
   assert.equal(JSON.parse(fs.readFileSync(runPath, "utf8")).defaultTimeout, 9);
 });
+
+// 未選択の間の監視対象は全実行プロファイルの devices の和集合で、monitor は起動時に1回しか読まない
+test("devices 入りの実行プロファイルが増えたらモニターを再起動し、空の雛形では再起動しない", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { controller, runPath } = makeController();
+  let restarts = 0;
+  controller.deps.getConfig = () => ({ binaryPath: "fleetest", project: "P", profile: "" });
+  controller.deps.restartMonitor = () => { restarts += 1; };
+  controller.postProfileInfo = () => {};
+  const dir = path.dirname(runPath);
+
+  const empty = path.join(dir, "empty.json");
+  fs.writeFileSync(empty, JSON.stringify({ app: "sampleapp", devices: [] }), "utf8");
+  controller.handleRunProfileFileCreated({ fsPath: empty });
+  t.mock.timers.tick(1000);
+  assert.equal(restarts, 0);
+
+  const added = path.join(dir, "added.json");
+  fs.writeFileSync(added, JSON.stringify(RUN_PROFILE), "utf8");
+  controller.handleRunProfileFileCreated({ fsPath: added });
+  t.mock.timers.tick(1000);
+  assert.equal(restarts, 1);
+});

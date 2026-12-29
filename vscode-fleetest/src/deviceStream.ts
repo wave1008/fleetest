@@ -82,7 +82,9 @@ const MAX_QUICK_FAILURES = 3;
  * 契約の同期相手: Sources/fleetest-simstream/main.m の kFtExitCodecUnavailable。
  * **同じ引数で再起動しても直らない**(実害: 20 タイル構成で VideoToolbox の
  * 圧縮セッションが壊れ、15秒ごとの wedge 再起動を無限に繰り返してタイルが永久に
- * 「接続中」になった)。呼び出し側に mjpeg で張り直させる。 */
+ * 「接続中」になった)。呼び出し側に mjpeg で張り直させる。
+ * **この意味に読むのは codec="h264" のときだけ** —— helper は codec と無関係の失敗(CoreSimulator の互換切れ・
+ * adb 無し)でも 3 を返す。mjpeg の 3 まで張り直すと、待ちも上限も無い起こし直しが続く。 */
 const CODEC_UNAVAILABLE_EXIT_CODE = 3;
 /** Android helper の screenrecord が有限の --time-limit(API 34 未満は 180 秒)を満了した正常終了。
  * 契約の同期相手: Sources/fleetest-androidstream/main.m の kFtExitTimeLimitReached。
@@ -122,7 +124,7 @@ export interface StreamPipelineOptions {
   onConnectionOk(): void;
   /** ストリーミングを継続できず諦めたときに1回だけ呼ぶ(呼び出し側はポーリングへフォールバック)。 */
   onFailure(message: string): void;
-  /** helper が「この機械では h264 が無理」と言って降りたとき(CODEC_UNAVAILABLE_EXIT_CODE)。
+  /** helper が「この機械では h264 が無理」と言って降りたとき(codec="h264" の CODEC_UNAVAILABLE_EXIT_CODE)。
    * **再起動はしない** —— 同じ引数では直らないので、呼び出し側が mjpeg で張り直す。
    * 未定義なら通常の異常終了として扱う(再起動する)。 */
   onCodecUnavailable?(): void;
@@ -254,7 +256,7 @@ export class StreamPipeline implements LiveStreamPipeline {
       }
       // **h264 が無理だと言って降りた場合は再起動しない**(同じ引数では直らない)。
       // 呼び出し側が mjpeg で張り直す = このパイプラインは破棄される
-      if (code === CODEC_UNAVAILABLE_EXIT_CODE && this.options.onCodecUnavailable) {
+      if (code === CODEC_UNAVAILABLE_EXIT_CODE && this.options.codec === "h264" && this.options.onCodecUnavailable) {
         this.options.outputChannel.appendLine(
           `[${this.options.logPrefix}] ${t("live.stream.codecUnavailable")}`);
         this.options.onCodecUnavailable();

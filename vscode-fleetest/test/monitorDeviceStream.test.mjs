@@ -76,7 +76,6 @@ function makeDeps(binaryPath) {
     post: (message) => posts.push(message),
     writeMonitorControl: (cmd) => controls.push(cmd),
     isDeviceStreaming: () => false,
-    getStreamingDeviceIds: () => [],
     notifyMonitorDevices: () => {},
     notifyMachineLocks: () => {},
     isPanelActive: () => true,
@@ -883,5 +882,27 @@ test("同時に落ちた手元の配信の起動し直しも 0.5秒に1本に並
   } finally {
     controller.setVisible(false);
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 抑止は monitor プロセス内の状態。プロセスが入れ替わったら、同じ集合でも送り直す
+test("非表示の間に monitor が入れ替わったら、全台の抑止を送り直す", () => {
+  const { binaryPath } = makeMockBinaryDir();
+  const { deps, controls } = makeDeps(binaryPath);
+  const controller = new MonitorDeviceStreamController(deps);
+  const devices = [
+    { id: "ios:A", name: "A", platform: "ios", state: "offline" },
+    { id: "ios:B", name: "B", platform: "ios", state: "offline" },
+  ];
+  try {
+    controller.applyDevices(devices);
+    controller.setVisible(false);
+    controls.length = 0;
+    controller.applyDevices(devices); // 同じ集合は再送しない
+    assert.equal(controls.length, 0);
+    controller.resyncSuppressFrames();
+    assert.deepEqual(controls.map((c) => [c.cmd, [...c.devices].sort()]), [["suppressFrames", ["ios:A", "ios:B"]]]);
+  } finally {
+    controller.dispose();
   }
 });

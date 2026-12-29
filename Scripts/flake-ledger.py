@@ -7,6 +7,7 @@
 
 - 率は必ず機械別に読む(実測の台帳: 静かなリモート機 0.2%・負荷テストを回す機械 2〜4%。混ぜると環境差がツールの率に見える)
 - 分母の揃え方は docs/results-json.md §フレークの推移を見る。中断・--set 上書き・abortReason・skipKind・小さな run は除く
+  (録画の有無だけの上書き `record` は結果に効かないので除かない。除いた件数は理由ごとに出す)
 - 「毎回落ちる」(キー内で全部赤)は開発中の witness として間欠失敗から外し、件数だけ出す
 - 失敗の束ねは (command, failureKind, 正規化した detail)。製品側の仕分けではないので文言一致で構わない
 """
@@ -14,6 +15,19 @@ import argparse, collections, datetime, glob, json, os, re, sys
 from concurrent.futures import ProcessPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 結果に影響しない `--set` のキー(回帰の包み・e2e*.sh は録画オフを `--set record=false` で渡す)
+HARMLESS_OVERRIDES = {"record"}
+
+
+def run_exclusion(meta):
+    """run ごと除く理由(None = 数える)"""
+    if meta.get("interrupted"):
+        return "interrupted"
+    if set(meta.get("setOverrides") or {}) - HARMLESS_OVERRIDES:
+        return "--set"
+    if meta.get("abortReason"):
+        return "abortReason"
+    return None
 
 
 def read_run(rundir):
@@ -22,7 +36,7 @@ def read_run(rundir):
     except Exception:
         return []
     files = glob.glob(os.path.join(rundir, "scenarios", "*.json"))
-    run_excluded = bool(meta.get("interrupted") or meta.get("setOverrides") or meta.get("abortReason"))
+    run_excluded = run_exclusion(meta)
     anomalies = ",".join(sorted({a.get("kind", "?") for a in meta.get("workerAnomalies") or []}))
     rows = []
     for f in files:
@@ -36,7 +50,7 @@ def read_run(rundir):
         rows.append({
             "project": meta.get("project", ""), "run": meta.get("runID", ""), "profile": meta.get("profile") or "",
             "host": meta.get("host", ""), "runSize": len(files), "anomalies": anomalies,
-            "excluded": run_excluded or bool(d.get("skipKind") or d.get("interrupted")),
+            "excluded": run_excluded or ("skipKind" if d.get("skipKind") else "interrupted" if d.get("interrupted") else None),
             "scenario": d.get("scenarioID", ""), "worker": d.get("worker") or "", "passed": passed,
             "command": first.get("command") or "-", "failureKind": first.get("failureKind") or "-",
             "detail": detail.replace("\n", " "), "startedAt": d.get("startedAt", ""),
@@ -78,14 +92,18 @@ def main():
 
     profiles = set(a.profiles.split(","))
 
-    def keep(r):
-        if r["excluded"] or r["profile"] not in profiles:
+    def in_scope(r):
+        if r["profile"] not in profiles:
             return False
         if labels is not None:
             return True
         return a.since <= r["startedAt"] < a.until and r["runSize"] >= a.min_run_size
 
-    rows = [r for r in rows if keep(r)]
+    scoped = [r for r in rows if in_scope(r)]
+    dropped = collections.Counter(r["excluded"] for r in scoped if r["excluded"])
+    rows = [r for r in scoped if not r["excluded"]]
+    if dropped:
+        print("excluded scenario records: " + ", ".join(f"{k} {v}" for k, v in sorted(dropped.items())))
     if not rows:
         sys.exit("no scenario records matched")
     axis = (lambda r: labels[r["run"]]) if labels is not None and a.by == "label" else \

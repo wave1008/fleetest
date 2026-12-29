@@ -497,3 +497,18 @@ test("空欄の数値欄は押した瞬間に既定値を起点として入れ�
   explicit.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true }));
   assert.equal(explicit.value, "500");
 });
+
+test("クリーンアップ: 使用量だけの応答は、上限とチェックを書き換えない", (t) => {
+  const { window, document } = createWebview();
+  t.after(() => window.close());
+  post(window, RESPONSE);
+  const input = document.getElementById(INPUT_IDS.logsMaxBytes);
+  input.value = "7";
+  const checkbox = document.getElementById("settings-cleanup-enabled");
+  checkbox.checked = false;
+  post(window, { type: "retention", usage: { ...RESPONSE.usage, logs: 5 * 1024 * 1024 } });
+  assert.equal(input.value, "7");
+  assert.equal(checkbox.checked, false);
+  const usage = document.getElementById(`${INPUT_IDS.logsMaxBytes}-usage`).textContent;
+  assert.ok(usage.includes(formatBytes(5 * 1024 * 1024, "MB")), usage);
+});

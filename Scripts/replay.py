@@ -250,8 +250,45 @@ def run_case(mcp, target, case, *args, **kwargs):
         stop()
 
 
+def teardown_steps(case):
+    """ケースの後に必ず撃つ手。`teardown` の欄に、横向きにするケースなら縦へ戻す手を足す(端末の向きは起動し直しても残り、
+    同じ宛先の後ろのケースが横向きで回る)"""
+    steps = list(case.get("teardown", []))
+    if "landscape" in json.dumps([case.get("setup"), case.get("reset"), case.get("forms")], ensure_ascii=False):
+        steps.append(["ft_rotate", {"orientation": "portrait"}])
+    return steps
+
+
+def run_teardown(mcp, target, case, emit):
+    """1手が失敗しても残りを撃つ。失敗の一覧を返す"""
+    errors = []
+    for name, arguments in teardown_steps(case):
+        try:
+            if run_directive(target, name, arguments):
+                continue
+            text, is_error = mcp.tool(name, {**arguments, **target.args})
+            if is_error:
+                errors.append(f"{name}: {text[:240]}")
+        except Exception as error:
+            errors.append(f"{name}: {error}")
+    for error in errors:
+        emit(f"   ⚠️ {case['id']} の後始末が失敗(端末の設定が残っている): {error}")
+    return errors
+
+
 def run_forms(mcp, target, case, rounds_override, emit, record=None, tag=""):
     """tag = 複数宛先のときの " @<宛先>"(行の見分け)。emit = 1行ずつ出す関数"""
+    try:
+        failed_forms = run_rounds(mcp, target, case, rounds_override, emit, record, tag)
+    except BaseException:
+        run_teardown(mcp, target, case, emit)
+        raise
+    if run_teardown(mcp, target, case, emit):
+        raise CannotRun(f"{case['id']} の後始末が失敗(後ろのケースが違う条件で回るので、この宛先は止める)")
+    return failed_forms
+
+
+def run_rounds(mcp, target, case, rounds_override, emit, record, tag):
     failed_forms = 0
     for name, arguments in case.get("setup", []):
         if run_directive(target, name, arguments):

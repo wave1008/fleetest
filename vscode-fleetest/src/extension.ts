@@ -145,6 +145,7 @@ export function activate(context: vscode.ExtensionContext): void {
     outputChannel,
     onResultsApplied: onResultsChanged,
   });
+  testTree.onDidRebuild = () => lastResultsSync.reapply();
   context.subscriptions.push(
     lastResultsSync,
     // 対象プロジェクト切替で last-results の監視先も張り替える(登録時の project で固定なので、
@@ -406,9 +407,13 @@ function registerCommands(
         className = dot >= 0 ? item.id.slice(0, dot) : item.id;
         method = dot >= 0 ? item.id.slice(dot + 1) : undefined;
       }
-      const target = isClass
-        ? t("workbench.delete.targetClass", { className })
-        : t("workbench.delete.targetTest", { label: item.label });
+      // クラス削除はファイルごと消えるので、同居するクラスを確認の文面に出す
+      const others = isClass ? testTree.classNamesInFile(file).filter((name) => name !== className) : [];
+      const target = !isClass
+        ? t("workbench.delete.targetTest", { label: item.label })
+        : others.length === 0
+          ? t("workbench.delete.targetClass", { className })
+          : t("workbench.delete.targetClassWithOthers", { className, others: others.join(", ") });
       const deleteButtonLabel = t("workbench.delete.confirmButton");
       const picked = await vscode.window.showWarningMessage(
         t("workbench.delete.confirmMessage", { target }),

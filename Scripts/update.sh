@@ -3,6 +3,7 @@
 #
 #   bash <TOOL_ROOT>/Scripts/update.sh(pull 後に自分自身を再 exec するので、古いクローンの版から始めてよい)
 #   bash <TOOL_ROOT>/Scripts/update.sh [--work-dir <dir>] [--tool-root <dir>] [--skip-extension] [--skip-skills]
+#     [--skip-mcp] [--skip-entry-point](導入で外した工程は更新でも同じ指定が要る = 記録して引き継がない)
 #
 # やること: install.sh(最新リリースへ移動 → swift build → 拡張 → .mcp.json → 検証ゲート)を再実行し、
 #           更新固有の作業を足す: fleetest project sync(スキルのコピーの更新は install.sh のステップ7.8)・
@@ -39,6 +40,8 @@ Usage: update.sh [options]
   --force            Run everything even without an update (to redo a broken install)
   --skip-extension   Do not reinstall the VSCode extension
   --skip-skills      Do not refresh the skills copied into <work-dir>/.claude/skills
+  --skip-mcp         Do not generate/merge .mcp.json
+  --skip-entry-point Do not write the fleetest block into <work-dir>/AGENTS.md and CLAUDE.md
   --doctor           Print the environment report (fleetest doctor) at the end (off by default)
   --keep-local       Do not auto-discard local changes in the clone
   --verbose          Also print the raw swift build / npm logs to the screen
@@ -64,6 +67,8 @@ while [ $# -gt 0 ]; do
     --verbose) PASS_THROUGH+=(--verbose); shift ;;
     --skip-extension) PASS_THROUGH+=(--skip-extension); shift ;;
     --skip-skills) PASS_THROUGH+=(--skip-skills); shift ;;
+    --skip-mcp) PASS_THROUGH+=(--skip-mcp); shift ;;
+    --skip-entry-point) PASS_THROUGH+=(--skip-entry-point); shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -99,6 +104,12 @@ fi
 # クローンの未追跡資産(TestProjects/ 等)を消す
 TOOL_ROOT="$(cd "$TOOL_ROOT" && pwd -P)" || { echo "error: cannot resolve TOOL_ROOT: $TOOL_ROOT" >&2; exit 1; }
 WORK_DIR="$(cd "$WORK_DIR" && pwd -P)" || { echo "error: cannot resolve WORK_DIR: $WORK_DIR" >&2; exit 1; }
+# **下の reset --hard / clean -fd より前に、fleetest のクローンかを確かめる**(`--tool-root` は無検査で受ける =
+# 別のリポジトリを渡されると、その未 push のコミットと未追跡ファイルが消える。install.sh にも同じ検査がある)
+if [ ! -d "$TOOL_ROOT/Sources/FTScenarioRunner" ]; then
+  echo "❌ $TOOL_ROOT is not a fleetest clone. Nothing was changed." >&2
+  exit 1
+fi
 case "$WORK_DIR" in
   "$TOOL_ROOT"/*)
     echo "❌ WORK_DIR ($WORK_DIR) is inside the fleetest clone ($TOOL_ROOT)." >&2
@@ -176,6 +187,10 @@ if [ "$ALLOW_PULL" = "1" ] && [ "$WORK_DIR" != "$TOOL_ROOT" ] && [ "$KEEP_LOCAL"
       echo "⚠️ The clone has diverged from origin/$branch ($behind behind / $ahead ahead)."
       echo "   Realigning it to origin/$branch — a diverged clone never fast-forwards again,"
       echo "   so every later update would be skipped with only a warning. (--keep-local opts out.)"
+      # **捨てる物を先に出す**(未コミット・未追跡は git から戻せない。install.sh へ委譲した後には残っていない)
+      echo "   Discarding these (previous HEAD $(git -C "$TOOL_ROOT" rev-parse --short HEAD)):"
+      git --no-pager -C "$TOOL_ROOT" log --oneline "origin/$branch..HEAD"
+      git -C "$TOOL_ROOT" status --short
       git -C "$TOOL_ROOT" reset --hard "origin/$branch" >/dev/null 2>&1 \
         || { echo "❌ Update aborted: could not realign $TOOL_ROOT to origin/$branch" >&2; exit 1; }
       # 未追跡も落とす(install.sh の settle_local_changes と同じ理由・同じく -x は付けない)
@@ -200,7 +215,8 @@ fi
 bash "$TOOL_ROOT/Scripts/install.sh" --work-dir "$WORK_DIR" --skip-project --no-next-steps \
   "${PASS_THROUGH[@]+"${PASS_THROUGH[@]}"}"
 INSTALL_STATUS=$?
-if [ "$INSTALL_STATUS" = "1" ]; then
+# 0 と 2(任意ステップのみ失敗)以外は中止(127 = install.sh が無い 等も進めない)
+if [ "$INSTALL_STATUS" != "0" ] && [ "$INSTALL_STATUS" != "2" ]; then
   echo "❌ Update aborted (fix the [fail] above, then re-run)" >&2
   exit 1
 fi
@@ -264,6 +280,8 @@ elif [ -x "$FT" ]; then
   else
     printf '%s\n' "$sync_out"
     echo "⚠️ project sync failed (check it by hand)"
+    # 成功で終えると拡張が「更新できた」と出し、次回は up-to-date で同期が再実行されない
+    INSTALL_STATUS=2
   fi
 fi
 

@@ -177,16 +177,16 @@ code --install-extension vscode-fleetest-<version>.vsix
 |---|---|---|---|
 | `fleetest.binaryPath` | string | `.build/debug/fleetest` | fleetest CLI バイナリのパス。相対パスはワークスペースルート基準で解決される。**存在しなければ PATH から `fleetest` を探す**(ビルド済み `fleetest` を PATH に置いた場合など) |
 | `fleetest.project` | string | `""` | 対象のテストプロジェクト名(`TestProjects/<name>` の `<name>`)。空なら自動判定(`TestProjects/` 直下が1つならそれを使用。複数あれば `project1` を優先し、`project1` も無ければ選択を促す) |
-| `fleetest.profile` | string | `""` | 使用する実行プロファイル名(`TestProjects/<project>/profiles/runs/<name>.json` の `<name>`)。空なら未指定。非空なら実行・デバッグ実行の両方で `platform`/`port`/`serial` の代わりにこちらが使われる。**デバイスモニターの監視対象・「デバイスを全て起動/終了」もこのプロファイルのデバイスに絞られる**(空なら全実行プロファイルのデバイスの和集合が対象)。切り替えてもデバイスの起動状態は変更されない |
-| `fleetest.platform` | `"ios"` \| `"android"` | `"ios"` | 対象プラットフォーム。`fleetest.profile` が空のときだけ使われる |
-| `fleetest.port` | number | `0` | ブリッジ接続ポート。`0` は未指定(CLI 既定値を使用)。`fleetest.profile` が空のときだけ使われる |
-| `fleetest.serial` | string | `""` | Android デバイスのシリアル番号。空は未指定。`fleetest.profile` が空のときだけ使われる |
+| `fleetest.profile` | string | `""` | 使用する実行プロファイル名(`TestProjects/<project>/profiles/runs/<name>.json` の `<name>`)。空なら未指定。実行(dry-run を除く)とデバッグ実行には実行プロファイルが必要で、空のままだと、プロジェクトの実行プロファイルが1つならそれを自動で選び、そうでなければエラーになる(`platform`/`port`/`serial` が効くのは dry-run だけ)。**デバイスモニターの監視対象・「デバイスを全て起動/終了」もこのプロファイルのデバイスに絞られる**(空なら全実行プロファイルのデバイスの和集合が対象)。切り替えてもデバイスの起動状態は変更されない |
+| `fleetest.platform` | `"ios"` \| `"android"` | `"ios"` | 対象プラットフォーム。`fleetest.profile` が空の dry-run でだけ使われる |
+| `fleetest.port` | number | `0` | ブリッジ接続ポート。`0` は未指定(CLI 既定値を使用)。`fleetest.profile` が空の dry-run でだけ使われる |
+| `fleetest.serial` | string | `""` | Android デバイスのシリアル番号。空は未指定。`fleetest.profile` が空の dry-run でだけ使われる |
 | `fleetest.buildBeforeRun` | boolean | `true` | CLI 呼び出し前に Swift ビルドを行うかどうか。`false` なら CLI 呼び出しに `--skip-build` を付与する |
 | `fleetest.lptScheduling` | boolean | `true` | 過去の実測が長いシナリオから先に投入する(LPT)。短いものが末尾の隙間を埋めるため、デバイス台数を増やさずに実行時間が縮む。実績が無いシナリオは先頭に回す。オフにするとシナリオ ID 順で投入する(CLI の `--no-lpt` 相当)。モニターの「設定」タブ→スケジューリングからも切り替えられる |
 | `fleetest.lptHistoryRuns` | number | `5` | LPT が実績として読み込む run の件数(新しい方から)。実績は platform ごとに集計される。大きくすると代表値の安定性は上がるが、実行のたびに読む結果ファイルが増える。設定タブでは常に実際に使う件数が入力欄に入る(空欄や不正値を入れると既定値に戻る) |
 | `fleetest.remoteWaitLock` | number | `3600` | リモートのマシンが他の run で埋まっているとき、空くのを待つ上限(秒)。`0` は待たずに失敗する。モニターの「設定」タブ→「マシン」からも変更できる |
 | `fleetest.remoteCompatCheck` | boolean | `true` | リモートのマシンで実行する前(dry-run を除く)に、各マシンの git リビジョンとツールチェーンが手元と一致するかを確認し、ずれていれば先に更新するかそのまま実行するかを尋ねる |
-| `fleetest.heal` | boolean | `false` | 実行時にロケータの指紋照合による自己修復(`--set heal=true`)を有効にする。実行完了後、修復候補があれば確認パネルが開き、承認するとソースに反映される(詳細は下記「自己修復(heal)と修復候補の確定」) |
+| `fleetest.heal` | boolean | `false` | 実行時にロケータの指紋照合による自己修復(`--set heal=true`)を有効にする。実行完了後、直したセレクタは run の終わりにシナリオのソースへ確認なしで書き戻され、件数の通知が出る(git の差分で確認する)。`false` のときは実行プロファイルの `heal`(既定 `true`)に従う(詳細は下記「自己修復(heal)と通知」) |
 | `fleetest.monitorInterval` | number | `2` | デバイスモニターの更新間隔(秒)。`0.5` 未満は `0.5` として扱われる |
 | `fleetest.monitorMaxWidth` | number | `960` | デバイスモニターのフレーム画像の長辺px(240〜1600)。大きいほど鮮明だが転送量が増える |
 | `fleetest.monitorDeviceFilter` | `"all"` \| `"running"` | `"all"` | デバイスモニターがタイル表示するデバイスの範囲。`running` は監視スコープのうち起動中(未起動以外)のみを表示する。通常はモニターのプロファイルドロップダウンで「(起動中のデバイス)」を選ぶと `fleetest.profile=""` とセットで設定される(監視スコープ自体は変えない表示フィルタ) |
@@ -474,7 +474,7 @@ JSON→Diagnostic への変換ロジック自体は vscode 非依存の `src/pro
   保持し、超えた分は古い行から破棄されます。
 - 並列実行中は、実行中のワーカーに対応するデバイスタイルに「実行中」バッジが表示されます
   (そのワーカーの `scenarioStarted`〜`scenarioFinished` の間)。
-- 逐次実行(`fleetest.profile` 未設定、または dry-run/デバッグ実行)では worker 情報を伴わない
+- 逐次実行(dry-run/デバッグ実行)では worker 情報を伴わない
   ため、「全体」という1本のレーンにまとめて表示されます。
 
 ## 自己修復(heal)と通知
@@ -669,7 +669,7 @@ F5 で Extension Development Host を起動した状態(またはパッケージ
 5. バイナリが見つからない状態(例えば `fleetest.binaryPath` を存在しないパスに変更する)で
    再読込すると、`swift build --product fleetest` を促す警告通知が表示されることを確認する。
 
-### Run 実行(`fleetest.profile` 未設定 = platform/port/serial 直接指定)
+### Run 実行
 
 6. テストビューでシナリオ(または class/folder/全体)を選び、「実行」ボタン横の
    ドロップダウン(またはプロファイル選択)から **「実行 (dry-run)」** を選んで実行する
@@ -801,14 +801,14 @@ F5 で Extension Development Host を起動した状態(またはパッケージ
     表示されるレーンがそのデバイスのものだけに絞り込まれることを確認する。複数タイルを
     選択すると選択数分のレーンが表示され、グリッドビューの見出し行の台数が選択数に変わることを確認する。
     タイルが無い空きエリアをクリックすると選択が全解除され、デバイスのレーンが消えることを確認する。
-30. `fleetest.profile` を設定せずに(または dry-run で)「実行」すると、ワーカー別ではなく
+30. 「実行 (dry-run)」を実行すると、ワーカー別ではなく
     「全体」という1本のレーンにまとめて実行ログが表示されることを確認する。
 
 ### 自己修復(heal)
 
 31. `.vscode/settings.json` に `"fleetest.heal": true` を設定し、ロケータが一致しなくなる
     シナリオ(あらかじめ対象要素のセレクタをソース側だけ変えておく等)を「実行」する。
-    実行完了後、「自己修復で N 件のセレクタを直し、シナリオに書き戻しました」の通知が出ることを確認する。
+    実行完了後、「自己修復で N 件のセレクタを直しました。…」の通知が出ることを確認する。
 32. 通知の「変更を表示」を押すとソース管理ビューが開き、対象の `.swift` ファイルの該当行のセレクタが
     書き換わっていることを確認する。
 33. 「実行 (dry-run)」では `--set heal=true` が付与されず通知も出ないことを確認する。

@@ -37,6 +37,8 @@ const notSpecific = [
   { framework: "React Native", page: "commands/state_assertion", text: /checkbox, checked/ },
   // 注記の一覧の説明で、SwiftUI / UIKit の書き方は変わらない(注記が付かないことが多い Compose・Flutter だけに載せている)
   { framework: "SwiftUI", page: "commands/navigation", text: /back-closed-layer/ },
+  // 括弧の例外(ページ上の欄では失敗しない)で名前が出るだけ
+  { framework: "WebView", page: "writing/ui_component_patterns", text: /ACTION_SET_TEXT/ },
 ];
 
 /** ページを ## ごとに { heading, caveats, components }(どちらもリンク先の列)へ分ける */

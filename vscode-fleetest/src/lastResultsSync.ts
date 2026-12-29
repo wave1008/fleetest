@@ -38,6 +38,8 @@ export interface LastResultsSync extends vscode.Disposable {
    * 旧 watch を閉じてから張り直し、スナップショットも捨てて(5 SUT はシナリオ ID を共有するので
    * 旧プロジェクトの値と差分を取ると誤る)初回反映をやり直す。 */
   reconfigure(): void;
+  /** ツリーを作り直した後に呼ぶ。アイテムが無くて反映できなかった結果を反映し直す。 */
+  reapply(): void;
 }
 
 /** snapshot の scenarioIds 分のエントリを current の値へ揃える(in-place)。
@@ -73,19 +75,12 @@ export function diffLastResults(
   return changed;
 }
 
-function findLeaf(items: vscode.TestItemCollection, id: string): vscode.TestItem | undefined {
-  let found: vscode.TestItem | undefined;
+function indexItems(items: vscode.TestItemCollection, index: Map<string, vscode.TestItem>): Map<string, vscode.TestItem> {
   items.forEach((item) => {
-    if (found) {
-      return;
-    }
-    if (item.id === id) {
-      found = item;
-    } else if (item.children.size > 0) {
-      found = findLeaf(item.children, id);
-    }
+    index.set(lookupKey(item.id), item);
+    indexItems(item.children, index);
   });
-  return found;
+  return index;
 }
 
 /** レポートが見つかれば fleetest.openScenarioReport(runHandler.ts)へのリンク付きメッセージ、
@@ -126,7 +121,10 @@ function hasAnyLeaf(items: vscode.TestItemCollection): boolean {
 export function registerLastResultsSync(deps: LastResultsSyncDeps): LastResultsSync {
   const { controller, workspaceRoot, getConfig, isGuiRunActive, outputChannel, onResultsApplied } = deps;
 
+  // applied はツリーのアイテムへ反映できた分だけ進める(一覧の取得前・フィルターで隠れた分を失わない)。
+  // notified は onResultsApplied の判定用で、ツリーの有無に依らず進める
   let appliedSnapshot: Map<string, ResultState> = new Map();
+  let notifiedSnapshot: Map<string, ResultState> = new Map();
   let fsWatcher: fs.FSWatcher | undefined;
   let dirRetryTimer: ReturnType<typeof setInterval> | undefined;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -141,18 +139,23 @@ export function registerLastResultsSync(deps: LastResultsSyncDeps): LastResultsS
       return;
     }
     const current = readAllResults(lastResultsDir(workspaceRoot, resolution.project));
+    const fresh = diffLastResults(current, notifiedSnapshot).length > 0;
+    notifiedSnapshot = current;
+    // CodeLens はツリーの leaf 解決を経ずストアを直接読むため、matches が空でも呼ぶ。
+    if (fresh) {
+      onResultsApplied?.();
+    }
     const changed = diffLastResults(current, appliedSnapshot);
-    appliedSnapshot = current;
     if (changed.length === 0) {
       return;
     }
-    // CodeLens はツリーの leaf 解決を経ずストアを直接読むため、matches が空でも呼ぶ。
-    onResultsApplied?.();
+    const items = indexItems(controller.items, new Map());
     const matches: Array<{ item: vscode.TestItem; state: ResultState }> = [];
     for (const { id, state } of changed) {
-      const item = findLeaf(controller.items, id);
+      const item = items.get(id);
       if (item) {
         matches.push({ item, state });
+        appliedSnapshot.set(id, state);
       }
     }
     if (matches.length === 0) {
@@ -253,10 +256,15 @@ export function registerLastResultsSync(deps: LastResultsSyncDeps): LastResultsS
       }
       const current = readAllResults(lastResultsDir(workspaceRoot, resolution.project));
       absorbIntoSnapshot(appliedSnapshot, current, executedScenarioIds);
+      absorbIntoSnapshot(notifiedSnapshot, current, executedScenarioIds);
+    },
+    reapply(): void {
+      scheduleTick();
     },
     reconfigure(): void {
       stopWatching();
       appliedSnapshot = new Map();
+      notifiedSnapshot = new Map();
       startWatching();
     },
     dispose(): void {

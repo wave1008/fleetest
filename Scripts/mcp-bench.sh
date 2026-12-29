@@ -119,7 +119,9 @@ fi
 if [ ${#VARIANT_NAMES[@]} -eq 0 ]; then VARIANT_NAMES=(full); VARIANT_SPECS=(""); fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-[ -n "$OUT" ] || OUT="$ROOT/.fleetest/bench/$STAMP"
+# 同じ秒に起こした並列の run が同じ出力先を使わないように pid を足す
+[ -n "$OUT" ] || OUT="$ROOT/.fleetest/bench/$STAMP-$$"
+[ ! -e "$OUT/index.json" ] || die "出力先に前の run の結果がある: $OUT(--out を変える)"
 mkdir -p "$OUT"
 # **絶対パスへ正規化する**: run は `cd "$CWD"` してから claude を起動するので、相対の
 # `--mcp-config` は cwd 側で解決されて必ず見つからない。それでも claude は 1 イベントも
@@ -152,7 +154,8 @@ CWD="$BENCH_HOME/cwd"
 # (集計の isolated 列は false になり「まっさらな読み手ではない」が出る = 写したスキルの分だけ。他のスキル・メモリは入らない)
 if [ -n "$SKILL" ]; then
   [ -f "$TOOL_ROOT/.claude/skills/$SKILL/SKILL.md" ] || die "スキルが無い: $TOOL_ROOT/.claude/skills/$SKILL"
-  CWD="$BENCH_HOME/cwd-skill-$SKILL-$(printf '%s' "$TOOL_ROOT" | shasum | cut -c1-8)"
+  # --device ごとに分ける(並列の run が互いの .claude/skills を消さない)
+  CWD="$BENCH_HOME/cwd-skill-$SKILL-$(printf '%s' "$TOOL_ROOT" | shasum | cut -c1-8)${DEVICE:+-$(printf '%s' "$DEVICE" | shasum | cut -c1-8)}"
   rm -rf "$CWD/.claude/skills"; mkdir -p "$CWD/.claude/skills"
   cp -R "$TOOL_ROOT/.claude/skills/$SKILL" "$CWD/.claude/skills/"
 fi
@@ -183,11 +186,6 @@ prune_orphan_pkgs() {
     rm -rf "$dir"
   done
 }
-if [ "$DRY_RUN" = 0 ]; then
-  mkdir -p "$(dirname "$PKG")"
-  printf '%s\n' "$TOOL_ROOT" > "$(dirname "$PKG")/tool-root"
-  prune_orphan_pkgs
-fi
 has_authoring=0
 for id in "${TASKS[@]}"; do
   if [ "$(task_field "$TASK_DIR/$id.json" kind)" = authoring ]; then
@@ -196,6 +194,31 @@ for id in "${TASKS[@]}"; do
 done
 [ "$has_authoring" = 0 ] || [ "$(basename "$TOOL_ROOT")" = fleetest ] \
   || die "--tool-root のディレクトリ名は fleetest にする(SPM がパス依存を名前で識別する): $TOOL_ROOT"
+
+# 作成フローの作業場所は対象のクローンごとに1つで、run のたびにシナリオを置き直す。同時に使う2本目は断る
+acquire_lock() {
+  local lock="$1" owner
+  if ! mkdir "$lock" 2>/dev/null; then
+    owner="$(cat "$lock/pid" 2>/dev/null || true)"
+    # pid がまだ書かれていない = 取った直後の相手がいる
+    if [ -z "$owner" ] || kill -0 "$owner" 2>/dev/null; then
+      die "作業場所は別の mcp-bench が使っている(pid ${owner:-不明}): $lock(残骸なら消す)"
+    fi
+    rm -rf "$lock"
+    mkdir "$lock" 2>/dev/null || die "作業場所のロックを取れない: $lock"
+  fi
+  echo "$$" > "$lock/pid"
+}
+if [ "$DRY_RUN" = 0 ]; then
+  mkdir -p "$(dirname "$PKG")"
+  if [ "$has_authoring" = 1 ]; then
+    PKG_LOCK="$(dirname "$PKG")/in-use"
+    acquire_lock "$PKG_LOCK"
+    trap 'rm -rf "$PKG_LOCK"' EXIT
+  fi
+  printf '%s\n' "$TOOL_ROOT" > "$(dirname "$PKG")/tool-root"
+  prune_orphan_pkgs
+fi
 # 外部パッケージは一度作れば使い回す(.build が温まる)。`fleetest init` は受け手向けに
 # .claude/(スキル・許可)と .vscode/ を置くが、**まっさらな読み手**には要らないので消す
 if [ "$has_authoring" = 1 ] && [ "$DRY_RUN" = 0 ] && [ ! -f "$PKG/Package.swift" ]; then

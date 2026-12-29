@@ -1744,3 +1744,22 @@ test("updateAppProfileInObject: リポジトリのアプリプロファイル全
   }
   assert.ok(count > 0, "アプリプロファイルが1つも読めていない");
 });
+
+// 同じ機械に同名の実体が2つ(OS の版違い等)。実体を消した後は識別子で引く = 残った実体の登録を外さない
+test("removeDeviceFromRunProfile: 識別子があるときは同名の別の実体を外さず、登録名が違っても外す", () => {
+  const profile = {
+    devices: [
+      { platform: "ios", machine: "local", name: "iPhone", udid: "A" },
+      { platform: "ios", machine: "local", name: "iPhone (2)", udid: "B" },
+      { platform: "android", machine: "local", name: "Pixel", avd: "Pixel_1" },
+      { platform: "ios", machine: "local", name: "手書き" },
+    ],
+  };
+  const names = (key) => removeDeviceFromRunProfile(profile, key).object.devices.map((d) => d.name);
+
+  assert.deepEqual(names({ platform: "ios", name: "iPhone", identifier: "B" }), ["iPhone", "Pixel", "手書き"]);
+  assert.deepEqual(names({ platform: "ios", name: "iPhone", identifier: "C" }), ["iPhone", "iPhone (2)", "Pixel", "手書き"]);
+  assert.deepEqual(names({ platform: "android", name: "別名", identifier: "Pixel_1" }), ["iPhone", "iPhone (2)", "手書き"]);
+  // 識別子を持たない登録は名前で引く
+  assert.deepEqual(names({ platform: "ios", name: "手書き", identifier: "C" }), ["iPhone", "iPhone (2)", "Pixel"]);
+});

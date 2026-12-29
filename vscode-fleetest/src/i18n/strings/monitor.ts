@@ -268,6 +268,10 @@ export const monitorStrings = {
     ja: "[monitor] ライブ配信を止めました({reasons})— タイルの更新も止まります。見える状態に戻すと再開します",
     en: "[monitor] Live streams stopped ({reasons}) — tiles stop updating too. They resume when the monitor is visible again",
   },
+  "monitor.webviewMessageRejected": {
+    ja: "[monitor] 検証に通らない webview のメッセージを捨てました(type: {type})",
+    en: "[monitor] Dropped a webview message that failed validation (type: {type})",
+  },
   "monitor.deviceStream.resumedVisible": {
     ja: "[monitor] モニターが見える状態に戻りました — ライブ配信を再開します",
     en: "[monitor] The monitor is visible again — resuming live streams",

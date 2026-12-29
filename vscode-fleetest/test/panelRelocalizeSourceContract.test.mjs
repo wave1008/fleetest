@@ -43,3 +43,12 @@ test("MonitorPanelController.relocalize(): 未生成ガード → html 再構築
   assert.notEqual(restartIdx, -1, "restartAllStreams でのタイル配信の張り直しが無い");
   assert.ok(renderIdx < restartIdx, "restartAllStreams は html 再構築の後に呼ぶこと");
 });
+
+// 名前入力欄は webview の中にあり、閉じる・作り直すと応答が来ない。解かないと project の4操作が効かないまま
+test("MonitorPanelController: パネルを閉じる・relocalize() で名前入力の応答待ちを解く", () => {
+  assert.match(extractVoidMethodBody(monitorSrc, "relocalize"), /this\.profiles\.disposePendingNameInput\(\)/);
+  const start = monitorSrc.indexOf("panel.onDidDispose(() => {");
+  assert.notEqual(start, -1);
+  const body = monitorSrc.slice(start, monitorSrc.indexOf("\n    });", start));
+  assert.match(body, /this\.profiles\.disposePendingNameInput\(\)/);
+});

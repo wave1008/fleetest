@@ -8,7 +8,7 @@
 #   止める前の門(DeviceBooter.shutdownOne)が断る
 # - **数えるのは台の起動時刻より後に段2を終えた回帰**(`.fleetest/regress/<時刻>/stage2.timed.log` の mtime)。数えの控えを持たない =
 #   真っ白での起動し直し・Mac の再起動・他のセッションの起動し直しで自然に0へ戻る。起動時刻は回帰の終わりの machine-state の devices
-import json, os, shlex, subprocess, time
+import json, os, re, shlex, subprocess, time
 
 # 回(プラットフォームごと)。根拠: 最近の回帰は1日 4〜9 回なので 4 回 ≈ 半日(上のメモリの戻り方の観測は 1.5 時間と 12 時間の2点だけ)。
 # 仮の値(ユーザー決定 2026-12-10)= machine-state の devices(Simulator のプロセス数・Emulator の RSS)がたまったら見直す。
@@ -180,8 +180,41 @@ def wait_previous(root):
     print(f"   待った時間 {time.time() - began:.0f}s")
 
 
+def failed_machine(event):
+    """api start-all-devices の NDJSON の1件が失敗の知らせなら、その機械の名前。違えば None。
+    リモートの失敗と一部の台の失敗は終了コードに出ず、machineFailed か ❌ の log 行にしか出ない。
+    中継された log 行には machine の欄が無く、文言の先頭の `[機械]` が名乗り(RemoteDeviceFanout)"""
+    if not isinstance(event, dict):
+        return None
+    machine = event.get("machine")
+    if event.get("kind") == "machineFailed":
+        return machine or "local"
+    message = event.get("message")
+    if event.get("kind") != "log" or not isinstance(message, str) or "❌" not in message:
+        return None
+    relayed = re.match(r"\[([^\]]+)\] ", message)
+    return machine or (relayed.group(1) if relayed else "local")
+
+
+def log_failures(path):
+    """起動し直しのログで失敗を知らせた機械(名前順)。読めなければ []"""
+    found = set()
+    try:
+        with open(path, errors="replace") as f:
+            for line in f:
+                try:
+                    machine = failed_machine(json.loads(line))
+                except ValueError:
+                    continue
+                if machine:
+                    found.add(machine)
+    except OSError:
+        pass
+    return sorted(found)
+
+
 def report_previous_failure(root):
-    """前の起動し直しの失敗(device-restart.done の exit が0でない)を1回だけ言う(裏で走るので誰も見ていない)"""
+    """前の起動し直しの失敗(終了コードが0でない・ログに失敗の知らせがある)を1回だけ言う(裏で走るので誰も見ていない)"""
     path = marker_path(root)
     try:
         with open(path) as f:
@@ -192,8 +225,10 @@ def report_previous_failure(root):
             codes = [line.strip() for line in f if line.strip()]
     except (OSError, ValueError, KeyError, TypeError):
         return
-    if any(code != "exit=0" for code in codes):
-        print(f"   ⚠️ 前の回帰の終わりのデバイスの起動し直しに失敗がありました({' '.join(codes)})。"
+    machines = log_failures(marker.get("log", ""))
+    if machines or any(code != "exit=0" for code in codes):
+        where = f"・失敗した機械: {', '.join(machines)}" if machines else ""
+        print(f"   ⚠️ 前の回帰の終わりのデバイスの起動し直しに失敗がありました({' '.join(codes)}{where})。"
               f"ログ: {os.path.relpath(marker.get('log', ''), root)}")
     marker["reported"] = True
     with open(path, "w") as f:

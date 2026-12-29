@@ -13,7 +13,7 @@ import {
   buildRecordingTree,
   buildScenarioDevices,
   buildScenarioDevicesFromRecords,
-  firstRecordingEntryByScenario,
+  firstRecordingEntryByKey,
   groupTreeByClass,
   extractScenarioFailureSource,
   extractScenarioTreeSource,
@@ -240,11 +240,9 @@ export class MonitorRecordingsController {
     if (details.length === 0) {
       return null;
     }
-    // scenarioID ごとに最初にマッチしたエントリの動画だけ webview URI 化する(revive 再実行での
-    // 重複 scenarioID は recordingsModel.ts 側と同じ「最初の1件」規約)。**束ねたセッションでは
-    // run を跨いでも同じ規約**(1シナリオは1つの機械で走るので通常は衝突しない)
+    // 鍵(recordingKey)ごとに最初のエントリの動画だけ webview URI 化する。**束ねたセッションの鍵は run ごとに
+    // 分ける** —— 同じ名前のデバイスが別の機械にいると、同じ鍵が別の実行を指す
     const videos: RecordingScenarioVideo[] = [];
-    const seenScenarios = new Set<string>();
     const errors: RecordingErrorEntry[] = [];
     const devices: RecordingScenarioDevice[] = [];
     const treeScenarios: RecordingTreeScenario[] = [];
@@ -252,28 +250,25 @@ export class MonitorRecordingsController {
     let clipsAttempted: number | null = null;
     let clipsFailed: number | null = null;
     let sourcesFailed: number | null = null;
-    for (const detail of details) {
-      for (const [scenarioID, entry] of firstRecordingEntryByScenario(detail.index.recordings)) {
-        if (seenScenarios.has(scenarioID)) {
-          continue;
-        }
+    for (const [runIndex, detail] of details.entries()) {
+      const scoped = <T extends { readonly key: string }>(item: T): T => ({ ...item, key: `${runIndex}|${item.key}` });
+      for (const [key, entry] of firstRecordingEntryByKey(detail.index.recordings)) {
         const videoUri = this.deps.videoWebviewUri(path.join(detail.runDir, entry.file));
         if (videoUri) {
-          seenScenarios.add(scenarioID);
-          videos.push({ scenarioID, videoUri });
+          videos.push(scoped({ key, scenarioID: entry.scenarioID, videoUri }));
         }
       }
       const failureSources = detail.scenarios
         .map(extractScenarioFailureSource)
         .filter((s): s is NonNullable<typeof s> => s !== null);
-      errors.push(...buildRecordingErrorEntries(failureSources, detail.index.recordings));
+      errors.push(...buildRecordingErrorEntries(failureSources, detail.index.recordings).map(scoped));
       const treeSources = detail.scenarios
         .map(extractScenarioTreeSource)
         .filter((s): s is NonNullable<typeof s> => s !== null);
-      treeScenarios.push(...buildRecordingTree(treeSources, detail.index.recordings));
+      treeScenarios.push(...buildRecordingTree(treeSources, detail.index.recordings).map(scoped));
       devices.push(...(detail.recorded
         ? buildScenarioDevices(detail.index.recordings, detail.machine)
-        : buildScenarioDevicesFromRecords(detail.scenarios, detail.machine)));
+        : buildScenarioDevicesFromRecords(detail.scenarios, detail.machine)).map(scoped));
       if (detail.machine !== null && !machines.includes(detail.machine)) {
         machines.push(detail.machine);
       }

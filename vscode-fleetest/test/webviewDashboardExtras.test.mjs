@@ -1279,3 +1279,25 @@ test("実行履歴: 未実行・対象外は合格/失敗の印にしない。�
   const marks = [...window.document.querySelectorAll("#trend-body tbody tr")].map((tr) => tr.querySelectorAll("td")[2].textContent);
   assert.deepEqual(marks, ["⏭ 未実行", "⏭ 未実行", "⏭ 未実行", "– 対象外", "❌"]);
 });
+
+test("途中で止まった run は「直近の実行」と run 詳細にも中断の印と理由を出す", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  const run = { ...RUN, total: 0, passed: 0, failed: 0, abortReason: "bridge did not start" };
+  sendToWebview({ type: "dashboard", message: { type: "data", payload: basePayload({ runs: [run] }) } });
+  const row = window.document.querySelector("#table-runs-body tr");
+  const mark = row.querySelector(".run-stopped");
+  assert.match(mark.textContent, /中断/);
+  assert.match(mark.getAttribute("data-hover-tip") ?? mark.title, /bridge did not start/);
+  row.click();
+  sendToWebview({ type: "dashboard", message: { type: "runDetail",
+    payloads: [{ schemaVersion: 1, project: "P", run, scenarios: [] }] } });
+  assert.match(window.document.querySelector("#run-detail-body .detail-stop-reason").textContent, /bridge did not start/);
+});
+
+test("最後まで走った run には中断の印を出さない", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  sendToWebview({ type: "dashboard", message: { type: "data", payload: basePayload() } });
+  assert.equal(window.document.querySelector("#table-runs-body .run-stopped"), null);
+});

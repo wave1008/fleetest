@@ -17,6 +17,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runAfterInstall } from "../src/installGate";
+import { MonitorDeviceCreateOps } from "../src/monitorDeviceCreateOps";
 import { MonitorDeviceOps } from "../src/monitorDeviceOps";
 import {
   firstLine,
@@ -1181,4 +1182,21 @@ test("installed-devices は撃ち直した後に届く古い応答を返さな�
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("batchCreateDevices: iOS の上書きが成功した台は、古い udid の差し替えを頼む(上書きでない台は頼まない)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleetest-deviceops-replace-"));
+  const binaryPath = path.join(dir, "fleetest");
+  const finished = JSON.stringify({ kind: "finished", ok: true, error: null, device: { avd: null, udid: "SIM-NEW", name: "a" } });
+  fs.writeFileSync(binaryPath, `#!/bin/sh\necho '${finished}'\n`, { mode: 0o755 });
+  const { deps, posts } = makeDeps(binaryPath);
+  const replaced = [];
+  deps.replaceRegisteredIosUdid = (oldUdids, udid, machine) => replaced.push({ oldUdids, udid, machine });
+  const createOps = new MonitorDeviceCreateOps(deps);
+  await createOps.createBatchSerially({
+    type: "batchCreateDevices", platform: "ios", names: ["a", "b"], model: "m", os: "o",
+    overwriteNames: ["a"], replacedIosUdids: { a: ["SIM-OLD"], b: ["SIM-KEEP"] }, source: { kind: "local" },
+  });
+  assert.equal(posts.filter((m) => m.type === "batchCreateProgress" && m.state === "ok").length, 2);
+  assert.deepEqual(replaced, [{ oldUdids: ["SIM-OLD"], udid: "SIM-NEW", machine: undefined }]);
 });

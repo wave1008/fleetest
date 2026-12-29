@@ -3,7 +3,10 @@
   "finding": "撃つ前の守りが tap と ft_type にしか無く、ft_batch の ref なし入力(別アプリが前面)と doubleTap・長押し・要素のドラッグ(キーボードの下)が素通りして別アプリの欄を書き換え・キーを押した(pixel F1・F3 / emu F1 / se3 F1)",
   "platform": "android",
   "redConfirmed": true,
-  "redNote": "別アプリは am start で前面に出す(ft_launch で出すとセッションの起動アプリ自体が変わり、前面は別アプリにならない)。キーボードの下は wm size 1080x2000 で作る(RN は窓が縮まないので #btn_input_clear の中心がキーボードの下に入る)。各形の末尾で wm size reset で戻す。途中で回せず止まったら手で戻す。修正前(13:02 の本線の fleetest-mcp)で 3/3 赤を確かめたのは6形。キーボードの下の ft_double_tap ref・ft_drag fromRef・ft_pinch ref の3形は修正前から断る(赤にならない)= 回帰の見張り。バーに覆われた形(pixel F3)は Emulator の RN ではキーボード中にタブが木から消えるので作れない",
+  "redNote": "別アプリは am start で前面に出す(ft_launch で出すとセッションの起動アプリ自体が変わり、前面は別アプリにならない)。キーボードの下は wm size 1080x2000 で作る(RN は窓が縮まないので #btn_input_clear の中心がキーボードの下に入る)。各形の末尾で wm size reset で戻す。途中で抜けた回は teardown が戻す。修正前(13:02 の本線の fleetest-mcp)で 3/3 赤を確かめたのは6形。キーボードの下の ft_double_tap ref・ft_drag fromRef・ft_pinch ref の3形は修正前から断る(赤にならない)= 回帰の見張り。バーに覆われた形(pixel F3)は Emulator の RN ではキーボード中にタブが木から消えるので作れない",
+  "teardown": [
+    ["$adb", {"args": ["shell", "wm", "size", "reset"], "seconds": 1}]
+  ],
   "setup": [
     [
       "ft_launch",

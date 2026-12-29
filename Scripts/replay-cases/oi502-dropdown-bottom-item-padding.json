@@ -3,7 +3,7 @@
   "finding": "Android: 横向きの CMP のメニューで容器の下端に切れた最下項目を tap → 見えている部分の中心が容器の送られない内側の余白(8dp)に落ち、何も選ばれないまま ✅",
   "platform": "android",
   "redConfirmed": true,
-  "redNote": "直しの無い版(HEAD 10559456b の fleetest-mcp)で 3/3 周赤・直し入りで 3/3 周緑(2026-12-03・Pixel 4a)。Pixel 4a(物理端末・ジェスチャーの帯が項目に掛からない)で回す。Pixel 3a は中心が下端のジェスチャの帯に入り、帯の上へずらした点がたまたま当たるので直しの前から緑(赤を確かめる台にならない)。終わったら ft_rotate portrait で戻す(replay は戻さない)",
+  "redNote": "直しの無い版(HEAD 10559456b の fleetest-mcp)で 3/3 周赤・直し入りで 3/3 周緑(2026-12-03・Pixel 4a)。Pixel 4a(物理端末・ジェスチャーの帯が項目に掛からない)で回す。Pixel 3a は中心が下端のジェスチャの帯に入り、帯の上へずらした点がたまたま当たるので直しの前から緑(赤を確かめる台にならない)",
   "setup": [
     ["ft_launch", { "bundleId": "com.ftester.e2ex" }],
     ["ft_rotate", { "orientation": "landscape" }]

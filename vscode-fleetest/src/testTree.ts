@@ -54,6 +54,8 @@ export class FleetestTestTree implements vscode.Disposable {
   private lastScenarios: ScenarioInfo[] = [];
   /** 直近の list-scenarios 結果。フィルター切替時に CLI を叩き直さず再構築するために保持する。 */
   private lastData: ListScenariosResult | undefined;
+  /** ツリーを作り直すたびに呼ぶ(extension.ts が last-results の反映し直しを繋ぐ)。 */
+  onDidRebuild?: () => void;
   /** run 中に来たプロジェクト切替を run 終了まで持ち越す旗(notePendingProjectSwitch)。 */
   private projectSwitchPending = false;
 
@@ -74,6 +76,17 @@ export class FleetestTestTree implements vscode.Disposable {
   /** 直近の refresh() で取得したシナリオ一覧(file は絶対パス)。未取得なら空配列。 */
   get scenarios(): readonly ScenarioInfo[] {
     return this.lastScenarios;
+  }
+
+  /** そのファイルに定義されたテストクラス名(空クラスを含む。失敗フィルターに関わらず全件)。 */
+  classNamesInFile(file: string): string[] {
+    const fromScenarios = this.lastScenarios
+      .filter((scenario) => scenario.file === file)
+      .map((scenario) => scenario.id.split(".")[0] ?? scenario.id);
+    const fromEmpty = (this.lastData?.emptyClasses ?? [])
+      .filter((empty) => empty.file === file)
+      .map((empty) => empty.className);
+    return [...new Set([...fromScenarios, ...fromEmpty])];
   }
 
   /** showOnlyFailedTests の切替・実行結果の変化後に、CLI を叩き直さず直近データからツリーを
@@ -335,5 +348,6 @@ export class FleetestTestTree implements vscode.Disposable {
     }
 
     unhideAllTests();
+    this.onDidRebuild?.();
   }
 }

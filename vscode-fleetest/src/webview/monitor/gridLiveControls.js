@@ -244,12 +244,13 @@ function showError(text, neutral = false) {
   relayoutPreviewsForResize();
 }
 
-/** 送れたら true(操作の最中・1台表示でないときは送らない。観測の最中は送る = operationBlocked) */
-function postAction(action) {
+/** 送れたら true(操作の最中・1台表示でないときは送らない。観測の最中は送る = operationBlocked)。
+ *  clearError: 自動の撮り直しは false = 直前の操作の失敗の文言(「もう一度押さない」の案内)を消さない */
+function postAction(action, clearError = action.type !== 'refreshSnapshot') {
   if (!target || operationBlocked()) {
     return false;
   }
-  showError('');
+  if (clearError) { showError(''); }
   const remote = liveRemoteTargetFor(target.id);
   vscode.postMessage({ type: 'gridLiveAction', id: target.id, action, ...(remote ? { remote } : {}) });
   // 「更新」以外は画面を変える操作 = パネルの枠を消す(gridLivePanel.js の枠の鮮度)

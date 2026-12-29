@@ -461,6 +461,10 @@ def build_units(opts, table, selected):
 
 
 def main():
+    # 最初に登録する。親の bash が `&` で起こした子は SIGINT 無視で始まるので、登録より前の中断は捨てられる
+    signal.signal(signal.SIGINT, _on_signal)
+    signal.signal(signal.SIGTERM, _on_signal)
+    signal.signal(signal.SIGHUP, _on_signal)
     sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("--table", required=True)
@@ -557,10 +561,9 @@ def main():
             print(f"→ Scripts/align.sh {' '.join(bad)} を回してから、もう一度。手元だけで回すなら --local-only")
             return 1
 
+    if _interrupted:   # 見積もり・リモートの確認の間に止められた = レーンを立てない
+        return 130
     os.makedirs(opts.log_dir, exist_ok=True)
-    signal.signal(signal.SIGINT, _on_signal)
-    signal.signal(signal.SIGTERM, _on_signal)
-    signal.signal(signal.SIGHUP, _on_signal)
     runner.sched = Scheduler(units, set(lanes))
     for u in units:
         if u.kind == "control" and not u.can:

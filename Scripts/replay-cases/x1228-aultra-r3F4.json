@@ -1,8 +1,12 @@
 {
   "id": "x1228-aultra-r3F4",
-  "finding": "Android の Flutter で、2行に折り返した文中リンクへの linkText のタップが行の境目(リンクの字の外)を押して ✅(2026-12-28 の探索 aultra r3 F4。DSL 7/7・MCP 2/2)。撃った後は font_scale を 1.0 へ戻す",
+  "finding": "Android の Flutter で、2行に折り返した文中リンクへの linkText のタップが行の境目(リンクの字の外)を押して ✅(2026-12-28 の探索 aultra r3 F4。DSL 7/7・MCP 2/2)",
   "platform": "android",
   "rounds": 3,
+  "teardown": [
+    ["$adb", {"args": ["shell", "am", "force-stop", "com.ftester.e2ey.flutter"], "seconds": 0.3}],
+    ["$adb", {"args": ["shell", "settings", "put", "system", "font_scale", "1.0"], "seconds": 1}]
+  ],
   "setup": [
     [
       "$adb",

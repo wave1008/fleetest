@@ -26,6 +26,7 @@ import {
   parseAppProfileForForm,
   parseRunProfileForForm,
   removeDeviceFromRunProfile,
+  replaceIosUdidInRunProfile,
   RUNNING_DEVICES_PROFILE_VALUE,
   type RunProfileFormFields,
   updateAppProfileInObject,
@@ -58,6 +59,16 @@ type RunProfileDevicesSyncMessage = Extract<MonitorFromWebviewMessage, { type: "
 type RunProfileSaveMessage = Extract<MonitorFromWebviewMessage, { type: "runProfileSave" }>;
 type RunProfileHookScaffoldMessage = Extract<MonitorFromWebviewMessage, { type: "runProfileHookScaffold" }>;
 type AppProfileSaveMessage = Extract<MonitorFromWebviewMessage, { type: "appProfileSave" }>;
+
+/** 実行プロファイルが読めて devices が無い(空)。読めなければ false(= 再起動する側へ倒す) */
+function runProfileHasNoDevices(filePath: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    return isRecord(parsed) && (!Array.isArray(parsed.devices) || parsed.devices.length === 0);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 「プロファイル」タブ(実行/アプリプロファイル、および実行プロファイルに統合されたデバイス)の
@@ -103,7 +114,7 @@ export class MonitorProfilesController {
     this.profileFileWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(deps.workspaceRoot, "TestProjects/*/profiles/runs/*.json"),
     );
-    this.profileFileWatcher.onDidCreate(() => this.postProfileInfo());
+    this.profileFileWatcher.onDidCreate((uri) => this.handleRunProfileFileCreated(uri));
     this.profileFileWatcher.onDidDelete((uri) => {
       this.runScopeKeys.delete(path.resolve(uri.fsPath));
       this.runFormWrites.delete(path.resolve(uri.fsPath));
@@ -128,6 +139,15 @@ export class MonitorProfilesController {
     this.appsFileWatcher.onDidCreate(() => this.postProfileInfo());
     this.appsFileWatcher.onDidDelete(() => this.postProfileInfo());
     this.appsFileWatcher.onDidChange((uri) => this.handleAppProfileFileChanged(uri.fsPath));
+  }
+
+  /** runs/<name>.json の作成(watcher onDidCreate。拡張の外からの追加・消したファイルを戻す操作を含む)。
+   * devices が空と読めるファイル(監視対象を増やさない雛形)では再起動しない */
+  handleRunProfileFileCreated(uri: vscode.Uri): void {
+    this.postProfileInfo();
+    if (this.runProfileChangeNeedsRestart(uri.fsPath) && !runProfileHasNoDevices(uri.fsPath)) {
+      this.scheduleMonitorRestart(uri);
+    }
   }
 
   /** apps/<name>.json の変化(watcher onDidChange)。フォームへ再ロードの合図と最新の appPlatforms を送り、
@@ -1020,6 +1040,35 @@ export class MonitorProfilesController {
     }
   }
 
+  /** iOS シミュレータの上書き作成: 同じ機械の古い udid を指す登録を、**全実行プロファイル**で新しい udid へ差し替える。 */
+  replaceRegisteredIosUdid(oldUdids: readonly string[], udid: string, machine: string | undefined): void {
+    const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
+    if (resolution.kind !== "resolved") {
+      return;
+    }
+    const project = resolution.project;
+    let changed = false;
+    for (const run of listRunProfileNames(this.deps.workspaceRoot, project)) {
+      const runPath = path.join(this.runsDir(project), `${run}.json`);
+      try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(runPath, "utf8"));
+        const updated = replaceIosUdidInRunProfile(parsed, { machine, oldUdids, udid });
+        if (updated === null) {
+          continue;
+        }
+        fs.writeFileSync(runPath, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
+        changed = true;
+      } catch (error) {
+        this.deps.outputChannel.appendLine(
+          t("profiles.log.runProfileLoadFailed", { name: run, error: String(error) }),
+        );
+      }
+    }
+    if (changed) {
+      this.postProfileInfo();
+    }
+  }
+
   /**
    * 実体(シミュレータ/AVD)を消したあとの後始末: **その実体を参照している実行プロファイルから
    * 登録も外す**(`fleetest api delete-device` 成功時)。
@@ -1029,12 +1078,13 @@ export class MonitorProfilesController {
    * 気付けない(実害)。「+既存から選択」の OK 側の同期(runProfileDevicesSync)には
    * 乗らない = キャンセルでも必ず消える、が要点。
    *
-   * **引き当ては (platform, machine, name)**(machine 省略=手元)。名前だけで消すと別の機械の
-   * 同名が巻き添えになる。書き換えた実行プロファイル名を返す(呼び出し側が通知に使う)。
+   * **引き当ては (platform, machine) + 実体の識別子**(machine 省略=手元。removeDeviceFromRunProfile)。
+   * 名前だけで消すと同名の別の実体が巻き添えになる。書き換えた実行プロファイル名を返す(呼び出し側が通知に使う)。
    */
   unregisterDeletedDevice(
     platform: "ios" | "android",
     name: string,
+    identifier: string,
     machine: string | undefined,
   ): { readonly runs: readonly string[] } {
     const resolution = resolveProjectName(this.deps.workspaceRoot, this.deps.getConfig());
@@ -1042,7 +1092,7 @@ export class MonitorProfilesController {
       return { runs: [] };
     }
     const project = resolution.project;
-    const key = { platform, name, machine };
+    const key = { platform, name, identifier, machine };
     const updatedRuns: string[] = [];
     for (const run of listRunProfileNames(this.deps.workspaceRoot, project)) {
       const runPath = path.join(this.runsDir(project), `${run}.json`);

@@ -104,12 +104,12 @@ test("machine が読めない古い記録では段そのものを作らない", 
 });
 
 const VIDEOS = [
-  { scenarioID: "デモ.ログイン.S0010", videoUri: "https://localhost/videos/S0010.mp4" },
-  { scenarioID: "デモ.ログイン.S0020", videoUri: "https://localhost/videos/S0020.mp4" },
+  { key: "デモ.ログイン.S0010", scenarioID: "デモ.ログイン.S0010", videoUri: "https://localhost/videos/S0010.mp4" },
+  { key: "デモ.ログイン.S0020", scenarioID: "デモ.ログイン.S0020", videoUri: "https://localhost/videos/S0020.mp4" },
 ];
 
 const treeScenario = (method) => ({
-  scenarioID: `デモ.ログイン.${method}`,
+  key: `デモ.ログイン.${method}`, scenarioID: `デモ.ログイン.${method}`,
   title: method,
   method,
   startedAt: `2026-07-24T00:0${method === "S0010" ? 0 : 5}:00.000Z`,
@@ -130,15 +130,15 @@ const SESSION_DETAIL = {
     {
       classID: "デモ.ログイン",
       status: "passed",
-      firstScenarioID: "デモ.ログイン.S0010",
+      firstKey: "デモ.ログイン.S0010",
       scenarios: [treeScenario("S0010"), treeScenario("S0020")],
     },
   ],
   machine: "PC2",
   machines: ["PC2"],
   devices: [
-    { scenarioID: "デモ.ログイン.S0010", platform: "ios", device: "iPhone 16", machine: "PC2" },
-    { scenarioID: "デモ.ログイン.S0020", platform: "android", device: "Pixel 9-01", machine: "PC2" },
+    { key: "デモ.ログイン.S0010", scenarioID: "デモ.ログイン.S0010", platform: "ios", device: "iPhone 16", machine: "PC2" },
+    { key: "デモ.ログイン.S0020", scenarioID: "デモ.ログイン.S0020", platform: "android", device: "Pixel 9-01", machine: "PC2" },
   ],
 };
 
@@ -226,8 +226,8 @@ test("束ねたセッションの再生ビューは見出しに全マシン、�
     machine: "PC2",
     machines: ["PC2", "M1Max"],
     devices: [
-      { scenarioID: "デモ.ログイン.S0010", platform: "android", device: "Pixel 9-01", machine: "PC2" },
-      { scenarioID: "デモ.ログイン.S0020", platform: "android", device: "Pixel 9-01", machine: "M1Max" },
+      { key: "デモ.ログイン.S0010", scenarioID: "デモ.ログイン.S0010", platform: "android", device: "Pixel 9-01", machine: "PC2" },
+      { key: "デモ.ログイン.S0020", scenarioID: "デモ.ログイン.S0020", platform: "android", device: "Pixel 9-01", machine: "M1Max" },
     ],
   });
 

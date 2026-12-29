@@ -38,7 +38,7 @@ function makeDeps(overrides = {}) {
     outputChannel: { appendLine() {} },
     post: () => {},
     isPanelActive: () => true,
-    getStreamingDeviceIds: () => [],
+    notifyMonitorProcessStarted: () => {},
     isDeviceStreaming: () => false,
     notifyMonitorDevices: () => {},
     notifyMachineLocks: () => {},
@@ -1219,4 +1219,78 @@ test("setMachineOrder は直近のデバイス一覧を機械の順に並べ直�
     { id: "ios:mac3/C", name: "C", machine: "mac3" },
   ]);
   assert.deepEqual(ids(), ["ios:mac3/C", "ios:mac2/A"]);
+});
+
+// 止めたプロセスは終わるまでに最後の周の一覧を出す。通すと閉じたパネルの裏で host-metrics と配信が起き直る
+test("stop の後に届いた一覧・占有の行は捨てる(host-metrics も配信も起き直さない)", () => {
+  const procs = [];
+  const spawnFn = () => {
+    const proc = makeFakeProc();
+    procs.push(proc);
+    return proc;
+  };
+  const notified = [];
+  const locks = [];
+  const manager = new MonitorProcessManager(makeDeps({
+    notifyMonitorDevices: (devices) => notified.push(devices),
+    notifyMachineLocks: (map) => locks.push(map),
+  }), spawnFn);
+  manager.startAll();
+  manager.stopMonitorProcess();
+  manager.stopHostMetricsProcess();
+  const spawned = procs.length;
+  const lockNotices = locks.length;
+
+  feedLine(procs[0], { kind: "monitorLock", machine: "mac2", observed: true, held: false, mine: false });
+  feedMonitorDevices(procs[0], [{ id: "ios:mac2/A", name: "A", machine: "mac2" }]);
+
+  assert.equal(procs.length, spawned, "host-metrics を起こし直さない");
+  assert.equal(notified.length, 0, "配信へ渡さない");
+  assert.equal(locks.length, lockNotices, "占有の控えも触らない");
+});
+
+test("monitor プロセスを起こすたびに抑止の送り直しを求める", () => {
+  let started = 0;
+  const procs = [];
+  const manager = new MonitorProcessManager(
+    makeDeps({ notifyMonitorProcessStarted: () => { started += 1; } }),
+    () => { const proc = makeFakeProc(); procs.push(proc); return proc; });
+  manager.startMonitorProcess();
+  manager.restartMonitorProcess();
+  procs[0].emit("close", 0, null);
+  assert.equal(procs.length, 2);
+  assert.equal(started, 2);
+});
+
+test("諦めた後に利用者の操作で起動し直したら、失敗の回数と「諦めた」を持ち越さない", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"], now: 0 });
+  const procs = [];
+  const posts = [];
+  const spawnFn = () => {
+    const proc = makeFakeProc();
+    procs.push(proc);
+    return proc;
+  };
+  const manager = new MonitorProcessManager(makeDeps({ post: (m) => posts.push(m) }), spawnFn);
+  manager.startMonitorProcess();
+  const crash = () => {
+    t.mock.timers.tick(1000);
+    const proc = procs.at(-1);
+    proc.exitCode = 1;
+    proc.emit("close", 1, null);
+    t.mock.timers.tick(5000);
+  };
+  crash();
+  crash();
+  crash();
+  const downs = () => posts.filter((m) => m.type === "processDown").length;
+  assert.equal(downs(), 1);
+
+  manager.restartMonitorProcess(); // プロファイルの切り替え
+  const before = procs.length;
+  crash();
+  assert.equal(procs.length, before + 1, "切り替え先が1回落ちても自動で起こし直す");
+  crash();
+  crash();
+  assert.equal(downs(), 2, "また諦めたら知らせる");
 });

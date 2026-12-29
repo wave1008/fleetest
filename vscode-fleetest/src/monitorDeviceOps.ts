@@ -742,6 +742,19 @@ export class MonitorDeviceOps {
       this.finishLifecycleJob({ kind: "restartBatch", names });
     };
 
+    // 拒否・失敗はバナーへも出す(ログだけだと「押したのに何も起きない」にしか見えない)。1回だけ
+    let reported = false;
+    const reportFailure = (message: string): void => {
+      if (reported) {
+        return;
+      }
+      reported = true;
+      const [only, ...rest] = names;
+      this.deps.post(only !== undefined && rest.length === 0
+        ? { type: "deviceOpFailed", name: only, message: firstLine(message) }
+        : { type: "deviceError", message: firstLine(message) });
+    };
+
     let proc: PipeProcess;
     try {
       proc = spawn(config.binaryPath, args, {
@@ -754,6 +767,7 @@ export class MonitorDeviceOps {
       this.deps.outputChannel.appendLine(
         t("deviceOps.log.devicesRestartStartFailed", { error: String(error) }),
       );
+      reportFailure(String(error));
       finishOnce();
       return;
     }
@@ -791,9 +805,9 @@ export class MonitorDeviceOps {
             break;
           case "finished":
             if (!value.ok) {
-              this.deps.outputChannel.appendLine(
-                t("deviceOps.log.devicesRestartFailed", { error: value.error ?? t("deviceOps.detailUnknown") }),
-              );
+              const detail = value.error ?? t("deviceOps.detailUnknown");
+              this.deps.outputChannel.appendLine(t("deviceOps.log.devicesRestartFailed", { error: detail }));
+              reportFailure(detail);
             }
             break;
         }
@@ -801,7 +815,10 @@ export class MonitorDeviceOps {
       (line) => this.deps.outputChannel.appendLine(`[restart-devices stdout] ${line}`),
     );
     proc.stdout.on("data", (chunk: Buffer) => stdoutParser.push(chunk));
+    // NDJSON を出さずに落ちる失敗(引数エラー等)は理由が stderr にしか無い
+    const stderrText = new Utf8Text();
     proc.stderr.on("data", (chunk: Buffer) => {
+      stderrText.push(chunk);
       const text = chunk.toString("utf8");
       checkForDyldLaunchFailure(text, this.deps.workspaceRoot);
       for (const rawLine of text.split("\n")) {
@@ -816,6 +833,7 @@ export class MonitorDeviceOps {
       this.deps.outputChannel.appendLine(
         t("deviceOps.log.devicesRestartRuntimeError", { error: error.message }),
       );
+      reportFailure(error.message);
       finishOnce();
     });
     proc.on("close", (exitCode) => {
@@ -824,6 +842,9 @@ export class MonitorDeviceOps {
         this.deps.post({ type: "deviceOpBusy", name, op: null, status: null });
       }
       busyNames.clear();
+      if (exitCode !== 0) {
+        reportFailure(stderrDetailLine(stderrText.text()) ?? t("deviceOps.processExitedWithCode", { exitCode: String(exitCode) }));
+      }
       this.deps.outputChannel.appendLine(
         t("deviceOps.log.devicesRestartClosed", { exitCode: String(exitCode) }),
       );

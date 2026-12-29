@@ -8,8 +8,8 @@
 //   RecordingIndex.swift と同期)。**1エントリ = 1テスト関数(scenarioID)の mp4**(v1 の1ワーカー
 //   1動画とは異なる)。file は runDir 相対。動画の0秒 = 先頭 segment の startedAt(クリップ自体が
 //   そのテストの録画区間なので、壁時計→クリップ内位置は既存 offsetMsForWallClock がそのまま使える)。
-//   エントリは開始時刻昇順。同一 scenarioID が複数(revive 再実行)ありうるが対応は最初にマッチした
-//   エントリでよい(firstRecordingEntryByScenario)。schemaVersion!==2 の古い(v1)セッションは
+//   エントリは開始時刻昇順。記録と録画の対応の鍵は scenarioID + variant + worker(recordingKey。バリアント・
+//   --broadcast は同じ scenarioID が複数)。同じ鍵が複数(revive 再実行)なら最初のエントリ。schemaVersion!==2 の古い(v1)セッションは
 //   isRecordingIndex が弾く(一覧に出さない)。
 // - clipsAttempted/clipsFailed は任意(エンコーダ不調時の切り出し失敗を
 //   利用者へ伝えるための追加情報)。**recordings は全滅時に空配列になりうる**(clipsAttempted>0 なら
@@ -24,6 +24,7 @@
 
 import { foldsIntoPreviousLine, stepDisplayText, withStepNote } from "./stepDisplayText";
 import { isRecord } from "./guards";
+import { scenarioUnitKey } from "./scenarioUnitKey";
 
 export interface RecordingSegment {
   readonly startedAt: string;
@@ -32,6 +33,8 @@ export interface RecordingSegment {
 
 export interface RecordingEntry {
   readonly scenarioID: string;
+  /** バリアントの無い run は欄ごと無い */
+  readonly variant?: string;
   readonly worker: string;
   readonly platform: "ios" | "android";
   readonly file: string;
@@ -64,25 +67,48 @@ export interface RecordingSourceIssue {
 
 /** recordingsSession 応答でwebviewへ渡す1シナリオ分の動画情報。videoUri は webview.asWebviewUri 済み。 */
 export interface RecordingScenarioVideo {
+  /** recordingKey(束ねたセッションでは run ごとの接頭辞つき)。webview は動画・デバイス・行の対応にこれを使う */
+  readonly key: string;
   readonly scenarioID: string;
   readonly videoUri: string;
 }
 
+export function recordingKey(scenarioID: string, variant: string | undefined, worker: string): string {
+  return `${scenarioUnitKey(scenarioID, variant)}|${worker}`;
+}
+
 /**
- * scenarioID → 最初にマッチしたエントリ(revive 再実行等で同一 scenarioID が複数あっても先頭を
- * 採用する契約)。recordings は開始時刻昇順(契約)であること。エラー一覧・ツリーのオフセット計算・
- * 動画 URI 一覧の組み立て(monitorRecordingsController.ts)が共通で使う。
+ * recordingKey → 最初にマッチしたエントリ(revive 再実行で同じ鍵が複数あっても先頭を採る)。
+ * recordings は開始時刻昇順(契約)であること。
  */
-export function firstRecordingEntryByScenario(
+export function firstRecordingEntryByKey(
   recordings: readonly RecordingEntry[],
 ): ReadonlyMap<string, RecordingEntry> {
   const map = new Map<string, RecordingEntry>();
   for (const entry of recordings) {
-    if (!map.has(entry.scenarioID)) {
-      map.set(entry.scenarioID, entry);
+    const key = recordingKey(entry.scenarioID, entry.variant, entry.worker);
+    if (!map.has(key)) {
+      map.set(key, entry);
     }
   }
   return map;
+}
+
+/** scenarios/*.json の記録に対応する録画。worker 表記が一致しない記録は、同じ単位の録画が1件だけのときに
+ * 限りそれを採る(複数あるときに選ぶと別のデバイスの動画になる)。 */
+function matchRecording(
+  byKey: ReadonlyMap<string, RecordingEntry>,
+  record: { readonly scenarioID: string; readonly variant?: string; readonly worker: string },
+): { readonly key: string; readonly entry: RecordingEntry | undefined } {
+  const own = recordingKey(record.scenarioID, record.variant, record.worker);
+  const exact = byKey.get(own);
+  if (exact) {
+    return { key: own, entry: exact };
+  }
+  const sameUnit = [...byKey].filter(([, entry]) =>
+    entry.scenarioID === record.scenarioID && entry.variant === record.variant);
+  const only = sameUnit.length === 1 ? sameUnit[0] : undefined;
+  return only ? { key: only[0], entry: only[1] } : { key: own, entry: undefined };
 }
 
 /** 録画を撮ったデバイス。platform はエントリの申告(worker 接頭辞ではなく platform 欄が正)。
@@ -95,6 +121,7 @@ export interface RecordingDeviceRef {
 }
 
 export interface RecordingScenarioDevice extends RecordingDeviceRef {
+  readonly key: string;
   readonly scenarioID: string;
 }
 
@@ -109,15 +136,16 @@ export function deviceNameFromWorker(worker: string, platform: string): string {
   return (worker.startsWith(prefix) ? worker.slice(prefix.length) : worker).trim();
 }
 
-/** scenarioID → 実行したデバイス(重複 scenarioID は firstRecordingEntryByScenario と同じ「最初の1件」)。 */
+/** recordingKey ごとの実行したデバイス(重複は firstRecordingEntryByKey と同じ「最初の1件」)。 */
 export function buildScenarioDevices(
   recordings: readonly RecordingEntry[],
   machine: string | null = null,
 ): readonly RecordingScenarioDevice[] {
   const devices: RecordingScenarioDevice[] = [];
-  for (const [scenarioID, entry] of firstRecordingEntryByScenario(recordings)) {
+  for (const [key, entry] of firstRecordingEntryByKey(recordings)) {
     devices.push({
-      scenarioID,
+      key,
+      scenarioID: entry.scenarioID,
       platform: entry.platform,
       device: deviceNameFromWorker(entry.worker, entry.platform),
       machine,
@@ -127,8 +155,8 @@ export function buildScenarioDevices(
 }
 
 /**
- * 録画しなかった run 向け: scenarios/*.json の worker/platform から scenarioID → 実行デバイスを作る
- * (重複 scenarioID は先頭。platform が ios/android 以外・欄の欠けた記録は飛ばす)。
+ * 録画しなかった run 向け: scenarios/*.json の worker/platform から recordingKey ごとの実行デバイスを作る
+ * (重複は先頭。platform が ios/android 以外・欄の欠けた記録は飛ばす)。
  */
 export function buildScenarioDevicesFromRecords(
   scenarios: readonly unknown[],
@@ -140,20 +168,26 @@ export function buildScenarioDevicesFromRecords(
     if (typeof raw !== "object" || raw === null) {
       continue;
     }
-    const { scenarioID, worker, platform } = raw as Record<string, unknown>;
+    const { scenarioID, worker, platform, variant } = raw as Record<string, unknown>;
     if (typeof scenarioID !== "string" || typeof worker !== "string"
-      || (platform !== "ios" && platform !== "android") || seen.has(scenarioID)) {
+      || (platform !== "ios" && platform !== "android")) {
       continue;
     }
-    seen.add(scenarioID);
-    devices.push({ scenarioID, platform, device: deviceNameFromWorker(worker, platform), machine });
+    const key = recordingKey(scenarioID, typeof variant === "string" ? variant : undefined, worker);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    devices.push({ key, scenarioID, platform, device: deviceNameFromWorker(worker, platform), machine });
   }
   return devices;
 }
 
 /** エラー一覧1件(オフセット計算済み)。offsetMs は動画内位置(ms、範囲外はclamp済み)。 */
 export interface RecordingErrorEntry {
+  readonly key: string;
   readonly scenarioID: string;
+  readonly variant?: string;
   /** 失敗ステップのシーン番号/ステップ index。ツリー選択によるフィルター照合に使う
    * (errorLogs 由来の行や欠落時は null = シナリオ選択でのみマッチ)。 */
   readonly scene: number | null;
@@ -231,6 +265,7 @@ export function offsetMsForWallClock(segments: readonly RecordingSegment[], atIS
 /** scenarios/<name>.json から録画エラー一覧の構成に必要な項目だけを抜き出した形。 */
 export interface ScenarioFailureSource {
   readonly scenarioID: string;
+  readonly variant?: string;
   readonly worker: string;
   readonly startedAt: string;
   readonly failedSteps: readonly {
@@ -242,6 +277,10 @@ export interface ScenarioFailureSource {
     readonly at: string | null;
   }[];
   readonly errorLogs: readonly string[];
+}
+
+function variantField(raw: Record<string, unknown>): { variant?: string } {
+  return typeof raw.variant === "string" && raw.variant !== "" ? { variant: raw.variant } : {};
 }
 
 /**
@@ -274,29 +313,35 @@ export function extractScenarioFailureSource(raw: unknown): ScenarioFailureSourc
   if (failedSteps.length === 0 && errorLogs.length === 0) {
     return null;
   }
-  return { scenarioID: raw.scenarioID, worker, startedAt: raw.startedAt, failedSteps, errorLogs };
+  return { scenarioID: raw.scenarioID, ...variantField(raw), worker, startedAt: raw.startedAt, failedSteps, errorLogs };
 }
 
 /**
  * 失敗シナリオ群 + 録画セグメント表からエラー一覧(オフセット計算済み・at 昇順)を組み立てる。
  * failedSteps があればステップ単位(at が無ければシナリオ startedAt にフォールバック)、
  * 無く errorLogs のみあればシナリオ1行(位置はシナリオ startedAt)。offsetMs はそのシナリオの
- * クリップ(scenarioID でマッチした録画エントリ)の segments で計算する。対応する録画が無い
+ * クリップ(matchRecording)の segments で計算する。対応する録画が無い
  * シナリオは offsetMs=0(segments=[] として計算される)。
  */
 export function buildRecordingErrorEntries(
   scenarios: readonly ScenarioFailureSource[],
   recordings: readonly RecordingEntry[],
 ): RecordingErrorEntry[] {
-  const byScenario = firstRecordingEntryByScenario(recordings);
+  const byKey = firstRecordingEntryByKey(recordings);
   const entries: RecordingErrorEntry[] = [];
   for (const scenario of scenarios) {
-    const segments = byScenario.get(scenario.scenarioID)?.segments ?? [];
+    const { key, entry } = matchRecording(byKey, scenario);
+    const segments = entry?.segments ?? [];
+    const identity = {
+      key,
+      scenarioID: scenario.scenarioID,
+      ...(scenario.variant !== undefined ? { variant: scenario.variant } : {}),
+    };
     if (scenario.failedSteps.length > 0) {
       for (const step of scenario.failedSteps) {
         const at = step.at ?? scenario.startedAt;
         entries.push({
-          scenarioID: scenario.scenarioID,
+          ...identity,
           scene: step.scene,
           stepIndex: step.index,
           sceneTitle: step.sceneTitle,
@@ -309,7 +354,7 @@ export function buildRecordingErrorEntries(
       }
     } else if (scenario.errorLogs.length > 0) {
       entries.push({
-        scenarioID: scenario.scenarioID,
+        ...identity,
         scene: null,
         stepIndex: null,
         sceneTitle: null,
@@ -371,6 +416,8 @@ export interface RecordingTreeScene {
 }
 
 export interface RecordingTreeScenario {
+  readonly key: string;
+  readonly variant?: string;
   readonly scenarioID: string;
   /** @Test の説明文(表示ラベル。無ければ webview 側が method 名にフォールバック)。 */
   readonly title: string | null;
@@ -397,6 +444,8 @@ interface RawTimelineStep {
 /** scenarios/<name>.json から TEST EXPLORER 風ツリーの構築に必要な項目だけを抜き出した形。 */
 export interface ScenarioTreeSource {
   readonly scenarioID: string;
+  readonly variant?: string;
+  readonly worker: string;
   /** raw.title(@Test の説明文)。ツリーのテスト関数ノードの表示ラベルに使う(無ければ null)。 */
   readonly title: string | null;
   readonly startedAt: string;
@@ -454,7 +503,9 @@ export function extractScenarioTreeSource(raw: unknown): ScenarioTreeSource | nu
       .map(parseTimelineStep).filter((s): s is RawTimelineStep => s !== null)
     : [];
   const title = typeof raw.title === "string" && raw.title !== "" ? raw.title : null;
-  return { scenarioID: raw.scenarioID, title, startedAt: raw.startedAt, passed, scenePassed, sceneSkipped, timeline };
+  const worker = typeof raw.worker === "string" ? raw.worker : "";
+  return { scenarioID: raw.scenarioID, ...variantField(raw), worker,
+    title, startedAt: raw.startedAt, passed, scenePassed, sceneSkipped, timeline };
 }
 
 /** timeline を scene 番号でグルーピングする(欠落は0番、ScenarioRecordBuilder の event.scene ?? 0 と
@@ -501,10 +552,11 @@ export function buildRecordingTree(
   scenarios: readonly ScenarioTreeSource[],
   recordings: readonly RecordingEntry[],
 ): RecordingTreeScenario[] {
-  const byScenario = firstRecordingEntryByScenario(recordings);
+  const byKey = firstRecordingEntryByKey(recordings);
   const ordered = [...scenarios].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   return ordered.map((scenario) => {
-    const segments = byScenario.get(scenario.scenarioID)?.segments ?? [];
+    const { key, entry } = matchRecording(byKey, scenario);
+    const segments = entry?.segments ?? [];
     const scenes: RecordingTreeScene[] = groupTimelineByScene(scenario.timeline).map((group) => {
       const sceneFirstAt = group.steps.find((s) => s.at !== null)?.at ?? null;
       const steps: RecordingTreeStep[] = group.steps.map((step) => ({
@@ -526,7 +578,9 @@ export function buildRecordingTree(
       };
     });
     return {
+      key,
       scenarioID: scenario.scenarioID,
+      ...(scenario.variant !== undefined ? { variant: scenario.variant } : {}),
       title: scenario.title,
       startedAt: scenario.startedAt,
       status: aggregateStatus(scenes.map((s) => s.status), scenario.passed),
@@ -545,8 +599,8 @@ export interface RecordingTreeClassScenario extends RecordingTreeScenario {
 export interface RecordingTreeClass {
   readonly classID: string;
   readonly status: RecordingTreeStatus;
-  /** クラス内最初のシナリオの scenarioID(クラスクリックでこの動画の先頭[offset 0]へ切り替える)。 */
-  readonly firstScenarioID: string;
+  /** クラス内最初のシナリオの key(クラスクリックでこの動画の先頭[offset 0]へ切り替える)。 */
+  readonly firstKey: string;
   readonly scenarios: readonly RecordingTreeClassScenario[];
 }
 
@@ -573,7 +627,7 @@ export function groupTreeByClass(scenarios: readonly RecordingTreeScenario[]): R
     return {
       classID,
       status: aggregateStatus(list.map((s) => s.status), undefined),
-      firstScenarioID: first?.scenarioID ?? "",
+      firstKey: first?.key ?? "",
       scenarios: list,
     };
   });

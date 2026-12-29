@@ -1,5 +1,5 @@
 // monitorProfilesDeviceMachineScope.test.mjs
-// MonitorProfilesController の unregisterDeletedDevice が (platform, machine, name) で
+// MonitorProfilesController の unregisterDeletedDevice が (platform, machine) + 実体の識別子で
 // 引き当てることの回帰テスト(monitorDeviceOps.test.mjs と同じ fake-deps パターン。vscode は
 // esbuild のスタブ)。
 //
@@ -49,7 +49,7 @@ function makeController() {
 // **引数の machine(そのデバイスが居る機械)と実行プロファイル名を取り違えない**。
 test("unregisterDeletedDevice: その機械の登録だけを外す(実行プロファイル名と取り違えない)", () => {
   const { controller, readDevices } = makeController();
-  const updated = controller.unregisterDeletedDevice("ios", "シミュ1", "M1Max");
+  const updated = controller.unregisterDeletedDevice("ios", "シミュ1", "UDID-M1MAX", "M1Max");
 
   assert.deepEqual(updated.runs, ["ios"], "書き換えた実行プロファイル名を返す");
   assert.deepEqual(
@@ -61,8 +61,16 @@ test("unregisterDeletedDevice: その機械の登録だけを外す(実行プロ
 
 test("unregisterDeletedDevice: machine 省略は手元の登録を外す", () => {
   const { controller, readDevices } = makeController();
-  const updated = controller.unregisterDeletedDevice("ios", "シミュ1", undefined);
+  const updated = controller.unregisterDeletedDevice("ios", "シミュ1", "UDID-LOCAL", undefined);
 
   assert.deepEqual(updated.runs, ["ios"]);
   assert.deepEqual(readDevices().map((d) => d.machine), ["M1Max"], "手元のぶんだけ消える");
+});
+
+test("replaceRegisteredIosUdid: 同じ機械の古い udid の登録だけを新しい udid へ差し替える", () => {
+  const { controller, readDevices } = makeController();
+  controller.replaceRegisteredIosUdid(["UDID-M1MAX", "UDID-LOCAL"], "UDID-NEW", "M1Max");
+  assert.deepEqual(readDevices().map((d) => d.udid), ["UDID-LOCAL", "UDID-NEW"]);
+  controller.replaceRegisteredIosUdid(["UDID-LOCAL"], "UDID-NEW2", undefined);
+  assert.deepEqual(readDevices().map((d) => d.udid), ["UDID-NEW2", "UDID-NEW"]);
 });

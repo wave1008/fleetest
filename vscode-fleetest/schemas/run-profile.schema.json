@@ -127,7 +127,7 @@
     },
     "reportDir": {
       "type": "string",
-      "description": "レポート出力先(プロジェクトルート相対 or 絶対。既定 \"reports\")。",
+      "description": "レポート出力先(プロジェクトルート相対 or 絶対。既定 \"reports\")。指定できるのはプロジェクトのフォルダの下だけ(.git・profiles・scenarios・workspace の中も不可)。外へ出力するときはこのキーを消して --report-dir を使う。",
       "default": "reports"
     },
     "defaultTimeout": {

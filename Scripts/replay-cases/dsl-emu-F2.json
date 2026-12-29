@@ -7,7 +7,8 @@
     ["ft_launch", {"bundleId": "com.ftester.e2e.android"}]
   ],
   "reset": [
-    ["ft_launch", {"bundleId": "com.ftester.e2e.android", "resume": true}]
+    ["ft_launch", {"bundleId": "com.ftester.e2e.android"}],
+    ["ft_batch", {"steps": "tap '#nav_scroll'"}]
   ],
   "resetSeconds": 1,
   "rounds": 10,

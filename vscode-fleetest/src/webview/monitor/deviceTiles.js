@@ -1747,6 +1747,9 @@ onMachineEnablementChanged(() => {
   applyVisibleDevices(tileDevices());
 });
 
+/** OS のバッジ・「マシン有効」で隠してタイルを捨てた台。戻して作り直したら host に配信を張り直させる */
+const tilesDroppedByFilter = new Set();
+
 function applyVisibleDevices(devices) {
   // 全選択が ON(= 今の全タイルが選択済み)の間は、**後から現れたデバイスも選択に足す**
   // = フリートが増えても「全部選択」のままにする(ユーザー要求)。判定は
@@ -1762,6 +1765,10 @@ function applyVisibleDevices(devices) {
     if (!entry) {
       entry = createTile(device);
       entry.runningBadgeEl.style.display = runningWorkers.has(device.id) ? 'inline-block' : 'none';
+      // 捨てたタイルのデコーダと絵は戻らない。静止画面の h264 はキーフレームが来ないので、張り直しを頼む
+      if (tilesDroppedByFilter.delete(device.id)) {
+        vscode.postMessage({ type: 'tileRecreated', device: device.id });
+      }
       if (wasAllSelected) {
         selectedDeviceIds.add(device.id);
         selectionGrew = true;
@@ -1815,6 +1822,10 @@ function applyVisibleDevices(devices) {
       if (deviceOpMenuEntry === entry) {
         closeDeviceOpMenu();
       }
+      const dropped = lastDevices.find((device) => device.id === id);
+      if (dropped && (!isPlatformVisible(dropped.platform) || isMachineDisabled(dropped.machine))) {
+        tilesDroppedByFilter.add(id);
+      }
       disposeH264(entry);
       entry.tile.remove();
       tiles.delete(id);
@@ -1847,7 +1858,7 @@ function applyVisibleDevices(devices) {
   // デバイスが減っただけのときは updateSelectionUi を通らない
   renderDeviceCount();
   relayoutTiles();
-  syncLanesToDevices(devices);
+  syncLanesToDevices(devices, lastDevices);
   updateLaneVisibility();
 }
 

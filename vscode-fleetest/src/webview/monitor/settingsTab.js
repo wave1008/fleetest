@@ -913,6 +913,16 @@ function applyRetention(message) {
   const available = policy !== undefined && policy !== null;
   const hasReason = typeof message.error === 'string' && message.error !== '';
   if (!available && !hasReason) {
+    // 使用量だけの配信(上限の欄には触らない)
+    if (message.usage && cleanupAvailable) {
+      for (const row of cleanupRows) {
+        const used = message.usage[row.field.usageKey];
+        if (typeof used === 'number') {
+          row.usage.textContent = t('wvMonitor2.cleanup.usage', { size: formatBytes(used, row.field.unit) });
+          row.measured = true;
+        }
+      }
+    }
     if (message.cleanup) {
       applyCleanupOutcome(message.cleanup);
     }

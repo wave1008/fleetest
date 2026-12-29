@@ -9,6 +9,10 @@ export const liveStrings = {
     ja: "ライブ操作の常駐プロセスが起動していません。デバイスを選び直してください。",
     en: "The Live Control resident process is not running. Please reselect the device.",
   },
+  "live.orientationMismatch": {
+    ja: "画面の画像と画面サイズの向きが合わないため、操作を送りませんでした。画面が更新されてからもう一度操作してください。",
+    en: "The picture and the screen size have different orientations, so the action was not sent. Try again after the screen updates.",
+  },
   "live.busyRetry": {
     ja: "別の操作を処理中です。少し待ってからもう一度お試しください。",
     en: "Another action is still running. Please try again in a moment.",

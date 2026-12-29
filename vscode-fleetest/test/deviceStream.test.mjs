@@ -512,3 +512,27 @@ test("stop() の後に届く data は捨てる(古い絵の印が解けない)",
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// helper は codec と無関係の失敗(CoreSimulator の互換切れ等)でも 3 を返す。mjpeg でそれを「h264 が無理」と
+// 読むと、コントローラが同じ mjpeg をその場で起こし直し続ける(待ちも上限も無い)
+test("mjpeg の exit 3 は通常の異常終了として数え、諦めて onFailure を1回呼ぶ", async () => {
+  const { dir, helper } = makeExitingHelper(3);
+  let codecUnavailable = 0;
+  let failures = 0;
+  const pipeline = new StreamPipeline({
+    command: helper, args: [], logPrefix: "ios-stream",
+    outputChannel: { appendLine() {} }, codec: "mjpeg",
+    onFrame: () => {}, onConnectionOk: () => {},
+    onFailure: () => { failures += 1; },
+    onCodecUnavailable: () => { codecUnavailable += 1; },
+  });
+  try {
+    pipeline.start();
+    assert.ok(await waitFor(() => failures > 0, 8000), "連続失敗で諦めてポーリングへ落ちる");
+    assert.equal(failures, 1);
+    assert.equal(codecUnavailable, 0, "mjpeg には張り直し先が無い");
+  } finally {
+    pipeline.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

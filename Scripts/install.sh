@@ -425,6 +425,10 @@ if [ -d "$TOOL_ROOT_RAW/.git" ] || [ -f "$TOOL_ROOT_RAW/Package.swift" ]; then
     "$TOOL_ROOT"/*) die "clone" "WORK_DIR ($WORK_DIR) is inside the fleetest clone ($TOOL_ROOT). Run from the top of the clone (WORK_DIR = clone root), or point --work-dir outside the clone" 0.5 ;;
   esac
   # ---- /包含拒否 ----
+  # **下の reset --hard / clean -fd より前に、fleetest のクローンかを確かめる** —— `--tool-root` に別のリポジトリを
+  # 渡されると、後段の検査に届く前にそのリポジトリの変更が消える(update.sh にも同じ検査がある)
+  [ -f "$TOOL_ROOT/Package.swift" ] && [ -d "$TOOL_ROOT/Sources/FTScenarioRunner" ] \
+    || die "clone" "$TOOL_ROOT is not a fleetest clone" 0.5
   # 既存クローンは更新してから使う(古いまま build して「入れ直したのに直らない」を防ぐ)。
   # マージコミットを勝手に作らないため ff-only。版固定(detached)は意図的とみなして触らない。
   # ローカル変更の始末(外部構成は自動破棄・それ以外は人に確認)。**REF 経路と pull 経路の
@@ -556,13 +560,23 @@ if [ -d "$TOOL_ROOT_RAW/.git" ] || [ -f "$TOOL_ROOT_RAW/Package.swift" ]; then
     # 「no tracking information」で失敗し、**戻れないまま毎回 warn が出る**
     # (しかも既存の warn 文言は network/diverged を疑わせるので切り分けを誤らせる)。
     # タグ・SHA は detached にする(ブランチ名を騙らせない。既存の「版固定」判定と揃う)
+    ref_is_branch=0
     if git -C "$TOOL_ROOT" ls-remote --exit-code --heads origin "$REF" >/dev/null 2>&1; then
+      ref_is_branch=1
       ref_checkout=(checkout -q -B "$REF" --track "origin/$REF")
     else
       ref_checkout=(checkout -q --detach FETCH_HEAD)
     fi
-    if git -C "$TOOL_ROOT" fetch --force --tags origin "$REF" >>"$RAW_SINK" 2>&1 \
-       && git -C "$TOOL_ROOT" "${ref_checkout[@]}" >>"$RAW_SINK" 2>&1; then
+    ref_fetched=0
+    git -C "$TOOL_ROOT" fetch --force --tags origin "$REF" >>"$RAW_SINK" 2>&1 && ref_fetched=1
+    # `checkout -B` は同名のローカルブランチを上流の位置へ付け替える = 未 push のコミットがブランチから外れる
+    if [ "$ref_fetched" = "1" ] && [ "$ref_is_branch" = "1" ] && ! clone_is_disposable \
+       && git -C "$TOOL_ROOT" rev-parse -q --verify "refs/heads/$REF" >/dev/null; then
+      unpushed="$(git -C "$TOOL_ROOT" rev-list --count "refs/remotes/origin/$REF..refs/heads/$REF" 2>/dev/null || echo unknown)"
+      [ "$unpushed" = "0" ] \
+        || die "clone" "the local branch $REF has $unpushed commit(s) that are not on origin/$REF, and aligning would drop them. Push or move them (git -C $TOOL_ROOT branch <name> $REF), then re-run" 0.5
+    fi
+    if [ "$ref_fetched" = "1" ] && git -C "$TOOL_ROOT" "${ref_checkout[@]}" >>"$RAW_SINK" 2>&1; then
       # 明示指示が勝つ: リリース追従の印を消す(残すと detached のタグ・SHA でも次の REF 無しの実行がリリースへ戻す)
       git -C "$TOOL_ROOT" config --unset fleetest.channel >/dev/null 2>&1 || true
       record "clone" ok "aligned the existing clone to $REF ($(git -C "$TOOL_ROOT" rev-parse --short HEAD), $(elapsed_since $step_started))"
@@ -595,6 +609,8 @@ if [ -d "$TOOL_ROOT_RAW/.git" ] || [ -f "$TOOL_ROOT_RAW/Package.swift" ]; then
       elif clone_is_disposable; then
         # **分岐したクローンは自力で治らない**(以後すべての更新が永久に届かない)。
         # 外部構成なので捨てるのはツールの checkout だけ = 上流へ寄せて復旧させる
+        echo "⚠️ Dropping the commits that are not on origin/$branch (previous HEAD $(git -C "$TOOL_ROOT" rev-parse --short HEAD)):"
+        git -C "$TOOL_ROOT" log --oneline "origin/$branch..HEAD"
         if git -C "$TOOL_ROOT" reset --hard "origin/$branch" >>"$RAW_SINK" 2>&1; then
           record "clone" ok "the clone had diverged from origin/$branch ($behind behind / $ahead ahead) — reset it to $(git -C "$TOOL_ROOT" rev-parse --short HEAD) ($(elapsed_since $step_started))"
         else
@@ -778,10 +794,22 @@ fi
 if [ "$LAYOUT" = "clone" ]; then
   record ".gitignore" skip "clone layout (managed by the repository)"
 elif [ -d "$WORK_DIR/.git" ]; then
+  # 同一視の規則は ensureGitignore と同じ(前後の空白・先頭の "./" か "/"・末尾の "/" を無視。コメント行は数えない)
+  gitignore_has() {
+    awk -v want="$2" '
+      function norm(s) { if (sub(/^\.\//, "", s) == 0) sub(/^\//, "", s); sub(/\/$/, "", s); return s }
+      { line = $0; gsub(/^[ \t\r]+|[ \t\r]+$/, "", line) }
+      line != "" && line !~ /^#/ && norm(line) == norm(want) { found = 1 }
+      END { exit !found }' "$1" 2>/dev/null
+  }
   added=""
   # 対の実装: FTCore.ProjectScaffold.ensureGitignore(fleetest init が使う)。片方だけ変えない
   for line in ".build/" ".fleetest/" "TestProjects/*/reports/" "TestProjects/*/results/" "TestProjects/*/workspace/apps/"; do
-    if ! grep -qxF "$line" "$WORK_DIR/.gitignore" 2>/dev/null; then
+    if ! gitignore_has "$WORK_DIR/.gitignore" "$line"; then
+      # 末尾に改行が無いファイルへそのまま追記すると、利用者の最後の行とつながって両方効かなくなる
+      if [ -s "$WORK_DIR/.gitignore" ] && [ -n "$(tail -c 1 "$WORK_DIR/.gitignore")" ]; then
+        printf '\n' >> "$WORK_DIR/.gitignore"
+      fi
       printf '%s\n' "$line" >> "$WORK_DIR/.gitignore"
       added="$added $line"
     fi
@@ -891,11 +919,12 @@ find_brew() {
 }
 node_bin_dir=""
 if [ "$DO_EXTENSION" = "1" ] && brew_bin="$(find_brew)"; then
-  node_bin_dir="$("$brew_bin" --prefix "$NODE_FORMULA" 2>/dev/null)/bin"
+  # `|| true` を外さない —— formula を知らない brew は --prefix が非0で、set -e の下の素の代入はそこで黙って終わる
+  node_bin_dir="$("$brew_bin" --prefix "$NODE_FORMULA" 2>/dev/null || true)/bin"
   if ! "$node_bin_dir/node" -v 2>/dev/null | grep -q "^v${NODE_MAJOR}\."; then
     echo "==> brew install $NODE_FORMULA"
     "$brew_bin" install "$NODE_FORMULA" >>"$RAW_SINK" 2>&1 || true
-    node_bin_dir="$("$brew_bin" --prefix "$NODE_FORMULA" 2>/dev/null)/bin"
+    node_bin_dir="$("$brew_bin" --prefix "$NODE_FORMULA" 2>/dev/null || true)/bin"
     if "$node_bin_dir/node" -v 2>/dev/null | grep -q "^v${NODE_MAJOR}\."; then
       record "node" ok "installed $NODE_FORMULA via brew ($("$node_bin_dir/node" -v))"
     else
@@ -1030,6 +1059,11 @@ target, clone = os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2])
 print("inside" if os.path.commonpath([target, clone]) == clone else "outside")' \
        "$ep_file" "$TOOL_ROOT" 2>/dev/null || echo inside)" = "inside" ]; then
     record "$ep_label" skip "it lives inside the clone — writing there would make the next update abort at the pull guard"
+    return 0
+  fi
+  # AGENTS.md と CLAUDE.md がリンクで1つの実体なら読み込みを書かない(書くと本文が `@AGENTS.md` だけに置き換わる)
+  if [ "$ep_kind" = "import" ] && [ "$ep_file" -ef "$(dirname "$ep_file")/AGENTS.md" ]; then
+    record "$ep_label" skip "it is the same file as AGENTS.md (linked), which already holds the fleetest block"
     return 0
   fi
   if guide_out=$(python3 - "$ep_file" "$ep_kind" "$TOOL_ROOT" <<'PYGUIDE'

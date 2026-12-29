@@ -189,3 +189,16 @@ test("実機が1台でも混ざる複数選択では Wipe Data を出さない",
   openMenuOn(window, rows[2]);
   assert.equal(wipeItem.style.display, "none");
 });
+
+test("udid だけが外から変わった再読み込みでは、Wipe Data は新しい udid を送る", (t) => {
+  const posted = [];
+  const { window, document } = createWebview((message) => posted.push(message));
+  t.after(() => window.close());
+  postDevices(window);
+  window.dispatchEvent(new window.MessageEvent("message", {
+    data: runProfileData(DEVICES.map((d) => (d.udid === "UDID-SIM1" ? { ...d, udid: "UDID-NEW" } : d))),
+  }));
+  openMenuOn(window, deviceRows(document)[4]);
+  document.getElementById("run-profile-device-menu-wipe").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+  assert.equal(posted.filter((m) => m.type === "runProfileDeviceWipe").pop().devices[0].identifier, "UDID-NEW");
+});

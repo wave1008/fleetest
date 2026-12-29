@@ -48,7 +48,6 @@ export const hookScaffoldStrings = {
 #   FT_WORKSPACE        このワークスペースの絶対パス(カレントディレクトリでもある)
 #   FT_PROJECT          テストプロジェクト名
 #   FT_PROFILE          実行プロファイル名
-#   FT_MACHINE          実行対象のマシン名(登録簿のエイリアス。手元は local)
 #   FT_REPORT_DIR       レポート出力先の絶対パス(読めるが書けない)
 #   FT_IOS_DEVICES      この run が使うデバイス名(1行に1つ。空のこともある)
 #   FT_ANDROID_DEVICES  同上、Android のぶん
@@ -111,7 +110,6 @@ set -eu
 #   FT_WORKSPACE        absolute path of this workspace (also the working directory)
 #   FT_PROJECT          test project name
 #   FT_PROFILE          run profile name
-#   FT_MACHINE          the target machine's registered alias ("local" for this Mac)
 #   FT_REPORT_DIR       absolute path of the report directory (readable, not writable)
 #   FT_IOS_DEVICES      device names this run will use, one per line (may be empty)
 #   FT_ANDROID_DEVICES  same, for Android
@@ -148,7 +146,7 @@ set -eu
 #     代わりにこのスクリプトを実行する。"fleetest hooks reap" で手動でも実行でき、
 #     リモートのランナー機に対しては "fleetest remote clean" がこれを実行する。
 #   - 環境変数は run-setup.sh と同じ(FT_HOOK だけ "teardown" になる)。ただし上記の代理実行では
-#     run の文脈が無いため、FT_MACHINE・FT_REPORT_DIR・デバイス一覧は空になる
+#     run の文脈が無いため、FT_REPORT_DIR・デバイス一覧は空になる
 #     (FT_WORKSPACE・FT_PROJECT・FT_PROFILE は常に入っている)。
 #
 # サンドボックス(Seatbelt)の中で動く
@@ -177,7 +175,6 @@ set -eu
 #   FT_WORKSPACE        このワークスペースの絶対パス(カレントディレクトリでもある)
 #   FT_PROJECT          テストプロジェクト名
 #   FT_PROFILE          実行プロファイル名
-#   FT_MACHINE          実行対象のマシン名(登録簿のエイリアス。手元は local)
 #   FT_REPORT_DIR       レポート出力先の絶対パス(読めるが書けない)
 #   FT_IOS_DEVICES      この run が使うデバイス名(1行に1つ。空のこともある)
 #   FT_ANDROID_DEVICES  同上、Android のぶん
@@ -205,7 +202,7 @@ set -u
 #     on this machine runs this script instead. "fleetest hooks reap" does the same on
 #     demand, and "fleetest remote clean" calls it on a remote runner.
 #   - Same environment variables as run-setup.sh, except FT_HOOK is "teardown". When it is run
-#     by the reaper there is no run context, so FT_MACHINE, FT_REPORT_DIR and the device
+#     by the reaper there is no run context, so FT_REPORT_DIR and the device
 #     lists are empty (FT_WORKSPACE, FT_PROJECT and FT_PROFILE are always set).
 #
 # Runs inside a sandbox (Seatbelt)
@@ -238,7 +235,6 @@ set -u
 #   FT_WORKSPACE        absolute path of this workspace (also the working directory)
 #   FT_PROJECT          test project name
 #   FT_PROFILE          run profile name
-#   FT_MACHINE          the target machine's registered alias ("local" for this Mac)
 #   FT_REPORT_DIR       absolute path of the report directory (readable, not writable)
 #   FT_IOS_DEVICES      device names this run will use, one per line (may be empty)
 #   FT_ANDROID_DEVICES  same, for Android
@@ -267,7 +263,7 @@ set -u
 #   トップレベル: networks, volumes
 # 書けないもの
 #   restart・privileged・cap_add・network_mode・extra_hosts・ホストのパスの bind
-#   (scripts/ と data/ の下だけ。scripts/ は読み取り専用)・外部ネットワーク。
+#   (scripts/ とその下は :ro 必須、data/ はそのフォルダだけで下は指定できない)・外部ネットワーク。
 #   知らないキーは断られる。
 #
 # 規則
@@ -326,7 +322,7 @@ set -u
 #   Top level: networks, volumes
 # Not allowed
 #   restart, privileged, cap_add, network_mode, extra_hosts, bind mounts of host paths
-#   (only under scripts/ and data/; scripts/ is read-only), external networks.
+#   (scripts/ and below with :ro, or data/ itself but nothing below it), external networks.
 #   Unknown keys are rejected.
 #
 # Rules

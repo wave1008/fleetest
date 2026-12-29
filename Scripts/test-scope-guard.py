@@ -16,7 +16,8 @@
 #     同じコマンドの中で heredoc に書いたスクリプトも本文を見る)。中身を見ないと、実行をファイルに書いて起こすだけで素通りする
 #     (2026-10-13 に3回)。パスの `$VAR` は同じコマンドの `VAR=…` だけで展開し、展開できない `.sh` は断る。
 #     `"$@"` で fleetest run を包む関数は、その関数を呼ぶ行を絞り込みの有無で見る
-# 通す: 全体の実行はコマンドに FT_FULL_TEST=1(ユーザーが全体テストを頼んだときだけ書く)。
+# 通す: 全体の実行はコマンドに FT_FULL_TEST=1(ユーザーが全体テストを頼んだときだけ書く)。**代入の語として**書いたときだけ数える
+# (引数・コミットメッセージに現れるだけでは通さない)。
 # 使い方: Scripts/test-scope-guard.py --hook(stdin の JSON の tool_input.command を見る)/ --check '<command>'(手で試す)
 import glob, json, os, re, shlex, subprocess, sys
 
@@ -102,8 +103,43 @@ def newlines_to_semicolons(command):
     return "".join(out)
 
 
+class Words(list):
+    """単純コマンドの語の並び。masked = サブシェルを開閉しない括弧(引用の中・`case` の `a)`)を `_` に替えた同じ並び"""
+    masked = None
+
+
+def mask_inert_parens(command):
+    out, quote, i = [], None, 0
+    while i < len(command):
+        c = command[i]
+        if c == "\\" and quote != "'" and i + 1 < len(command):
+            out.append(c + ("_" if command[i + 1] in "()" else command[i + 1]))
+            i += 2
+            continue
+        if quote:
+            quote = None if c == quote else quote
+            c = "_" if c in "()" else c
+        elif c in "'\"":
+            quote = c
+        out.append(c)
+        i += 1
+    return re.sub(r"\bcase\s.*?\besac\b",
+                  lambda span: re.sub(r"((?:\sin|;;)[\s;]*)([^()\s;]+)\)", r"\1\2_", span.group(0)),
+                  "".join(out), flags=re.S)
+
+
 def segments(command):
     """; && || | 改行で区切った単純コマンドの語の並び(引用の中の | と改行は区切らない)"""
+    parts = [Words(words) for words in split_commands(command)]
+    masked = split_commands(mask_inert_parens(newlines_to_semicolons(command)))  # コメントの中の引用符を数えない
+    if [len(p) for p in parts] == [len(m) for m in masked]:
+        for part, mask in zip(parts, masked):
+            part.masked = mask
+    return parts
+
+
+def split_commands(command):
+    original = command
     command = newlines_to_semicolons(command)
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
@@ -117,10 +153,108 @@ def segments(command):
             else:
                 cur.append(tok)
     except ValueError:
-        return None  # 引用が閉じていない = 判定しない
+        # shlex が読めなくても bash は読める形がある($'…\'…' 等)。判定を丸ごとやめると素通りするので区切りだけで分ける
+        return [w for w in (part.split() for part in re.split(r"[;&|\n]+", original)) if w]
     if cur:
         out.append(cur)
     return out
+
+
+def unwrap(words):
+    """サブシェル・コマンド置換・グループの括弧を外す(`(cd x` / `npm test)` / `out=$(swift test`)"""
+    words = list(words)
+    if words:
+        words[0] = re.sub(r"^(\w+=)?\$\(", "", words[0])
+    while words and words[0][:1] in ("(", "{", ""):
+        words[0] = words[0][1:]
+        if not words[0]:
+            words.pop(0)
+    while words and (not words[-1] or (words[-1][-1] in ")}" and "(" not in words[-1] and "{" not in words[-1])):
+        words[-1] = words[-1][:-1]
+        if not words[-1]:
+            words.pop()
+    return words
+
+
+# 後ろのコマンドをそのまま起こす語と、値を取るそのオプション
+PREFIXES = {"nohup": (), "env": ("-u",), "time": (), "nice": ("-n",), "caffeinate": ("-t", "-w"), "command": (),
+            "xcrun": ("--sdk", "--toolchain"), "exec": (), "sudo": ("-u",), "export": (), "!": (),
+            "timeout": ("-s", "-k", "--signal", "--kill-after"),
+            "if": (), "then": (), "else": (), "elif": (), "while": (), "until": (), "do": ()}
+
+
+def strip_prefixes(words):
+    """先頭の `VAR=value` と前置きの語を外す。(残りの語, 外した代入)を返す"""
+    assigned = []
+    while words:
+        if re.match(r"^\w+=", words[0]):
+            assigned.append(words[0])
+            words = words[1:]
+            continue
+        name = os.path.basename(words[0])
+        if name not in PREFIXES:
+            break
+        words = words[1:]
+        while words and words[0].startswith("-"):
+            flag, words = words[0], words[1:]
+            if flag in PREFIXES[name]:
+                words = words[1:]
+        if name == "timeout":
+            words = words[1:]  # 時間の引数
+    return words, assigned
+
+
+def script_words(words):
+    """`bash -x x.sh …` / `python3 -u x.py …` は x から後ろを返す。-c / -m とそれ以外のコマンドはそのまま"""
+    if not words:
+        return words
+    head = os.path.basename(words[0])
+    shell = head in SHELLS
+    if not shell and not head.startswith("python"):
+        return words
+    j = 1
+    while j < len(words) and words[j].startswith("-"):
+        # python の `-` は標準入力が本体で、後ろの語はその引数(シェルの `-` はフラグの終わり = 次の語がスクリプト)
+        if words[j] in ("-c", "-m") or (not shell and words[j] == "-") or (shell and re.fullmatch(r"-[a-z]*c", words[j])):
+            return words
+        j += 2 if words[j] in ("-o", "-W", "-X") else 1
+    return words[j:] if j < len(words) else words
+
+
+def after_cd(words, env, cwd):
+    """words が `cd <dir>` なら移った先、そうでなければ cwd のまま(展開できない先は追わない)"""
+    if len(words) >= 2 and words[0] == "cd":
+        target = os.path.expanduser(expand(words[1], env))
+        if "$" not in target:
+            return os.path.normpath(os.path.join(cwd, target))
+    return cwd
+
+
+def subshell_depths(raw):
+    """括弧を外す前の語の並びが開くサブシェルの数と、閉じる数(中の `cd` は閉じたら効かない。`{ }` は効き続ける)"""
+    text = " ".join(getattr(raw, "masked", None) or raw)
+    head = re.match(r"^(?:\w+=)?[$({ ]*", text).group(0)
+    inner = closes = 0
+    for ch in text[len(head):]:
+        if ch == "(":
+            inner += 1
+        elif ch == ")" and inner:
+            inner -= 1
+        elif ch == ")":
+            closes += 1
+    return head.count("(") + inner, closes
+
+
+def walk_cwd(raw, env, cwd, outer):
+    """raw を撃つ場所と、その後の場所を返す。outer = 開いているサブシェルの外の場所の積み(書き換える)"""
+    opens, closes = subshell_depths(raw)
+    outer.extend([cwd] * opens)
+    here = after_cd(strip_prefixes(unwrap(raw))[0], env, cwd)
+    after = here
+    for _ in range(closes):
+        if outer:
+            after = outer.pop()
+    return here, after
 
 
 def option_value(tokens, name):
@@ -170,12 +304,12 @@ def new_tests_in(files, root=ROOT):
     return count
 
 
-def mutation_problems(json_path, classes, root=ROOT):
+def mutation_problems(json_path, classes, root=ROOT, cwd=None):
     # **読めなければ断る**(通さない)。フックはシェルを通る前の文字列を見るので、`$S/mut.json` のような変数のパスは
     # 開けない —— 「読めなければ判定しない」にしていた間、変数で書いた変異テストは1度も検査されなかった(2026-10-11)
     if "$" in json_path:
         return [f"変異の JSON のパスにシェル変数がある({json_path})。フックは展開前の文字列しか見られないので、絶対パスで直接書く"]
-    path = json_path if os.path.isabs(json_path) else os.path.join(os.getcwd(), json_path)
+    path = json_path if os.path.isabs(json_path) else os.path.join(cwd or os.getcwd(), json_path)
     try:
         mutations = json.load(open(path, encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -252,16 +386,17 @@ def strip_heredocs(command):
 
 
 def heredoc_scripts(command):
-    """heredoc でシェルスクリプトとして書かれた本文(`cat > x.sh <<EOF` / `bash <<EOF`)"""
+    """heredoc でシェルスクリプトとして書かれた本文(`cat > x.sh <<EOF` / `cat <<EOF > x.sh` / `bash <<EOF`)"""
     out = []
     for m in HEREDOC.finditer(command):
         head = m.group(1)
-        if re.search(r"\.sh\b", head) or re.search(r"(^|[\s;&|])(bash|sh|zsh)\s*$", head.rstrip()):
+        if re.search(r"\.sh\b", head) or re.search(r"(^|[\s;&|])(bash|sh|zsh)\s*$", head.rstrip()) \
+                or re.search(r"(>|\btee\b(\s+-a)?)\s*[\"']?[^\s;&|<>]*\.sh\b", m.group(3)):
             out.append(m.group(4))
     return out
 
 
-def script_text_problems(text, env, full_ok, depth):
+def script_text_problems(text, env, full_ok, depth, cwd):
     """スクリプトの本文を論理行ごとに見る。`"$@"` で fleetest run を包む関数は呼び出し行で見る"""
     env = {**env, **assignments(text)}
     reasons = []
@@ -275,15 +410,18 @@ def script_text_problems(text, env, full_ok, depth):
                 if m:
                     wrappers.add(m.group(1))
                     break
+    outer = []
     for line in lines:
-        reasons.extend(check(line, env, full_ok, depth))
+        reasons.extend(check(line, env, full_ok, depth, cwd))
+        for part in segments(line):
+            cwd = walk_cwd(part, env, cwd, outer)[1]
         words = line.split()
         if words and words[0] in wrappers and not has_flag(words, NARROWING + ("--dry-run", "--help")) and not full_ok:
             reasons.append(f"fleetest run を包む関数 {words[0]} の呼び出しに --scenario / --folder / --failed が無い: {line.strip()[:120]}")
     return reasons
 
 
-def file_problems(path_word, env, full_ok, depth):
+def file_problems(path_word, env, full_ok, depth, cwd):
     """起動するファイルの中身を見る。リポジトリの Scripts/ は名前の規則で見るので中身は読まない"""
     path = expand(path_word, env)
     if "$" in path:
@@ -292,7 +430,7 @@ def file_problems(path_word, env, full_ok, depth):
             return [f"起動するスクリプトのパスに展開できない変数がある({path_word})。フックは中身を検査できないので、"
                     "同じコマンドで代入するか絶対パスで書く"]
         return []
-    full = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
+    full = path if os.path.isabs(path) else os.path.join(cwd, path)
     if not os.path.isfile(full) or os.path.commonpath([os.path.realpath(full), os.path.join(ROOT, "Scripts")]) == \
             os.path.join(ROOT, "Scripts"):
         return []
@@ -302,27 +440,24 @@ def file_problems(path_word, env, full_ok, depth):
         text = open(full, encoding="utf-8").read()
     except (OSError, UnicodeDecodeError):
         return []
-    return script_text_problems(text, env, full_ok, depth + 1)
+    return script_text_problems(text, env, full_ok, depth + 1, cwd)
 
 
-def device_run_problems(words, env, full_ok, depth):
+def device_run_problems(words, env, full_ok, depth, cwd):
     """E2E の全体と、起動するスクリプトの中身"""
     reasons = []
-    words = [expand(w, env) for w in words]
-    while words and (words[0] in ("nohup", "env") or re.match(r"^\w+=", words[0])):
-        words = words[1:]
+    words = strip_prefixes([expand(w, env) for w in words])[0]
     if not words:
         return reasons
-    # `bash Scripts/e2e.sh`(sh・zsh も)は先頭をスクリプト名に読み替えて、名前の規則を同じに通す
-    # (file_problems はリポジトリの Scripts/ の中身を読まないので、これが無いと名前の規則がどちらにも掛からない)。
-    # シェルのフラグ(`bash -x`)は飛ばす。`-c` は次がスクリプト名でなく文字列なので読み替えない
-    if os.path.basename(words[0]) in SHELLS:
-        j = 1
-        while j < len(words) and words[j].startswith("-") and words[j] != "-c":
-            j += 1
-        if j < len(words) and not words[j].startswith("-") \
-                and os.path.basename(words[j]) in FULL_SUITE_SCRIPTS + ("e2e-negative.sh", "regress.py", "unit-tests.py"):
-            words = words[j:]
+    # `bash Scripts/e2e.sh`・`python3 -u Scripts/regress.py` は先頭をスクリプト名に読み替えて、名前の規則を同じに通す
+    # (file_problems はリポジトリの Scripts/ の中身を読まないので、これが無いと名前の規則がどちらにも掛からない)
+    shell_script = None
+    script = script_words(words)
+    if script is not words:
+        if os.path.basename(script[0]) in FULL_SUITE_SCRIPTS + ("e2e-negative.sh", "regress.py", "unit-tests.py"):
+            words = script
+        elif os.path.basename(words[0]) in SHELLS:
+            shell_script = script[0]
     head = os.path.basename(words[0])
     # `$@` / `$*` で引数を受け渡すだけの行は判定しない(包む関数の呼び出し行で見る = script_text_problems)
     passes_args = any(w in ("$@", "$*") for w in words)
@@ -344,7 +479,7 @@ def device_run_problems(words, env, full_ok, depth):
         # 回帰の包み(Scripts/regress.py。python3 経由でも)は常に全体。--dry-run は対象と撃つコマンドを出すだけ。
         # **パス付きの起動だけ数える**(PATH に無いので素の名前では起動できない。素の名前で数えると、本文の行頭に
         # 「regress.py の…」と書いたコミットメッセージの行を起動と読んで断った)
-        invoked = words[1] if head.startswith("python") and len(words) >= 2 else words[0]
+        invoked = words[0]
         if os.path.basename(invoked) == "regress.py" and "/" in invoked and not has_flag(words, ("--dry-run",)):
             reasons.append("regress.py は回帰の全体(E2E / E2EX / E2EY を全マシンで)。全実施を指示されたとき以外は"
                            " fleetest run --scenario で絞る(全実施を頼まれたときだけ FT_FULL_TEST=1 を書く)")
@@ -358,10 +493,10 @@ def device_run_problems(words, env, full_ok, depth):
                            "(全実施を頼まれたときだけ FT_FULL_TEST=1 を書く)")
     if depth >= MAX_DEPTH:
         return reasons
-    if head in SHELLS and len(words) >= 2 and words[1] != "-c" and not words[1].startswith("-"):
-        reasons.extend(file_problems(words[1], env, full_ok, depth))
+    if shell_script is not None:
+        reasons.extend(file_problems(shell_script, env, full_ok, depth, cwd))
     elif "/" in words[0] and head not in SHELLS and head != "fleetest" and head not in FULL_SUITE_SCRIPTS:
-        reasons.extend(file_problems(words[0], env, full_ok, depth))
+        reasons.extend(file_problems(words[0], env, full_ok, depth, cwd))
     return reasons
 
 
@@ -403,10 +538,9 @@ def pkill_problems(text):
 def check(command, env=None, full_ok=None, depth=0, cwd=None):
     """断る理由の一覧(空 = 通す)。cwd = コマンドを撃つ場所(フックの入力の cwd)。`cd <dir>` を追ってテストクラスを集める作業ツリーを決める"""
     outer = strip_heredocs(command)
-    segs = segments(outer)
-    if segs is None:
-        return []
-    full_ok = full_ok or "FT_FULL_TEST=1" in outer
+    raws = segments(outer)
+    segs = [unwrap(t) for t in raws]
+    full_ok = full_ok or any("FT_FULL_TEST=1" in strip_prefixes(t)[1] for t in segs)
     env = {**(env or {}), **assignments(outer)}
     cwd = cwd or os.getcwd()
     class_cache = {}
@@ -421,15 +555,15 @@ def check(command, env=None, full_ok=None, depth=0, cwd=None):
         return class_cache[root]
 
     reasons = pkill_problems(command)
-    for tokens in segs:
-        words = [t for t in tokens if not re.match(r"^\w+=", t)]  # 先頭の VAR=value を飛ばす
-        if len(words) >= 2 and words[0] == "cd":
-            cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(expand(words[1], env))))
+    subshells, after = [], cwd
+    for raw, tokens in zip(raws, segs):
+        words = strip_prefixes([t for t in tokens if not re.match(r"^\w+=", t)])[0]  # 代入と前置きの語を飛ばす
+        cwd, after = walk_cwd(raw, env, after, subshells)
         # **`bash -c '<コマンド>'` の中も検査する**(引用の中は1つの語に見えるので、そのままだと素通りする)
         for i, tok in enumerate(words[:-1]):
-            if os.path.basename(tok) in SHELLS and words[i + 1] == "-c" and i + 2 < len(words):
+            if os.path.basename(tok) in SHELLS and re.fullmatch(r"-[a-z]*c", words[i + 1]) and i + 2 < len(words):
                 reasons.extend(check(words[i + 2], env, full_ok, depth, cwd))  # 中身は打ったコマンドそのもの = 同じ深さ
-        reasons.extend(device_run_problems(words, env, full_ok, depth))
+        reasons.extend(device_run_problems(tokens, env, full_ok, depth, cwd))
         if len(words) >= 2 and os.path.basename(words[0]) == "swift" and words[1] == "test":
             if "--help" in words or "-h" in words:
                 continue
@@ -456,17 +590,15 @@ def check(command, env=None, full_ok=None, depth=0, cwd=None):
             reasons.append("npm test は全体(2000 件超)。1ファイルなら vscode-fleetest で"
                            " `node esbuild.mjs --tests && node --test out-test/<名前>.test.mjs`"
                            "(ユーザーが全体テストを頼んだときだけ FT_FULL_TEST=1 を書く)")
-        # 起動している形だけ見る(行頭 / nohup・bash・sh・zsh・python の直後)。引数に名前が現れるだけ(wc・git add・cat 等)は見ない
-        mi = 0
-        while mi < len(words) and (words[mi] == "nohup" or os.path.basename(words[mi]) in SHELLS
-                                   or os.path.basename(words[mi]).startswith("python")):
-            mi += 1
-        if mi < len(words) and os.path.basename(words[mi]) == "mutation-check.sh" and mi + 1 < len(words) \
-                and words[mi + 1] not in ("--purge", "--warm-remotes"):
-            reasons.extend(mutation_problems(words[mi + 1], classes_here(), root_here()))
+        # 起動している形だけ見る(行頭 / 前置きの語・bash・sh・zsh・python の直後)。引数に名前が現れるだけ(wc・git add・cat 等)は見ない
+        script = script_words(words)
+        if len(script) >= 2 and os.path.basename(script[0]) == "mutation-check.sh" \
+                and script[1] not in ("--purge", "--warm-remotes"):
+            reasons.extend(mutation_problems(script[1], classes_here(), root_here(), cwd))
+    cwd = after
     if depth < MAX_DEPTH:
         for body in heredoc_scripts(command):
-            reasons.extend(script_text_problems(body, env, full_ok, depth + 1))
+            reasons.extend(script_text_problems(body, env, full_ok, depth + 1, cwd))
     return list(dict.fromkeys(reasons))
 
 

@@ -63,6 +63,7 @@ export interface MonitorDeviceCreateOpsDeps {
   post: MonitorPanelDeps["post"];
   notifyProjectDeviceCatalogChanged: MonitorPanelDeps["notifyProjectDeviceCatalogChanged"];
   unregisterDeletedDevice: MonitorPanelDeps["unregisterDeletedDevice"];
+  replaceRegisteredIosUdid: MonitorPanelDeps["replaceRegisteredIosUdid"];
   machineLock: MonitorPanelDeps["machineLock"];
 }
 
@@ -275,6 +276,7 @@ export class MonitorDeviceCreateOps {
             // 登録はピッカーの OK(runProfileDevicesSync)が行う。ここは物理作成だけ
             register: false,
             overwrite: overwrite.has(name),
+            ...(msg.replacedIosUdids !== undefined ? { replacedIosUdids: msg.replacedIosUdids } : {}),
             source: msg.source,
           },
           resolve,
@@ -511,6 +513,11 @@ export class MonitorDeviceCreateOps {
       }
       responded = true;
       const detail = error ? withSourceContext(error, source) : error;
+      // 上書きで作り直した = 古い udid を指す登録は実体が無い。通知より先に差し替える
+      const replaced = msg.replacedIosUdids?.[msg.name];
+      if (ok && msg.overwrite === true && msg.platform === "ios" && device?.udid && replaced) {
+        this.deps.replaceRegisteredIosUdid(replaced, device.udid, source.kind === "remote" ? source.machine : undefined);
+      }
       // **バッチのときは creatingDevice を落とさない**(1台ごとに落とすと、次の1台の
       // 多重実行ガードが素通りする)。解除はループを回している runBatchCreateDevices の責任
       if (onResult) {
@@ -803,11 +810,11 @@ export class MonitorDeviceCreateOps {
         // **実体が消えたら登録も外す**。「デバイスを選択」の OK 側の同期
         // (runProfileDevicesSync)に任せると、**キャンセルしたときに実体の無い登録が残る**。
         // 消えた事実にプロファイルを合わせるだけなので確認は聞かない(削除自体は確認済み)。
-        // 引き当ては (platform, machine, name) —— 別の機械の同名を巻き添えにしない。
+        // 引き当ては (platform, machine) + 実体の識別子 —— 同名の別の実体を巻き添えにしない。
         // **referencedBy が空でも呼ぶ** —— こちらは全実行プロファイルを自分で全件走査する
         {
           const machine = source.kind === "remote" ? source.machine : undefined;
-          const updated = this.deps.unregisterDeletedDevice(msg.platform, msg.name, machine);
+          const updated = this.deps.unregisterDeletedDevice(msg.platform, msg.name, msg.identifier, machine);
           if (updated.runs.length > 0) {
             this.deps.outputChannel.appendLine(
               t("deviceOps.log.deleteDeviceUnregistered", {

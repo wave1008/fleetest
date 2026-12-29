@@ -65,8 +65,8 @@ test("ローカル変更の破棄と分岐からの復旧は同じ条件を使�
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n");
   const uses = code.match(/clone_is_disposable\b/g) ?? [];
-  // 定義 1 + settle_local_changes 1 + 分岐からの復旧 1
-  assert.equal(uses.length, 3, `clone_is_disposable の参照数が想定と違う: ${uses.length}`);
+  // 定義 1 + settle_local_changes 1 + 分岐からの復旧 1 + FLEETEST_REF の未 push の保護 1
+  assert.equal(uses.length, 4, `clone_is_disposable の参照数が想定と違う: ${uses.length}`);
   assert.match(
     source,
     /clone_is_disposable\(\) \{\s*\n\s*\[ "\$WORK_DIR" != "\$TOOL_ROOT" \] && \[ "\$KEEP_LOCAL" = "0" \]/,

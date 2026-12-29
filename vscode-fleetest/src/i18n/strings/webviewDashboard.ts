@@ -16,6 +16,7 @@ export const webviewDashboardStrings = {
   "wvDashboard.render.headlineStopped": { ja: "中断({counts})", en: "Stopped ({counts})" },
   "wvDashboard.render.stopReason": { ja: "中断の理由: {reason}", en: "Stop reason: {reason}" },
   "wvDashboard.render.stopInterrupted": { ja: "実行が中断された", en: "The run was interrupted" },
+  "wvDashboard.render.stoppedMark": { ja: "(中断)", en: "(stopped)" },
   "wvDashboard.render.anomalyHint": { ja: "配信/劣化を疑う: {breakdown}", en: "Suspect streaming/degradation first: {breakdown}" },
 
   // performance.js

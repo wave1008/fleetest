@@ -2,6 +2,9 @@
   "id": "gate-pre-fire-2",
   "finding": "swipeBy・pinchOut・pinchIn・gesture が撃つ前の入口を通らず、キーボードの下の対象でも ok のままキーを押した(emu F1 / se3 F1 / pixel F2)",
   "platform": "android",
+  "teardown": [
+    ["$adb", {"args": ["shell", "wm", "size", "reset"], "seconds": 1}]
+  ],
   "setup": [
     [
       "ft_launch",

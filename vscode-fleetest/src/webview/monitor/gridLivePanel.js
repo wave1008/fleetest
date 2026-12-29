@@ -803,7 +803,7 @@ window.addEventListener('resize', () => renderBoxes());
 
 // ---- 操作 ------------------------------------------------------------------------
 
-refreshBtn.addEventListener('click', () => { postAction({ type: 'refreshSnapshot' }); });
+refreshBtn.addEventListener('click', () => { postAction({ type: 'refreshSnapshot' }, true); });
 
 boxesToggle.addEventListener('change', () => {
   showBoxes = boxesToggle.checked;

@@ -1120,3 +1120,16 @@ test("操作パネルのタブは busy(デバイスの操作中)で活性・非�
   live(window, { type: "busy", busy: false });
   assert.deepEqual([elementsBtn.disabled, runLogBtn.disabled], [true, false], "操作が終わっても表示中のタブは非活性のまま");
 });
+
+test("自動の撮り直しは操作の失敗の文言を消さず、「更新」は消す", async (t) => {
+  const { window, document, gridActions } = setupConnected(t);
+  const error = () => document.getElementById("grid-live-error").textContent;
+  const before = refreshCount(gridActions);
+  live(window, { type: "gridActionError", id: "d0", message: "もう一度押さないでください" });
+  toggleBoxes(window, document, true);   // 木が無いので撮り直しを送る(利用者の「更新」ではない)
+  assert.equal(refreshCount(gridActions), before + 1);
+  assert.equal(error(), "もう一度押さないでください");
+  document.getElementById("grid-live-btn-refresh-snapshot").click();
+  assert.equal(refreshCount(gridActions), before + 2);
+  assert.equal(error(), "");
+});

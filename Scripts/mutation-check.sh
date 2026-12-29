@@ -45,13 +45,16 @@
 # 作業場に `.build` が無い(初回のコールドビルドは数分かかり、少ない変異ではかえって遅い。`--warm-remotes` で先に温める)。
 # swift の実行は `ssh -tt`(手元が切れたら向こうへ HUP が届く)+ `zsh -lc`(ログインシェルの PATH)。結果の表に作業場(local / 機械名)を出す。
 #
+# 変異を当てた回は、同じ作業場・filter の無変異の確認の所要の3倍 + 900 秒で打ち切って ERROR にする(止まるテストを作る変異で
+# 全体が止まらないように)。打ち切りと中断(Ctrl-C / SIGTERM)は子プロセスの木ごと止める。
+#
 # 環境変数: MUT_REMOTES(既定 = 登録簿 `fleetest remote machines list --json` の enabled な全ホスト / `none` で無効 /
 # 機械名のカンマ区切りで指定)/ MUT_REMOTE_JOBS(機械ごとの作業場の数。既定 1 = swift build 1 本で全コアを使う)/ MUT_JOBS(同時実行数。既定 4 = 用意した worktree の本数。swift build 1 本で全コアを使うので増やしても総所要はほぼ変わらない・2026-09-15 実測)/ MUT_WORKTREE_ROOT(worktree の置き場。
 # 既定はリポジトリの隣の <repo名>-mutwt)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 exec python3 - "$@" <<'PYEOF'
-import atexit, fcntl, glob, json, os, re, shlex, shutil, signal, subprocess, sys
+import atexit, fcntl, glob, json, os, re, shlex, shutil, signal, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from queue import Queue
@@ -249,8 +252,55 @@ def release_locks():
             print(f"note: {machine}: the dispatch lock was not released ({(r.stdout + r.stderr).strip()[:200]})", file=sys.stderr)
 
 atexit.register(release_locks)
-for _sig in (signal.SIGTERM, signal.SIGHUP):
-    signal.signal(_sig, lambda signum, frame: sys.exit(128 + signum))
+
+# ---- 打ち切りと中断 ----
+# 変異を当てた回の上限 = 無変異の確認の所要 × 3 + この秒数。共通の型を変える変異の作り直しはコールドビルド並み(数分)かかりうる。
+# 尽きたら ERROR "timed out"。無変異の確認には上限を置かない(所要の基準がまだ無い)
+MUTATION_GRACE_SECONDS = 900
+
+class TimedOut(Exception):
+    pass
+
+class Stopped(Exception):
+    pass
+
+stopping = threading.Event()
+live_runs = {}  # Popen → 止め方
+
+def kill_tree_script(pid):
+    """pid と子孫を止める sh / zsh のスクリプト。プロセスグループは使わない(SwiftPM の子は自分のグループを作る)"""
+    return ("k() { kill -STOP $1 2>/dev/null; for c in $(pgrep -P $1); do k $c; done; kill -9 $1 2>/dev/null; }; "
+            f"k {pid}")
+
+def stop_local(proc):
+    subprocess.run(["sh", "-c", kill_tree_script(proc.pid)], capture_output=True)
+
+def run_limited(argv, stop, timeout, **popen_kwargs):
+    """argv を撃って終了コードを返す。timeout 秒を超えたら stop(proc) で止めて TimedOut。中断が始まっていたら撃たない"""
+    if stopping.is_set():
+        raise Stopped()
+    proc = subprocess.Popen(argv, **popen_kwargs)
+    live_runs[proc] = stop
+    try:
+        if stopping.is_set():
+            stop(proc)
+        return proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        stop(proc)
+        proc.wait()
+        raise TimedOut()
+    finally:
+        live_runs.pop(proc, None)
+
+def interrupted(signum, frame):
+    stopping.set()
+    for proc, stop in list(live_runs.items()):
+        stop(proc)
+    sys.exit(128 + signum)
+
+for _sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    signal.signal(_sig, interrupted)
+# ---- /打ち切りと中断 ----
 
 # **同じ worktree を2本で触らない**(変異の同期・--purge の削除が、走っている swift test の足元を消す)
 os.makedirs(root, exist_ok=True)
@@ -339,15 +389,29 @@ def sync(ws):
             return f"writing Package.swift on {ws.label} failed: {w.stderr.decode(errors='replace').strip()[:200]}"
     return None
 
-def exec_in(ws, args, out):
-    """作業場の中で args を撃ち、出力を out へ。終了コードを返す"""
+def exec_in(ws, args, out, deadline=None):
+    """作業場の中で args を撃ち、出力を out へ。終了コードを返す。deadline(time.monotonic)を過ぎたら止めて TimedOut"""
+    timeout = None if deadline is None else max(0.0, deadline - time.monotonic())
     if ws.host is None:
-        return subprocess.run(args, cwd=ws.path, stdout=out, stderr=subprocess.STDOUT, text=True).returncode
-    script = f"cd ~/{ws.path} && " + " ".join(shlex.quote(a) for a in args)
-    # -tt を付けない: 端末だと swift の出力が CRLF と進捗の書き換えになり、失敗の行・件数の正規表現が割れる。
-    # 代わりに手元が切れても向こうの swift は走り切る(作業場を壊さない・次の同期で上書きされる)
-    return subprocess.run(ssh_cmd(ws.host, script, tty=False), stdin=subprocess.DEVNULL,
-                          stdout=out, stderr=subprocess.STDOUT, text=True).returncode
+        return run_limited(args, stop_local, timeout, cwd=ws.path, stdout=out, stderr=subprocess.STDOUT)
+    # pid を控える = ssh を切っても向こうの swift は走り切るので、打ち切りと中断は向こうの木を止める
+    pid_file = f"~/{ws.path}.pid"
+    # 印を添える = 新しい pid を書く前に中断した回が、前の実行の pid(再利用されうる)を止めない
+    token = f"{os.getpid()}-{time.monotonic_ns()}"
+    script = f"cd ~/{ws.path} && echo {token} $$ > {pid_file} && exec " + " ".join(shlex.quote(a) for a in args)
+
+    def stop_remote(proc):
+        kill = f"read t p < {pid_file} 2>/dev/null; [ \"$t\" = {token} ] && [ -n \"$p\" ] || exit 0; " + kill_tree_script("$p")
+        try:
+            subprocess.run(ssh_cmd(ws.host, kill, connect_timeout=15), capture_output=True,
+                           stdin=subprocess.DEVNULL, timeout=SSH_PROBE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            print(f"note: {ws.label}: could not stop the remote process (ssh timed out)", file=sys.stderr)
+        proc.kill()
+
+    # -tt を付けない: 端末だと swift の出力が CRLF と進捗の書き換えになり、失敗の行・件数の正規表現が割れる
+    return run_limited(ssh_cmd(ws.host, script, tty=False), stop_remote, timeout, stdin=subprocess.DEVNULL,
+                       stdout=out, stderr=subprocess.STDOUT)
 
 SSH_FAILED = 255  # ssh 自身の失敗(届かない・切れた)。テストの結果ではない
 
@@ -371,6 +435,23 @@ if warm_only:
 mutations = json.load(open(sys.argv[1]))
 if not isinstance(mutations, list) or not mutations:
     sys.exit("mutations.json must be a non-empty array")
+
+def bad_mutation_files(mutations, repo):
+    """"file" がリポジトリの外(絶対パス・`..`・外を指すシンボリックリンク)を指す変異の "file" の一覧"""
+    top = os.path.realpath(repo)
+    bad = []
+    for mutation in mutations:
+        given = mutation["file"]
+        rel = os.path.normpath(given)
+        if (os.path.isabs(rel) or rel == ".." or rel.startswith("../")
+                or not os.path.realpath(os.path.join(top, rel)).startswith(top + os.sep)):
+            bad.append(given)
+    return bad
+
+# 作業場へ書く前に全件を断る(絶対パスは作業場との結合を素通りして、本物のファイルを書き換える)
+outside = bad_mutation_files(mutations, repo)
+if outside:
+    sys.exit("mutation file must be repo-relative (nothing was run): " + ", ".join(outside))
 
 # **デバイス実行の最中は走らせない**(2026-08-20)。変異自体は worktree(専用の .build)で
 # 隔離されているが、同じ機械の CPU とシミュレータ/エミュレータを取り合うと、走っている
@@ -419,7 +500,7 @@ pool += remote_pool
 # 作業場は「空いたものを借りて返す」(手元・リモートを区別しない。index の丸め当てだと、変異数がプール数を
 # 超えたとき実行中の作業場に次の変異が重なる)
 free_workspaces = Queue()
-green_baselines = set()
+green_baselines = {}  # 鍵 → 無変異の確認の所要(秒)
 for ws in pool:
     free_workspaces.put(ws)
 
@@ -496,17 +577,17 @@ def executed_count(body):
     counts += [int(n) for n in re.findall(r"^\[\d+/(\d+)\] Testing ", body, re.MULTILINE)]
     return max(counts or [0])
 
-def run_tests(ws, log, filt, products):
-    """(終了コード, 出力, ビルドが失敗したか)"""
+def run_tests(ws, log, filt, products, deadline=None):
+    """(終了コード, 出力, ビルドが失敗したか)。deadline を過ぎたら TimedOut"""
     with open(log, "w") as out:
         if products is None:
-            code, build_failed = exec_in(ws, ["swift", "test", "--parallel", "--filter", filt], out), None
+            code, build_failed = exec_in(ws, ["swift", "test", "--parallel", "--filter", filt], out, deadline), None
         else:
             build_failed = False
             for product in products:
                 out.write(f"==> swift build --product {product}\n")
                 out.flush()
-                b = exec_in(ws, ["swift", "build", "--product", product], out)
+                b = exec_in(ws, ["swift", "build", "--product", product], out, deadline)
                 if b != 0:
                     build_failed = True
                     code = b
@@ -514,13 +595,13 @@ def run_tests(ws, log, filt, products):
             if not build_failed:
                 out.write(f"==> swift test --skip-build --filter {filt}\n")
                 out.flush()
-                code = exec_in(ws, ["swift", "test", "--skip-build", "--parallel", "--filter", filt], out)
+                code = exec_in(ws, ["swift", "test", "--skip-build", "--parallel", "--filter", filt], out, deadline)
                 # `--skip-build` はパッケージの全テストのバンドルがある前提で走る。新しい worktree では他のバンドルが無く
                 # 「xctest doesn't exist」で落ちる(変異の前から赤 = 判定できない)ので、その回だけ全体ビルドの swift test へ戻す
                 if code != 0 and re.search(r"\.xctest\b.*(doesn't exist|does not exist)", open(log, errors="replace").read()):
                     out.write(f"==> swift test --filter {filt} (a test bundle was missing — building them all)\n")
                     out.flush()
-                    code = exec_in(ws, ["swift", "test", "--parallel", "--filter", filt], out)
+                    code = exec_in(ws, ["swift", "test", "--parallel", "--filter", filt], out, deadline)
                     build_failed = None  # 全体ビルドの失敗は下で出力から判定する(テストの失敗と数えない)
     body = open(log, errors="replace").read()
     if build_failed is None:
@@ -532,6 +613,8 @@ def run_tests(ws, log, filt, products):
 def run_in(ws, index, mutation):
     label = mutation.get("label", f"mutation {index + 1}")
     where = ws.label
+    if stopping.is_set():
+        return (label, "ERROR", "interrupted", None, where)
     err = sync(ws)
     if err:
         return (label, "ERROR", err, None, where)
@@ -541,14 +624,16 @@ def run_in(ws, index, mutation):
     baseline_key = (ws.label, ws.path, mutation["filter"], source_state())
     if baseline_key not in green_baselines:
         base_log = os.path.join(log_dir, f"{index + 1}-{safe(label)}.baseline.log")
+        started = time.monotonic()
         code, body, _ = run_tests(ws, base_log, mutation["filter"], products)
+        seconds = time.monotonic() - started
         if code == SSH_FAILED and ws.host:
             return (label, "ERROR", "ssh failed (not a test result) — see log", base_log, where)
         if code != 0:
             return (label, "ERROR", "baseline red (the filter fails without the mutation) — see log", base_log, where)
         if executed_count(body) == 0:
             return (label, "ERROR", "no test matched the filter — see log", base_log, where)
-        green_baselines.add(baseline_key)
+        green_baselines[baseline_key] = seconds
     # アンカーの確認は手元のファイルで行う(リモートの作業場の中身は同期した本線と同じ)
     path = os.path.join(ws.path if ws.host is None else repo, mutation["file"])
     try:
@@ -563,14 +648,17 @@ def run_in(ws, index, mutation):
         open(path, "w").write(mutated)
     else:
         rel = os.path.normpath(mutation["file"])
-        if os.path.isabs(rel) or rel.startswith(".."):
-            return (label, "ERROR", f"mutation file must be repo-relative: {mutation['file']}", None, where)
         w = subprocess.run(ssh_cmd(ws.host, f"cd ~/{ws.path} && cat > {shlex.quote(rel)}"),
                            input=mutated.encode("utf-8"), capture_output=True)
         if w.returncode != 0:
             return (label, "ERROR", f"writing the mutated file on {where} failed: {w.stderr.decode(errors='replace').strip()[:200]}", None, where)
     log = os.path.join(log_dir, f"{index + 1}-{safe(label)}.log")
-    code, body, build_failed = run_tests(ws, log, mutation["filter"], products)
+    limit = green_baselines[baseline_key] * 3 + MUTATION_GRACE_SECONDS
+    try:
+        code, body, build_failed = run_tests(ws, log, mutation["filter"], products, time.monotonic() + limit)
+    except TimedOut:
+        print(f"note: {label}: timed out after {limit:.0f}s — {log}", file=sys.stderr)
+        return (label, "ERROR", f"timed out (limit {limit:.0f}s) — see log", log, where)
     if code == SSH_FAILED and ws.host:
         return (label, "ERROR", "ssh failed (not a test result) — see log", log, where)
     failed = sorted(set(re.findall(r"\[\w+\.\w+ (test\w+)\]' failed", body)))

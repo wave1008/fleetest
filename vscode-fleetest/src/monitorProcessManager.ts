@@ -281,7 +281,7 @@ export class MonitorProcessManager {
   private monitorStartedAt: number | undefined;
   /** monitor の「起動後10秒未満での異常終了」の連続回数(host-metrics と同型の give-up 用)。 */
   private monitorFailureStreak = 0;
-  /** monitor の自動再起動を諦めた状態か。リセット条件も host-metrics と同じ(show()/再起動ボタン)。 */
+  /** monitor の自動再起動を諦めた状態か。戻すのは startAll(show())と restartMonitorProcess(利用者の操作)。 */
   private monitorGaveUp = false;
   /**
    * host-metrics 子プロセス(常駐。monitor プロセスとは独立に管理する)。**機械ごとに1本**で、
@@ -357,8 +357,6 @@ export class MonitorProcessManager {
    * ボタン一つで復帰できるようにするため)。
    */
   restartAll(): void {
-    this.monitorFailureStreak = 0;
-    this.monitorGaveUp = false;
     this.restartMonitorProcess();
     this.hostMetricsChild(""); // 一度も起動していなくてもボタンで立ち上がるようにする
     for (const child of this.hostMetricsChildren.values()) {
@@ -448,12 +446,10 @@ export class MonitorProcessManager {
     // 「ストレージ使用を更新」の要求も前のモニターと寿命を共にする(DashboardToWebviewMessage の doc)
     this.deps.post({ type: "dashboard", message: { type: "storageProgressReset" } });
     this.monitorStartedAt = Date.now();
-    // 再起動(プロファイル切り替え含む)でプロセス側の抑制状態は失われるため、既にストリーミング中の
-    // デバイスがあれば suppressFrames を再送する(MonitorDeviceStreamController.streamingIds 参照)。
-    const streamingIds = this.deps.getStreamingDeviceIds();
-    if (streamingIds.length > 0) {
-      this.writeMonitorControl({ cmd: "suppressFrames", devices: streamingIds });
-    }
+    // 再起動(プロファイル切り替え含む)でプロセス側の抑制状態は失われるので、配信側に送り直させる
+    this.deps.notifyMonitorProcessStarted();
+    // このプロセスを起こした時点の stop の番号(進んでいたら止めたプロセス)
+    const spawnEpoch = this.monitorStopEpoch;
 
     const stdoutParser = new NdjsonParser(
       (rawValue) => {
@@ -464,6 +460,12 @@ export class MonitorProcessManager {
           return;
         }
         let value = rawValue;
+        // **止めたプロセスは終わるまでに最後の周の行を出す** —— 通すと、閉じたパネルの裏で host-metrics と
+        // 画面の配信が起き直り、起動し直しでは旧スコープの一覧が新しい表示に混ざる。実行ログの行だけは通す
+        if (value.kind !== "monitorRunLog"
+          && (this.monitorProcess !== proc || spawnEpoch !== this.monitorStopEpoch)) {
+          return;
+        }
         if (value.kind === "monitorHold") {
           this.monitorHoldActive = value.active;
           // 配信の停止は hold 中の全タイル state:"unknown" 化で applyDevices の qualifying 判定
@@ -496,10 +498,7 @@ export class MonitorProcessManager {
           // プロファイルタブの表示順に整列してから全消費側へ配る(sortMonitorDevices 参照)。
           // 先に届いた1台ぶんの「測り終えた」を巻き戻さない(keepFinishedStorage の doc)
           this.publishDevices(keepFinishedStorage(this.latestDevices, sortMonitorDevices(value.devices, this.machineOrder)));
-          // レーンを揃える一覧は**今動いていて止めていないモニター**の観測だけ(止めたプロセスが終わるまでの最後の行で埋め直さない)
-          if (this.monitorProcess === proc && !this.stoppingMonitors.has(proc)) {
-            this.devicesForLaneMapping = value.devices;
-          }
+          this.devicesForLaneMapping = value.devices;
           return;
         }
         if (value.kind === "monitorRunLog") {
@@ -689,6 +688,10 @@ export class MonitorProcessManager {
    * 最終的に反映されるのは常に最新の設定である。
    */
   restartMonitorProcess(): void {
+    // 呼び手は利用者の操作(プロファイル・プロジェクトの切り替え、デバイスの除去など)だけ = 起動し直しの
+    // 失敗の回数と「諦めた」を持ち越さない(持ち越すと次の停止が知らせ無しになる)
+    this.monitorFailureStreak = 0;
+    this.monitorGaveUp = false;
     if (this.restartPending) {
       return;
     }

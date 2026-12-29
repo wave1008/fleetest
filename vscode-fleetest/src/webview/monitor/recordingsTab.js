@@ -14,6 +14,7 @@
 import { vscode, persistedState } from './vscodeApi.js';
 import { formatDateTime, t } from '../i18n.js';
 import { syncChildren } from './rowSync.js';
+import { scenarioUnitLabel } from '../../scenarioUnitKey';
 import { onMachineOrderChanged, orderMachinesLikeSettings, paintMachineBadge } from './machineColors.js';
 
 const listView = document.getElementById('recordings-list-view');
@@ -74,12 +75,13 @@ recordingsVideoPane.insertBefore(clipsFailedNotice, video);
 // シークバーの内部分解能(0〜SEEK_RESOLUTIONの整数値をvideo.durationとの比率に変換する)。
 const SEEK_RESOLUTION = 1000;
 
-// 直近の recordingsSession 応答(ok:true時)。videosByScenario: scenarioID→videoUri、
-// selectedScenarioID: 現在 <video> に読み込まれているシナリオ(未選択は null)、errors は全件を保持。
+// 直近の recordingsSession 応答(ok:true時)。videosByKey: key→videoUri(key は recordingsModel.ts の
+// recordingKey。scenarioID はバリアント・複数デバイスで重複する)、selectedKey: 現在 <video> に読み込まれている
+// 実行(未選択は null)、errors は全件を保持。
 let currentDetail = null;
 let seekDragging = false; // ドラッグ中はtimeupdateでシークバー位置を上書きしない
 // ツリー選択によるエラー一覧の絞り込み。null = 全件。scene/stepIndex は undefined なら階層ごと不問
-// (シナリオ選択= scenarioID のみ、シーン選択= +scene、ステップ選択= +stepIndex)。
+// (シナリオ選択= key のみ、シーン選択= +scene、ステップ選択= +stepIndex)。
 let errorFilter = null;
 
 function formatTime(seconds) {
@@ -361,7 +363,7 @@ export function applyRecordingsSessions(message) {
   renderSessions(message.sessions);
 }
 
-/** シナリオ動画へ切替える(既に表示中なら切替えず位置だけ変える)。entry = {scenarioID, videoUri}。
+/** シナリオ動画へ切替える(既に表示中なら切替えず位置だけ変える)。entry = {key, videoUri}。
  * forcePlay: true なら切替後に必ず再生する('ended' 直後は video.paused が true になるため、
  * 連続再生(自動遷移)で再生継続させるにはこれが必要。既存の「一時停止中の切替は一時停止のまま」
  * の挙動は forcePlay 未指定[手動のツリークリック・前/次テストボタン]では変えない)。 */
@@ -370,7 +372,7 @@ function selectScenarioVideo(entry, seekSeconds, forcePlay) {
     return;
   }
   const target = seekSeconds !== undefined ? seekSeconds : 0;
-  if (currentDetail.selectedScenarioID === entry.scenarioID) {
+  if (currentDetail.selectedKey === entry.key) {
     video.currentTime = Math.max(0, Math.min(target, video.duration || 0));
     updateTimeDisplay();
     if (forcePlay) {
@@ -379,8 +381,8 @@ function selectScenarioVideo(entry, seekSeconds, forcePlay) {
     return;
   }
   const wasPaused = video.paused;
-  currentDetail.selectedScenarioID = entry.scenarioID;
-  renderNowPlayingDevice(entry.scenarioID);
+  currentDetail.selectedKey = entry.key;
+  renderNowPlayingDevice(entry.key);
   video.src = entry.videoUri;
   video.load();
   video.addEventListener(
@@ -406,7 +408,7 @@ function matchesErrorFilter(err) {
     const cls = dot > 0 ? err.scenarioID.slice(0, dot) : err.scenarioID;
     return cls === errorFilter.classID;
   }
-  if (err.scenarioID !== errorFilter.scenarioID) {
+  if (err.key !== errorFilter.key) {
     return false;
   }
   if (errorFilter.scene !== undefined && err.scene !== errorFilter.scene) {
@@ -450,7 +452,7 @@ function renderErrors() {
     head.className = 'recordings-error-head';
     const scenario = document.createElement('span');
     scenario.className = 'recordings-error-scenario';
-    scenario.textContent = err.scenarioID;
+    scenario.textContent = scenarioUnitLabel(err.scenarioID, err.variant);
     head.appendChild(scenario);
     if (err.sceneTitle) {
       const scene = document.createElement('span');
@@ -488,23 +490,23 @@ function renderErrors() {
   }
 }
 
-// 必要なら scenarioID の動画へ切り替えてから offsetMs(ms)の位置へシークする(エラー一覧・ツリー共通)。
-// 対応する動画が無い scenarioID(録画対象外だった等)は何もしない(ツリーのグレーアウト行クリックは
+// 必要なら key の動画へ切り替えてから offsetMs(ms)の位置へシークする(エラー一覧・ツリー共通)。
+// 対応する動画が無い key(録画対象外だった等)は何もしない(ツリーのグレーアウト行クリックは
 // 選択・フィルターだけ効いてシークは無反応になる、という仕様をここの早期 return が担う)。
-function seekToOffset(scenarioID, offsetMs, forcePlay) {
+function seekToOffset(key, offsetMs, forcePlay) {
   if (!currentDetail) {
     return;
   }
-  const videoUri = currentDetail.videosByScenario.get(scenarioID);
+  const videoUri = currentDetail.videosByKey.get(key);
   if (!videoUri) {
     return;
   }
-  selectScenarioVideo({ scenarioID, videoUri }, Math.max(0, offsetMs / 1000), forcePlay);
+  selectScenarioVideo({ key, videoUri }, Math.max(0, offsetMs / 1000), forcePlay);
 }
 
 function jumpToError(err) {
   // 文脈が見えるよう3秒手前へ(仕様)。
-  seekToOffset(err.scenarioID, Math.max(0, err.offsetMs - 3000));
+  seekToOffset(err.key, Math.max(0, err.offsetMs - 3000));
 }
 
 // ---- TEST EXPLORER 風ツリー(再生ビュー左ペイン) -------------------------------------
@@ -526,13 +528,13 @@ const TREE_CHEVRON_SVG =
 let selectedTreeRowEl = null;
 // 開閉可能な全行の setExpanded ハンドル(renderTree でリセット)。全て開く/閉じるボタン用。
 let treeExpandHandles = [];
-// 再生位置→対応ノードの索引。scenarioID → [{startMs, rowEl, caption}](startMs 昇順)。動画は
-// 1エントリ=1シナリオなので、キーは現在表示中の scenarioID の分しか意味を持たない。
+// 再生位置→対応ノードの索引。key → [{startMs, rowEl, caption}](startMs 昇順)。動画は
+// 1エントリ=1シナリオなので、現在表示中の key の分しか意味を持たない。
 // シナリオ行とステップ行を登録し、timeupdate で「startMs ≤ 現在位置」の最後の項目を再生中扱いにする。
 let playbackEntries = new Map();
 let currentPlaybackEntry = null;
 // 前/次テストのナビ用: セッション内全シナリオを壁時計 startedAt 昇順で持つ
-// [{scenarioID, chipLabel, rowEl, landingMs, startedAtMs}](renderTree で再構築)。
+// [{key, chipLabel, rowEl, landingMs, startedAtMs}](renderTree で再構築)。
 let scenarioNav = [];
 const nowPlayingClassEl = document.getElementById('recordings-now-playing-class');
 const nowPlayingDetailEl = document.getElementById('recordings-now-playing-detail');
@@ -543,15 +545,15 @@ function scenarioCaptionParts(scenario) {
   const dot = scenario.scenarioID.lastIndexOf('.');
   return {
     cls: dot > 0 ? scenario.scenarioID.slice(0, dot) : scenario.scenarioID,
-    title: scenario.title || scenario.method,
+    title: scenarioUnitLabel(scenario.title || scenario.method, scenario.variant),
   };
 }
 
 /** 再生中の動画を撮ったデバイスを出す(動画の属性なのでステップが変わっても消さない)。
  *  **束ねたセッション(マシン2台以上)ではマシン名も前置する** —— 同じデバイスの名前は機械を
  *  またいで重複するので、名前だけだとどの機械の録画か分からない。 */
-function renderNowPlayingDevice(scenarioID) {
-  const device = currentDetail ? currentDetail.devicesByScenario.get(scenarioID) : undefined;
+function renderNowPlayingDevice(key) {
+  const device = currentDetail ? currentDetail.devicesByKey.get(key) : undefined;
   nowPlayingDeviceEl.textContent = '';
   if (!device) {
     nowPlayingDeviceEl.style.display = 'none';
@@ -589,18 +591,18 @@ function setNowPlayingLine(el, status, text) {
   el.title = text;
 }
 
-function registerPlaybackEntry(scenarioID, startMs, rowEl, caption) {
-  let list = playbackEntries.get(scenarioID);
+function registerPlaybackEntry(key, startMs, rowEl, caption) {
+  let list = playbackEntries.get(key);
   if (!list) {
     list = [];
-    playbackEntries.set(scenarioID, list);
+    playbackEntries.set(key, list);
   }
   list.push({ startMs, rowEl, caption });
 }
 
 function updateNowPlaying() {
-  const scenarioID = currentDetail ? currentDetail.selectedScenarioID : null;
-  const list = (scenarioID && playbackEntries.get(scenarioID)) || [];
+  const key = currentDetail ? currentDetail.selectedKey : null;
+  const list = (key && playbackEntries.get(key)) || [];
   const ms = video.currentTime * 1000;
   let entry = null;
   for (const candidate of list) {
@@ -705,7 +707,7 @@ function buildTreeRow({ depth, label, status, collapsible, expanded, childrenEl,
   row.appendChild(text);
 
   // 対応する動画が無い(録画対象外だった等)行はグレーアウト+注記。選択・フィルターは効くが、
-  // シークは seekToOffset 側が videosByScenario に無い scenarioID を無視するため自然に無反応になる。
+  // シークは seekToOffset 側が videosByKey に無い key を無視するため自然に無反応になる。
   if (noVideo) {
     row.classList.add('recordings-tree-row-no-video');
     const note = document.createElement('span');
@@ -742,15 +744,15 @@ function buildStepNode(scenario, scene, step, clsStatus, hasVideo) {
     collapsible: false,
     noVideo: currentDetail.recorded && !hasVideo,
     onActivate: () => {
-      setErrorFilter({ scenarioID: scenario.scenarioID, scene: scene.scene, stepIndex: step.index }, label);
-      seekToOffset(scenario.scenarioID, step.offsetMs);
+      setErrorFilter({ key: scenario.key, scene: scene.scene, stepIndex: step.index }, label);
+      seekToOffset(scenario.key, step.offsetMs);
     },
   });
   node.appendChild(row);
   if (hasVideo) {
     const sceneLabel = scene.sceneTitle || t('recordings.tree.sceneDefaultTitle', { n: scene.scene });
     const parts = scenarioCaptionParts(scenario);
-    registerPlaybackEntry(scenario.scenarioID, step.offsetMs, row, {
+    registerPlaybackEntry(scenario.key, step.offsetMs, row, {
       cls: parts.cls,
       clsStatus,
       detail: `${parts.title} › ${sceneLabel} › ${label}`,
@@ -779,8 +781,8 @@ function buildSceneNode(scenario, scene, clsStatus, hasVideo) {
       childrenEl,
       noVideo: currentDetail.recorded && !hasVideo,
       onActivate: () => {
-        setErrorFilter({ scenarioID: scenario.scenarioID, scene: scene.scene }, label);
-        seekToOffset(scenario.scenarioID, scene.offsetMs);
+        setErrorFilter({ key: scenario.key, scene: scene.scene }, label);
+        seekToOffset(scenario.key, scene.offsetMs);
       },
     }),
   );
@@ -800,7 +802,7 @@ function buildScenarioNode(scenario, clsStatus) {
   const node = document.createElement('div');
   node.className = 'recordings-tree-node';
   const hasScenes = scenario.scenes.length > 0;
-  const hasVideo = currentDetail.videosByScenario.has(scenario.scenarioID);
+  const hasVideo = currentDetail.videosByKey.has(scenario.key);
   const childrenEl = document.createElement('div');
   childrenEl.className = 'recordings-tree-children';
   // 失敗したテスト関数は既定で展開(シーンの既定展開規則と同じ。成功はコンパクトに畳む)。
@@ -808,7 +810,7 @@ function buildScenarioNode(scenario, clsStatus) {
   const row = buildTreeRow({
     depth: 1,
     // @Test の説明文を表示(古い記録などで無ければ method 名)。
-    label: scenario.title || scenario.method,
+    label: scenarioUnitLabel(scenario.title || scenario.method, scenario.variant),
     status: scenario.status,
     collapsible: hasScenes,
     expanded,
@@ -816,21 +818,21 @@ function buildScenarioNode(scenario, clsStatus) {
     noVideo: currentDetail.recorded && !hasVideo,
     onActivate: () => {
       const parts = scenarioCaptionParts(scenario);
-      setErrorFilter({ scenarioID: scenario.scenarioID }, `${parts.cls}/${parts.title}`);
-      seekToOffset(scenario.scenarioID, scenario.offsetMs);
+      setErrorFilter({ key: scenario.key }, `${parts.cls}/${parts.title}`);
+      seekToOffset(scenario.key, scenario.offsetMs);
     },
   });
   node.appendChild(row);
   if (hasVideo) {
     const parts = scenarioCaptionParts(scenario);
-    registerPlaybackEntry(scenario.scenarioID, scenario.offsetMs, row, {
+    registerPlaybackEntry(scenario.key, scenario.offsetMs, row, {
       cls: parts.cls,
       clsStatus,
       detail: parts.title,
       detailStatus: scenario.status,
     });
     scenarioNav.push({
-      scenarioID: scenario.scenarioID,
+      key: scenario.key,
       chipLabel: `${parts.cls}/${parts.title}`,
       rowEl: row,
       // ⏮/⏭ の着地点。シナリオ記録開始(0秒)はアプリ起動前の画面が映るため、
@@ -867,7 +869,7 @@ function buildClassNode(cls) {
       onActivate: () => {
         setErrorFilter({ classID: cls.classID }, cls.classID);
         // クラスクリックは最初のシナリオ動画の先頭へ。
-        seekToOffset(cls.firstScenarioID, 0);
+        seekToOffset(cls.firstKey, 0);
       },
     }),
   );
@@ -901,10 +903,10 @@ function renderTree(tree) {
   scenarioNav.sort((a, b) => a.startedAtMs - b.startedAtMs);
 }
 
-// 現在表示中の動画(scenarioID)の scenarioNav 上の位置。見つからなければ -1。
+// 現在表示中の動画(key)の scenarioNav 上の位置。見つからなければ -1。
 function currentScenarioNavIndex() {
-  const scenarioID = currentDetail ? currentDetail.selectedScenarioID : null;
-  return scenarioNav.findIndex((nav) => nav.scenarioID === scenarioID);
+  const key = currentDetail ? currentDetail.selectedKey : null;
+  return scenarioNav.findIndex((nav) => nav.key === key);
 }
 
 // ツリー選択とエラー一覧フィルターも移動先テストへ連動させる(ツリーの行クリックと同じ状態にする)。
@@ -921,8 +923,8 @@ function jumpToScenarioNav(index, forcePlay) {
     selectedTreeRowEl = nav.rowEl;
     nav.rowEl.classList.add('recordings-tree-row-selected');
   }
-  setErrorFilter({ scenarioID: nav.scenarioID }, nav.chipLabel);
-  seekToOffset(nav.scenarioID, nav.landingMs, forcePlay);
+  setErrorFilter({ key: nav.key }, nav.chipLabel);
+  seekToOffset(nav.key, nav.landingMs, forcePlay);
 }
 
 // ⏮ は一般的なプレイヤー流儀: テストの途中(先頭から2秒超)なら現在テストの先頭へ戻り、
@@ -969,11 +971,12 @@ onMachineOrderChanged(() => {
 });
 
 // 最後に開いた(recordingsOpen を撃った)セッション。undefined = まだ何も開いていない(制約なし)、null = 「戻る」で一覧へ戻った。
-// 遅れて届いた別セッションの応答・戻った後の応答で今の表示を上書きしない。host 起点の自動表示(reveal)は要求を撃っていないので常に受け、以後の基準にする。
+// 遅れて届いた別セッションの応答・戻った後の応答で今の表示を上書きしない。host 起点の表示(reveal / focus)は要求を撃っていないので常に受け、以後の基準にする。
 let expectedOpen;
 
 export function applyRecordingsSession(message) {
-  if (message.reveal) {
+  // focus = 利用者がこのセッションを名指しで開いた(実行ログの右クリック)ので、reveal と同じく以後の基準にする
+  if (message.reveal || message.focus) {
     expectedOpen = { project: message.project, runID: message.runID };
   } else if (expectedOpen === null
     || (expectedOpen !== undefined && (expectedOpen.project !== message.project || expectedOpen.runID !== message.runID))) {
@@ -992,14 +995,14 @@ export function applyRecordingsSession(message) {
   detailMachinesSource = message;
   exportBtn.disabled = false;
   currentDetail = {
-    videosByScenario: new Map(videos.map((v) => [v.scenarioID, v.videoUri])),
-    // scenarioID → 撮ったデバイス(録画のあるシナリオのぶんだけ。無い記録では空)
-    devicesByScenario: new Map((message.devices || []).map((d) => [d.scenarioID, d])),
+    videosByKey: new Map(videos.map((v) => [v.key, v.videoUri])),
+    // key → 撮ったデバイス(録画のあるシナリオのぶんだけ。無い記録では空)
+    devicesByKey: new Map((message.devices || []).map((d) => [d.key, d])),
     // 束ねたセッションかどうかの判定に使う(2台以上ならタイルにマシン名も出す)
     machines,
     // false = 録画しなかったセッション(ツリー各行の「録画なし」注記を省き、再生ビューで1回だけ言う)
     recorded: message.recorded !== false,
-    selectedScenarioID: null,
+    selectedKey: null,
     errors: message.errors || [],
   };
   sessionTitle.textContent = `${message.project} / ${message.runID}`;
@@ -1008,9 +1011,9 @@ export function applyRecordingsSession(message) {
   setErrorFilter(null);
   renderTree(message.tree || []);
   showPlayerView();
-  applyVideoAvailability(currentDetail.videosByScenario.size > 0, clipsFailed, sourcesFailed, currentDetail.recorded);
+  applyVideoAvailability(currentDetail.videosByKey.size > 0, clipsFailed, sourcesFailed, currentDetail.recorded);
   if (scenarioNav.length > 0) {
-    seekToOffset(scenarioNav[0].scenarioID, 0);
+    seekToOffset(scenarioNav[0].key, 0);
   }
 }
 

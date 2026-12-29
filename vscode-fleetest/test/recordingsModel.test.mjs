@@ -1,11 +1,11 @@
 // recordingsModel.test.mjs
-// recordingsModel.ts(offsetMsForWallClock/isRecordingIndex/firstRecordingEntryByScenario/
+// recordingsModel.ts(offsetMsForWallClock/isRecordingIndex/firstRecordingEntryByKey/
 // extractScenarioFailureSource/buildRecordingErrorEntries/extractScenarioTreeSource/
 // buildRecordingTree/groupTreeByClass)のユニットテスト。
 //
 // 契約(v2): recordings/index.json は schemaVersion:2、1エントリ=1シナリオ(scenarioID)の mp4。
 // オフセット計算・動画対応は worker ではなく scenarioID でマッチする(同一 scenarioID が複数
-// あれば最初にマッチしたエントリを使う。firstRecordingEntryByScenario)。
+// あれば最初にマッチしたエントリを使う。firstRecordingEntryByKey)。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ import {
   buildRecordingTree,
   buildScenarioDevices,
   deviceNameFromWorker,
-  firstRecordingEntryByScenario,
+  firstRecordingEntryByKey,
   groupTreeByClass,
   extractScenarioFailureSource,
   extractScenarioTreeSource,
@@ -155,17 +155,17 @@ test("isRecordingIndex: scenarioID/platform 不正・segments欠落はfalse", ()
   assert.equal(isRecordingIndex("x"), false);
 });
 
-// ---- firstRecordingEntryByScenario ----
+// ---- firstRecordingEntryByKey ----
 
-test("firstRecordingEntryByScenario: 同一scenarioIDが複数あれば最初にマッチしたエントリを採用する(revive再実行)", () => {
+test("firstRecordingEntryByKey: 同一scenarioIDが複数あれば最初にマッチしたエントリを採用する(revive再実行)", () => {
   const recordings = [
     recordingFor("S1", { file: "recordings/S1-attempt1.mp4" }),
     recordingFor("S1", { file: "recordings/S1-attempt2.mp4" }), // revive再実行の2件目
     recordingFor("S2"),
   ];
-  const map = firstRecordingEntryByScenario(recordings);
-  assert.equal(map.get("S1").file, "recordings/S1-attempt1.mp4");
-  assert.equal(map.get("S2").file, "recordings/S2.mp4");
+  const map = firstRecordingEntryByKey(recordings);
+  assert.equal(map.get("S1|ios:iPhone 16").file, "recordings/S1-attempt1.mp4");
+  assert.equal(map.get("S2|ios:iPhone 16").file, "recordings/S2.mp4");
   assert.equal(map.size, 2);
 });
 
@@ -497,7 +497,7 @@ test("buildRecordingTree: 対応する録画エントリが無いシナリオも
 
 test("groupTreeByClass: クラス名(最後のドットまで)でグルーピングし、初出順・failed 伝搬を保つ", () => {
   const scenario = (id, status) => ({
-    scenarioID: id, title: null, startedAt: "2026-07-23T00:00:00Z", status, offsetMs: 0, scenes: [],
+    key: id, scenarioID: id, title: null, startedAt: "2026-07-23T00:00:00Z", status, offsetMs: 0, scenes: [],
   });
   const grouped = groupTreeByClass([
     scenario("クラスA.S0010", "passed"),
@@ -512,12 +512,12 @@ test("groupTreeByClass: クラス名(最後のドットまで)でグルーピン
   assert.equal(grouped[2].scenarios[0].method, "ドット無しID");
 });
 
-test("groupTreeByClass: firstScenarioID はクラス内最初のシナリオの scenarioID", () => {
+test("groupTreeByClass: firstKey はクラス内最初のシナリオの scenarioID", () => {
   const scenario = (id) => ({
-    scenarioID: id, title: null, startedAt: "2026-07-23T00:00:00Z", status: "passed", offsetMs: 0, scenes: [],
+    key: id, scenarioID: id, title: null, startedAt: "2026-07-23T00:00:00Z", status: "passed", offsetMs: 0, scenes: [],
   });
   const grouped = groupTreeByClass([scenario("クラスA.S0010"), scenario("クラスA.S0020")]);
-  assert.equal(grouped[0].firstScenarioID, "クラスA.S0010");
+  assert.equal(grouped[0].firstKey, "クラスA.S0010");
 });
 
 // ---- 実行デバイス(worker ラベル) ----
@@ -550,18 +550,20 @@ test("deviceNameFromWorker: 接頭辞の無い古い記録は丸ごと名前と�
 test("buildScenarioDevices: scenarioID ごとに最初のエントリの台を返す", () => {
   const devices = buildScenarioDevices([
     deviceEntry("A.S0010", "ios:iPhone 16", "ios"),
-    deviceEntry("A.S0010", "ios:iPhone 17", "ios"), // revive 再実行 → 最初の1件を採る
+    deviceEntry("A.S0010", "ios:iPhone 16", "ios"), // revive 再実行 → 最初の1件
+    deviceEntry("A.S0010", "ios:iPhone 17", "ios"), // --broadcast は別の実行
     deviceEntry("A.S0020", "android:Pixel 9", "android"),
   ]);
   assert.deepEqual(devices, [
-    { scenarioID: "A.S0010", platform: "ios", device: "iPhone 16", machine: null },
-    { scenarioID: "A.S0020", platform: "android", device: "Pixel 9", machine: null },
+    { key: "A.S0010|ios:iPhone 16", scenarioID: "A.S0010", platform: "ios", device: "iPhone 16", machine: null },
+    { key: "A.S0010|ios:iPhone 17", scenarioID: "A.S0010", platform: "ios", device: "iPhone 17", machine: null },
+    { key: "A.S0020|android:Pixel 9", scenarioID: "A.S0020", platform: "android", device: "Pixel 9", machine: null },
   ]);
 });
 
 test("buildScenarioDevices: machine を渡すと各シナリオに焼き込む(束ねたセッションの判別に使う)", () => {
   assert.deepEqual(buildScenarioDevices([deviceEntry("A.S0010", "ios:iPhone 16", "ios")], "M1Ultra"), [
-    { scenarioID: "A.S0010", platform: "ios", device: "iPhone 16", machine: "M1Ultra" },
+    { key: "A.S0010|ios:iPhone 16", scenarioID: "A.S0010", platform: "ios", device: "iPhone 16", machine: "M1Ultra" },
   ]);
 });
 
@@ -626,4 +628,28 @@ test("extractScenarioTreeSource: 同じソース行の続き(continuesLine)の�
     ],
   });
   assert.deepEqual(tree.timeline.map((s) => s.index), [3, 5, 6]);
+});
+
+test("バリアントとデバイスが違う実行は、それぞれ自分の録画に対応する", () => {
+  const segments = (minute) => [{ startedAt: `2026-07-23T00:0${minute}:00Z`, durationMs: 60000 }];
+  const entry = (variant, worker, minute) => ({
+    scenarioID: "A.S0010", variant, worker, platform: "ios", file: `${variant}-${worker}.mp4`, segments: segments(minute),
+  });
+  const recordings = [entry("light", "ios:A", 0), entry("dark", "ios:A", 1), entry("dark", "ios:B", 2)];
+  const record = (variant, worker, minute) => ({
+    scenarioID: "A.S0010", variant, worker, startedAt: `2026-07-23T00:0${minute}:00Z`, passed: false,
+    errorLogs: ["x"],
+  });
+  const raws = [record("light", "ios:A", 0), record("dark", "ios:A", 1), record("dark", "ios:B", 2)];
+  const errors = buildRecordingErrorEntries(raws.map(extractScenarioFailureSource), recordings);
+  assert.deepEqual(errors.map((e) => [e.key, e.offsetMs]), [
+    ["A.S0010@light|ios:A", 0], ["A.S0010@dark|ios:A", 0], ["A.S0010@dark|ios:B", 0],
+  ]);
+  const tree = buildRecordingTree(raws.map(extractScenarioTreeSource), recordings);
+  assert.deepEqual(tree.map((s) => [s.key, s.variant]), [
+    ["A.S0010@light|ios:A", "light"], ["A.S0010@dark|ios:A", "dark"], ["A.S0010@dark|ios:B", "dark"],
+  ]);
+  // worker の合わない記録は、同じ単位の録画が複数あるときはどれも選ばない
+  const stray = buildRecordingTree([extractScenarioTreeSource(record("dark", "ios:C", 3))], recordings);
+  assert.equal(stray[0].key, "A.S0010@dark|ios:C");
 });
