@@ -69,7 +69,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On iOS, `scrollToTop()` can trigger a refresh](ui_component_patterns.md#pull-to-refresh) — check the refresh count before it.
 - [On iOS, an element hidden with `AnimatedOpacity` stays in the tree (it drops out on Android)](ui_component_patterns.md#animation-fade-switch) — `notExist` fails on iOS, so check a state the app displays (such as `visible=false`).
 - [On Android, autocomplete options are reported at the wrong position, so `tap` passes without selecting one](ui_component_patterns.md#types-of-input-fields) — always check the selected value.
-- [On Android, some fields refuse bulk writing (`ACTION_SET_TEXT`), but `type` works](ui_component_patterns.md#types-of-input-fields)
+- [On Android, some fields refuse `ACTION_SET_TEXT`, so `type` fails on them](ui_component_patterns.md#types-of-input-fields)
 - [On iOS, a bar hidden with `AnimatedSlide` is reported at its original place, so an invisible button may be pressed](ui_component_patterns.md#bars-that-hide-on-scroll) — the tree cannot tell you, so check the result afterwards.
 - [On iOS, `setPickerValue` cannot set a `CupertinoPicker`](ui_component_patterns.md#framework-native-components) — turn it with `swipeBy` or `gesture`.
 
@@ -161,7 +161,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [After you tap the `#id` of a `TextInputLayout`, `type("…")` types into the field inside it](../commands/type.md#notes)
 - [The options of a `MaterialAutoCompleteTextView` have no id](ui_component_patterns.md#selection-field-read-only-dropdown) — select them by label.
 - [With several screens stacked, the toolbar's back button may not go back one level](ui_component_patterns.md#navigation) — use `back()`.
-- [Some fields, such as Material's `SearchView`, refuse bulk writing (`ACTION_SET_TEXT`), but `type` works](ui_component_patterns.md#types-of-input-fields)
+- [Some fields, such as Material's `SearchView`, refuse `ACTION_SET_TEXT`, so `type` fails on them](ui_component_patterns.md#types-of-input-fields)
 - [`BottomAppBar` folds its items into "More options" when there is not enough width](ui_component_patterns.md#fab-floating-action-button) — the label follows the device language, so open it first with `tap("More options||<the label in the device language>")`.
 
 ### Components: Android Views

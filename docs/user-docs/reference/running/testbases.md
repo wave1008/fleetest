@@ -70,13 +70,13 @@ are removed.
 ## Generating a draft
 
 ```bash
-fleetest draft-from-testbase --project SampleApp --testbase docs/testbases/login.md
+fleetest draft-from-testbase --project SampleApp --testbase TestProjects/SampleApp/docs/testbases/login.md
 ```
 
 | Option | Description |
 |---|---|
 | `--project <project>` | Test project name (defaults to the only one in `TestProjects/`, or the default project) |
-| `--testbase <path>` | Path to the test base file (defaults to the only file in the project `docs/testbases/`) |
+| `--testbase <path>` | Path to the test base file; a relative path is resolved from the current directory, not the project folder (defaults to the only file in the project `docs/testbases/`) |
 | `--name <name>` | Name of the generated test class (defaults to one derived from the test base heading) |
 | `--platform <ios\|android>` | Target platform (defaults to both). When given, it is written to `@TestClass(platform:)` |
 | `--no-fm` | Structure the draft from the Markdown headings and bullets alone, without Foundation Models |

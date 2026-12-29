@@ -91,8 +91,10 @@ fleetest doctor --fm-only を実行して、この Mac の FM が使えるか確
   アプリを自動でインストールする設定をしていない場合は、アプリをインストールし直してください。仮想デバイスごとの使用量は、
   結果ダッシュボードの「デバイスの健全性」で「ストレージ使用を更新」を押すと表示されます。
 - **compose.yaml のサービスが使うもの**: fleetest がビルドしたイメージ・中継用のイメージ・名前付きボリュームは、自動では削除されません。
-  大きさは `fleetest services status` で確認でき、`fleetest services reset` で削除できます(プロジェクトが複数あるときは、`--project <名前>` を付けてプロジェクトごとに実行します)。自分でビルドしたイメージと
-  取得したイメージ(例 `ghcr.io/wave1008/sut-ec-mobile-server:latest`)はコンテナランタイム側に残るので、`container image rm` / `docker image rm` で削除します。失敗した run のサービスのログは
+  大きさは `fleetest services status` で確認できます。`fleetest services reset` で削除できるのは名前付きボリューム(中のデータを含む)だけで、
+  イメージは削除されません(プロジェクトが複数あるときは、`--project <名前>` を付けてプロジェクトごとに実行します)。fleetest がビルドしたイメージ、
+  中継用のイメージ、自分でビルドしたイメージ、取得したイメージ(例 `ghcr.io/wave1008/sut-ec-mobile-server:latest`)は、
+  `container image rm` / `docker image rm` で削除します。失敗した run のサービスのログは
   `results/runs/<月>/<runID>/services/<サービス>.log` に残ります。
 - **自動では削除されないもの**: 結果の記録(合否・所要時間の JSON)は削除されませんが、数千回実行しても数十 MB 程度です。
   ビルドフォルダ(`.build`)は数 GB ありますが、使い続けても増え続けることはありません。削除すると、次に使うときに

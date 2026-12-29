@@ -151,7 +151,9 @@ fleetest profile setup --project <プロジェクト> --platform <ios|android|hy
   何もしない(その旨を1行出す)。`--platform hybrid` なら各 OS に効く。`--device-name`/`--avd`/`--udid` とは併用できない。
   ステップ5の報告に全台を並べる。
 - **既存の実行プロファイルへ「あと N 台追加」**(例「ios-run に Simulator をあと1台追加して」)も同じ1回で済む:
-  `fleetest profile list --project <プロジェクト>` で該当 OS の今の台数 M を数え、**`--auto-device --count <M+N>`**
+  `TestProjects/<プロジェクト>/profiles/runs/<実行プロファイル>.json` の `devices` から今の台数 M を数える
+  (該当 OS で **`machine` の無い(この Mac の)ものだけ。`"enabled": false` のものも含める** —— `--count` はこの数え方で、
+  `fleetest profile list` は他の Mac の分も並べ、無効の分は出さない)。**`--auto-device --count <M+N>`**
   (`--app-id` は既存のアプリプロファイルと同じ値)を撃つ。同じ機種・OS の既存デバイスの再利用と、足りない分の作成は
   コマンドが行うので、`simctl list`・`device-catalog`・`create-device` で自分で探したり作ったりしない。このスキルの他の節
   (アプリのビルド・表示名の確認)も要らない。

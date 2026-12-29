@@ -22,7 +22,7 @@ fleetest services up --project myshop で起動して、/health が ok を返す
 期待する結果:
 
 - `services up` で公開ポートが表示され、`/health` が ok を返します。
-- `services down` の後は、`services status` に `leases: none` と出て、コンテナが表示されなくなります(名前付きボリュームとイメージは残ります。削除するには `services reset` を実行します)。
+- `services down` の後は、`services status` に `leases: none` と出て、コンテナが表示されなくなります(名前付きボリュームとイメージは残ります)。ボリューム(中のデータを含む)は `services reset` で削除します。イメージは `reset` では削除されないので、`container image rm` / `docker image rm` で削除してください。
 
 サーバーのエラーや遅延を再現したいときや、決済サービスのようにテスト環境に本物を用意できないサーバーがあるときは、
 [サーバーのエラーや特別な状態を再現する](simulating_server_ja.md)を参照してください。

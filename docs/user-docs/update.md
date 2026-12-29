@@ -51,6 +51,9 @@ Press "Reload window". **The replaced extension does not take effect until the r
 
 If the update fails, you see "The fleetest update failed (exit code N)". Look for the `[fail]` line in the `fleetest`
 OUTPUT panel. The log is also kept at `<work folder>/.fleetest/install-*.log`.
+Exit code 2 means that only some optional steps failed (for example installing the extension) and there is no `[fail]`
+line: look for the `[warn]` lines, fix the cause, run `bash ../fleetest/Scripts/update.sh --force` (without `--force` it
+says "Up to date" and does nothing), then reload the window.
 If the update ran to the end but fleetest is still at the old version, it is also reported as a failure, and the `fleetest`
 OUTPUT panel shows a line starting with `❌ The update did not take effect`. Run the command shown below that line,
 then press "Update" again.

@@ -301,7 +301,7 @@ Android の整定判定は**スナップショットの画面サイズ**で行�
      **503**(409 はセッション消失専用・501/404 はフォールバック判定に使用済み)。snapshot/screenshot には入れない(`state` は IPC で毎回コスト・取得系は issue を出さない)
   2. **ランナーのテストは XCUI の失敗を記録しない**(`FleetestBridgeTests.record(_:)` はログにだけ残す。v119)。記録すると1件でも Tear Down して
      ランナーが消える(2026-09-19: 入力途中に WebView の中身を止め、消えた欄への typeText 1件で毎回再現。上書き後は同手順5回で生存)。
-     操作の失敗は各ハンドラが HTTP のエラーで返す。消去(`/clear`)は触る直前に `exists` で確かめ、消えていれば 422(`requirePresent`)
+     操作の失敗は各ハンドラが HTTP のエラーで返す(XCTest が失敗を言うだけで戻るジェスチャは、200 の応答の注記 = `issueNotedPaths`)。消去(`/clear`)は触る直前に `exists` で確かめ、消えていれば 422(`requirePresent`)
   3. **ホスト**: `AppAttachDriver` が ref 無し操作の前に `ensureAttached()` で**セッションを自分の bundleID へ揃える**(1インスタンス=1シナリオにつき1回)。
      ブリッジは run 内で使い回されるため、前のプロジェクトのアプリを指したまま来ることがある(E2E-iOS の次に回った E2E-Flutter の `scrollTo` が
      未起動のアプリを掴んで落ちた)。409/503 は activate +1回再試行

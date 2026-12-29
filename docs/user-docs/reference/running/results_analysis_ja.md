@@ -38,10 +38,10 @@ results/runs/<YYYY-MM>/<runID>/
 | `fleetest results response` | レスポンス計測の run(`responseMeasurement=true`)について、最初のフレームまでの時間(サンプル数・中央値・p90・busy 件数)と、次の操作ができるようになるまでの時間(サンプル数・中央値・p90)をステップごとに表示する。最初のフレームまでの時間には、同じマシン・同じデバイスでの前回の計測 run との差も付く。シナリオ内の (scene, section, command, description, 出現順) が一致するものを同じステップとして扱う。マシンかデバイスが違う run とは比べない。[レスポンス計測](./response_measurement_ja.md)参照 |
 | `fleetest results insights` | 実行履歴を10種の検査にかける。[`insights` が検知するもの](#insights-が検知するもの)を参照 |
 | `fleetest results log <runID> [--scenario <id>]` | run の実行ログをシナリオごとに表示する。[シナリオの実行ログを読む](#シナリオの実行ログを読む)を参照 |
-| `fleetest results frames <runID> --scenario <id>` | シナリオの録画からフレームを切り出し、録画時刻とそのとき実行中のステップを添えて、1枚の PNG(コンタクトシート)にまとめる(既定は最初に失敗したステップと、その直前の5秒)。ほかのオプション: `--device`・`--steps`・`--seconds-before`・`--every`・`--out`・`--json` |
+| `fleetest results frames <runID> --scenario <id>` | シナリオの録画からフレームを切り出し、録画時刻とそのとき実行中のステップを添えて、1枚の PNG(コンタクトシート)にまとめる(既定は最初に失敗したステップと、その直前の5秒)。ほかのオプション: `--device`・`--variant`(複数のバリアントで録画したとき)・`--steps`・`--seconds-before`・`--every`・`--out`・`--json` |
 
 どのコマンドでも `--project` を使えます。`log` と `frames` 以外では、`--since <期間>` と `--variant <名前>` も使えます。
-`--since` には、`30d`/`12h` のような相対値か、`YYYY-MM-DD`(その日の **UTC** 0時から)を指定します。既定は `90d` です。表に出る時刻はローカル時刻です。`--variant` は、実行プロファイルの `variants` に書いたバリアントのうち、指定したものの記録だけに絞ります(`variants` の無い run の記録は除かれます)。`log` 以外では、結果を1行の JSON で出力する `--json` も使えます。正確なフラグは
+`--since` には、`30d`/`12h` のような相対値か、`YYYY-MM-DD`(その日の **UTC** 0時から)を指定します。既定は `90d` です。表に出る時刻はローカル時刻です。`--variant` は、実行プロファイルの `variants` に書いたバリアントのうち、指定したものの記録だけに絞ります(`variants` の無い run の記録は除かれます)。`frames` の `--variant` は、切り出す録画を選ぶための指定です。`log` 以外では、結果を1行の JSON で出力する `--json` も使えます。正確なフラグは
 `fleetest results <サブコマンド> --help` で確認してください。
 
 ## シナリオの実行ログを読む

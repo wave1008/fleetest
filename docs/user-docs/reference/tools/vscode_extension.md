@@ -197,8 +197,8 @@ seconds (reusing an existing build); only the very first build for that device t
 | Command (⌘) + click | Double tap (the toolbar's **Double tap** indicator lights up while Command is held) |
 | Toolbar zoom in/out | Pinch (whole screen) |
 
-On iOS, double tap (Command (⌘) + click) does not register in a Compose app on a physical device or
-in `xcuitest` mode. To zoom in, use the toolbar's zoom (a pinch) instead
+On iOS, a Live Control double tap (Command (⌘) + click) does not register in a Compose app (the same on a
+Simulator in the default inapp-boost mode and on a physical device). To zoom in, use the toolbar's zoom (a pinch) instead
 ([gestures](../commands/gestures.md)).
 
 The element list next to the screenshot is for reading: clicking a row does not touch the device.

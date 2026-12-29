@@ -116,7 +116,7 @@ These are observations, not failures:
 
 `scrollToBottom` etc. repeat "scroll once, then check whether the screen stopped moving." On Android, and on iOS in
 xcuitest mode or Compose / Flutter, one step covers about one page, so raise `maxSwipes` for long screens (the default
-`maxSwipes: 50` may not reach very long documents). iOS UIKit / SwiftUI and WebView with the in-app bridge, and also the Android WebView and Chrome on Android (without `scrollFrame:`), jump straight to
+`maxSwipes: 50` may not reach very long documents). iOS UIKit / SwiftUI and WebView with the in-app bridge, and also Chrome on Android (without `scrollFrame:`) and the Android WebView (without `scrollFrame:`, or when it names the WebView itself), jump straight to
 the edge, so they do not depend on document length. Chaining several `flick*` calls to go faster is not a substitute —
 flick has no notion of having reached the edge; see [flick](./flick.md).
 

@@ -231,7 +231,7 @@ back and reruns the interrupted test; if it cannot come back, the remaining test
   with `@TestClass(platform:)`, or give one machine devices of both OSes).
 
 With `--broadcast`, and in a run that runs the same thing on several machines (`--fleet` without `--split`; see [Remote runs](../../fleet/remote_runners.md)), the attribute has no effect (the class runs on several
-devices or machines). `--broadcast` prints one line saying so; `--fleet` does not. See [Where to put test data](../writing/test_data_placement.md) and [Memo](../commands/memo.md) (the run memo is shared across machines, except in `--fleet` without `--split`).
+devices or machines). `--broadcast` prints one line saying so; `--fleet` does not. See [Where to put test data](../writing/test_data_placement.md) and [Memo](../commands/memo.md) (the run memo is shared across machines, except in a `--fleet` run, with or without `--split`).
 
 ## Running only on devices that fit (@RequiresDevice / @ExcludesDevice)
 
@@ -295,6 +295,7 @@ Both can be attached to the class or to an individual `@Test` method.
 - `afterRun()` also runs after failed tests; it is skipped only in an interrupted run or after an abnormal end, and it is not counted in the results; do not make it a precondition of a pass. A `--fleet` run with `@RunHooks` is refused.
 - A `beforeRun()` that resets a shared server can break another run using the same server at the same time (MCP runs `beforeRun()` on every `ft_run_scenario` call); make it safe to run while other runs are in progress.
 - `.minOS(ios:)` / `.minOS(android:)` constrain only their own OS: a lone `.minOS(android: "13")` still runs on iOS devices. To restrict to one OS, add `.os("Android *")` / `.os("iOS *")`.
+- Methods such as `@Test` and `beforeEach()` written inside `#if` are not registered and never run (the build warns). To vary behavior by a condition, declare the method outside `#if` and branch inside its body. The same applies to `beforeRun()` / `afterRun()` of `@RunHooks`.
 
 ### Link
 - [index](../../index.md)

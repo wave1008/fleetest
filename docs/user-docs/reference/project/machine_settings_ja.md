@@ -82,7 +82,7 @@
 | `xcresultMaxBytes` | 5 GiB | XCUITest ランナーの結果バンドル |
 | `sweepAfterRun` | `true` | run の完了後に、バックグラウンドで自動的に掃除するかどうか |
 
-上限には次の下限があり、これより小さい値は受け付けません(`deviceCapturesMaxBytes` 1 GiB・`recordingsMaxBytes` 2 GiB・
+下限が効くのは、拡張の「設定」タブか `fleetest api retention --import` で上限を変えるときだけです。このファイルに手で書いた値は、警告なしでそのまま使われます。`0`(や単位を取り違えた小さな値)を書くと、削除してはいけないものを除いてすべて削除されます。下限は次のとおりです(`deviceCapturesMaxBytes` 1 GiB・`recordingsMaxBytes` 2 GiB・
 `eventLogsMaxBytes` 100 MiB・`reportsMaxBytes` 100 MiB・`logsMaxBytes` 10 MiB・`xcresultMaxBytes` 1 GiB)。
 
 ### Link

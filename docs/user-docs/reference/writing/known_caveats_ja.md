@@ -395,6 +395,9 @@
 - [iOS の xcuitest モードでは欄の値を先頭の 512 単位までしか読めない](../commands/type_ja.md#注意点) — 長い文は読めた先頭の一致で受け入れ、残りは確認しません。全文はアプリの表示を `textIs` で見ます。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/type_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 
+### 任意の値の検証(thisIs, thisContains, …)
+- [値が無い(nil)と否定形の検証は成功する](../commands/any_value_assertion_ja.md#注意点) — `thisIsNot`・`thisContainsNot`・`thisIsEmpty` などは、要素が見つからなかったときの値でも通ります。先に `exist` で確認するか `thisIsNotEmpty()` を書きます。
+
 ### 値の検証(valueIs, valueContains, …)
 - [入力欄の内容は value* で見る](../commands/value_assertion_ja.md#注意点) — 一部のフレームワーク(Compose Multiplatform と Flutter の iOS・React Native)では入力欄の `text` が placeholder を返すので、`textIs` / `textIsEmpty` を当てません。空欄は `valueIsEmpty` で判定します。
 - [否定系と空判定は可視性を見ず、scroll: も無い](../commands/value_assertion_ja.md#注意点) — テキストの検証と同じ規則です。
@@ -430,7 +433,7 @@
 - [`switch` の `case` の中のステップは直前の行の子に見える](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — `switch` にも `case` にも自分の行が無いためです。分岐の結果を読みたいときは `if` に書き直すか、`case` の中の最初にコメントを書いてください。
 - [`@DescribeCommands` を付けられる場所は限られる](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 共通の関数・extension の中の関数のコメントを出すには関数ごとに `@DescribeCommands` を付けます。extension に付けるとコンパイルエラー、同じ型の中(またはトップレベル)の同じ名前の関数2つ、ジェネリックな型・プロトコルの extension の中の関数、関数の中のローカル関数に付けてもコンパイルエラーです。
 - [コメントの範囲の最後の文が実行されないと、コメントは次の範囲の前(無ければ節の終わり)に出る](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 最後の文が分岐で走らないと、コメントの位置が実行の順からずれます。別々に出したい文の間は空行で区切ります。ループの直前のコメントと、DSL のコマンドを含まない行(自作の関数だけを呼ぶ行)のコメントは使われません。ループの中で `procedure` だけを覆うコメントも出ません。
-- [`else` の無い `if` が偽だったときの見出しは、位置によっては出ない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 走った枝は「本体のステップが記録されたこと」で決めるので、`→ false` の見出しは同じブロックの中に `if` の後ろのステップが必要です(ブロックの最後の文の `if` では出ません)。本体に DSL のコマンドが無い `if` と `procedure` の中の `if` は見出しを出しません。枝のコマンドが内側の `if` やループの中にしか無い `if` も `→ false` を出しません。条件がステップを記録する1行の `if` は偽でも `→ true` に見えるので、条件は前の行で変数に取ります。`else` / `else if` まで1行に書いた `if` は見出しを出さないので、枝ごとに行を分けます。`if` / `ifCanSelect` の前にはコメントを書いてください。
+- [`else` の無い `if` が偽だったときの見出しは、位置によっては出ない](../testclass/testcode_structure_ja.md#実行ログにはステップのコメントが出る) — 走った枝は「本体のステップが記録されたこと」で決めるので、`→ false` の見出しは同じブロックの中に `if` の後ろのステップが必要です(ブロックの最後の文の `if` では出ません)。本体に DSL のコマンドが無い `if` と `procedure` の中の `if` は見出しを出しません。枝のコマンドが内側の `if` やループの中にしか無い `if` も `→ false` を出しません。条件がステップを記録する1行の `if` は偽でも `→ true` に見えるので、条件は前の行で変数に取ります。`else` / `else if` まで1行に書いた `if` は見出しを出さないので、枝ごとに行を分けます。`if` / `ifCanSelect` の前にはコメントを書いてください。DSL のコマンドと同じ名前の別の呼び出し(`type(of:)`・`semaphore.wait()`)もコマンドとして数えます。
 
 ## セレクタ
 
@@ -473,6 +476,7 @@
 - [`--serial` / `--port` の指定では @RequiresDevice の条件の一部を確認できない](../testclass/creating_testclass_ja.md#注意点) — iOS Simulator では OS と物理端末・仮想デバイスの別だけを確認し、iOS のモードはどのデバイスでも確認しません。読めない条件は確認せずに実行し、⚠️ の1行で知らせます。ネットワーク越しの端末(`host:port`)は `ro.kernel.qemu` を問い合わせて見分け、これを申告しない仮想デバイスは物理端末として扱います。dry-run は何も飛ばしません。
 - [`.minOS(android:)` / `.minOS(ios:)` は自分の OS の台だけを制約する](../testclass/creating_testclass_ja.md#注意点) — `.minOS(android: "13")` だけを書いても iOS の台で走ります。OS を絞るなら `.os("Android *")` / `.os("iOS *")` を併せて書きます。
 - [@RunOnSingleDevice はそのクラスの並列が無くなり、順番も決まらない](../testclass/creating_testclass_ja.md#注意点) — 防げるのはそのクラスの中の同時実行だけです。
+- [`#if` の中の `@Test` やライフサイクルのメソッドは実行されない](../testclass/creating_testclass_ja.md#注意点) — ビルド時の警告だけで、テストは一覧にも出ません。メソッドは `#if` の外に宣言し、本体の中で分けます。
 - [ロックの中でロックを呼ぶとエラーになる](../commands/run_lock_ja.md#注意点) — 入れ子はキーが同じでも別でもエラーです。必要なキーは全部1回の呼び出しで渡します(ロックを取るヘルパー関数をロックの中から呼ぶのも入れ子です)。
 - [同時に走らせる必要が無いテストはロックより @RunInOrder を検討する](../commands/run_lock_ja.md#注意点) — `@RunInOrder` のクラスはテストを1台のデバイスで順に流すので、ロックは不要です。
 - [@RunInOrder は並列化を妨げ、失敗すると残りは実行されない](../testclass/creating_testclass_ja.md#注意点) — まず1つの @Test にまとめられないかを考えます。@Order は全テストに必須です。後のテストが `launchApp()` / `clearAppData()` をしなければ、アプリの画面の状態がそのまま次のテストに持ち越されます。
@@ -523,7 +527,7 @@
 ### 入力の種類
 - [Android は非フォーカスのポップアップの中身がツリーに現れないことがある](ui_component_patterns_ja.md#入力の種類) — オートコンプリート候補やツールチップは見えない画面があります。候補を直接検証できないときはアプリの echo で確定後の値を確認します。
 - [Android の Flutter のオートコンプリートは候補の位置がずれ、tap が選ばずに緑になる](ui_component_patterns_ja.md#入力の種類) — 候補を押した後は必ず選んだ値を `textIs` などで確認します。
-- [Android は一部の入力欄で ACTION_SET_TEXT を拒否する](ui_component_patterns_ja.md#入力の種類) — Material の `SearchView` などで起きます。回避策は無く、`type` は通常の打鍵で入力されます。
+- [Android は一部の入力欄で ACTION_SET_TEXT を拒否する](ui_component_patterns_ja.md#入力の種類) — Material の `SearchView` などで起きます。こうした欄では `type` が失敗し、回避策はありません。
 - [RN の iOS(inapp-boost)で欄の直下の候補を押せないことがある](ui_component_patterns_ja.md#入力の種類) — 調査中です。候補がキーボードに隠れない画面構成にするか、確定後の値をアプリの echo で確認します。
 
 ### FAB(フローティングアクションボタン)

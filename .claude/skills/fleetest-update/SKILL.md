@@ -72,7 +72,8 @@ bash <TOOL_ROOT>/Scripts/update.sh
 ```
 
 (カレントが WORK_DIR でなければ `--work-dir <WORK_DIR>`。クローンの場所が既定と違うなら `--tool-root <dir>`。
-オプション: `--skip-extension` / `--skip-skills` / `--no-pull` / `--force`。)
+オプション: `--skip-extension` / `--skip-skills` / `--skip-mcp` / `--skip-entry-point` / `--no-pull` / `--force`。
+導入で外した工程は記録されないので、**更新でも同じ `--skip-*` を付ける**(付けないと拡張・`.mcp.json`・入口のブロックが戻る)。)
 
 **版が変わった回は、出力に「What's new (A → B)」(間のリリースノート)が出る**。**完了報告でその要点を利用者の言語で
 伝える**(ノートは英語の節の後に `---` を挟んで日本語の節が続く。利用者の言語の側を要約する)。

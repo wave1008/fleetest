@@ -79,8 +79,16 @@ The syntax is the same as compose.
   ([Using an external server](../commands/stub.md#using-an-external-server)).
 - Top level: `networks` and `volumes`. `version` and any `x-*` that does not start with `x-fleetest-` are ignored (fleetest prints one line saying so). `x-fleetest-fakes` is the only `x-fleetest-` key allowed here; anything else, such as `x-fleetest-stub`, is an error.
 - **What you cannot write**: `restart`, `privileged`, `cap_add`, `network_mode`, `extra_hosts`, a bind of an arbitrary
-  host path (you can bind only below `scripts/` and `data/`; `scripts/` is read-only) and external networks. With Apple Container you cannot declare extra networks (`networks`) either. An
+  host path (you can bind only `scripts/` and below it, which needs `:ro`, or the `data/` directory itself — not a file or
+  folder below `data/`) and external networks. With Apple Container you cannot declare extra networks (`networks`) either. An
   unknown key or type is refused with the offending part named, and the run does not start.
+- **Relative paths** (bind sources, `env_file`, `build.context`) are resolved from `workspace/` (the parent of `scripts/`),
+  not from the folder of compose.yaml as Docker Compose does. Write `build: ./scripts/api`, `./scripts/init:/init:ro`
+  or `./data:/data`. (`dockerfile` is relative to the build context.)
+- **How values are read**: an unquoted value is a boolean only when it is `true` / `false`. `yes`, `no`, `on`, `off` and `33:33` are read
+  as the strings you wrote. Write `stop_grace_period` with a unit, such as `30s` or `1m30s`.
+- **`build.network`** accepts only `none` (it cuts network access during the build). Apple Container cannot do that, so writing it there is an error.
+- **Reserved names**: you cannot use `relay` or `udpcheck` as a service name, or `egress` as a network name; fleetest uses them itself.
 
 ## Rules
 
@@ -145,7 +153,9 @@ Without it the run does not start, and the message says how to write it.
   and says nothing about it once you change the published port. Check with `adb -s <serial> reverse --list` and remove
   it with `adb -s <serial> reverse --remove tcp:<port>`.
 - **iOS physical devices**: use a build with the LAN address built in, as described in
-  [Adding physical devices](../../fleet/adding_physical_devices.md).
+  [Adding physical devices](../../fleet/adding_physical_devices.md). A build carries the address of one Mac, so keep
+  the iOS physical devices of one run on a single Mac (fleetest does not check this), unless the app chooses its
+  destination at run time.
 - **Exposure**: while the ports are published on the LAN, anyone on the same LAN can reach the service. Give the
   service its own authentication, and publish only for the run (and from `services up --physical` until `down`).
 
@@ -196,7 +206,7 @@ For exploring, Live Control and writing scenarios, a person can start the servic
 |---|---|
 | `fleetest services up [--project <p>] [--profile <pf>] [--physical] [--serial <adb serial>…]` | Starts the services, **waits until they are up**, prints the published ports and returns. The services keep running afterwards (a resident owner process holds them; the log is `.fleetest/services/<prefix>.log`) |
 | `fleetest services down [--project <p>] [--profile <pf>]` | Stops them |
-| `fleetest services status [--project <p>] [--profile <pf>]` | Shows the record, the lock and the resources on the runtime, with the size of each named volume and of the images fleetest built (the `build:` images of this workspace and the relay image). Nothing is deleted automatically; use `reset` when they have grown |
+| `fleetest services status [--project <p>] [--profile <pf>]` | Shows the record, the lock and the resources on the runtime, with the size of each named volume and of the images fleetest built (the `build:` images of this workspace and the relay image). Nothing is deleted automatically. `reset` removes the volumes; it does not remove images, so remove those with `docker image rm` / `container image rm` |
 | `fleetest services reset [--project <p>] [--profile <pf>] [--force]` | Deletes this workspace's containers, networks, **volumes** and record. `--force` is needed while an `up` holds them (it stops that `up` first). While a run holds them, even `--force` deletes nothing (wait for the run to finish) |
 
 `--profile` is used only to find where the services live (the workspace). `up`, `down`, `status` and `reset` can omit `--profile` when every run profile uses the same workspace (any of them gives the same services); when the workspaces differ, they stop with `--profile is required`. Omitting `--project` picks `project1`.

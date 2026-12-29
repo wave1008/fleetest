@@ -86,7 +86,9 @@ Settings tab.
 | `xcresultMaxBytes` | 5 GiB | The result bundles of the XCUITest runner |
 | `sweepAfterRun` | `true` | Whether to clean up in the background after a run finishes |
 
-There are minimums, and a smaller cap is not accepted (`deviceCapturesMaxBytes` 1 GiB, `recordingsMaxBytes` 2 GiB,
+There are minimums, enforced only when you change the caps in the extension's Settings tab or with
+`fleetest api retention --import`. A value you write into this file by hand is used as it is, with no
+warning: `0` (or a value in the wrong unit) makes the cleanup delete everything it is allowed to delete. The minimums are (`deviceCapturesMaxBytes` 1 GiB, `recordingsMaxBytes` 2 GiB,
 `eventLogsMaxBytes` 100 MiB, `reportsMaxBytes` 100 MiB, `logsMaxBytes` 10 MiB, `xcresultMaxBytes` 1 GiB).
 
 ### Link

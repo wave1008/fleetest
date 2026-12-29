@@ -69,7 +69,7 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [iOS では、`scrollToTop()` で更新が走ることがあります](ui_component_patterns_ja.md#引っ張って更新) — 更新の回数はその前に確認します。
 - [iOS では、`AnimatedOpacity` で隠した要素がツリーに残ります(Android では消えます)](ui_component_patterns_ja.md#アニメーションフェード切り替え) — `notExist` は iOS で失敗するので、アプリが画面に出す状態(`visible=false` など)で確認します。
 - [Android のオートコンプリートは候補の位置がずれ、選べていないのに `tap` が成功します](ui_component_patterns_ja.md#入力の種類) — 選んだ値を必ず確認します。
-- [Android の一部の入力欄は一括の書き込み(`ACTION_SET_TEXT`)を拒否しますが、`type` では入力できます](ui_component_patterns_ja.md#入力の種類)
+- [Android の一部の入力欄は `ACTION_SET_TEXT` を拒否するので、`type` が失敗します](ui_component_patterns_ja.md#入力の種類)
 - [iOS では、`AnimatedSlide` で隠したバーが元の位置にあると報告され、見えないボタンを押すことがあります](ui_component_patterns_ja.md#スクロールで隠れるバー) — ツリーでは見分けられないので、押した後に結果を確認します。
 - [iOS の `CupertinoPicker` は `setPickerValue` で合わせられません](ui_component_patterns_ja.md#フレームワーク固有部品) — `swipeBy` か `gesture` で回します。
 
@@ -161,7 +161,7 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [`TextInputLayout` の `#id` をタップした後の `type("…")` は、中の入力欄に入力します](../commands/type_ja.md#注意点)
 - [`MaterialAutoCompleteTextView` の候補には id が無いので、ラベルで選びます](ui_component_patterns_ja.md#選択式の入力欄読み取り専用ドロップダウン)
 - [画面を何段も進んだ状態では、ツールバーの戻るで1つ戻らないことがあります](ui_component_patterns_ja.md#画面遷移ナビゲーション) — `back()` を使います。
-- [Material の `SearchView` などは一括の書き込み(`ACTION_SET_TEXT`)を拒否しますが、`type` では入力できます](ui_component_patterns_ja.md#入力の種類)
+- [Material の `SearchView` などは `ACTION_SET_TEXT` を拒否するので、`type` が失敗します](ui_component_patterns_ja.md#入力の種類)
 - [`BottomAppBar` は、幅が足りないと項目を「その他のオプション」にまとめます](ui_component_patterns_ja.md#fabフローティングアクションボタン) — ラベルは端末の言語で変わるので、先に `tap("More options||その他のオプション")` で開きます。
 
 ### Android の View の部品の書き方

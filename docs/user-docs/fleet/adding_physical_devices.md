@@ -265,6 +265,8 @@ A physical device connected to a runner machine works with the same steps. **Do 
    cannot be done over SSH. Open a terminal on the runner machine through screen sharing and run a test that uses the
    device once (the first attempt may fail to sign; run it again and it goes through). Do this again when you switch to
    a different device.
+   Before that, run once from your Mac (step 5): that is what sends the project, the run profile and the app to the
+   runner (it is fine if it fails at signing). Do the same after you change the run profile (for example a new `udid`).
    ```bash
    cd ~/fleetest-runner/users/<your issuerId>/work
    ~/fleetest-runner/fleetest/.build/debug/fleetest run --profile <run profile> --scenario <scenarioID>

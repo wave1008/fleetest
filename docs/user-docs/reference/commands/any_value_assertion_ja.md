@@ -39,5 +39,9 @@ let 合計 = select("#total").text     // 画面から読んだ値や httpReques
 在庫数.thisIsGreaterThan(0)
 ```
 
+## 注意点
+
+- 値が無い(nil。`select` で要素が見つからなかったときの値など)ときは、`thisIsNot`・`thisContainsNot` などの否定形と、`thisIsEmpty` / `thisIsBlank` が成功します。値があるはずの場所では、先に `exist` で要素を確認するか、`thisIsNotEmpty()` を書いてください。
+
 ### Link
 - [index](../../index_ja.md)

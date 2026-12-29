@@ -87,7 +87,8 @@ Without `--profile`, the app has to be given with `--app-id`; a run with neither
 
 | Command | Description |
 |---|---|
-| `fleetest devices up` / `devices down` | Start/stop the union of every run profile's devices (or only one run profile's devices with `--profile`). `devices down` without `--profile` also stops the devices and bridges of every registered runner machine over SSH, in addition to this Mac (add `--profile` to stop only local devices). `devices up` acts on this Mac only |
+| `fleetest devices up` | Start the union of every run profile's devices (or only one run profile's devices with `--profile`). Acts on this Mac only |
+| `fleetest devices down` | Stop every bridge and shut down **every** Simulator and Emulator, including ones no run profile lists (for example ones you use from Xcode), on this Mac and, over SSH, on every registered runner machine. With `--profile`, only that profile's devices on this Mac. It refuses while a run is using a device (see `--force`) |
 | `fleetest bridge up` / `bridge down` / `bridge status` | Manage the resident bridge (iOS: XCUITest runner / Android: on-device server) |
 
 ### Link

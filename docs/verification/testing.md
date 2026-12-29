@@ -83,7 +83,7 @@ a11y trait も Compose の役割マーカーもヘッダに無く、**推測で�
 
 - **Android**: `SnapshotBuilder.makeInfo` の `label` に `className` / `roleClassName` /
   `isVisibleToUser()` を連結する。**版を上げないと届かない** —— 稼働中の旧ブリッジが再利用されるので
-  `build.sh` の `VERSION_CODE` を**捨て番(90 等)**にして `./build.sh --install`。
+  `build.sh` の `VERSION_CODE` を**現行より大きい捨て番**(例: 現行 + 1000。小さい番号は `adb install -r` が拒否する)にして `./build.sh --install`。
   ホスト(`expectedBridgeVersionCode`)は触らず、**`adb forward --list` で出たポートへ curl して直に読む**
   (`am instrument -w -e port 8123 … &` で自分で起動し直す)。
   `if (!node.isVisibleToUser()) return;` を外し `shouldInclude` を無効化すると**落とされた子まで**見える。

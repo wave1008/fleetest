@@ -824,14 +824,18 @@ OG-5.15 #3。オプトアウトは `requireVisible: false`)、判定は
 計測に使った単体ハーネス `ftester-poc-occlusion`(合成フィクスチャ計測+デバイス駆動の
 live/dump/explore/occtest/e2e モード)は **main の履歴に保存**され(追加コミットで導入 → cleanup
 コミットで除去)、working tree(現行の main)には含めない(デバイスを hardcoded フローで駆動する調査
-足場のため)。再計測が必要なら履歴から復元する:
+足場のため)。当時の版を動かすには、追加コミット(1169c2d12)を**別の worktree に丸ごと取り出す**
+(今の作業ツリーへ `git checkout <commit> -- Package.swift` しない = 当時の Package.swift で上書きされ、
+現行のソースはビルドできなくなる):
 
 ```
-git log --oneline -- Sources/ftester-poc-occlusion/         # 追加/除去コミットを探す
-git checkout <追加コミット> -- Sources/ftester-poc-occlusion/ Package.swift
+git worktree add <作業フォルダ> 1169c2d12
+cd <作業フォルダ>
 swift build --product ftester-poc-occlusion
 .build/debug/ftester-poc-occlusion <出力ディレクトリ>          # 合成計測
 .build/debug/ftester-poc-occlusion e2e <udid> <bundleID> <port>   # デバイス E2E
 ```
+
+測れるのは当時の版だけ。今の検証器の再計測は OG-5.18・OG-5.19 末尾の手順を使う。
 
 [compose-ios-ax-frame-clamp]: ./design/README.md

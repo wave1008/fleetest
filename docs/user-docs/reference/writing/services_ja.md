@@ -74,8 +74,15 @@ volumes:
   差し替えていないリクエストを外部のサーバーに送ります。書き込みのリクエストは、`forwardWrites` に書いたものだけを送ります([外部のサーバーを使う場合](../commands/stub_ja.md#外部のサーバーを使う場合))。
 - トップレベル: `networks` と `volumes`。`version` と、`x-fleetest-` で始まらない `x-*` は無視し、無視したことを1行で知らせます。`x-fleetest-` で始まるキーのうち、トップレベルに書けるのは `x-fleetest-fakes` だけです。`x-fleetest-stub` などを書くとエラーになります。
 - **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・外部ネットワークと、ホストの任意のパスの bind マウントです。
-  bind マウントできるのは `scripts/` と `data/` の下だけで、`scripts/` は読み取り専用になります。Apple Container では、追加のネットワーク(`networks`)も書けません。未知のキーや型があると、
+  bind マウントできるのは、`scripts/` とその下(`:ro` を付けて読み取り専用にする必要があります)か、`data/` フォルダそのものだけです(`data/` の下のファイルやフォルダは指定できません)。Apple Container では、追加のネットワーク(`networks`)も書けません。未知のキーや型があると、
   問題の箇所を示すエラーになり、run は始まりません。
+- **相対パス**(bind マウントの元・`env_file`・`build.context`)は、`workspace/`(`scripts/` の親)を基準にします。
+  Docker Compose と違い、compose.yaml のあるフォルダが基準ではありません。`build: ./scripts/api`・`./scripts/init:/init:ro`・
+  `./data:/data` のように書きます(`dockerfile` は build の context が基準です)。
+- **値の読み方**: クォートの無い値が真偽値になるのは `true` / `false` だけです。`yes`・`no`・`on`・`off` や `33:33` は、書いたとおりの文字列として読みます。
+  `stop_grace_period` は `30s` や `1m30s` のように単位を付けて書きます。
+- **`build.network`** は `none` だけを書けます(ビルド中の通信を切ります)。Apple Container ではビルド中の通信を切れないので、書くとエラーになります。
+- **使えない名前**: サービス名の `relay`・`udpcheck` と、ネットワーク名の `egress` は、fleetest が内部で使うので指定できません。
 
 ## 規則
 
@@ -133,6 +140,8 @@ volumes:
   adb が応答しないなどで解除できなかったときは、端末に残ります。残った転送は、宛先が同じなら次の run でも変更しません。公開ポートを変えた場合も、古い転送についての
   メッセージは出ません。`adb -s <serial> reverse --list` で確認し、`adb -s <serial> reverse --remove tcp:<port>` で解除してください。
 - **iOS の実機**: 接続先として LAN アドレスを埋め込んだビルドを使います([実機を追加する](../../fleet/adding_physical_devices_ja.md))。
+  1つのビルドに埋め込めるのは1台の Mac のアドレスだけなので、1回の run で使う iOS の実機は1台の Mac にまとめてください
+  (fleetest はこの条件を確認しません)。アプリが実行時に接続先を選べる場合は、まとめる必要はありません。
 - **公開範囲の注意**: ポートを LAN に公開している間は、同じ LAN の誰でもそのサービスに接続できます。サービス側で認証を
   設定し、公開するのは run の間(と `services up --physical` から `down` まで)だけにしてください。
 
@@ -183,7 +192,7 @@ fleetest-services port api 8080            # 公開先の host:port を印字(UD
 |---|---|
 | `fleetest services up [--project <p>] [--profile <pf>] [--physical] [--serial <adb serial>…]` | サービスを起動し、**使える状態になるまで待って**から、公開ポートを表示して終了します。サービスはその後も動き続けます(常駐プロセスが管理します。ログは `.fleetest/services/<prefix>.log`) |
 | `fleetest services down [--project <p>] [--profile <pf>]` | サービスを停止します |
-| `fleetest services status [--project <p>] [--profile <pf>]` | 起動の記録・ロック・ランタイム上のリソースを表示します。名前付きボリュームと、fleetest がビルドしたイメージ(このワークスペースの `build:` と中継のイメージ)は、サイズも表示します。自動では削除されないので、大きくなったときは `reset` で削除してください |
+| `fleetest services status [--project <p>] [--profile <pf>]` | 起動の記録・ロック・ランタイム上のリソースを表示します。名前付きボリュームと、fleetest がビルドしたイメージ(このワークスペースの `build:` と中継のイメージ)は、サイズも表示します。どちらも自動では削除されません。ボリュームは `reset` で削除できます。イメージは `reset` では削除されないので、`docker image rm` / `container image rm` で削除してください |
 | `fleetest services reset [--project <p>] [--profile <pf>] [--force]` | このワークスペースのコンテナ・ネットワーク・**ボリューム**・起動の記録をすべて削除します。`up` で起動したサービスが動いている間は `--force` が必要です(先にその `up` を止めてから削除します)。run が使っている間は、`--force` を付けても削除しません(run の終了を待ってください) |
 
 `--profile` は、サービスを宣言したワークスペースを特定するためだけに使います。`up` / `down` / `status` / `reset` では、すべての実行プロファイルが同じワークスペースを使うなら `--profile` を省略できます(どれを指定しても同じサービスになります)。ワークスペースが分かれているときに省略すると、`--profile is required` というエラーで止まります。`--project` を省略すると `project1` が選ばれます。

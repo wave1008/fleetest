@@ -55,6 +55,11 @@ Claude Code では `/fleetest-remote-setup` スキルが、必要な値(ラン�
 Xcode を見つけられません。一致する Xcode が無いときや、同じ程度に一致する Xcode が複数あるときは、
 候補の一覧を表示して実行を中止します。
 
+この自動選択が働くのは、版を揃えるときとテストを実行するときです。`fleetest remote setup` の前提確認と
+インストールでは、ランナー機で `xcode-select` が指している Xcode を使います。ランナー機の
+`xcode-select -p` が古い Xcode を指しているときは、ランナー機で
+`sudo xcode-select -s <新しい Xcode の .app のパス>` を実行して切り替えてください。
+
 テキストの可視性検証(OCR と FM)は、それぞれの Mac の macOS に組み込まれた機能を使います。そのため、
 手元の Mac とランナー機で macOS の版が違う場合(例: 26 と 27)、結果が Mac によって異なることがあります。
 片方の Mac でだけ検証が失敗するときは、macOS の版の違いが原因でないかを確認してください。
@@ -407,7 +412,9 @@ fleetest run --profile <実行プロファイル> --scenario <シナリオID>
 実行プロファイルのデバイスに `"machine": "M1Max"` が書いてあれば、`--runner` を付けなくても
 ランナー機で実行されます。この1回だけ別のマシンで実行したいときは、`--runner M1Max` のようにマシン名を指定します。
 
-起動していない Android の Emulator は、run の開始前に自動で起動されます。事前に起動しておきたいときだけ、次を実行します(任意):
+起動していない Android の Emulator は、run の開始前に自動で起動されます。事前に起動しておきたいときだけ、次を実行します(任意)。`remote exec` は何も転送しないので、
+一度テストを実行してプロジェクトがランナー機へ送られた後に使ってください。実行プロファイルを直したときは、
+もう一度テストを実行してから使います:
 
 ```bash
 fleetest remote exec M1Max -- devices up --profile <実行プロファイル>
@@ -471,11 +478,11 @@ fleetest remote exec M1Max -- devices up --profile <実行プロファイル>
 | `cannot reach … over ssh` | 鍵でログインできない、または宛先が違う | ステップ1をやり直します |
 | `must not contain ':'` | 宛先にポート番号を書いた(`host:2222`) | `~/.ssh/config` にエイリアスを作り、そのエイリアスを宛先にします |
 | `remote setup` が終了コード `2` で終わる | 人の操作が必要な項目がランナー機に残っている | 出力に並んだ項目を直し、同じコマンドをもう一度実行します |
-| `Xcode 27.2 or later is required` | ランナー機の Xcode が 27.2 より古い | ランナー機に Xcode 27.2 以降を入れてから(ステップ0の5。他の版を消す必要はありません)、`fleetest remote setup` をもう一度実行します |
+| `Xcode 27.2 or later is required` | ランナー機で選択されている Xcode が 27.2 より古い | ランナー機に Xcode 27.2 以降を入れます(ステップ0の5。他の版を消す必要はありません)。`xcode-select -p` が古い Xcode のままなら、ランナー機で `sudo xcode-select -s <新しい .app のパス>` を実行します。そのあと `fleetest remote setup` をもう一度実行します |
 | `is sitting at the login window` | ランナー機がログイン画面で止まっている | 画面共有などでログインします |
 | `git revision mismatch` | 手元とランナー機で fleetest の版が違う | `fleetest remote setup M1Max` をもう一度実行します |
 | `toolchain mismatch` | 手元の Mac の Xcode と製品版が一致する Xcode がランナー機に無い。macOS の版は関係ありません。ベータのビルド番号が違うだけなら、このメッセージは出ません | 一致する製品版の Xcode をランナー機の `/Applications` に追加でインストールします(既に入っている版を消す必要はありません) |
-| `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | 手元の Mac の Xcode と製品版が一致する Xcode が、ランナー機に複数ある | 次のコマンドで、使いたい Xcode を固定します: `fleetest remote machines add <マシン名> --host <宛先> --developer-dir <.app へのパス>`(作業ベースディレクトリを変えている場合は `--dir <パス>` も付けます) |
+| `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | 手元の Mac の Xcode と製品版が一致する Xcode が、ランナー機に複数ある | 次のコマンドで、使いたい Xcode を固定します: `fleetest remote machines add <マシン名> --host <宛先> --developer-dir <.app へのパス>` |
 | `could not tell which installed Xcode to dispatch with: none of the …` | 手元と一致する Xcode がランナー機に1つも無い(見つかったすべての Xcode がメッセージに並びます) | 手元と同じ製品版の Xcode をランナー機に追加でインストールします(他の版を消す必要はありません)。`--developer-dir` で固定しても解決しません |
 | `no runner workspace at …` | あなたの作業場所がランナー機にまだ無い | `fleetest remote setup M1Max` を1回実行します |
 | `no running emulator for AVD …` | Android の Emulator が起動していない(run の開始前の自動起動にも失敗した) | ステップ6の `devices up` で起動を試し、出力を確認します |

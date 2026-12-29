@@ -40,5 +40,9 @@ total.thisStartsWith("Total")
 stockCount.thisIsGreaterThan(0)
 ```
 
+## Notes
+
+- When there is no value (nil, such as the value of an element `select` could not find), the negative forms such as `thisIsNot` and `thisContainsNot`, and `thisIsEmpty` / `thisIsBlank`, succeed. Where a value must be there, check the element with `exist` first, or write `thisIsNotEmpty()`.
+
 ### Link
 - [index](../../index.md)

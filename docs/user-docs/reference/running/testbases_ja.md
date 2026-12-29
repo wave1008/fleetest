@@ -67,13 +67,13 @@ SC / TC などの仕様書、テスト観点表、元になった要件のメモ
 ## 下書きを作る
 
 ```bash
-fleetest draft-from-testbase --project SampleApp --testbase docs/testbases/login.md
+fleetest draft-from-testbase --project SampleApp --testbase TestProjects/SampleApp/docs/testbases/login.md
 ```
 
 | オプション | 説明 |
 |---|---|
 | `--project <project>` | テストプロジェクト名(省略時は唯一のプロジェクト、または既定のプロジェクト) |
-| `--testbase <パス>` | テストベースのファイル(省略時は `docs/testbases/` にある唯一のファイル) |
+| `--testbase <パス>` | テストベースのファイル。相対パスは、プロジェクトのフォルダではなくカレントディレクトリを基準にする(省略時は `docs/testbases/` にある唯一のファイル) |
 | `--name <名前>` | 生成するテストクラスの名前(省略時はテストベースの見出しから決める) |
 | `--platform <ios\|android>` | 対象の OS(省略時は両方)。指定すると `@TestClass(platform:)` に書く |
 | `--no-fm` | FM を使わず、Markdown の見出しと箇条書きだけで構造化する |

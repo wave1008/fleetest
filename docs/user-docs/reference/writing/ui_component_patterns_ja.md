@@ -634,8 +634,8 @@ select("#txt_focus_echo").textIs("focus=second")
   select("#txt_auto_echo").textIs("auto=Japan")   // 選べたことはここで確認する
   ```
 - **Android は一部の入力欄で `ACTION_SET_TEXT` を拒否します**(Material の `SearchView`・
-  一部の Flutter の入力欄で確認)。回避策は無く、`type` は既定の打鍵で入力する(拒否されるのは
-  a11y 経由の一括書き込みだけで、通常の `type` の打鍵は通る)
+  一部の Flutter の入力欄で確認)。Android の `type` は `ACTION_SET_TEXT` で書き込むので、こうした欄では
+  `type` が失敗する。回避策は無い(ブラウザのページ上の欄は別の方法で入力できる)
 - **React Native の iOS(inapp-boost モード)で、欄の直下に出る候補を押せないことがあります**(調査中)。
   `pressEnter()` の後もキーボードが残り、その下の候補がキーボードに隠れたままになる。回避策: 候補が
   キーボードに隠れない位置に出る画面構成にするか、確定後の値をアプリ自身の echo で確認する

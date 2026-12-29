@@ -94,9 +94,10 @@ Run fleetest doctor --fm-only and check whether FM works on this Mac. If it does
   afterwards. To see how much space each virtual device uses, press "Refresh storage" under
   "Device health" in the Results Dashboard.
 - **What compose.yaml services use**: images fleetest built, the relay image and named volumes are not deleted
-  automatically. `fleetest services status` shows their sizes, and `fleetest services reset` removes them (with several projects, run it for each one with `--project <name>`). Images you built
-  yourself and pulled images (for example `ghcr.io/wave1008/sut-ec-mobile-server:latest`) stay in the runtime, so remove them with
-  `container image rm` / `docker image rm`. The service logs of a failed run are kept in
+  automatically. `fleetest services status` shows their sizes. `fleetest services reset` removes the named volumes (with
+  their data; with several projects, run it for each one with `--project <name>`), not the images. Remove images —
+  the ones fleetest built, the relay image, the ones you built yourself and pulled ones (for example
+  `ghcr.io/wave1008/sut-ec-mobile-server:latest`) — with `container image rm` / `docker image rm`. The service logs of a failed run are kept in
   `results/runs/<month>/<runID>/services/<service>.log`.
 - **What stays**: The result records (the pass/fail and timing JSON) are never deleted, but even
   thousands of runs take only a few tens of MB. The build folder (`.build`) takes a few GB, but it does

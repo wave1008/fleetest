@@ -22,7 +22,7 @@ Check the start-up with fleetest services up --project myshop, confirm that /hea
 Expected result:
 
 - `services up` prints the published ports, and `/health` returns ok.
-- After `services down`, `services status` shows `leases: none` and lists no containers (named volumes and images remain; `services reset` removes them).
+- After `services down`, `services status` shows `leases: none` and lists no containers (named volumes and images remain). `services reset` removes the volumes (and their data) but not images; remove an image with `container image rm` / `docker image rm`.
 
 To reproduce server errors and delays, or when there is a server you cannot have in a test environment, such as a payment
 service, see [Reproducing server errors and special states](simulating_server.md).

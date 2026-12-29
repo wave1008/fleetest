@@ -49,6 +49,8 @@ fleetest の更新が完了しました。反映するにはウィンドウを�
 
 更新に失敗したときは、「fleetest の更新に失敗しました(終了コード N)」と出ます。OUTPUT パネルの `fleetest` にある
 `[fail]` の行を確認してください。ログは `<作業フォルダ>/.fleetest/install-*.log` にも残ります。
+終了コード 2 は、拡張のインストールなど一部の任意の手順だけが失敗した状態で、`[fail]` の行は出ません。`[warn]` の行を確認して原因を直し、
+`bash ../fleetest/Scripts/update.sh --force` を実行してから(`--force` を付けないと「Up to date」と表示して何もしません)、ウィンドウを再読み込みしてください。
 更新が最後まで進んでも、fleetest が古い版のままなら失敗として通知され、OUTPUT パネルの `fleetest` に
 `❌ The update did not take effect` で始まる行が出ます。その下に表示されたコマンドを実行してから、もう一度「更新する」を押します。
 

@@ -20,7 +20,7 @@
 | `.switch#id` / `.switch&&ラベル` | 型と id/label の併用(値検証などで型を絞りたいときに使う) |
 | `#save&&.button&&enabled=true` | **`&&` で AND 合成**。属性は `text` `value` `placeholder` `id` `type` `pos` `checked` `enabled`。一致方法(`Contains`/`StartsWith`/`EndsWith`/`Matches`)を持つのは `text`/`value`/`placeholder`/`id` の4属性のみで、`type`/`pos`/`checked`/`enabled` は完全一致のみ |
 | `(保存\|OK)` / `text=(保存\|OK)` | **フィルタ内 OR**。`保存\|\|OK` と同じ意味(相対セレクタの引数に書くときは、この括弧も含めて `:right((保存\|OK))` のように書く) |
-| `.button&&text!=キャンセル` / `.button&&!キャンセル` | **否定フィルタ**(`!値` は短縮形)。`textContains!=` `!#id` `!.button` も使える。**否定だけの節と、序数の否定は書けない** |
+| `.button&&text!=キャンセル` / `.button&&!キャンセル` | **否定フィルタ**(`!値` は短縮形)。`textContains!=` `!#id` `!.button` も使える。**否定だけの節と、序数の否定は書けない**。否定に OR を付けた `!(保存\|OK)` は「保存でも OK でもない」 |
 | `.input` / `.widget` | 型エイリアス(`.input` = textField\|secureTextField\|searchField と、Web ページの複数行の欄 / `.widget` = `.input` に button・staticText・switch・checkBox を加えたもの。このほかのエイリアスは無い) |
 | `#list >> .clickable[2]` | **スコープ**(祖先 >> 子孫)。序数はスコープの中で数えるので、スコープの外のヘッダーやタブの影響を受けない。**数えるのはその時点でツリーにある要素**なので、見えている行だけを作る一覧では、スクロールすると同じ番号が別の行を指す。`scroll:` の探索で一覧が動いたときは注記 `ordinal-shifted-by-scroll` が付く。スクロールする一覧の行は `#id` か文字で指定する。**祖先がアプリの a11y ツリーに公開されている必要**があり、子孫を1つの要素にまとめるコンテナ(Flutter の `MergeSemantics` など)は、子孫がツリーに出ないのでスコープに使えない |
 | `通知:rightSwitch` | **相対セレクタ**(**基準が先**)。その方向で基準の帯に入る、最も近い候補を指す。該当する候補が無ければ失敗する。詳細は[相対セレクタ](./relative_selector_ja.md) |

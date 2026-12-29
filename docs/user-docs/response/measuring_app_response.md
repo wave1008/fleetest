@@ -272,8 +272,9 @@ Expected result:
 ## Measuring on iOS
 
 - Finish the "iOS" steps in [Adding physical devices](../fleet/adding_physical_devices.md) (signing, `appPathPhysical`) and make a profile
-  that uses the iOS physical device in step 4. For the sample app's iOS destination, build with the environment variable
-  `SUTEC_SERVER_HOST_IOS` set to the Mac's LAN address.
+  that uses the iOS physical device in step 4. For the sample app's iOS destination, change
+  `sutec.server.host.ios` in its `gradle.properties` to the Mac's LAN address and build (the environment variable is not
+  used, because the value in that file takes precedence). Set it back to `127.0.0.1` to use a Simulator again.
 - The time to first frame is recorded with Xcode Instruments, so the device must be in a state Instruments can record.
 - On iOS, the time until ready never reads shorter than **about 0.7 seconds**, because reading the screen's element information
   takes a few hundred milliseconds each time. Do not compare it directly with Android's few milliseconds.

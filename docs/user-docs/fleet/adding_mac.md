@@ -56,6 +56,11 @@ path when you register the machine (Step 2), with `--developer-dir <path to the 
 fleetest won't find it. If no matching Xcode can be found, or more than one equally matches, the
 run is stopped with a message that lists the candidates.
 
+This automatic choice applies to matching versions and to runs. The prerequisite check and the
+install step of `fleetest remote setup` use the Xcode that `xcode-select` points to on the runner. If
+`xcode-select -p` there shows an older Xcode, switch it on the runner with
+`sudo xcode-select -s <path to the new Xcode .app>`.
+
 If your Mac and the runner run different macOS versions (for example 26 and 27), the text visibility
 check (OCR and FM) uses the features bundled with each Mac's macOS, so its results can
 differ between Macs. If a check fails only on one Mac, suspect the macOS version difference.
@@ -414,7 +419,8 @@ If the run profile's devices carry `"machine": "M1Max"`, the run goes to the run
 `--runner`. To send just this one run to a different machine, add `--runner M1Max`.
 
 A run starts any Android Emulator that is not running before it begins. Run this only if you want
-to warm them up beforehand (optional):
+to warm them up beforehand (optional). `remote exec` does not transfer anything, so use it after a run
+has sent your project to the runner. After editing a run profile, run once again before using it:
 
 ```bash
 fleetest remote exec M1Max -- devices up --profile <run profile>
@@ -482,11 +488,11 @@ Bring fleetest on the runner M1Max to the same version as my Mac.
 | `cannot reach … over ssh` | Key login does not work, or the destination is wrong | Redo Step 1 |
 | `must not contain ':'` | You wrote a port number in the destination (`host:2222`) | Define an alias in `~/.ssh/config` and use it as the destination |
 | `remote setup` ends with exit code `2` | Some items on the runner still need a person | Fix the listed items and run the same command again |
-| `Xcode 27.2 or later is required` | The runner's Xcode is older than 27.2 | Install Xcode 27.2 or later on the runner (Step 0, item 5; you do not need to remove other versions), then run `fleetest remote setup` again |
+| `Xcode 27.2 or later is required` | The Xcode selected on the runner is older than 27.2 | Install Xcode 27.2 or later on the runner (Step 0, item 5; you do not need to remove other versions). If `xcode-select -p` still shows the old one, run `sudo xcode-select -s <path to the new .app>` on the runner. Then run `fleetest remote setup` again |
 | `is sitting at the login window` | The runner is at the login window | Log in, for example over Screen Sharing |
 | `git revision mismatch` | Your Mac and the runner are on different versions | Run `fleetest remote setup M1Max` again |
 | `toolchain mismatch` | No Xcode on the runner matches your Xcode product version (the macOS version is not compared; a beta build number difference alone does not trigger this message) | Install the matching Xcode product version on the runner, under `/Applications` (you don't need to remove the one already there) |
-| `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | More than one Xcode on the runner matches your product version | Pin the one to use: `fleetest remote machines add M1Max --host <user@host> --developer-dir <path to the .app>` (if you changed the base directory, also pass `--dir <path>`) |
+| `could not tell which installed Xcode to dispatch with: … match this Mac's product version` | More than one Xcode on the runner matches your product version | Pin the one to use: `fleetest remote machines add M1Max --host <user@host> --developer-dir <path to the .app>` |
 | `could not tell which installed Xcode to dispatch with: none of the …` | No Xcode on the runner matches your Mac (the message lists every Xcode it found) | Install that product version of Xcode on the runner (you can keep the others). Pinning does not help here |
 | `no runner workspace at …` | Your work area does not exist on the runner yet | Run `fleetest remote setup M1Max` once |
 | `no running emulator for AVD …` | The Android Emulator is not running (the run's automatic start before the run could not start it) | Try the `devices up` command from Step 6 and read its output |

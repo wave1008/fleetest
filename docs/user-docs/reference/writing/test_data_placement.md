@@ -6,7 +6,7 @@ Even on one machine, if it has several devices, the tests run in parallel on tho
 
 When a run uses several machines, `beforeAll()` and the [servers of compose.yaml](services.md) are
 also split **once per machine** (a setup in which every machine connects to one shared server is also possible; then all machines
-touch the same database at the same time). The [run memo](../commands/memo.md) is one per run, shared across machines (except in a `--fleet` run without `--split`). Write the scenarios by these three rules so that they pass in either setup.
+touch the same database at the same time). The [run memo](../commands/memo.md) is one per run, shared across machines (except in a `--fleet` run, with or without `--split`, where each machine has its own). Write the scenarios by these three rules so that they pass in either setup.
 
 ## Rules
 

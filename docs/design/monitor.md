@@ -390,7 +390,7 @@ adb 接続は生きているがゲスト側が不健全(Wi-Fi 無効・ゲスト
     `WORKER_FAILURE_CIRCUIT_THRESHOLD`(=3)連続したら原因不明でも離脱+現シナリオ振り直し(`.passed` で
     カウンタリセット)。凍結/消失判定はこのブレーカの前段(既知の即離脱)、ブレーカは後段の保険。
     **離脱には証拠が要る**(2026-08-24。`FTCore.WorkerCircuitBreaker`): 離脱するのは**この streak の間に
-    別のレーンが1本でも通ったとき**だけ。誰も通っていない = 全レーンが同時に落ちている = デバイスではなく run の
+    同じ OS の別のレーンが1本でも通ったとき**だけ。誰も通っていない = 同じ OS の全レーンが同時に落ちている = デバイスではなく run の
     問題なので、レーンを残して走り続ける(`workerAnomalies` に `circuitHeld` を streak ごとに1件・
     ログに1行)。**連続失敗は run をまたいで引き継ぐ**(2026-10-01。`FTCore.LaneFailureStreakStore` =
     `.fleetest/lane-streak-<platform:論理名>.json`。1台が run あたり閾値未満しか受け取らず毎 run 赤を出し続けた実測)。

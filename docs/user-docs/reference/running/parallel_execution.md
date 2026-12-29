@@ -28,7 +28,7 @@ fleetest bridge up --device "iPhone 17 Pro"                          # port 8123
 fleetest bridge up --device "iPhone 17 Pro Max" --port 8124
 xcrun simctl install "iPhone 17 Pro Max" <path/to/App.app>           # install on each device
 
-fleetest run --port 8123 --port 8124    # scenarios are auto-distributed to the workers
+fleetest run --port 8123 --port 8124 --app-id <bundleID>    # scenarios are auto-distributed to the workers
 fleetest bridge down --all              # stop every bridge
 ```
 

@@ -86,7 +86,8 @@ fleetest run --platform android --app-id <パッケージ名>
 
 | コマンド | 説明 |
 |---|---|
-| `fleetest devices up` / `devices down` | すべての実行プロファイルに書かれているデバイスを起動・停止する(`--profile` を付けるとそのプロファイルのデバイスだけ)。`devices down` に `--profile` を付けないと、この Mac に加えて、登録済みのランナー機のデバイスとブリッジも SSH 経由で停止する(手元のデバイスだけを停止するなら `--profile` を付ける)。`devices up` の対象はこの Mac だけ |
+| `fleetest devices up` | すべての実行プロファイルに書かれているデバイスを起動する(`--profile` を付けるとそのプロファイルのデバイスだけ)。対象はこの Mac だけ |
+| `fleetest devices down` | すべてのブリッジを停止し、**すべての** Simulator / Emulator を終了する。実行プロファイルに書いていないもの(Xcode で使っているものなど)も対象になる。この Mac に加えて、登録済みのランナー機のデバイスとブリッジも SSH 経由で停止する。`--profile` を付けると、この Mac のそのプロファイルのデバイスだけを停止する。run がデバイスを使っている間は実行できない(`--force` を参照) |
 | `fleetest bridge up` / `bridge down` / `bridge status` | 常駐ブリッジ(iOS: XCUITest ランナー / Android: 端末常駐サーバー)を管理する |
 
 ### Link

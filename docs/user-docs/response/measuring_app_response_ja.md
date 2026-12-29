@@ -271,7 +271,7 @@ fleetest の android-response プロファイルで同じシナリオをもう1�
 ## iOS で測るとき
 
 - [実機を追加する](../fleet/adding_physical_devices_ja.md)の「iOS」の手順(署名・`appPathPhysical`)を済ませ、ステップ 4 で iOS の実機を
-  使うプロファイルを作ります。iOS のサンプルアプリは、環境変数 `SUTEC_SERVER_HOST_IOS` に Mac の LAN アドレスを設定してビルドします。
+  使うプロファイルを作ります。iOS のサンプルアプリは、`gradle.properties` の `sutec.server.host.ios` を Mac の LAN アドレスに書き換えてビルドします(このファイルの値が優先されるので、環境変数は使われません)。Simulator で使うときは `127.0.0.1` に戻します。
 - 「最初のフレームまで」は Xcode の Instruments で記録するので、その端末を Instruments で記録できる状態にしておく必要があります。
 - iOS では画面の要素を1回読むのに数百 ms かかるため、「操作可能まで」の値が**約 0.7 秒より短くなることはありません**。Android の数 ms という値と直接比べないでください。
 

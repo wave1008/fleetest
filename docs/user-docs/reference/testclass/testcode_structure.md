@@ -167,6 +167,7 @@ action {
     including the steps inside it, does not appear in the run log (except when a step fails)
   - Nested branches (an `ifCanSelect` inside an `if`, an `if` inside that, and so on) show their headings one level deeper per level. When an outer branch was false or not met, so the inner one was never evaluated, the inner `if` shows no heading
   - **Current limitation**: the branch that ran is decided by which branch body recorded a step. When an `if` without `else` is false, no heading appears if the `if` is the last statement of its block, with no later step in the same block.
+    Other calls that share a DSL command name (`type(of:)`, `semaphore.wait()`, …) are counted as DSL commands, so a branch that contains only such a call can change how the heading appears.
     An `if` whose body holds no DSL command, and an `if` inside a `procedure`, show no heading.
     An `if` whose branch commands sit only inside an inner `if` or a loop shows no `→ false` heading (the branch can run without recording anything).
     A one-line `if` whose condition records a step (such as `if readMemo("x") == "y" { … }`) looks `→ true` even when false. Read the value into a variable on the line before.

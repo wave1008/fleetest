@@ -651,8 +651,8 @@ select("#txt_focus_echo").textIs("focus=second")
   select("#txt_auto_echo").textIs("auto=Japan")   // this is where you confirm the selection
   ```
 - **Android refuses `ACTION_SET_TEXT` on some fields** (observed on Material's `SearchView` and some
-  Flutter fields). There is no workaround; `type` types normally via regular keystrokes anyway (only
-  the bulk, a11y-driven write is refused, not ordinary `type` keystrokes)
+  Flutter fields). Android's `type` writes with `ACTION_SET_TEXT`, so `type` fails on such a field; there is no
+  workaround (the exception is a field on a page in the browser)
 - **On React Native's iOS (inapp-boost mode), a suggestion shown right below the field may not be tappable** (under
   investigation). The keyboard stays up after `pressEnter()`, so the suggestion stays hidden beneath it. Workaround:
   lay the screen out so suggestions are not covered by the keyboard, or check the committed value through the app's own echo

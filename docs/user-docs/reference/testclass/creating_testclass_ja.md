@@ -224,7 +224,7 @@ class 注文フロー {
 
 `--broadcast` を付けた実行と、複数のマシンで同じシナリオを実行する場合(`--split` の無い `--fleet`。[リモート実行](../../fleet/remote_runners_ja.md)参照)には、これらの属性は無視され、クラスは複数のデバイス・マシンで実行されます。
 `--broadcast` では、無視されることを示す1行が出ます。`--fleet` では出ません。
-テストデータの置き方は[テストデータの置き方](../writing/test_data_placement_ja.md)、メモの共有は[メモ](../commands/memo_ja.md)を参照してください(run メモは、`--split` の無い `--fleet` を除き、マシンをまたいで共有されます)。
+テストデータの置き方は[テストデータの置き方](../writing/test_data_placement_ja.md)、メモの共有は[メモ](../commands/memo_ja.md)を参照してください(run メモは、`--fleet` の run(`--split` の有無を問いません)を除き、マシンをまたいで共有されます)。
 
 ## 条件に合うデバイスだけで実行する(@RequiresDevice / @ExcludesDevice)
 
@@ -287,6 +287,7 @@ class Checkout {
 - `afterRun()` は、テストが失敗した run でも実行されます(中断・異常終了したときは実行されません)。結果は合否に影響しないので、合否に反映されることを前提にしないでください。`@RunHooks` があるプロジェクトで `--fleet` を指定すると拒否されます。
 - 共有サーバーを初期化する `beforeRun()` は、同じサーバーを同時に使っている別の run を失敗させることがあります(MCP では `ft_run_scenario` の呼び出しごとに `beforeRun()` が実行されます)。他の run の実行中でも影響を与えないように書いてください。
 - `.minOS(ios:)` / `.minOS(android:)` は、該当する OS のデバイスだけに適用されます。`.minOS(android: "13")` だけを書くと、iOS のデバイスでも実行されます。対象の OS を絞るときは、`.os("Android *")` / `.os("iOS *")` も書いてください。
+- `#if` の中に書いた `@Test`・`beforeEach()` などのメソッドは登録されず、実行されません(ビルド時に警告が出ます)。条件で動きを変えるときは、`#if` の外にメソッドを宣言して、本体の中で分けてください。`@RunHooks` の `beforeRun()` / `afterRun()` も同じです。
 
 ### Link
 - [index](../../index_ja.md)
