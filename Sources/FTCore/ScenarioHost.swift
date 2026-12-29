@@ -673,6 +673,9 @@ public enum ScenarioHost {
                            /// 既定値を置かない = 渡し忘れで記録が ID だけの鍵へ黙って落ちるのをコンパイルで止める
                            variant: ResolvedVariant?,
                            connection: DriverConnection,
+                           /// 実効の作業フォルダ(`ResolvedProfile.effectiveWorkspaceRoot` / `ProfileResolver.profilelessWorkspaceRoot`)。
+                           /// stub の中継のソケットを引く鍵。既定値を置かない = 渡し忘れは別のソケットを見て「動いていない」になる
+                           workspaceRoot: URL,
                            /// このデバイスの setUpDevice の済み印と、run 全体で共有するメモ・beforeAll の済み印。
                            /// 既定値を置かない = 渡し忘れ(デバイスごとに別のセッションを作る誤配線)をコンパイルで止める
                            deviceSession: RunDeviceSession,
@@ -876,7 +879,8 @@ public enum ScenarioHost {
         switch handoffDecision {
         case .launch(let value):
             handoff = value
-            if !dryRun { handoff.stubs = .resolve(projectRoot: project.rootURL, connection: connection) }
+            if !dryRun { handoff.stubs = .resolve(workspaceRoot: workspaceRoot, connection: connection) }
+            handoff.fakesEnabled = settings.fakes
         case .setUpDeviceFailed:
             return abortBeforeLaunch("setUpDevice of \(className) failed earlier on this device in this run,"
                                      + " so this scenario was not run", skipKind: .earlierSetupFailed)
@@ -1465,6 +1469,7 @@ public enum ScenarioHost {
         // dry-run は NullDriver 固定のため接続情報は使われない(platform はダミー)
         let passed = await run(project: project, scenarioID: scenarioID, variant: nil,
                                connection: DriverConnection(platform: "ios"),
+                               workspaceRoot: project.rootURL,   // dry-run は中継に繋がない
                                deviceSession: RunDeviceSession(),
                                // 1本だけの使い捨てのセッションなので受け持っても待つ相手がいない。
                                // beforeAll を持つクラスならその手順も一覧に出る(持たないクラスの子は無視する)
@@ -1790,6 +1795,7 @@ public enum ScenarioLogFormatter {
             var lines = [event.notApplicableReason != nil ? "  → ⏭ skipped (not applicable)"
                          : event.passed == true ? "  → ✅ passed"
                          : event.resultDiscardedReason.map { "  → 🗑 result discarded: \($0)" } ?? "  → ❌ failed"]
+            lines[0] += ScenarioHeaderLayout.standInSuffix(event.stubUsage)
             if let report = event.reportPath { lines.append("  → report: \(report)") }
             return lines
         case "log":

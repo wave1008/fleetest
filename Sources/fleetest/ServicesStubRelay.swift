@@ -1,4 +1,4 @@
-// `x-fleetest-stub: true` のサービスの中継(StubProxy)と、シナリオから宣言を受ける口(StubControl)の持ち主。寿命は ServicesSession と同じ。
+// `x-fleetest-stub: true` のサービスと `x-fleetest-fakes` の中継(StubProxy)と、シナリオから宣言を受ける口(StubControl)の持ち主。寿命は ServicesSession と同じ。
 
 import FTAndroid
 import FTCore
@@ -10,7 +10,7 @@ final class ServicesStubRelay {
     private var proxies: [StubProxy] = []
 
     /// 宣言が無ければ nil。途中で失敗したら立てた分を止めてから投げる
-    static func start(_ forwards: [StubForward], projectRoot: URL, log: (String) -> Void) throws -> ServicesStubRelay? {
+    static func start(_ forwards: [StubForward], workspaceRoot: URL, log: (String) -> Void) throws -> ServicesStubRelay? {
         guard !forwards.isEmpty else { return nil }
         let relay = ServicesStubRelay()
         do {
@@ -18,15 +18,17 @@ final class ServicesStubRelay {
                 do {
                     relay.proxies.append(try StubProxy(
                         listenAddress: forward.listenIP, listenPort: UInt16(clamping: forward.listenPort),
-                        upstreamPort: UInt16(clamping: forward.upstreamPort), control: relay.control))
+                        upstreamPort: forward.upstreamPort.map { UInt16(clamping: $0) }, control: relay.control))
                 } catch {
-                    throw ServicesError(phase: .start, detail: "the stub relay of \(forward.service) cannot listen on"
+                    throw ServicesError(phase: .start, detail: "the \(forward.upstreamPort == nil ? "stand-in" : "stub") relay of \(forward.service) cannot listen on"
                         + " \(forward.listenIP):\(forward.listenPort) (\(error.localizedDescription))")
                 }
-                log("→ services: stub relay on \(forward.listenIP):\(forward.listenPort) → \(forward.service)")
+                log(forward.upstreamPort == nil
+                    ? "→ services: stand-in relay on \(forward.listenIP):\(forward.listenPort) (\(forward.service), no real server)"
+                    : "→ services: stub relay on \(forward.listenIP):\(forward.listenPort) → \(forward.service)")
             }
             do {
-                try relay.control.start(path: StubControl.socketPath(projectRoot: projectRoot), ports: relay.proxies.map(\.listenPort))
+                try relay.control.start(path: StubControl.socketPath(workspaceRoot: workspaceRoot), ports: relay.proxies.map(\.listenPort))
             } catch {
                 throw ServicesError(phase: .start, detail: (error as? StubDeclarationError)?.message
                     ?? "the stub relay cannot open its control socket (\(error.localizedDescription))")

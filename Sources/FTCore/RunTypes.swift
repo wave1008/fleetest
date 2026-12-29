@@ -250,9 +250,11 @@ public enum RunEvent: Sendable {
     /// 緑でも赤でもない = 表示・集計は skipped に数える。**既定値を置かない**(新しい構築箇所が決める)
     /// resultDiscardedReason: 子は緑で終えたが、親が結果を捨てた理由(`failedFinish`)。`passed` は false で来る。
     /// 表示だけが読み、集計は `passed` のまま(振り直しの上限に達した回は赤として数える)
+    /// stubUsage: scenarioFinished の同名欄(同じ理由で運ぶ。実行ログの印もここから)
     case flowFinished(worker: String, flowURL: URL, passed: Bool,
                       reportURL: URL?, fm: FMUsageRecord?, appCrash: AppCrashRecord? = nil,
-                      notApplicableReason: String?, resultDiscardedReason: String? = nil)
+                      notApplicableReason: String?, resultDiscardedReason: String? = nil,
+                      stubUsage: StubUsage? = nil)
     /// **ホストの中だけのイベント**(NDJSON・ログには出さない): 直後の flowStarted / flowFinished が**送られた**時刻。
     /// ScenarioTimingTracker は開始・終了とも同じ基準(送り手の時刻)で数える —— 受け取り時刻で数えると、境目の表示の確認が
     /// 終了イベントを保留した分(確認・回復の時間)が実働に入り、片方だけ送り手の時刻にすると読み手の遅れで所要が負になる。

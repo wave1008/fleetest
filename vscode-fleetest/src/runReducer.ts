@@ -72,6 +72,13 @@ export function sceneFinishedMarkLabel(event: { passed: boolean; skipped?: boole
 }
 
 
+/** 結果の行の末尾に付ける代役の印(` [STUB][FAKE]`)。Swift の StubUsage.marks / ScenarioHeaderLayout.standInSuffix と同期。
+ * runLaneModel.ts もここを使う。 */
+export function standInSuffix(usage: Extract<RunEvent, { kind: "scenarioFinished" }>["stubUsage"]): string {
+  const marks = (usage && usage.stubs > 0 ? "[STUB]" : "") + (usage && usage.fakes.length > 0 ? "[FAKE]" : "");
+  return marks ? ` ${marks}` : "";
+}
+
 /** value は NdjsonParser の onValue が渡す unknown。isRunEvent が false なら安全に無視する。 */
 export function reduceRunEvent(
   state: RunReducerState,
@@ -315,7 +322,7 @@ function scenarioFinishedActions(
       {
         type: "output",
         scenario: event.scenario, ...variantOf(event),
-        text: tLane("lane.notApplicable", { reason: event.notApplicableReason }),
+        text: tLane("lane.notApplicable", { reason: event.notApplicableReason }) + standInSuffix(event.stubUsage),
         worker: event.worker,
       },
       { type: "skipped", scenario: event.scenario, ...variantOf(event), reason: event.notApplicableReason, durationMs },
@@ -328,7 +335,7 @@ function scenarioFinishedActions(
       {
         type: "output",
         scenario: event.scenario, ...variantOf(event),
-        text: `${tLane("lane.passed")} (${String(durationMs)}ms)`,
+        text: `${tLane("lane.passed")} (${String(durationMs)}ms)${standInSuffix(event.stubUsage)}`,
         worker: event.worker,
       },
     ];
@@ -364,7 +371,7 @@ function scenarioFinishedActions(
         event.resultDiscardedReason !== undefined
           ? tLane("lane.resultDiscarded", { reason: event.resultDiscardedReason })
           : tLane("lane.failed")
-      }${reportSuffix}`,
+      }${standInSuffix(event.stubUsage)}${reportSuffix}`,
       worker: event.worker,
     },
     { type: "failed", scenario: event.scenario, ...variantOf(event), messages, durationMs },

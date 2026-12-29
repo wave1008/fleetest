@@ -1067,6 +1067,9 @@ struct RunScenarios: AsyncParsableCommand {
             if let healed = HealedScenarios.summaryLine(records: records) {
                 ConsoleOut.out(healed)
             }
+            if let standIns = StandInScenarios.summaryLine(records: records) {
+                ConsoleOut.out(standIns)
+            }
             HealSourceWriteBack.run(records: records, project: testProject) { ConsoleOut.out($0) }
             // **合否は変えず、劣化だけ伝える**。FM(vision 経路)が死んでいると screenLooksLike は素通りし、
             // occlusion-guard は OCR だけで判定する(OCR が判定できない形は素通り)ので、緑は「守りが効いた緑」ではない。
@@ -1195,6 +1198,9 @@ struct RunScenarios: AsyncParsableCommand {
         let records = RunResultsStore.records(runDir: recorder.runDir)
         if let healed = HealedScenarios.summaryLine(records: records) {
             ConsoleOut.out(healed)
+        }
+        if let standIns = StandInScenarios.summaryLine(records: records) {
+            ConsoleOut.out(standIns)
         }
         HealSourceWriteBack.run(records: records, project: testProject) { ConsoleOut.out($0) }
         // デバイスそのものが遅いことの観測(SlowWorkerDetector)。自動では何もしない・除外もしない
@@ -1460,6 +1466,7 @@ struct RunScenarios: AsyncParsableCommand {
                 project: project, scenarioID: item.info.id,
                 variant: nil,
                 connection: DriverConnection(platform: platform),
+                workspaceRoot: project.rootURL,   // dry-run は中継に繋がない
                 deviceSession: deviceSession,
                 classHasBeforeAll: item.info.beforeAll,
                 scenarioTimeoutOverride: item.info.scenarioTimeout,
@@ -1490,14 +1497,14 @@ struct RunScenarios: AsyncParsableCommand {
             if !passed { failedCount += 1 }
         }
         for outcome in await ScenarioHost.runDeviceTearDowns(
-            project: project, connection: DriverConnection(platform: defaultPlatform),
+            project: project, connection: DriverConnection(platform: defaultPlatform), workspaceRoot: project.rootURL,
             deviceSession: deviceSession, settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: dryRunReportPath, dryRun: true,
             appPath: nil, appName: nil, appBundleID: common.appID, registerChildProcess: nil) {
             ConsoleOut.out(ScenarioHost.describe(outcome.droppingReportPath(tempDir != nil)))
         }
         for outcome in await ScenarioHost.runAfterAlls(
-            project: project, shared: deviceSession.shared,
+            project: project, workspaceRoot: project.rootURL, shared: deviceSession.shared,
             target: { _, platforms in ScenarioHost.LifecycleTarget(
                 connection: DriverConnection(platform: platforms.sorted().first ?? defaultPlatform),
                 appPath: nil, appName: nil, appBundleID: common.appID) },
@@ -1517,6 +1524,7 @@ struct RunScenarios: AsyncParsableCommand {
         // 次のシナリオへ進まず、今動いている子(fleetest-scenarios)を SIGTERM してから
         // 普通に return する(呼び出し元の通常の完了経路をそのまま通す。ApiRunCommand.runDirect
         // と同じ形)。**登録は呼び出し元(run())が供給の前に済ませている**
+        let workspaceRoot = ProfileResolver.profilelessWorkspaceRoot(project: project)
         let iosUdid = await Self.resolveUdid(port: port)
         // homeOnStart は「run 開始時に1回」の予防措置(ProfileWorkerFactory.pressHomeOnStart)。
         // この経路は毎シナリオでワーカーを組み直すので、実際に使う platform 分の使い捨てワーカーを
@@ -1609,9 +1617,11 @@ struct RunScenarios: AsyncParsableCommand {
             sessionConnections[platform] = connection
             // quiet: 全行をバッファし、成功なら結果1行のみ・失敗ならバッファ全体(失敗詳細)を出す
             var buffer: [String] = []
+            var standIn = ""
             let outcome = await ScenarioRunner.runOne(
                 project: project, item: item, worker: worker,
                 deviceSession: deviceSession,
+                workspaceRoot: workspaceRoot,
                 settings: settings,
                 reportDir: URL(fileURLWithPath: reportDir),
                 recorder: recorder,
@@ -1619,6 +1629,9 @@ struct RunScenarios: AsyncParsableCommand {
                 registerChildProcess: { interruptState.registerChildProcess($0) },
                 humanOperationsStateDir: HumanOperationStateDir.current) { event in
                 let lines = RunLogFormatter.lines(for: event)
+                if case .flowFinished(_, _, _, _, _, _, _, _, let stubUsage) = event {
+                    standIn = ScenarioHeaderLayout.standInSuffix(stubUsage)
+                }
                 if quiet {
                     buffer.append(contentsOf: lines)
                 } else {
@@ -1627,11 +1640,11 @@ struct RunScenarios: AsyncParsableCommand {
             }
             if quiet {
                 if outcome == .passed {
-                    ConsoleOut.out("✅ \(item.info.id)")
+                    ConsoleOut.out("✅ \(item.info.id)\(standIn)")
                 } else if outcome == .notApplicable {
-                    ConsoleOut.out("⏭ \(item.info.id)")
+                    ConsoleOut.out("⏭ \(item.info.id)\(standIn)")
                 } else {
-                    ConsoleOut.out("❌ \(item.info.id)")
+                    ConsoleOut.out("❌ \(item.info.id)\(standIn)")
                     ConsoleOut.out(buffer.joined(separator: "\n"))
                 }
             }
@@ -1656,7 +1669,7 @@ struct RunScenarios: AsyncParsableCommand {
             for platform in deviceSessions.keys.sorted() {
                 guard let session = deviceSessions[platform], let connection = sessionConnections[platform] else { continue }
                 for outcome in await ScenarioHost.runDeviceTearDowns(
-                    project: project, connection: connection, deviceSession: session,
+                    project: project, connection: connection, workspaceRoot: workspaceRoot, deviceSession: session,
                     settings: settings, reportDir: reportDir, dryRun: false,
                     appPath: nil, appName: nil, appBundleID: common.appID,
                     registerChildProcess: { interruptState.registerChildProcess($0) }) {
@@ -1664,7 +1677,7 @@ struct RunScenarios: AsyncParsableCommand {
                 }
             }
             for outcome in await ScenarioHost.runAfterAlls(
-                project: project, shared: sharedSession,
+                project: project, workspaceRoot: workspaceRoot, shared: sharedSession,
                 target: { _, platforms in
                     guard let platform = sessionConnections.keys.sorted().first(where: { platforms.isEmpty || platforms.contains($0) }),
                           let connection = sessionConnections[platform] else { return nil }
@@ -1740,7 +1753,9 @@ struct RunScenarios: AsyncParsableCommand {
         // ApiRunCommand.runWithProfileParallel / ProfileRunner.run と同じ形。
         // **interruptState は呼び出し元(run())が供給の前から持っている** —— ここで新しく
         // 作ると供給中(上の prepareDevicesOnStart 等)に届いた中断を取りこぼす
-        let orchestrator = RunOrchestrator(project: project, workers: workers,
+        let orchestrator = RunOrchestrator(project: project,
+                                           workspaceRoot: ProfileResolver.profilelessWorkspaceRoot(project: project),
+                                           workers: workers,
                                            settings: settings,
                                            reportDir: URL(fileURLWithPath: reportDir),
                                            recorder: recorder,

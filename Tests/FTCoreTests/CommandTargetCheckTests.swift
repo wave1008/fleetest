@@ -24,7 +24,8 @@ final class CommandTargetCheckTests: XCTestCase {
     func testTableIsPinned() {
         XCTAssertEqual(CommandUnsupportedTarget.allCases, [.iosPhysical])
         let physical = Set(DSLCommandIndex.unsupportedTargets.filter { $0.value.contains(.iosPhysical) }.keys)
-        XCTAssertEqual(physical, ["fold", "unfold", "hinge", "addMedia", "stub", "clearStubs"])
+        XCTAssertEqual(physical, ["fold", "unfold", "hinge", "addMedia", "stub", "fake", "clearStubs",
+                                  "recordRequests", "receivedRequests"])
         XCTAssertEqual(DSLCommandIndex.all.first { $0.name == "fold" }?.unsupportedOn, [.iosPhysical])
         XCTAssertEqual(DSLCommandIndex.all.first { $0.name == "home" }?.unsupportedOn, [])
     }

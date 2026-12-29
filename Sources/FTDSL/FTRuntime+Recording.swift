@@ -64,6 +64,8 @@ extension FTDriveCore {
         let secrets = SecretRedactor.shared
         let description = secrets.redact(description)
         let status = status.mappingReasons(secrets.redact)
+        // 行を出し終え、ロックを放した後(defer は逆順): 代役の応答を行の下に出し、代役の中の誤りをシナリオの失敗にする
+        defer { if !Self.isDisplayOnly(command) { settleServerStandIns(callerHandlesFailure: status.isFailed) } }
         stateLock.lock()
         defer { stateLock.unlock() }
         stepCounter += 1
@@ -165,6 +167,15 @@ extension FTDriveCore {
         // 素性は失敗にだけ付ける(呼び出し側が誤って渡しても落とす)
         if case .failed = status { event.failureKind = failureKind?.rawValue }
         emit(event)
+    }
+
+    /// 直前に記録したステップの下に代役の応答を付ける(レポート用。1つも無ければ捨てる = ログには出ている)
+    func noteServerReplies(_ lines: [String]) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard let scene = record.scenes.lastIndex(where: { scene in scene.steps.contains { $0.index == stepCounter } }),
+              let step = record.scenes[scene].steps.lastIndex(where: { $0.index == stepCounter }) else { return }
+        record.scenes[scene].steps[step].serverReplies += lines
     }
 
     private func appendToCurrentScene(_ step: DSLStepRecord) {

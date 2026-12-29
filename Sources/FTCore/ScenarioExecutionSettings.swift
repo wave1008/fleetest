@@ -21,6 +21,8 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
     public var fastReplace: Bool
     /// レスポンス計測モード(プロファイルの `responseMeasurement`)。子へは `--response-measurement` で運ぶ
     public var responseMeasurement: Bool
+    /// シナリオの `fake` を使うか(プロファイルの `fakes`)。子へは `DeviceSessionHandoff.fakesEnabled` で運ぶ
+    public var fakes: Bool
     /// 環境で正解が変わる既定の束(`defaultTimeout` 含む)。子プロセスへは `--tunables` で運ぶ
     public var tunables: RunTunables
     public var scenarioTimeout: Int?
@@ -44,7 +46,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
     /// `homeOnStart` はデバイスに触る工程の設定なのでここには入れない
     public init(fm: FMConfig = FMConfig(), heal: Bool = false, occlusionOCR: Bool = true,
                 preferCheckStateClassifier: Bool = true, findImagePrewarm: Bool = true,
-                containerInference: Bool = true, fastSwipe: Bool = true, fastReplace: Bool = true, responseMeasurement: Bool = false,
+                containerInference: Bool = true, fastSwipe: Bool = true, fastReplace: Bool = true, responseMeasurement: Bool = false, fakes: Bool = true,
                 tunables: RunTunables = RunTunables(),
                 scenarioTimeout: Int? = nil, profileName: String? = nil,
                 orientation: FTOrientation? = nil,
@@ -59,6 +61,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
         self.fastSwipe = fastSwipe
         self.fastReplace = fastReplace
         self.responseMeasurement = responseMeasurement
+        self.fakes = fakes
         self.tunables = tunables
         self.scenarioTimeout = scenarioTimeout
         self.profileName = profileName
@@ -76,7 +79,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
                   containerInference: settings.containerInference,
                   fastSwipe: settings.fastSwipe,
                   fastReplace: settings.fastReplace,
-                  responseMeasurement: settings.responseMeasurement,
+                  responseMeasurement: settings.responseMeasurement, fakes: settings.fakes,
                   tunables: t, scenarioTimeout: settings.scenarioTimeout,
                   orientation: settings.orientation,
                   appearance: settings.appearance, textSize: settings.textSize)
@@ -91,7 +94,7 @@ public struct ScenarioExecutionSettings: Sendable, Equatable {
                   containerInference: resolved.containerInference,
                   fastSwipe: resolved.fastSwipe,
                   fastReplace: resolved.fastReplace,
-                  responseMeasurement: resolved.responseMeasurement,
+                  responseMeasurement: resolved.responseMeasurement, fakes: resolved.fakes,
                   tunables: t, scenarioTimeout: resolved.scenarioTimeout,
                   profileName: resolved.runName, orientation: resolved.orientation,
                   appearance: resolved.appearance, textSize: resolved.textSize,

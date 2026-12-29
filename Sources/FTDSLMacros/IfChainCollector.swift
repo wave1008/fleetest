@@ -98,6 +98,7 @@ extension DescribeCommandCollector {
     /// 文の並びの中の分岐の文(深く入れ子のものも)
     final class BranchStatementVisitor: SyntaxVisitor {
         var items: [CodeBlockItemSyntax] = []
+        override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { DescribeCommandCollector.isServerBlock(node) ? .skipChildren : .visitChildren }
         override func visit(_ node: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind {
             if DescribeCommandCollector.isBranchStatement(node) { items.append(node) }
             return .visitChildren

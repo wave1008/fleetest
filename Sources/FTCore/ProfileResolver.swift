@@ -197,6 +197,28 @@ public enum ProfileResolver {
             projectRoot: project.rootURL, repoRoot: repoRoot)
     }
 
+    /// 実行プロファイルの実効の作業フォルダの実体パス(比較用)。読めない・壊れた JSON は throw
+    /// (`effectiveWorkspaceRoot` は黙って既定の作業フォルダに倒すので、読めるかを先に確かめる)
+    public static func declaredWorkspaceRealpath(project: TestProject, runName: String) throws -> String {
+        let url = project.runsDir.appendingPathComponent("\(runName).json")
+        _ = try JSONDecoder().decode(RunProfileDocument.self, from: Data(contentsOf: url))
+        let path = effectiveWorkspaceRoot(project: project, runName: runName).path
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// プロファイル無しの実行の作業フォルダ(stub の中継のソケットを引く鍵)。実行プロファイルが全部同じ作業フォルダなら
+    /// それ(`services` の `--profile` 省略と同じ条件)、そうでなければプロジェクトのルート
+    public static func profilelessWorkspaceRoot(project: TestProject) -> URL {
+        let names = runProfileNames(project: project)
+        let paths = names.compactMap { try? declaredWorkspaceRealpath(project: project, runName: $0) }
+        guard let first = paths.first, paths.count == names.count, paths.allSatisfy({ $0 == first }) else {
+            return project.rootURL
+        }
+        return URL(fileURLWithPath: first, isDirectory: true)
+    }
+
     /// 実行プロファイルが指すアプリの、その OS のアプリ ID を軽量に読む(デバイスを解決しない)。読めなければ nil
     public static func declaredAppID(project: TestProject, runName: String, platform: String) -> String? {
         guard let runData = try? Data(contentsOf: project.runsDir.appendingPathComponent("\(runName).json")),
@@ -583,6 +605,7 @@ public enum ProfileResolver {
             orientation: settings.orientation,
             appearance: settings.appearance, textSize: settings.textSize,
             variants: variants)
+        resolvedProfile.fakes = settings.fakes
         resolvedProfile.simulatorServices = simulatorServices
         resolvedProfile.stableBeforeTouchSeconds = stableBeforeTouchSeconds
         return resolvedProfile

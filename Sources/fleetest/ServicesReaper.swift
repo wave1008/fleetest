@@ -230,6 +230,10 @@ enum ServicesReaper {
     /// 控えの `runtime` / `endpoint` でランタイムを解決する(今の設定ではない)。
     static func defaultRemover(log: @escaping (String) -> Void) -> Remover {
         { lease in
+            if lease.runtime == ServicesLease.noRuntime {
+                if !lease.adbReverse.isEmpty { ServicesAdbReverse.removeAll(lease.adbReverse, log: log) }
+                return nil
+            }
             guard let kind = ServiceRuntime(rawValue: lease.runtime) else {
                 log("⚠️ services: the lease of pid \(lease.pid) names an unknown runtime \(lease.runtime.debugDescription); kept")
                 return lease

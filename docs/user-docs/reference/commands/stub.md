@@ -3,10 +3,26 @@
 [in Japanese(日本語)](stub_ja.md)
 
 Replaces, from the scenario, the server's response to the app's request. Return an error, a delay or any JSON and verify
-what the app does then (fleetest's own command). Neither the app's build nor the address it connects to changes.
+what the app does then. Neither the app's build nor the address it connects to changes.
 
 What can be replaced is an HTTP/1.x request from an iOS Simulator or Android Emulator to a
 [server started by compose.yaml](../writing/services.md).
+
+### How to choose
+
+`stub` replaces the response to one request and cannot hold state. When you need responses whose state changes with
+requests, such as "an item you register then appears in the list", use the real server or make a stand-in server (a fake)
+with [`fake`](fake.md).
+
+| What to use | When it fits | The real server |
+|---|---|---|
+| No replacement | Normal behavior, and any state you can reach by operating the screen or with [`httpRequest`](http_request.md) | Used |
+| `stub` | You want to change the response to one request: an error, a delay, a disconnection, data that differs in one place | Used (with a fixed response or a disconnection, that request does not reach it) |
+| [`fake`](fake.md) | You need state that spans several requests and the real server cannot provide it | Not used within the paths you specify |
+
+When in doubt, consider them from the top row down. The higher the row, the closer the test is to the real thing.
+
+### Preparation
 
 Add `x-fleetest-stub: true` to the service whose responses you want to replace. The service must publish a TCP port
 under `ports`.
@@ -30,14 +46,16 @@ first with `fleetest services up`.
 
 | function | description |
 |---|---|
-| `stub(request, status:, body:, delaySeconds:, times:)` | Replaces the response to requests that match `request`. |
-| `clearStubs()` | Removes all of this scenario's replacements; later requests get the real server's responses. |
+| `stub(request, status:, body:, delaySeconds:, times:, disconnect:)` | Replaces the response to requests that match `request` with a fixed response, a delay or a disconnection. |
+| `stub(request, delaySeconds:, times:) { request in … }` | Uses the response the block returns. The block can take the real response and change part of it. |
+| `clearStubs()` | Removes all of this scenario's `stub`s; later requests get the real server's responses. `fake`s and their state remain. |
 
 Declaration:
 
 ```swift
 stub(_ request: String, status: Int? = nil, body: String? = nil,
-     delaySeconds: Double = 0, times: Int? = nil)
+     delaySeconds: Double = 0, times: Int? = nil, disconnect: Bool = false)
+stub(_ request: String, delaySeconds: Double = 0, times: Int? = nil) { request in ServerResponse }
 clearStubs()
 ```
 
@@ -48,8 +66,9 @@ clearStubs()
 | `body` | The body to return. With `body` alone, the status is 200. A body starting with `{` or `[` is treated as JSON and fails if it is not valid JSON |
 | `delaySeconds` | Seconds to delay the response. Without `status` and `body`, the real response is returned late |
 | `times` | How many of the first requests to replace (1 or more). Without it, there is no limit |
+| `disconnect` | With `true`, the connection is closed without a response. The request does not reach the server |
 
-Give at least one of `status`, `body` and `delaySeconds`.
+Without a block, give at least one of `status`, `body`, `delaySeconds` and `disconnect`.
 
 A replacement applies only to that device and only during that scenario, and disappears when the scenario ends. It does
 not affect the next scenario on the same device or other devices running in parallel. When several replacements match a
@@ -86,6 +105,87 @@ tap("#btn_orders")
 exist("No orders yet")
 ```
 
+Check what the app does when the connection is lost.
+
+```swift
+stub("POST /api/v1/orders", disconnect: true)
+tap("#btn_order")
+exist("Connection failed")
+```
+
+## Modifying the real response
+
+With a block, `stub` can take the real response with `request.forward()` and return it with only part of it changed. You do
+not write the whole response, so there is less to fix in the scenario when the shape of the server's response changes.
+
+```swift
+// Set the stock to 0; every other field stays real
+stub("GET /api/v1/products/*") { request in
+    var response = request.forward()
+    response.json["stock"] = 0
+    return response
+}
+tap("#product_1")
+exist("Out of stock")
+```
+
+You can also produce the state where the request reached the server but only the response was lost. Unlike
+`disconnect: true`, the server has processed the request.
+
+```swift
+stub("POST /api/v1/orders") { request in
+    _ = request.forward()
+    return .disconnect
+}
+```
+
+### The request (AppRequest)
+
+The block's argument `request` gives you the request the app sent.
+
+| Property or function | Description |
+|---|---|
+| `method` / `path` | The method and the path |
+| `query: [String: String]` | The query names and values |
+| `headers` | The headers, read by name as in `request.headers["Authorization"]`. Upper and lower case are the same; a missing name is `nil` |
+| `pathComponents` | The path split at `/`. `request.pathComponents.last` gives an ID at the end |
+| `body: Data` / `text` / `json: JSONValue` | The body (bytes, string, JSON) |
+| `forward()` | Sends the request to the real server and returns its response (`ServerResponse`). Available only in a `stub` block |
+
+### The response (ServerResponse)
+
+| Form | Description |
+|---|---|
+| `.json(value, status: 200)` | Returns JSON |
+| `.text(string, status: 200)` | Returns a string |
+| `.status(204)` | Returns only a status code |
+| `.disconnect` | Closes the connection without a response |
+
+You can change `status`, `headers`, `text` and `json` of a response. Change a header with `response.headers["X-Plan"] = "free"`;
+assigning `nil` removes it.
+
+Responses from `stub` and `fake` are sent with `Cache-Control: no-store` so that they do not stay in the app's cache, and caching
+headers such as `ETag` and `Cache-Control` are removed from what `forward()` returns. To test caching itself, set `Cache-Control`
+in the block.
+
+When the response has no `Access-Control-Allow-Origin`, it is added so that pages in a WebView can read it. To test the server's
+own CORS settings, do not use `stub` or `fake` for that request.
+
+### Reading and writing JSON (JSONValue)
+
+| Form | Description |
+|---|---|
+| `json["items"][0]["name"]` | Gets a field or an array element |
+| `.string` / `.int` / `.double` / `.bool` / `.array` | Gets the value |
+| `.exists` / `.isNull` / `.count` | Whether the field exists, whether it is `null`, the number of elements |
+| `json["stock"] = 0` | Changes an existing field. Wrap anything other than a literal as `JSONValue(value)` |
+| `json.add("key", value)` / `json.remove("key")` | Adds or removes a field |
+| `json["items"].append(value)` | Adds an element at the end of an array |
+
+Reading a field that does not exist, comparing it with `==` or `isNull`, assigning to it, and reading a value as the wrong type all fail
+the scenario, so a misspelled field name cannot pass unnoticed. When you are not sure a field is there, check `.exists`
+first.
+
 ## When you do not know the path
 
 If you do not know which path the app calls, run once with a placeholder such as `stub("GET /unknown", status: 500)`. The
@@ -102,12 +202,49 @@ replacement, run a scenario containing the `stub` with `ft_run_scenario` and the
 - The `stub` line fails and aborts the scenario when the request is written incorrectly, the relay is not running, the
   run is on a physical device, or the device cannot be identified. A mistake in how the request is written also fails in
   dry-run.
-- How many times each replacement was used appears in the run log as `stub ...: used N time(s)`.
+- An error inside a block (reading a field that does not exist, running out of time and so on) also fails the scenario.
 - A replacement that was never used is reported as a warning, with the list of requests that arrived from that device
   (query values are hidden).
 - While some scenario is using `stub`, a connection whose device cannot be told is cut by the relay, with a warning.
 - Only requests from the device are replaced. The scenario's `httpRequest` and traffic from other containers are not
   affected.
+
+## Reading the log
+
+When a `stub` or a `fake` replies, a line marked `[STUB]` or `[FAKE]` appears under the line of the step that was running at
+the time. It appears in the run log, in the report and in the result of the MCP tool `ft_run_scenario`.
+
+```text
+↳ [STUB] GET /api/v1/products/12 → 200 (real response modified)
+↳ [FAKE] Shop POST /api/v1/cart → 200
+```
+
+| End of the line | Meaning |
+|---|---|
+| `(fixed, not sent to the server)` | Returned a fixed response; nothing was sent to the server |
+| `(real response modified)` | Returned the real response after changing it |
+| `(made by the block, not sent to the server)` | Returned the response the block made without calling `forward()` |
+| `→ the real response, delayed 5s` | Returned the real response late |
+| `→ disconnected (not sent to the server)` | Closed the connection without sending the request to the server |
+| `→ disconnected (the server answered, but the response was dropped)` | The request reached the server, but the connection was closed without a response |
+
+Identical lines are combined with a count such as `×18`. Query values and bodies are not shown.
+
+At the end of the scenario, the log shows how many times each `stub` was used (`[STUB] stub ...: used N time(s)`) and one
+line that says how many replies came from where.
+
+```text
+[STUB][FAKE] server replies: 3 by stub, 5 by fake (Shop), 12 by the real server (since the first stub / fake)
+```
+
+The scenario's result line, the report heading and the run summary also carry `[STUB]` and `[FAKE]`, and the
+[results JSON](../testclass/test_result_files.md) records `stubUsage`. `grep -E '\[(STUB|FAKE)\]'` finds every such place
+in a log.
+
+These lines say only that the reply happened while that step was running. The step's operation is not necessarily what
+caused the request (the app may be polling in the background, for example).
+
+## Added time
 
 A service with the relay in front closes the connection after every request. The added time is about 1 ms or less per
 request while no `stub` is in use, and about 0.5-2 ms per request from a Simulator or Emulator while one is (measured on
@@ -115,23 +252,37 @@ an M2 Ultra, 2026-12-29).
 
 ## Notes
 
-- **Only compose.yaml servers can be replaced.** Traffic to external servers is out of scope.
+- **Only compose.yaml servers can be replaced.** Traffic to external servers is out of scope. To stand in
+  for an external service, use [`x-fleetest-fakes`](fake.md#a-service-with-no-real-server).
 - **Only iOS Simulators and Android Emulators are supported.** On a physical device the `stub` line fails. Add
   `@ExcludesDevice(.physical)` so that the scenario is not run on physical devices.
 - **Write it before the step that sends the request.** A replacement written later is not used, and the verification can
   pass against the real response. An unused replacement only warns; the scenario does not fail.
 - **`times` counts requests.** An app may call the same API several times, so for a fail-then-retry flow, restore with
-  `clearStubs()` and then tap the retry button instead of relying on `times`.
+  `clearStubs()` and then tap the retry button instead of relying on `times`. In particular, when the connection is cut off, the
+  OS may send the same GET request again on its own.
 - **When `delaySeconds` exceeds the app's own network timeout, the app treats the request as failed.** Keep it shorter to verify
   the loading state, and longer to verify what the app does on a timeout.
-- **Only HTTP/1.x requests are replaced.** HTTPS and gRPC are out of scope, and WebSocket is passed through as is.
+- **Only HTTP/1.x requests are replaced.** HTTPS and gRPC are out of scope, and WebSocket is passed through as is
+  unless its path matches a `stub` or a `fake`: then the opening request is replaced and the connection fails.
   A port where the server sends first after connecting (SMTP, a database) stops working; publish such a port from another
   service without `x-fleetest-stub`.
+- **Services are not told apart.** `request` contains only a method and a path. When several services have `x-fleetest-stub`
+  and the same path, the replacement applies to requests to any of them.
 - **With a cache, no request is sent.** If the WebView cache or the device's image cache is in play, start from a state
   without it (with `clearAppData()`, for example) before verifying.
 - **An Emulator that was already running may not work.** Use an Emulator started by fleetest: stop it with
   `fleetest devices down --profile <run profile>` and run again. An Emulator started the usual way shares one process
   (netsimd) for the traffic of every Emulator, so it cannot be told which device a request came from.
+- **Commands such as `tap` and `exist` cannot be used inside a block.** A block has at most 30 seconds. Write only the code
+  that makes the response.
+- **The request and response bodies a block handles are limited to 8 MiB each.**
+- **When a scenario that used `stub` or `fake` ends, fleetest terminates the app**, so that late traffic does not get into
+  the next scenario. It does not do so in a `@RunInOrder` class, which carries the screen over.
+- **Data the app saved on the device is not restored.** If the app stored a replaced response, it is still there in the next
+  scenario. Start with `clearAppData()` when that matters.
+- **Traffic from another app on the same device cannot be told apart.** If it sends the same request to the same server, the
+  replacement applies to it too.
 
 ### Link
 - [index](../../index.md)

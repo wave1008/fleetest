@@ -739,6 +739,7 @@ struct RunScenario: AsyncParsableCommand {
             core.runMemo = deviceSession.runMemo
             core.runSetUpDevice = deviceSession.runSetUpDevice
             core.stubs.configure(deviceSession.stubs)
+            core.fakesEnabled = deviceSession.fakesEnabled
             core.runBeforeAll = deviceSession.runBeforeAll
             core.runLocks.configure(handoff: deviceSession, scenarioID: scenarioID,
                                     device: "\(runPlatform):\(serial ?? String(port))")
@@ -879,6 +880,7 @@ struct RunScenario: AsyncParsableCommand {
                 body()
                 // afterEach の無いクラスの終わりの区切り(ある場合は ftRunAfterEach が先に確かめて義務は空)
                 core.renderCollapseCheckpoint("at the end of the scenario")
+                core.settleServerStandIns()  // 最後のステップの後に代役が応えた分
                 continuation.resume()
             }
             thread.name = "fleetest-dsl"
@@ -1018,6 +1020,13 @@ struct RunScenario: AsyncParsableCommand {
             ConsoleOut.err("⚠️ \(notice)")
             reportNotices.append(ReportNotice(english: notice, japanese: japanese))
         }
+        // アプリの終了・クラッシュを見る上の確かめより後(ここで止めたアプリを「居なくなっていた」と言わない)
+        if runPlatform == "ios", !core.physical, let deviceIdentifier {  // 代役は実機では使えない
+            core.stopAppByName = {
+                try BridgeClient.stopOnSimulator(bundleID: $0, target: deviceIdentifier, purpose: "after a scenario that used stub / fake")
+            }
+        }
+        await core.endServerStandIns(keepsApp: testClass.placement == .inOrder)
         let reportURL = try? ScenarioReportWriter.write(
             record: record, to: URL(fileURLWithPath: reportDir), notices: reportNotices,
             notApplicableReason: passed ? core.notApplicableReason : nil, variant: variant,
@@ -1028,7 +1037,8 @@ struct RunScenario: AsyncParsableCommand {
                 mode: runPlatform == "ios" ? (mode ?? IOSMode.xcuitest) : nil,
                 displaySettings: displayReportEnglish.flatMap { english in
                     displayReportJapanese.map { ReportNotice(english: english, japanese: $0) }
-                }))
+                }),
+            stubUsage: core.stubUsage)
         var finished = ScenarioEvent(kind: "scenarioFinished")
         finished.scenario = scenarioID
         finished.passed = passed
@@ -1044,6 +1054,7 @@ struct RunScenario: AsyncParsableCommand {
         // 最後のステップの後の端数(afterEach・片付け・向きの復元など)
         let remainingActions = actionCounter.take()
         if remainingActions > 0 { finished.actions = remainingActions }
+        finished.stubUsage = core.stubUsage
         // ロックの待ちで止まっていた時間(結果 JSON の `lockWaitMs`)。待たなかったシナリオは載せない
         if core.runLocks.totalWaitedMs > 0 { finished.lockWaitMs = core.runLocks.totalWaitedMs }
         finished.orientationRestoreFailure = orientationRestoreFailure

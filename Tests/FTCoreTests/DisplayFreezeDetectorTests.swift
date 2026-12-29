@@ -58,7 +58,7 @@ final class LaneDisplayCheckOrchestratorPartsTests: XCTestCase {
         let passed = RunEvent.flowFinished(worker: "w", flowURL: url, passed: true,
                                            reportURL: URL(fileURLWithPath: "/tmp/r.md"), fm: nil, appCrash: nil,
                                            notApplicableReason: nil)
-        guard case .flowFinished(let worker, let flowURL, let ok, let report, _, _, let na, let discarded) =
+        guard case .flowFinished(let worker, let flowURL, let ok, let report, _, _, let na, let discarded, _) =
                 RunOrchestrator.failedFinish(passed, discardReason: "a blank screen") else { return XCTFail("not a flowFinished") }
         XCTAssertFalse(ok)
         XCTAssertEqual(worker, "w")
@@ -68,11 +68,20 @@ final class LaneDisplayCheckOrchestratorPartsTests: XCTestCase {
         XCTAssertEqual(discarded, "a blank screen")
     }
 
+    func testFailedFinishKeepsStubUsage() {
+        let usage = StubUsage(stubs: 1, fakes: [], stubReplies: 1, fakeReplies: 0, realReplies: 0)
+        let passed = RunEvent.flowFinished(worker: "w", flowURL: url, passed: true, reportURL: nil, fm: nil,
+                                           notApplicableReason: nil, stubUsage: usage)
+        guard case .flowFinished(_, _, _, _, _, _, _, _, let kept) =
+                RunOrchestrator.failedFinish(passed, discardReason: "a blank screen") else { return XCTFail("not a flowFinished") }
+        XCTAssertEqual(kept, usage)
+    }
+
     /// 赤で終わった回の結果は子の赤のまま(捨てた理由を出すのは「緑だったのに」の回だけ)
     func testFailedFinishDoesNotCallARedRunDiscarded() {
         let failed = RunEvent.flowFinished(worker: "w", flowURL: url, passed: false, reportURL: nil, fm: nil,
                                            appCrash: nil, notApplicableReason: nil)
-        guard case .flowFinished(_, _, _, _, _, _, _, let discarded) =
+        guard case .flowFinished(_, _, _, _, _, _, _, let discarded, _) =
                 RunOrchestrator.failedFinish(failed, discardReason: "a blank screen") else { return XCTFail("not a flowFinished") }
         XCTAssertNil(discarded)
     }
@@ -112,7 +121,7 @@ final class LaneDisplayCheckOrchestratorPartsTests: XCTestCase {
     func testFailedFinishLeavesANotApplicableDeclarationAlone() {
         let skipped = RunEvent.flowFinished(worker: "w", flowURL: url, passed: true, reportURL: nil, fm: nil,
                                             appCrash: nil, notApplicableReason: "android only")
-        guard case .flowFinished(_, _, let ok, _, _, _, let na, _) = RunOrchestrator.failedFinish(skipped, discardReason: "a blank screen")
+        guard case .flowFinished(_, _, let ok, _, _, _, let na, _, _) = RunOrchestrator.failedFinish(skipped, discardReason: "a blank screen")
         else { return XCTFail("not a flowFinished") }
         XCTAssertTrue(ok)
         XCTAssertEqual(na, "android only")

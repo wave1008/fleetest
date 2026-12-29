@@ -50,6 +50,8 @@ public enum ScenarioRunner {
     /// 戻り値: 実行結果。進捗は onEvent で通知される
     public static func runOne(project: TestProject, item: ScenarioRunItem, worker: RunWorker,
                               deviceSession: RunDeviceSession,
+                              /// ScenarioHost.run(workspaceRoot:) への素通し
+                              workspaceRoot: URL,
                               settings: ScenarioExecutionSettings, reportDir: URL,
                               debug: ScenarioDebugOptions? = nil,
                               recorder: RunRecorder? = nil,
@@ -86,6 +88,7 @@ public enum ScenarioRunner {
         var fmUsage: FMUsageRecord?
         var appCrash: AppCrashRecord?
         var notApplicableReason: String?
+        var stubUsage: StubUsage?
         var frozen = false
         var environmentFault = false
         var driverUnreachableFailure = false
@@ -98,6 +101,7 @@ public enum ScenarioRunner {
                 settings.variants.first { $0.name == name } ?? ResolvedVariant(name: name, appearance: nil, textSize: nil, orientation: nil)
             },
             connection: worker.connection,
+            workspaceRoot: workspaceRoot,
             deviceSession: deviceSession,
             classHasBeforeAll: item.info.beforeAll,
             scenarioTimeoutOverride: item.info.scenarioTimeout,
@@ -171,6 +175,7 @@ public enum ScenarioRunner {
                 fmUsage = event.fm
                 appCrash = event.appCrash
                 notApplicableReason = event.notApplicableReason
+                stubUsage = event.stubUsage
             case "deviceFrozen":
                 frozen = true
             case "log":
@@ -193,7 +198,8 @@ public enum ScenarioRunner {
                                    appInBackground: appInBackgroundFailure)
         onEvent(.flowFinished(worker: worker.label, flowURL: item.url, passed: frozen ? false : passed,
                               reportURL: reportURL, fm: fmUsage, appCrash: appCrash,
-                              notApplicableReason: outcome == .notApplicable ? notApplicableReason : nil))
+                              notApplicableReason: outcome == .notApplicable ? notApplicableReason : nil,
+                              stubUsage: stubUsage))
         return outcome
     }
 

@@ -45,7 +45,7 @@ final class RunOrchestratorDeviceRequirementTests: XCTestCase {
         let project = TestProject(name: "DeviceGap", rootURL: root)
         let recorder = RunRecorder.begin(project: project, profile: nil, trigger: "test", captureHostMetrics: false)
         let orchestrator = RunOrchestrator(
-            project: project, workers: [], settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
+            project: project, workspaceRoot: project.rootURL, workers: [], settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"), recorder: recorder, progressHistory: LPTHistory(projectRoot: root, runs: 1),
             clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
         return Fixture(orchestrator: orchestrator, recorder: recorder)
@@ -80,7 +80,7 @@ final class RunOrchestratorDeviceRequirementTests: XCTestCase {
         XCTAssertTrue(record.skipReason?.contains("no matching device") == true, "\(record.skipReason ?? "")")
         XCTAssertTrue(record.skipReason?.contains(".foldable") == true)
         let events = await nextEvents(f.orchestrator, 2)
-        guard case .flowFinished(_, _, let passed, _, _, _, let reason, _)? = events.last else { return XCTFail("flowFinished expected") }
+        guard case .flowFinished(_, _, let passed, _, _, _, let reason, _, _)? = events.last else { return XCTFail("flowFinished expected") }
         XCTAssertTrue(passed)
         XCTAssertNotNil(reason)
     }

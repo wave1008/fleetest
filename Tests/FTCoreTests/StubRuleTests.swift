@@ -49,9 +49,9 @@ final class StubRuleTests: XCTestCase {
         let always = try rule("GET /a*", status: 404), once = try rule("GET /a", status: 500, times: 1)
         table.add(always, to: id)
         table.add(once, to: id)
-        XCTAssertEqual(table.decide(device: phone, method: "GET", target: "/a"), .apply(once))
-        XCTAssertEqual(table.decide(device: phone, method: "GET", target: "/a"), .apply(always))
-        XCTAssertEqual(table.decide(device: phone, method: "GET", target: "/b"), .forward)
+        XCTAssertEqual(table.route(device: phone, method: "GET", target: "/a")?.rule, once)
+        XCTAssertEqual(table.route(device: phone, method: "GET", target: "/a")?.rule, always)
+        XCTAssertNil(table.route(device: phone, method: "GET", target: "/b")?.rule)
         XCTAssertEqual(table.report(id).entries.map(\.used), [1, 1])
     }
 
@@ -59,7 +59,7 @@ final class StubRuleTests: XCTestCase {
         var table = StubTable()
         let id = table.open(device: phone)
         table.add(try rule("GET /a"), to: id)
-        XCTAssertEqual(table.decide(device: other, method: "GET", target: "/a"), .forward)
+        XCTAssertNil(table.route(device: other, method: "GET", target: "/a"))
         XCTAssertEqual(table.report(id).entries.map(\.used), [0])
         XCTAssertEqual(table.report(id).seen, [], "別のデバイスのリクエストは報告に混ぜない")
     }
@@ -69,22 +69,98 @@ final class StubRuleTests: XCTestCase {
         let id = table.open(device: phone)
         table.add(try rule("GET /a"), to: id)
         table.clear(id)
-        XCTAssertEqual(table.decide(device: phone, method: "GET", target: "/a"), .forward)
+        XCTAssertNil(table.route(device: phone, method: "GET", target: "/a")?.rule)
         XCTAssertEqual(table.report(id).entries.count, 1)
         table.add(try rule("GET /a"), to: id)
         table.close(id)
         XCTAssertFalse(table.hasSessions)
-        XCTAssertEqual(table.decide(device: phone, method: "GET", target: "/a"), .forward)
+        XCTAssertNil(table.route(device: phone, method: "GET", target: "/a")?.rule)
     }
 
     func testTheReportListsRequestsWithoutQueryValuesAndKeepsTheLatest() throws {
         var table = StubTable()
         let id = table.open(device: phone)
-        _ = table.decide(device: phone, method: "GET", target: "/a?token=secret&page=1")
-        _ = table.decide(device: phone, method: "GET", target: "/a?token=other&page=2")
+        _ = table.route(device: phone, method: "GET", target: "/a?token=secret&page=1")
+        _ = table.route(device: phone, method: "GET", target: "/a?token=other&page=2")
         XCTAssertEqual(table.report(id).seen, ["GET /a?token=…&page=…"])
-        for index in 0..<StubTable.seenLimit { _ = table.decide(device: phone, method: "GET", target: "/\(index)") }
+        for index in 0..<StubTable.seenLimit { _ = table.route(device: phone, method: "GET", target: "/\(index)") }
         XCTAssertEqual(table.report(id).seen.count, StubTable.seenLimit)
         XCTAssertEqual(table.report(id).seen.last, "GET /\(StubTable.seenLimit - 1)")
+    }
+
+    // MARK: fake
+
+    private func fake(_ paths: String..., name: String = "Shop", handler: Int = 1) throws -> StubFake {
+        try StubFake.make(paths: paths, name: name, handler: handler).get()
+    }
+
+    func testAStubAnswersBeforeAFakeWhateverTheOrderAndClearingLeavesTheFake() throws {
+        var table = StubTable()
+        let id = table.open(device: phone)
+        let once = try rule("GET /cart", times: 1), always = try rule("GET /cart", status: 404), shop = try fake("/cart*")
+        table.add(once, to: id)
+        table.add(shop, to: id)
+        table.add(always, to: id)
+        XCTAssertEqual(table.route(device: phone, method: "GET", target: "/cart"), StubRoute(session: id, rule: always, fake: shop))
+        table.clear(id)
+        XCTAssertEqual(table.route(device: phone, method: "GET", target: "/cart"), StubRoute(session: id, rule: nil, fake: shop))
+        XCTAssertNil(table.route(device: phone, method: "GET", target: "/products")?.fake)
+        let report = table.report(id)
+        XCTAssertEqual(report.fakes.map(\.replies), [1], "stub が応えた分は fake の回数に入れない")
+        XCTAssertEqual(report.usage, StubUsage(stubs: 2, fakes: ["Shop"], stubReplies: 1, fakeReplies: 1, realReplies: 0))
+    }
+
+    func testAFakesPathsAreCheckedAtTheDeclaration() {
+        func reason(_ paths: String...) -> String {
+            guard case .failure(let error) = StubFake.make(paths: paths, name: "x", handler: 1) else { return "" }
+            return error.message
+        }
+        XCTAssertTrue(reason().contains("at least one path"))
+        XCTAssertTrue(reason("GET /cart").contains("without the method"))
+        XCTAssertTrue(reason("/cart?x=1").contains("query"))
+        XCTAssertTrue(reason("cart").contains("must start with"))
+        XCTAssertEqual(reason("/cart*", "/orders"), "")
+    }
+
+    func testOverlapAndCoverOfPaths() throws {
+        func overlaps(_ a: String, _ b: String) throws -> Bool {
+            let (a, b) = (try endpoint("* " + a), try endpoint("* " + b))
+            XCTAssertEqual(a.overlaps(b), b.overlaps(a))
+            return a.overlaps(b)
+        }
+        XCTAssertTrue(try overlaps("/cart*", "/cart/items*"))
+        XCTAssertTrue(try overlaps("/cart*", "/cart/1"))
+        XCTAssertTrue(try overlaps("/cart", "/cart"))
+        XCTAssertFalse(try overlaps("/cart", "/cart/1"))
+        XCTAssertFalse(try overlaps("/cart*", "/orders*"))
+        XCTAssertFalse(try overlaps("/cart/*", "/cart"))
+        XCTAssertTrue(try endpoint("* /cart*").covers(endpoint("GET /cart/1*")))
+        XCTAssertFalse(try endpoint("* /cart/*").covers(endpoint("GET /cart*")), "範囲より広いものは覆えない")
+        XCTAssertFalse(try endpoint("* /cart").covers(endpoint("GET /cart*")))
+    }
+
+    func testDisconnectCannotBeCombinedWithAResponse() {
+        func make(status: Int?, body: String?) -> Bool {
+            if case .success = StubRule.make("GET /a", status: status, body: body, delaySeconds: 0, times: nil, disconnect: true) { return true }
+            return false
+        }
+        XCTAssertTrue(make(status: nil, body: nil))
+        XCTAssertFalse(make(status: 500, body: nil))
+        XCTAssertFalse(make(status: nil, body: "x"))
+    }
+
+    func testRecordedRequestsAreFilteredAndBodiesOverTheTotalAreLeftOut() throws {
+        var table = StubTable()
+        let id = table.open(device: phone)
+        func record(_ method: String, _ target: String, _ bytes: Int) {
+            table.record(StubHTTPRequest(method: method, target: target, headers: [], body: Data(count: bytes)), in: id)
+        }
+        record("POST", "/orders", StubTable.recordedBytesLimit)
+        record("GET", "/orders", 0)
+        record("POST", "/orders?x=1", 1)
+        let received = table.received(try endpoint("POST /orders"), in: id)
+        XCTAssertEqual(received.map(\.target), ["/orders", "/orders?x=1"])
+        XCTAssertEqual(received.map(\.bodyOmitted), [false, true])
+        XCTAssertEqual(table.received(try endpoint("POST /orders"), in: table.open(device: phone)).count, 0, "別のシナリオの分は混ざらない")
     }
 }

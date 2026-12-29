@@ -41,6 +41,29 @@ final class ScenarioLogBufferTests: XCTestCase {
         }
     }
 
+    /// 代役の印は結果の行にだけ付き、使っていないシナリオの行は変わらない
+    func testStandInMarksOnFinishLines() {
+        let usage = StubUsage(stubs: 1, fakes: ["Shop"], stubReplies: 1, fakeReplies: 1, realReplies: 0)
+        let marked = RunEvent.flowFinished(worker: "w", flowURL: first, passed: false,
+                                           reportURL: URL(fileURLWithPath: "/tmp/r.md"), fm: nil,
+                                           notApplicableReason: nil, stubUsage: usage)
+        XCTAssertEqual(RunLogFormatter.lines(for: marked), ["  → ❌ failed [STUB][FAKE] — report: /tmp/r.md", ""])
+        XCTAssertEqual(RunLogFormatter.lines(for: finished(first, passed: true)), ["  → ✅ passed", ""])
+
+        var event = ScenarioEvent(kind: "scenarioFinished")
+        event.scenario = "A.S0010"; event.passed = true
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true), ["S0010: ✅ passed"])
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: false), ["  → ✅ passed"])
+        event.stubUsage = usage
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: true), ["S0010: ✅ passed [STUB][FAKE]"])
+        XCTAssertEqual(ScenarioLogFormatter.lines(for: event, showsComments: false), ["  → ✅ passed [STUB][FAKE]"])
+
+        var buffer = ScenarioLogBuffer(quiet: true)
+        let passedWithStub = RunEvent.flowFinished(worker: "w", flowURL: first, passed: true, reportURL: nil, fm: nil,
+                                                   notApplicableReason: nil, stubUsage: usage)
+        XCTAssertEqual(buffer.consume(passedWithStub, lines: []), "✅ A.S0010 [STUB][FAKE]")
+    }
+
     func testEventsOutsideScenariosAreNotHeldBack() {
         let out = run([started(first), .workerLog(worker: "w", message: "hello")])
         XCTAssertEqual(out, ["ℹ️ [w] hello"])

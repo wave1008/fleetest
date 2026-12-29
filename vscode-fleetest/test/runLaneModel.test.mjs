@@ -700,3 +700,13 @@ test("拡張が起こした run の行は run の鍵を持ち、終わって結�
   assert.equal(resolveLaneRun(state, key), undefined, "クリアした後は鍵を捨てる");
   assert.equal(resolveLaneRun(state, "local:9"), "running", "実行中の run の鍵は残す(続く行が付ける)");
 });
+
+test("代役の印: レーンの結果の行は使ったシナリオだけに付く", () => {
+  const stubUsage = { stubs: 0, fakes: ["Shop"], stubReplies: 0, fakeReplies: 1, realReplies: 0 };
+  const text = (extra) => JSON.stringify(feed(createRunLaneState(), [
+    { kind: "scenarioStarted", scenario: "S.A", title: "A", worker: "ios:1" },
+    { kind: "scenarioFinished", scenario: "S.A", passed: true, worker: "ios:1", ...extra },
+  ]));
+  assert.ok(text({ stubUsage }).includes(" [FAKE]"), text({ stubUsage }));
+  assert.ok(!text({}).includes("[FAKE]"), text({}));
+});

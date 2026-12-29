@@ -134,6 +134,26 @@ public enum ScenarioReportText {
             + "最初の stub の後にこのデバイスから来たリクエスト: \(seen.isEmpty ? "なし" : seen.joined(separator: "、"))"
     }
 
+    public static func standIns(_ usage: StubUsage) -> String {
+        var parts: [String] = []
+        if usage.stubs > 0 { parts.append("stub \(usage.stubReplies) 回") }
+        if !usage.fakes.isEmpty { parts.append("fake(\(usage.fakes.joined(separator: "、")))\(usage.fakeReplies) 回") }
+        return "\(usage.marks) 応答の内訳: " + (parts + ["本物のサーバー \(usage.realReplies) 回"]).joined(separator: "、")
+    }
+
+    public static func fakeNeverUsed(name: String, paths: [String], seen: [String]) -> String {
+        "fake \"\(name)\"(\(paths.joined(separator: "、")))には、リクエストが1件も来ませんでした。"
+            + "このデバイスから来たリクエスト: \(seen.isEmpty ? "なし" : seen.joined(separator: "、"))"
+    }
+
+    public static func standInBlocksUnfinished(count: Int) -> String {
+        "シナリオが終わったとき、stub / fake のブロックが\(count)件まだ動いていました。その中の誤りは報告されていません"
+    }
+    public static func standInUnserved(requests: [String]) -> String {
+        "本物のサーバーが無い待ち受け(x-fleetest-fakes)で、stub にも fake にも当たらないリクエストに 502 を返しました: "
+            + requests.joined(separator: "、")
+    }
+
     public static func stubDropped(count: Int) -> String {
         "どのデバイスから来たか分からないリクエストを、スタブの中継が \(count) 件切断しました"
     }

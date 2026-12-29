@@ -47,12 +47,13 @@ public struct PlanOptions: Sendable, Equatable {
 }
 
 /// 宣言した公開ポートで fleetest(StubProxy)が待ち受け、`127.0.0.1:upstreamPort`(コンテナの公開ポート)へ流す。
+/// `upstreamPort` nil = 本物が無い(`x-fleetest-fakes`。`service` はその名前)
 public struct StubForward: Sendable, Equatable {
     public var service: String
     public var listenIP: String
     public var listenPort: Int
-    public var upstreamPort: Int
-    public init(service: String, listenIP: String, listenPort: Int, upstreamPort: Int) {
+    public var upstreamPort: Int?
+    public init(service: String, listenIP: String, listenPort: Int, upstreamPort: Int?) {
         self.service = service
         self.listenIP = listenIP
         self.listenPort = listenPort
@@ -402,8 +403,13 @@ public enum ServicePlanner {
 
         let egress = "\(prefix)-egress"
         let relayName = "\(prefix)-relay"
+        // 本物が無い相手は中継だけ。実機は stub / fake を使えないので LAN へは出さない
+        stubForwards += spec.fakes.map {
+            StubForward(service: $0.name, listenIP: loopback, listenPort: $0.hostPort, upstreamPort: nil)
+        }
+
         var relay: RelayPlan?
-        if isDocker {
+        if isDocker && !containers.isEmpty {
             relay = RelayPlan(name: relayName, imageID: options.relayImageID, internalNetwork: internalNetwork,
                               egressNetwork: egress, forwards: relayForwards, proxyListenPort: options.proxyPort)
         }

@@ -57,7 +57,7 @@ final class ScenarioHostDebugTests: XCTestCase {
             await ScenarioHost.run(
                 project: project, scenarioID: "iOS設定のデバイス画面.S0010",
                 variant: nil,
-                connection: DriverConnection(platform: "ios"),
+                connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL,
                 deviceSession: RunDeviceSession(),
                 classHasBeforeAll: false,
                 scenarioTimeoutOverride: nil,

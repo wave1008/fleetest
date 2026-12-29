@@ -215,6 +215,13 @@ final class DeviceSessionTests: XCTestCase {
         XCTAssertEqual(decoded, original)
     }
 
+    func testHandoffCarriesFakesSwitch() {
+        var original = DeviceSessionHandoff(runMemo: [:], runSetUpDevice: false, runBeforeAll: false, lockAccess: .immediate, lockWaitCapSeconds: ScenarioHost.defaultScenarioTimeout, lockOwnerToken: "t")
+        XCTAssertTrue(original.fakesEnabled)
+        original.fakesEnabled = false
+        XCTAssertEqual(DeviceSessionHandoff.decode(line: original.encodedLine())?.fakesEnabled, false)
+    }
+
     func testHandoffDecodeRejectsOtherCmd() {
         XCTAssertNil(DeviceSessionHandoff.decode(
             line: #"{"cmd":"installResult","runMemo":{},"runSetUpDevice":false}"#))
@@ -305,7 +312,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         let passed = await ScenarioHost.run(
             project: project, scenarioID: "Login.S0010",
             variant: nil,
-            connection: DriverConnection(platform: "ios"),
+            connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL,
             deviceSession: session,
             classHasBeforeAll: false,
             scenarioTimeoutOverride: nil,
@@ -319,7 +326,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         var expected = DeviceSessionHandoff(runMemo: [:], runSetUpDevice: true, runBeforeAll: false,
                                             lockAccess: .refuse(RunLockHost.notConfiguredRefusal), lockWaitCapSeconds: ScenarioHost.defaultScenarioTimeout, lockOwnerToken: decoded.lockOwnerToken)
         // UDID の無い接続 = `stub` は理由つきで失敗する
-        expected.stubs = StubAccess.resolve(projectRoot: project.rootURL, connection: DriverConnection(platform: "ios"))
+        expected.stubs = StubAccess.resolve(workspaceRoot: project.rootURL, connection: DriverConnection(platform: "ios"))
         XCTAssertEqual(decoded, expected)
         XCTAssertFalse(sink.events.contains { ["runMemoWrite", "runMemoClear", "deviceSetUp"].contains($0.kind) })
         let next = await session.handoff(className: "Login", classHasBeforeAll: false)
@@ -344,7 +351,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         let passed = await ScenarioHost.run(
             project: project, scenarioID: "Login.S0010",
             variant: nil,
-            connection: DriverConnection(platform: "ios"),
+            connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL,
             deviceSession: session,
             classHasBeforeAll: false,
             scenarioTimeoutOverride: nil,
@@ -374,7 +381,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         let passed = await ScenarioHost.run(
             project: project, scenarioID: "Fold.S0020",
             variant: nil,
-            connection: DriverConnection(platform: "ios"),
+            connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL,
             deviceSession: session,
             classHasBeforeAll: false,
             scenarioTimeoutOverride: nil,
@@ -419,7 +426,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         let settings = ScenarioExecutionSettings(fm: FMConfig(enabled: false))
         let reportDir = root.appendingPathComponent("reports").path
         let outcomes = await ScenarioHost.runDeviceTearDowns(
-            project: project, connection: DriverConnection(platform: "ios"), deviceSession: session,
+            project: project, connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL, deviceSession: session,
             settings: settings, reportDir: reportDir, dryRun: false,
             appPath: nil, appName: nil, appBundleID: nil, registerChildProcess: nil)
         XCTAssertEqual(outcomes.map(\.className), ["Login"])
@@ -431,7 +438,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         XCTAssertTrue(args.contains("--device-teardown-only"), args)
         // 2回目は子を起こさない(引数の記録が1行のまま)
         let again = await ScenarioHost.runDeviceTearDowns(
-            project: project, connection: DriverConnection(platform: "ios"), deviceSession: session,
+            project: project, connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL, deviceSession: session,
             settings: settings, reportDir: reportDir, dryRun: false,
             appPath: nil, appName: nil, appBundleID: nil, registerChildProcess: nil)
         XCTAssertTrue(again.isEmpty)
@@ -469,7 +476,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         let reportDir = root.appendingPathComponent("reports").path
         var asked: [Set<String>] = []
         let outcomes = await ScenarioHost.runAfterAlls(
-            project: project, shared: book.shared,
+            project: project, workspaceRoot: project.rootURL, shared: book.shared,
             target: { _, platforms in
                 asked.append(platforms)
                 // Android のデバイスは残っていない形
@@ -490,7 +497,7 @@ final class ScenarioHostDeviceSessionTests: XCTestCase {
         XCTAssertFalse(args.contains("--device-teardown-only"), args)
         // 2回目は走らせない(run × クラスで1回)
         let again = await ScenarioHost.runAfterAlls(
-            project: project, shared: book.shared, target: { _, _ in nil },
+            project: project, workspaceRoot: project.rootURL, shared: book.shared, target: { _, _ in nil },
             settings: settings, reportDir: reportDir, dryRun: false, registerChildProcess: nil)
         XCTAssertTrue(again.isEmpty)
     }

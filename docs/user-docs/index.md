@@ -33,6 +33,9 @@ Claude Code in natural language.
 - [Testing an app that needs a login](own_app/logging_in.md)
 - [Creating and running tests](own_app/creating_and_running.md)
 - [Keeping tests up with app changes](own_app/keeping_up.md)
+- [Reproducing server errors and delays with stubs (stub)](reference/commands/stub.md)
+- [Making a stand-in server with state (fake)](reference/commands/fake.md)
+- [Checking how many times and what the app sent (mock, spy)](reference/commands/received_requests.md)
 
 ## Security
 
@@ -142,7 +145,9 @@ scenarios the AI assistant wrote, or to write some yourself.
     - [Test data and accounts (account, data, dataFile, addMedia)](reference/commands/dataset.md)
     - [Output folder and temporary folder (TestLog)](reference/commands/test_log.md)
     - [HTTP request (httpRequest)](reference/commands/http_request.md)
-    - [Replacing the server's response (stub, clearStubs)](reference/commands/stub.md)
+    - [Stubbing: replacing the server's response (stub, clearStubs)](reference/commands/stub.md)
+    - [Faking: a stand-in server with state (fake)](reference/commands/fake.md)
+    - [Mocking: verifying the requests that arrived (recordRequests, receivedRequests)](reference/commands/received_requests.md)
 - Branch
     - [ifCanSelect, ios, android](reference/commands/branch.md)
 - Repeating action

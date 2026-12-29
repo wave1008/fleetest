@@ -31,6 +31,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         "orientationRestoreFailure",  // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.orientationRestoreFailure へ畳む。step には載らない)
         "appLossNotices",  // scenarioFinished の欄(ScenarioRunRecord.appLossNotices へ畳む。step には載らない)
         "directSelector",  // 親が記録(ScenarioRunRecord.directSelectors)と書き戻しに使う。拡張は読まないので並列経路の NDJSON には運ばない
+        "stubUsage",     // scenarioFinished の欄(ScenarioRunRecord.stubUsage へ畳み、実行ログの印に使う。step には載らない)
         "lockWaitMs",    // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.lockWaitMs へ畳む。step には載らない)
         "variant",       // 実行の単位の欄。並列の経路(プロファイル)だけが単位から付ける。順の経路(--port 直指定)はプロファイルを持たない = バリアントが無い
         "group", "ownComment",  // group の中のステップ自身のコメント。api steps(dry-run の逐次経路)だけが読み、並列経路では運ばない
@@ -119,6 +120,21 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         XCTAssertEqual(parallel, try object(seq.encodedLine()))
     }
 
+    /// 並列経路は RunEvent から再構築するので、代役の事実も明示的に写す(落とすと拡張の行に印が出ない)
+    func testParallelScenarioFinishedCarriesStubUsage() throws {
+        let usage = StubUsage(stubs: 1, fakes: ["Shop"], stubReplies: 3, fakeReplies: 5, realReplies: 12)
+        var seq = ScenarioEvent(kind: "scenarioFinished")
+        seq.scenario = scenarioID; seq.passed = true; seq.stubUsage = usage
+        let url = item.url
+        let lines = ApiRunCommand.ndjsonLines(
+            for: .flowFinished(worker: workerLabel, flowURL: url, passed: true, reportURL: nil, fm: nil,
+                               notApplicableReason: nil, stubUsage: usage),
+            itemByURL: [url: item], workerID: WorkerIDMap([]))
+        let parallel = NSMutableDictionary(dictionary: try object(try XCTUnwrap(lines.first)))
+        parallel.removeObject(forKey: "worker")
+        XCTAssertEqual(parallel, try object(seq.encodedLine()))
+    }
+
     /// 単機の runFinished は skipped を必ず書く(ProtocolVersion 45。fan-out と拡張は必須で読む)
     func testRunFinishedEventAlwaysCarriesSkipped() throws {
         let encoder = JSONEncoder()
@@ -127,6 +143,16 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
             passed: 2, failed: 1, skipped: 3, testSeconds: nil, scenarioTotalSeconds: nil, runID: nil)),
             as: UTF8.self)
         XCTAssertEqual(line, #"{"failed":1,"kind":"runFinished","passed":2,"skipped":3}"#)
+    }
+
+    /// runOne が子の scenarioFinished の stubUsage を RunEvent へ渡していること(appCrash と同じ型の効かない継ぎ目)
+    func testScenarioRunnerForwardsStubUsage() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/ScenarioRunner.swift"),
+                                encoding: .utf8)
+        XCTAssertTrue(source.contains("stubUsage = event.stubUsage"))
+        XCTAssertTrue(source.contains("stubUsage: stubUsage))"))
     }
 
     func testRunOrchestratorForwardsAppCrash() throws {

@@ -751,7 +751,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         case passed, timedOut, startedAt, durationMs, scenes, steps, reportPath, failedSteps
         case fixSuggestions, errorLogs, fm, timeline, skipKind, skipReason, interrupted, appCrash, mode
         case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure, hostNotices, appLossNotices
-        case directSelectors
+        case directSelectors, stubUsage
     }
 
     public init(from decoder: Decoder) throws {
@@ -789,6 +789,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         hostNotices = try c.decodeIfPresent([String].self, forKey: .hostNotices)
         appLossNotices = try c.decodeIfPresent([String].self, forKey: .appLossNotices)
         directSelectors = try c.decodeIfPresent([DirectSelectorRecord].self, forKey: .directSelectors)
+        stubUsage = try c.decodeIfPresent(StubUsage.self, forKey: .stubUsage)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -826,6 +827,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         try c.encodeIfPresent(hostNotices, forKey: .hostNotices)
         try c.encodeIfPresent(appLossNotices, forKey: .appLossNotices)
         try c.encodeIfPresent(directSelectors, forKey: .directSelectors)
+        try c.encodeIfPresent(stubUsage, forKey: .stubUsage)
     }
 
     public var schemaVersion: Int
@@ -909,6 +911,8 @@ public struct ScenarioRunRecord: Codable, Sendable {
     public var appLossNotices: [String]?
     /// 修復なしで解決したセレクタの場所(重複なし。自己修復が有効な run だけ)。無ければ省く
     public var directSelectors: [DirectSelectorRecord]?
+    /// サーバーの代役(stub / fake)を使った事実。**宣言があったシナリオだけ書く**(欄が無い = 使っていない・子が結果を出せなかった・古い記録 = DR-75)
+    public var stubUsage: StubUsage?
 
     /// 所要の見積りに使う値 = `durationMs` からロックの待ちを引いたもの(欄が無ければ引かない。最小 1。0 にすると「短いシナリオ」と誤認される)
     public var estimateDurationMs: Int { max(1, durationMs - (lockWaitMs ?? 0)) }
@@ -933,8 +937,10 @@ public struct ScenarioRunRecord: Codable, Sendable {
                 orientationRestoreFailure: String? = nil,
                 hostNotices: [String]? = nil,
                 appLossNotices: [String]? = nil,
-                directSelectors: [DirectSelectorRecord]? = nil) {
+                directSelectors: [DirectSelectorRecord]? = nil,
+                stubUsage: StubUsage? = nil) {
         self.directSelectors = directSelectors
+        self.stubUsage = stubUsage
         self.orientationRestoreFailure = orientationRestoreFailure
         self.hostNotices = hostNotices
         self.appLossNotices = appLossNotices
@@ -995,6 +1001,7 @@ public struct ScenarioRecordBuilder {
     private var lockWaitMs: Int?
     private var orientationRestoreFailure: String?
     private var appLossNotices: [String]?
+    private var stubUsage: StubUsage?
     private var directSelectors: [DirectSelectorRecord] = []
     private var seenDirectSelectors: Set<DirectSelectorRecord> = []
     /// 親が開始前にしたこと(`ScenarioHost.run` が子を起こす前に直接入れる。空なら欄ごと省く)
@@ -1050,6 +1057,7 @@ public struct ScenarioRecordBuilder {
             lockWaitMs = event.lockWaitMs
             orientationRestoreFailure = event.orientationRestoreFailure
             appLossNotices = event.appLossNotices
+            stubUsage = event.stubUsage
         case "log":
             if let message = event.message,
                message.hasPrefix("❌") || message.hasPrefix("⚠️") || message.hasPrefix("⏱") {
@@ -1182,7 +1190,8 @@ public struct ScenarioRecordBuilder {
             orientationRestoreFailure: orientationRestoreFailure,
             hostNotices: hostNotices.isEmpty ? nil : hostNotices,
             appLossNotices: appLossNotices,
-            directSelectors: directSelectors.isEmpty ? nil : directSelectors)
+            directSelectors: directSelectors.isEmpty ? nil : directSelectors,
+            stubUsage: stubUsage)
     }
 
     private static func relativize(_ path: String?, packageRoot: URL?) -> String? {

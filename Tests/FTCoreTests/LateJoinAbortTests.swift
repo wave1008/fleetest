@@ -14,7 +14,7 @@ final class LateJoinAbortTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         let project = TestProject(name: "LateJoinAbort", rootURL: root)
         let orchestrator = RunOrchestrator(
-            project: project, workers: [], settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
+            project: project, workspaceRoot: project.rootURL, workers: [], settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
             progressHistory: LPTHistory(projectRoot: root, runs: 1), clearResidualSystemAlert: nil, prepareBeforeScenario: nil,
             lateWorkers: (platforms: ["ios"], provider: late))

@@ -41,7 +41,7 @@ public struct ExpandedTree: Sendable, Equatable {
 
 /// 正規化の前に ComposeValue の木へ展開をかける(ports など正規化で整数になる欄の `${…}` を展開できる)。
 /// 秘密は `services.<name>.environment` の値(map の値・list の要素)だけ。キーは展開しない。
-/// `version` と最上位の `x-*` は無視される欄なので展開しない。
+/// `version` と最上位の `x-*` は無視される欄なので展開しない(`x-fleetest-*` は読むので展開する)。
 public enum ComposeTreeExpander {
     public static func expand(
         _ root: ComposeValue,
@@ -53,7 +53,7 @@ public enum ComposeTreeExpander {
         var entries: [ComposeMapEntry] = []
         for entry in top {
             let path = ComposePath().append(key: entry.key)
-            if entry.key == "version" || entry.key.hasPrefix("x-") {
+            if entry.key == "version" || (entry.key.hasPrefix("x-") && !entry.key.hasPrefix("x-fleetest-")) {
                 entries.append(entry)
             } else if entry.key == "services", let services = entry.value.mapEntries {
                 var out: [ComposeMapEntry] = []

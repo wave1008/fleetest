@@ -39,7 +39,7 @@ const FORM_FIELDS = {
   enableAnimations: false,
   responseMeasurement: false,
   containerInference: true,
-  fastSwipe: true, fastReplace: true,
+  fastSwipe: true, fastReplace: true, fakes: true,
   updateWebView: true,
   wipeDataOnBloat: true,
   recoverCpuFallbackToGpu: false,

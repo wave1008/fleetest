@@ -1165,6 +1165,50 @@ final class ProfileResolverTests: XCTestCase {
         XCTAssertTrue(off.warnings.isEmpty, "fastReplace は既知キー: \(off.warnings)")
     }
 
+    // MARK: - fakes(既定 true。--set で切れる)
+
+    func testFakesDefaultsToTrueAndFollowsExplicitFalse() throws {
+        try writeStandardFixture()
+        let onByDefault = try ProfileResolver.resolve(project: project, runName: "all")
+        XCTAssertTrue(onByDefault.fakes, "省略時は既定 true のはず")
+        XCTAssertTrue(ScenarioExecutionSettings(onByDefault).fakes)
+
+        try write("""
+        { "app": "sampleapp", "devices": [ { "platform": "ios", "machine": "local", "name": "メイン機", "osVersion": "iOS 27.0", "udid": "AAAA-1111" } ],
+          "fakes": false }
+        """, to: project.runsDir, name: "fakesoff")
+        let off = try ProfileResolver.resolve(project: project, runName: "fakesoff")
+        XCTAssertFalse(off.fakes)
+        XCTAssertFalse(ScenarioExecutionSettings(off).fakes)
+        XCTAssertTrue(off.warnings.isEmpty, "fakes は既知キー: \(off.warnings)")
+    }
+
+    // MARK: - stub の中継のソケットを引く作業フォルダ
+
+    private func writeRun(_ name: String, workspace: URL, in target: TestProject) throws {
+        try FileManager.default.createDirectory(at: target.runsDir, withIntermediateDirectories: true)
+        try write(#"{ "app": "a", "remoteControl": { "workspace": "\#(workspace.path)" }, "devices": [] }"#, to: target.runsDir, name: name)
+    }
+
+    func testStubSocketIsSharedByWorkspaceAcrossProjects() throws {
+        let shared = tempDir.appendingPathComponent("shared-ws")
+        let other = tempDir.appendingPathComponent("other-ws")
+        for dir in [shared, other] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let second = TestProject(name: "Second", rootURL: tempDir.appendingPathComponent("TestProjects/Second"))
+        try writeRun("one", workspace: shared, in: project)
+        try writeRun("two", workspace: shared, in: second)
+
+        func socket(_ target: TestProject) -> String {
+            StubControl.socketPath(workspaceRoot: ProfileResolver.profilelessWorkspaceRoot(project: target))
+        }
+        XCTAssertEqual(socket(project), socket(second))
+        XCTAssertNotEqual(socket(project), StubControl.socketPath(workspaceRoot: other))
+
+        // 実行プロファイルの作業フォルダが割れるプロジェクトはプロジェクトのルートへ倒す
+        try writeRun("three", workspace: other, in: project)
+        XCTAssertEqual(ProfileResolver.profilelessWorkspaceRoot(project: project), project.rootURL)
+    }
+
     // MARK: - ocrTextVisibilityCheck(occlusion guard 前段の Vision OCR 事前判定。既定 true。親スイッチは無い)
 
     func testOcrTextVisibilityCheckDefaultsToTrueAndFollowsExplicitValue() throws {

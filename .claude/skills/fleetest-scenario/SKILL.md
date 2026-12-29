@@ -310,7 +310,13 @@ class ログインできること {
 
 **クラスに属性(`@RunOnSingleMachine` / `@RunOnSingleDevice` / `@RunInOrder` + `@Order`)を付ける前に、テストを独立させられないかを先に考える**:
 
-- サーバーの失敗・遅延・特定の応答を検証する依頼では `stub` を使う(サーバーのデータや状態を書き換えて作らない。compose.yaml のサービスに `x-fleetest-stub: true` が必要で、無ければ利用者に確認してから足す。`ft_run_scenario` で確かめる前に `ft_services` の `up` で起動する。`ft_batch` では使えないので、差し替えた後の画面は仮の期待値の `ft_run_scenario` で読む。詳細: `docs/user-docs/reference/commands/stub_ja.md`)
+- サーバーの応答が関わる検証は、**本物 → `stub` → `fake`** の順に検討する(サーバーのデータや状態を直接書き換えて作らない)
+  - **本物**: 画面の操作か `httpRequest` で作れる状態。まずこれで書けないかを見る
+  - **`stub`**: エラー・遅延・切断・一部だけ違う応答など、1つのリクエストの応答だけを変える。中身を少し変えるなら、応答の全体を書かずにブロックで `request.forward()` を加工する
+  - **`fake`**: 複数のリクエストにまたがる状態が要り、本物では用意できないとき。**範囲の本物のサーバーは検証しない**ので、使うことを利用者に伝える
+  - 送った回数・内容(二重送信など)の検証は `receivedRequests`(画面で結果を確かめた後に読む)
+  - compose.yaml のサービスに `x-fleetest-stub: true`(本物の無い相手は `x-fleetest-fakes`)が必要で、無ければ利用者に確認してから足す。`ft_run_scenario` で確かめる前に `ft_services` の `up` で起動する。`ft_batch` では使えないので、差し替えた後の画面は仮の期待値の `ft_run_scenario` で読み、代役が応えたことを結果の `[STUB]` / `[FAKE]` の行で確かめる
+  - 詳細: `docs/user-docs/reference/commands/` の `stub_ja.md`・`fake_ja.md`・`received_requests_ja.md`
 - テストデータは自分の範囲で用意する(書き換えるデータは `beforeEach()` / `condition` で、自分専用のアカウント・一意な名前を使う。他のテストが作ったデータに頼らない。
   `run-setup.sh` / `beforeAll()` は何度走っても・同時に走っても壊れない形で書き、片付けを合否の前提にしない)
 - 順番が要る流れは、まず1つの `@Test` にまとめる。属性は必要な場合だけ(`@RunInOrder` は並列化を妨げ、失敗すると残りは実行されず、再テストもクラスの最初から。

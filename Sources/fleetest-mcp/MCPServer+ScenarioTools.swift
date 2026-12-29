@@ -162,6 +162,7 @@ extension MCPServer {
                 project: project, scenarioID: info.id,
                 variant: nil,
                 connection: DriverConnection(platform: info.platform ?? fallbackPlatform),
+                workspaceRoot: project.rootURL,   // dry-run は中継に繋がない
                 deviceSession: deviceSession,
                 classHasBeforeAll: info.beforeAll,
                 scenarioTimeoutOverride: info.scenarioTimeout,
@@ -176,14 +177,14 @@ extension MCPServer {
             outcomes.append((info.id, passed, nil, false))  // レポートは消える一時ディレクトリなので載せない
         }
         for outcome in await ScenarioHost.runDeviceTearDowns(
-            project: project, connection: DriverConnection(platform: fallbackPlatform),
+            project: project, connection: DriverConnection(platform: fallbackPlatform), workspaceRoot: project.rootURL,
             deviceSession: deviceSession, settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: tempDir.path, dryRun: true,
             appPath: nil, appName: nil, appBundleID: nil, registerChildProcess: nil) {
             lines.append(ScenarioHost.describe(outcome.droppingReportPath(true)))
         }
         for outcome in await ScenarioHost.runAfterAlls(
-            project: project, shared: deviceSession.shared,
+            project: project, workspaceRoot: project.rootURL, shared: deviceSession.shared,
             target: { _, platforms in ScenarioHost.LifecycleTarget(
                 connection: DriverConnection(platform: platforms.sorted().first ?? fallbackPlatform),
                 appPath: nil, appName: nil, appBundleID: nil) },
@@ -308,6 +309,7 @@ extension MCPServer {
         var exec = ScenarioExecutionSettings(heal: args["heal"] as? Bool ?? false)
         var reportDir = project.reportsDir.path
         var connection: DriverConnection
+        let workspaceRoot: URL
         // アプリ解決(FTCore.ScenarioAppResolution)に必要な3つ。
         // installHandler は渡さない(MCP の run はホスト install の RPC を持たない —
         // ft_install か profile のブリッジ準備(autoInstall)で入れ済みという前提。appPath は installApp() の引数省略時のフォールバックにも
@@ -348,6 +350,7 @@ extension MCPServer {
                 exec.heal = healArg
             }
             reportDir = resolved.reportDir.path
+            workspaceRoot = resolved.effectiveWorkspaceRoot
             switch target {
             case .ios(let provisioned, let iosApp):
                 connection = ProfileWorkerFactory.iosConnection(device: provisioned, iosApp: iosApp)
@@ -363,6 +366,7 @@ extension MCPServer {
             // 経由(profile あり)はそちらが `RunEnvironment.apply(resolved)` を呼ぶので、ここは
             // profile 無しのときだけ要る
             RunEnvironment.apply(DeviceIndependentRunSettings.resolve(DeviceIndependentRunSettings.profileLessBase))
+            workspaceRoot = ProfileResolver.profilelessWorkspaceRoot(project: project)
             let platform = try Self.profileLessScenarioPlatform(declared: infos.first?.platform,
                                                                 scenarioID: infos.first?.id ?? "", args: args)
 
@@ -501,6 +505,7 @@ extension MCPServer {
             let passed = await ScenarioHost.run(project: project, scenarioID: info.id,
                                        variant: variantChoice.variant,
                                        connection: connection,
+                                       workspaceRoot: workspaceRoot,
                                        deviceSession: deviceSession,
                                        classHasBeforeAll: info.beforeAll,
                                        scenarioTimeoutOverride: info.scenarioTimeout,
@@ -536,14 +541,14 @@ extension MCPServer {
                 + " a test that does not call launchApp() or restartApp() runs in the device's own orientation (a profile run keeps it)")
         }
         for outcome in await ScenarioHost.runDeviceTearDowns(
-            project: project, connection: connection, deviceSession: deviceSession,
+            project: project, connection: connection, workspaceRoot: workspaceRoot, deviceSession: deviceSession,
             settings: exec, reportDir: reportDir, dryRun: false,
             appPath: appPath, appName: appName, appBundleID: appBundleID, registerChildProcess: nil) {
             lines.append(ScenarioHost.describe(outcome))
         }
         // 1回の呼び出し = 1デバイスなので、afterAll もこのデバイスで走らせる
         for outcome in await ScenarioHost.runAfterAlls(
-            project: project, shared: deviceSession.shared,
+            project: project, workspaceRoot: workspaceRoot, shared: deviceSession.shared,
             target: { _, _ in ScenarioHost.LifecycleTarget(connection: connection, appPath: appPath,
                                                        appName: appName, appBundleID: appBundleID) },
             settings: exec, reportDir: reportDir, dryRun: false, registerChildProcess: nil) {

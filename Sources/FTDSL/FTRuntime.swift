@@ -40,6 +40,9 @@ public final class FTRuntime: @unchecked Sendable {
         return (core, dslThread)
     }
 
+    /// 実行中のシナリオ(無ければ nil)。DSL のコマンドではない値(`JSONValue` 等)が失敗を知らせる先
+    static var currentCore: FTDriveCore? { shared.current.core }
+
     /// コマンド実装から呼ぶ。core 未初期化は fatalError のままにする(記録先そのものが無く
     /// レポートを残す手段が無いため、ここだけは違反を握りつぶさず落とす)。
     /// DSL スレッド外からの呼び出しは fatalError にせず、core に1回だけ失敗ステップを記録させて
@@ -165,7 +168,13 @@ public final class FTDriveCore {
     /// run メモ(キー → 書いた順の値)。親が渡した写しで始まり、書き込みは runMemoWrite / runMemoClear で親へ片道通知する
     /// (契約は FTCore/DeviceSessionHandoff.swift)。testMemo はこのプロセスの中だけ。どちらも DSL スレッド専有で lock 不要
     public var runMemo: [String: [String]] = [:]; public let runLocks = RunLockScenarioState()  // ロック(RR-8.5)。DSL スレッド専有
-    public let stubs = StubScenarioState()  // stub(DR-396)。DSL スレッド専有
+    public let stubs = StubScenarioState()  // stub / fake(DR-396・397)
+    /// 実行プロファイルの `fakes`。false なら `fake` を宣言しても本物のサーバーへ流す
+    public var fakesEnabled = true
+    /// 対象アプリを名指しで止める口(ランナーが Simulator で渡す。`endServerStandIns` が使う)
+    public var stopAppByName: ((_ bundleID: String) throws -> Void)?
+    /// 代役を使った事実(`reportStubs` が入れる。宣言が無ければ nil)
+    public internal(set) var stubUsage: StubUsage?
     public var testMemo: [String: [String]] = [:]
     /// `account()` / `data()` のデータセット(種類ごとに初回に1回読む。ファイル読みは DSL スレッドだけが行う)
     let datasets = LockedValue<[ScenarioDataset.Kind: ScenarioDataset]>([:])

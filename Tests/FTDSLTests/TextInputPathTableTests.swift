@@ -299,7 +299,7 @@ final class TextInputPathTableTests: XCTestCase {
         add(["launchApp", "openURL", "restartApp", "clearAppData", "installApp", "removeApp", "appIs", "tapAppIcon"],
             "app identifier / URL / name, not a compared text")
         add(["screenshot"], "file name")
-        add(["account", "data", "dataFile", "addMedia", "httpRequest", "stub"], "dataset / HTTP / media arguments, not compared text")
+        add(["account", "data", "dataFile", "addMedia", "httpRequest", "stub", "fake", "on", "receivedRequests"], "dataset / HTTP / media arguments, not compared text")
         add(["memoTextAs", "readMemo", "writeMemo", "runMemoTextAs", "readRunMemo", "writeRunMemo"], "memo keys")
         add(["withRunLock"], "lock keys: an identity compared as UTF-8 bytes (RunLockKeys), never normalized against the screen")
         add(["effectivePlatform", "renderCollapseCheckpoint"], "platform / checkpoint label")
@@ -318,7 +318,7 @@ final class TextInputPathTableTests: XCTestCase {
         let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "UnavailableCommands.swift" }
         XCTAssertFalse(files.isEmpty, "the scan does not reach Sources/FTDSL")
-        let publicFunc = try NSRegularExpression(pattern: #"public func (\w+)\(([^{]*?)\)\s*(?:->[^{]*)?\{"#)
+        let publicFunc = try NSRegularExpression(pattern: #"public func (\w+)(?:<[^>(]*>)?\(([^{]*?)\)\s*(?:->[^{]*)?\{"#)
         let thisFunc = try NSRegularExpression(pattern: #"\n\s+func (this\w+)\(([^{]*?)\)\s*(?:->[^{]*)?\{"#)
         let textParam = try NSRegularExpression(pattern: #":\s*(String|Sel)\b"#)
         let anyParam = try NSRegularExpression(pattern: #":\s*Any\?"#)

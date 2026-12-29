@@ -143,6 +143,12 @@ public enum RunSummaryReport {
         md += language.pick(
             "- Scenarios: \(total) total · \(passedCount) passed · \(failedCount) failed · \(skipped.count) not applicable\n",
             "- シナリオ: 合計 \(total) · 成功 \(passedCount) · 失敗 \(failedCount) · 対象外 \(skipped.count)\n")
+        if let standIns = StandInScenarios.usage(records: ordered) {
+            let names = standIns.names.map(escapeInline).joined(separator: ", ")
+            md += language.pick(
+                "- Server stand-ins: \(standIns.names.count) of \(standIns.total) scenarios used \(standIns.marks): \(names)\n",
+                "- サーバーの代役: \(standIns.total)本中\(standIns.names.count)本が \(standIns.marks) を使用: \(names)\n")
+        }
 
         // 警告
         var warnings: [String] = []

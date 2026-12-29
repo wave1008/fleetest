@@ -162,7 +162,6 @@ final class ServicesSession {
     private let privateDir: URL
     private let home: String
     private let workspace: ServicesWorkspace
-    private let projectRoot: URL
     private let dictionaries: ExpansionDictionaries
     /// compose.yaml の environment が実際に参照した秘密の名前(スクリプトへ渡すのはこれだけ)
     private let usedSecretNames: Set<String>
@@ -195,7 +194,7 @@ final class ServicesSession {
     private var readySeconds: Double = 0
 
     private init(cli: RuntimeCLI, plan: ServicePlan, stateDir: URL, privateDir: URL, home: String,
-                 workspace: ServicesWorkspace, projectRoot: URL, dictionaries: ExpansionDictionaries, usedSecretNames: Set<String>,
+                 workspace: ServicesWorkspace, dictionaries: ExpansionDictionaries, usedSecretNames: Set<String>,
                  declaredBuilds: [String: BuildDef], adbReverseSerials: [String],
                  interrupt: RunInterruptState?, allowedDomains: [String], proxyPort: Int?, lease: ServicesLease) {
         self.cli = cli
@@ -206,7 +205,6 @@ final class ServicesSession {
         self.privateDir = privateDir
         self.home = home
         self.workspace = workspace
-        self.projectRoot = projectRoot
         self.dictionaries = dictionaries
         self.usedSecretNames = usedSecretNames
         self.declaredBuilds = declaredBuilds
@@ -237,8 +235,10 @@ final class ServicesSession {
         }
         let pid = ProcessInfo.processInfo.processIdentifier
         let settings = try ServicesSettings.load()
-        let located = try ServicesRuntimeLocator.locate(settings: settings, log: log)
-        try refuseIfDockerAPIIsExposed(log: log)
+        // 本物が無い相手だけならランタイムに触らない(入っていない・起きていない機械でも動く)
+        let fakesOnly = ServicesFacts.declaresOnlyFakes(workspace)
+        let located = try fakesOnly ? Self.noRuntime : ServicesRuntimeLocator.locate(settings: settings, log: log)
+        if !fakesOnly { try refuseIfDockerAPIIsExposed(log: log) }
         try ServicesFacts.ensureDataDirectory(workspace)
         let privateDir = try ServicesFacts.makePrivateDirectory(home: home, pid: pid)
         var leaseWritten = false
@@ -248,7 +248,7 @@ final class ServicesSession {
                                        located: located, privateDir: privateDir, home: home, interrupt: interruptState, log: log)
             let session = ServicesSession(
                 cli: prepared.cli, plan: prepared.plan, stateDir: stateDir, privateDir: privateDir, home: home,
-                workspace: workspace, projectRoot: resolved.project.rootURL, dictionaries: prepared.dictionaries, usedSecretNames: prepared.usedSecretNames,
+                workspace: workspace, dictionaries: prepared.dictionaries, usedSecretNames: prepared.usedSecretNames,
                 declaredBuilds: prepared.declaredBuilds,
                 adbReverseSerials: options.adbReverseSerials, interrupt: interruptState,
                 allowedDomains: prepared.allowedDomains, proxyPort: prepared.proxyPort, lease: prepared.lease)
@@ -284,6 +284,10 @@ final class ServicesSession {
         }
     }
 
+    /// `x-fleetest-fakes` だけの宣言の代役。**1度も実行しない**(コンテナ・ネットワークを作る段と控えの削除は資源が無ければ呼ばない)
+    private static let noRuntime = LocatedRuntime(kind: .docker, executable: "/usr/bin/false",
+                                                  endpoint: ServicesLease.noRuntime)
+
     private struct Prepared {
         let cli: RuntimeCLI
         let plan: ServicePlan
@@ -301,6 +305,7 @@ final class ServicesSession {
         located: LocatedRuntime, privateDir: URL, home: String, interrupt: RunInterruptState?, log: (String) -> Void
     ) throws -> Prepared {
         let pid = ProcessInfo.processInfo.processIdentifier
+        let fakesOnly = located.endpoint == ServicesLease.noRuntime
         let dictionaries = try ServicesFacts.dictionaries(project: resolved.project.name, workspace: workspace, home: home)
         let yaml = try ServicesFacts.readText(workspace.composeFile.path, what: "compose.yaml")
 
@@ -337,24 +342,25 @@ final class ServicesSession {
         case .failure(let refusals): throw refused(refusals.items, log: log)
         }
 
-        let dockerConfig = try located.kind == .docker
+        let dockerConfig = try located.kind == .docker && !fakesOnly
             ? ServicesFacts.dockerConfigDirectory(privateDir: privateDir, home: home) : nil
         let cli = RuntimeCLI(runtime: located, dockerConfigDirectory: dockerConfig)
         // 中継のイメージは Docker の中継と、両ランタイムの UDP の確認用のエコーに使う
-        let needsRelayImage = located.kind == .docker || ServicesFacts.hasUDPPublish(spec)
+        let needsRelayImage = !fakesOnly && (located.kind == .docker || ServicesFacts.hasUDPPublish(spec))
         let relayImageID = try needsRelayImage
             ? ensureRelayImage(cli: cli, privateDir: privateDir, interrupt: interrupt, log: log) : ""
 
         // 許可ドメインがあれば親のプロキシ(loopback)。番号を計画に写す(Docker は中継が host.docker.internal:<番号> へ転送・
         // Apple はゲートウェイの IP にも同じ番号で立てる = `createAll`)
-        let allowedDomains = (try ScenarioSandbox.plan(settings: try ScenarioSandbox.machineSettings()))?.allowedDomains ?? []
+        let allowedDomains = fakesOnly ? []
+            : (try ScenarioSandbox.plan(settings: try ScenarioSandbox.machineSettings()))?.allowedDomains ?? []
         let proxyPort: Int? = try allowedDomains.isEmpty ? nil : Int(ScriptSandbox.proxy(allowedDomains: allowedDomains).port)
 
         let workspaceRealpath = ServicesFacts.workspaceRealpath(workspace)
         let generation = ServicesFacts.generation()
         let planOptions = try ServicesFacts.planOptions(
             runtime: located.kind, workspaceRealpath: workspaceRealpath, generation: generation,
-            physicalLanes: options.publishForPhysicalDevices, settings: settings,
+            physicalLanes: options.publishForPhysicalDevices && !fakesOnly, settings: settings,
             relayImageID: relayImageID, spec: spec, proxyPort: proxyPort)
         let plan: ServicePlan
         switch ServicePlanner.make(checked, options: planOptions) {
@@ -386,9 +392,13 @@ final class ServicesSession {
                                        proto: binding.proto.rawValue, service: launch.service))
             }
         }
+        // 本物が無い相手も公開ポート(状態の表示・adb reverse・ポートの衝突の案内に載る)
+        for forward in plan.stubForwards where forward.upstreamPort == nil {
+            published.append(.init(hostIP: forward.listenIP, hostPort: forward.listenPort, proto: "tcp", service: forward.service))
+        }
         let lease = ServicesLease(
             pid: pid, pidStartedAt: ServicesProcessIdentity.startedAtText(pid: pid), kind: options.kind,
-            runtime: located.kind.rawValue,
+            runtime: fakesOnly ? ServicesLease.noRuntime : located.kind.rawValue,
             endpoint: located.endpoint, prefix: plan.prefix, generation: generation, workspace: workspaceRealpath,
             project: resolved.project.name, profile: resolved.runName,
             approvedServices: spec.services.map(\.name), publishedPorts: published,
@@ -574,6 +584,7 @@ final class ServicesSession {
             }
         }
         // 控えが無いのに接頭辞の資源が残っている(控えを失った・手で作った)
+        if plan.containers.isEmpty { return }
         let listing = cli.run(cli.commands.listContainers)
         if listing.succeeded {
             let names = (RuntimeListing.parse(listing.output, isDocker: cli.isDocker) ?? [])
@@ -607,9 +618,15 @@ final class ServicesSession {
 
         // スタブの中継。宣言したポートを使えないなら、時間のかかる pull / build の前に失敗する
         do {
-            stubRelay = try ServicesStubRelay.start(plan.stubForwards, projectRoot: projectRoot, log: log)
+            stubRelay = try ServicesStubRelay.start(plan.stubForwards, workspaceRoot: workspace.root, log: log)
         } catch let error as ServicesError {
             throw ServicesError(phase: error.phase, detail: error.detail + portHolderNote())
+        }
+
+        if plan.containers.isEmpty {
+            try finishStartup(log: log)
+            log("→ services: ready (stand-in relays only; no containers)")
+            return
         }
 
         // ネットワーク(内部。Docker は中継の外側も)
@@ -661,6 +678,16 @@ final class ServicesSession {
         // /udp を公開したときだけ経路を確かめる(サービスの起動の後・run-setup.sh の前)
         if let check = plan.udpCheck { try runUDPCheck(check, log: log) }
 
+        try finishStartup(log: log)
+        let pull = images.pulled > 0 ? "pull \(Self.format(images.pullSeconds))" : "pull (none)"
+        let build = images.built > 0 ? "build \(Self.format(images.buildSeconds))"
+            : (images.skipped > 0 ? "build (skipped)" : "build (none)")
+        log("→ services: \(pull), \(build), start \(Self.format(startSeconds)), ready \(Self.format(readySeconds))"
+            + " (total \(Self.format(Self.now() - begin)))")
+    }
+
+    /// 公開が済んだ後の共通の締め(Android 実機への reverse → 控えを running に)
+    private func finishStartup(log: (String) -> Void) throws {
         // Android 実機への reverse(TCP の公開ポートごと。張れたものだけ控えに残す = 解除の対象)。別の宛先への転送が既にある
         // デバイスがあれば起動の失敗(アプリがそちらへ届いて別のサーバーを検証してしまう)。張った分は先に控えへ = 失敗の down が外す
         let tcpPorts = Set(lease.publishedPorts.filter { $0.proto == "tcp" }.map(\.hostPort)).sorted()
@@ -676,11 +703,6 @@ final class ServicesSession {
 
         lease.phase = .running
         try persist()
-        let pull = images.pulled > 0 ? "pull \(Self.format(images.pullSeconds))" : "pull (none)"
-        let build = images.built > 0 ? "build \(Self.format(images.buildSeconds))"
-            : (images.skipped > 0 ? "build (skipped)" : "build (none)")
-        log("→ services: \(pull), \(build), start \(Self.format(startSeconds)), ready \(Self.format(readySeconds))"
-            + " (total \(Self.format(Self.now() - begin)))")
     }
 
     private static func format(_ seconds: Double) -> String { String(format: "%.1fs", seconds) }
@@ -1224,6 +1246,7 @@ final class ServicesSession {
         guard try ServicesFacts.composeDeclaresSomething(workspace, log: log) else {
             throw ServicesError(phase: .check, detail: "scripts/compose.yaml is absent or declares nothing in \(workspace.root.path)")
         }
+        if ServicesFacts.declaresOnlyFakes(workspace) { return (0, 0) }  // 取るイメージが無い
         let pid = ProcessInfo.processInfo.processIdentifier
         let settings = try ServicesSettings.load()
         let located = try ServicesRuntimeLocator.locate(settings: settings, log: log)

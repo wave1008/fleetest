@@ -184,6 +184,7 @@ enum DescribeCommandCollector {
     /// 名前の1行になる(表示の行がその中に入ると、まとまりの中は範囲の表示を通らず、コメントが区切りまで出ない)
     final class StatementCallVisitor: SyntaxVisitor {
         var calls: [(CodeBlockItemSyntax, Bool)] = []
+        override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { DescribeCommandCollector.isServerBlock(node) ? .skipChildren : .visitChildren }
 
         static func chainNames(_ call: FunctionCallExprSyntax) -> [String] {
             var names: [String] = []
@@ -237,11 +238,11 @@ enum DescribeCommandCollector {
         "account", "action", "addMedia", "android", "appIs", "appSwitcher", "back", "checkIsOFF", "checkIsON", "clearAppData",
         "clearInput", "clearMemo", "clearRunMemo", "clearStubs", "condition", "countIs", "currentVariant", "data", "dataFile", "describeCommand",
         "disableHandler", "doUntilTrue", "doubleTap", "enableHandler", "enabledIsFalse", "enabledIsTrue", "exist", "existImage",
-        "expectation", "findImage", "findImages", "flickBottomToTop", "flickCenterToBottom", "flickCenterToLeft", "flickCenterToRight",
+        "expectation", "fake", "findImage", "findImages", "flickBottomToTop", "flickCenterToBottom", "flickCenterToLeft", "flickCenterToRight",
         "flickCenterToTop", "flickLeftToRight", "flickRightToLeft", "flickTopToBottom", "fold", "gesture", "hideKeyboard", "hinge", "hold",
         "home", "httpRequest", "idIs", "ifCanSelect", "imageIs", "installApp", "ios", "iosAlertHandler", "irregularHandler",
         "keyboardIsNotShown", "keyboardIsShown", "lastElement", "launchApp", "memoTextAs", "notExist", "openURL", "pinchIn", "pinchOut",
-        "pressEnter", "procedure", "readMemo", "readRunMemo", "removeApp", "repeatWhileCanSelect", "restartApp", "rotateTo",
+        "pressEnter", "procedure", "readMemo", "readRunMemo", "receivedRequests", "recordRequests", "removeApp", "repeatWhileCanSelect", "restartApp", "rotateTo",
         "runMemoTextAs", "scenario", "scene", "screenLooksLike", "screenshot", "scrollDown", "scrollLeft", "scrollRight", "scrollTo",
         "scrollToBottom", "scrollToLeftEdge", "scrollToRightEdge", "scrollToTop", "scrollUp", "select", "setAppearance", "setPickerValue",
         "setSliderValue", "setTextSize", "stub", "suppressHandler", "swipe", "swipeBy", "swipeElementToElement", "swipePointToPoint", "tap",
@@ -351,6 +352,7 @@ enum DescribeCommandCollector {
     static let flatBlockCalls: Set<String> = [
         "verify", "withScrollDown", "withScrollUp", "withScrollLeft", "withScrollRight", "withoutScroll",
         "suppressHandler", "useHandler", "withoutContainerInference", "withoutFastSwipe", "ios", "android",
+        "update",  // Fake の状態の書き換え(中で DSL のコマンドは使わない)
     ]
     /// クロージャが深さを足す呼び出し(中が走るかを決める・自分の行を持つ。DR-274)。上の2つと合わせて、ブロックを受ける DSL の公開関数を
     /// 全部どれか1つに分類する(`DSLBlockCallClassificationTests` が FTDSL を走査して漏れと重複を落とす = 新しいブロックのコマンドは扱いを
@@ -359,6 +361,13 @@ enum DescribeCommandCollector {
         "ifCanSelect", "ifElse", "repeatWhileCanSelect", "doUntilTrue", "procedure",
         "hold", "gesture", "withRunLock",
     ]
+
+    /// リクエストが届いた時に別のスレッドで動くブロック。中にステップは無いので、コメント・字下げ・if の見出しのどれにも使わない
+    static let serverBlockCalls: Set<String> = ["stub", "fake"]
+
+    static func isServerBlock(_ closure: ClosureExprSyntax) -> Bool {
+        calleeName(ofClosure: closure).map(serverBlockCalls.contains) ?? false
+    }
 
     static func depth(of item: CodeBlockItemSyntax) -> Int {
         var depth = 0
@@ -410,6 +419,7 @@ enum DescribeCommandCollector {
 
     private final class ListVisitor: SyntaxVisitor {
         var lists: [CodeBlockItemListSyntax] = []
+        override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { DescribeCommandCollector.isServerBlock(node) ? .skipChildren : .visitChildren }
         override func visit(_ node: CodeBlockItemListSyntax) -> SyntaxVisitorContinueKind {
             lists.append(node)
             return .visitChildren
@@ -418,6 +428,7 @@ enum DescribeCommandCollector {
 
     private final class Visitor: SyntaxVisitor {
         var items: [CodeBlockItemSyntax] = []
+        override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { DescribeCommandCollector.isServerBlock(node) ? .skipChildren : .visitChildren }
         override func visit(_ node: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind {
             items.append(node)
             return .visitChildren

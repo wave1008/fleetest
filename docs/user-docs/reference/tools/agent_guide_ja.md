@@ -91,6 +91,9 @@ class SignInExample {
 - テストデータを API で用意するなら `httpRequest(url, method:, headers:, body:)`。応答の `status` / `text` / `json` を
   `thisIs` で検証する。localhost へはそのまま届く。外部の宛先は、その Mac の `sandbox.allowedDomains` に
   載っているものだけ([シナリオから外部へ通信する](../writing/network_access_ja.md))。
+- サーバーのエラーや遅延など、本物では作れない応答は `stub`、複数のリクエストにまたがる状態は `fake` で作る。迷ったら
+  本物のサーバー → `stub` → `fake` の順に検討する([使い分け](../commands/stub_ja.md#使い分け))。どちらもシナリオの中だけで使え、
+  `ft_batch` では使えない。どのステップの間に応答したかは、`ft_run_scenario` の結果の `[STUB]` / `[FAKE]` の行で分かる。
 - ファイル直下に `var` を書かない(Swift 6 のコンパイルエラーになる)。各 `@Test` は別プロセスで動くので、
   値は持ち越せない。テスト間で渡すなら `writeRunMemo` / `readRunMemo`(`writeMemo` / `readMemo` はテスト関数の中だけ)。
 

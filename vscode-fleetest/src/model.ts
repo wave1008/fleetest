@@ -268,6 +268,14 @@ export interface ScenarioFinishedEvent {
   notApplicableReason?: string;
   /** 子は緑で終えたが、親が結果を捨てた理由。passed は false で来る */
   resultDiscardedReason?: string;
+  /** サーバーの代役(stub / fake)を使った事実(Sources/FTCore/StubUsage.swift と同期)。使っていなければキーごと欠落 */
+  stubUsage?: {
+    stubs: number;
+    fakes: string[];
+    stubReplies: number;
+    fakeReplies: number;
+    realReplies: number;
+  };
 }
 
 /** ScenarioEvent(kind: "log")。ユーザー print の混入行などホスト側の付随情報。 */

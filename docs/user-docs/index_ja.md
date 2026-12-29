@@ -33,6 +33,9 @@ E2E テストツールです。
 - [ログインが必要なアプリをテストする](own_app/logging_in_ja.md)
 - [テストを作って回す](own_app/creating_and_running_ja.md)
 - [アプリの変更にテストを追従させる](own_app/keeping_up_ja.md)
+- [サーバーのエラーや遅延をスタブで再現する(stub)](reference/commands/stub_ja.md)
+- [状態を持つフェイクサーバーを作る(fake)](reference/commands/fake_ja.md)
+- [アプリが送ったリクエストの回数と内容を確認する(モック・スパイ)](reference/commands/received_requests_ja.md)
 
 ## セキュリティ
 
@@ -142,7 +145,9 @@ E2E テストツールです。
     - [テストデータ・アカウント(account, data, dataFile, addMedia)](reference/commands/dataset_ja.md)
     - [出力フォルダと一時フォルダ(TestLog)](reference/commands/test_log_ja.md)
     - [HTTP リクエスト(httpRequest)](reference/commands/http_request_ja.md)
-    - [サーバーの応答の差し替え(stub, clearStubs)](reference/commands/stub_ja.md)
+    - [サーバーの応答の差し替え・スタブ(stub, clearStubs)](reference/commands/stub_ja.md)
+    - [状態を持つフェイクサーバー(fake)](reference/commands/fake_ja.md)
+    - [アプリが送ったリクエストの確認・モック(recordRequests, receivedRequests)](reference/commands/received_requests_ja.md)
 - 分岐
     - [ifCanSelect, ios, android](reference/commands/branch_ja.md)
 - 反復

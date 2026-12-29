@@ -12,6 +12,8 @@ paths:
   - "Sources/FTCore/ConnectionOwner.swift"
   - "Sources/FTCore/Stub*.swift"
   - "Sources/FTDSL/CommandsStub.swift"
+  - "Sources/FTDSL/CommandsFake.swift"
+  - "Sources/FTDSL/ServerMessages.swift"
   - "Sources/FTCore/ServiceGateway.swift"
   - "Sources/FTCore/Services*.swift"
   - "Sources/FTServices/**"

@@ -55,11 +55,11 @@ final class DSLBlockCallClassificationTests: XCTestCase {
         }
         XCTAssertGreaterThan(found.count, 20, "走査が空回りしていない")
         let sets = [DescribeCommandCollector.scopeBoundaryCalls, DescribeCommandCollector.flatBlockCalls,
-                    DescribeCommandCollector.indentingBlockCalls, Self.generatedOnlyCalls]
+                    DescribeCommandCollector.indentingBlockCalls, DescribeCommandCollector.serverBlockCalls, Self.generatedOnlyCalls]
         let unclassified = found.filter { name in !sets.contains { $0.contains(name) } }
         XCTAssertEqual(unclassified.sorted(), [],
                        "ブロックを受ける DSL の関数を、DR-274 の基準で DescribeCommandCollector の scopeBoundaryCalls(節の骨組み)・"
-                       + "flatBlockCalls(中の動かし方だけを変える・自分の行が中の後)・indentingBlockCalls(中が走るかを決める・自分の行を持つ)の"
+                       + "flatBlockCalls(中の動かし方だけを変える・自分の行が中の後)・indentingBlockCalls(中が走るかを決める・自分の行を持つ)・serverBlockCalls(ステップを記録しない)の"
                        + "どれかに入れる")
         for (i, a) in sets.enumerated() {
             for b in sets.dropFirst(i + 1) { XCTAssertTrue(a.isDisjoint(with: b), "同じ名前を2つの分類に入れない: \(a.intersection(b))") }

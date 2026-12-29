@@ -71,9 +71,11 @@ public enum ComposeNormalizer {
             var servicesValue: ComposeValue?
             var networks: [NetworkDef] = []
             var volumes: [VolumeDef] = []
+            var fakes: [FakeEndpoint] = []
             for entry in top {
                 let path = base.append(key: entry.key)
-                if entry.key == "version" || entry.key.hasPrefix("x-") {
+                // `x-fleetest-` は fleetest の語彙 = 綴り誤りを黙って無視しない
+                if entry.key == "version" || (entry.key.hasPrefix("x-") && !entry.key.hasPrefix("x-fleetest-")) {
                     ignored.append(entry.key)
                     continue
                 }
@@ -81,6 +83,7 @@ public enum ComposeNormalizer {
                 case "services": servicesValue = entry.value
                 case "networks": networks = topNetworks(entry.value, path: path)
                 case "volumes": volumes = topVolumes(entry.value, path: path)
+                case "x-fleetest-fakes": fakes = topFakes(entry.value, path: path)
                 default: fail(.unknownKey(path: path))
                 }
             }
@@ -88,7 +91,7 @@ public enum ComposeNormalizer {
             volumeNames = Set(volumes.map(\.name))
             var services: [ServiceDef] = []
             let servicesPath = base.append(key: "services")
-            if let servicesValue {
+            if let servicesValue, !(servicesValue == .null && !fakes.isEmpty) {
                 if let entries = servicesValue.mapEntries {
                     for entry in entries {
                         if let service = normalizeService(name: entry.key, value: entry.value, path: servicesPath.append(key: entry.key)) {
@@ -98,11 +101,11 @@ public enum ComposeNormalizer {
                 } else {
                     fail(.wrongType(path: servicesPath, expected: "mapping"))
                 }
-            } else {
+            } else if servicesValue == nil && fakes.isEmpty {
                 fail(.invalidValue(path: servicesPath, reason: "required"))
             }
             checkDependencies(services)
-            return ServiceSpec(services: services, networks: networks, volumes: volumes, ignoredTopLevelKeys: ignored)
+            return ServiceSpec(services: services, networks: networks, volumes: volumes, ignoredTopLevelKeys: ignored, fakes: fakes)
         }
 
         mutating func topNetworks(_ value: ComposeValue, path: ComposePath) -> [NetworkDef] {
@@ -160,6 +163,37 @@ public enum ComposeNormalizer {
                     fail(.wrongType(path: volPath, expected: "mapping or null"))
                 }
                 result.append(VolumeDef(name: entry.key))
+            }
+            return result
+        }
+
+        /// `name: "127.0.0.1:<port>"` / `"<port>"`(ports の短縮形と同じ数の規則)。ホストの IP の検査は ComposePolicy
+        mutating func topFakes(_ value: ComposeValue, path: ComposePath) -> [FakeEndpoint] {
+            guard let entries = value.mapEntries else {
+                if value != .null { fail(.wrongType(path: path, expected: "mapping")) }
+                return []
+            }
+            var result: [FakeEndpoint] = []
+            for entry in entries {
+                let p = path.append(key: entry.key)
+                if !Self.validServiceName(entry.key) {
+                    fail(.invalidServiceName(name: entry.key))
+                    continue
+                }
+                let text: String
+                switch entry.value {
+                case .int(let n): text = String(n)
+                case .string(let s): text = s
+                default:
+                    fail(.wrongType(path: p, expected: "string"))
+                    continue
+                }
+                let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+                guard parts.count == 1 || (parts.count == 2 && !parts[0].isEmpty), let port = Self.parsePort(parts[parts.count - 1]) else {
+                    fail(.invalidValue(path: p, reason: "expected [127.0.0.1:]port with a port from 1 to 65535"))
+                    continue
+                }
+                result.append(FakeEndpoint(name: entry.key, hostIP: parts.count == 2 ? parts[0] : nil, hostPort: port))
             }
             return result
         }

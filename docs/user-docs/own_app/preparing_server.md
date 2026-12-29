@@ -2,7 +2,7 @@
 
 [in Japanese(日本語)](preparing_server_ja.md)
 
-Put the servers, DBs and stubs your own app (for example the test project myshop) uses into containers and declare them to fleetest.
+Put the servers, DBs and stand-in servers (stubs, fakes) your own app (for example the test project myshop) uses into containers and declare them to fleetest.
 This is not needed if you only connect to an existing server. How to read the declaration and how to start it are in the [tutorial](../tutorial/preparing_app_server.md) with the sample app.
 
 ## 1. Declare the servers and check them
@@ -26,6 +26,12 @@ Expected result:
 
 To verify server errors and delays in scenarios, add `x-fleetest-stub: true` to the service. A scenario can then replace its
 responses with `stub`, with no change to the app ([Replacing the server's response](../reference/commands/stub.md)).
+
+A stand-in server (a fake) can also be written in the scenario, without making a container. It can hold state, so it can
+reproduce behavior such as "what you register appears in the list" ([A stand-in server with state](../reference/commands/fake.md)).
+For an external service you cannot use in tests, such as a payment provider, write the address to listen on under
+`x-fleetest-fakes` in compose.yaml and point the app at it
+([A service with no real server](../reference/commands/fake.md#a-service-with-no-real-server)).
 
 ## 2. Point the app at the server
 

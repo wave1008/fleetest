@@ -15,7 +15,7 @@ extension StepResult.Status {
         }
     }
 
-    var isFailed: Bool {
+    public var isFailed: Bool {
         if case .failed = self { return true }
         return false
     }

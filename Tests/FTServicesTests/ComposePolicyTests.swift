@@ -39,6 +39,22 @@ final class ComposePolicyTests: XCTestCase {
             reservedHostPorts: [8123...8130, 5037...5037])
     }
 
+    func testFakesAreCheckedAgainstServicesAndPorts() {
+        func withFake(_ fake: FakeEndpoint) -> [ComposeRefusal] {
+            refusals(mutated { $0.fakes = [fake] }, baseContext())
+        }
+        XCTAssertEqual(withFake(FakeEndpoint(name: "payment", hostIP: "127.0.0.1", hostPort: 9090)), [])
+        XCTAssertFalse(withFake(FakeEndpoint(name: "db", hostIP: nil, hostPort: 9090)).isEmpty, "サービス名と重なる")
+        XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostIP: nil, hostPort: 15432)).isEmpty, "公開ポートと重なる")
+        XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostIP: "0.0.0.0", hostPort: 9090)).isEmpty, "loopback 以外")
+        XCTAssertFalse(refusals(mutated {
+            $0.fakes = [FakeEndpoint(name: "a", hostIP: nil, hostPort: 9090), FakeEndpoint(name: "b", hostIP: nil, hostPort: 9090)]
+        }, baseContext()).isEmpty, "fake 同士の重なり")
+        let only = ServiceSpec(services: [], networks: [], volumes: [], ignoredTopLevelKeys: [],
+                               fakes: [FakeEndpoint(name: "payment", hostIP: nil, hostPort: 9090)])
+        XCTAssertEqual(refusals(only, baseContext()), [])
+    }
+
     private func mutated(_ change: (inout ServiceSpec) -> Void) -> ServiceSpec {
         var s = baseSpec()
         change(&s)

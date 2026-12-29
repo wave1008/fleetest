@@ -209,4 +209,71 @@ class サーバー異常時に案内が出て操作を続けられること {
             }
         }
     }
+
+    @Test("通信が切れても、再試行で表示できる")
+    func S0060() {
+        scenario {
+            scene(1, "おすすめ商品の取得中に通信が切れると、エラーと再試行ボタンが出る") {
+                condition {
+                    // おすすめ商品の取得で、応答を返さずに通信を切る
+                    stub("GET /api/v1/products/featured", disconnect: true)
+                }.action {
+                    // アプリを起動する
+                    launchApp()
+                }.expectation {
+                    // 「読み込みに失敗しました」と表示されていること
+                    exist("読み込みに失敗しました")
+                }
+            }
+            scene(2, "通信が戻って再試行すると、おすすめ商品が表示される") {
+                condition {
+                    // 通信を元に戻す
+                    clearStubs()
+                }.action {
+                    // 「再試行」ボタンをタップする
+                    tap("#btn_retry")
+                }.expectation {
+                    // おすすめの「ミニマルデザイン腕時計」が表示されていること
+                    exist("ミニマルデザイン腕時計", waitSeconds: 5)
+                }
+            }
+        }
+    }
+
+    @Test("在庫が切れた商品には、在庫切れと表示する")
+    func S0070() {
+        scenario {
+            scene(1, "在庫のある商品には「在庫あり」と表示される") {
+                action {
+                    // アプリを起動する
+                    launchApp()
+                    // おすすめの「ミニマルデザイン腕時計」をタップする
+                    tap("ミニマルデザイン腕時計", waitSeconds: 5)
+                }.expectation {
+                    // 「在庫あり」と表示されていること
+                    exist("在庫あり")
+                }
+            }
+            scene(2, "在庫が切れると「在庫切れ」と表示される") {
+                condition {
+                    // 商品の在庫だけを「無し」に変える(名前や価格は本物のまま)
+                    stub("GET /api/v1/products/fashion_5") { request in
+                        var response = request.forward()
+                        response.json["inStock"] = false
+                        return response
+                    }
+                }.action {
+                    // 戻るボタンをタップする
+                    tap("#btn_back")
+                    // もう一度「ミニマルデザイン腕時計」をタップする
+                    tap("ミニマルデザイン腕時計")
+                }.expectation {
+                    // 「在庫切れ」と表示されていること
+                    exist("在庫切れ")
+                    // 商品名は本物のまま表示されていること
+                    exist("ミニマルデザイン腕時計")
+                }
+            }
+        }
+    }
 }

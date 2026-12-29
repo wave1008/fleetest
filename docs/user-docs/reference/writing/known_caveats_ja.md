@@ -62,6 +62,18 @@
 - [可視性検証は、枠の中に濃淡があれば文字を読まずに緑にする](../testclass/text_visibility_check_ja.md#制限) — 要素ツリーに現れない板に覆われた文字・ぼかした文字・半分だけの文字・途中で切れた文字は、読めなくても緑です。
 - [iOS の inapp-boost のツリーには部品の中の飾りの画像が出ない](../commands/existence_assertion_ja.md#注意点) — 検索バーの虫眼鏡などは xcuitest モード(MCP の画面操作など)のツリーにだけ出て、本番の run で `element not found` になります。部品そのものを確認します。
 
+### fake
+- [fake を使ったパスでは本物のサーバーをテストしていない](../commands/fake_ja.md#注意点) — 本物のサーバーの応答が変わってもテストは成功します。`fakes: false` での実行と組み合わせます。
+- [fake に指定したパスへのリクエストには、すべて f.on が必要](../commands/fake_ja.md#注意点) — 足りないとシナリオが失敗します。必要なパスだけを指定します。
+- [fake はリクエストが送られる操作より前に書く](../commands/fake_ja.md#注意点) — それまでのリクエストには本物のサーバーが応答します。1回も使われなかった `fake` は警告だけです。
+- [dry-run では fake の state は初期値のまま](../commands/fake_ja.md#注意点) — 空の配列の要素を読むと異常終了します。`first` や `count` を使います。
+- [clearStubs() を呼んでも fake は無効にならない](../commands/fake_ja.md#注意点) — `fake` とその状態は、シナリオが終わるまで残ります。
+- [fake の状態は次のシナリオに引き継がれない](../commands/fake_ja.md#注意点) — 必要な状態は、シナリオごとに `state` の初期値か `update` で用意します。
+- [fakes: false で実行すると、fake の state と update を使う行は失敗する](../commands/fake_ja.md#注意点) — `if shop.isEnabled` の中に書きます。
+- [fake のブロックの中ではコマンドを使えない](../commands/fake_ja.md#注意点) — 処理は30秒、本文は 8 MiB までです。超えたときやエラーが起きたときは、シナリオが失敗します。
+- [キャッシュがあると fake にリクエストが届かないことがある](../commands/fake_ja.md#注意点) — `clearAppData()` でキャッシュを消してからテストします。
+- [fake を使えるデバイスと通信の種類は stub と同じ](../commands/fake_ja.md#注意点) — 実機・HTTPS・外部のサーバーには使えません。シナリオが終わるとアプリを終了します。
+
 ### 画像で探す(findImage, findImages, existImage)
 - [記録の距離を threshold の目安にする](../commands/find_image_ja.md#注意点) — 記録には距離と比べた候補の数が出ます。見つからないときは最も近かった距離が出ます。
 - [文字だけが違う同じ形の部品は別の行を取得することがある](../commands/find_image_ja.md#注意点) — 距離が既定の `threshold`(0.15)を下回るためです。記録の距離を見て `threshold: 0.03` などに絞ります。
@@ -214,6 +226,15 @@
 - [キーボードが出ているかの検証は別のコマンド](../commands/press_enter_hide_keyboard_ja.md#注意点) — `keyboardIsShown` / `keyboardIsNotShown` を使います。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/press_enter_hide_keyboard_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
 
+### recordRequests, receivedRequests
+- [記録を開始する前のリクエストは receivedRequests に含まれない](../commands/received_requests_ja.md#注意点) — `recordRequests()` は、リクエストが送られる操作より前に書きます。
+- [操作の直後はリクエストがまだ届いていないことがある](../commands/received_requests_ja.md#注意点) — 結果が画面に表示されたことを確認してから `receivedRequests` を呼びます。
+- [receivedRequests が0件であることの確認は、パスを書き間違えていても成功する](../commands/received_requests_ja.md#注意点) — 同じ書き方で1件以上になる場合も確認します。
+- [`stub` で通信を切ったリクエストも数える](../commands/received_requests_ja.md#注意点) — アプリが送ったリクエストは、応答の内容に関係なくすべて記録します。
+- [receivedRequests は dry-run では常に0件](../commands/received_requests_ja.md#注意点) — `first` と `last` を使っても、dry-run では失敗しません。
+- [記録できる本文は1件 8 MiB・シナリオの合計 32 MiB まで](../commands/received_requests_ja.md#注意点) — 超えた分も件数には入りますが、本文を読むとシナリオが失敗します。
+- [receivedRequests を使えるデバイスと通信の種類は stub と同じ](../commands/received_requests_ja.md#注意点) — 実機・HTTPS・外部のサーバーには使えません。シナリオの `httpRequest` は記録されません。
+
 ### repeatWhileCanSelect, doUntilTrue
 - [maxLoopCount: は暴走防止の上限](../commands/repeat_ja.md#注意点) — 「ちょうどこの回数繰り返した」ことの検証にはなりません。
 - [出る / 消えるを待つだけなら waitForDisplay / waitForClose か waitSeconds:](../commands/repeat_ja.md#注意点) — `doUntilTrue` で書くより記録が1ステップで済みます。
@@ -275,9 +296,15 @@
 - [stub はリクエストが出る操作より前に書く](../commands/stub_ja.md#注意点) — 後に書くと本物の応答のまま緑になることがあります。使われなかった指定は警告だけです。
 - [times はリクエストの回数](../commands/stub_ja.md#注意点) — アプリが同じ API を何回も呼ぶことがあるので、再試行の検証は `clearStubs()` で元に戻してから再試行のボタンをタップします。
 - [delaySeconds はアプリの通信のタイムアウトと比べて決める](../commands/stub_ja.md#注意点) — 超えるとアプリは失敗として扱い、読み込み中の後に商品やデータは出ません。
-- [stub は HTTP/1.x だけ](../commands/stub_ja.md#注意点) — HTTPS と gRPC は対象外で、WebSocket はそのまま通ります。SMTP やデータベースのポートは `x-fleetest-stub` の無いサービスで公開します。
+- [stub は HTTP/1.x だけ](../commands/stub_ja.md#注意点) — HTTPS と gRPC は対象外で、WebSocket は、指定したパスに一致しなければそのまま通ります。SMTP やデータベースのポートは `x-fleetest-stub` の無いサービスで公開します。
 - [キャッシュが効くと stub が使われない](../commands/stub_ja.md#注意点) — WebView のキャッシュや端末の画像キャッシュがあると、リクエスト自体が出ません。
 - [以前から起動している Emulator では stub が失敗することがある](../commands/stub_ja.md#注意点) — `fleetest devices down --profile <実行プロファイル>` で止めてから run し直します。
+- [stub のブロックの中ではコマンドを使えない](../commands/stub_ja.md#注意点) — 応答を作る処理だけを書きます。30秒を超えると、シナリオが失敗します。
+- [stub のブロックで扱える本文は 8 MiB まで](../commands/stub_ja.md#注意点) — リクエストと応答のそれぞれの上限です。
+- [stub か fake を使ったシナリオが終わるとアプリを終了する](../commands/stub_ja.md#注意点) — 遅れて届いた通信が、次のシナリオに影響しないようにするためです。`@RunInOrder` のクラスでは終了しません。
+- [差し替えた応答をアプリが保存すると、次のシナリオにも影響する](../commands/stub_ja.md#注意点) — 影響する場合は、次のシナリオを `clearAppData()` から始めます。
+- [同じデバイスの他のアプリの通信も stub で差し替わる](../commands/stub_ja.md#注意点) — 同じサーバーへの同じリクエストは、どのアプリのものか区別できません。
+- [stub はリクエストの送り先のサービスを区別しない](../commands/stub_ja.md#注意点) — `x-fleetest-stub` を書いた複数のサービスが同じパスを使っていると、どのサービスへのリクエストも差し替えます。
 
 ### suppressHandler, useHandler, disableHandler, enableHandler
 - [suppressHandler { } はブロック形で失敗しても自動で戻る](../commands/suppress_handler_ja.md#注意点) — モーダルとのやり取りが1ブロックに収まるならこちらを使います。

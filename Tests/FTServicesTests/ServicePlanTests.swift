@@ -205,6 +205,17 @@ final class ServicePlanTests: XCTestCase {
         }
     }
 
+    func testFakesGetARelayWithoutAnUpstreamAndNoContainers() throws {
+        for runtime in [ServiceRuntime.apple, .docker] {
+            let spec = ServiceSpec(services: [], networks: [], volumes: [], ignoredTopLevelKeys: [],
+                                   fakes: [FakeEndpoint(name: "payment", hostIP: nil, hostPort: 9090)])
+            let plan = try ServicePlanner.make(.init(spec: spec, realpaths: [:]), options: options(runtime)).get()
+            XCTAssertEqual(plan.stubForwards, [StubForward(service: "payment", listenIP: "127.0.0.1", listenPort: 9090, upstreamPort: nil)])
+            XCTAssertTrue(plan.containers.isEmpty)
+            XCTAssertNil(plan.relay)
+        }
+    }
+
     func testStubNeedsAnUpstreamPortAndReportsTheDeclaredAddress() throws {
         XCTAssertEqual(stubbed(.apple, upstream: [:]), .failure(.stubWithoutUpstreamPort(8090)))
         let plan = try stubbed(.apple).get()

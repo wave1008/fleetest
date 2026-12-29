@@ -1236,8 +1236,8 @@ fleetest 独自。`HTTPResponse` は `status` / `headers`(名前は小文字)/ `
 - ステップの説明は `httpRequest <METHOD> <url> → <status>`(本文は載せない)。dry-run は送らず status 0・空の応答(ステップは記録する)
 - `ft_batch` は受けない
 
-### サーバーの応答の差し替え(`stub` / `clearStubs`)
-`stub(_ request: String, status: Int? = nil, body: String? = nil, delaySeconds: Double = 0, times: Int? = nil)` / `clearStubs()`。fleetest 独自(DR-396。中継の設計は RR-17)で、compose.yaml のサービスの `x-fleetest-stub: true` が前提。`request` は `"<METHOD> <path>"`(メソッドは `*` 可・パス末尾の `*` は前方一致・途中の `*` と `#` は不可・`?` を書かなければクエリは見ない)。`status` は 200〜599。`status` だけ = 本文は空 / `body` だけ = 200 / `delaySeconds` だけ = 本物の応答を遅らせる / 3つとも無いのは失敗。`{` か `[` で始まる `body` は JSON として検査して `application/json`(他は `text/plain`)。`times` は1以上(リクエストの回数)。複数当たれば後から書いたものが先(`times` を使い切ったものは飛ばす)。効くのはそのデバイスのそのシナリオの間だけで、指定の無い `clearStubs()` は何もしない。**失敗**(中断)は書き方の誤り(dry-run でも)・中継が無い・実機・デバイスを見分けられないとき(dry-run は中継につながない)。終了時に使った回数をログに出し、一度も使われなかった指定(そのデバイスから来たリクエストの一覧つき)と通信元が分からず切った接続は警告と修正提案にする(失敗にしない)。ステップの説明は `stub <METHOD> <path> → <status か the real response>[, after Ns][, first N request(s) only]`。`ft_batch` は受けない
+### サーバーの代役(`stub` / `clearStubs` / `fake` / `recordRequests` / `receivedRequests`)
+正典は [commands-server.md](commands-server.md)(応答の差し替え・状態を持つ代役・届いたリクエストの検証。DR-396・DR-397)。
 ### 独自コマンド(`@FTCommand`)
 
 DSL コマンドで足りない繰り返し手順(ログイン・共通の前処理・自作ジェスチャの組み合わせ等)は、

@@ -167,6 +167,10 @@ public struct ResolvedProfile: Sendable {
     /// 既存テストの直接呼び出しが壊れる。型を Optional のまま残すのも同じ理由 ——
     /// 非 Optional にすると同じ既存テストが nil を渡せなくなる)
     public var workspaceRoot: URL? = nil
+    /// RunProfileDocument.fakes(**既定 true**)。既定値付きの `var`(memberwise init を直に呼ぶ既存テストのため)
+    public var fakes: Bool = true
+    /// サービス(compose.yaml)と stub の中継が使う作業フォルダ
+    public var effectiveWorkspaceRoot: URL { workspaceRoot ?? project.rootURL }
     /// run の前後で走らせる利用者のスクリプト(`<workspace>/scripts/run-setup.sh`・`run-teardown.sh`)。
     /// **workspaceRoot と同じく既定値付きの `var`**(memberwise init を直に呼ぶ既存テストのため)。
     /// 実行するかどうかは**ファイルがあるかどうか**だけで決まる(`RunHookPlan.action`)

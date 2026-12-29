@@ -20,6 +20,7 @@ paths:
   - "Tests/FTDSLTests/SelTests.swift"
   - "Tests/FleetestMCPTests/BatchLineParserTests.swift"
   - "docs/commands.md"
+  - "docs/commands-server.md"
   - "docs/shirates-parity.md"
   - "docs/user-docs/reference/commands/**"
 ---

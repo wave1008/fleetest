@@ -44,7 +44,17 @@ enum ServicesFacts {
     }
 
     static func workspace(for resolved: ResolvedProfile) -> ServicesWorkspace {
-        ServicesWorkspace(root: resolved.workspaceRoot ?? resolved.project.rootURL)
+        ServicesWorkspace(root: resolved.effectiveWorkspaceRoot)
+    }
+
+    /// コンテナが1つも無く `x-fleetest-fakes` だけの宣言か(= コンテナのランタイムが要らない)。展開の前の木で見る。
+    /// 読めない・壊れた宣言は false(断るのは通常の経路)
+    static func declaresOnlyFakes(_ workspace: ServicesWorkspace) -> Bool {
+        guard workspace.hasComposeFile,
+              let yaml = try? readText(workspace.composeFile.path, what: "compose.yaml"),
+              case .success(.map(let top)) = ComposeReader.read(yaml: yaml),
+              top.contains(where: { $0.key == "x-fleetest-fakes" }) else { return false }
+        return top.allSatisfy { $0.key != "services" || $0.value == .null || $0.value == .map([]) }
     }
 
     /// 接頭辞の元。実体パス(無ければ与えられたパス)。
@@ -251,7 +261,7 @@ enum ServicesFacts {
         let declared = spec.services.filter(\.stub).flatMap(\.ports).filter { $0.proto == .tcp }.map(\.hostPort)
         guard !declared.isEmpty else { return [:] }
         // compose が公開する番号も避ける(まだ誰も使っていない = 空きに見える)
-        let taken = spec.services.flatMap(\.ports).map { $0.hostPort...$0.hostPort }
+        let taken = (spec.services.flatMap(\.ports).map(\.hostPort) + spec.fakes.map(\.hostPort)).map { $0...$0 }
         let free = try freeLoopbackPorts(SOCK_STREAM, count: declared.count, reserved: reserved + taken)
         return Dictionary(uniqueKeysWithValues: zip(declared, free))
     }

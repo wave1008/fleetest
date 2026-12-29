@@ -30,6 +30,8 @@ public struct DSLStepRecord: Sendable {
     public var response: ResponseMeasurementRecord?
     /// ステップのコマンド名(ScenarioEvent.command と同じ値)。`describeCommand` だけの行に ✅ を付けない判定(StepLogLayout.marksPassedStep)が読む
     public let command: String?
+    /// このステップの間にサーバーの代役(stub / fake)が応えた行。行の下に出す(記録の後から付く)
+    public var serverReplies: [String] = []
 
     public init(index: Int, section: String?, description: String, comment: String? = nil, continuesLine: Bool = false, depth: Int = 0, note: String? = nil,
                 status: StepResult.Status,

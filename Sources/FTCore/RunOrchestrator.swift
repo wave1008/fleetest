@@ -116,6 +116,7 @@ public final class RunOrchestrator: Sendable {
     let settings: ScenarioExecutionSettings
     let reportDir: URL
     let project: TestProject
+    let workspaceRoot: URL
     /// デバッグ実行(ブレークポイント・ステップ実行)。呼び出し側が単一シナリオ実行時のみ指定する
     let debug: ScenarioDebugOptions?
     let recorder: RunRecorder?
@@ -387,7 +388,7 @@ public final class RunOrchestrator: Sendable {
         worker.logicalName.map { "\(worker.platform):\($0)" }
     }
 
-    public init(project: TestProject, workers: [RunWorker], settings: ScenarioExecutionSettings,
+    public init(project: TestProject, workspaceRoot: URL, workers: [RunWorker], settings: ScenarioExecutionSettings,
                 reportDir: URL,
                 debug: ScenarioDebugOptions? = nil, recorder: RunRecorder? = nil,
                 recordingConfig: VideoRecordingConfig? = nil,
@@ -426,6 +427,7 @@ public final class RunOrchestrator: Sendable {
                 registerChildProcess: (@Sendable (Process) -> @Sendable () -> Void)? = nil,
                 laneStreakStateDir: URL? = nil,
                 humanOperationsStateDir: URL? = nil) {
+        self.workspaceRoot = workspaceRoot
         self.laneStreakStateDir = laneStreakStateDir
         self.failureWitnesses = LockedValue(laneStreakStateDir.map {
             ScenarioFailureWitnesses.load(stateDir: $0, scope: project.name) } ?? ScenarioFailureWitnesses())
@@ -869,7 +871,7 @@ public final class RunOrchestrator: Sendable {
                 .mapValues { DeviceRequirementGate.classLevel(of: $0.map(\.info.deviceRequirements)) }
             let afterAllGaps = LockedValue<[String: String]>([:])
             let outcomes = await ScenarioHost.runAfterAlls(
-                project: project, shared: deviceSessions.shared,
+                project: project, workspaceRoot: workspaceRoot, shared: deviceSessions.shared,
                 target: { [appTargets, appBundleIDs] className, platforms in
                     let choice = DeviceRequirementGate.chooseAfterAllLane(
                         requirements: classRequirements[className] ?? DeviceRequirementSet(), platforms: platforms,

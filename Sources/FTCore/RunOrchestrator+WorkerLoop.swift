@@ -166,6 +166,7 @@ extension RunOrchestrator {
             let outcome = await ScenarioRunner.runOne(
                 project: project, item: item, worker: worker,
                 deviceSession: deviceSessions.session(for: BroadcastPlan.laneKey(of: worker)),
+                workspaceRoot: workspaceRoot,
                 settings: settings, reportDir: reportDir,
                 debug: debug,
                 recorder: recorder, installHandler: installHandler,
@@ -191,7 +192,7 @@ extension RunOrchestrator {
                     // **FM 全滅のまま走ったシナリオを数える**(合否は変えない。summary の
                     // fmUnavailableScenarios。ここで数えるのは、実行結果に FM の可否が
                     // 現れないため —— 失敗は各呼び出し箇所が握って素通りさせる契約)
-                    if case .flowFinished(_, _, _, _, let fm, _, _, _) = event,
+                    if case .flowFinished(_, _, _, _, let fm, _, _, _, _) = event,
                        RunSummary.fmUnavailable(fm) {
                         Task { await fmCounter.increment() }
                     }
@@ -217,7 +218,7 @@ extension RunOrchestrator {
                     if case .flowStarted(let worker, let flowURL, _, _, _) = event {
                         continuation.yield(.flowStartedAt(worker: worker, flowURL: flowURL, at: Date()))
                     }
-                    if case .flowFinished(let worker, let flowURL, _, _, _, _, let declaredNotApplicable, _) = event {
+                    if case .flowFinished(let worker, let flowURL, _, _, _, _, let declaredNotApplicable, _, _) = event {
                         let at = Date()
                         // 対象外の終了も保留する: 回し直す・実行しなかった赤にするかは終わってから決まる(DR-214)
                         if holdsFinish || declaredNotApplicable != nil {
@@ -293,7 +294,7 @@ extension RunOrchestrator {
             var notApplicableFollowUp: (verdict: NotApplicableHandoff.Verdict, declared: String, viaParent: Bool)?
             if outcome == .notApplicable, displayFreeze == nil, renderingDetach == nil,
                let held = heldFinish.withLock({ $0 }),
-               case .flowFinished(_, _, _, _, _, _, let declared?, _) = held.event {
+               case .flowFinished(_, _, _, _, _, _, let declared?, _, _) = held.event {
                 let resolved = await resolveNotApplicable(item, worker: worker, queue: queue, declared: declared)
                 if let note = declaredMatchNote(item: item, worker: worker, declared: declared) {
                     continuation.yield(.workerLog(worker: worker.label, message: note))
@@ -304,7 +305,7 @@ extension RunOrchestrator {
             }
             // 保留した終了イベントを流す(凍結が確定したら失敗として。振り直しの requeued はこの後に続く = 凍結の失敗と同じ並び)
             if let held = heldFinish.withLock({ $0 }),
-               case .flowFinished(let heldWorker, let heldURL, let heldPassed, let heldReport, _, _, _, _) = held.event {
+               case .flowFinished(let heldWorker, let heldURL, let heldPassed, let heldReport, _, _, _, _, _) = held.event {
                 continuation.yield(.flowEndedAt(worker: heldWorker, flowURL: heldURL, at: held.at))
                 let discardReason = displayFreeze.map { "a frozen display (\($0.detail))" }
                     ?? renderingDetach.map { "a \($0.rawValue) screen" }
@@ -313,12 +314,13 @@ extension RunOrchestrator {
                     // レポートは子が緑のまま書き終えている。親だけが捨てたことを知っている
                     if heldPassed, let heldReport { ScenarioReportNotice.addDiscarded(reason: discardReason, to: heldReport) }
                 } else if let followUp = notApplicableFollowUp,
-                          case .flowFinished(let w, let u, _, let report, let fm, let crash, _, _) = held.event {
+                          case .flowFinished(let w, let u, _, let report, let fm, let crash, _, _, let stubUsage) = held.event {
                     continuation.yield(.flowFinished(
                         worker: w, flowURL: u, passed: false, reportURL: report, fm: fm, appCrash: crash,
                         notApplicableReason: nil,
                         resultDiscardedReason: NotApplicableHandoff.discardedReason(
-                            declared: followUp.declared, device: worker.label, handedOn: followUp.verdict == .handOn)))
+                            declared: followUp.declared, device: worker.label, handedOn: followUp.verdict == .handOn),
+                        stubUsage: stubUsage))
                 } else {
                     continuation.yield(held.event)
                 }
@@ -563,7 +565,7 @@ extension RunOrchestrator {
         // 遅延参加の中止では片付ける = 利用者が止めたのではない)
         if await !stoppedByUser() {
             let outcomes = await ScenarioHost.runDeviceTearDowns(
-                project: project, connection: worker.connection,
+                project: project, connection: worker.connection, workspaceRoot: workspaceRoot,
                 deviceSession: deviceSessions.session(for: BroadcastPlan.laneKey(of: worker)),
                 settings: settings, reportDir: reportDir.path, dryRun: false,
                 appPath: appTargets[worker.platform]?.packagePath(physical: worker.connection.physical),

@@ -29,6 +29,8 @@ public struct DeviceSessionHandoff: Codable, Sendable, Equatable {
     public var lockOwnerToken: String
     /// `stub` の口。デバイスを起こす経路(`ScenarioHost.run`)が埋める。既定 = デバイスの無い起動(beforeRun 等)
     public var stubs: StubAccess = .unavailable(reason: "stub needs a device; call it from a scenario")
+    /// 実行プロファイルの `fakes`(false = `fake` を外して本物で回す)。`ScenarioHost.run` が埋める。ワイヤでは必須の欄
+    public var fakesEnabled: Bool = true
 
     public static let command = "deviceSession"
 
@@ -55,7 +57,7 @@ public struct DeviceSessionHandoff: Codable, Sendable, Equatable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(self), let line = String(data: data, encoding: .utf8) else {
-            return #"{"cmd":"deviceSession","lockAccess":{"immediate":{}},"lockOwnerToken":"","lockWaitCapSeconds":0,"runBeforeAll":false,"runMemo":{},"runSetUpDevice":false,"stubs":{"unavailable":{"reason":"stub needs a device; call it from a scenario"}}}"#
+            return #"{"cmd":"deviceSession","fakesEnabled":true,"lockAccess":{"immediate":{}},"lockOwnerToken":"","lockWaitCapSeconds":0,"runBeforeAll":false,"runMemo":{},"runSetUpDevice":false,"stubs":{"unavailable":{"reason":"stub needs a device; call it from a scenario"}}}"#
         }
         return line
     }

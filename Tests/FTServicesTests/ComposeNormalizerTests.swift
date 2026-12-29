@@ -25,6 +25,24 @@ final class ComposeNormalizerTests: XCTestCase {
         "services:\n  app:\n    image: x\n" + extra.split(separator: "\n").map { "    " + $0 }.joined(separator: "\n") + "\n"
     }
 
+    // MARK: x-fleetest-fakes
+
+    func testFakesAreReadWithAndWithoutServices() throws {
+        let only = try spec("x-fleetest-fakes:\n  payment: \"127.0.0.1:9090\"\n  mail: 9091\n")
+        XCTAssertEqual(only.fakes, [FakeEndpoint(name: "payment", hostIP: "127.0.0.1", hostPort: 9090),
+                                    FakeEndpoint(name: "mail", hostIP: nil, hostPort: 9091)])
+        XCTAssertTrue(only.services.isEmpty)
+        XCTAssertEqual(try spec("services:\nx-fleetest-fakes:\n  payment: \"9090\"\n").fakes.map(\.hostPort), [9090])
+        XCTAssertEqual(try spec(svc("") + "x-fleetest-fakes:\n  payment: 9090\n").fakes.map(\.name), ["payment"])
+    }
+
+    func testBadFakesAndUnknownFleetestKeysAreRefused() throws {
+        for yaml in ["x-fleetest-fakes:\n  payment: 0\n", "x-fleetest-fakes:\n  payment: 70000\n",
+                     "x-fleetest-fakes:\n  payment: \"a:b:9090\"\n", svc("") + "x-fleetest-fake:\n  payment: 9090\n"] {
+            XCTAssertFalse(try refusals(yaml).isEmpty, yaml)
+        }
+    }
+
     // MARK: 正常系
 
     func testRepresentativeComposeFile() throws {

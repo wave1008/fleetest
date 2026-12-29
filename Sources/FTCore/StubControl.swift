@@ -1,25 +1,12 @@
 // StubControl.swift
-// シナリオのプロセス(StubClient)が中継(StubProxy)へ宣言を伝える口。サービスを起こしたプロセス(run / `services up` の常駐)が unix ソケットで待つ。
-// ワイヤ: 1接続 = 1シナリオ。JSON 1行の要求(StubRequest)に JSON 1行の返事(StubResponse)。**接続が閉じたら宣言は消える**
+// シナリオのプロセス(StubClient)が中継(StubProxy)へ宣言を伝え、中継がシナリオのブロックへ問い合わせる口。サービスを起こしたプロセス
+// (run / `services up` の常駐)が unix ソケットで待つ。ワイヤは StubWire.swift。**接続が閉じたら宣言は消える**
 // (シナリオが途中で死んでも、次のシナリオへ残らない)。
-// ソケットのパスはプロジェクトから決まる(`socketPath(projectRoot:)`)= 別のプロセスが起こしたサービスにも届く。
+// ソケットのパスはワークスペースから決まる(`socketPath(workspaceRoot:)`)= 同じサーバーを使う別のプロジェクト・別のプロセスが起こしたサービスにも届く。
 
 import CryptoKit
 import Darwin
 import Foundation
-
-enum StubRequest: Codable, Equatable {
-    case open(device: StubDevice)
-    case add(StubRule)
-    case clear
-    case report
-}
-
-struct StubResponse: Codable, Equatable {
-    /// 断った理由(英語)。nil = 受け付けた
-    var error: String?
-    var report: StubReport?
-}
 
 /// 子へ渡す「スタブの口」(`DeviceSessionHandoff.stubs`)。
 public enum StubAccess: Codable, Sendable, Equatable {
@@ -27,13 +14,13 @@ public enum StubAccess: Codable, Sendable, Equatable {
     /// `stub` を呼んだ行で、この理由(英語)で失敗にする
     case unavailable(reason: String)
 
-    public static let notRunning = "no stub relay is running for this project."
-        + " Add `x-fleetest-stub: true` to the service in scripts/compose.yaml; the relay runs while the services are up"
+    public static let notRunning = "no stub relay is running for this workspace."
+        + " Add `x-fleetest-stub: true` to the service (or x-fleetest-fakes for an address without a real server) in scripts/compose.yaml; the relay runs while the services are up"
         + " (a run starts them; when running one scenario on its own, start them first with `fleetest services up`)"
-    public static let physicalDevice = "stub works only on iOS Simulators and Android Emulators (this is a physical device)."
+    public static let physicalDevice = "stub and fake work only on iOS Simulators and Android Emulators (this is a physical device)."
         + " Exclude physical devices from this test with @ExcludesDevice(.physical)"
 
-    public static func resolve(projectRoot: URL, connection: DriverConnection,
+    public static func resolve(workspaceRoot: URL, connection: DriverConnection,
                                socketExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> StubAccess {
         if connection.physical { return .unavailable(reason: physicalDevice) }
         let device: StubDevice
@@ -46,7 +33,7 @@ public enum StubAccess: Codable, Sendable, Equatable {
             }
             device = .simulator(udid: udid.uppercased())
         }
-        let path = StubControl.socketPath(projectRoot: projectRoot)
+        let path = StubControl.socketPath(workspaceRoot: workspaceRoot)
         return socketExists(path) ? .socket(path: path, device: device) : .unavailable(reason: notRunning)
     }
 
@@ -67,20 +54,45 @@ public final class StubControl: Sendable {
     private let listener = LockedValue<(loop: AcceptLoop, path: String)?>(nil)
     private let connections = LockedValue<Set<Int32>>([])
 
-    /// 1つの要求の上限(バイト)。応答の本文を運ぶ。超えたら接続を閉じる(子は「中継が閉じた」で失敗する)
-    static let requestLimitBytes = 16 * 1024 * 1024
+    /// ブロック・fake の1回の答えを待つ上限(秒)。本物のサーバーの応答を取り寄せる時間を含む。アプリの通信の時間切れ(実例 10 秒・iOS の既定 60 秒)
+    /// の間で、これより長く黙る処理は書き間違いとみなす。尽きたら接続を切り、シナリオを失敗にする
+    public static let answerSeconds: Double = 30
+
+    /// 1シナリオの接続。`calls` = 答えを待っている問い合わせ
+    private final class Session: Sendable {
+        let channel: StubLineChannel
+        let calls = LockedValue<[Int: Mailbox]>([:])
+        let nextCall = LockedValue(0)
+        /// このシナリオの代役が応えている途中のアプリの接続。**閉じる前に外す**(`detach`)= ここにある番号は生きている
+        let clients = LockedValue<Set<Int32>?>([])
+        init(channel: StubLineChannel) { self.channel = channel }
+    }
+
+    /// 問い合わせ1回の受け箱
+    private final class Mailbox: Sendable {
+        enum Letter: Sendable { case fetch, answer(StubHTTPReply), closed }
+        private let letters = LockedValue<[Letter]>([])
+        private let arrived = DispatchSemaphore(value: 0)
+        func post(_ letter: Letter) { letters.withLock { $0.append(letter) }; arrived.signal() }
+        /// nil = 期限切れ
+        func next(until deadline: DispatchTime) -> Letter? {
+            arrived.wait(timeout: deadline) == .success ? letters.withLock { $0.removeFirst() } : nil
+        }
+    }
+
+    private let links = LockedValue<[Int: Session]>([:])
 
     public init(emulatorProbe: @escaping EmulatorProbe) { self.emulatorProbe = emulatorProbe }
 
     /// ユーザーごとの一時フォルダ(環境変数 TMPDIR に依らない = ターミナル・MCP・ssh のどこから見ても同じ)
-    public static func socketPath(projectRoot: URL) -> String {
+    public static func socketPath(workspaceRoot: URL) -> String {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
         let length = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
         let base = length > 0 ? String(cString: buffer) : "/tmp/"
-        let real = realpath(projectRoot.path, nil).map { pointer -> String in
+        let real = realpath(workspaceRoot.path, nil).map { pointer -> String in
             defer { free(pointer) }
             return String(cString: pointer)
-        } ?? projectRoot.path
+        } ?? workspaceRoot.path
         let digest = SHA256.hash(data: Data(real.utf8)).map { String(format: "%02x", $0) }.joined().prefix(12)
         return base + "fleetest-stub-\(digest).sock"
     }
@@ -88,10 +100,59 @@ public final class StubControl: Sendable {
     // MARK: 中継から
 
     var hasSessions: Bool { table.withLock { $0.hasSessions } }
-    func decide(device: StubDevice, method: String, target: String) -> StubTable.Decision {
-        table.withLock { $0.decide(device: device, method: method, target: target) }
+    func isOpen(_ session: Int) -> Bool { table.withLock { $0.isOpen(session) } }
+    func route(device: StubDevice, method: String, target: String) -> StubRoute? {
+        table.withLock { $0.route(device: device, method: method, target: target) }
     }
     func noteDropped() { table.withLock { $0.noteDropped() } }
+    func noteReal(_ session: Int) { table.withLock { $0.noteReal(session) } }
+    func noteUnserved(_ session: Int, method: String, target: String) {
+        table.withLock { $0.noteUnserved(session, method: method, target: target) }
+    }
+    func noteConsulted(_ fake: StubFake, in session: Int) { table.withLock { $0.noteConsulted(fake, in: session) } }
+    func record(_ request: StubHTTPRequest, in session: Int) { table.withLock { $0.record(request, in: session) } }
+    func note(_ exchange: StubExchange, to session: Int) { link(session)?.channel.send(StubRelayLine.exchange(exchange)) }
+    func reportProblem(_ message: String, to session: Int) { link(session)?.channel.send(StubRelayLine.problem(message)) }
+
+    private func link(_ session: Int) -> Session? { links.withLock { $0[session] } }
+
+    /// シナリオが終わったら切るアプリの接続を預ける。戻り値は**番号を閉じる前に**呼んで外す(閉じた番号は再利用される)。nil = もう終わっている
+    func attach(_ client: Int32, to session: Int) -> (() -> Void)? {
+        guard let session = link(session) else { return nil }
+        let attached = session.clients.withLock { clients in
+            clients?.insert(client)
+            return clients != nil
+        }
+        return attached ? { session.clients.withLock { _ = $0?.remove(client) } } : nil
+    }
+
+    /// シナリオのブロックを1回動かして答えを待つ。`fetch` = ブロックが `forward()` を呼んだときに、呼んだこのスレッドで動かす。
+    /// nil = 答えが無い(シナリオが終わった・時間切れ)= 接続を切る
+    func ask(_ call: StubCall, session id: Int, what: String,
+             fetch: () -> Result<StubHTTPReply, StubDeclarationError>) -> StubHTTPReply? {
+        guard let session = link(id) else { return nil }
+        let number = session.nextCall.withLock { $0 += 1; return $0 }
+        let mailbox = Mailbox()
+        session.calls.withLock { $0[number] = mailbox }
+        defer { session.calls.withLock { $0[number] = nil } }
+        // 閉じる処理が受け箱を起こし終えた後に登録すると、期限まで待つことになる
+        guard link(id) != nil, session.channel.send(StubRelayLine.call(id: number, call)) else { return nil }
+        let deadline = DispatchTime.now() + Self.answerSeconds
+        while true {
+            switch mailbox.next(until: deadline) {
+            case .answer(let reply): return reply
+            case .closed: return nil
+            case .fetch:
+                switch fetch() {
+                case .success(let reply): session.channel.send(StubRelayLine.fetched(call: number, reply: reply, error: nil))
+                case .failure(let error): session.channel.send(StubRelayLine.fetched(call: number, reply: nil, error: error.message))
+                }
+            case nil:
+                reportProblem("\(what): the block did not answer within \(Int(Self.answerSeconds))s, so the connection was cut", to: id)
+                return nil
+            }
+        }
+    }
 
     private static let probePrefix = "/__fleetest_stub_probe/"
     static func probeTarget(_ token: String) -> String { probePrefix + token }
@@ -106,7 +167,7 @@ public final class StubControl: Sendable {
     public func start(path: String, ports: [UInt16]) throws {
         if let existing = try? UnixSocket.connect(path: path, closeOnExec: true) {
             close(existing)
-            throw StubDeclarationError("another stub relay of this project is already running (\(path))")
+            throw StubDeclarationError("another stub relay of this workspace is already running (\(path))")
         }
         self.ports.value = ports
         let fd = try UnixSocket.listen(path: path)
@@ -141,28 +202,62 @@ public final class StubControl: Sendable {
     }
 
     private func serve(_ client: Int32) {
+        let channel = StubLineChannel(client)
         var session: Int?
-        defer { if let session { table.withLock { $0.close(session) } } }
-        while let line = UnixSocket.readLine(client, limit: Self.requestLimitBytes) {
-            var response = StubResponse()
-            if let request = try? JSONDecoder().decode(StubRequest.self, from: line) {
-                switch request {
-                case .open(let device):
-                    if let reason = refusal(device) { response.error = reason } else {
-                        session = table.withLock { $0.open(device: device) }
-                    }
-                case .add(let rule):
-                    if let session { table.withLock { $0.add(rule, to: session) } } else { response.error = "no session" }
-                case .clear: if let session { table.withLock { $0.clear(session) } }
-                case .report: response.report = session.map { id in table.withLock { $0.report(id) } }
-                }
-            } else {
-                response.error = "unreadable request"
-            }
-            guard var data = try? JSONEncoder().encode(response) else { return }
-            data.append(0x0A)
-            guard RunLockLineChannel.writeAll(client, data) else { return }
+        defer {
+            if let session { closeSession(session) }
+            channel.invalidate()
         }
+        while let line = channel.readLine() {
+            guard let message = try? JSONDecoder().decode(StubClientLine.self, from: line) else { return }  // 番号が読めない = 返事のしようが無い
+            switch message {
+            case .fetch(let call): post(.fetch, to: call, session: session)
+            case .answer(let call, let reply): post(.answer(reply), to: call, session: session)
+            case .request(let id, let request):
+                guard channel.send(StubRelayLine.response(id: id, respond(to: request, session: &session, channel: channel))) else { return }
+            }
+        }
+    }
+
+    private func post(_ letter: Mailbox.Letter, to call: Int, session: Int?) {
+        session.flatMap(link)?.calls.withLock { $0[call] }?.post(letter)
+    }
+
+    /// 宣言を消し、答えを待っている問い合わせを起こし、代役が応えている途中の接続を切る
+    private func closeSession(_ id: Int) {
+        table.withLock { $0.close(id) }
+        guard let session = links.withLock({ $0.removeValue(forKey: id) }) else { return }
+        for mailbox in session.calls.withLock({ Array($0.values) }) { mailbox.post(.closed) }
+        session.clients.withLock { clients in
+            for fd in clients ?? [] { shutdown(fd, SHUT_RDWR) }
+            clients = nil
+        }
+    }
+
+    private func respond(to request: StubRequest, session: inout Int?, channel: StubLineChannel) -> StubResponse {
+        var response = StubResponse()
+        if case .open(let device) = request {
+            if let reason = refusal(device) { response.error = reason } else {
+                let id = table.withLock { $0.open(device: device) }
+                links.withLock { $0[id] = Session(channel: channel) }
+                session = id
+            }
+            return response
+        }
+        guard let session else { response.error = "no session"; return response }
+        switch request {
+        case .open: break
+        case .add(let rule): table.withLock { $0.add(rule, to: session) }
+        case .addFake(let fake): table.withLock { $0.add(fake, to: session) }
+        case .clear: table.withLock { $0.clear(session) }
+        case .received(let endpoint):
+            table.withLock {
+                response.received = $0.received(endpoint, in: session)
+                response.dropped = $0.report(session).dropped
+            }
+        case .report: response.report = table.withLock { $0.report(session) }
+        }
+        return response
     }
 
     // MARK: Emulator の通信元を見分けられるか

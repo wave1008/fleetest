@@ -446,6 +446,8 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
     /// **false のときは常に消す**(シナリオ側の指定に関わらず)。true のとき、シナリオ側は `type(..., fastReplace: false)` で1コマンド単位に切れる
     /// (true への上書きはできない)
     public var fastReplace: Bool?
+    /// シナリオの `fake` を使うか(既定 true。DR-397)。false にすると `fake` を外し、同じシナリオを本物のサーバーで回す
+    public var fakes: Bool?
     /// テスト対象アプリのアニメーションを残すか(既定 false = 実行開始時に無効化する)。
     /// true で FT_ANIMATIONS=1 を実行環境に注入する(判定元は AnimationPolicy)。ON にすると
     /// 整定待ちが伸び、Android では静穏判定後もスクリーンショットが遷移途中の絵を掴みうる。
@@ -518,7 +520,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
                 wipeDataThresholdGB: Double? = nil,
                 recoverCpuFallbackToGpu: Bool? = nil,
                 locale: String? = nil, iosPreActionPing: Bool? = nil,
-                containerInference: Bool? = nil, fastSwipe: Bool? = nil, fastReplace: Bool? = nil,
+                containerInference: Bool? = nil, fastSwipe: Bool? = nil, fastReplace: Bool? = nil, fakes: Bool? = nil,
                 enableAnimations: Bool? = nil, responseMeasurement: Bool? = nil, responseRepeat: Int? = nil,
                 homeOnStart: Bool? = nil, orientation: String? = nil,
                 appearance: String? = nil, textSize: String? = nil, variants: [RunVariantEntry]? = nil,
@@ -546,6 +548,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         self.containerInference = containerInference
         self.fastSwipe = fastSwipe
         self.fastReplace = fastReplace
+        self.fakes = fakes
         self.enableAnimations = enableAnimations
         self.responseMeasurement = responseMeasurement
         self.responseRepeat = responseRepeat
@@ -572,7 +575,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "iosPreActionPing", "enableAnimations", "responseMeasurement", "responseRepeat", "homeOnStart", "orientation",
         "appearance", "textSize", "variants",
         "playProtectBypass",
-        "containerInference", "fastSwipe", "fastReplace",
+        "containerInference", "fastSwipe", "fastReplace", "fakes",
         "record", "recordFailuresOnly", "recordBitrateKbps", "recordFullResolution", "remoteControl",
     ]
 
@@ -599,7 +602,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
         "heal": .bool, "fmTextVisibilityCheck": .bool,
         "screenLooksLike": .bool, "ocrTextVisibilityCheck": .bool, "preferCheckStateClassifier": .bool,
         "iosPreActionPing": .bool,
-        "containerInference": .bool, "fastSwipe": .bool, "fastReplace": .bool, "enableAnimations": .bool, "responseMeasurement": .bool, "homeOnStart": .bool,
+        "containerInference": .bool, "fastSwipe": .bool, "fastReplace": .bool, "fakes": .bool, "enableAnimations": .bool, "responseMeasurement": .bool, "homeOnStart": .bool,
         "playProtectBypass": .bool, "updateWebView": .bool, "wipeDataOnBloat": .bool,
         "recoverCpuFallbackToGpu": .bool, "record": .bool, "recordFailuresOnly": .bool,
         "recordFullResolution": .bool,
@@ -612,7 +615,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
     fileprivate static let arrayOrObjectKeys: Set<String> = ["devices", "remoteControl", "variants"]
 
     /// `fleetest run --set <key>=<value>` / `fleetest api run --set` が受け付けるキー全部
-    /// (Bool 18 + スカラー11。キー名はプロファイル JSON のキーそのもの ——
+    /// (Bool 19 + スカラー11。キー名はプロファイル JSON のキーそのもの ——
     /// kebab 変換をしない)。**`RunProfileDocument` の Bool/String/Int/Double 欄の全部から
     /// `devices`・`remoteControl`(配列・オブジェクトで `key=value` を持たない)を除いたもの**。
     /// この等号は `RunProfileSetOverrideKeysTests` が Mirror で固定する
@@ -637,6 +640,7 @@ public struct RunProfileDocument: Codable, Sendable, Equatable {
             case ("containerInference", .bool(let v)): copy.containerInference = v
             case ("fastSwipe", .bool(let v)): copy.fastSwipe = v
             case ("fastReplace", .bool(let v)): copy.fastReplace = v
+            case ("fakes", .bool(let v)): copy.fakes = v
             case ("enableAnimations", .bool(let v)): copy.enableAnimations = v
             case ("responseMeasurement", .bool(let v)): copy.responseMeasurement = v
             case ("homeOnStart", .bool(let v)): copy.homeOnStart = v
@@ -914,6 +918,8 @@ public struct DeviceIndependentRunSettings: Sendable, Equatable {
     /// RunProfileDocument.appearance / textSize(既定 nil = 指定なし)。既定値付きの `var`(memberwise init を直に呼ぶ既存テストのため)
     public var appearance: FTAppearance? = nil
     public var textSize: FTTextSize? = nil
+    /// RunProfileDocument.fakes(**既定 true**)
+    public var fakes: Bool = true
 
     /// `--profile` を使わない実行(`--port`/`--serial` 直指定)の基底。**プロファイルの既定を
     /// そのまま使わない** —— 3つだけ意図的に違う(`fmTextVisibilityCheck` はプロファイルと同じ既定 true。
@@ -964,6 +970,7 @@ public struct DeviceIndependentRunSettings: Sendable, Equatable {
             recordBitrateKbps: doc.recordBitrateKbps,
             orientation: doc.orientation.flatMap(FTOrientation.parse),
             appearance: doc.appearance.flatMap(FTAppearance.parse),
-            textSize: doc.textSize.flatMap(FTTextSize.parse))
+            textSize: doc.textSize.flatMap(FTTextSize.parse),
+            fakes: doc.fakes ?? true)
     }
 }

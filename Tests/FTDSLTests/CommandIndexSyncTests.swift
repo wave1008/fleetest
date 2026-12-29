@@ -55,7 +55,7 @@ final class CommandIndexSyncTests: XCTestCase {
             guard text.hasPrefix(prefix) else { continue }
             let rest = text.dropFirst(prefix.count)
             guard let paren = rest.firstIndex(of: "(") else { continue }
-            let name = String(rest[rest.startIndex..<paren])
+            let name = String(rest[rest.startIndex..<paren].prefix { $0 != "<" })  // 型引数は名前に入れない
             // `` `switch` `` のようなバッククォート名は索引の対象外(コマンドには無い)
             if !name.isEmpty, !name.contains(" ") { found.insert(name) }
         }
@@ -248,7 +248,7 @@ final class CommandIndexSyncTests: XCTestCase {
             guard let parenIndex = buffer.firstIndex(of: "(") else { continue }
             let remainderStart = buffer.index(buffer.startIndex, offsetBy: prefix.count)
             guard remainderStart <= parenIndex else { continue }
-            let name = nameFromRemainder(String(buffer[remainderStart..<parenIndex]))
+            let name = nameFromRemainder(String(buffer[remainderStart..<parenIndex].prefix { $0 != "<" }))
             guard !name.isEmpty, !name.contains(" ") else { continue }
 
             guard let argsText = balancedArguments(in: Substring(buffer)) else { continue }

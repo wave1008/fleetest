@@ -40,6 +40,7 @@ const runProfilePreferCheckStateClassifier = document.getElementById('run-profil
 const runProfileContainerInference = document.getElementById('run-profile-container-inference');
 const runProfileFastSwipe = document.getElementById('run-profile-fast-swipe');
 const runProfileFastReplace = document.getElementById('run-profile-fast-replace');
+const runProfileFakes = document.getElementById('run-profile-fakes');
 const runProfileIosMode = document.getElementById('run-profile-ios-mode');
 const runProfileIosPreActionPing = document.getElementById('run-profile-ios-pre-action-ping');
 const runProfileSlimSimulator = document.getElementById('run-profile-slim-simulator');
@@ -281,6 +282,7 @@ function renderRunProfileEditor(fields) {
   runProfileContainerInference.checked = fields.containerInference;
   runProfileFastSwipe.checked = fields.fastSwipe;
   runProfileFastReplace.checked = fields.fastReplace;
+  runProfileFakes.checked = fields.fakes;
   runProfileUpdateWebView.checked = fields.updateWebView;
   runProfileWipeDataOnBloat.checked = fields.wipeDataOnBloat;
   runProfileRecoverCpuFallback.checked = fields.recoverCpuFallbackToGpu;
@@ -430,6 +432,7 @@ function runProfileValuesEqual(fields) {
     runProfileContainerInference.checked === fields.containerInference &&
     runProfileFastSwipe.checked === fields.fastSwipe &&
     runProfileFastReplace.checked === fields.fastReplace &&
+    runProfileFakes.checked === fields.fakes &&
     runProfileUpdateWebView.checked === fields.updateWebView &&
     runProfileWipeDataOnBloat.checked === fields.wipeDataOnBloat &&
     runProfileRecoverCpuFallback.checked === fields.recoverCpuFallbackToGpu &&
@@ -530,6 +533,7 @@ function collectRunProfileFields() {
     containerInference: runProfileContainerInference.checked,
     fastSwipe: runProfileFastSwipe.checked,
     fastReplace: runProfileFastReplace.checked,
+    fakes: runProfileFakes.checked,
     updateWebView: runProfileUpdateWebView.checked,
     wipeDataOnBloat: runProfileWipeDataOnBloat.checked,
     recoverCpuFallbackToGpu: runProfileRecoverCpuFallback.checked,

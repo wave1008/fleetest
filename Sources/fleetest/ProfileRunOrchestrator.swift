@@ -71,7 +71,7 @@ enum ProfileRunOrchestrator {
         log: @escaping @Sendable (String) -> Void
     ) -> RunOrchestrator {
         return RunOrchestrator(
-            project: project, workers: workers,
+            project: project, workspaceRoot: resolved.effectiveWorkspaceRoot, workers: workers,
             settings: ScenarioExecutionSettings(resolved),
             reportDir: reportDir, recorder: recorder,
             recordingConfig: recordingConfig(resolved: resolved, recorder: recorder),

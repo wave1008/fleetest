@@ -77,7 +77,7 @@ public enum ComposePolicy {
         var realpaths: [String: String] = [:]
         let services = ComposePath("services")
 
-        if spec.services.isEmpty {
+        if spec.services.isEmpty && spec.fakes.isEmpty {
             refusals.append(.invalidValue(path: services, reason: "at least one service is required"))
         }
         if context.scriptsRootIsSymlink || context.dataRootIsSymlink {
@@ -174,6 +174,24 @@ public enum ComposePolicy {
             if let cpus = svc.cpus, !(cpus.isFinite && cpus > 0) {
                 refusals.append(.resourceLimitInvalid(path: base.append(key: "cpus"),
                                                       reason: "must be a finite number greater than 0"))
+            }
+        }
+
+        let serviceNames = Set(spec.services.map(\.name))
+        for fake in spec.fakes {
+            let path = ComposePath("x-fleetest-fakes").append(key: fake.name)
+            if serviceNames.contains(fake.name) {
+                refusals.append(.invalidValue(path: path, reason: "the name is already used by a service"))
+            }
+            if let hostIP = fake.hostIP, hostIP != "127.0.0.1" { refusals.append(.hostIPNotLoopback(path: path)) }
+            if !validPorts.contains(fake.hostPort) {
+                refusals.append(.invalidValue(path: path, reason: "port is out of range 1-65535"))
+            }
+            if context.reservedHostPorts.contains(where: { $0.contains(fake.hostPort) }) {
+                refusals.append(.hostPortReserved(path: path, port: fake.hostPort))
+            }
+            if !publishedHost.insert("tcp:\(fake.hostPort)").inserted {
+                refusals.append(.invalidValue(path: path, reason: "host port is published twice"))
             }
         }
 

@@ -62,6 +62,18 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [The visibility check passes without reading when the frame has light and dark variation](../testclass/text_visibility_check.md#limitations) — text covered by a panel that is not in the element tree, blurred, half-drawn or cut-off text passes even though it cannot be read.
 - [Decorative images inside a component are not in the iOS inapp-boost tree](../commands/existence_assertion.md#notes) — the magnifying glass in a search bar and the like appear only in the xcuitest mode tree (MCP screen operations and the like) and fail with `element not found` in the real run. Check the component itself.
 
+### fake
+- [Within a fake's paths the real server is not verified](../commands/fake.md#notes) — The scenario stays green even when the shape of the real response changes; combine it with runs that use `fakes: false`.
+- [Every request within a fake's paths needs an f.on](../commands/fake.md#notes) — A missing one gets a 501 and fails the scenario; take over only the paths you need.
+- [Write fake before the step that sends the request](../commands/fake.md#notes) — Until then requests go to the real server; a `fake` that received no request only warns.
+- [In a dry-run, the state of a fake stays at its initial value](../commands/fake.md#notes) — reading an element of an empty array crashes. Use `first` or `count`.
+- [clearStubs() does not remove a fake](../commands/fake.md#notes) — The `fake` and its state remain until the scenario ends.
+- [A fake's state is not carried to the next scenario](../commands/fake.md#notes) — Each scenario prepares it with the initial `state` or `update`.
+- [With fakes: false, a line that reads state or calls update fails](../commands/fake.md#notes) — Verify the result on the screen, or wrap the line in `isEnabled`.
+- [Commands cannot be used inside a fake block](../commands/fake.md#notes) — At most 30 seconds, bodies up to 8 MiB; an error fails the scenario.
+- [With a cache, no request reaches the fake](../commands/fake.md#notes) — Start without the WebView cache or the device's image cache.
+- [fake works on the same devices and traffic as stub](../commands/fake.md#notes) — Not on physical devices, HTTPS or external servers; the app is terminated when the scenario ends.
+
 ### Find by image (findImage, findImages, existImage)
 - [Distance is recorded](../commands/find_image.md#notes) — read the recorded distance and number of candidates to choose `threshold`.
 - [Same-shape parts differing only in text](../commands/find_image.md#notes) — a different row can be grabbed under the default `threshold` (0.15); check distances and tighten it, for example 0.03.
@@ -214,6 +226,15 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [Keyboard state is a separate assertion](../commands/press_enter_hide_keyboard.md#notes) — verify whether it is showing with the keyboard assertions.
 - [`settle: false` skips the settle wait](../commands/press_enter_hide_keyboard.md#notes) — the next step may see a moving screen; use it only when the next step does not depend on final positions.
 
+### recordRequests, receivedRequests
+- [Requests before recording started are not returned](../commands/received_requests.md#notes) — Write `recordRequests()` (or a `stub` / `fake`) before the step that sends the request; with none of them the scenario fails.
+- [Right after an operation the request may not have arrived](../commands/received_requests.md#notes) — Call `receivedRequests` after checking the result on the screen.
+- [Verifying zero requests passes with a misspelled path too](../commands/received_requests.md#notes) — Also verify a case where the same expression finds at least one.
+- [Requests that a `stub` cut off are counted too](../commands/received_requests.md#notes) — Every request the app sent is recorded, whatever the response was.
+- [`receivedRequests` is always 0 in a dry-run](../commands/received_requests.md#notes) — Using `first` or `last` does not fail in a dry-run.
+- [Recorded bodies are limited to 8 MiB each and 32 MiB per scenario](../commands/received_requests.md#notes) — Requests over the limit are still counted, but reading their body fails the scenario.
+- [receivedRequests works on the same devices and traffic as stub](../commands/received_requests.md#notes) — Not on physical devices, HTTPS or external servers; the scenario's own `httpRequest` is not recorded.
+
 ### repeatWhileCanSelect, doUntilTrue
 - [`maxLoopCount:` is only a cap](../commands/repeat.md#notes) — it stops a runaway loop and is not an assertion that the loop ran a specific number of times.
 - [To wait for appear/disappear, do not loop](../commands/repeat.md#notes) — use `waitForDisplay` / `waitForClose` or `waitSeconds:` instead of `doUntilTrue`; they already poll and record one step.
@@ -275,9 +296,15 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [Write stub before the step that sends the request](../commands/stub.md#notes) — Written later, the run can stay green against the real response; an unused replacement only warns.
 - [times counts requests](../commands/stub.md#notes) — An app may call the same API several times, so verify retry by restoring with `clearStubs()` before tapping the retry button.
 - [Choose delaySeconds against the app's own network timeout](../commands/stub.md#notes) — Beyond it the app treats the request as failed, so the data never appears after the loading state.
-- [stub covers HTTP/1.x only](../commands/stub.md#notes) — HTTPS and gRPC are out of scope; WebSocket is passed through. Publish SMTP or database ports from a service without `x-fleetest-stub`.
+- [stub covers HTTP/1.x only](../commands/stub.md#notes) — HTTPS and gRPC are out of scope; WebSocket is passed through unless its path matches. Publish SMTP or database ports from a service without `x-fleetest-stub`.
 - [With a cache, stub is not used](../commands/stub.md#notes) — With the WebView cache or the device's image cache, no request is sent at all.
 - [stub may fail on an Emulator that was already running](../commands/stub.md#notes) — Stop it with `fleetest devices down --profile <run profile>` and run again.
+- [Commands cannot be used inside a stub block](../commands/stub.md#notes) — Write only the code that makes the response; at most 30 seconds.
+- [Bodies in a stub block are limited to 8 MiB](../commands/stub.md#notes) — The limit applies to the request and the response each.
+- [The app is terminated after a scenario that used stub or fake](../commands/stub.md#notes) — So that late traffic does not get into the next scenario; not in a `@RunInOrder` class.
+- [A replaced response the app saved on the device stays for the next scenario](../commands/stub.md#notes) — Start with `clearAppData()` when that matters.
+- [stub also applies to another app on the same device](../commands/stub.md#notes) — The same request to the same server cannot be told apart by app.
+- [stub does not tell services apart](../commands/stub.md#notes) — when several services with `x-fleetest-stub` use the same path, requests to any of them are replaced.
 
 ### suppressHandler, useHandler, disableHandler, enableHandler
 - [Prefer the block form `suppressHandler { }`](../commands/suppress_handler.md#notes) — automatic closing is restored even when a step inside fails.

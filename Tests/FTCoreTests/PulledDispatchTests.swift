@@ -203,7 +203,7 @@ final class PulledDispatchTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         let orchestrator = RunOrchestrator(
-            project: TestProject(name: "Pulled", rootURL: root), workers: [],
+            project: TestProject(name: "Pulled", rootURL: root), workspaceRoot: TestProject(name: "Pulled", rootURL: root).rootURL, workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
             progressHistory: LPTHistory(projectRoot: root, runs: 1), clearResidualSystemAlert: nil, prepareBeforeScenario: nil)
@@ -226,7 +226,7 @@ final class PulledDispatchTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         let orchestrator = RunOrchestrator(
-            project: TestProject(name: "Pulled", rootURL: root), workers: [],
+            project: TestProject(name: "Pulled", rootURL: root), workspaceRoot: TestProject(name: "Pulled", rootURL: root).rootURL, workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"),
             progressHistory: LPTHistory(projectRoot: root, runs: 1), clearResidualSystemAlert: nil, prepareBeforeScenario: nil)

@@ -1,5 +1,5 @@
 // StubRule.swift
-// スタブ(`stub("GET /path", …)`)の宣言・照合・台の表。純粋(ソケット・時刻に触れない)。中継(StubProxy)と制御の口(StubControl)が使う。
+// サーバーの代役(`stub("GET /path", …)`・`fake("/path*", …)`)の宣言・照合・台の表。純粋(ソケット・時刻に触れない)。中継(StubProxy)と制御の口(StubControl)が使う。
 
 import Foundation
 
@@ -41,17 +41,32 @@ public struct StubEndpoint: Codable, Sendable, Equatable {
         return isPrefix ? subject.hasPrefix(path) : subject == path
     }
 
-    static func pathOnly(_ target: String) -> String {
+    /// どちらにも当たるパスがあるか(メソッドは見ない)
+    public func overlaps(_ other: StubEndpoint) -> Bool {
+        switch (isPrefix, other.isPrefix) {
+        case (true, true): return path.hasPrefix(other.path) || other.path.hasPrefix(path)
+        case (true, false): return other.path.hasPrefix(path)
+        case (false, true): return path.hasPrefix(other.path)
+        case (false, false): return path == other.path
+        }
+    }
+
+    /// 相手のパスを全部覆うか(メソッドは見ない)
+    public func covers(_ other: StubEndpoint) -> Bool {
+        isPrefix ? other.path.hasPrefix(path) : !other.isPrefix && other.path == path
+    }
+
+    public static func pathOnly(_ target: String) -> String {
         target.firstIndex(of: "?").map { String(target[..<$0]) } ?? target
     }
 }
 
 public struct StubDeclarationError: Error, Sendable, Equatable {
     public let message: String
-    init(_ message: String) { self.message = message }
+    public init(_ message: String) { self.message = message }
 }
 
-/// 検査済みの宣言1つ。`status` と `body` が両方 nil = 応答は本物のサーバーのまま(`delaySeconds` だけ遅らせる)
+/// 検査済みの宣言1つ。`status`・`body`・`handler` が全部 nil で `disconnect` でもない = 応答は本物のサーバーのまま(`delaySeconds` だけ遅らせる)
 public struct StubRule: Codable, Sendable, Equatable {
     /// 書いたとおりの綴り(報告に使う)
     public let text: String
@@ -60,13 +75,17 @@ public struct StubRule: Codable, Sendable, Equatable {
     public let body: String?
     public let delaySeconds: Double
     public let times: Int?
+    /// 応答を返さずに接続を切る
+    public let disconnect: Bool
+    /// 応答を作るシナリオのブロックの番号
+    public let handler: Int?
 
     /// 応答を差し替えるなら、その状態コード
     public var replyStatus: Int? { status ?? (body == nil ? nil : 200) }
 
     /// 宣言の検査(dry-run と実行で同じ)
     public static func make(_ text: String, status: Int?, body: String?, delaySeconds: Double,
-                            times: Int?) -> Result<StubRule, StubDeclarationError> {
+                            times: Int?, disconnect: Bool = false, handler: Int? = nil) -> Result<StubRule, StubDeclarationError> {
         let endpoint: StubEndpoint
         switch StubEndpoint.parse(text) {
         case .success(let value): endpoint = value
@@ -80,14 +99,18 @@ public struct StubRule: Codable, Sendable, Equatable {
             return .failure(.init("delaySeconds must be 0 or greater"))
         }
         if let times, times < 1 { return .failure(.init("times must be 1 or greater (got \(times))")) }
-        guard status != nil || body != nil || delaySeconds > 0 else {
-            return .failure(.init("nothing to change: give status, body or delaySeconds"))
+        if disconnect, status != nil || body != nil {
+            return .failure(.init("disconnect returns no response, so it cannot be combined with status or body"))
+        }
+        guard status != nil || body != nil || delaySeconds > 0 || disconnect || handler != nil else {
+            return .failure(.init("nothing to change: give status, body, delaySeconds, disconnect or a block"))
         }
         if let body, looksLikeJSON(body), !isJSON(body) {
             return .failure(.init("body starts like JSON but is not valid JSON"))
         }
         return .success(StubRule(text: text, endpoint: endpoint, status: status, body: body,
-                                 delaySeconds: delaySeconds, times: times))
+                                 delaySeconds: delaySeconds, times: times,
+                                 disconnect: disconnect, handler: handler))
     }
 
     static func looksLikeJSON(_ body: String) -> Bool {
@@ -99,13 +122,40 @@ public struct StubRule: Codable, Sendable, Equatable {
         (try? JSONSerialization.jsonObject(with: Data(body.utf8), options: [.fragmentsAllowed])) != nil
     }
 
-    /// `GET /x → 500, after 3s, first 1 request(s)`
+    /// `GET /x → 500, delayed 3s, first 1 request(s) only`
     public var summary: String {
-        var parts = [replyStatus.map { "\($0)" } ?? "the real response"]
-        if delaySeconds > 0 { parts.append("after \(FTSeconds.format(delaySeconds))s") }
+        var parts = [disconnect ? "disconnect" : handler != nil ? "made by the block" : replyStatus.map { "\($0)" } ?? "same response"]
+        if delaySeconds > 0 { parts.append("delayed \(FTSeconds.format(delaySeconds))s") }
         if let times { parts.append("first \(times) request(s) only") }
         return "\(text) → " + parts.joined(separator: ", ")
     }
+}
+
+/// `fake` の宣言1つ(範囲だけ。処理と状態はシナリオのプロセスが持つ)
+public struct StubFake: Codable, Sendable, Equatable {
+    public let name: String
+    /// 書いたとおりの綴り
+    public let paths: [String]
+    public let ranges: [StubEndpoint]
+    public let handler: Int
+
+    public static func make(paths: [String], name: String, handler: Int) -> Result<StubFake, StubDeclarationError> {
+        guard !paths.isEmpty else { return .failure(.init("give at least one path, for example fake(\"/api/v1/cart*\", state: …)")) }
+        var ranges: [StubEndpoint] = []
+        for path in paths {
+            guard !path.contains(where: \.isWhitespace) else {
+                return .failure(.init("write the path only, without the method: \"\(path)\" (a fake answers every method of its paths)"))
+            }
+            guard !path.contains("?") else { return .failure(.init("a fake's path cannot contain a query: \"\(path)\"")) }
+            switch StubEndpoint.parse("* " + path) {
+            case .success(let range): ranges.append(range)
+            case .failure(let error): return .failure(error)
+            }
+        }
+        return .success(StubFake(name: name, paths: paths, ranges: ranges, handler: handler))
+    }
+
+    func answers(target: String) -> Bool { ranges.contains { $0.matches(method: "*", target: target) } }
 }
 
 /// シナリオの終わりに返す事実。
@@ -115,13 +165,40 @@ public struct StubReport: Codable, Sendable, Equatable {
         public let used: Int
         public init(rule: StubRule, used: Int) { self.rule = rule; self.used = used }
     }
+    public struct FakeEntry: Codable, Sendable, Equatable {
+        public let fake: StubFake
+        /// 直接応えた回数
+        public let replies: Int
+        /// 応答を求められた回数(`stub` の下で使われた分を含む)
+        public let consulted: Int
+    }
     /// 宣言の順(解除した分も含む)
     public var entries: [Entry] = []
+    public var fakes: [FakeEntry] = []
     /// このデバイスから来たリクエスト(重複なし・来た順の末尾 `StubTable.seenLimit` 件。クエリの値は伏せる)
     public var seen: [String] = []
     /// どのデバイスのものか分からず、応答せずに切った接続の数
     public var dropped = 0
+    /// 手を加えずに本物のサーバーへ流した数
+    public var real = 0
+    /// 本物のサーバーが無い待ち受けで、何にも当たらず 502 を返したリクエスト(重複なし)
+    public var unserved: [String] = []
     public init() {}
+
+    /// 宣言が無ければ nil
+    public var usage: StubUsage? {
+        guard !entries.isEmpty || !fakes.isEmpty else { return nil }
+        return StubUsage(stubs: entries.count, fakes: fakes.map(\.fake.name),
+                         stubReplies: entries.reduce(0) { $0 + $1.used }, fakeReplies: fakes.reduce(0) { $0 + $1.replies },
+                         realReplies: real)
+    }
+}
+
+/// 1つのリクエストの行き先。`rule` が先に応え、`fake` はその下で本物のサーバーの代わりをする
+struct StubRoute: Equatable {
+    let session: Int
+    var rule: StubRule?
+    var fake: StubFake?
 }
 
 /// デバイスごとの宣言と実績。スレッド安全性は持ち主(`LockedValue`)が守る
@@ -129,15 +206,24 @@ struct StubTable {
     /// 報告に載せるリクエストの種類の上限(件)。使われなかったスタブの綴りの誤りを見比べられる量で、画面1〜2枚ぶんの API を覆う。
     /// 超えたら古いものから落とす
     static let seenLimit = 20
-
-    enum Decision: Equatable { case forward, apply(StubRule) }
+    /// 1シナリオで控える本文の合計の上限(バイト)。`receivedRequests` の1行(`StubLineChannel.lineLimitBytes`)に base64 で収まる量。
+    /// 超えた分は本文だけを控えない(`bodyOmitted`。読むとシナリオが失敗する)
+    static let recordedBytesLimit = 32 * 1024 * 1024
 
     private struct Active { let rule: StubRule; var used = 0; var cleared = false }
-    private struct Session { let device: StubDevice; var rules: [Active] = []; var seen: [String] = []; var dropped = 0 }
+    private struct ActiveFake { let fake: StubFake; var replies = 0; var consulted = 0 }
+    private struct Session {
+        let device: StubDevice
+        var rules: [Active] = [], fakes: [ActiveFake] = []
+        var seen: [String] = [], unserved: [String] = []
+        var dropped = 0, real = 0
+        var recorded: [StubHTTPRequest] = [], recordedBytes = 0
+    }
     private var sessions: [Int: Session] = [:]
     private var nextID = 1
 
     var hasSessions: Bool { !sessions.isEmpty }
+    func isOpen(_ id: Int) -> Bool { sessions[id] != nil }
 
     mutating func open(device: StubDevice) -> Int {
         defer { nextID += 1 }
@@ -147,7 +233,9 @@ struct StubTable {
 
     mutating func close(_ id: Int) { sessions[id] = nil }
     mutating func add(_ rule: StubRule, to id: Int) { sessions[id]?.rules.append(Active(rule: rule)) }
+    mutating func add(_ fake: StubFake, to id: Int) { sessions[id]?.fakes.append(ActiveFake(fake: fake)) }
 
+    /// `stub` だけをやめる(fake とその状態は残る)
     mutating func clear(_ id: Int) {
         guard let count = sessions[id]?.rules.count else { return }
         for index in 0..<count { sessions[id]?.rules[index].cleared = true }
@@ -157,37 +245,65 @@ struct StubTable {
         var report = StubReport()
         guard let session = sessions[id] else { return report }
         report.entries = session.rules.map { .init(rule: $0.rule, used: $0.used) }
+        report.fakes = session.fakes.map { .init(fake: $0.fake, replies: $0.replies, consulted: $0.consulted) }
         report.seen = session.seen
         report.dropped = session.dropped
+        report.real = session.real
+        report.unserved = session.unserved
         return report
     }
 
-    /// 後から宣言したものが先。`times` を使い切ったもの・解除したものは飛ばす
-    mutating func decide(device: StubDevice, method: String, target: String) -> Decision {
-        var decision = Decision.forward
-        for id in sessions.keys.sorted(by: >) where sessions[id]?.device == device {
-            note(id, method: method, target: target)
-            guard decision == .forward, let rules = sessions[id]?.rules else { continue }
-            for index in rules.indices.reversed() {
-                let active = rules[index]
-                guard !active.cleared, active.used < (active.rule.times ?? .max),
-                      active.rule.endpoint.matches(method: method, target: target) else { continue }
-                sessions[id]?.rules[index].used += 1
-                decision = .apply(active.rule)
-                break
-            }
+    /// nil = このデバイスのシナリオが居ない。`stub` は後から宣言したものが先(`times` を使い切ったもの・解除したものは飛ばす)。
+    /// 通常は1台に1シナリオ。同じ台に複数居れば新しいシナリオのものだけを見る(控えも混ぜない)
+    mutating func route(device: StubDevice, method: String, target: String) -> StubRoute? {
+        guard let id = sessions.keys.filter({ sessions[$0]?.device == device }).max(), let session = sessions[id] else { return nil }
+        Self.note("\(method) " + Self.hidingQueryValues(target), in: &sessions[id]!.seen)
+        var route = StubRoute(session: id)
+        route.fake = session.fakes.first { $0.fake.answers(target: target) }?.fake
+        for (index, active) in session.rules.enumerated().reversed() {
+            guard !active.cleared, active.used < (active.rule.times ?? .max),
+                  active.rule.endpoint.matches(method: method, target: target) else { continue }
+            sessions[id]?.rules[index].used += 1
+            route.rule = active.rule
+            break
         }
-        return decision
+        if let fake = route.fake, route.rule == nil, let index = session.fakes.firstIndex(where: { $0.fake == fake }) {
+            sessions[id]?.fakes[index].replies += 1
+        }
+        return route
     }
 
+    mutating func noteConsulted(_ fake: StubFake, in id: Int) {
+        guard let index = sessions[id]?.fakes.firstIndex(where: { $0.fake == fake }) else { return }
+        sessions[id]?.fakes[index].consulted += 1
+    }
+
+    mutating func noteReal(_ id: Int) { sessions[id]?.real += 1 }
+    mutating func noteUnserved(_ id: Int, method: String, target: String) {
+        guard sessions[id] != nil else { return }
+        Self.note("\(method) " + Self.hidingQueryValues(target), in: &sessions[id]!.unserved)
+    }
     mutating func noteDropped() { for id in sessions.keys { sessions[id]?.dropped += 1 } }
 
-    private mutating func note(_ id: Int, method: String, target: String) {
-        let line = "\(method) " + Self.hidingQueryValues(target)
-        guard var seen = sessions[id]?.seen, !seen.contains(line) else { return }
-        seen.append(line)
-        if seen.count > Self.seenLimit { seen.removeFirst() }
-        sessions[id]?.seen = seen
+    mutating func record(_ request: StubHTTPRequest, in id: Int) {
+        guard let used = sessions[id]?.recordedBytes else { return }
+        if used + request.body.count > Self.recordedBytesLimit {
+            sessions[id]?.recorded.append(StubHTTPRequest(method: request.method, target: request.target, headers: request.headers,
+                                                          body: Data(), bodyOmitted: true))
+        } else {
+            sessions[id]?.recordedBytes += request.body.count
+            sessions[id]?.recorded.append(request)
+        }
+    }
+
+    func received(_ endpoint: StubEndpoint, in id: Int) -> [StubHTTPRequest] {
+        (sessions[id]?.recorded ?? []).filter { endpoint.matches(method: $0.method, target: $0.target) }
+    }
+
+    private static func note(_ line: String, in list: inout [String]) {
+        guard !list.contains(line) else { return }
+        list.append(line)
+        if list.count > seenLimit { list.removeFirst() }
     }
 
     /// クエリの値はトークン等を含みうるので載せない(名前だけ残す)

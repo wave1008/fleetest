@@ -97,6 +97,10 @@ class SignInExample {
 - To prepare test data through an API, use `httpRequest(url, method:, headers:, body:)` and check the response's
   `status` / `text` / `json` with `thisIs`. localhost is reachable as is; external hosts only when they are in that
   Mac's `sandbox.allowedDomains` ([Network access from scenarios](../writing/network_access.md)).
+- For responses the real server cannot produce (errors, delays), use `stub`; for state that spans several requests, use
+  `fake`. When in doubt, consider the real server, then `stub`, then `fake` ([how to choose](../commands/stub.md)). Both
+  work only inside a scenario, not in `ft_batch`. The `[STUB]` / `[FAKE]` lines in the result of `ft_run_scenario` show
+  during which step they replied.
 - Do not declare a `var` at file level (Swift 6 rejects it at compile time). Each `@Test` runs in its own process, so
   values do not carry over; to pass a value between tests, use `writeRunMemo` / `readRunMemo` (`writeMemo` / `readMemo` live only within one test function).
 

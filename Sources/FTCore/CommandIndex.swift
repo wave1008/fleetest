@@ -60,6 +60,9 @@ public enum DSLCommandIndex {
         "addMedia": [.iosPhysical],
         "stub": [.iosPhysical],
         "clearStubs": [.iosPhysical],
+        "fake": [.iosPhysical],
+        "recordRequests": [.iosPhysical],
+        "receivedRequests": [.iosPhysical],
     ]
 
     /// 索引に載せない `public func`(マクロが生成する呼び出し口で、利用者は書かない)
@@ -576,17 +579,36 @@ public enum DSLCommandIndex {
                   + " data, text, json). 4xx/5xx is not a failure (check status); a bad URL, a connection error or no"
                   + " response within waitSeconds fails the scenario. Goes through the sandbox proxy, so the host must be"
                   + " in allowedDomains. Dry-run sends nothing and returns status 0."),
-        .init("stub", "data", "stub(\"METHOD /path\", status:, body:, delaySeconds:, times:)",
+        .init("stub", "data", "stub(\"METHOD /path\", status:, body:, delaySeconds:, times:, disconnect:) / stub(\"METHOD /path\") { request in response }",
               "Replaces the server's response to the app's request for this device until the scenario ends (error, delay, any JSON),"
                   + " to test what the app does then. Needs x-fleetest-stub: true on the service in workspace/scripts/compose.yaml;"
                   + " the app needs no change. Write it before the step that sends the request. METHOD can be *, a trailing * in the"
                   + " path matches the rest, the query is ignored unless written. status alone = empty body, body alone = 200,"
                   + " delaySeconds alone = the real response, late. times: replaces only the first N requests (an app may send the same"
-                  + " request more than once: for fail-then-retry use clearStubs() instead). Among matching stubs the last one written"
+                  + " request more than once: for fail-then-retry use clearStubs() instead). disconnect: true cuts the connection"
+                  + " without a response. The block form edits the real response: var r = request.forward();"
+                  + " r.json[\"stock\"] = 0; return r (or return .json([...]) / .status(204) / .disconnect); a missing key fails the"
+                  + " scenario. A stub keeps no state: use fake for that. Among matching stubs the last one written"
                   + " wins. A stub never used is warned about. Fails when no relay is running, and on physical devices."),
         .init("clearStubs", "data", "clearStubs()",
               "Removes every stub of this scenario, so later requests get the server's real responses (e.g. before tapping Retry)."
-                  + " Not needed at the end: they disappear with the scenario."),
+                  + " A fake and its state stay. Not needed at the end: they disappear with the scenario."),
+        .init("fake", "data", "fake(\"/path*\", ..., state: MyState(), name:) { f in f.on(\"METHOD /path\") { request, state in response } }",
+              "Replaces a part of the server with a stand-in that keeps state across requests (cart, orders, a payment service)"
+                  + " until the scenario ends. Every request to its paths is answered by the fake and never reaches the real server;"
+                  + " one without a matching f.on fails the scenario. Change state in the block (it is inout) and return"
+                  + " .json([...], status:), .text, .status(204) or .disconnect. Read a copy with let shop = fake(...); shop.state,"
+                  + " change it with shop.update { $0... }. The state survives an app restart and clearAppData(). A stub on the same path"
+                  + " answers first. Needs x-fleetest-stub: true on the service, or x-fleetest-fakes for an address without a real"
+                  + " server, in workspace/scripts/compose.yaml. Prefer the real server, then stub, then fake. The run profile's"
+                  + " fakes: false turns fakes off."),
+        .init("recordRequests", "data", "recordRequests()",
+              "Starts recording the requests the app sends, for receivedRequests. Not needed when the scenario already uses stub or fake."
+                  + " Needs x-fleetest-stub: true on the service."),
+        .init("receivedRequests", "data", "receivedRequests(\"METHOD /path\")",
+              "Returns the requests that arrived from this device since recording started (stub, fake or recordRequests), oldest first,"
+                  + " to verify what the app sent: orders.count.thisIs(1); orders.last.json[\"quantity\"].int.thisIs(2). Call it after the"
+                  + " screen shows the result of the request. Fails when recording has not started."),
 
         // MARK: files (folders a scenario may write to; the sandbox allows nothing else)
         .init("TestLog.directoryForLog", "files", "TestLog.directoryForLog",

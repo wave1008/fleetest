@@ -35,15 +35,9 @@ struct ServicesCommand: AsyncParsableCommand {
         } else if names.isEmpty {
             throw ValidationError("this project has no run profiles (profiles/runs/*.json); services need one to find the workspace")
         } else {
-            // 作業フォルダの比較は軽い読み(デバイス・アプリを解かない = 無効のデバイスしか無いプロファイルでも答える)。
-            // `effectiveWorkspaceRoot` は読めない JSON を黙って既定の作業フォルダに倒すので、読めるかを先に確かめる
+            // 作業フォルダの比較は軽い読み(デバイス・アプリを解かない = 無効のデバイスしか無いプロファイルでも答える)
             _ = try defaultProfile(names: names) { name in
-                Result {
-                    let url = testProject.runsDir.appendingPathComponent("\(name).json")
-                    _ = try JSONDecoder().decode(RunProfileDocument.self, from: Data(contentsOf: url))
-                    return ServicesFacts.workspaceRealpath(
-                        ServicesWorkspace(root: ProfileResolver.effectiveWorkspaceRoot(project: testProject, runName: name)))
-                }
+                Result { try ProfileResolver.declaredWorkspaceRealpath(project: testProject, runName: name) }
             }
             // 同じ作業フォルダと確かめた後は、丸ごと解けるもの(名前順で最初)を使う。全部解けなければ最初の理由
             var picked: ResolvedProfile?
@@ -549,6 +543,11 @@ struct ServicesCommand: AsyncParsableCommand {
                 }
             }
 
+            if ServicesFacts.declaresOnlyFakes(target.workspace),
+               entries.compactMap(\.lease).allSatisfy({ $0.runtime == ServicesLease.noRuntime }) {
+                ConsoleOut.out("runtime: none (stand-in relays only; no containers)")
+                return
+            }
             do {
                 let cli = try ServicesCommand.runtime(for: entries)
                 ConsoleOut.out("runtime: \(cli.runtime.kind.rawValue) (\(cli.runtime.executable))")
@@ -793,7 +792,16 @@ struct ServicesCommand: AsyncParsableCommand {
         /// 1組の控えの接続先にある接頭辞の資源を消す。failed が空なら消し終えた
         private func sweepRuntime(of group: [ServicesLeaseEntry], target: Target, force: Bool) throws
             -> (listing: Listing, failed: [String]) {
-            var cli = try ServicesCommand.runtime(for: group)
+            let nothing = (listing: Listing(), failed: [String]())
+            if !group.isEmpty, group.allSatisfy({ $0.lease?.runtime == ServicesLease.noRuntime }) { return nothing }
+            var cli: RuntimeCLI
+            do {
+                cli = try ServicesCommand.runtime(for: group)
+            } catch {
+                // 控えが無く、宣言も代役だけなら、ランタイムが無い機械では消す資源が無い
+                if group.isEmpty, ServicesFacts.declaresOnlyFakes(target.workspace) { return nothing }
+                throw error
+            }
             var listing = ServicesCommand.list(cli: cli, prefix: target.prefix)
             if listing.unreachable, !group.isEmpty {
                 let settings = try ServicesSettings.load()

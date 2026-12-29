@@ -193,6 +193,8 @@ public struct ScenarioEvent: Codable, Sendable {
     /// kind == scenarioFinished: 緑で終わったが、途中でアプリが居なくなっていた(見たステップが無い)事実の1行ずつ(英文。無いときはキーごと省略)。
     /// 親は `ScenarioRunRecord.appLossNotices` へ畳む
     public var appLossNotices: [String]?
+    /// kind == scenarioFinished: サーバーの代役(stub / fake)を使った事実。宣言が無いシナリオではキーごと省略
+    public var stubUsage: StubUsage?
 
     public init(kind: String) {
         self.kind = kind
@@ -409,6 +411,12 @@ public enum ScenarioHeaderLayout {
         return lines
     }
 
+    /// 結果の行の末尾に付ける代役の印(` [STUB][FAKE]`)。使っていなければ空 = 行は変わらない
+    public static func standInSuffix(_ usage: StubUsage?) -> String {
+        guard let marks = usage?.marks, !marks.isEmpty else { return "" }
+        return " \(marks)"
+    }
+
     /// シナリオ終了の行(`S0010: ✅ passed` と `report: <path>`)。method は開始の見出しと同じ分け方
     public static func finishLines(for event: ScenarioEvent) -> [String] {
         let scenario = event.scenario ?? ""
@@ -416,7 +424,7 @@ public enum ScenarioHeaderLayout {
         let outcome = event.notApplicableReason != nil ? "⏭ skipped (not applicable)"
             : event.passed == true ? "✅ passed"
             : event.resultDiscardedReason.map { "🗑 result discarded: \($0)" } ?? "❌ failed"
-        var lines = ["\(method): \(outcome)"]
+        var lines = ["\(method): \(outcome)\(standInSuffix(event.stubUsage))"]
         if let report = event.reportPath { lines.append("report: \(report)") }
         return lines
     }

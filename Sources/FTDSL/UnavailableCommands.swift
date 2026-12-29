@@ -318,3 +318,9 @@ public func resetStubs() { fatalError() }
 
 @available(*, unavailable, message: "group was removed. Write procedure(name) { ... } instead (the run log and report show the same single line with its name)")
 public func group(_ title: String, file: StaticString = #filePath, line: UInt = #line, _ body: () -> Void) { fatalError() }
+
+@available(*, unavailable, message: "fleetest spells this fake(\"/path*\", state: MyState()) { f in f.on(\"GET /path\") { request, state in .json([...]) } }")
+public func fakeServer(_ paths: String...) { fatalError() }
+
+@available(*, unavailable, message: "fleetest spells this receivedRequests(\"POST /path\")")
+public func capturedRequests(_ request: String) -> ReceivedRequests { fatalError() }

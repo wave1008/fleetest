@@ -69,8 +69,12 @@ The syntax is the same as compose.
   `healthcheck`, `stop_grace_period`, `working_dir`, `user`, `mem_limit`, `cpus`, `tmpfs`, `init`, `platform`,
   `labels`, `networks`.
 - `x-fleetest-stub: true` under `services.<name>` (fleetest's own): lets a scenario replace that service's responses with
-  [`stub`](../commands/stub.md). The service must publish a TCP port under `ports`.
-- Top level: `networks` and `volumes`. `version` and `x-*` are ignored (fleetest prints one line saying so). `x-fleetest-stub` has no effect at the top level.
+  [`stub`](../commands/stub.md) or [`fake`](../commands/fake.md), and verify
+  [the requests that arrived](../commands/received_requests.md). The service must publish a TCP port under `ports`.
+- `x-fleetest-fakes` at the top level (fleetest's own): stands in for a service that has no real server. Write a name and the
+  address to listen on, as in `payment: "127.0.0.1:9090"`. No container is started; fleetest itself listens
+  ([A service with no real server](../commands/fake.md#a-service-with-no-real-server)).
+- Top level: `networks` and `volumes`. `version` and any `x-*` that does not start with `x-fleetest-` are ignored (fleetest prints one line saying so). `x-fleetest-fakes` is the only `x-fleetest-` key allowed here; anything else, such as `x-fleetest-stub`, is an error.
 - **What you cannot write**: `restart`, `privileged`, `cap_add`, `network_mode`, `extra_hosts`, a bind of an arbitrary
   host path (you can bind only below `scripts/` and `data/`; `scripts/` is read-only) and external networks. With Apple Container you cannot declare extra networks (`networks`) either. An
   unknown key or type is refused with the offending part named, and the run does not start.

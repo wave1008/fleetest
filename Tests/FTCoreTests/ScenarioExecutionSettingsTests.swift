@@ -13,6 +13,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
         XCTAssertEqual(settings.containerInference, true)
         XCTAssertEqual(settings.fastSwipe, true)
         XCTAssertEqual(settings.fastReplace, true)
+        XCTAssertEqual(settings.fakes, true)
         XCTAssertEqual(settings.tunables, RunTunables())
         XCTAssertNil(settings.scenarioTimeout)
         XCTAssertNil(settings.profileName)
@@ -60,7 +61,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
             defaultTimeout: 12.5,
             scenarioTimeout: 42,
             recordBitrateKbps: 2500,
-            orientation: .landscape, appearance: .dark, textSize: .extraLarge)
+            orientation: .landscape, appearance: .dark, textSize: .extraLarge, fakes: false)
         // findImagePrewarm はプロファイルの設定ではない(MCP が呼び出しごとに切る = MCPServer.withoutFMAndVision)
         assertNoFieldStaysDefault(ScenarioExecutionSettings(nonDefault), excluding: ["profileName", "findImagePrewarm", "variants"])  // variants はプロファイルの欄(profile-less に無い)
     }
@@ -79,7 +80,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
     /// `ResolvedProfile` の memberwise init は internal なので `@testable import FTCore` で触る
     /// (ResolvedProfileDeviceScopeTests.swift と同じ手段)
     func testResolvedProfileMappingCarriesEveryField() {
-        let profile = ResolvedProfile(
+        var profile = ResolvedProfile(
             project: TestProject(name: "dummy", rootURL: URL(fileURLWithPath: "/tmp/dummy")),
             runName: "run", appName: "app", apps: [:],
             devices: [],
@@ -97,6 +98,7 @@ final class ScenarioExecutionSettingsTests: XCTestCase {
             recordBitrateKbps: 1500, recordFullResolution: false, warnings: [],
             orientation: .landscape, appearance: .dark, textSize: .extraLarge,
             variants: [ResolvedVariant(name: "dark", appearance: .dark, textSize: .default, orientation: nil)])
+        profile.fakes = false
         assertNoFieldStaysDefault(ScenarioExecutionSettings(profile), excluding: ["findImagePrewarm"])
     }
 }

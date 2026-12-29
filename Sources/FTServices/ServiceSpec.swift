@@ -6,14 +6,30 @@ public struct ServiceSpec: Sendable, Equatable {
     public var services: [ServiceDef]
     public var networks: [NetworkDef]
     public var volumes: [VolumeDef]
+    /// 最上位の `x-fleetest-fakes`(本物が無い相手。コンテナは起こさず中継だけ置く)。記述順
+    public var fakes: [FakeEndpoint]
     /// 無視して通した最上位のキー(`version`・`x-*`)。起動時に1行言うための記録。
     public var ignoredTopLevelKeys: [String]
 
-    public init(services: [ServiceDef], networks: [NetworkDef], volumes: [VolumeDef], ignoredTopLevelKeys: [String]) {
+    public init(services: [ServiceDef], networks: [NetworkDef], volumes: [VolumeDef], ignoredTopLevelKeys: [String],
+                fakes: [FakeEndpoint] = []) {
         self.services = services
         self.networks = networks
         self.volumes = volumes
         self.ignoredTopLevelKeys = ignoredTopLevelKeys
+        self.fakes = fakes
+    }
+}
+
+public struct FakeEndpoint: Sendable, Equatable {
+    public var name: String
+    /// nil = 省略(127.0.0.1 と同じ)
+    public var hostIP: String?
+    public var hostPort: Int
+    public init(name: String, hostIP: String? = nil, hostPort: Int) {
+        self.name = name
+        self.hostIP = hostIP
+        self.hostPort = hostPort
     }
 }
 

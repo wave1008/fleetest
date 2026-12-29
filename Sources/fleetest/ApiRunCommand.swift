@@ -937,6 +937,7 @@ struct ApiRunCommand: AsyncParsableCommand {
         // dry-run はデバイスに触らないので決めない
         let serial = !dryRun && selected.contains(where: { ($0.platform ?? effectivePlatform) == "android" })
             ? try DirectAndroidSerial.resolve(explicit: common.serial, names: .cliRun) : common.serial
+        let workspaceRoot = ProfileResolver.profilelessWorkspaceRoot(project: project)
         // count<=1 は validate() が既に保証済み(--port を2回以上渡すと弾く)
         let effectivePort = ports.first ?? BridgeAPI.defaultPort
         // `--report-dir`/`--default-timeout`/`--scenario-timeout` が優先(run() が両方指定を
@@ -1065,7 +1066,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             let scenarioStart = Date()
             var declaredNotApplicable = false
             let passed = await ScenarioHost.run(
-                project: project, scenarioID: info.id, variant: nil, connection: connection,
+                project: project, scenarioID: info.id, variant: nil, connection: connection, workspaceRoot: workspaceRoot,
                 deviceSession: deviceSessions.session(for: scenarioPlatform),
                 classHasBeforeAll: info.beforeAll,
                 scenarioTimeoutOverride: info.scenarioTimeout,
@@ -1106,7 +1107,7 @@ struct ApiRunCommand: AsyncParsableCommand {
                     ? DriverConnection(platform: "android", serial: serial)
                     : PortDirectIOSTarget(port: effectivePort).connection(simulatorUDID: iosUdid)
                 for outcome in await ScenarioHost.runDeviceTearDowns(
-                    project: project, connection: connection,
+                    project: project, connection: connection, workspaceRoot: workspaceRoot,
                     deviceSession: deviceSessions.session(for: scenarioPlatform),
                     settings: settings, reportDir: reportDirPath, dryRun: dryRun,
                     appPath: nil, appName: nil, appBundleID: common.appID,
@@ -1115,7 +1116,7 @@ struct ApiRunCommand: AsyncParsableCommand {
                 }
             }
             for outcome in await ScenarioHost.runAfterAlls(
-                project: project, shared: deviceSessions.shared,
+                project: project, workspaceRoot: workspaceRoot, shared: deviceSessions.shared,
                 target: { _, platforms in
                     let platform = platforms.sorted().first ?? effectivePlatform
                     return ScenarioHost.LifecycleTarget(
@@ -1148,6 +1149,7 @@ struct ApiRunCommand: AsyncParsableCommand {
         recorder: RunRecorder?, interruptState: RunInterruptState
     ) async throws -> RunOutcome {
         let profileName = resolved.runName
+        let workspaceRoot = resolved.effectiveWorkspaceRoot
         // `--set` の上書きは ProfileResolver.resolve が resolved.fm へ当て済み(二重適用しない)
         let fm = resolved.fm
         // dry-run は FM を使わないため警告(と実呼び出し ~1s)を抑止する
@@ -1252,7 +1254,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             var declaredNotApplicable = false
             var dryRunSteps: [CommandTargetCheck.Step] = []
             let passed = await ScenarioHost.run(
-                project: project, scenarioID: info.id, variant: nil, connection: connection,
+                project: project, scenarioID: info.id, variant: nil, connection: connection, workspaceRoot: workspaceRoot,
                 deviceSession: deviceSessions.session(for: sessionKey),
                 classHasBeforeAll: info.beforeAll,
                 scenarioTimeoutOverride: info.scenarioTimeout,
@@ -1305,7 +1307,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             for key in sessionTargets.keys.sorted() {
                 guard let target = sessionTargets[key] else { continue }
                 for outcome in await ScenarioHost.runDeviceTearDowns(
-                    project: project, connection: target.connection,
+                    project: project, connection: target.connection, workspaceRoot: workspaceRoot,
                     deviceSession: deviceSessions.session(for: key),
                     settings: ApiRun.withDryRunFM(ScenarioExecutionSettings(resolved), dryRun: dryRun),
                     reportDir: reportDirPath, dryRun: dryRun,
@@ -1318,7 +1320,7 @@ struct ApiRunCommand: AsyncParsableCommand {
                 }
             }
             for outcome in await ScenarioHost.runAfterAlls(
-                project: project, shared: deviceSessions.shared,
+                project: project, workspaceRoot: workspaceRoot, shared: deviceSessions.shared,
                 target: { _, platforms in
                     guard let key = sessionTargets.keys.sorted().first(where: {
                         platforms.isEmpty || platforms.contains(sessionTargets[$0]?.platform ?? "")
@@ -1679,7 +1681,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             return [suggestion.encodedLine()]
 
         case .flowFinished(let worker, let flowURL, let passed, let reportURL, let fm, let appCrash,
-                           let notApplicableReason, let resultDiscardedReason):
+                           let notApplicableReason, let resultDiscardedReason, let stubUsage):
             var finished = ScenarioEvent(kind: "scenarioFinished")
             finished.worker = workerID.id(for: worker)
             finished.scenario = itemByURL[flowURL]?.info.id
@@ -1691,6 +1693,7 @@ struct ApiRunCommand: AsyncParsableCommand {
             finished.appCrash = appCrash
             finished.notApplicableReason = notApplicableReason
             finished.resultDiscardedReason = resultDiscardedReason
+            finished.stubUsage = stubUsage
             return [finished.encodedLine()]
 
         case .flowSkipped(let worker, let flowURL, let reason):

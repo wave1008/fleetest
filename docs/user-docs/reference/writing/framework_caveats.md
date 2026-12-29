@@ -187,6 +187,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [When the target is under the keyboard, the keyboard is closed before the action](../commands/press_enter_hide_keyboard.md#notes)
 - [On Android, a WebView screen may be missing from a screenshot](../commands/screenshot.md#notes) — check the screen with `exist` / `notExist`.
 - [With the WebView cache in play, the request you want to replace with `stub` is not sent](../commands/stub.md#notes) — start from a state without the cache before verifying.
+- [With the WebView cache in play, the request a `fake` should answer is not sent](../commands/fake.md#notes) — start from a state without the cache before verifying.
 - [In a WebView field, `type` generally clears the field itself first, even when it is empty](../commands/type.md#notes)
 - [On Android, `type` without a selector may get the note `type-focus-not-reported`](../commands/type.md#notes) — check that the text was entered.
 - [A small scroll area in a Chrome page on Android can be skipped over or not reached](../selector/webview.md#chrome-on-android) — name the area with `scrollFrame:` or raise `maxSwipes:`.

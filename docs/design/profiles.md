@@ -338,6 +338,10 @@ Android 実機はグローバル設定が**永続的に**書き換わるので�
 そのときだけ1行知らせる(エミュレータ/シミュレータは無条件・無言)。iOS 実機はホストから
 アクセシビリティ設定を変更できないため対象外(端末側で手動設定する)。
 
+`fakes`(既定 true)を false にすると、シナリオの `fake`(状態を持つ代役のサーバー)を外し、同じシナリオを本物のサーバーで回す
+(DR-397)。`stub` と `recordRequests` には効かない。外した回は `Fake.isEnabled` が false で、`Fake.state` を読む行と `Fake.update` を呼ぶ行が失敗する
+(docs/commands-server.md)。
+
 **`adb install` の検証(Play Protect)は install の間だけ切る**(`AdbInstallVerifier`。**実機・
 エミュレータを問わず全 Android**に効く —— Google Play 入りの像は Play Protect を持つ。
 **テストツールはアプリを Google へ送らない・確認も取らない = DR-56**)。

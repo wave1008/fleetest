@@ -5,7 +5,7 @@
 // vscode/webview に依存しない(monitorPanel.ts と test/runLaneModel.test.mjs の両方から使うため)。
 // runReducer.ts とは別の状態を持つ独立モジュールだが、ステップの行は stepDisplayText.ts の stepLogLines で揃える。
 
-import { sceneFinishedMarkLabel } from "./runReducer";
+import { sceneFinishedMarkLabel, standInSuffix } from "./runReducer";
 import { scenarioUnitKey } from "./scenarioUnitKey";
 import { depthIndent, detailLead, hiddenInLog, isUnmetBranch, stepLogLines, stepNoteLine } from "./stepDisplayText";
 import { dispatchWaitingLine, localDevicesWaitingLine, overallLaneName, tLane } from "./i18n/strings/lane";
@@ -433,17 +433,17 @@ export function reduceLaneEvent(state: RunLaneState, event: RunEvent, nowMs: num
       state.scenarioTimings.delete(scenarioUnitKey(event.scenario, event.variant));
       const actions: LaneAction[] = [];
       if (event.passed && event.notApplicableReason !== undefined) {
-        actions.push(...pushLine(state, laneId, tLane("lane.notApplicable", { reason: event.notApplicableReason })));
+        actions.push(...pushLine(state, laneId, tLane("lane.notApplicable", { reason: event.notApplicableReason }) + standInSuffix(event.stubUsage)));
       } else if (event.passed) {
         const durationMs = timing ? Math.max(0, nowMs - timing.startedAtMs) : undefined;
         const suffix = durationMs != null ? ` (${String(durationMs)}ms)` : "";
-        actions.push(...pushLine(state, laneId, `${tLane("lane.passed")}${suffix}`));
+        actions.push(...pushLine(state, laneId, `${tLane("lane.passed")}${suffix}${standInSuffix(event.stubUsage)}`));
       } else {
         const reportSuffix = event.reportPath ? tLane("lane.reportSuffix", { path: event.reportPath }) : "";
         const head = event.resultDiscardedReason !== undefined
           ? tLane("lane.resultDiscarded", { reason: event.resultDiscardedReason })
           : tLane("lane.failed");
-        actions.push(...pushLine(state, laneId, `${head}${reportSuffix}`));
+        actions.push(...pushLine(state, laneId, `${head}${standInSuffix(event.stubUsage)}${reportSuffix}`));
       }
       if (event.reportPath) {
         actions.push(...noteLaneReportPath(state, laneId, event.reportPath));

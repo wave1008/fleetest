@@ -636,3 +636,13 @@ test("出力: 節の初めに [section] の見出し、✅ は expectation の�
   const at = texts.indexOf("  action");
   assert.deepEqual(texts.slice(at, at + 4), ["  action", "    tap", "  expectation", "    exist ✅"], texts.join("\n"));
 });
+
+test("代役の印: 使ったシナリオの結果の行だけに付く", () => {
+  const stubUsage = { stubs: 1, fakes: ["Shop"], stubReplies: 1, fakeReplies: 1, realReplies: 0 };
+  const lines = (usage) => feed([
+    { kind: "scenarioStarted", scenario: "S.T1", title: "t" },
+    { kind: "scenarioFinished", scenario: "S.T1", passed: false, ...(usage ? { stubUsage: usage } : {}) },
+  ]).filter((a) => a.type === "output").map((a) => a.text).join("\n");
+  assert.ok(lines(stubUsage).includes(" [STUB][FAKE]"), lines(stubUsage));
+  assert.ok(!lines(undefined).includes("[STUB]"), lines(undefined));
+});

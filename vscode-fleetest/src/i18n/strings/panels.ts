@@ -208,6 +208,7 @@ export const panelsStrings = {
   },
   "panels.runProfile.fastSwipeLabel": { ja: "スワイプを高速化する", en: "Speed up swipes" },
   "panels.runProfile.fastReplaceLabel": { ja: "空の欄への入力を高速化する", en: "Speed up typing into empty fields" },
+  "panels.runProfile.fakesLabel": { ja: "シナリオの fake(代役のサーバー)を使う", en: "Use the scenario's fake stand-in servers" },
   "panels.runProfile.recordLabel": { ja: "録画する", en: "Record video" },
   "panels.runProfile.recordFailuresOnlyLabel": {
     ja: "OKになったテストの録画は保存しない",

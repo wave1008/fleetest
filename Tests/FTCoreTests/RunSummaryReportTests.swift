@@ -69,6 +69,36 @@ final class RunSummaryReportTests: XCTestCase {
                        "見つからなかった回はキーごと省略")
     }
 
+    func testStandInScenariosAreCountedInOneLine() throws {
+        var stubbed = record("S1", passed: true)
+        stubbed.stubUsage = StubUsage(stubs: 1, fakes: [], stubReplies: 1, fakeReplies: 0, realReplies: 0)
+        var faked = record("S2", passed: true)
+        faked.stubUsage = StubUsage(stubs: 0, fakes: ["Shop"], stubReplies: 0, fakeReplies: 1, realReplies: 0)
+        let records = [stubbed, faked, record("S3", passed: true)]
+        let md = render(records)
+        XCTAssertTrue(md.contains("- Server stand-ins: 2 of 3 scenarios used [STUB]/[FAKE]: S1, S2\n"), md)
+        XCTAssertTrue(render(records, language: .japanese).contains("- サーバーの代役: 3本中2本が [STUB]/[FAKE] を使用: S1, S2\n"))
+        XCTAssertEqual(StandInScenarios.summaryLine(records: records),
+                       "Server stand-ins: 2 of 3 scenarios used [STUB]/[FAKE]: S1, S2")
+        XCTAssertFalse(render([record("S3", passed: true)]).contains("stand-in"))
+        XCTAssertNil(StandInScenarios.summaryLine(records: [record("S3", passed: true)]))
+    }
+
+    func testStubUsageIsWrittenToTheRecordFromTheFinishedEvent() throws {
+        let usage = StubUsage(stubs: 1, fakes: ["Shop"], stubReplies: 3, fakeReplies: 5, realReplies: 12)
+        var event = ScenarioEvent(kind: "scenarioFinished")
+        event.passed = true
+        event.stubUsage = usage
+        var builder = ScenarioRecordBuilder(scenarioID: "S1", variant: nil, platform: "ios", title: nil, worker: nil,
+                                            mode: nil)
+        builder.consume(event)
+        let built = builder.build(passed: true, timedOut: false, startedAt: Date(), durationMs: 1, packageRoot: nil)
+        let data = try JSONEncoder().encode(built)
+        XCTAssertEqual(try JSONDecoder().decode(ScenarioRunRecord.self, from: data).stubUsage, usage)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(record("S3", passed: true)), as: UTF8.self)
+            .contains("stubUsage"))
+    }
+
     func testMissingFieldsStayEmptyAndFactsOnlyFill() {
         let md = render([record("S2", passed: false, errorLogs: ["boom\nmore"], timedOut: true)])
         XCTAssertTrue(md.contains("| S2 | w1 |  |  | boom / timed out | (no report) |"), md)

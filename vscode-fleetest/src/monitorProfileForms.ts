@@ -166,6 +166,7 @@ export interface RunProfileFormFields {
   /** スワイプを高速化する(既定 true。false ならシナリオ側の指定に関わらず常に無効)。 */
   readonly fastSwipe: boolean;
   readonly fastReplace: boolean;
+  readonly fakes: boolean;
   /** occlusion guard の OCR の段(独立トグル。fmTextVisibilityCheck = FM の段と独立で、どちらかが true なら guard は走る)。 */
   readonly ocrTextVisibilityCheck: boolean;
   /** checkIsON/checkIsOFF で CheckStateClassifier(vision/classifiers/CheckStateClassifier/ の見本画像)を
@@ -218,7 +219,7 @@ export interface RunProfileFormFields {
  * 扱わない(CLI `--set defaultTimeout=` と手編集のためにキーとしては有効なまま。
  * updateRunProfileInObject の `{ ...source }` がそのまま保つ)。recordFailuresOnly/
  * recordFullResolution/enableAnimations は既定 false、recordBitrateKbps は既定 ""(未設定=CLI側既定1000)。
- * heal/screenLooksLike/fmTextVisibilityCheck/ocrTextVisibilityCheck/preferCheckStateClassifier/containerInference/fastSwipe/fastReplace/
+ * heal/screenLooksLike/fmTextVisibilityCheck/ocrTextVisibilityCheck/preferCheckStateClassifier/containerInference/fastSwipe/fastReplace/fakes/
  * homeOnStart/playProtectBypass/record はスキーマ既定と合わせ既定 true。
  */
 export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFields | null {
@@ -240,6 +241,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
   const containerInference = typeof source.containerInference === "boolean" ? source.containerInference : true;
   const fastSwipe = typeof source.fastSwipe === "boolean" ? source.fastSwipe : true;
   const fastReplace = typeof source.fastReplace === "boolean" ? source.fastReplace : true;
+  const fakes = typeof source.fakes === "boolean" ? source.fakes : true;
   // inapp-boost / xcuitest 以外の文字列もそのまま持つ(黙って "inapp-boost" へ書き換えない。CLI が値を名指しで断る)
   const iosMode = typeof source.iosMode === "string" && source.iosMode.length > 0 ? source.iosMode : "inapp-boost";
   const iosPreActionPing = typeof source.iosPreActionPing === "boolean" ? source.iosPreActionPing : true;
@@ -311,6 +313,7 @@ export function parseRunProfileForForm(profileObject: unknown): RunProfileFormFi
     containerInference,
     fastSwipe,
     fastReplace,
+    fakes,
     ocrTextVisibilityCheck,
     preferCheckStateClassifier,
     iosMode,
@@ -390,6 +393,7 @@ export function updateRunProfileInObject(
   result.containerInference = fields.containerInference;
   result.fastSwipe = fields.fastSwipe;  // 同上(既定 true 側。false を落とすと既定へ戻る)
   result.fastReplace = fields.fastReplace;  // 同上
+  result.fakes = fields.fakes;  // 同上
   result.ocrTextVisibilityCheck = fields.ocrTextVisibilityCheck;  // 同上(既定 true 側。containerInference と同じ理由で常に書く)
   result.preferCheckStateClassifier = fields.preferCheckStateClassifier;  // 同上(既定 true 側)
   // inapp-boost は書かない(未指定 = inapp-boost)。明示すると、レスポンス計測の run で解決側の既定(xcuitest)が効かず断られる
@@ -558,7 +562,7 @@ const RUN_PROFILE_KINDS: readonly (readonly [JsonKind, readonly string[]])[] = [
   [isBoolean, [
     "slimSimulator", "heal", "fmTextVisibilityCheck", "screenLooksLike", "ocrTextVisibilityCheck",
     "preferCheckStateClassifier", "wipeDataOnBloat", "updateWebView", "recoverCpuFallbackToGpu", "iosPreActionPing",
-    "containerInference", "fastSwipe", "fastReplace", "enableAnimations", "responseMeasurement", "homeOnStart",
+    "containerInference", "fastSwipe", "fastReplace", "fakes", "enableAnimations", "responseMeasurement", "homeOnStart",
     "playProtectBypass", "record", "recordFailuresOnly", "recordFullResolution",
   ]],
   [isString, ["app", "reportDir", "iosMode", "locale", "orientation", "appearance", "textSize"]],

@@ -46,7 +46,7 @@ final class ScenarioHostRunnerUnavailableTests: XCTestCase {
         let passed = await ScenarioHost.run(
             project: project, scenarioID: "Login.S0010",
             variant: nil,
-            connection: DriverConnection(platform: "ios"),
+            connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL,
             deviceSession: RunDeviceSession(),
             classHasBeforeAll: false,
             scenarioTimeoutOverride: nil,
@@ -134,7 +134,7 @@ final class ScenarioHostRunnerUnavailableTests: XCTestCase {
         let passed = await ScenarioHost.run(
             project: project, scenarioID: "Login.S0010",
             variant: nil,
-            connection: DriverConnection(platform: "ios"),
+            connection: DriverConnection(platform: "ios"), workspaceRoot: project.rootURL,
             deviceSession: RunDeviceSession(),
             classHasBeforeAll: false,
             scenarioTimeoutOverride: nil,

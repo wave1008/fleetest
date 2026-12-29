@@ -9,7 +9,7 @@ final class RunStartGateOrchestratorTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return RunOrchestrator(
-            project: TestProject(name: "StartGate", rootURL: root), workers: [],
+            project: TestProject(name: "StartGate", rootURL: root), workspaceRoot: TestProject(name: "StartGate", rootURL: root).rootURL, workers: [],
             settings: ScenarioExecutionSettings(fm: FMConfig(enabled: false)),
             reportDir: root.appendingPathComponent("reports"), progressHistory: LPTHistory(projectRoot: root, runs: 1), clearResidualSystemAlert: nil, prepareBeforeScenario: nil,
             // android を担当する(遅れて加わる)ワーカーがいる形にする。担当のいない OS のシナリオは開始待ちより前に

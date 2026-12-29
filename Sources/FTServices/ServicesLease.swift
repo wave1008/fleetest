@@ -47,6 +47,9 @@ public struct ServicesLease: Codable, Sendable, Equatable {
         case run, owner
     }
 
+    /// `runtime` / `endpoint` の値: コンテナを起こしていない控え(`x-fleetest-fakes` だけ)= ランタイムに問わない
+    public static let noRuntime = "none"
+
     /// 欄を変えたら +1。読み替えは置かない(読めない控えは「不明」として残す)。
     public static let currentSchemaVersion = 2
 

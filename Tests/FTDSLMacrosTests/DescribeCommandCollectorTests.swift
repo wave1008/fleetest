@@ -42,6 +42,35 @@ final class DescribeCommandCollectorTests: XCTestCase {
         XCTAssertEqual(result.byLine, [5: "アプリを起動する", 12: "ホーム画面が表示されていること"])
     }
 
+    /// リクエストが届いた時に別のスレッドで動くブロックの中は、ステップの説明にも字下げにも使わない
+    func testBlocksThatAnswerRequestsAreNotSteps() throws {
+        let source = Parser.parse(source: """
+        class A {
+            func S0010() {
+                // 在庫を無くす
+                stub("GET /a") { request in
+                    // 本物の応答
+                    var response = request.forward()
+                    if flag { select("#x") }
+                    return response
+                }
+                fake("/b", state: 0) { f in
+                    // 一覧
+                    f.on("GET /b") { _, _ in .status(200) }
+                }
+                tap("#a")
+            }
+        }
+        """)
+        let context = BasicMacroExpansionContext(sourceFiles: [source: .init(moduleName: "M", fullFilePath: "/tmp/A.swift")])
+        let cls = try XCTUnwrap(source.statements.first?.item.as(ClassDeclSyntax.self))
+        let result = DescribeCommandCollector.coverage(within: cls.memberBlock, context: context)
+        XCTAssertEqual(Set(result.commentByLine.values), ["在庫を無くす"])
+        XCTAssertEqual(Set(result.rangeByLine.values), [4])
+        XCTAssertEqual(result.displayByRange, [4: 14])
+        XCTAssertEqual(DescribeCommandCollector.depths(within: cls.memberBlock, context: context), [:])
+    }
+
     func testConsecutiveCommentLinesAreJoinedAndABlankLineCutsThemOff() throws {
         let result = try collect("""
         @TestClass

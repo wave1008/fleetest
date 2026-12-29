@@ -55,7 +55,8 @@ public enum ScenarioReportWriter {
     /// startedAt: シナリオの開始(scenarioStarted)。終了は書き出した時刻、経過時間はその差。nil なら開始と経過時間を出さない
     public static func write(record: ScenarioRecordData, to dir: URL, notices: [ReportNotice] = [],
                              notApplicableReason: String? = nil, variant: String? = nil,
-                             startedAt: Date? = nil, context: ReportRunContext = ReportRunContext()) throws -> URL {
+                             startedAt: Date? = nil, context: ReportRunContext = ReportRunContext(),
+                             stubUsage: StubUsage? = nil) throws -> URL {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let baseName = try reserveBaseName(scenarioSlug: slug(variant.map { "\(record.id)@\($0)" } ?? record.id), at: Date(), in: dir)
@@ -67,6 +68,7 @@ public enum ScenarioReportWriter {
         md += lang.pick("- Scenario: ", "- シナリオ: ") + record.id
         if let variant { md += " [\(variant)]" }
         if !record.title.isEmpty { md += " — \(record.title)" }
+        if let stubUsage { md += " \(stubUsage.marks)" }
         md += "\n"
         md += lang.pick("- App: ", "- アプリ: ") + "\(record.app)\n"
         md += lang.pick("- Platform: ", "- プラットフォーム: ") + "\(record.platform)\n"
@@ -84,6 +86,7 @@ public enum ScenarioReportWriter {
             md += lang.pick("- Result: ", "- 結果: ")
                 + (record.passed ? lang.pick("✅ passed", "✅ 成功") : lang.pick("❌ failed", "❌ 失敗")) + "\n"
         }
+        if let stubUsage { md += lang.pick("- Server stand-ins: ", "- サーバーの代役: ") + lang.pick(markdownLiteral(stubUsage.summary), ScenarioReportText.standIns(stubUsage)) + "\n" }
         // 時刻は実行したマシンの時刻帯で、オフセット付き(UTC の Z だと読み手が換算する)
         let endedAt = Date()
         let clock = ISO8601DateFormatter()
@@ -346,9 +349,11 @@ public enum ScenarioReportWriter {
 
     /// 注記(成功のステップの警告。DR-283)は行(失敗なら理由も)の下の子の項目。畳まれる行は注記を持たない(記録の側が畳まない)
     private static func flatLine(for step: DSLStepRecord, language: ReportLanguage) -> String {
-        let text = statusLine(for: step, language: language)
-        guard let note = step.note, !text.isEmpty else { return text }
-        return text + "  - ⚠️ \(markdownLiteral(note))\n"
+        var text = statusLine(for: step, language: language)
+        if let note = step.note, !text.isEmpty { text += "  - ⚠️ \(markdownLiteral(note))\n" }
+        // 前の行に畳まれるステップでも代役の行は出す(差し替えた箇所が消える)。節の外で隠れるステップには親の行が無い = 自分が行になる
+        let indent = text.isEmpty && !step.continuesLine ? "" : "  "
+        return text + step.serverReplies.map { "\(indent)- ↳ \(markdownLiteral($0))\n" }.joined()
     }
 
     private static func statusLine(for step: DSLStepRecord, language: ReportLanguage) -> String {

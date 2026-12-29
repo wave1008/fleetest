@@ -187,6 +187,7 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [対象がキーボードの下にあると、キーボードを閉じてから操作します](../commands/press_enter_hide_keyboard_ja.md#注意点)
 - [Android では、スクリーンショットに WebView の画面が写らないことがあります](../commands/screenshot_ja.md#注意点) — 画面の確認には `exist` / `notExist` を使います。
 - [WebView のキャッシュが効くと、`stub` で差し替えたい通信のリクエストが出ません](../commands/stub_ja.md#注意点) — キャッシュが無い状態にしてから検証します。
+- [WebView にキャッシュがあると、`fake` にリクエストが届かないことがあります](../commands/fake_ja.md#注意点) — キャッシュを消してからテストします。
 - [WebView の欄では、`type` は欄が空でも原則として自動で消してから入力します](../commands/type_ja.md#注意点)
 - [Android では、セレクタの無い `type` に注記 `type-focus-not-reported` が付くことがあります](../commands/type_ja.md#注意点) — 入力できたかを確認します。
 - [Android の Chrome の小さいスクロール領域は、枠を指定しないと行を飛び越す・届かないことがあります](../selector/webview_ja.md#android-の-chrome) — ページの中の領域は `scrollFrame:` で指定するか、`maxSwipes:` を増やします。

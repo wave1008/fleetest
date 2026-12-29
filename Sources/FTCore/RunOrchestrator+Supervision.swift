@@ -222,11 +222,11 @@ extension RunOrchestrator {
 
     /// 終了イベントの合否を失敗へ直す(対象外の宣言はそのまま = 画面を見ていない)。他の欄は変えない
     static func failedFinish(_ event: RunEvent, discardReason: String?) -> RunEvent {
-        guard case .flowFinished(let worker, let url, let passed, let report, let fm, let crash, let notApplicable, _) = event,
+        guard case .flowFinished(let worker, let url, let passed, let report, let fm, let crash, let notApplicable, _, let stubUsage) = event,
               notApplicable == nil else { return event }
         return .flowFinished(worker: worker, flowURL: url, passed: false, reportURL: report, fm: fm,
                              appCrash: crash, notApplicableReason: nil,
-                             resultDiscardedReason: passed ? discardReason : nil)
+                             resultDiscardedReason: passed ? discardReason : nil, stubUsage: stubUsage)
     }
 
     /// 実行しなかった赤をドレインと同じ形で記録する。**サーキットブレーカには数えない**(1本の失敗で健全なデバイスを離脱させない)。

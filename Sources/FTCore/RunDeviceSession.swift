@@ -381,6 +381,7 @@ extension ScenarioHost {
     /// ので、シナリオの子の中では走らせず、ここで専用の子を起こす。中断時・離脱したデバイスでは呼ばない(呼び手の責務)。
     /// 結果は results に載せない(シナリオではない)。レポート(.md)は子が書く
     public static func runDeviceTearDowns(project: TestProject, connection: DriverConnection,
+                                          workspaceRoot: URL,
                                           deviceSession: RunDeviceSession,
                                           settings: ScenarioExecutionSettings, reportDir: String,
                                           dryRun: Bool,
@@ -392,7 +393,7 @@ extension ScenarioHost {
             var reportPath: String?
             var failure: String?
             let passed = await run(project: project, scenarioID: "\(className).tearDownDevice", variant: nil,
-                                   connection: connection, deviceSession: deviceSession,
+                                   connection: connection, workspaceRoot: workspaceRoot, deviceSession: deviceSession,
                                    classHasBeforeAll: false,
                                    scenarioTimeoutOverride: nil,
                                    settings: settings, reportDir: reportDir, dryRun: dryRun,
@@ -428,7 +429,7 @@ extension ScenarioHost {
     /// **run の全デバイスの仕事が終わった後に**、afterAll を申告したクラスを1本ずつ片付ける(run × クラスで最大1回)。
     /// 走らせるデバイスは `target(platforms)` が選ぶ(そのクラスのシナリオが走った OS のどれか)。選べなければ走らせず、
     /// 走らなかったことを結果に残す。中断時は呼ばない(呼び手の責務)。結果は results に載せない(シナリオではない)
-    public static func runAfterAlls(project: TestProject, shared: RunSharedSession,
+    public static func runAfterAlls(project: TestProject, workspaceRoot: URL, shared: RunSharedSession,
                                     target: (_ className: String, _ platforms: Set<String>) -> LifecycleTarget?,
                                     /// 宛先が無かった理由(nil = 既定の文言)。台の条件に合う台が無かった事実を言うのに使う
                                     noTargetReason: (_ className: String, _ platforms: Set<String>) -> String? = { _, _ in nil },
@@ -453,7 +454,7 @@ extension ScenarioHost {
             var failure: String?
             await acquire(chosen.connection)
             let passed = await run(project: project, scenarioID: "\(className).afterAll", variant: nil,
-                                   connection: chosen.connection,
+                                   connection: chosen.connection, workspaceRoot: workspaceRoot,
                                    deviceSession: RunDeviceSession(shared: shared),
                                    classHasBeforeAll: false,
                                    scenarioTimeoutOverride: nil,

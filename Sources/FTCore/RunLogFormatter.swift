@@ -35,20 +35,21 @@ public enum RunLogFormatter {
             return ["  ⏸ Paused before \(index). \(description)"]
         case .fixSuggestion:
             return []
-        case .flowFinished(_, _, let passed, let reportURL, _, _, let notApplicableReason, let resultDiscardedReason):
+        case .flowFinished(_, _, let passed, let reportURL, _, _, let notApplicableReason, let resultDiscardedReason, let stubUsage):
             var lines: [String] = []
+            let standIn = ScenarioHeaderLayout.standInSuffix(stubUsage)
             if let notApplicableReason {
-                lines.append("  → ⏭ skipped (not applicable): \(notApplicableReason)")
+                lines.append("  → ⏭ skipped (not applicable): \(notApplicableReason)\(standIn)")
             } else if passed {
-                lines.append("  → ✅ passed")
+                lines.append("  → ✅ passed\(standIn)")
             } else if let resultDiscardedReason {
                 let report = reportURL.map { " — report: \($0.path)" } ?? ""
-                lines.append("  → 🗑 result discarded: \(resultDiscardedReason)\(report)")
+                lines.append("  → 🗑 result discarded: \(resultDiscardedReason)\(standIn)\(report)")
             } else {
                 if let reportURL {
-                    lines.append("  → ❌ failed — report: \(reportURL.path)")
+                    lines.append("  → ❌ failed\(standIn) — report: \(reportURL.path)")
                 } else {
-                    lines.append("  → ❌ failed")
+                    lines.append("  → ❌ failed\(standIn)")
                 }
             }
             lines.append("")
@@ -97,12 +98,13 @@ public struct ScenarioLogBuffer {
         case .step(_, let url, _), .sceneFinished(_, let url, _, _, _, _), .flowRequeued(_, let url, _, _, _):
             buffers[url, default: []].append(contentsOf: lines)
             return nil
-        case .flowFinished(_, let url, let passed, _, _, _, let notApplicableReason, _):
+        case .flowFinished(_, let url, let passed, _, _, _, let notApplicableReason, _, let stubUsage):
             let all = (buffers.removeValue(forKey: url) ?? []) + lines
             guard quiet else { return all.joined(separator: "\n") }
             let name = names[url] ?? url.lastPathComponent
-            if notApplicableReason != nil { return "⏭ \(name)" }
-            return passed ? "✅ \(name)" : "❌ \(name)\n" + all.joined(separator: "\n")
+            let standIn = ScenarioHeaderLayout.standInSuffix(stubUsage)
+            if notApplicableReason != nil { return "⏭ \(name)\(standIn)" }
+            return passed ? "✅ \(name)\(standIn)" : "❌ \(name)\(standIn)\n" + all.joined(separator: "\n")
         case .flowSkipped(_, let url, _):
             // 振り直しの後に実行できなかった回は、溜めた行がここで最後の出口になる
             let all = (buffers.removeValue(forKey: url) ?? []) + lines
