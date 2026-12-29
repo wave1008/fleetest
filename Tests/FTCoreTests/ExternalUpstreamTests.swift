@@ -245,6 +245,18 @@ final class ExternalUpstreamTests: XCTestCase {
         XCTAssertEqual(report.unserved + report.unreachable, [])
     }
 
+    func testAFakeKeepsItsPathsFromTheServerHoweverTheyAreEncoded() throws {
+        let server = try TLSServer(reply: ok)
+        defer { server.stop() }
+        let bench = try bench(port: server.port, trusting: [server.certificate])
+        defer { bench.stop() }
+        let state = scenario(bench)
+        XCTAssertNil(state.addFake(paths: ["/検索*", "/users/@me"], name: "Search") { _, _ in StubHTTPReply(status: 201) })
+        XCTAssertEqual(try get(bench, "/%E6%A4%9C%E7%B4%A2/1").status, 201)
+        XCTAssertEqual(try get(bench, "/users/%40me").status, 201)
+        XCTAssertEqual(server.received.value.count, 0, "fake の範囲は本物へ1つも流さない")
+    }
+
     func testAnswersInPiecesAndInterimResponsesArePassedOn() throws {
         let server = try TLSServer(reply: ["HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 200 OK\r\nSet-Coo",
                                            "kie: a=1; Secure\r\nContent-Length: 6\r\n\r\nabc", "def"])

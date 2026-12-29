@@ -7,7 +7,7 @@ import Foundation
 public struct StubEndpoint: Codable, Sendable, Equatable {
     /// 大文字。`*` = どのメソッドでも
     public let method: String
-    /// 末尾の `*` を外したパス(とクエリ)
+    /// 末尾の `*` を外したパス(とクエリ)。`normalized` の形
     public let path: String
     public let isPrefix: Bool
 
@@ -30,15 +30,60 @@ public struct StubEndpoint: Codable, Sendable, Equatable {
         guard !path.contains("*") else {
             return .failure(.init("\"*\" is allowed only at the end of the path: \"\(parts[1])\""))
         }
+        // `/a%2*` は、当てたい文字が決まらない(黙って当たらない指定になる)
+        guard !isPrefix || !path.suffix(2).contains("%") else {
+            return .failure(.init("\"*\" cannot follow an unfinished % escape: \"\(parts[1])\" (write a literal % as %25)"))
+        }
         guard !path.contains("#") else { return .failure(.init("a path cannot contain \"#\": \"\(parts[1])\"")) }
-        return .success(StubEndpoint(method: method, path: path, isPrefix: isPrefix))
+        return .success(StubEndpoint(method: method, path: normalized(Array(path.utf8)), isPrefix: isPrefix))
     }
 
     /// `target` = リクエスト行の2つ目(`/path?query`)。宣言に `?` が無ければクエリは見ない
     public func matches(method requestMethod: String, target: String) -> Bool {
         guard method == "*" || method == requestMethod.uppercased() else { return false }
-        let subject = path.contains("?") ? target : Self.pathOnly(target)
+        let compared = path.contains("?") ? target : Self.pathOnly(target)
+        // リクエスト行は ISO 8859-1 で読んである(`StubRequestHead`)= 符号化せずに送られた UTF-8 を元のバイトへ戻す
+        let subject = Self.normalized(Array(compared.data(using: .isoLatin1) ?? Data(compared.utf8)))
         return isPrefix ? subject.hasPrefix(path) : subject == path
+    }
+
+    /// % の符号の書き方(`/検索` と `/%E6%A4%9C%E7%B4%A2`・`%7E` と `~`・大文字と小文字)をそろえる。そろえないと、`fake` の範囲のリクエストが本物へ流れる。
+    /// 符号を解くと意味が変わる文字(パスの `%2F` `%3F`・クエリの `%26` `%3D` `%2B`・`%25` `%23`)は残す
+    static func normalized(_ bytes: [UInt8]) -> String {
+        func isUnreserved(_ byte: UInt8) -> Bool {
+            switch byte {
+            case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x2D, 0x2E, 0x5F, 0x7E: true
+            default: false
+            }
+        }
+        func hex(_ index: Int) -> UInt8? {
+            index < bytes.count ? Character(UnicodeScalar(bytes[index])).hexDigitValue.map(UInt8.init) : nil
+        }
+        let plainInPath = Set("!$&'()+,;=:@".utf8), plainInQuery = Set("!$&'()*+,;=:@/?".utf8), separators = Set("&=+".utf8)
+        var output = "", isQuery = false, index = 0
+        while index < bytes.count {
+            var byte = bytes[index], isEscaped = false
+            if byte == 0x25, let high = hex(index + 1), let low = hex(index + 2) {
+                byte = high << 4 | low
+                isEscaped = true
+                index += 2
+            }
+            index += 1
+            let isPlain: Bool
+            if isUnreserved(byte) { isPlain = true }
+            else if isQuery { isPlain = plainInQuery.contains(byte) && !(isEscaped && separators.contains(byte)) }
+            else if byte == 0x2F || byte == 0x3F { isPlain = !isEscaped }
+            else { isPlain = plainInPath.contains(byte) }
+            if isPlain, byte == 0x3F { isQuery = true }
+            output += isPlain ? String(UnicodeScalar(byte)) : "%" + (byte < 16 ? "0" : "") + String(byte, radix: 16, uppercase: true)
+        }
+        return output
+    }
+
+    /// 利用者に見せる形。符号を解くと別のパスに見えるもの(`%2F` など)はそのまま
+    var shownPath: String {
+        let decoded = path.removingPercentEncoding ?? path
+        return (Self.normalized(Array(decoded.utf8)) == path ? decoded : path) + (isPrefix ? "*" : "")
     }
 
     /// どちらにも当たるパスがあるか(メソッドは見ない)

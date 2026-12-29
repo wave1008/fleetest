@@ -25,10 +25,36 @@ final class StubRuleTests: XCTestCase {
         XCTAssertFalse(try endpoint("GET /orders?page=2").matches(method: "GET", target: "/orders?page=3"))
     }
 
+    func testTheSamePathMatchesHoweverItIsPercentEncoded() throws {
+        func matches(_ text: String, _ target: String) throws -> Bool { try endpoint(text).matches(method: "GET", target: target) }
+        XCTAssertTrue(try matches("GET /検索*", "/%E6%A4%9C%E7%B4%A2/1?q=x"))
+        XCTAssertTrue(try matches("GET /%e6%a4%9c%e7%b4%a2", "/%E6%A4%9C%E7%B4%A2"), "16進の大文字と小文字")
+        XCTAssertTrue(try matches("GET /users/@me", "/users/%40me"))
+        XCTAssertTrue(try matches("GET /users/%40me", "/users/@me"))
+        XCTAssertTrue(try matches("GET /%7Ea", "/~a"))
+        XCTAssertTrue(try matches("GET /検索", String(data: Data("/検索".utf8), encoding: .isoLatin1)!), "符号化せずに送られた UTF-8")
+        XCTAssertTrue(try matches("GET /a?q=検索", "/a?q=%E6%A4%9C%E7%B4%A2"))
+        XCTAssertTrue(try matches("GET /a?t=10:30", "/a?t=10%3A30"))
+        XCTAssertTrue(try matches("GET /100%", "/100%25"))
+        XCTAssertTrue(try endpoint("* /検索*").covers(endpoint("GET /%E6%A4%9C%E7%B4%A2/1")))
+
+        XCTAssertFalse(try matches("GET /files/a/b", "/files/a%2Fb"), "%2F は区切りではない")
+        XCTAssertFalse(try matches("GET /files/a?b", "/files/a%3Fb"))
+        XCTAssertFalse(try matches("GET /a?q=1&r=2", "/a?q=1%26r=2"), "値の中の & は区切りではない")
+        XCTAssertFalse(try matches("GET /a?q=1+2", "/a?q=1%2B2"), "+ は空白・%2B は + の文字")
+        XCTAssertFalse(try matches("GET /検索", "/%E6%A4%9C"))
+        XCTAssertFalse(try matches("GET /a%2541", "/aA"), "2回は解かない")
+        XCTAssertEqual(try endpoint("GET /検索*").shownPath, "/検索*")
+        XCTAssertEqual(try endpoint("GET /a%2Fb").shownPath, "/a%2Fb")
+    }
+
     func testDeclarationsThatCannotWorkAreRefusedWithTheReason() {
         XCTAssertTrue(reason("/orders", status: 500).contains("<METHOD> <path>"))
         XCTAssertTrue(reason("GET http://10.0.2.2/orders", status: 500).contains("must start with \"/\""))
         XCTAssertTrue(reason("GET /a/*/b", status: 500).contains("only at the end"))
+        XCTAssertTrue(reason("GET /a%*", status: 500).contains("unfinished % escape"))
+        XCTAssertTrue(reason("GET /a%2*", status: 500).contains("unfinished % escape"))
+        XCTAssertEqual(reason("GET /a%20*", status: 500), "")
         XCTAssertTrue(reason(status: 100).contains("200-599"))
         XCTAssertTrue(reason(status: 500, times: 0).contains("times"))
         XCTAssertTrue(reason(delay: -1).contains("delaySeconds"))

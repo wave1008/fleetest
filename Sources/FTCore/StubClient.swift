@@ -102,7 +102,7 @@ public final class StubScenarioState: Sendable {
             case .success: break
             }
             guard ProcessInfo.processInfo.systemUptime < deadline else {
-                return "the app has no open WebSocket to \(endpoints.map { $0.path + ($0.isPrefix ? "*" : "") }.joined(separator: ", "))"
+                return "the app has no open WebSocket to \(endpoints.map(\.shownPath).joined(separator: ", "))"
                     + " (waited \(FTSeconds.format(waitSeconds))s)"
             }
             Thread.sleep(forTimeInterval: 0.1)

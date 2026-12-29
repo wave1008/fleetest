@@ -61,7 +61,7 @@ clearStubs()
 
 | Argument | Description |
 |---|---|
-| `request` | The method and the path separated by a space, as in `"GET /api/v1/orders"`. A method of `*` matches any method. A trailing `*` in the path matches by prefix. The query is compared only when you write `?` |
+| `request` | The method and the path separated by a space, as in `"GET /api/v1/orders"`. A method of `*` matches any method. A trailing `*` in the path matches by prefix. The query is compared only when you write `?`. A path with non-ASCII characters matches whether you write it as is (`/café`) or percent-encoded (`/caf%C3%A9`) |
 | `status` | The status code to return (200-599). With `status` alone, the body is empty |
 | `body` | The body to return. With `body` alone, the status is 200. A body starting with `{` or `[` is treated as JSON and fails if it is not valid JSON |
 | `delaySeconds` | Seconds to delay the response. Without `status` and `body`, the real response is returned late |
