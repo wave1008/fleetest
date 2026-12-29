@@ -74,6 +74,12 @@ public enum JUnitMerge {
         """ + "\n"
     }
 
+    /// 1エントリの出力の skipped の合計。読めなければ nil(0 と区別する = 「飛ばした分は無い」と言わない)
+    public static func skippedCount(inXML xml: String?, host: String) -> Int? {
+        guard let xml, let (_, totals) = try? suites(fromXML: xml, host: host) else { return nil }
+        return totals.skipped
+    }
+
     // MARK: - 1エントリぶんの <testsuite> 抽出
 
     private static func suites(fromXML xml: String, host: String) throws -> ([String], Totals) {

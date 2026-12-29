@@ -215,7 +215,7 @@ curl -s -X POST http://127.0.0.1:<port>/session -d '{"bundleID":"com.example.non
 
 同じキャッシュの穴が**誤った成功**として出る場所があった。`AssertFreshRetry` は
 **失敗と決まる直前にしか**キャッシュを捨てない設計だったので(「通ったアサーションは
-1円も払わない」)、`notExist` / `textNotEquals` / `valueIsEmpty` / `keyboardIsNotShown` は
+1円も払わない」)、`notExist` / `textNotEquals` / `valueIsEmpty` / `keyboardIsNotShown` / `countIs(…, 0)` は
 **古い木のまま pass を返していた**。要素が現れた直後はキャッシュが追いつかず、
 「まだ現れていない」姿で不在が成立する。
 
@@ -224,6 +224,9 @@ curl -s -X POST http://127.0.0.1:<port>/session -d '{"bundleID":"com.example.non
 **否定形だけが通る側にも払う**(`AssertFreshRetry.confirmPass`)。
 予算は失敗側と別に持つ(共有にすると、pass の確認で使い切ったアサーションが期限切れ時に
 取り直せず、塞いだ穴の隣に**誤った失敗**を作る)。
+確認の読みで食い違って待ちが続くときは、以後の読みも全部迂回する(素の読みへ戻すと、確認を使い切った後に古い木の「無い」で通る)。
+迂回して読んだ周が要素の上限で切り詰められていたら、天井での撮り直しも迂回する(素の読みに戻すと、確かめたはずの
+「無い」を古い木で答え直す)。
 
 費用は Android の**通る否定アサーション1回につき snapshot 1枚**。E2E-CMP には否定形が 42 あるが、
 実測では scenario sum の差はセッション間のばらつきに埋もれた(412.9s / 409.1s 対 直前の 428.1s)。

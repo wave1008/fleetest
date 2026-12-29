@@ -391,6 +391,46 @@ extension StepExecutorTests {
                        "主の type を再送しない: \(log.entries)")
     }
 
+    /// 本文が届いた後の 409 を「本文を送れなかった」と読まない(XCUITest が全文をもう一度打つ = 二重入力のまま緑。DR-136)。
+    /// ①足りない分の追送 ②読み返しの読み のどちらで返っても、typeDriver へは1文字も送らない
+    func testRefusalDuringReadbackNeverRetypesViaTypeDriver() async throws {
+        for refusesSnapshot in [false, true] {
+            let log = CallLog()
+            let primary = FakeAppDriver(
+                name: "primary", log: log,
+                snapshotElements: [[inputField(ref: 1, id: "field", value: nil)],
+                                  [inputField(ref: 1, id: "field", value: "hel")]])
+            primary.verifiesTypedText = false
+            let refusal = DriverError.badResponse(status: 409, body: "refused; pass a ref")
+            primary.onMutatingCall = {
+                if refusesSnapshot { primary.snapshotErrors = [refusal] } else { primary.typeError = refusal }
+            }
+            let typeDriver = FakeAppDriver(name: "typeDriver", log: log,
+                                           snapshotElements: [[inputField(ref: 7, id: "field", value: "hel")]])
+            let executor = StepExecutor(driver: primary, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables())
+
+            let outcome = await executor.execute(
+                FlowStep(action: "type", locator: FlowLocator(id: "field"), text: "hello"))
+
+            guard case .failed(let message) = outcome.status else {
+                XCTFail("refusesSnapshot=\(refusesSnapshot): failed を期待したが \(outcome.status) だった: \(log.entries)")
+                continue
+            }
+            XCTAssertTrue(message.contains("not typed again"), message)
+            XCTAssertFalse(message.contains("pass a ref"), "ブリッジの MCP 向けの文言を載せない: \(message)")
+            XCTAssertFalse(log.entries.contains { $0.hasPrefix("typeDriver.type") }, "\(log.entries)")
+            XCTAssertEqual(log.entries.filter { $0.hasPrefix("primary.type(ref:") }.count, 1, "\(log.entries)")
+        }
+    }
+
+    /// 通信の切断は「断り」にしない = 台の不調として扱う経路へ投げたまま
+    func testRefusalAfterDeliveryLeavesTransportErrorsToTheCaller() {
+        let context = DriverErrorContext(bridge: .iosXCUITest, physicalDevice: false)
+        XCTAssertNil(StepExecutor.refusalAfterDelivery(.bridgeUnreachable(context: context, detail: "x")))
+        XCTAssertNil(StepExecutor.refusalAfterDelivery(.badResponse(status: 500, body: "x")))
+        XCTAssertNotNil(StepExecutor.refusalAfterDelivery(.staleRef(detail: "x")))
+    }
+
     func testReadbackRefusalCoversOnlyUndeliveredRefusals() {
         XCTAssertNotNil(StepExecutor.readbackRefusal(.staleRef(detail: "x"), action: "a"))
         XCTAssertNotNil(StepExecutor.readbackRefusal(.systemAlertBlocked(detail: "x"), action: "a"))

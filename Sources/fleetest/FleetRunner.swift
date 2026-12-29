@@ -66,7 +66,8 @@ enum FleetRunner {
         // --junit: 各エントリの子プロセスへ一時パスの --junit を渡し、全エントリ終了後に
         // FTCore.JUnitMerge で1本へ結合する(RR-8)。--split でも同じ
         // 仕組みを使うため一時ディレクトリの生成・削除はここで一度だけ行う
-        let junitTempDir = try makeJUnitTempDir(requested: junit)
+        // --split は --junit が無くても作る(飛ばした本数を集計に出すために子の JUnit を読む = splitResultCell)
+        let junitTempDir = try makeJUnitTempDir(requested: junit, always: split)
         defer { if let junitTempDir { try? FileManager.default.removeItem(at: junitTempDir) } }
 
         // dispatch.lock の待機チケットは**この run で1回だけ**採り、全エントリの子へ同じ値を配る
@@ -198,7 +199,10 @@ enum FleetRunner {
         if let message = ClassPlacementRules.selectionError(selected: selected, all: all) {
             throw ValidationError(message)
         }
-        let entryPlatforms = try fleet.runs.map { try resolveEntryPlatforms($0, project: project) }
+        let entryDevices = try fleet.runs.map {
+            try FleetEntryDevices.resolve($0, project: project, overrides: setOverrides)
+        }
+        let entryPlatforms = entryDevices.map(\.platforms)
         if let message = ClassPlacementRules.singleMachineCoverageError(
             selected, defaultPlatform: entryPlatforms.contains(where: { $0.contains("ios") }) ? "ios" : "android",
             entries: zip(fleet.runs, entryPlatforms).map { (label: $0.host, platforms: $1) }) {
@@ -234,13 +238,10 @@ enum FleetRunner {
         var candidates: [ScenarioUnitKey: Set<Int>] = [:]
         var runnable = split.runnable
         if DeviceRequirementFanout.declares(selected) {
-            let entries = fleet.runs.map {
-                ProfileResolver.runDeviceEntries(project: project, runProfileName: $0.profile, overrides: setOverrides)
-            }
             let jobs = fleet.runs.enumerated().map { index, entry in
                 DeviceRequirementFanout.Job(
                     key: String(index), machine: entry.host == DeviceMachineGrouping.localDisplayName ? nil : entry.host,
-                    profile: entry.profile, entries: entries[index])
+                    profile: entry.profile, entries: entryDevices[index].entries)
             }
             let observed = DeviceRequirementFanout.observe(
                 project: project.name, jobs: jobs, remote: DeviceRequirementFanout.liveFetch,
@@ -306,6 +307,7 @@ enum FleetRunner {
             throw DeviceMachineRunner.interruptedBeforeAnySubRun  // 何が起きたかの1行は DispatchPrelock が出す
         }
         let lockMarkers = prelock.markers
+        let hidesTempJUnitLine: (@Sendable (String) -> Bool)? = junit == nil ? { @Sendable in isJUnitPathNotice($0) } : nil
 
         let outcomes = await withTaskGroup(of: (Int, FleetEntryOutcome).self) { group in
             for (index, entry, ids) in active {
@@ -322,7 +324,8 @@ enum FleetRunner {
                     let exitCode = await runEntry(binary: binary, args: args,
                                                   hostLabel: entry.host, ticket: ticket,
                                                   lockMarker: lockMarkers[entry.host],
-                                                  healCollection: healCollection)
+                                                  healCollection: healCollection,
+                                                  lineInterceptor: hidesTempJUnitLine)
                     return (index, FleetEntryOutcome(
                         host: entry.host, profile: entry.profile, exitCode: exitCode,
                         duration: Date().timeIntervalSince(start)))
@@ -336,7 +339,13 @@ enum FleetRunner {
             return active.map { collected[$0.0]! }
         }
 
-        printSplitSummary(fleetName: fleetName, fleet: fleet, outcomes: outcomes, buckets: buckets)
+        let skippedByHost = Dictionary(uniqueKeysWithValues: active.map { index, entry, _ in
+            (entry.host, entryJUnitPath(tempDir: junitTempDir, index: index)
+                .flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+                .flatMap { JUnitMerge.skippedCount(inXML: $0, host: entry.host) })
+        })
+        printSplitSummary(fleetName: fleetName, fleet: fleet, outcomes: outcomes, buckets: buckets,
+                          skippedByHost: skippedByHost)
         healCollection.finish(project: project) { log($0) }
         // active だけを対象にする(0本割当で見送ったエントリは --junit を渡していないので
         // 「出力が無い」合成失敗の対象に含めない)
@@ -346,17 +355,6 @@ enum FleetRunner {
                                 beforeRunFailures: [])  // --fleet は @RunHooks を断る(RunWideHookPlan.fleetRefusal)
         }
         return fleetExitCode(outcomes)
-    }
-
-    /// エントリが走らせられる platform 集合を、実際の run と同じ規則(ProfileResolver.resolve)で
-    /// 求める。**実行プロファイルはプロジェクト資産(git 管理)で、実行のたびにリモートへ
-    /// 転送される**ので、リモートエントリでも SSH せずローカルの clone から解決できる
-    /// (RR-8)
-    private static func resolveEntryPlatforms(
-        _ entry: FleetRunEntry, project: TestProject
-    ) throws -> Set<String> {
-        let resolved = try ProfileResolver.resolve(project: project, runName: entry.profile)
-        return Set(resolved.devices.map(\.platform))
     }
 
     /// エントリごとの machine 識別子と固定オフセット(ディスパッチ経路の平均秒 × 1000)。
@@ -450,7 +448,7 @@ enum FleetRunner {
     /// 変えないため)。skip したエントリも1行として出す
     private static func printSplitSummary(
         fleetName: String, fleet: FleetProfileDocument,
-        outcomes: [FleetEntryOutcome], buckets: [FleetSplit.Bucket]
+        outcomes: [FleetEntryOutcome], buckets: [FleetSplit.Bucket], skippedByHost: [String: Int?]
     ) {
         let byIndex = Dictionary(uniqueKeysWithValues: buckets.map { ($0.entryIndex, $0.units.count) })
         let outcomeByHost = Dictionary(uniqueKeysWithValues: outcomes.map { ($0.host, $0) })
@@ -462,7 +460,7 @@ enum FleetRunner {
             let count = byIndex[index] ?? 0
             if let outcome = outcomeByHost[entry.host] {
                 rows.append([entry.host, entry.profile, String(count),
-                             outcome.exitCode == 0 ? "✅ pass" : "❌ fail (exit \(outcome.exitCode))",
+                             splitResultCell(exitCode: outcome.exitCode, skipped: skippedByHost[entry.host] ?? nil),
                              String(format: "%.1fs", outcome.duration),
                              String(format: "%.1fs", maxDuration - outcome.duration)])
             } else {
@@ -482,6 +480,18 @@ enum FleetRunner {
             + "\(outcomes.count - failed) passed, \(failed) failed, \(skipped) skipped "
             + "(aggregate exit \(fleetExitCode(outcomes)))")
         log(lines.joined(separator: "\n"))
+    }
+
+    /// 利用者が --junit を頼んでいない回に出さない子の行 = run の後に消す一時ファイルの案内(リモートの子はリモート側のパスで言うので
+    /// パスでは見分けない)。書けなかった・集められなかった警告は、本数が不明になる理由なので出す
+    static func isJUnitPathNotice(_ line: String) -> Bool { line.contains("📄 JUnit report: ") }
+
+    /// SCENARIOS 欄は割り当てた本数なので、JUnit の skipped(対象外、または何も検証しなかったシナリオ)があれば結果に添える
+    /// (添えないと「n 本 pass」と読める)。`skipped` nil = 子の JUnit を読めなかった
+    static func splitResultCell(exitCode: Int32, skipped: Int?) -> String {
+        let result = exitCode == 0 ? "✅ pass" : "❌ fail (exit \(exitCode))"
+        guard let skipped else { return exitCode == 0 ? result + " (skipped count unknown)" : result }
+        return skipped > 0 ? result + " (\(skipped) skipped)" : result
     }
 
     // MARK: - preflight
@@ -573,8 +583,8 @@ enum FleetRunner {
 
     /// エントリごとの一時 --junit 出力を集める作業ディレクトリ。junit が指定されていなければ nil
     /// (通常の --fleet の挙動を変えない)
-    static func makeJUnitTempDir(requested junit: String?) throws -> URL? {
-        guard junit != nil else { return nil }
+    static func makeJUnitTempDir(requested junit: String?, always: Bool = false) throws -> URL? {
+        guard junit != nil || always else { return nil }
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("fleetest-fleet-junit-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

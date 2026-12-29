@@ -237,7 +237,7 @@ final class TruncatedAbsenceTests: XCTestCase {
                                         elements: [node(1, id: "a")], truncatedCount: 0)
         var phase = StepExecutor.PhaseAccumulator()
         let same = try await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables())
-            .retakenAtElementLimitCeiling(complete, phase: &phase)
+            .retakenAtElementLimitCeiling(complete, bypassingCache: false, phase: &phase)
         XCTAssertEqual(driver.snapshotCount, 0, "切り詰められていない木を撮り直した")
         XCTAssertTrue(driver.requestedLimits.isEmpty)
         XCTAssertEqual(same.elements.count, 1, "渡された木をそのまま返すこと")

@@ -324,7 +324,7 @@ extension StepExecutor {
             // 以後の周は最初から天井(`elementLimitCeilingLatchedThisStep` の doc)
             if snapshot.truncatedCount > 0, !elementLimitCeilingLatchedThisStep, ScrollFrameResolution.searchMatch(step, in: snapshot).match == nil {
                 elementLimitCeilingLatchedThisStep = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: false, phase: &phase)
             }
             // 割り込みの処理が閉じた物は払いが閉じたのではない(`swipeClosedCoverResult` を掛けない)
             let interruptionClosedThisRead = interruptDismissals.values.reduce(0, +) != dismissalsBeforeRead

@@ -85,11 +85,11 @@ actor ScenarioQueue {
     /// このキューを消化するレーン(`RunWorker.logicalName`)。参加でふやし、`laneEnded` で減らす。
     /// ブリッジ不達の振り直しが「落としたレーン以外」に空きがあるかを知るためだけに持つ
     private var liveLanes: Set<String> = []
-    /// ブリッジ不達で振り直した item → それを落としたレーン。別のレーンが生きている間は、そのレーンへ戻さない
+    /// ブリッジ不達で振り直した item → それを落としたレーン。**それを取れる**別のレーンが生きている間は、そのレーンへ戻さない
     private var avoidedLane: [URL: String] = [:]
     /// 避けられた item しか残っていないレーンが、別のレーンが取るのを待つ間の見直しの間隔。
-    /// 他のレーンの空きを知らせるイベントが無いので見直すしかない(秒単位の待ちなので 0.2 秒で足りる・尽きる上限は無い =
-    /// 別のレーンが全部終われば `laneEnded` で待ちが解ける)
+    /// 他のレーンの空きを知らせるイベントが無いので見直すしかない(秒単位の待ちなので 0.2 秒で足りる)。**尽きる上限は無い** =
+    /// 待ってよいのは `anotherLaneCanTake` が真の間だけ(取れるレーンが居ない item を待つと、レーン同士が待ち合って run が終わらない)
     static let avoidedItemRecheckInterval: Duration = .milliseconds(200)
 
     /// 対象外(DR-214)の記帳。item → それを試して対象外と宣言したレーン。**回し直しの除外として効く**(`avoidedLane` の優先と違い、
@@ -105,6 +105,11 @@ actor ScenarioQueue {
     /// 配り手から来た item のうち、対象外で機械の中の別の台へ回し直している最中のもの(親へ `kept` を知らせた分)。
     /// 親はそのレーンの次の要求で配った単位を忘れるので、知らせないと他のマシンの尽きたレーンが待たずに終わる(DR-214 ②)
     private var keptUnits: Set<URL> = []
+    /// 条件に合わないレーンが引いて手元に戻した、手元の別のレーンが取れる item(親へは同じ `kept` で知らせる)。知らせないと親は
+    /// 引いたレーンが走らせていると数え続け、取れるレーンの要求を保留して run が終わらない。`keptUnits` と分けるのは、
+    /// こちらを走らせている間に他のレーンを手元で待たせない(`awaitsKeptItem`)ため
+    private var parkedUnits: Set<URL> = []
+    private func isAnnounced(_ item: ScenarioRunItem) -> Bool { keptUnits.contains(item.id) || parkedUnits.contains(item.id) }
 
     /// レーン → 観測した種類(`RunWorker.deviceKind`。不明は載せない)。同じ種類のレーンは対象外を試した扱いになる
     private var laneKinds: [String: Set<String>] = [:]
@@ -152,6 +157,12 @@ actor ScenarioQueue {
         return tried.contains(lane) || NotApplicableHandoff.covered(lane, tried: tried, kinds: laneKinds, evidence: triedKinds(item))
     }
 
+    /// このレーン以外に、この item を取れる生きたレーンが居るか(他のレーンに束ねていない・条件に合い対象外を宣言していない)。
+    /// `avoidedLane` は見ない: 避けているレーンも、ほかに取れるレーンが居なければ自分で取る(`next`)
+    private func anotherLaneCanTake(_ item: ScenarioRunItem, than lane: String) -> Bool {
+        liveLanes.contains { $0 != lane && !isBlocked(item, lane: $0) && !isExcluded(item, lane: $0) }
+    }
+
     /// 他のレーンが走らせている item が、対象外で自分(未試行)へ戻ってくるかもしれないか
     private func othersMayHandBack(to lane: String) -> Bool {
         running.contains { $0.key != lane && liveLanes.contains($0.key) && !isExcluded($0.value, lane: lane) }
@@ -173,7 +184,9 @@ actor ScenarioQueue {
         if verdict == .handOn {
             items.append(item)
             // 機械の外へ出しうる item だけ(束ねたクラス・@RunOnSingleMachine は親へ問い合わせない = 親の待ちにも関わらない)
-            if let pull, item.info.placement == nil, keptUnits.insert(item.id).inserted {
+            // 2回目以降の宣言でも知らせる(親に保留されている手元のレーンしか取れなくなっていることがある)
+            if let pull, item.info.placement == nil {
+                keptUnits.insert(item.id)
                 pull.source.noteKept(unit: item.unitKey, on: true)
             }
         }
@@ -209,6 +222,8 @@ actor ScenarioQueue {
             liveLanes.remove(lane)
             settleRunning(lane: lane)
             if !lane.isEmpty { departedLanes.insert(lane) }
+            releaseUnreachableAnnouncements()
+            reannounceRemaining()
             // 親は終わったレーンを知らないと、そのレーンの最後の単位を走行中と数え続ける(DynamicDispatcher.handleLaneGone)
             if let pull { pull.source.noteLaneEnded(platform: pull.platform, lane: lane) }
         }
@@ -262,33 +277,49 @@ actor ScenarioQueue {
 
     /// 再キューされたもの(pulled では常に先)→ 配り手。`lane` = `RunWorker.logicalName`(配り手が
     /// どのデバイスが空いたかを知るための名前)。shared / broadcast では配り手に使わない。
-    /// **ブリッジ不達で振り直された item は、落としたレーン以外が生きている間そのレーンへ渡さない**
-    /// (pulled で配り手に残りがあれば先にそちらを渡し、無ければ他のレーンが取るまで待つ。他のレーンが無ければ従来どおり渡す)。
+    /// **ブリッジ不達で振り直された item は、それを取れる別のレーンが生きている間、落としたレーンへ渡さない**
+    /// (pulled で配り手に残りがあれば先にそちらを渡し、無ければ他のレーンが取るまで待つ。取れるレーンが無ければ渡す)。
     /// `shouldStop` が真なら待たずに nil(残りは手元に残る)
     func next(lane: String? = nil, shouldStop: (@Sendable () async -> Bool)? = nil) async -> ScenarioRunItem? {
         let lane = lane ?? ""
         settleRunning(lane: lane)
         defer { waits[lane] = nil }
+        // 親へ頼まずに手元で待つ間、このレーンは前に受け取った単位をもう走らせていない。親の印は次の要求まで消えないので、待ち始めに
+        // 1回だけ知らせて消させる(残すと、ほかのレーンの要求が保留されたまま、こちらはそのレーンが取るのを待って終わらない)
+        var toldLocalWait = false
+        func tellLocalWait() {
+            guard let pull, !toldLocalWait else { return }
+            toldLocalWait = true
+            pull.source.noteLaneEnded(platform: pull.platform, lane: lane)
+        }
         while true {
             running[lane] = nil
             waits[lane] = nil
             if let item = takeAllowed(lane: lane) { return item }
+            // 親へ `kept` を知らせた item を自分が落とし、ほかに取れるレーンが居ないなら、親へ頼む前に取る。他のマシンのレーンが
+            // この item の終わりを待っているので、先に頼むと互いに保留されて終わらない
+            if let index = items.firstIndex(where: {
+                isAnnounced($0) && !isBlocked($0, lane: lane) && !isExcluded($0, lane: lane) && !anotherLaneCanTake($0, than: lane)
+            }) { return take(at: index, lane: lane) }
             // 手元で回し直し中(親へ `kept` を知らせた)の item を別のレーンが走らせていて、自分がまだ試していないなら、親へ頼まず手元で待つ
             // (DR-214 ②)。親は他のマシンの回し直しを理由に要求を保留しうるので、頼むと対象外で戻ってくる item を取れるレーンが減り、
             // 2台のマシンが互いの回し直しを待ち合う形に近づく。保留中に回し直しが始まった分は親が `recheck` で起こす
             if pull != nil, awaitsKeptItem(lane: lane) {
                 waits[lane] = describeWait("a kept item running on another lane", lane: lane) { keptUnits.contains($0.id) }
+                tellLocalWait()
                 if await shouldStop?() == true { return nil }
                 try? await Task.sleep(for: Self.avoidedItemRecheckInterval)
                 continue
             }
             if pull != nil, !pullExhaustedLanes.contains(lane), !parkedUnitAwaitsAnotherLane(lane) {
                 waits[lane] = "waiting for the dispatcher's answer (pull)"
+                toldLocalWait = false
                 if let item = await pullNext(lane: lane) { return item }
                 // 返事を待つ間に別のレーンが離脱して再キューした分を拾う(拾わずに終わると、回せる健全なレーンが居たのに
                 // ドレインで未実行の失敗になる)
                 continue
             }
+            if !pullExhaustedLanes.contains(lane) { tellLocalWait() }
             // 残りが無いか、他のレーンに束ねたクラスだけなら、他のレーンの対象外の結果が戻ってくる見込みが無い限り待たずに終える
             let candidates = items.indices.filter { !isBlocked(items[$0], lane: lane) }
             if candidates.isEmpty {
@@ -298,14 +329,11 @@ actor ScenarioQueue {
                 let takeable = candidates.filter { !isExcluded(items[$0], lane: lane) }
                 if takeable.isEmpty {
                     // 残りは自分が試して対象外だった item だけ。ほかに取れるレーンが居なければ手元に残す(ドレインが実行しなかった赤にする)
-                    let someoneElse = candidates.contains { index in
-                        liveLanes.contains { $0 != lane && !isExcluded(items[index], lane: $0) }
-                    }
-                    guard someoneElse else { return nil }
+                    guard candidates.contains(where: { anotherLaneCanTake(items[$0], than: lane) }) else { return nil }
                     waits[lane] = "waiting for another lane to take \(candidates.map { items[$0].info.id }.joined(separator: ", ")) (already tried here)"
-                } else if !liveLanes.contains(where: { $0 != lane }) {
-                    // 残りは自分が落とした item だけ
-                    return take(at: takeable[0], lane: lane)
+                } else if let index = takeable.first(where: { !anotherLaneCanTake(items[$0], than: lane) }) {
+                    // 自分が落とした item だけが残り、ほかに取れるレーンが居ない(生きていても台の条件に合わない・対象外を宣言済み)
+                    return take(at: index, lane: lane)
                 }
             }
             if waits[lane] == nil {
@@ -352,10 +380,30 @@ actor ScenarioQueue {
     /// レーンの走らせていた item が終わった。回し直し中と親へ知らせた item が、手元のどこにも残っていなければ(回し直しで
     /// 戻っていない・別のレーンが走らせていない)回し直しの終わりを知らせる。親へ対象外を問い合わせた分は親が先に忘れている(重ねて害は無い)
     private func settleRunning(lane: String) {
-        guard let item = running.removeValue(forKey: lane), keptUnits.contains(item.id),
+        guard let item = running.removeValue(forKey: lane), isAnnounced(item),
               !items.contains(where: { $0.id == item.id }), !running.values.contains(where: { $0.id == item.id }) else { return }
+        announceEnd(of: item)
+    }
+
+    private func announceEnd(of item: ScenarioRunItem) {
         keptUnits.remove(item.id)
+        parkedUnits.remove(item.id)
         pull?.source.noteKept(unit: item.unitKey, on: false)
+    }
+
+    /// 親へ `kept` を知らせた item を取れるレーンが居なくなったら、終わりを知らせる(実行されないまま残る = ドレインの結論)。
+    /// 残すと、同じ形のマシン同士が互いの終わりを待ち合う
+    private func releaseUnreachableAnnouncements() {
+        for item in items where isAnnounced(item)
+            && !liveLanes.contains(where: { !isBlocked(item, lane: $0) && !isExcluded(item, lane: $0) }) {
+            announceEnd(of: item)
+        }
+    }
+
+    /// 手元に残っている知らせ済みの item をもう一度知らせ、親に保留されているレーンを起こす。レーンが終わると、それに譲っていた
+    /// レーンしか取れなくなる(保留中のレーンは `kept` を受けたときしか手元を見直さない)
+    private func reannounceRemaining() {
+        for item in items where isAnnounced(item) { pull?.source.noteKept(unit: item.unitKey, on: true) }
     }
 
     /// 配り手から1本。配り手が尽きたら nil
@@ -386,7 +434,14 @@ actor ScenarioQueue {
                     items.append(item)
                     // 親へ返す口は無い(`declareNotApplicable` は「試して対象外」の意味で、親は緑の対象外に確定しうる)ので、
                     // 手元の別のレーンが取れるなら、取られるまでこのレーンは聞き直さない = 溜め込まない(上限 1 本)
-                    if parkedUnitAwaitsAnotherLane(lane) { return nil }
+                    if parkedUnitAwaitsAnotherLane(lane) {
+                        // 束ねたクラス・@RunOnSingleMachine も知らせる(親は他のマシンを待たせる根拠にしないが、保留中の合うレーンは起こす)。
+                        // 取れるレーンの居ない単位は知らせない(誰も終わらせない = 他のマシンを待たせ続ける)
+                        if anotherLaneCanTake(item, than: lane), parkedUnits.insert(item.id).inserted {
+                            pull.source.noteKept(unit: item.unitKey, on: true)
+                        }
+                        return nil
+                    }
                     continue
                 }
                 if Self.bindsDevice(item), classLane[Self.className(item)] == nil { classLane[Self.className(item)] = lane }
@@ -425,6 +480,8 @@ actor ScenarioQueue {
         }
         if let lane, !lane.isEmpty { avoidedLane[item.id] = lane }
         items.append(item)
+        // 親に保留されている手元のレーンを起こして取らせる(もう一度知らせても親の記帳は変わらない)
+        if isAnnounced(item) { pull?.source.noteKept(unit: item.unitKey, on: true) }
         return n
     }
 }

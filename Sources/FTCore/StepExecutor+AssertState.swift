@@ -171,6 +171,8 @@ extension StepExecutor {
         let stepStart = clock.now
         var freshRetry = AssertFreshRetry(bypassOnRepoll: repollBypassesCache, bypassOnComposeTree: repollMayBypassOnComposeTree)
         var lastSnapshotMs = 0
+        // 0 件を通す前の確認は1周だけ(下の continue が deadline 検査を飛ばすため。notExists と同じ)
+        var passConfirmed = false
         var backoff = PollBackoff()
         var actual = 0
         var breakdown: [(clause: FlowLocator, elements: [ElementInfo])] = []
@@ -196,7 +198,7 @@ extension StepExecutor {
             // 不在と違い一致・不一致のどちらにも効くので、数える前に撮り直す
             if snapshot.truncatedCount > 0, !needsCeiling {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
             }
             // スコープの容器が in-app の木で空の形(CMP の ScrollableTabRow 等)は in-app の件数が当てにならない = XCUITest の木で数える(DR-199)
             if let tree = await scopedPresenceTree(step: step, snapshot: snapshot, phase: &phase) {
@@ -220,6 +222,12 @@ extension StepExecutor {
                         evidence: Self.ceilingTruncationEvidence(snapshot)))
                 }
                 if expectedCount == 0 {
+                    // 0 件は古い木でも成立する(現れた直後はキャッシュが追いつかない)= 通す前に1周だけ迂回して数え直す。
+                    // 1 以上は払わない(増減の直後に古い木の件数が期待と一致すると通る。固定費を 0 件に限るための割り切り)
+                    if !passConfirmed, freshRetry.confirmPass(ifSupported: driver.supportsCacheBypass) {
+                        passConfirmed = true
+                        continue
+                    }
                     // 0 件は notExist と同じ「無い」の答え = 通す前に同じ照会を1回。1 以上はアプリの木の件数を答えるので見ない
                     if try await systemUIMatch(step: step, typeOnlyInAlertsOnly: true, phase: &phase) != nil {
                         if Date() >= deadline {

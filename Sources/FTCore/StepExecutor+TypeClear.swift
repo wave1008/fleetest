@@ -80,11 +80,27 @@ extension StepExecutor {
     /// `consumptionBaseline`: 全文が欠けたときに「アプリが消費した」を見分ける打つ前の木(ランナーの `performTypeReadback` と同じ判定)。
     /// **既定値を置かない**(入力欄そのものへの type が渡し忘れ、消費した欄へ追送していた。空 = 木が無い = 判定しない)。
     /// 6 桁そろうと送信して欄を空にする欄へ追送すると、アプリへ二度目の入力になる
+    /// **ここへ来た時点で本文は届いている** = 中(読み・追送・消去・打ち直し)の「届けずに断った」例外を外へ投げない。
+    /// 投げると呼び手が「本文を送れなかった」と読み、XCUITest への回し直し・ステップのやり直しで全文をもう一度送る(二重入力 = DR-136)
     /// `baselineKeyboardShown`: 基準の木を撮った時点のキーボード(足跡 `type-outside-change` の材料だけ。判定には使わない。渡さなければ欄ごと省く)
     func verifyTypedText(_ driver: AppDriver, element: ElementInfo, expected: String,
                                  typedOnly: String, consumptionBaseline: [ElementInfo],
                                  baselineKeyboardShown: Bool? = nil,
                                  phase: inout PhaseAccumulator) async throws -> String? {
+        do {
+            return try await readBackTypedText(driver, element: element, expected: expected, typedOnly: typedOnly,
+                                               consumptionBaseline: consumptionBaseline,
+                                               baselineKeyboardShown: baselineKeyboardShown, phase: &phase)
+        } catch let error as DriverError {
+            guard let refused = Self.refusalAfterDelivery(error) else { throw error }
+            return refused
+        }
+    }
+
+    private func readBackTypedText(_ driver: AppDriver, element: ElementInfo, expected: String,
+                                   typedOnly: String, consumptionBaseline: [ElementInfo],
+                                   baselineKeyboardShown: Bool?,
+                                   phase: inout PhaseAccumulator) async throws -> String? {
         // secure 欄は伏せ字しか読めず、`expected` の既存値も伏せ字。ここで比べると `•` を本文として打ち直す(isMaskedInput)
         let otherFieldBaseline = otherFieldWatch.beforeClear ?? consumptionBaseline
         guard !TypeReadback.isMaskedInput(element) else {
@@ -383,6 +399,16 @@ extension StepExecutor {
         default:
             return nil
         }
+    }
+
+    /// 読み返しの途中の断りで、呼び手が本文の送り直しに使うもの(in-app の 409 = `isTextInputFallback`・ステップのやり直しになる
+    /// `readbackRefusal` の3種)の失敗文。それ以外(通信の切断等)は nil = そのまま投げる。
+    /// ブリッジの文言は「ref を渡せ」(MCP の語彙)を含むので載せない
+    static func refusalAfterDelivery(_ error: DriverError) -> String? {
+        guard DriverError.isTextInputFallback(error) || readbackRefusal(error, action: "") != nil else { return nil }
+        return "the text was typed, but the bridge refused a later request while the field's value was being checked or"
+            + " corrected, so the field may not hold the expected text — not typed again,"
+            + " so the field does not receive the same text twice"
     }
 
     /// type の事後の照合(secure 欄の文字数・改行入りの宛先)の**唯一の入口**。判定は `TypedInputCheck` / `TypedInputVerdict`

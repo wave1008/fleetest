@@ -315,7 +315,7 @@ extension StepExecutor {
         // 自動的に天井を維持する(elementLimitCeilingLatchedThisStep の doc)
         if resolved == nil, snapshot.truncatedCount > 0, !elementLimitCeilingLatchedThisStep {
             elementLimitCeilingLatchedThisStep = true
-            snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+            snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: false, phase: &phase)
             resolved = LocatorResolver.resolve(step: step, in: snapshot)
         }
         // **探索の直後は容器の外に並ぶ ghost 行を掴むことがある**(Compose iOS は容器の外にも子を報告する。
@@ -731,7 +731,7 @@ extension StepExecutor {
             // 下の readback ヘルパの直呼び)も天井で撮らせる(elementLimitCeilingLatchedThisStep の doc)。立てないと縁またぎの
             // 撮り直し(straddle 補正)や type/clearInput の読み返しが既定上限へ戻り、この撮り直しで拾えた対象がまた落ちる
             elementLimitCeilingLatchedThisStep = true
-            snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+            snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: false, phase: &phase)
             resolved = LocatorResolver.resolve(step: step, in: snapshot)
         }
 
@@ -1468,7 +1468,7 @@ extension StepExecutor {
             // 片方だけ別の読みの座標のままだと frame の世代が混ざる
             if endResolved == nil, snapshot.truncatedCount > 0 {
                 elementLimitCeilingLatchedThisStep = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: false, phase: &phase)
                 endResolved = LocatorResolver.resolve(step: endStep, in: snapshot)
                 if let (refreshedStart, _) = LocatorResolver.resolve(step: step, in: snapshot) {
                     element = refreshedStart

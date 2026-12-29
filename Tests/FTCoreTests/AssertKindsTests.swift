@@ -897,6 +897,9 @@ final class AssertKindsTests: XCTestCase {
         let stale: [ElementInfo]
         let fresh: [ElementInfo]
         let supportsBypass: Bool
+        /// 非 0 なら、上限を上げずに迂回した読みだけがこの数を切り詰めたと申告する(中身は空)
+        var truncatesFreshBelowCeiling = 0
+        private var raised = false
         private(set) var staleReads = 0
         private(set) var freshReads = 0
         init(stale: [ElementInfo], fresh: [ElementInfo], supportsBypass: Bool = true) {
@@ -915,8 +918,14 @@ final class AssertKindsTests: XCTestCase {
         func isAppForeground(bundleID: String) async throws -> Bool { false }
         func launch(bundleID: String) async throws {}
         func snapshot() async throws -> SnapshotResponse { try await snapshot(bypassingCache: false) }
+        func raiseElementLimitOnNextSnapshot(_ max: Int?) { raised = max != nil }
         func snapshot(bypassingCache: Bool) async throws -> SnapshotResponse {
             if bypassingCache { freshReads += 1 } else { staleReads += 1 }
+            defer { raised = false }
+            if bypassingCache, !raised, truncatesFreshBelowCeiling > 0 {
+                return SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                        elements: stale, truncatedCount: truncatesFreshBelowCeiling)
+            }
             return SnapshotResponse(sessionBundleID: nil,
                                     screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                                     elements: bypassingCache ? fresh : stale,
@@ -1016,6 +1025,66 @@ final class AssertKindsTests: XCTestCase {
         let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
         XCTAssertTrue(isPassed(outcome.status))
         XCTAssertEqual(driver.freshReads, 0)
+    }
+
+    private func countStep(_ id: String, _ expected: Int) -> FlowStep {
+        FlowStep(assert: "count", locator: FlowLocator(id: id), timeout: 0, expectedCount: expected, occlusionGuard: false)
+    }
+
+    /// countIs(…, 0): notExists と同じ「無い」の答え。古い木の 0 件で通さない
+    func testCountZeroDoesNotPassOnAStaleAbsence() async {
+        let driver = StaleCacheDriver(stale: [node(9, id: "unrelated")],
+                                      fresh: [node(9, id: "unrelated"), node(1, id: "error")])
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(countStep("error", 0))
+        XCTAssertTrue(failureReason(outcome.status)?.contains("expected 0, actual 1") == true, "\(outcome.status)")
+    }
+
+    /// 確認の読みで食い違った後、待ちの残りで古い木へ戻って通さない(同じ `confirmPass` を使う否定形も)
+    func testADisprovedAbsenceIsNotAcceptedFromTheStaleTreeOnALaterPoll() async {
+        let steps = [
+            FlowStep(assert: "count", locator: FlowLocator(id: "error"), timeout: 1, expectedCount: 0, occlusionGuard: false),
+            FlowStep(assert: "notExists", locator: FlowLocator(id: "error"), timeout: 1, occlusionGuard: false),
+            FlowStep(assert: "textNotEquals", locator: FlowLocator(id: "unrelated"), expected: "bad", timeout: 1, occlusionGuard: false),
+        ]
+        for step in steps {
+            let driver = StaleCacheDriver(stale: [node(9, id: "unrelated", label: "ok")],
+                                          fresh: [node(9, id: "unrelated", label: "bad"), node(1, id: "error")])
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+            XCTAssertNotNil(failureReason(outcome.status), "\(step.assert ?? ""): \(outcome.status)")
+            XCTAssertGreaterThan(driver.freshReads, 1, "前提: 確認の後も待ちが続いた")
+        }
+    }
+
+    /// 逆方向: 本当に 0 件なら通り、確認は1回だけ
+    func testCountZeroStillPassesWhenGenuinelyAbsent() async {
+        let driver = StaleCacheDriver(stale: [node(9, id: "unrelated")], fresh: [node(9, id: "unrelated")])
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(countStep("error", 0))
+        XCTAssertTrue(isPassed(outcome.status), "\(outcome.status)")
+        XCTAssertEqual(driver.freshReads, 1)
+    }
+
+    /// 1 以上は古い木では一致しないので余分に読まない・非対応ドライバは 0 件でも読まない
+    func testCountConfirmationIsPaidOnlyForZeroOnSupportedDrivers() async {
+        let one = StaleCacheDriver(stale: [node(1, id: "row")], fresh: [node(1, id: "row")])
+        let passed = await StepExecutor(driver: one, isAndroid: false, tunables: RunTunables()).execute(countStep("row", 1))
+        XCTAssertTrue(isPassed(passed.status))
+        XCTAssertEqual(one.freshReads, 0)
+        let ios = StaleCacheDriver(stale: [node(9, id: "unrelated")], fresh: [], supportsBypass: false)
+        let zero = await StepExecutor(driver: ios, isAndroid: false, tunables: RunTunables()).execute(countStep("row", 0))
+        XCTAssertTrue(isPassed(zero.status))
+        XCTAssertEqual(ios.freshReads, 0)
+    }
+
+    /// 確認の周が切り詰められていたら、天井での撮り直しも迂回する(素の読みだと古い木で「無い」を答え直して通る)
+    func testCeilingRetakeOfTheConfirmingReadAlsoBypassesTheCache() async {
+        for step in [countStep("error", 0),
+                     FlowStep(assert: "notExists", locator: FlowLocator(id: "error"), timeout: 0, occlusionGuard: false)] {
+            let driver = StaleCacheDriver(stale: [node(9, id: "unrelated")],
+                                          fresh: [node(9, id: "unrelated"), node(1, id: "error")])
+            driver.truncatesFreshBelowCeiling = 5
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+            XCTAssertNotNil(failureReason(outcome.status), "\(step.assert ?? ""): \(outcome.status)")
+        }
     }
 
     /// 予算は pass 側と fail 側で別々 —— pass の確認で使い切っても、期限切れの取り直しは残る。

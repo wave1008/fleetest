@@ -79,6 +79,10 @@ In a fleet definition you write the machine name under the `host` key (the key d
 
 - With `--split`, instead of running the same scenarios on every machine, the scenarios are
   divided among the machines. The split is estimated from how long past runs took.
+  Each machine uses only its own devices in the run profile (the device's `machine`), so a scenario is
+  never assigned to a machine that has no device for its OS. If scenarios were skipped (they did not
+  apply to the device, or they verified nothing), the result column of the final summary shows how
+  many, for example `(2 skipped)`.
 - With `--junit <path>`, the results from every machine are merged into one file. Each
   `<testsuite>`'s `hostname` tells you which machine it came from.
 

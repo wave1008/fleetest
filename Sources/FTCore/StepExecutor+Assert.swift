@@ -54,7 +54,8 @@ struct AssertFreshRetry {
     func canArm(ifSupported supported: Bool) -> Bool { supported && !failUsed }
 
     /// **否定形が pass を返す直前**に呼ぶ。true なら「取り直して確かめ直す」。
-    /// 1アサーションにつき1回だけなので、確認の周で再び pass に達したらそのまま通る
+    /// 1アサーションにつき1回だけなので、確認の周で再び pass に達したらそのまま通る。**食い違って待ちが続くなら、以後の読みも全部
+    /// 迂回する**(`takeArmed`)—— 迂回した読みはキャッシュを更新しないので、素の読みへ戻すと古い木の「無い」を確認なしで通す
     mutating func confirmPass(ifSupported supported: Bool) -> Bool {
         guard supported, !passUsed else { return false }
         passUsed = true
@@ -65,10 +66,13 @@ struct AssertFreshRetry {
     /// 直前の takeArmed が「読み直しの周の迂回」だったか(arm/confirmPass による迂回は含めない)
     private(set) var lastTakeWasRepollBypass = false
 
-    /// snapshot 取得時に呼ぶ(1 周 1 回)。arm/confirmPass した直後の1周、または bypassOnRepoll の 2 周目以降で true
+    /// 直前の `assertionSnapshot` がキャッシュを迂回したか。同じ周の撮り直し(`retakenAtElementLimitCeiling`)を同じ鮮度で撮るため
+    fileprivate(set) var lastReadBypassed = false
+
+    /// snapshot 取得時に呼ぶ(1 周 1 回)。arm した直後の1周、confirmPass 以後の全周、または bypassOnRepoll の 2 周目以降で true
     mutating func takeArmed() -> Bool {
         defer { armed = false; reads += 1 }
-        lastTakeWasRepollBypass = (bypassOnRepoll || seenCompose) && reads > 0
+        lastTakeWasRepollBypass = (bypassOnRepoll || seenCompose || (passUsed && !armed)) && reads > 0
         return armed || lastTakeWasRepollBypass
     }
 }
@@ -99,6 +103,7 @@ extension StepExecutor {
         assertionReadAfterOwnMove = false
         let bypass = retry.takeArmed() || afterOwnMove
         if retry.lastTakeWasRepollBypass || afterOwnMove { markRepollBypassed() }
+        retry.lastReadBypassed = bypass
         let snapshot = try await driver.snapshot(bypassingCache: bypass)
         retry.observe(snapshot.elements)
         lastTreeThisStep = snapshot
@@ -263,7 +268,10 @@ extension StepExecutor {
     /// 毎周2枚払わずに済むうえ、判定に使う木が常に天井のものになるので
     /// 「天井でも足りなかった」という文言が嘘にならない(デバイス実行で
     /// 予算方式の文言が実際に嘘をついたことがある)
-    func retakenAtElementLimitCeiling(_ snapshot: SnapshotResponse,
+    /// - bypassingCache: `snapshot` をキャッシュを迂回して撮ったか。**既定値を置かない** —— 迂回して確かめた周の撮り直しが
+    ///   素の読みだと、古い木で「無い」を答え直して通してしまう(`AssertFreshRetry.confirmPass` が効かない)。
+    ///   操作と探索の呼び手は false 固定(見つからない側に倒れても赤か探索の続行で、誤った成功にならない)
+    func retakenAtElementLimitCeiling(_ snapshot: SnapshotResponse, bypassingCache: Bool,
                                       phase: inout PhaseAccumulator) async throws -> SnapshotResponse {
         guard snapshot.truncatedCount > 0 else { return snapshot }
         // 既に天井で読まれた木なら、上げて撮り直しても同じ木が返るだけ(1枚ぶんのデバイス I/O)。
@@ -272,7 +280,7 @@ extension StepExecutor {
         let clock = ContinuousClock()
         let start = clock.now
         driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
-        var full = try await driver.snapshot()
+        var full = try await driver.snapshot(bypassingCache: bypassingCache)
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
         try await dismissInterruption(in: &full, phase: &phase)
         return full
@@ -671,7 +679,7 @@ extension StepExecutor {
             var resolvedDetail = LocatorResolver.resolveDetailed(step: step, in: snapshot, strictForAssert: true)
             if resolvedDetail == nil, snapshot.truncatedCount > 0, !needsCeiling {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
                 resolvedDetail = LocatorResolver.resolveDetailed(step: step, in: snapshot, strictForAssert: true)
             }
             if resolvedDetail == nil {
@@ -876,7 +884,7 @@ extension StepExecutor {
             if snapshot.truncatedCount > 0, !needsCeiling,
                LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) == nil {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
             }
             var candidate = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
             if candidate == nil, let scoped = await resolveScopedViaXCUITestTree(step: step, snapshot: &snapshot, phase: &phase) {
@@ -1212,7 +1220,7 @@ extension StepExecutor {
             // 不在に見えたときだけ天井まで上げて撮り直す(retakenAtElementLimitCeiling)
             if resolved == nil, snapshot.truncatedCount > 0, !needsCeiling {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
                 resolved = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
             }
             lastElements = snapshot.elements
@@ -1371,7 +1379,7 @@ extension StepExecutor {
             if snapshot.truncatedCount > 0, !needsCeiling,
                LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) == nil {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
             }
             var resolvedNow = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
             if resolvedNow == nil, let scoped = await resolveScopedViaXCUITestTree(step: step, snapshot: &snapshot, phase: &phase) {
@@ -1500,7 +1508,7 @@ extension StepExecutor {
             if snapshot.truncatedCount > 0, !needsCeiling,
                LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) == nil {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
             }
             var resolvedHere = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
             if resolvedHere == nil, let scoped = await resolveScopedViaXCUITestTree(step: step, snapshot: &snapshot, phase: &phase) {
@@ -1648,7 +1656,7 @@ extension StepExecutor {
             if snapshot.truncatedCount > 0, !needsCeiling,
                LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) == nil {
                 needsCeiling = true
-                snapshot = try await retakenAtElementLimitCeiling(snapshot, phase: &phase)
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
             }
             var resolvedHere = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
             if resolvedHere == nil, let scoped = await resolveScopedViaXCUITestTree(step: step, snapshot: &snapshot, phase: &phase) {

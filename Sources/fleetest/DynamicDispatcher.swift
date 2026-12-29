@@ -49,8 +49,9 @@ final class DynamicDispatcher: Sendable {
         var lanes: [DynamicSplit.Lane: Busy?] = [:]
         var held: [Held] = []
         var assigned: [Int: [ScenarioUnitKey]] = [:]
-        /// エントリ → 配った単位のうち、子が機械の中で回し直している最中と知らせてきたもの(`kept`。DR-214 ②)。
+        /// エントリ → 配った単位のうち、子が機械の中で回し直している・条件に合わず手元に戻したと知らせてきたもの(`kept`。DR-214 ②)。
         /// レーンの印(`lanes`)はそのレーンの次の要求で消えるので、回し直し中の単位はこちらでしか見えない
+        /// デバイスに束ねたクラスの単位は off が来ず子の終了まで残る(他のマシンを待たせる根拠には group の無い単位だけを数える)
         var kept: [Int: Set<ScenarioUnitKey>] = [:]
         var exited: Set<Int> = []
         /// platform → エントリ番号 → 観測した種類(`entryKinds` の答え。不明のエントリは載せない)。その platform の対象外が初めて来るまで空
@@ -219,11 +220,16 @@ final class DynamicDispatcher: Sendable {
             if kept.on {
                 guard s.assigned[entry]?.contains(kept.unit) == true else { return [] }
                 s.kept[entry, default: []].insert(kept.unit)
+                // 配ったレーンはもう走らせていない。印を残すと、同じ子のほかのレーンの要求を保留し続ける。「空き」にもしない ——
+                // 手元で待っていて要求していないことがあり、空きと数えると他のマシンの要求を見直しの時刻なしに保留する
+                s.lanes = s.lanes.filter { !($0.key.entry == entry && $0.value?.scenario.unitKey == kept.unit) }
                 // そのマシンで保留している要求は起こして手元を見直させる(保留中のレーンは手元に戻った item を取れない。
                 // 互いの回し直しを待ち合う2台のマシンは、これが無いと終わらない)
                 let mine = s.held.filter { $0.lane.entry == entry }
                 s.held.removeAll { $0.lane.entry == entry }
-                return mine.map { ($0, WorkQueueProtocol.Reply(req: $0.req, again: true)) }
+                // 起こしたレーンも空きと数えない(手元の単位を取れば当分要求しない。聞き直せば `handle` が登録し直す)
+                for held in mine { s.lanes.removeValue(forKey: held.lane) }
+                return mine.map { ($0, WorkQueueProtocol.Reply(req: $0.req, again: true)) } + drainLocked(&s)
             }
             guard s.kept[entry]?.remove(kept.unit) != nil else { return [] }
             return drainLocked(&s)
@@ -231,7 +237,7 @@ final class DynamicDispatcher: Sendable {
         for (held, reply) in answers { send(held.lane.entry, reply) }
     }
 
-    /// 子の中のレーンが終わった(`gone`)。そのレーンの印と保留中の要求を捨てて見直す。
+    /// 子の中のレーンが終わった、または要求せずに手元で待ち始めた(`gone`)。そのレーンの印と保留中の要求を捨てて見直す。
     /// 印はそのレーンの次の要求でしか消えないので、残すと `mayReceiveHandBack` が同じ子の他のレーンを返事の無い保留にし続ける
     /// (見直しの時刻を持たない保留 = タイマーも張らない)。渡し済みのシナリオは回し直さない(子の中で再キュー・赤にしている)
     func handleLaneGone(_ gone: WorkQueueProtocol.LaneGone, fromEntry entry: Int) {

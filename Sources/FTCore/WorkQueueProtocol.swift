@@ -6,9 +6,10 @@
 // 対象外(DR-214): 子 → 親 `na`(機械の中に回し直す先が無かった対象外のシナリオを、他のマシンの未試行の台へ回せるかの問い合わせ)と、
 // 親 → 子の返事 `verdict`(hand / skip / fail。判定は NotApplicableHandoff.decide)。親子は常に同じ版(align)なので互換の読み替えは置かない。
 // 子 → 親 `kept`(返事なし): 親が配った単位を機械の中の別の台へ回し直し始めた(`on: true`)・その回し直しが終わった(`on: false`)。
+// 台の条件に合わないレーンが引いて手元に戻した単位も同じ。`on` は取れるレーンが変わるたびに送り直す(親の記帳は変わらず、保留中の要求を起こす)。
 // 親は配った単位を「そのレーンの次の要求」で忘れるので、これが無いと回し直し中の単位を知らず、他のマシンの尽きたレーンを終わらせる
 // (後で対象外が親へ届いたとき、未試行の台が「落ちた」と読まれて赤になる)。
-// 子 → 親 `gone`(返事なし): 子の中のレーンが終わった(台の離脱等)。親はレーンの印(配った単位を走らせている)をそのレーンの次の要求で
+// 子 → 親 `gone`(返事なし): 子の中のレーンが終わった(台の離脱等)、または親へ頼まずに手元で待ち始めた(次の `want` で戻る)。親はレーンの印(配った単位を走らせている)をそのレーンの次の要求で
 // 消すので、これが無いと終わったレーンの印が残り、同じ子の他のレーンへの返事を「対象外で戻ってくるかもしれない」と保留し続ける
 // (11/30 の回帰で E2E-CMP/android の手元の4台が3.5時間止まった)。
 // 親 → 子にはもう1種類: 開始の行 `{"ftWork":{"op":"start"}}` と取りやめの行 `{"ftWork":{"op":"cancel","reason":"…"}}`(RR-8.4)。
@@ -64,7 +65,7 @@ public enum WorkQueueProtocol {
         public var unit: ScenarioUnitKey { ScenarioUnitKey(id: id, variant: variant) }
     }
 
-    /// 子 → 親(返事なし)。配られた単位を機械の中で回し直している最中か(DR-214。ファイル冒頭)
+    /// 子 → 親(返事なし)。配られた単位が、引いたレーンの手を離れて機械の中に残っているか(ファイル冒頭)
     public struct Kept: Codable, Equatable, Sendable {
         public let op: String
         public let id: String
@@ -82,7 +83,7 @@ public enum WorkQueueProtocol {
         public var unit: ScenarioUnitKey { ScenarioUnitKey(id: id, variant: variant) }
     }
 
-    /// 子 → 親(返事なし)。子の中のレーン(`RunWorker.logicalName`)が終わった
+    /// 子 → 親(返事なし)。子の中のレーン(`RunWorker.logicalName`)が終わった、または手元で待ち始めた(ファイル冒頭)
     public struct LaneGone: Codable, Equatable, Sendable {
         public let op: String
         public let lane: String

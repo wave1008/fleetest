@@ -75,4 +75,73 @@ final class ScenarioQueueAvoidLaneTests: XCTestCase {
         let got = await queue.next(lane: "A")
         XCTAssertEqual(got?.info.id, "S1")
     }
+
+    // MARK: - 落としたレーンしか取れない item(レーン同士が待ち合って run が終わらない形)
+
+    private let foldable = DeviceRequirementSet(required: [.foldable])
+    private func requiring(_ id: String) -> ScenarioRunItem {
+        ScenarioRunItem(info: ScenarioInfo(id: id, title: id, platform: "ios", deviceRequirements: foldable), variant: nil)
+    }
+    private func traits(foldable: Bool) -> DeviceTraits {
+        DeviceTraits(platform: "ios", physical: false, foldable: foldable, homeButton: false, osVersion: "iOS 27.2", model: "iPhone")
+    }
+
+    /// 避ける × 台の条件: 生きているのは条件に合わないレーンだけ → 落としたレーンが自分で取り、合わないレーンはその後に終わる
+    func testAvoidedLaneTakesItBackWhenTheOthersDoNotMeetTheDeviceCondition() async {
+        let queue = ScenarioQueue([])
+        await queue.laneJoined("duo", traits: traits(foldable: true))
+        await queue.laneJoined("phone", traits: traits(foldable: false))
+        _ = await queue.requeue(requiring("S1"), avoiding: "duo")
+        async let forPhone = queue.next(lane: "phone", shouldStop: Self.deadline())
+        let forDuo = await queue.next(lane: "duo", shouldStop: Self.deadline())
+        XCTAssertEqual(forDuo?.info.id, "S1", "取れるレーンが自分だけなら待たない")
+        let left = await queue.next(lane: "duo", shouldStop: Self.deadline())
+        XCTAssertNil(left)
+        await queue.laneEnded("duo")
+        let phone = await forPhone
+        XCTAssertNil(phone)
+    }
+
+    /// 避ける × 対象外を宣言済み: 他の全レーンが試し終えた item を最後のレーンが落とした
+    func testAvoidedLaneTakesItBackWhenTheOthersDeclaredItNotApplicable() async {
+        let s1 = makeItem("S1")
+        let queue = ScenarioQueue([s1])
+        await queue.laneJoined("A")
+        await queue.laneJoined("B")
+        let first = await queue.next(lane: "B", shouldStop: Self.deadline())
+        XCTAssertEqual(first?.info.id, "S1")
+        let verdict = await queue.noteNotApplicable(s1, lane: "B", reason: "no camera")
+        XCTAssertEqual(verdict, .handOn)
+        let second = await queue.next(lane: "A", shouldStop: Self.deadline())
+        XCTAssertEqual(second?.info.id, "S1")
+        _ = await queue.requeue(s1, avoiding: "A")
+        let again = await queue.next(lane: "A", shouldStop: Self.deadline())
+        XCTAssertEqual(again?.info.id, "S1")
+    }
+
+    /// 逆方向: 合うレーンがほかに1つでも生きていれば、合わないレーンが混じっていても従来どおり譲る
+    func testAvoidedLaneStillYieldsWhenAnotherLaneMeetsTheDeviceCondition() async {
+        let queue = ScenarioQueue([])
+        await queue.laneJoined("duo1", traits: traits(foldable: true))
+        await queue.laneJoined("duo2", traits: traits(foldable: true))
+        await queue.laneJoined("phone", traits: traits(foldable: false))
+        _ = await queue.requeue(requiring("S1"), avoiding: "duo1")
+        let early = await queue.next(lane: "duo1", shouldStop: Self.deadline(0.5))
+        XCTAssertNil(early, "取れるレーンが居るのに落としたレーンが取った")
+        let other = await queue.next(lane: "duo2", shouldStop: Self.deadline())
+        XCTAssertEqual(other?.info.id, "S1")
+    }
+
+    /// 判定は item ごと: 譲れる item が先に並んでいても、自分しか取れない方を取る
+    func testAvoidedLanePicksTheItemOnlyItCanTake() async {
+        let queue = ScenarioQueue([])
+        await queue.laneJoined("duo", traits: traits(foldable: true))
+        await queue.laneJoined("phone", traits: traits(foldable: false))
+        _ = await queue.requeue(makeItem("anyone"), avoiding: "duo")
+        _ = await queue.requeue(requiring("onlyDuo"), avoiding: "duo")
+        let got = await queue.next(lane: "duo", shouldStop: Self.deadline())
+        XCTAssertEqual(got?.info.id, "onlyDuo")
+        let phone = await queue.next(lane: "phone", shouldStop: Self.deadline())
+        XCTAssertEqual(phone?.info.id, "anyone")
+    }
 }
