@@ -39,6 +39,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [In iOS xcuitest mode, a `LazyRow` without a `testTag` cannot be named in `scrollFrame:`](ui_component_patterns.md#always-pass-scrollframe-for-horizontal-containers) — give it an `#id` in the app.
 - [On Android, a search upwards that reaches the top of the list can trigger a refresh](ui_component_patterns.md#pull-to-refresh)
 - [On iOS, a hidden bottom bar does not come back with `scroll: .up`](ui_component_patterns.md#bars-that-hide-on-scroll) — scroll to the top of the list, then tap.
+- [On iOS, an app using Ktor's CIO engine can die when its WebSocket is cut suddenly](../commands/fake.md#notes) — Use the Darwin engine, or ignore SIGPIPE in the app.
 
 ## Flutter
 

@@ -76,7 +76,7 @@
 | iOS Simulator のランタイム(入っていない場合だけ) | Apple の配信元(Xcode が接続) | Simulator を作るとき |
 | iOS 実機用の署名とプロビジョニングプロファイル | Apple の開発者サービス(Xcode が接続) | iOS 実機のブリッジをビルドするとき(run の開始時にブリッジを起動し直してビルドする場合を含む) |
 | コンテナイメージ(compose.yaml を使うとき) | `image:` に書いたイメージのレジストリ(中継用に docker.io。サンプルアプリは `ghcr.io` も) | run の開始時・`fleetest services pull` |
-| アプリのリクエスト(compose.yaml に `forwardTo` を書いたとき) | `forwardTo` のサーバー(`allowedDomains` にあるものだけ) | サービスの起動中 |
+| アプリのリクエスト(compose.yaml に `forwardTo` を書いたとき) | `forwardTo` のサーバー(`allowedDomains` にあるものだけ。GET・HEAD・OPTIONS 以外は `forwardWrites` に書いたリクエストだけ) | サービスの起動中 |
 
 **通信量が最も大きいのは Swift の依存パッケージの取得**で、fleetest 自身のリポジトリの取得ではありません。
 Android ブリッジの APK はリポジトリに同梱してあるため、Android のビルドツールは必要ありません。

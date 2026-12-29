@@ -315,7 +315,7 @@ class ログインできること {
   - **`stub`**: エラー・遅延・切断・一部だけ違う応答など、1つのリクエストの応答だけを変える。中身を少し変えるなら、応答の全体を書かずにブロックで `request.forward()` を加工する
   - **`fake`**: 複数のリクエストにまたがる状態が要り、本物では用意できないとき。**範囲の本物のサーバーは検証しない**ので、使うことを利用者に伝える
   - 送った回数・内容(二重送信など)の検証は `receivedRequests`(画面で結果を確かめた後に読む)
-  - compose.yaml のサービスに `x-fleetest-stub: true`(本物の無い相手は `x-fleetest-fakes`、外部のサーバーはその `forwardTo`)が必要で、無ければ利用者に確認してから足す。`ft_run_scenario` で確かめる前に `ft_services` の `up` で起動する。`ft_batch` では使えないので、差し替えた後の画面は仮の期待値の `ft_run_scenario` で読み、代役が応えたことを結果の `[STUB]` / `[FAKE]` の行で確かめる
+  - compose.yaml のサービスに `x-fleetest-stub: true`(本物の無い相手は `x-fleetest-fakes`、外部のサーバーはその `forwardTo`)が必要で、無ければ利用者に確認してから足す。外部のサーバーへの書き込み(GET・HEAD・OPTIONS 以外)は `forwardWrites` に書いたものだけが送られる。403 で失敗したら、`fake` / `stub` で受けるのを先に考え、`forwardWrites` へ足すのは利用者に確認してからにする。`ft_run_scenario` で確かめる前に `ft_services` の `up` で起動する。`ft_batch` では使えないので、差し替えた後の画面は仮の期待値の `ft_run_scenario` で読み、代役が応えたことを結果の `[STUB]` / `[FAKE]` の行で確かめる
   - 詳細: `docs/user-docs/reference/commands/` の `stub_ja.md`・`fake_ja.md`・`received_requests_ja.md`
 - テストデータは自分の範囲で用意する(書き換えるデータは `beforeEach()` / `condition` で、自分専用のアカウント・一意な名前を使う。他のテストが作ったデータに頼らない。
   `run-setup.sh` / `beforeAll()` は何度走っても・同時に走っても壊れない形で書き、片付けを合否の前提にしない)

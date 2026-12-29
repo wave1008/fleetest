@@ -180,8 +180,8 @@ public enum ComposeNormalizer {
                     fail(.invalidServiceName(name: entry.key))
                     continue
                 }
-                // `"127.0.0.1:9090"` か `{ port: "127.0.0.1:9090", forwardTo: https://… }`
-                var address = entry.value, forwardTo: String?
+                // `"127.0.0.1:9090"` か `{ port: "127.0.0.1:9090", forwardTo: https://…, forwardWrites: ["POST /path*"] }`
+                var address = entry.value, forwardTo: String?, forwardWrites: [String] = []
                 if let fields = entry.value.mapEntries {
                     var port: ComposeValue?
                     for field in fields {
@@ -190,6 +190,7 @@ public enum ComposeNormalizer {
                         case "forwardTo":
                             if case .string(let url) = field.value { forwardTo = url }
                             else { fail(.wrongType(path: p.append(key: field.key), expected: "string")) }
+                        case "forwardWrites": forwardWrites = stringOrList(field.value, p.append(key: field.key))
                         default: fail(.unknownKey(path: p.append(key: field.key)))
                         }
                     }
@@ -212,7 +213,8 @@ public enum ComposeNormalizer {
                     fail(.invalidValue(path: p, reason: "expected [127.0.0.1:]port with a port from 1 to 65535"))
                     continue
                 }
-                result.append(FakeEndpoint(name: entry.key, hostIP: parts.count == 2 ? parts[0] : nil, hostPort: port, forwardTo: forwardTo))
+                result.append(FakeEndpoint(name: entry.key, hostIP: parts.count == 2 ? parts[0] : nil, hostPort: port, forwardTo: forwardTo,
+                                           forwardWrites: forwardWrites))
             }
             return result
         }

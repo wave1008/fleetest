@@ -19,24 +19,60 @@ public final class ExternalUpstream: Sendable {
     /// つなぐたびに評価する(自機のアドレスは、常駐の間に変わる)
     private let destinationPolicy: @Sendable () -> ProxyDestinationPolicy
     private let extraAnchors: [Data]
+    /// 流してよい書き込み(`forwardWrites`)
+    private let writes: [StubEndpoint]
     /// 名前引き・TCP・TLS の握手を合わせて待つ上限(秒)。アプリの通信の期限(多くは 10 秒以上)より短くして、理由を言えるうちに返す
     static let connectSeconds: Double = 8
 
-    public convenience init(url: String, allowedDomains: [String]) throws {
-        try self.init(url: url, allowedDomains: allowedDomains, destinationPolicy: { .standard() }, extraAnchors: [])
+    public convenience init(url: String, allowedDomains: [String], writes: [String]) throws {
+        try self.init(url: url, allowedDomains: allowedDomains, writes: writes, destinationPolicy: { .standard() }, extraAnchors: [])
     }
 
     /// `extraAnchors` = 追加で信頼する認証局の証明書(DER)。テストだけが渡す(利用者の認証局はキーチェーンで信頼される)
-    init(url: String, allowedDomains: [String], destinationPolicy: @escaping @Sendable () -> ProxyDestinationPolicy, extraAnchors: [Data]) throws {
+    init(url: String, allowedDomains: [String], writes: [String], destinationPolicy: @escaping @Sendable () -> ProxyDestinationPolicy, extraAnchors: [Data]) throws {
         guard let (host, port) = Self.destination(of: url) else { throw Invalid(reason: Self.expectedForm) }
         guard SandboxDomainPolicy.allows(host: host, port: port, patterns: allowedDomains) else {
             let entry = "\(host.contains(":") ? "[\(host)]" : host):\(port)"
             throw Invalid(reason: "\(entry) is not allowed on this Mac. Add \"\(entry)\" to sandbox.allowedDomains in ~/.config/fleetest/config.json")
         }
+        self.writes = try writes.map {
+            switch Self.write(from: $0) {
+            case .success(let endpoint): return endpoint
+            case .failure(let error): throw Invalid(reason: error.message)
+            }
+        }
         self.host = host
         self.port = port
         self.destinationPolicy = destinationPolicy
         self.extraAnchors = extraAnchors
+    }
+
+    /// 書かなくても流すメソッド。ほかは、共有の環境のデータを変えうる
+    private static let readMethods: Set<String> = ["GET", "HEAD", "OPTIONS"]
+
+    /// `forwardWrites` の1行(`"POST /api/v1/auth/*"`)
+    public static func write(from text: String) -> Result<StubEndpoint, StubDeclarationError> {
+        StubEndpoint.parse(text).flatMap {
+            readMethods.contains($0.method) ? .failure(.init("\"\(text)\": \($0.method) requests are always sent, so list only the others")) : .success($0)
+        }
+    }
+
+    /// 流さない理由。nil = 流してよい
+    func refusal(method: String, target: String) -> String? {
+        if Self.readMethods.contains(method) { return nil }
+        let what = "did not send \(method) \(StubTable.hidingQueryValues(target)) to \(origin)"
+        guard writes.contains(where: { $0.matches(method: method, target: target) }) else {
+            return "\(what): forwardWrites in compose.yaml does not list it (answer it with stub or fake, or list it there)"
+        }
+        // `/auth/../orders` は `/auth/*` に当たるが、サーバーは `/orders` と読みうる
+        return Self.hasDotSegment(target) ? "\(what): a path with \".\" or \"..\" can reach another path than the one forwardWrites lists" : nil
+    }
+
+    /// 区切りの `%2F` `%5C`・`..;x` も、`..` と読むサーバーがある
+    private static func hasDotSegment(_ target: String) -> Bool {
+        StubEndpoint.normalized(Array(StubEndpoint.pathOnly(target).utf8))
+            .replacingOccurrences(of: "%2F", with: "/").replacingOccurrences(of: "%5C", with: "/").replacingOccurrences(of: "\\", with: "/")
+            .split(separator: "/").contains { [".", ".."].contains($0.prefix { $0 != ";" }) }
     }
 
     public static let expectedForm = "expected https://host or https://host:port, without a path"
@@ -101,17 +137,29 @@ public final class ExternalUpstream: Sendable {
         guard let head = StubRequestHead(received) else { return }
         let appOrigin = "http://" + (head.value(of: "host") ?? "127.0.0.1")
         // 流すのは1リクエストだけ。続けて届いたものは、代役との照合もヘッダの書き換えも通っていない(`fake` の範囲が外部へ届く)
-        var body = StubBodyCutter(head.isWebSocket ? nil : head.bodyFraming)
-        let firstBody = received[head.byteCount...]
-        let request = Data(Self.joined(requestLines(head.lines, appOrigin: appOrigin)) + firstBody.prefix(body.take(firstBody)))
-        let rest = body
+        var body = StubBodyCutter(head.bodyFraming)
+        let firstBody = received[head.byteCount...], firstCount = body.take(firstBody)
+        let request = Data(Self.joined(requestLines(head.lines, appOrigin: appOrigin)) + firstBody.prefix(firstCount))
+        let rest = body, early = Data(firstBody.dropFirst(firstCount)), isWebSocket = head.isWebSocket
+        // WebSocket の続きは、相手が 101 で切り替えた後にだけ流す(切り替えない相手は、続きを次のリクエストと読む)
+        let isSwitched = LockedValue(false), answered = DispatchSemaphore(value: 0)
         // アプリの側が閉じたら相手との接続も切る(諦めたリクエスト・終わったシナリオの分を残さない)。
         // local を閉じるのは serve の呼び手だけなので、このスレッドが抜けるまで待つ
         let done = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
             var buffer = [UInt8](repeating: 0, count: 64 * 1024)
             var next = request, body = rest
-            while Self.send(remote, next, from: local), !body.isDone {
+            while Self.send(remote, next, from: local) {
+                if body.isDone {
+                    guard isWebSocket else { break }
+                    while answered.wait(timeout: .now() + 0.5) == .timedOut, !StubProxy.hasClosed(local) {}
+                    guard isSwitched.value else { break }
+                    body = StubBodyCutter(nil)
+                    if !early.isEmpty {
+                        next = early
+                        continue
+                    }
+                }
                 var count = read(local, &buffer, buffer.count)
                 while count < 0, errno == EINTR { count = read(local, &buffer, buffer.count) }
                 guard count > 0 else { break }
@@ -126,14 +174,19 @@ public final class ExternalUpstream: Sendable {
             remote.cancel()
             done.signal()
         }
-        relayResponse(from: remote, to: local, appOrigin: appOrigin, failure: failure)
+        relayResponse(from: remote, to: local, appOrigin: appOrigin, failure: failure) { status in
+            isSwitched.value = status == 101
+            answered.signal()
+        }
+        answered.signal()  // 応答の無いまま終わった
         // 相手が本文を読まずに応答を終えると、送る側が待ったままになる → 待つ前に切る
         remote.cancel()
         shutdown(local, SHUT_WR)
         done.wait()
     }
 
-    private func relayResponse(from remote: NWConnection, to local: Int32, appOrigin: String, failure: LockedValue<String?>) {
+    private func relayResponse(from remote: NWConnection, to local: Int32, appOrigin: String, failure: LockedValue<String?>,
+                               onStatus: (Int) -> Void) {
         var pending = Data(), isHead = true
         while let chunk = Self.receive(remote, failure) {
             guard isHead else {
@@ -147,6 +200,7 @@ public final class ExternalUpstream: Sendable {
                 let status = lines[0].split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
                 // 途中経過(100・103)の後には本当の応答のヘッダが続く。101 の後は WebSocket のバイト
                 isHead = (100..<200).contains(status) && status != 101
+                if !isHead { onStatus(status) }
                 // 100(本文を送る許可)だけを渡す。他の途中経過を渡すと、その後に切られても StubProxy からは応答が届いたように見える
                 guard (isHead && status != 100) || RunLockLineChannel.writeAll(local, Data(Self.joined(responseLines(lines, appOrigin: appOrigin)))) else { return }
                 pending = Data(pending[end.upperBound...])

@@ -14,7 +14,7 @@ public final class StubProxy: @unchecked Sendable {
     private let upstreamPort: UInt16?
     /// 外部の HTTPS のサーバー(`upstreamPort` とどちらか一方)
     private let external: ExternalUpstream?
-    /// 外部のサーバーにつなげなかった理由
+    /// 外部のサーバーへ流さなかった・つなげなかった理由
     private let onUnreachable: @Sendable (String) -> Void
     private var hasServer: Bool { upstreamPort != nil || external != nil }
     private let control: StubControl
@@ -357,6 +357,7 @@ public final class StubProxy: @unchecked Sendable {
     /// 本物のサーバーの応答を1つ受け取る(加工のため)
     private func fetch(_ client: Int32, head original: StubRequestHead, body: [UInt8], session: Int) -> Result<StubHTTPReply, StubDeclarationError> {
         guard hasServer else { return .failure(.init("this address has no real server (x-fleetest-fakes), so there is nothing to forward to")) }
+        if let reason = external?.refusal(method: original.method, target: original.target) { return .failure(.init("the relay \(reason)")) }
         let started = ProcessInfo.processInfo.systemUptime
         let upstream: Int32, failure: LockedValue<String?>
         switch connectUpstream() {
@@ -450,6 +451,12 @@ public final class StubProxy: @unchecked Sendable {
             if StubRequestHead.couldBeHTTP(first), first.count < Self.headLimitBytes, StubRequestHead.endOfHead(first) == nil { return }
             return onUnreachable("cannot forward a connection that is not readable as HTTP/1.x"
                                  + " (point the app at http://, not https://; headers are limited to \(Self.headLimitBytes / 1024) KiB)")
+        }
+        if let external, let head, let reason = external.refusal(method: head.method, target: head.target) {
+            if let session { control.reportProblem("the relay \(reason)", to: session) }
+            onUnreachable("\(reason); the app got 403")
+            Self.write(client, Self.response(status: 403, body: "fleetest: \(reason)", head: head))
+            return linger(client)
         }
         // 外部のサーバーから応答が無かったことは、理由を 502 で言う(手元のサーバーが居なければ閉じるだけ = 拒否と同じ見え方)
         func answerUnreachable(_ reason: String) {

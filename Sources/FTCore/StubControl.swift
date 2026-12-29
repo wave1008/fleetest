@@ -15,7 +15,7 @@ public enum StubAccess: Codable, Sendable, Equatable {
     case unavailable(reason: String)
 
     public static let notRunning = "no stub relay is running for this workspace."
-        + " Add `x-fleetest-stub: true` to the service (or x-fleetest-fakes for an address without a server in compose.yaml; its forwardTo sends the rest to an external HTTPS server) in scripts/compose.yaml; the relay runs while the services are up"
+        + " Add `x-fleetest-stub: true` to the service (or x-fleetest-fakes for an address without a server in compose.yaml; its forwardTo sends the rest to an external HTTPS server; besides GET, HEAD and OPTIONS, only what forwardWrites lists) in scripts/compose.yaml; the relay runs while the services are up"
         + " (a run starts them; when running one scenario on its own, start them first with `fleetest services up`)"
     public static let physicalDevice = "stub and fake work only on iOS Simulators and Android Emulators (this is a physical device)."
         + " Exclude physical devices from this test with @ExcludesDevice(.physical)"

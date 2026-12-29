@@ -189,6 +189,14 @@ public enum ComposePolicy {
             if let url = fake.forwardTo, ExternalUpstream.destination(of: url) == nil {
                 refusals.append(.invalidValue(path: path.append(key: "forwardTo"), reason: ExternalUpstream.expectedForm))
             }
+            if !fake.forwardWrites.isEmpty, fake.forwardTo == nil {
+                refusals.append(.invalidValue(path: path.append(key: "forwardWrites"), reason: "needs forwardTo"))
+            }
+            for write in fake.forwardWrites {
+                if case .failure(let error) = ExternalUpstream.write(from: write) {
+                    refusals.append(.invalidValue(path: path.append(key: "forwardWrites"), reason: error.message))
+                }
+            }
             if !validPorts.contains(fake.hostPort) {
                 refusals.append(.invalidValue(path: path, reason: "port is out of range 1-65535"))
             }

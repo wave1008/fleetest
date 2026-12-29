@@ -40,7 +40,9 @@ final class ComposeNormalizerTests: XCTestCase {
         let fakes = try spec("x-fleetest-fakes:\n  a: {port: 9090, forwardTo: \"https://api.example.com\"}\n  b: {port: \"127.0.0.1:9091\"}\n").fakes
         XCTAssertEqual(fakes, [FakeEndpoint(name: "a", hostPort: 9090, forwardTo: "https://api.example.com"),
                                FakeEndpoint(name: "b", hostIP: "127.0.0.1", hostPort: 9091)])
-        for bad in ["{forwardTo: \"https://api.example.com\"}", "{port: 9090, forwardTo: 1}", "{port: 9090, forwardto: \"https://api.example.com\"}"] {
+        XCTAssertEqual(try spec("x-fleetest-fakes:\n  a:\n    port: 9090\n    forwardTo: https://api.example.com\n    forwardWrites:\n      - POST /login\n      - \"* /cart*\"\n")
+            .fakes.map(\.forwardWrites), [["POST /login", "* /cart*"]])
+        for bad in ["{forwardTo: \"https://api.example.com\"}", "{port: 9090, forwardTo: 1}", "{port: 9090, forwardWrites: {a: b}}", "{port: 9090, forwardto: \"https://api.example.com\"}"] {
             XCTAssertFalse(try refusals("x-fleetest-fakes:\n  a: \(bad)\n").isEmpty, bad)
         }
     }

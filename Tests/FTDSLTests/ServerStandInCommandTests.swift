@@ -412,7 +412,7 @@ final class ServerStandInCommandTests: XCTestCase {
     }
 
     func testRequestsThatNoServerAnsweredAreWarnedAtTheEnd() throws {
-        let external = try ExternalUpstream(url: "https://127.0.0.1:1", allowedDomains: ["127.0.0.1"], destinationPolicy: { .permissive }, extraAnchors: [])
+        let external = try ExternalUpstream(url: "https://127.0.0.1:1", allowedDomains: ["127.0.0.1"], writes: [], destinationPolicy: { .permissive }, extraAnchors: [])
         let forwarding = try StubProxy(listenAddress: "127.0.0.1", listenPort: 0, upstreamPort: nil, external: external, control: control,
                                        findOwner: { _, _ in .device(.simulator(udid: "A"), pid: 1) })
         defer { forwarding.stop() }

@@ -340,6 +340,8 @@ drifted from the real ones.
 
 An address written in `x-fleetest-fakes` without `forwardTo` has no real server, so with fakes off its requests get a 502. Leave the scenarios that
 use such an address out of a run with `fakes: false`.
+With `forwardTo`, the writes the `fake` used to answer now go to the real server. A write that is not in
+[`forwardWrites`](stub.md#using-an-external-server) is not sent: the app gets a 403 and the scenario fails.
 
 With fakes off there is no state, so a line that reads `shop.state` or calls `shop.update` fails. In a scenario you run both ways, verify the result
 on the screen, or wrap the lines that use the state in `isEnabled`.
@@ -381,6 +383,9 @@ when a message arrives. The contents of messages are not shown.
   without it (with `clearAppData()`, for example) before verifying.
 - **With a library that uses its own format over WebSocket (such as Socket.IO), you read and write messages in that format.** Its
   connection and keep-alive messages must also be written in `f.onConnect` and `f.onMessage`.
+- **A Compose Multiplatform iOS app that connects a WebSocket with Ktor's CIO engine can die on `.disconnect`.** Writing to the closed
+  connection raises a signal (SIGPIPE), so a sudden disconnect by the real server does the same. No crash report is left. Use the Darwin
+  engine in the app, or call `signal(SIGPIPE, SIG_IGN)` at launch.
 - **The devices and kinds of traffic are limited.** See [When a fake can be used](#when-a-fake-can-be-used). The app is also terminated when the scenario ends.
 
 ### Link

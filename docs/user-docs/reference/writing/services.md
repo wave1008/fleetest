@@ -74,7 +74,8 @@ The syntax is the same as compose.
 - `x-fleetest-fakes` at the top level (fleetest's own): stands in for a service that has no real server. Write a name and the
   address to listen on, as in `payment: "127.0.0.1:9090"`. No container is started; fleetest itself listens
   ([A service with no real server](../commands/fake.md#a-service-with-no-real-server)). Written as
-  `{port: "127.0.0.1:9090", forwardTo: "https://staging.example.com"}`, requests you do not replace are sent to that external server
+  `{port: "127.0.0.1:9090", forwardTo: "https://staging.example.com"}`, requests you do not replace are sent to that external server;
+  ones that may change data are sent only when listed in `forwardWrites`
   ([Using an external server](../commands/stub.md#using-an-external-server)).
 - Top level: `networks` and `volumes`. `version` and any `x-*` that does not start with `x-fleetest-` are ignored (fleetest prints one line saying so). `x-fleetest-fakes` is the only `x-fleetest-` key allowed here; anything else, such as `x-fleetest-stub`, is an error.
 - **What you cannot write**: `restart`, `privileged`, `cap_add`, `network_mode`, `extra_hosts`, a bind of an arbitrary

@@ -55,12 +55,14 @@ public struct StubForward: Sendable, Equatable {
     public var upstreamPort: Int?
     /// 外部の HTTPS のサーバー(`https://host[:port]`)
     public var forwardTo: String?
-    public init(service: String, listenIP: String, listenPort: Int, upstreamPort: Int?, forwardTo: String? = nil) {
+    public var forwardWrites: [String]
+    public init(service: String, listenIP: String, listenPort: Int, upstreamPort: Int?, forwardTo: String? = nil, forwardWrites: [String] = []) {
         self.service = service
         self.listenIP = listenIP
         self.listenPort = listenPort
         self.upstreamPort = upstreamPort
         self.forwardTo = forwardTo
+        self.forwardWrites = forwardWrites
     }
 }
 
@@ -408,7 +410,8 @@ public enum ServicePlanner {
         let relayName = "\(prefix)-relay"
         // コンテナの無い相手は中継だけ。実機は stub / fake を使えないので LAN へは出さない
         stubForwards += spec.fakes.map {
-            StubForward(service: $0.name, listenIP: loopback, listenPort: $0.hostPort, upstreamPort: nil, forwardTo: $0.forwardTo)
+            StubForward(service: $0.name, listenIP: loopback, listenPort: $0.hostPort, upstreamPort: nil, forwardTo: $0.forwardTo,
+                        forwardWrites: $0.forwardWrites)
         }
 
         var relay: RelayPlan?

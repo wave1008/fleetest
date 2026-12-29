@@ -55,7 +55,10 @@
 
 ## プライバシー
 
-- **テストの実行時に、データが自分のフリート(Mac とデバイス)の外に出ることはありません。**
+- **テストの実行時に、fleetest がデータを自分のフリート(Mac とデバイス)の外に送ることは、既定ではありません。**
+  例外は、マシン設定 `sandbox.allowedDomains` に宛先を書いたときです。このときは、シナリオの通信と、compose.yaml の `forwardTo` を通る
+  アプリの通信が、その宛先に送られます。アプリ自身がサーバーと行う通信は、普段と変わりません
+  ([ネットワークの露出とセキュリティ](../security/network_security_ja.md))。
   テストを作るときは、使用する AIアシスタント(Claude Code など)へ画面の内容が送られます(ローカル LLM を使えば、作成時も外に出ません)。
 - **一部の機能で Apple のローカル LLM である FM(Foundation Models)を使用しますが、Apple のクラウド(Private Cloud Compute)は利用しません。**
 - **テストの作成には Claude や GPT などのフロンティアモデルの利用を推奨しますが、セキュリティ要件が厳しい場合は MCP に対応したローカル LLM を使うこともできます(fleetest では動作確認していません)。**
@@ -95,7 +98,8 @@
 
 - **アプリを作り変える必要はありません。**
   テスト用のライブラリを組み込んだり、テスト専用のビルドを作ったりする必要はありません。普段の開発で使っている
-  アプリをそのまま使えます。ただし、React Native のアプリは Release 構成でビルドしたものを使います([アプリを用意する](../own_app/preparing_app_ja.md)を参照)。
+  アプリをそのまま使えます。例外は、サーバーの応答を差し替えるときです。アプリの接続先が fleetest の受け取るアドレスと違う場合は、
+  接続先を変えたテスト用のビルドが必要です([サーバーの応答の差し替え](../reference/commands/stub_ja.md))。また、React Native のアプリは Release 構成でビルドしたものを使います([アプリを用意する](../own_app/preparing_app_ja.md)を参照)。
 - **無料です。** テストを実行するたびに料金がかかることもありません(AIアシスタントの利用料は別です)。
 - **必要なもの**: Apple silicon の Mac。iOS と Android の両方、主要な UI フレームワーク(SwiftUI / UIKit・View/XML・Jetpack Compose・
   Compose Multiplatform・Flutter・React Native)で作られたアプリで動作を確認しています([環境](environments_ja.md))。

@@ -18,7 +18,8 @@ final class ServicesStubRelay {
                 let external: ExternalUpstream?
                 do {
                     external = try forward.forwardTo.map {
-                        try ExternalUpstream(url: $0, allowedDomains: try ScenarioSandbox.machineSettings().allowedDomains ?? [])
+                        try ExternalUpstream(url: $0, allowedDomains: try ScenarioSandbox.machineSettings().allowedDomains ?? [],
+                                             writes: forward.forwardWrites)
                     }
                 } catch {
                     throw ServicesError(phase: .start, detail: "x-fleetest-fakes.\(forward.service).forwardTo: \(error.localizedDescription)")
@@ -38,7 +39,8 @@ final class ServicesStubRelay {
                 }
                 if let url = forward.forwardTo {
                     log("→ services: relay on \(forward.listenIP):\(forward.listenPort) (\(forward.service)) → \(url)"
-                        + " (requests that no stub or fake answers are sent there)")
+                        + " (requests that no stub or fake answers are sent there; besides GET, HEAD and OPTIONS, "
+                        + (forward.forwardWrites.isEmpty ? "none, because forwardWrites is not set)" : "only \(forward.forwardWrites.joined(separator: ", ")))"))
                     continue
                 }
                 log(forward.upstreamPort == nil

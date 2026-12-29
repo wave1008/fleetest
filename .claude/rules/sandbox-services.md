@@ -84,7 +84,8 @@ paths:
   **控えを書く・消すのは `ServicesLeaseStore.write` / `.remove` だけ**(機械共通の索引 `~/.fleetest/services-leases/` を同時に保つ =
   run ボードはこの索引から控えを引く。直に `removeItem` すると監視と `services status` が食い違う。`ServicesLeaseIndexTests` が走査で落とす。DS-18.10)。`services up` の引数(`--physical` / `--serial`)と run の実機のレーンは `ServicesUpOptions` の1箇所で
   `ServicesSession.up` へ入る(呼び手ごとに別の経路を作らない)
-- **外部のサーバーへの転送(`forwardTo`。DR-398)**: 許可は `sandbox.allowedDomains` だけで決める・証明書の検証を外す口を置かない・つなげなかった分を本物の応答に数えない
+- **外部のサーバーへの転送(`forwardTo`。DR-398)**: 許可は `sandbox.allowedDomains` だけで決める・証明書の検証を外す口を置かない・つなげなかった分を本物の応答に数えない・
+  外部へ流す経路を足したら `ExternalUpstream.refusal`(書き込みは `forwardWrites` だけ)をつなぐ前に見る
 - **`stub` の中継(DR-396・RR-17)**: 通信元を言えない接続を本物へ流さない(差し替えが効かなかった事実が消える)・指定の寿命は制御ソケットの
   接続に結ぶ・子がつなぐソケットは `DeviceSessionHandoff.socketPaths` に載せる(サンドボックスの枠に名指しされる)・Emulator の起動引数の
   `-feature -WiFiPacketStream` を外さない

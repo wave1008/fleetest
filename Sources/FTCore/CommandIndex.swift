@@ -602,7 +602,7 @@ public enum DSLCommandIndex {
                   + " f.onMessage(\"/ws\") { message, state in [.text(\"...\")] } (return [] to send nothing; .close / .disconnect end it), and send"
                   + " from the scenario with chat.send(.json([...])). The state survives an app restart and clearAppData(). A stub on the same path"
                   + " answers first. Needs x-fleetest-stub: true on the service, or x-fleetest-fakes for an address without a server"
-                  + " in compose.yaml (forwardTo sends the rest to an external HTTPS server), in workspace/scripts/compose.yaml. Prefer the real server, then stub, then fake. The run profile's"
+                  + " in compose.yaml (forwardTo sends the rest to an external HTTPS server; besides GET, HEAD and OPTIONS, only what forwardWrites lists), in workspace/scripts/compose.yaml. Prefer the real server, then stub, then fake. The run profile's"
                   + " fakes: false turns fakes off."),
         .init("recordRequests", "data", "recordRequests()",
               "Starts recording the requests the app sends, for receivedRequests. Not needed when the scenario already uses stub or fake."

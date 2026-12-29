@@ -19,8 +19,8 @@ final class ExternalUpstreamTests: XCTestCase {
     }
 
     func testAnIPv6AddressIsAllowedAndNamedWithBrackets() throws {
-        let upstream = try ExternalUpstream(url: "https://[2001:db8::1]:8443", allowedDomains: ["[2001:db8::1]:8443"])
-        XCTAssertThrowsError(try ExternalUpstream(url: "https://[2001:db8::1]:8443", allowedDomains: [])) {
+        let upstream = try ExternalUpstream(url: "https://[2001:db8::1]:8443", allowedDomains: ["[2001:db8::1]:8443"], writes: [])
+        XCTAssertThrowsError(try ExternalUpstream(url: "https://[2001:db8::1]:8443", allowedDomains: [], writes: [])) {
             XCTAssertTrue($0.localizedDescription.contains("Add \"[2001:db8::1]:8443\""), $0.localizedDescription)
         }
         XCTAssertEqual(upstream.authority, "[2001:db8::1]:8443")
@@ -32,15 +32,15 @@ final class ExternalUpstreamTests: XCTestCase {
     func testTheDefaultPolicyRefusesThisMac() throws {
         let server = try TLSServer(reply: ok)
         defer { server.stop() }
-        let external = try ExternalUpstream(url: "https://localhost:\(server.port)", allowedDomains: ["localhost"])
+        let external = try ExternalUpstream(url: "https://localhost:\(server.port)", allowedDomains: ["localhost"], writes: [])
         guard case .failure(let error) = external.open() else { return XCTFail("connected") }
         XCTAssertTrue(error.message.contains("of this machine"), error.message)
     }
 
     func testADestinationThatThisMacDoesNotAllowIsRefused() throws {
-        XCTAssertNoThrow(try ExternalUpstream(url: "https://api.example.com", allowedDomains: ["api.example.com:443"]))
+        XCTAssertNoThrow(try ExternalUpstream(url: "https://api.example.com", allowedDomains: ["api.example.com:443"], writes: []))
         for allowed in [[], ["other.example.com"], ["api.example.com:8443"]] {
-            XCTAssertThrowsError(try ExternalUpstream(url: "https://api.example.com", allowedDomains: allowed)) {
+            XCTAssertThrowsError(try ExternalUpstream(url: "https://api.example.com", allowedDomains: allowed, writes: [])) {
                 XCTAssertTrue($0.localizedDescription.contains("Add \"api.example.com:443\" to sandbox.allowedDomains"), $0.localizedDescription)
             }
         }
@@ -49,7 +49,7 @@ final class ExternalUpstreamTests: XCTestCase {
     // MARK: ヘッダの書き換え
 
     private func upstream(_ url: String = "https://api.example.com") throws -> ExternalUpstream {
-        try ExternalUpstream(url: url, allowedDomains: ["*.example.com"])
+        try ExternalUpstream(url: url, allowedDomains: ["*.example.com"], writes: [])
     }
 
     func testTheRequestIsAddressedToTheRealServer() throws {
@@ -186,10 +186,10 @@ final class ExternalUpstreamTests: XCTestCase {
         func stop() { control.stop(); proxy.stop() }
     }
 
-    private func bench(port: UInt16, host: String = "localhost", trusting: [Data],
+    private func bench(port: UInt16, host: String = "localhost", trusting: [Data], writes: [String] = ["* /*"],
                        policy: @escaping @Sendable () -> ProxyDestinationPolicy = { .permissive }) throws -> Bench {
         let control = StubControl { _, _, _ in "not used" }
-        let external = try ExternalUpstream(url: "https://\(host):\(port)", allowedDomains: [host], destinationPolicy: policy, extraAnchors: trusting)
+        let external = try ExternalUpstream(url: "https://\(host):\(port)", allowedDomains: [host], writes: writes, destinationPolicy: policy, extraAnchors: trusting)
         let unreachable = LockedValue<[String]>([])
         let proxy = try StubProxy(listenAddress: "127.0.0.1", listenPort: 0, upstreamPort: nil, external: external, control: control,
                                   onUnreachable: { reason in unreachable.withLock { $0.append(reason) } }, serverSilenceSeconds: 3,
@@ -243,6 +243,108 @@ final class ExternalUpstreamTests: XCTestCase {
         let report = try XCTUnwrap(try state.report()?.get())
         XCTAssertEqual(report.real, 1)
         XCTAssertEqual(report.unserved + report.unreachable, [])
+    }
+
+    func testWritesReachTheServerOnlyWhenListed() throws {
+        let server = try TLSServer(reply: ok)
+        defer { server.stop() }
+        let bench = try bench(port: server.port, trusting: [server.certificate], writes: ["POST /login*"])
+        defer { bench.stop() }
+        XCTAssertEqual(try get(bench, "/orders").body, "real", "読み取りは書かなくても流す")
+        XCTAssertEqual(try get(bench, "/login?next=1", body: "x=1").body, "real")
+        let refused = try get(bench, "/orders?token=secret", body: "x=1")
+        XCTAssertEqual(refused.status, 403)
+        XCTAssertTrue(refused.body.contains("did not send POST /orders?token=… to https://localhost") && refused.body.contains("forwardWrites"), refused.body)
+        XCTAssertEqual(bench.unreachable.value.count, 1, "代役を使うシナリオが居なくても run のログに出る")
+        XCTAssertEqual(server.received.value.count, 2)
+
+        let state = scenario(bench)
+        XCTAssertNil(state.addFake(paths: ["/cart*"], name: "Cart") { _, _ in StubHTTPReply(status: 201) })
+        XCTAssertNil(state.add(try StubRule.make("* /slow", status: nil, body: nil, delaySeconds: 0.1, times: nil).get()))
+        let failure = LockedValue("")
+        XCTAssertNil(state.add(handler: { _, fetch in
+            if case .failure(let error) = fetch() { failure.value = error.message }
+            return StubHTTPReply(status: 200)
+        }) { StubRule.make("POST /block", status: nil, body: nil, delaySeconds: 0, times: nil, handler: $0) })
+        XCTAssertEqual(try get(bench, "/cart", body: "x=1").status, 201, "代役が答える書き込みは関係ない")
+        XCTAssertEqual(try get(bench, "/orders", body: "x=1").status, 403)
+        XCTAssertEqual(try get(bench, "/slow", body: "x=1").status, 403, "遅らせるだけの指定は、流す許可にならない")
+        XCTAssertEqual(try get(bench, "/block", body: "x=1").status, 200)
+        XCTAssertTrue(failure.value.contains("did not send POST /block"), failure.value)
+        var problems: [String] = []
+        waitUntil("シナリオの失敗になる") {
+            problems += state.takeEvents().problems
+            return problems.count >= 2
+        }
+        XCTAssertTrue(problems.contains { $0.contains("POST /orders") } && problems.contains { $0.contains("POST /slow") }, "\(problems)")
+        XCTAssertEqual(server.received.value.count, 2, "1つも届いていない")
+        XCTAssertEqual(try XCTUnwrap(state.report()).get().real, 0)
+    }
+
+    func testAListedPrefixDoesNotAllowAPathThatClimbsOutOfIt() throws {
+        let upstream = try ExternalUpstream(url: "https://api.example.com", allowedDomains: ["api.example.com"], writes: ["POST /auth/*"])
+        for path in ["/auth/../orders", "/auth/%2e%2E/orders", "/auth/..%2Forders", "/auth/..%5corders", "/auth/..\\orders", "/auth/..;a=1/orders", "/auth/./x", "/auth/.."] {
+            XCTAssertTrue(upstream.refusal(method: "POST", target: path)?.contains("can reach another path") ?? false, path)
+            XCTAssertNil(upstream.refusal(method: "GET", target: path), path)
+        }
+        for path in ["/auth/login", "/auth/..a", "/auth/a..b/.well-known", "/auth/login?next=/../a"] {
+            XCTAssertNil(upstream.refusal(method: "POST", target: path), path)
+        }
+        for method in ["GET", "HEAD", "OPTIONS"] { XCTAssertNil(upstream.refusal(method: method, target: "/orders"), method) }
+        for method in ["PUT", "PATCH", "DELETE", "Get"] { XCTAssertNotNil(upstream.refusal(method: method, target: "/auth/login"), method) }
+    }
+
+    /// 切り替えに応じない相手は、WebSocket の続きのバイトを次のリクエストと読む
+    func testBytesAfterAWebSocketHandshakeWaitForTheServerToSwitch() throws {
+        for isSwitching in [false, true] {
+            let server = try TLSServer(reply: [isSwitching ? "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
+                                                           : "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nno"], answersEarly: true, keepsOpen: true)
+            defer { server.stop() }
+            let bench = try bench(port: server.port, trusting: [server.certificate], writes: [])
+            defer { bench.stop() }
+            let client = try connected(to: bench.proxy.listenPort)
+            defer { close(client) }
+            let second = "POST /orders HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\n"
+            let bytes = Array("GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n\(second)".utf8)
+            XCTAssertEqual(write(client, bytes, bytes.count), bytes.count)
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            let count = read(client, &buffer, buffer.count)
+            XCTAssertTrue(String(decoding: buffer[0..<max(0, count)], as: UTF8.self).hasPrefix("HTTP/1.1 \(isSwitching ? 101 : 200)"))
+            if isSwitching {
+                waitUntil("切り替えた後は届く") { server.received.value.count == 2 }
+                XCTAssertEqual(server.received.value.last, second)
+            } else {
+                _ = Array(second.utf8).withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+                Thread.sleep(forTimeInterval: 0.5)
+                XCTAssertEqual(server.received.value.count, 1)
+                XCTAssertFalse(server.received.value[0].contains("POST"))
+            }
+        }
+    }
+
+    private func connected(to port: UInt16) throws -> Int32 {
+        let client = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var limit = timeval(tv_sec: 10, tv_usec: 0), one: Int32 = 1
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        let status = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(client, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard status == 0 else { close(client); throw NSError(domain: "connect", code: Int(errno)) }
+        return client
+    }
+
+    func testOnlyRequestsThatAreNotAlwaysSentCanBeListed() {
+        for text in ["POST /a", "* /*", "DELETE /a/*"] {
+            XCTAssertNoThrow(try ExternalUpstream.write(from: text).get(), text)
+        }
+        for text in ["GET /a", "head /a", "OPTIONS /*", "/a", "POST a"] {
+            XCTAssertThrowsError(try ExternalUpstream.write(from: text).get(), text)
+        }
     }
 
     func testAFakeKeepsItsPathsFromTheServerHoweverTheyAreEncoded() throws {

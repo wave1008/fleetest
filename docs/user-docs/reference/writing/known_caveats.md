@@ -73,6 +73,7 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 - [Commands cannot be used inside a fake block](../commands/fake.md#notes) — At most 30 seconds, bodies and WebSocket messages up to 8 MiB; an error fails the scenario.
 - [With a cache, no request reaches the fake](../commands/fake.md#notes) — Start without the WebView cache or the device's image cache.
 - [With Socket.IO and similar libraries, a fake reads and writes messages in their format](../commands/fake.md#notes) — Connection and keep-alive messages also go in `f.onConnect` and `f.onMessage`.
+- [An iOS app using Ktor's CIO engine can die when its WebSocket is cut suddenly](../commands/fake.md#notes) — The cause is SIGPIPE in the app; use the Darwin engine or ignore SIGPIPE in the app.
 - [fake works on the same devices and traffic as stub](../commands/fake.md#notes) — Not on physical devices or servers the app connects to over HTTPS; the app is terminated when the scenario ends.
 
 ### Find by image (findImage, findImages, existImage)
@@ -293,7 +294,7 @@ To see only what concerns the framework of your app, use [Caveats by framework](
 
 ### stub, clearStubs
 - [Only servers written in compose.yaml can be replaced](../commands/stub.md#notes) — For an external server, write `forwardTo` and change the address the app connects to.
-- [With forwardTo, requests you do not replace reach the external server](../commands/stub.md#notes) — Write only servers meant for testing; a `fake`'s paths also reach it before the `fake` line and after the scenario.
+- [With forwardTo, reads you do not replace and the requests in forwardWrites reach the external server](../commands/stub.md#notes) — Write only servers meant for testing; the same goes for a `fake`'s paths before the `fake` line and after the scenario. Requests other than GET, HEAD and OPTIONS that are not in `forwardWrites` are not sent: the app gets a 403, and a scenario that uses `stub`, `fake` or `recordRequests` fails.
 - [Data on the real server is not separated by device](../commands/stub.md#notes) — Parallel devices mix their orders and carts; create a new account in each scenario or let a `fake` handle them.
 - [stub does not work on physical devices](../commands/stub.md#notes) — Only iOS Simulators and Android Emulators; add `@ExcludesDevice(.physical)` in a run that includes physical devices.
 - [Write stub before the step that sends the request](../commands/stub.md#notes) — Written later, the run can stay green against the real response; an unused replacement only warns.

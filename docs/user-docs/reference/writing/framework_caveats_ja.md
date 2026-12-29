@@ -39,6 +39,7 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [`testTag` の無い `LazyRow` は、iOS の xcuitest モードで `scrollFrame:` に指定できません](ui_component_patterns_ja.md#横に送るコンテナは-scrollframe-を必ず渡す) — アプリ側で `#id` を付けます。
 - [Android では、一覧の途中から上へ探して上端に着くと、更新が走ることがあります](ui_component_patterns_ja.md#引っ張って更新)
 - [iOS では、隠れた下部のバーは `scroll: .up` で出てきません](ui_component_patterns_ja.md#スクロールで隠れるバー) — 一覧の先頭まで戻してから押します。
+- [iOS で Ktor の CIO エンジンを使うと、WebSocket の突然の切断でアプリが落ちることがあります](../commands/fake_ja.md#注意点) — Darwin エンジンを使うか、アプリで SIGPIPE を無視します。
 
 ## Flutter
 

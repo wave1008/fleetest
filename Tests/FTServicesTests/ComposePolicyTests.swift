@@ -49,6 +49,13 @@ final class ComposePolicyTests: XCTestCase {
         XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostIP: "0.0.0.0", hostPort: 9090)).isEmpty, "loopback 以外")
         XCTAssertEqual(withFake(FakeEndpoint(name: "payment", hostPort: 9090, forwardTo: "https://api.example.com")), [])
         XCTAssertFalse(withFake(FakeEndpoint(name: "payment", hostPort: 9090, forwardTo: "http://api.example.com")).isEmpty, "https だけ")
+        func writes(_ list: [String], to url: String? = "https://api.example.com") -> [ComposeRefusal] {
+            withFake(FakeEndpoint(name: "payment", hostPort: 9090, forwardTo: url, forwardWrites: list))
+        }
+        XCTAssertEqual(writes(["POST /login", "* /cart*"]), [])
+        XCTAssertFalse(writes(["/login"]).isEmpty, "メソッドが無い")
+        XCTAssertFalse(writes(["GET /login"]).isEmpty, "書かなくても流れる")
+        XCTAssertFalse(writes(["POST /login"], to: nil).isEmpty, "流す先が無い")
         XCTAssertFalse(refusals(mutated {
             $0.fakes = [FakeEndpoint(name: "a", hostIP: nil, hostPort: 9090), FakeEndpoint(name: "b", hostIP: nil, hostPort: 9090)]
         }, baseContext()).isEmpty, "fake 同士の重なり")

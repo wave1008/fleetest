@@ -73,6 +73,7 @@
 - [fake のブロックの中ではコマンドを使えない](../commands/fake_ja.md#注意点) — 処理は30秒、本文と WebSocket のメッセージは 8 MiB までです。超えたときやエラーが起きたときは、シナリオが失敗します。
 - [キャッシュがあると fake にリクエストが届かないことがある](../commands/fake_ja.md#注意点) — `clearAppData()` でキャッシュを消してからテストします。
 - [Socket.IO などを使うアプリでは、fake でもその形式のままメッセージを読み書きする](../commands/fake_ja.md#注意点) — 接続の開始や死活確認のメッセージも `f.onConnect` と `f.onMessage` に書きます。
+- [Ktor の CIO エンジンを使う iOS アプリは、WebSocket を突然切断すると落ちることがある](../commands/fake_ja.md#注意点) — 原因はアプリの側の SIGPIPE です。Darwin エンジンを使うか、アプリで SIGPIPE を無視します。
 - [fake を使えるデバイスと通信の種類は stub と同じ](../commands/fake_ja.md#注意点) — 実機と、アプリが HTTPS で接続するサーバーには使えません。シナリオが終わるとアプリを終了します。
 
 ### 画像で探す(findImage, findImages, existImage)
@@ -293,7 +294,7 @@
 
 ### stub, clearStubs
 - [compose.yaml に書いたサーバーだけが対象](../commands/stub_ja.md#注意点) — 外部のサーバーには `forwardTo` を書き、アプリの接続先を変更します。
-- [forwardTo を書くと、差し替えていないリクエストは外部のサーバーに届く](../commands/stub_ja.md#注意点) — テスト用のサーバーだけを書きます。`fake` に指定したパスも、`fake` の行より前とシナリオの後は届きます。
+- [forwardTo を書くと、差し替えていない読み取りと forwardWrites のリクエストは外部のサーバーに届く](../commands/stub_ja.md#注意点) — テスト用のサーバーだけを書きます。`fake` に指定したパスも、`fake` の行より前とシナリオの後は同じです。GET・HEAD・OPTIONS 以外で `forwardWrites` に無いリクエストは送られず、403 が返ります(`stub`・`fake`・`recordRequests` を使っているシナリオは失敗します)。
 - [本物のサーバーのデータはデバイスごとに分かれない](../commands/stub_ja.md#注意点) — 並列に実行すると互いの注文やカートが混ざります。シナリオごとに新しいアカウントを作るか、`fake` で処理します。
 - [stub は実機で使えない](../commands/stub_ja.md#注意点) — iOS Simulator と Android Emulator だけです。実機を含む run では `@ExcludesDevice(.physical)` を付けます。
 - [stub はリクエストが出る操作より前に書く](../commands/stub_ja.md#注意点) — 後に書くと本物の応答のまま緑になることがあります。使われなかった指定は警告だけです。

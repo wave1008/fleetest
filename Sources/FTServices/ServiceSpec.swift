@@ -28,11 +28,14 @@ public struct FakeEndpoint: Sendable, Equatable {
     public var hostPort: Int
     /// 代役が答えないリクエストを流す先(`https://host[:port]`)。nil = 本物が無い
     public var forwardTo: String?
-    public init(name: String, hostIP: String? = nil, hostPort: Int, forwardTo: String? = nil) {
+    /// `forwardTo` へ流してよい書き込み(`"POST /path*"`)。GET・HEAD・OPTIONS は書かなくても流す
+    public var forwardWrites: [String]
+    public init(name: String, hostIP: String? = nil, hostPort: Int, forwardTo: String? = nil, forwardWrites: [String] = []) {
         self.name = name
         self.hostIP = hostIP
         self.hostPort = hostPort
         self.forwardTo = forwardTo
+        self.forwardWrites = forwardWrites
     }
 }
 

@@ -82,7 +82,7 @@ How the files and destinations that test code (scenarios) can reach are restrict
 | iOS Simulator runtime (only if not installed yet) | Apple's download servers (contacted by Xcode) | Creating a Simulator |
 | Signing and provisioning profiles for physical iPhones | Apple's developer services (contacted by Xcode) | Building the bridge for a physical iPhone (including when a run restarts and builds it at its start) |
 | Container images (when you use compose.yaml) | The registries of the images named in `image:` (docker.io for the relay image; the sample app also uses `ghcr.io`) | Start of a run, `fleetest services pull` |
-| The app's requests (when you write `forwardTo` in compose.yaml) | The server in `forwardTo` (only one listed in `allowedDomains`) | While the services are up |
+| The app's requests (when you write `forwardTo` in compose.yaml) | The server in `forwardTo` (only one listed in `allowedDomains`; requests other than GET, HEAD and OPTIONS only when listed in `forwardWrites`) | While the services are up |
 
 **By volume the Swift dependencies dominate** — not the fleetest repository itself. The Android
 bridge APK ships inside the repository, so no Android build tooling is needed.

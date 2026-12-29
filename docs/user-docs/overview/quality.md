@@ -55,7 +55,10 @@ There are mechanisms that limit the risk if harmful code gets mixed into test co
 
 ## Privacy
 
-- **While tests run, data never leaves your own fleet (Macs and devices).**
+- **While tests run, fleetest does not send data outside your own fleet (Macs and devices) by default.**
+  The exception is when you write destinations in the machine setting `sandbox.allowedDomains`: scenario traffic, and the app's requests
+  sent through `forwardTo` in compose.yaml, then go to those destinations. The app's own traffic with its servers is the same as usual
+  ([Network exposure and security](../security/network_security.md)).
   When you create tests, the screen contents are sent to the AI assistant you use (with a local LLM, creation stays local too).
 - **Some features use FM (Foundation Models), Apple's local LLM, but Apple's cloud (Private Cloud Compute) is not used.**
 - **Frontier models such as Claude or GPT are recommended for creating tests, but an MCP-capable local LLM can be used when security requirements are strict (not verified by fleetest).**
@@ -95,6 +98,8 @@ There is no need to modify fleetest itself ([Adding your own features](../refere
 
 - **No changes to your app.**
   No test components to embed and no test-only build. The app you use in everyday development works as is (for React Native apps, use a Release-configuration build; see [Preparing your app](../own_app/preparing_app.md)).
+  The exception is replacing server responses: when the app connects to an address other than the one fleetest listens on, you need a test build
+  that points at that address ([Replacing server responses](../reference/commands/stub.md)).
 - **Free.** Running tests costs nothing per run (AI assistant fees are separate).
 - **What you need**: an Apple silicon Mac. Tested with iOS and Android apps built with the major UI frameworks
   (SwiftUI / UIKit, View/XML, Jetpack Compose, Compose Multiplatform, Flutter, React Native) ([Environment](environments.md)).

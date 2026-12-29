@@ -255,11 +255,19 @@ x-fleetest-fakes:
   api:
     port: "127.0.0.1:8080"
     forwardTo: https://staging.example.com
+    forwardWrites:
+      - "POST /api/v1/auth/*"
 ```
 
+In `forwardWrites`, list the requests that may change data on the external server, written as in `stub`. GET, HEAD and OPTIONS
+are sent without being listed. Any other request that is not in `forwardWrites` is not sent: the app gets a 403, and a scenario
+that uses `stub`, `fake` or `recordRequests` fails. This keeps test orders and the like out of a server you share with others.
+List only what the test needs, such as signing in.
+Requests sent before the scenario's first `stub`, `fake` or `recordRequests` line only get the 403 and a warning; they do not fail the scenario.
+
 Then allow that server in `~/.config/fleetest/config.json` on the Mac that runs the tests. Without it, starting the services
-fails. **Do not write a production server.** Every request you do not replace reaches the real server, including ones that
-place an order.
+fails. **Do not write a production server.** Reads you do not replace and the requests listed in
+`forwardWrites` reach the real server.
 
 ```json
 {
@@ -274,8 +282,15 @@ Emulator. The app connects to fleetest over HTTP, and fleetest connects to the r
 [`fake`](fake.md) and [`receivedRequests`](received_requests.md) are written the same way as for a server in a container.
 From the `fake` line until the scenario ends, requests within its paths are not sent to the real server.
 
+If the app does not allow `http://` traffic, allow it in the test build (on Android with `android:usesCleartextTraffic` or a network
+security configuration, on iOS with `NSAllowsLocalNetworking`). Leave the settings of the release build as they are.
+
 - Write an `https://` URL without a path in `forwardTo`. This Mac must trust the server's certificate; for a company
   certificate authority, add its certificate to the keychain and trust it.
+- `forwardWrites` also applies to `request.forward()` in a `stub` block and to a `stub` with only `delaySeconds`.
+  When a block calls `request.forward()` for a request that is not listed, the app gets a 500 and the scenario fails.
+- `forwardWrites` does not look at the request body. For an API that reads with POST, such as GraphQL, listing its path also lets
+  writes through. A write whose path has a `.` or `..` segment is not sent even when it matches `forwardWrites`. An API that writes with GET, and WebSocket messages after the connection opens, are not stopped.
 - When the real server cannot be reached or closes the connection without a response, the app gets a 502 and a warning shows the reason. When a `stub` block uses
   `request.forward()`, the scenario fails instead.
 - Redirects to the same server and cookies are rewritten so that the app can use them as they are. Cookies whose names start with
@@ -299,8 +314,8 @@ Screens also appear later, so add `waitSeconds:` to the step right after a scree
 - **Only servers written in compose.yaml can be replaced.** For an external server, write
   [`forwardTo`](#using-an-external-server) and change the address the app connects to. For a service with no real server to use,
   [`x-fleetest-fakes`](fake.md#a-service-with-no-real-server) alone is enough.
-- **With `forwardTo`, requests you do not replace reach the external server.** Write only servers meant for testing.
-  Requests to a `fake`'s paths also reach it before the `fake` line and after the scenario ends. Take care in a `@RunInOrder`
+- **With `forwardTo`, reads you do not replace and the requests in `forwardWrites` reach the external server.** Write only servers
+  meant for testing. The same goes for a `fake`'s paths before the `fake` line and after the scenario ends. Take care in a `@RunInOrder`
   class, where the app keeps running between scenarios.
 - **Data on the real server is not separated by device.** `stub` and `fake` are independent on each device, but orders, carts and other data
   saved on the real server are shared by every device running in parallel, and on an external server possibly by other Macs and people too.

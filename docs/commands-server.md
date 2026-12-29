@@ -73,6 +73,7 @@ Fake.send(_ message: ServerMessage, to: String? = nil, waitSeconds: Double = 5)
 - `x-fleetest-fakes` の待ち受けで `stub` にも `fake` にも当たらないリクエストは **502 + 警告**(シナリオが `stub` / `fake` / `recordRequests` のどれも書いていなければ、502 だけで警告は出ない)。`delaySeconds` だけの `stub` に当たった分も同じ。
   そこで `fake` の範囲の外の `forward()` は失敗
 - **`forwardTo` のある待ち受け**(DR-398)では、当たらないリクエストは外部のサーバーへ流れ、`forward()` も `delaySeconds` だけの指定も本物の応答を使う。
+  GET・HEAD・OPTIONS 以外は、compose.yaml の `forwardWrites` に当たるものだけを流す。当たらなければ **403 + シナリオの失敗**(`forward()` は失敗。代役も記録も使わないシナリオでは 403 と run のログの警告だけ)。
   `fake` の範囲は流さない。つなげない・応答の無いまま切られたら **502 + 警告**(本物の応答には数えない。再送しない)、`forward()` は失敗(送り終える前にアプリが切っただけなら失敗にせず、ログに `→ no response (the app closed the connection first)`)
 - `stub` / `fake` / `receivedRequests` は宛先のポートを見ない(同じパスを持つ複数のサービスのどれにも当たる)
 
