@@ -95,6 +95,21 @@ final class PinchRegionTests: XCTestCase {
         XCTAssertEqual(tall.map(\.x), [35, 35])
         XCTAssertEqual(tall.map(\.y), [100, 300])
     }
+
+    /// 縦の候補の枠は、向きの規則でも縦になる(指が確かめた2点に置かれる)
+    func testVerticalCandidateKeepsTheFingersOnTheCheckedPoints() throws {
+        let map = element(1, 20, 100, 362, 600)
+        let left = element(2, 0, 0, 150, 874)
+        let right = element(3, 252, 0, 150, 874)
+        let area = try XCTUnwrap(PinchRegion.area(elements: [map, left, right], screen: screen))
+        let radius = 402 * PinchRegion.radiusFractions[0]
+        let points = PinchRegion.closingTouchPoints(in: area)
+        XCTAssertEqual(points.map(\.x), [201, 201])
+        XCTAssertEqual(points[0].y, 437 - radius, accuracy: 0.001)
+        XCTAssertEqual(points[1].y, 437 + radius, accuracy: 0.001)
+        let fingers = try PinchGesture.ios(frame: area, scale: 2, durationSeconds: 0.5)
+        XCTAssertTrue(fingers.flatMap(\.points).allSatisfy { $0.x == 201 })
+    }
 }
 
 /// **3つの呼び手が全部この判定を通ること**をソース走査で固定する。型では守れない ——

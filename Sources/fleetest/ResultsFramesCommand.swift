@@ -29,6 +29,9 @@ struct ResultsFramesCommand: AsyncParsableCommand {
     @Option(help: "Device name, when the scenario was recorded on several devices")
     var device: String?
 
+    @Option(help: "Variant name, when the scenario was recorded for several variants of the run profile")
+    var variant: String?
+
     @Option(help: "Step-number range, e.g. 60-72 or 67 (default: the first failed step)")
     var steps: String?
 
@@ -89,13 +92,14 @@ struct ResultsFramesCommand: AsyncParsableCommand {
         }
         let records = RunResultsStore.records(runDir: runDir).filter { $0.scenarioID == scenario }
         func record(for entry: RecordingIndexEntry) -> ScenarioRunRecord? {
-            records.last { $0.worker == entry.worker }
+            records.last { $0.worker == entry.worker && $0.variant == entry.variant }
         }
 
         let candidates = recordings.map {
-            RecordingFramePlan.Candidate(worker: $0.worker, failed: record(for: $0)?.passed == false)
+            RecordingFramePlan.Candidate(worker: $0.worker, variant: $0.variant,
+                                         failed: record(for: $0)?.passed == false)
         }
-        let chosen = recordings[try RecordingFramePlan.selectCandidate(candidates, device: device)]
+        let chosen = recordings[try RecordingFramePlan.selectCandidate(candidates, device: device, variant: variant)]
         guard let timeline = record(for: chosen)?.timeline else {
             throw RecordingFramePlanError(message: "the scenario result has no timeline for \(chosen.worker)")
         }
@@ -121,7 +125,8 @@ struct ResultsFramesCommand: AsyncParsableCommand {
         if let out {
             outURL = URL(fileURLWithPath: (out as NSString).expandingTildeInPath)
         } else {
-            let name = RecordingIndexIO.sanitizedFileName(for: "\(scenario)-\(chosen.worker)")
+            let unit = chosen.variant.map { "\(scenario)@\($0)" } ?? scenario
+            let name = RecordingIndexIO.sanitizedFileName(for: "\(unit)-\(chosen.worker)")
             outURL = runDir.appendingPathComponent("frames").appendingPathComponent("\(name).png")
         }
         try FileManager.default.createDirectory(at: outURL.deletingLastPathComponent(),

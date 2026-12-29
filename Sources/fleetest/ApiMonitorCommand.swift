@@ -814,7 +814,7 @@ struct ApiMonitorCommand: AsyncParsableCommand {
                             key: lane.key, name: lane.name, platform: lane.platform,
                             scenario: lane.scenario,
                             scenarioElapsedSeconds: lane.scenarioStartedAt.flatMap { elapsedSeconds(since: $0) },
-                            expectedSeconds: lane.expectedSeconds)
+                            expectedSeconds: lane.expectedSeconds, variant: lane.variant)
                     },
                     phase: record.phase, supply: record.supply, videoClips: record.videoClips,
                     frozenDevices: record.frozenDevices, blankDevices: record.blankDevices,
@@ -1085,13 +1085,13 @@ struct DeviceRuntimeState {
     /// iOS 実機の USB 接続か(devicectl の transportType == "wired")。仮想・Android・不明は nil
     /// (mergedDevices の WiFi 分身の抑制にだけ使う)
     let wired: Bool?
-    /// iOS 実機の一覧(devicectl)をこの周期で読めなかった。state の offline は「未接続」の観測ではない
+    /// この台の判定に使う一覧(devicectl / simctl / adb)をこの周期で読めなかった。state の offline は「未接続」の観測ではない
     /// (`keepingKnownReachability`)
-    let iosListingUnread: Bool
+    let listingUnread: Bool
 
     init(target: MonitorTarget, state: String, detail: String,
         iosPort: UInt16?, androidSerial: String?, iosUdid: String? = nil, wired: Bool? = nil,
-        iosListingUnread: Bool = false) {
+        listingUnread: Bool = false) {
         self.target = target
         self.state = state
         self.detail = detail
@@ -1099,7 +1099,7 @@ struct DeviceRuntimeState {
         self.androidSerial = androidSerial
         self.iosUdid = iosUdid
         self.wired = wired
-        self.iosListingUnread = iosListingUnread
+        self.listingUnread = listingUnread
     }
 
     /// health・renderMode・inRun・recording・frozen は monitor ループだけが知る状態のため引数で受け取る
@@ -1452,7 +1452,7 @@ enum MonitorError: Error, LocalizedError {
                 + " Something else may be holding the simulator (a run, a bulk start/stop, or a stuck"
                 + " devicectl/simctl); the connection is kept and the next cycle retries"
         case .adbNotFound:
-            return "adb not found (set ANDROID_HOME)"
+            return "adb not found (set ANDROID_HOME or ANDROID_SDK_ROOT)"
         case .androidScreencapFailed(let serial):
             return "`adb exec-out screencap -p` failed or did not return within"
                 + " \(Int(ApiMonitorCommand.androidScreencapTimeoutSeconds)) s (\(serial))."

@@ -112,6 +112,8 @@ struct MCPRunStatusInput {
     var callerWaited: Bool = false
     /// 進み具合の行の案内に書く waitSeconds の値(先頭の一文と同じ値 = `MCPRunJobs.advisedWaitSeconds(ceiling:)`)
     var advisedWait: Int = MCPRunJobs.advisedWaitSeconds()
+    /// 機械分担の run で `meta` 以外の機械の run(`MCPRunJobs.groupRuns`)。`failedScenarios` は全部の機械の分
+    var otherRuns: [(meta: RunMetaRecord, path: String)] = []
 }
 
 struct MCPFailedScenario: Equatable {
@@ -191,7 +193,9 @@ enum MCPRunJobs {
     /// (`RunCompletionSweep.childEnvironment` と同じ。子に解決し直させると外部パッケージ構成で取り違える)
     static func childEnvironment(packageRoot: URL, toolRoot: URL?,
                                  base: [String: String]? = nil) -> [String: String] {
-        var env = ParentDeathWatch.childEnvironment(base: base)
+        // このサーバが直接操作のために書いたプロファイルの値は run へ継がせない(run は自分のプロファイルから書く)
+        var env = ParentDeathWatch.childEnvironment(
+            base: base ?? RunEnvironment.restoringLaunchValues(in: ProcessInfo.processInfo.environment))
         env[ProcessEnvironmentKey.packageRoot] = packageRoot.path
         if let toolRoot { env[ProcessEnvironmentKey.toolRoot] = toolRoot.path }
         return env
@@ -228,8 +232,7 @@ enum MCPRunJobs {
             .max { $0.startedAt < $1.startedAt }
     }
 
-    /// 終わった run の run.json。pid 一致を優先し、無ければ project + profile + 起こした時刻以後の最新。
-    /// 機械分担 run(runGroup)は複数ありうるが、最新の1本を採る
+    /// 終わった run の run.json。pid 一致を優先し、無ければ project + profile + 起こした時刻以後の最新
     static func matchRunMeta(_ runs: [(meta: RunMetaRecord, dir: URL)], pid: Int32, project: String,
                              profile: String, spawnedAt: Date) -> (meta: RunMetaRecord, dir: URL)? {
         let candidates = runs.filter {
@@ -238,6 +241,24 @@ enum MCPRunJobs {
         }
         let byPID = candidates.filter { $0.meta.pid == Int(pid) }
         return (byPID.isEmpty ? candidates : byPID).max { $0.meta.startedAt < $1.meta.startedAt }
+    }
+
+    /// 機械分担 run は機械ごとに別の run(別の pid)を書き、起こした親は run を書かない = `found` と同じ
+    /// `runGroup` の残り(runID 順)。pid が一致した run・束の無い run には残りが無い
+    static func groupRuns(_ runs: [(meta: RunMetaRecord, dir: URL)],
+                          of found: (meta: RunMetaRecord, dir: URL), pid: Int32) -> [(meta: RunMetaRecord, dir: URL)] {
+        guard found.meta.pid != Int(pid), let group = found.meta.runGroup else { return [] }
+        return runs.filter { $0.meta.runGroup == group && $0.meta.runID != found.meta.runID }
+            .sorted { $0.meta.runID < $1.meta.runID }
+    }
+
+    /// 1本の run.json(または束の合計)の本数の行。run.json にキーを足さない: 子が対象外を宣言した本数は
+    /// total - passed - failed で出る(passed は skipped を除いて記録される)
+    static func countsText(passed: Int, failed: Int, total: Int) -> String {
+        var summary = "\(passed) passed / \(failed) failed"
+        let skipped = total - passed - failed
+        if skipped > 0 { summary += " / \(skipped) skipped" }
+        return summary + " / \(total) total"
     }
 
     /// runID の先頭(`yyyyMMdd-HHmmss` UTC。辞書順 = 時系列)での下限。これ未満の run ディレクトリは読まない
@@ -410,16 +431,23 @@ enum MCPRunJobs {
         }
         if input.state != .running {
             if let meta = input.meta {
-                var summary = "Run \(meta.runID): \(meta.passed ?? 0) passed / \(meta.failed ?? 0) failed"
-                // run.json にキーを足さない: 子が対象外を宣言した本数は total - passed - failed で出る
-                // (passed は skipped を除いて記録される)
-                let skipped = (meta.total ?? 0) - (meta.passed ?? 0) - (meta.failed ?? 0)
-                if skipped > 0 { summary += " / \(skipped) skipped" }
-                summary += " / \(meta.total ?? 0) total"
-                if meta.interrupted == true { summary += " — interrupted" }
-                lines.append(summary)
-                if let reason = meta.abortReason { lines.append("Aborted: \(reason)") }
-                if let path = input.runDirPath { lines.append("Results: \(path)") }
+                var runs: [(meta: RunMetaRecord, path: String?)] = [(meta, input.runDirPath)]
+                runs += input.otherRuns.map { ($0.meta, $0.path) }
+                if runs.count > 1 {
+                    lines.append("\(runs.count) runs, one per machine (totals: " + countsText(
+                        passed: runs.reduce(0) { $0 + ($1.meta.passed ?? 0) },
+                        failed: runs.reduce(0) { $0 + ($1.meta.failed ?? 0) },
+                        total: runs.reduce(0) { $0 + ($1.meta.total ?? 0) })
+                        + "; a machine that wrote no run record is not counted — the log has its exit)")
+                }
+                for run in runs {
+                    var summary = "Run \(run.meta.runID)" + (runs.count > 1 ? " on \(run.meta.host)" : "") + ": "
+                        + countsText(passed: run.meta.passed ?? 0, failed: run.meta.failed ?? 0, total: run.meta.total ?? 0)
+                    if run.meta.interrupted == true { summary += " — interrupted" }
+                    lines.append(summary)
+                    if let reason = run.meta.abortReason { lines.append("Aborted: \(reason)") }
+                    if let path = run.path { lines.append("Results: \(path)") }
+                }
             } else {
                 // 始まらなかった・自分で止めたと分かっているなら「記録前に終わったかも」と推測しない(事実だけ)
                 if let refusal = input.dispatchRefusal {
@@ -623,13 +651,19 @@ extension MCPServer {
             input.progress = MCPRunJobs.matchProgress(
                 records, pid: job.pid, project: job.project, profile: job.profile,
                 spawnedAt: job.startedAt)
-        } else if refusal == nil, let found = MCPRunJobs.matchRunMeta(
-            MCPRunJobs.candidateRuns(resultsDir: job.resultsDir, spawnedAt: job.startedAt),
-            pid: job.pid, project: job.project, profile: job.profile, spawnedAt: job.startedAt) {
-            input.meta = found.meta
-            input.runDirPath = found.dir.path
-            input.failedScenarios = MCPRunJobs.failedScenarios(
-                records: RunResultsStore.records(runDir: found.dir), packageRoot: job.packageRoot)
+        } else if refusal == nil {
+            let candidates = MCPRunJobs.candidateRuns(resultsDir: job.resultsDir, spawnedAt: job.startedAt)
+            if let found = MCPRunJobs.matchRunMeta(candidates, pid: job.pid, project: job.project,
+                                                   profile: job.profile, spawnedAt: job.startedAt) {
+                let others = MCPRunJobs.groupRuns(candidates, of: found, pid: job.pid)
+                input.meta = found.meta
+                input.runDirPath = found.dir.path
+                input.otherRuns = others.map { ($0.meta, $0.dir.path) }
+                input.failedScenarios = ([found] + others).flatMap { run in
+                    MCPRunJobs.failedScenarios(records: RunResultsStore.records(runDir: run.dir),
+                                               packageRoot: job.packageRoot)
+                }
+            }
         }
         return MCPRunJobs.statusText(input)
     }

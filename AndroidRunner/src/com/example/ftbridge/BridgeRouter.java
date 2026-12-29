@@ -538,6 +538,7 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
     /** ref あり = その要素を空文字へ全置換(BridgeDTO.ClearRequest 参照)。ref なしはフォーカス欄。
      *  対象なし/SET_TEXT 拒否は 409(ホストの typeDriver フォールバックの合図。500 にしない) */
     private BridgeHttpServer.Response handleClear(JSONObject body) {
+        String note;
         if (body.has("ref")) {
             rejectWhileHolding();
             int ref = body.optInt("ref");
@@ -545,12 +546,13 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
             android.view.accessibility.AccessibilityNodeInfo held = InputInjector.editableBeforePress(ua(), center[0], center[1], refIds.get(ref));
             int windowBeforePress = InputInjector.activeWindowId(ua());
             tapUnlessAlreadyFocused(center, refIds.get(ref));
-            InputInjector.clearTextAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, TEXT_INPUT_CONFIRM_BUDGET_MS);
+            note = InputInjector.clearTextAt(ua(), center[0], center[1], refIds.get(ref), held, windowBeforePress, TEXT_INPUT_CONFIRM_BUDGET_MS);
         } else {
             if (shouldTapFocusedWhenImeHidden(body)) InputInjector.tapFocusedEditableIfImeHidden(ua());
-            InputInjector.clearFocused(ua(), TEXT_INPUT_CONFIRM_BUDGET_MS, focusWaitMs(body));
+            note = InputInjector.clearFocused(ua(), TEXT_INPUT_CONFIRM_BUDGET_MS, focusWaitMs(body));
         }
         settle();
+        if (note != null) return BridgeHttpServer.Response.json(200, "{\"ok\":true,\"note\":" + JSONObject.quote(note) + "}");
         return ok();
     }
 
@@ -1793,13 +1795,17 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         }
     }
 
-    /** 起動できなかったパッケージの事実(無効化・未インストール・起動画面なし)。確かめられないときだけ従来の案内 */
-    private String launchFailureReason(String bundleID) {
+    /** 起動できなかったパッケージの事実(無効化・未インストール・起動画面なし)。確かめられないときだけ従来の案内。
+     *  monkey が起動口を探す前の検査で止まった回は、アプリの側の理由を言わずに monkey の出力を添える */
+    private String launchFailureReason(String bundleID, String monkeyOutput) {
         String exact = "package:" + bundleID;
         for (String line : shell("pm list packages -d " + bundleID).split("\n")) {
             if (line.trim().equals(exact)) {
                 return "the package is installed but disabled; enable it with `adb shell pm enable " + bundleID + "`";
             }
+        }
+        if (monkeyOutput.contains("SYS_KEYS")) {
+            return "monkey stopped before sending anything: " + monkeyOutput.trim();
         }
         String path = shell("pm path " + bundleID);
         if (path != null && path.contains("package:")) {
@@ -1830,10 +1836,11 @@ final class BridgeRouter implements BridgeHttpServer.Handler {
         // 解決できたのに起動しない形は下の前面待ちの上限と handleLaunch の再試行で失敗になる
         if (component == null || start == null || start.contains("Error")) {
             // プロビジョニング直後の AVD などで解決できないことがある(実測 monkey exit 251)。最後の手段として monkey
-            String output = shell("monkey -p " + bundleID + " -c android.intent.category.LAUNCHER 1");
+            // --pct-syskeys 0 を外さない: 物理キーの無い端末では monkey が検査で何も送らずに終わる(ホストの activateMonkeyArguments と同じ引数)
+            String output = shell("monkey --pct-syskeys 0 -p " + bundleID + " -c android.intent.category.LAUNCHER 1");
             if (!output.contains("Events injected: 1")) {
                 throw new BridgeException(500,
-                        "cannot launch the app: " + bundleID + " (" + launchFailureReason(bundleID) + ")");
+                        "cannot launch the app: " + bundleID + " (" + launchFailureReason(bundleID, output) + ")");
             }
         }
         sessionBundleID = bundleID;

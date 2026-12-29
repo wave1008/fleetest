@@ -596,8 +596,11 @@ struct RunScenario: AsyncParsableCommand {
                         port: preflightPort, status: preflightStatus) {
                         throw DriverError.bridgeIdentityMismatch(refusal)
                     }
+                    // 実機のランナーは udid を名乗らないので、台帳で補ってから判定する
+                    let identityStatus = BridgeDiscovery.statusForIdentityCheck(
+                        preflightStatus, port: preflightPort, repoRoot: try? RepoRoot.find())
                     if case .mismatch(let detail) = BridgeIdentityCheck.verdict(
-                        expected: expected, status: preflightStatus,
+                        expected: expected, status: identityStatus,
                         remedy: BridgeIdentityCheck.runLaneRemedy) {
                         throw DriverError.bridgeIdentityMismatch(detail)
                     }

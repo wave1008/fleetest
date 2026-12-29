@@ -17,20 +17,21 @@ extension RemoteRunDispatcher {
     /// **interrupted**: このディスパッチが自分から中断した(SIGINT/SIGTERM)かどうか。
     /// 中断は正常に閉じて0件なだけで「失敗」ではない(実測: 4機ファンアウトへの
     /// SIGTERM 中断でも「the run failed」と出ていた。reportsMissingNote の宣言参照)
-    /// 戻り値 = 今回転送されたファイルの reports/ からの相対パス(`--out-format=%n`。一部だけ転送できた回もその分)
+    /// files = 今回転送されたファイルの reports/ からの相対パス(`--out-format=%n`。一部だけ転送できた回もその分)。
+    /// complete = ランナーに取り残したレポートが無い(回収できた、または元が無い)
     func collectReports(project: TestProject, remoteReportDir: String, interrupted: Bool,
-                                exitCode: Int32) -> [String] {
+                                exitCode: Int32) -> (files: [String], complete: Bool) {
         log("==> collecting reports")
         let localReports = project.reportsDir
         try? FileManager.default.createDirectory(at: localReports, withIntermediateDirectories: true)
         let remoteReports = "\(host.sshTarget):\(remoteReportDir)/"
         // --safe-links の理由は RemoteArtifactCollection.rsyncArgs のコメント(回収は共有ディレクトリからの入力)
         // `-8` が無いと日本語のファイル名が `\#203…` で出て、転送の一覧が実在のファイルに一致しない(resultsRsyncArgs と同じ)
-        let (_, output) = collectRsyncCapturingOutput(
+        let (collected, sourceMissing, output) = collectRsyncCapturingOutput(
             ["rsync", "-az", "--safe-links", "-8", "--out-format=%n"] + SSHOptions.rsyncRemoteShellArgs
                 + [remoteReports, localReports.path + "/"],
             what: "reports", missingNote: Self.reportsMissingNote(interrupted: interrupted, exitCode: exitCode))
-        return output.split(whereSeparator: \.isNewline).map(String.init)
+        return (output.split(whereSeparator: \.isNewline).map(String.init), collected || sourceMissing)
     }
 
     /// 回収した reports/ 直下の .md / .failure.json に残るリモートの隔離先パス(リモートの絶対パスで書かれた参照)を
@@ -88,7 +89,7 @@ extension RemoteRunDispatcher {
         let args = ["rsync"] + RemoteArtifactCollection.resultsRsyncArgs(
             project: project.name, layout: layout, sshTarget: host.sshTarget,
             localProjectsDir: localProjectsDir, runDirsListFile: listFile.path)
-        let (collected, output) = collectRsyncCapturingOutput(
+        let (collected, _, output) = collectRsyncCapturingOutput(
             args, what: "recordings and run logs",
             missingNote: "note: the remote produced no recordings or run logs")
         // **回収できたときだけ**リモートの録画を消す(RR-15.4:
@@ -348,20 +349,20 @@ extension RemoteRunDispatcher {
     /// output = rsync の出力(`--out-format=%n` を付けた呼び出しから転送済みファイル一覧を得るため)
     private func collectRsyncCapturingOutput(
         _ args: [String], what: String, missingNote: String
-    ) -> (ok: Bool, output: String) {
+    ) -> (ok: Bool, sourceMissing: Bool, output: String) {
         guard let result = try? Shell.run(args) else {
             log("warning: failed to collect \(what) from the remote (could not run rsync)")
-            return (false, "")
+            return (false, false, "")
         }
-        guard result.status != 0 else { return (true, result.output) }
+        guard result.status != 0 else { return (true, false, result.output) }
         if RemoteArtifactCollection.isMissingSourceFailure(status: result.status, stderr: result.tail) {
             log(missingNote)
-            return (false, "")
+            return (false, true, "")
         }
         log("warning: failed to collect \(what) from the remote (rsync exited with \(result.status))\n\(result.tail)")
         // **出力は捨てない** —— 一部だけ転送(23/24 等)でも、`--out-format=%n` の行は実際に転送できた
         // ファイルだけなので、その分の後処理(relink・facts・`--failed` の記録)は進められる
-        return (false, result.output)
+        return (false, false, result.output)
     }
 
     /// 回収済みの録画をランナーから消す。実績 JSON(run.json / scenarios/*.json)は**消さない** ——
@@ -403,6 +404,12 @@ extension RemoteRunDispatcher {
         } catch {
             log("warning: failed to write the JUnit report: \(localPath) (\(error.localizedDescription))")
         }
+    }
+
+    /// ディスパッチ単位ディレクトリを消してよいか。回収できなかったレポートの唯一の控えと、
+    /// まだ走っているかもしれない run の書き先は残す
+    static func shouldRemoveDispatchDir(reportsComplete: Bool, lockDisposition: LockDisposition) -> Bool {
+        reportsComplete && lockDisposition != .kept
     }
 
     /// ディスパッチ単位ディレクトリ(reports/junit の親)をリモートから削除する。

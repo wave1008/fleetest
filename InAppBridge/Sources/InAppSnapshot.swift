@@ -118,7 +118,7 @@ enum InAppSnapshot {
     /// `paintOrder`: 塗り順 z を送るか(`AppUIFramework.viewHierarchyIsPaintOrder`。偽なら全要素 nil)
     static func capture(windows: [UIWindow], extraRoots: [UIView] = [], paintOrder: Bool = false,
                         max limit: Int = BridgeAPI.maxSnapshotElements) -> Result {
-        let screen = windows.first?.bounds ?? .zero
+        let screen = windows.first.map { screenRect($0) } ?? .zero
         // 同じオブジェクトが2経路から届くことがある(Compose iOS の interop は WKWebView を
         // accessibilityElements と subviews の両方から見せ、同じ WebView が2度出た。2026-07-29 実測)。
         // 重複すると同じラベルが並んでセレクタが曖昧になり、DOM も2回読むことになる
@@ -234,8 +234,7 @@ enum InAppSnapshot {
         guard !front.isEmpty else { return (captured, nil) }
         let tally = CoverTally()
         let kept = captured.frames.indices.filter { index in
-            // DOM の枠は載っている窓の座標、`coveringWindow` は画面座標で受ける
-            guard let covering = coveringWindow(own.convert(captured.frames[index], to: nil as UIWindow?), by: front) else { return true }
+            guard let covering = coveringWindow(captured.frames[index], by: front) else { return true }
             tally.record(covering)
             return false
         }
@@ -363,7 +362,7 @@ enum InAppSnapshot {
     /// ルートへ pop した後も約 0.2〜0.7 秒、pop した画面の戻るボタンが透明度 1・操作可のまま残り(画面の数は pop の約 0.18 秒後に 1 になる)、
     /// 直後の `back()` の前後の木が1要素違って「効かなかった」の注記が欠けた。ルートのナビゲーションバーにシステムの戻るボタンは出ない。
     /// 入れ物は `UINavigationBar` 自身(戻るボタンの要素の accessibilityContainer)で、その delegate のナビゲーションの画面の数を読む。
-    /// ツールバーの戻る(Safari)・自前の戻るはナビゲーションバーの中に無いので当たらない
+    /// ツールバーの戻る(Safari)はバーの中に無いので当たらない。バーに置いた自前の戻るは `isOwnBarItem` が除く
     private static func isLeavingBackButton(_ node: NSObject) -> Bool {
         guard axIdentifier(node) == "BackButton" else { return false }   // 木と同じ読み方(as? では取れない部品がある)
         var view: UIView? = (node as? UIView) ?? ((node as? UIAccessibilityElement)?.accessibilityContainer as? UIView)
@@ -375,7 +374,21 @@ enum InAppSnapshot {
         // 対象はナビゲーションバーの中の戻るボタンだけ(本文に置いた自前の `BackButton` は祖先にバーを持たないので当たらない)。
         // SwiftUI(iOS 27)の居残る入れ物(`other id=BackButton` = _UIButtonBarButton)も祖先を辿るとバーに着く(実測 11 段)
         guard let bar = view as? UINavigationBar, let nav = bar.delegate as? UINavigationController else { return false }
-        return nav.viewControllers.count <= 1
+        guard nav.viewControllers.count <= 1 else { return false }
+        return !isOwnBarItem(node, of: nav.viewControllers.first)
+    }
+
+    /// 根の画面がバーに自分で置いたボタン(id を `BackButton` にした閉じるボタン等)。去り際の戻るボタンではないので木に残す
+    /// (落とすと `back()` が押さずに緑になる)。根の `navigationItem` に載っていると言えるものだけ
+    private static func isOwnBarItem(_ node: NSObject, of root: UIViewController?) -> Bool {
+        guard let item = root?.navigationItem else { return false }
+        let own = (item.leftBarButtonItems ?? []) + (item.rightBarButtonItems ?? [])
+        let view = (node as? UIView) ?? ((node as? UIAccessibilityElement)?.accessibilityContainer as? UIView)
+        return own.contains { barItem in
+            if barItem.accessibilityIdentifier == "BackButton" { return true }
+            guard let custom = barItem.customView else { return false }
+            return custom.accessibilityIdentifier == "BackButton" || view?.isDescendant(of: custom) == true
+        }
     }
 
     /// 兄弟に可視の `accessibilityViewIsModal` な view があれば、その view と手前の兄弟だけを残す(XCUITest / VoiceOver と同じ。
@@ -392,7 +405,7 @@ enum InAppSnapshot {
             return !(view.isHidden || view.alpha < 0.01 || view.accessibilityElementsHidden)
         }
         if !droppedNodes.isEmpty, let modalView = views[start] {
-            tally.recordModal(dropped: droppedNodes.count, frame: modalView.convert(modalView.bounds, to: nil),
+            tally.recordModal(dropped: droppedNodes.count, frame: screenRect(modalView),
                               samples: droppedNodes.prefix(max(0, modalDroppedSampleLimit - tally.modalSamples.count)).map(droppedSample))
         }
         return Array(children[start...])
@@ -414,7 +427,7 @@ enum InAppSnapshot {
             if let label = current.accessibilityLabel, !label.isEmpty, !texts.contains(label) { texts.append(label) }
             if depth < 12 { queue.append(contentsOf: axChildren(current).map { ($0, depth + 1) }) }
         }
-        let rect = (node as? UIView).map { $0.convert($0.bounds, to: nil) } ?? node.accessibilityFrame
+        let rect = (node as? UIView).map { screenRect($0) } ?? node.accessibilityFrame
         // Int(_:) は非有限・巨大な枠で落ちる(シナリオのプロセスごと落ちた型)ので書式で丸める
         let box = String(format: "(%.0f,%.0f %.0fx%.0f)", rect.origin.x, rect.origin.y, rect.width, rect.height)
         return "\(NSStringFromClass(Swift.type(of: node))) \(box)" + texts.map { " \"\($0)\"" }.joined()
@@ -703,7 +716,7 @@ enum InAppSnapshot {
         if let view = node as? UIView {
             let className = NSStringFromClass(type(of: view))
             if className == "FlutterView" {
-                return FlutterFrames(view: ftRect(view.convert(view.bounds, to: nil)),
+                return FlutterFrames(view: ftRect(screenRect(view)),
                                      screenScale: Double(view.traitCollection.displayScale), rescale: nil)
             }
             return className.hasPrefix("FlutterSemantics") ? inherited : nil
@@ -733,12 +746,23 @@ enum InAppSnapshot {
     }
 
     static func axFrame(_ node: NSObject) -> CGRect {
-        // UIView は view ジオメトリを window 座標へ変換する(accessibilityFrame は AX 未活性時に
+        // UIView は view ジオメトリを使う(accessibilityFrame は AX 未活性時に
         // zero を返すことがあり、フィルタで全要素が落ちる)。合成 AX 要素は accessibilityFrame。
         if let view = node as? UIView {
-            return view.convert(view.bounds, to: nil)
+            return screenRect(view)
         }
         return node.accessibilityFrame
+    }
+
+    /// view の枠(画面座標)。このブリッジが扱う枠と点はすべて画面座標(窓の座標を受ける関数へ渡す直前にだけ戻す)
+    static func screenRect(_ view: UIView) -> CGRect { screenRect(view.bounds, in: view) }
+
+    /// view の座標の矩形を画面座標へ。`convert(_:to: nil)` は **UIView の型では窓の座標までで**、画面座標へは
+    /// UIWindow 型の値の同名メソッドでもう1段要る(原点が (0,0) でない窓でだけ値が変わる)
+    static func screenRect(_ rect: CGRect, in view: UIView) -> CGRect {
+        let inWindow = view.convert(rect, to: nil)
+        guard let window = (view as? UIWindow) ?? view.window else { return inWindow }
+        return window.convert(inWindow, to: nil as UIWindow?)
     }
 
     // MARK: - 型判定(UIAccessibilityTraits + クラス → BridgeDTO の型名)

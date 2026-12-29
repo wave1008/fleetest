@@ -23,13 +23,11 @@ extension StepExecutor {
             return try await sendRealTouchAfterInAppRefusal(element, step: step, snapshot: snapshot, detail: detail, via: td,
                                                             driverFallback: &driverFallback, phase: &phase)
         }
-        // 「activate 不発・合成タッチは効かない」(SwiftUI)の 501: 長押しと同じく XCUITest の木で引き直して ref で押す(木を撮る段でランナーの
+        // 「activate 不発・合成タッチは効かない」(SwiftUI)の 501: 長押しと同じく XCUITest の木で同じ要素を引き直して ref で押す(木を撮る段でランナーの
         // セッションが今のアプリへ向く。座標を直に撃つと、直前のプロファイルのアプリに向いたままのランナーが「対象アプリが動いていない」(503)で
-        // 断った = E2E-iOS で実測)。引き直せなければ座標
+        // 断った = E2E-iOS で実測)。同じ要素と言い切れなければ決めた枠の中心(座標)
         guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
-        if try await !tapViaTypeDriver(td, step: step, phase: &phase) {
-            try await td.tap(x: element.frame.centerX, y: element.frame.centerY)
-        }
+        try await tapViaTypeDriver(td, element: element, in: snapshot, phase: &phase)
         // XCUITest の注記(押す前の待ちが上限で切れた等)。呼び手の末尾の合流は in-app 側を読むので、ここで足す
         driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest", td.lastActionNote)
         return nil

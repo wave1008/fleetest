@@ -118,7 +118,8 @@ struct ApiDeleteDeviceCommand: AsyncParsableCommand {
 
         emitLog("Deleting the AVD: \(avd)...")
         let result = try Shell.run(AndroidSDKLocator.avdManagerCommand(
-            avdmanagerURL, Array(DeviceDeletion.androidCommand(avd: avd).dropFirst())))
+            avdmanagerURL, Array(DeviceDeletion.androidCommand(avd: avd).dropFirst())),
+            timeout: VirtualDeviceFactory.avdManagerDeleteTimeoutSeconds)
         guard result.status == 0 else {
             throw DeleteDeviceError("avdmanager delete avd failed: \(result.tail)")
         }

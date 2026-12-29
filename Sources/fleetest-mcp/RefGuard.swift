@@ -526,8 +526,14 @@ enum RefGuard {
     static func retargetVerdict(target: ElementInfo, found: ElementInfo, in fresh: [ElementInfo],
                                 taken: [ElementInfo], ownActionSince: Bool) -> RetargetVerdict {
         let moved = distance(target.frame, found.frame)
-        let rowBefore = taken.isEmpty ? nil : enclosingRow(of: target, in: taken)
-        let rowAfter = enclosingRow(of: found, in: fresh)
+        // 自分と仲間(同じ id / 同じラベルと型)の**両方**を囲む要素は行を区別しない(仲間だけを囲む要素 = 隣の行は引かない。引くと
+        // 1行ずれた付け替えで両側が空になり「同じ行」になる)。片方の木にだけ仲間がいる回(行の追加・削除)に顔ぶれが
+        // 食い違わないよう、両方の木で集めたものを両方から引く
+        let around = enclosingRow(of: target, in: taken), aroundNow = enclosingRow(of: found, in: fresh)
+        let shared = around.intersection(keysAroundLookAlikes(of: target, excluding: target, in: taken))
+            .union(aroundNow.intersection(keysAroundLookAlikes(of: target, excluding: found, in: fresh)))
+        let rowBefore = taken.isEmpty ? nil : around.subtracting(shared)
+        let rowAfter = aroundNow.subtracting(shared)
         let sameRow = rowBefore.map { $0 == rowAfter }
         let indistinct = moved >= movedThreshold
             && (sameRow == nil || (rowBefore?.isEmpty == true && rowAfter.isEmpty))
@@ -616,7 +622,24 @@ enum RefGuard {
         candidate.depth > element.depth && TapTargetGeometry.contains(element.frame, candidate.frame)
     }
 
-    /// 要素の中心を含む他の要素の id とラベル(値は見ない = トグルの状態の変化を別の行と呼ばない)
+    /// `tree` の中の、`target` と見分けの付かない別の要素(`own` 自身と、`own` に重なる入れ子は除く)を囲む要素の集合
+    private static func keysAroundLookAlikes(of target: ElementInfo, excluding own: ElementInfo,
+                                             in tree: [ElementInfo]) -> Set<String> {
+        let id = target.identifier.flatMap { $0.isEmpty ? nil : $0 }
+        let label = target.label.flatMap { $0.isEmpty ? nil : $0 }
+        func holdsCentre(_ outer: FTRect, _ inner: FTRect) -> Bool {
+            let x = inner.x + inner.width / 2, y = inner.y + inner.height / 2
+            return x >= outer.x && x <= outer.x + outer.width && y >= outer.y && y <= outer.y + outer.height
+        }
+        return tree.filter { other in
+            guard other.ref != own.ref, other.type == target.type,
+                  id != nil ? other.identifier == id : (label != nil && other.label == label) else { return false }
+            return !holdsCentre(other.frame, own.frame) && !holdsCentre(own.frame, other.frame)
+        }.reduce(into: Set<String>()) { $0.formUnion(enclosingRow(of: $1, in: tree)) }
+    }
+
+    /// 要素の中心を含む他の要素の id とラベル(値は見ない = トグルの状態の変化を別の行と呼ばない)。
+    /// id もラベルも無い入れ物は行を名指さないので数えない
     private static func enclosingRow(of element: ElementInfo, in tree: [ElementInfo]) -> Set<String> {
         let x = element.frame.x + element.frame.width / 2, y = element.frame.y + element.frame.height / 2
         // 対象に id が無いときは id の比較を掛けない: nil == nil で id 無しの周り(ラベルだけの行・セル)を全部落とし、顔ぶれが空 = 同じ行になる
@@ -624,6 +647,7 @@ enum RefGuard {
         return Set(tree.filter {
             $0.ref != element.ref && (ownID == nil || $0.identifier != ownID)
                 && !isDescendant($0, of: element)
+                && !(($0.identifier ?? "").isEmpty && ($0.label ?? "").isEmpty)
                 && x >= $0.frame.x && x <= $0.frame.x + $0.frame.width
                 && y >= $0.frame.y && y <= $0.frame.y + $0.frame.height
         }.map { "\($0.identifier ?? "")|\($0.label ?? "")" })
@@ -653,7 +677,7 @@ enum RefGuard {
             return (movedAloneRefusal(ref: ref, old: target), "")
         case .rowsIndistinct(let matcher, let takenCount, let nowCount):
             return (nil, " (note: \(describe(target)) matched \(takenCount) element(s) with the same \(matcher == .identifier ? "id" : "label") when snapshotted and \(nowCount) now, and its row cannot be told"
-                + " apart (no id or label around it), so this may be the same part of another row — verify the outcome)" + labelNote)
+                + " apart (nothing around it names its row), so this may be the same part of another row — verify the outcome)" + labelNote)
         case .labelChangedElsewhere:
             return (labelChangedAfterOwnActionRefusal(ref: ref, old: target, new: found), "")
         case .screenTransition(let shifted, let arrivals):

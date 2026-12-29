@@ -250,8 +250,35 @@ extension ScrollFrameResolution {
         guard !inside.isEmpty, !inside.contains(where: { $0.ref == element.ref }) else { return nil }
         var scoped = snapshot
         scoped.elements = inside
-        if let match = LocatorResolver.resolve(step: step, in: scoped, strictForAssert: true) { return ScrollFrameNarrowing(match: match) }
+        var local = step
+        local.locator = step.locator.map { droppingOuterScopes($0, container: container, in: snapshot) }
+        local.fallbacks = step.fallbacks?.map { droppingOuterScopes($0, container: container, in: snapshot) }
+        if let match = LocatorResolver.resolve(step: local, in: scoped, strictForAssert: true) {
+            // 呼び手へ返す代替のロケータは書かれたとおりの形
+            let used = match.1.map { found in
+                local.fallbacks?.firstIndex(of: found).flatMap { step.fallbacks?[$0] } ?? found
+            }
+            return ScrollFrameNarrowing(match: (match.0, used))
+        }
         return isOnlyPageIndicator(element, in: snapshot) ? nil : ScrollFrameNarrowing(match: nil)
+    }
+
+    /// scrollFrame 自身かその祖先を指すスコープは外す(部分木の中はもうそのスコープの中で、絞った一覧には容器が居ないので
+    /// 残すと必ず不一致になる)
+    private static func droppingOuterScopes(_ locator: FlowLocator, container: ElementInfo,
+                                            in snapshot: SnapshotResponse) -> FlowLocator {
+        guard var scope = locator.scope else { return locator }
+        var pool = snapshot.elements
+        while let first = scope.first,
+              let (outer, _) = LocatorResolver.matchDetailed(first, elements: pool, screen: snapshot.screen) {
+            let below = LocatorResolver.scopeDescendants(of: outer, in: snapshot.elements)
+            guard outer.ref == container.ref || below.contains(where: { $0.ref == container.ref }) else { break }
+            scope.removeFirst()
+            pool = below
+        }
+        var result = locator
+        result.scope = scope.isEmpty ? nil : scope
+        return result
     }
 
     /// ページ番号の表示の型名。**枠の外の一致のうちこれだけは見つかったにする** —— 一覧の行ではありえず、「3ページ目」になるまで送る探索では

@@ -83,7 +83,9 @@ public struct HooksSettings: Codable, Sendable, Equatable {
             let real = ScenarioSandbox.canonicalPath(entry)
             for place in protected {
                 let guarded = ScenarioSandbox.canonicalPath(place.path)
-                if real == guarded || real.hasPrefix(guarded + "/") || guarded.hasPrefix(real + "/") {
+                // `/` は末尾に `/` を足すと `//` になり、中の保護する場所との重なりを見落とす
+                let inside = real.hasSuffix("/") ? real : real + "/"
+                if real == guarded || real.hasPrefix(guarded + "/") || guarded.hasPrefix(inside) {
                     throw ConfigError.overlapsProtectedLocation(path: entry, protected: place.label)
                 }
             }

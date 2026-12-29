@@ -13,7 +13,7 @@ final class InputInjectorClearRefindSourceTests: XCTestCase {
 
     private func clearBody() throws -> String {
         let text = try source()
-        let start = try XCTUnwrap(text.range(of: "static void clearTextAt("))
+        let start = try XCTUnwrap(text.range(of: "static String clearTextAt("))
         let end = try XCTUnwrap(text.range(of: "static String setTextAppending(UiAutomation ua"))
         return String(text[start.lowerBound..<end.lowerBound])
     }
@@ -32,6 +32,47 @@ final class InputInjectorClearRefindSourceTests: XCTestCase {
         XCTAssertTrue(body.contains("lost = pinned != null && !fresh;"))
         XCTAssertTrue(body.contains("(lost ? LOST_WHILE_CLEARING : lastState)"))
         XCTAssertTrue(body.contains("from before the field was lost"))
+    }
+
+    private func clearFocusedBody() throws -> String {
+        let text = try source()
+        let start = try XCTUnwrap(text.range(of: "static String clearFocused("))
+        let end = try XCTUnwrap(text.range(of: "static String pressImeEnter(", range: start.upperBound..<text.endIndex))
+        return String(text[start.lowerBound..<end.lowerBound])
+    }
+
+    /// ref なしの消去も、受理した欄だけを読む(引き直すと、焦点を前の欄へ戻すアプリで別の欄まで消す)
+    func testClearFocusedKeepsTheFieldThatAcceptedTheClear() throws {
+        let body = try clearFocusedBody()
+        XCTAssertTrue(body.contains("AccessibilityNodeInfo focus = pinned != null ? pinned : root == null ? null : focusedEditable(root);"))
+        // 引き直すのは、受理した欄の id と同じ欄が1つだけのとき(焦点からは引き直さない)
+        XCTAssertTrue(body.contains("if (!fresh && pinnedId != null"))
+        XCTAssertTrue(body.contains("focus = soleEditableWithId(root, pinnedId);"))
+        XCTAssertEqual(body.components(separatedBy: "focusedEditable(root)").count - 1, 1)
+        XCTAssertTrue(body.contains("(lost ? LOST_WHILE_CLEARING : lastState)"))
+    }
+
+    /// web の数値の欄の空の読みは「消えている」の根拠にしない = "" を送ってから、確かめられないと言う
+    func testAnEmptyReadOfAWebNumberFieldIsNotReportedAsAlreadyClear() throws {
+        for body in [try clearBody(), try clearFocusedBody()] {
+            XCTAssertTrue(body.contains("if (accepted == 0 && isWebNumberField("))
+            XCTAssertTrue(body.contains("if (!unverifiableEmpty) return null;"))
+            XCTAssertTrue(body.contains("if (unverifiableEmpty && accepted > 0) return UNVERIFIABLE_CLEAR_NOTE;"))
+        }
+    }
+
+    /// 消去の note はホストまで運ぶ(ブリッジの応答 → lastActionNote → AndroidDriver の控え)
+    func testTheClearNoteReachesTheHost() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        }
+        XCTAssertTrue(try read("AndroidRunner/src/com/example/ftbridge/BridgeRouter.java").contains("note = InputInjector.clearFocused("))
+        XCTAssertTrue(try read("Sources/FTBridgeClient/BridgeClient+Gestures.swift")
+            .contains("refValueLengths[r] } }))\n        }\n        appendActionNote(res.note)"))
+        XCTAssertTrue(try read("Sources/FTAndroid/AndroidDriver+TextInput.swift")
+            .contains("try await $0.clearInput(ref: target)\n                return $0.lastActionNote"))
     }
 
     func testMaskedAppendRefusalNamesTheRemedyThatMatchesReplaceByDefault() throws {

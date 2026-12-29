@@ -98,6 +98,12 @@ public enum RunnerAccessibilityHealth {
         return false
     }
 
+    /// 再起動の後の測りから初期化へ進んでよいか。**測れなかった(`.unknown`)を理由に消さない**(DR-387)
+    public static func mayEraseAfterRestart(_ after: ProbeOutcome) -> Bool {
+        if case .unknown = after { return false }
+        return !restartHelped(after: after)
+    }
+
     /// 1 問の所要。供給時の再利用と run 中の測り直しが同じ関数を通る(測り方が割れると同じデバイスで判断が食い違う)
     public static func probe(port: UInt16, repoRoot: URL) async -> ProbeOutcome {
         let client = BridgeClient(endpoint: BridgeEndpoint.load(port: port, repoRoot: repoRoot))

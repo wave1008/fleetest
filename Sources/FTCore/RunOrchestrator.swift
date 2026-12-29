@@ -56,6 +56,13 @@ actor Counter {
     func snapshot() -> Int { value }
 }
 
+/// 通過数を OS ごとに数える。仕事の列は OS ごとなので、別の OS の通過は「このレーンだけが不調」の証拠にならない
+actor PlatformPassCounter {
+    private var values: [String: Int] = [:]
+    func increment(_ platform: String) { values[platform, default: 0] += 1 }
+    func snapshot(_ platform: String) -> Int { values[platform, default: 0] }
+}
+
 /// 中断要求の状態(RunOrchestrator.requestInterrupt() が立てる)。並列ワーカーから
 /// 読まれるため actor で直列化する(他の Counter 等と同じ理由)
 actor RunInterruptFlag {
@@ -294,9 +301,9 @@ public final class RunOrchestrator: Sendable {
     /// FM の実呼び出しが全滅したまま走ったシナリオ数(summary の fmUnavailableScenarios)。
     /// **合否には使わない** —— 読み手に「この緑は守りが効いていない」と伝えるための数
     let fmUnavailable = Counter()
-    /// run 全体で通ったシナリオ数(全レーン合計)。ワーカー・サーキットブレーカの「離脱の証拠」
+    /// 通ったシナリオ数(OS ごとの全レーン合計)。ワーカー・サーキットブレーカの「離脱の証拠」
     /// (WorkerCircuitBreaker の冒頭)。自レーンの通過は streak を切るので、streak 中の増分は他レーンの通過
-    let runPasses = Counter()
+    let runPasses = PlatformPassCounter()
     /// 子が対象外を宣言したシナリオ数(summary.skipped)。`runPasses` にも数える(レーンは健全)
     let runSkipped = Counter()
     /// 台の条件に合う台が無く、全台が読めて対象外(緑)で確定した本数(`RunOrchestrator+DeviceRequirements`。summary.skipped に足し、サマリの1行に出す)
@@ -963,7 +970,10 @@ public final class RunOrchestrator: Sendable {
         }
 
         let retrySnapshot = await retries.snapshot()
-        let summary = RunSummary(total: isPulled ? handedOut.value : total, failed: failed, skipped: await runSkipped.snapshot() + deviceGapSkipped.value,
+        let skippedTotal = await runSkipped.snapshot() + deviceGapSkipped.value
+        // 開始前の取りやめは数えた分だけが母数(流していない分を total に残すと passed = total - failed - skipped に入る)
+        let summaryTotal = cancelledBeforeStart ? failed + skippedTotal : (isPulled ? handedOut.value : total)
+        let summary = RunSummary(total: summaryTotal, failed: failed, skipped: skippedTotal,
                                  degradedWorkers: await degraded.snapshot(),
                                  freezeRetries: retrySnapshot.all,
                                  requeuedRetries: retrySnapshot.requeued,

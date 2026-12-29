@@ -116,9 +116,17 @@ public enum ClearedFieldRelocation {
         + " so the text was not read back"
 
     /// ロケータ無しの消去で覚えた欄を、確かめの木で identifier 優先・無ければ frame 一致で引き直す。
-    /// **空の identifier は「無い」扱い**(空どうしで一致させると、id を持たない最初の要素を欄と取り違える)
+    /// **空の identifier は「無い」扱い**(空どうしで一致させると、id を持たない最初の要素を欄と取り違える)。
+    /// 同じ id が複数あれば、同じ枠が1つ・焦点のあるものが1つの順で採り、決まらなければ nil(別の欄の値と比べない)
     public static func matchFocused(_ before: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {
-        if let identifier = before.identifier, !identifier.isEmpty { return snapshot.elements.first { $0.identifier == identifier } }
+        if let identifier = before.identifier, !identifier.isEmpty {
+            let sameId = snapshot.elements.filter { $0.identifier == identifier }
+            if sameId.count <= 1 { return sameId.first }
+            let sameFrame = sameId.filter { $0.frame == before.frame }
+            if sameFrame.count == 1 { return sameFrame[0] }
+            let focused = sameId.filter { $0.focused == true }
+            return focused.count == 1 ? focused[0] : nil
+        }
         return snapshot.elements.first { $0.frame == before.frame }
     }
 }

@@ -39,7 +39,7 @@ extension FTDriveCore {
         var appGone = false
         func readPrimary() -> SnapshotResponse? {
             unreadError = nil
-            switch FTSync.runThrowing({ try await executor.conditionSnapshot() }) {  // 画面を動かした直後の1読みは迂回
+            switch FTSync.runThrowing({ try await executor.conditionSnapshot(for: step) }) {  // 画面を動かした直後の1読みは迂回
             case .success(let snapshot):
                 if let gone = FTSync.run({ await executor.appGoneFailure(owner: snapshot.sessionBundleID) }) ?? nil {
                     appGone = true
@@ -114,7 +114,7 @@ extension FTDriveCore {
                 // **撮り足さない**: いま撮った木で照合するだけなので、宣言が無ければコストゼロ
                 if let snapshot,
                    let closed = FTSync.run({ await executor.dismissDeclaredInterruption(in: snapshot) }) ?? nil {
-                    dismissed = (closed.key, closed.count)
+                    if closed.count > 0 { dismissed = (closed.key, closed.count) }  // 0 = 押す前に自分で消えた
                     lastPrimary = closed.snapshot  // 「無い」の読み(branchAbsenceReading)は閉じた直後の木で判定する(閉じる前の木は覆いが残っている)
                     if LocatorResolver.resolve(step: step, in: closed.snapshot,
                                             strictForAssert: true) != nil {
@@ -137,6 +137,12 @@ extension FTDriveCore {
                 reason: "the interruption \(uncertain.key) covered the screen and the tap to close it failed without knowing"
                     + " whether it reached the app (\(uncertain.error)); it was not sent again, so whether the selector is absent"
                     + " cannot be decided", kind: nil, isDecision: true))
+        }
+        if let left = executor.interruptionLeftOpen(in: lastPrimary) {
+            return CanSelectOutcome(found: false, dismissed: dismissed, unread: SnapshotReadFailure(
+                reason: "the interruption \(left.key) covers the screen and its close button could not be pressed"
+                    + " (\(left.error)); nothing was sent, so whether the selector is absent cannot be decided",
+                kind: nil, isDecision: true))
         }
         // 木が空のまま「無い」と言わない(起動直後の木は空で来ることがある)。notExist と同じ上限(defaultTimeout)まで読み直す
         if !appStoppedByScenario, let last = lastPrimary, EmptyTreeAbsence.isAwaitingRead(last) {  // 止めたアプリの空の木は待たない(DR-286 の対象外)

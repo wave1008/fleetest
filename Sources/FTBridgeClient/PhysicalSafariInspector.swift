@@ -337,6 +337,8 @@ final class UsbmuxdControlConnection {
             }
         }
         guard connected == 0 else { Darwin.close(sock); return nil }
+        // この fd は detach の後も lockdown / TLS の生の write に使う
+        SafariInspectorConnection.guardWrites(sock)
         self.fd = sock
     }
 

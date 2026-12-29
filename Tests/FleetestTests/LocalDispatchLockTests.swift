@@ -234,6 +234,20 @@ final class LocalDispatchLockTests: XCTestCase {
                       lines.joined(separator: "\n"))
     }
 
+    /// 列の先頭が他の利用者のとき(こちらは `waiting`)も自分の死んだロックは回収する ——
+    /// 先頭の側は他人のロックを外せないので、こちらが外さないと誰も進まない
+    func testADeadLockIsReclaimedEvenWhenAnotherIssuerIsAheadInTheQueue() throws {
+        _ = try lock(pid: 4242).acquire()  // 解放せずに落ちた run を模す
+        let ahead = DispatchTicket(requestedAtMillis: 1, issuer: "bob", group: "G-bob")
+        let queue = RemoteDispatchQueue.directory(home: home)
+        try FileManager.default.createDirectory(atPath: queue, withIntermediateDirectories: true)
+        XCTAssertTrue(FileManager.default.createFile(atPath: "\(queue)/\(ahead.fileName)", contents: Data()))
+
+        let next = lock(pid: 7777, pidAlive: { $0 != 4242 })
+        XCTAssertThrowsError(try next.acquire())  // 先頭は bob のままなので取れはしない
+        XCTAssertFalse(lockDirExists, lines.joined(separator: "\n"))
+    }
+
     /// **pid の再利用**: 前の保持者の pid が「生きている」ように見えても、実際の開始が
     /// acquiredAt より後(= 記録した pid とは別の、後から生まれたプロセス)なら回収する
     func testAReusedLocalLockPidIsReclaimedEvenThoughItAppearsAlive() throws {

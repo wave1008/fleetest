@@ -58,8 +58,10 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
         let text = try body(of: "appGestureQuiescence", in: router)
         XCTAssertTrue(text.contains("case nil, true?: return try gestureQuiescence(body)"),
                       "知らせを聞けなかった回まで木の経路へ回している(知らせを返すアプリでも毎回 XCTest の待ちを飛ばす)")
-        XCTAssertEqual(text.components(separatedBy: "whileForeground: true").count - 1, 2,
-                       "前・後の木の待ちが前面の確認をしていない")
+        XCTAssertEqual(text.components(separatedBy: "waitForStableTree(app,").count - 1, 2,
+                       "前・後の木の待ちが前面を確かめる待ちを通っていない")
+        XCTAssertTrue(try body(of: "waitForStableTree", in: router).contains("if app.state != .runningForeground {"),
+                      "木の待ちが前面の確認をしていない(前面に居ないアプリの木を読むとランナーごと落ちる)")
         XCTAssertTrue(text.contains("try QuiescenceWait.around(skip: false, skipByDefault: true, body)"),
                       "木の経路が送った後の XCTest の待ちを飛ばしていない(知らせを返さないアプリで 6 秒の上限まで待つ形に戻る)")
         XCTAssertTrue(text.contains("_ = try requireForegroundAppForGesture()"),
@@ -71,12 +73,12 @@ final class AppGestureQuiescenceWiringTests: XCTestCase {
         XCTAssertTrue(text.contains("let result = try QuiescenceWait.around(skip: false, skipByDefault: true, body)\n"
             + "        treeHistory = StableBeforeTouch.History()\n"
             + "        let afterStart = Date()\n"
-            + "        treeSettledAfterAction = waitForStableTree(app, threshold: threshold, since: afterStart, label: \"gesture (after)\","),
+            + "        treeSettledAfterAction = waitForStableTree(app, threshold: threshold, since: afterStart, label: \"gesture (after)\")"),
                       "送った後の木の待ちの前に履歴を捨てていないか、止まりの印を待ちの戻り値から作っていない")
         XCTAssertEqual(router.components(separatedBy: "treeSettledAfterAction = ").count - 1, 3,
                        "止まりの印を立てる所が増えた(宣言の初期値・要求ごとに下ろす1箇所・後の木の待ちの1箇所だけ)")
         let tap = try body(of: "waitUntilStableBeforeTouch", in: router)
-        XCTAssertTrue(tap.contains("whileForeground: false"), "タップの前の待ち(DR-340)の読み方が変わっている")
+        XCTAssertTrue(tap.contains("waitForStableTree(app,"), "タップの前の待ち(DR-340)が前面を確かめる待ちを通っていない")
     }
 
     /// 入力系(DR-344): 打鍵・クリア・Enter が知らせを返さないアプリで XCTest の待ちを飛ばす経路を通ること・聞けなかった回は従来の

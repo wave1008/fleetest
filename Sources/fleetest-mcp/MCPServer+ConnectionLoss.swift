@@ -64,7 +64,7 @@ extension MCPServer {
         case DriverError.bridgeConnectionRefused:
             // 接続拒否は「誰も待受していない」が確定しているので、走査は今の状況を添えるだけ
             let running = await facts.scan(try? RepoRoot.find())
-            return connectionLostAndForget(key: key, connection: connection, running: running, keepsMemory: keepsMemory)
+            return await connectionLostAndForget(key: key, connection: connection, running: running, keepsMemory: keepsMemory)
         case DriverError.bridgeUnreachable:
             // **タイムアウトは死を意味しない**(実アプリ監査で踏んだ): 素の文言は
             // 「未起動 / 遅い / suspend」の3択を並べるだけで、直後に ft_status を撃つと
@@ -114,7 +114,7 @@ extension MCPServer {
                 return Self.deliveryUnknownNote(mayHaveTakenEffect: mayHaveTakenEffect)
             case .vanished:
                 // 実機で Mac 側の待受(iproxy)が残っているなら、消えたのはランナーのほう(トンネルは開き直しで直らない)
-                return connectionLostAndForget(key: key, connection: connection, running: running,
+                return await connectionLostAndForget(key: key, connection: connection, running: running,
                                                macEndStillListening: bound, deliveryUnknown: mayHaveTakenEffect)
                     + Self.deliveryUnknownNote(mayHaveTakenEffect: mayHaveTakenEffect)
             }
@@ -145,7 +145,7 @@ extension MCPServer {
     func connectionLostAndForget(key: String, connection: String,
                                  running: [BridgeDiscovery.Found],
                                  macEndStillListening: Bool = false, deliveryUnknown: Bool = false,
-                                 keepsMemory: Bool = false) -> String {
+                                 keepsMemory: Bool = false) async -> String {
         // **udid は忘れる前に読む**(レビュー指摘)。`forgetConnection` は
         // `forgetDeviceState` 経由で `udids[key]` も消すようになったので、後から読むと
         // 常に nil = 「同じ機のブリッジを先に挙げる」案内が**黙って死んでいた**
@@ -156,7 +156,7 @@ extension MCPServer {
         }
         // **実機で接続拒否 = この Mac 側の待ち受け(USB トンネル iproxy)が無い**ことしか言えない。ランナーの生死は確かめていない
         // (トンネルだけが消えた形では udid を名指しして呼ぶだけで張り直され、ランナーもセッションも生きていた)
-        let physical = udid.flatMap { SimulatorCatalog.isPhysical(udid: $0) } == true
+        let physical = await physicalIOSDeviceVerdict(key: key, args: [:]) == true
         if !keepsMemory { forgetConnection(key) }
         return Self.connectionLostMessage(connection: connection, running: running,
             sameDevice: Self.deviceName(forUDID: udid, in: running), bridge: bridge,

@@ -379,9 +379,10 @@ public final class WebViewDelegatingDriver: AppDriver {
         beginOperation(nil)
         try await primary.hideKeyboard()
     }
+    /// 宛先は `hideKeyboard()` と同じ(シナリオ実行は ActionCountingDriver がこちらを呼ぶ)
     public func hideKeyboardIfShown() async throws -> Bool {
         beginOperation(nil)
-        return try await screenDriver.hideKeyboardIfShown()
+        return try await primary.hideKeyboardIfShown()
     }
     public func swipe(_ direction: FTSwipeDirection) async throws {
         beginOperation(nil)

@@ -59,6 +59,23 @@ final class AndroidPhysicalWakeTests: XCTestCase {
         XCTAssertNil(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: "error: device offline"))
     }
 
+    /// 待ち切れた控えは、解除できていると読めた回だけ捨てる(読めない・ロック中は残す)
+    func testAnObservedUnlockForgetsThatTheWaitWasGivenUp() {
+        let serial = "wake-\(UUID().uuidString)"
+        AndroidPhysicalDevice.noteUnlockGaveUp(serial: serial, at: Date())
+        AndroidPhysicalDevice.noteScreenState(serial: serial, unlocked: nil)
+        AndroidPhysicalDevice.noteScreenState(serial: serial, unlocked: false)
+        XCTAssertNotNil(AndroidPhysicalDevice.unlockGaveUpAt(serial: serial))
+        AndroidPhysicalDevice.noteScreenState(serial: serial, unlocked: true)
+        XCTAssertNil(AndroidPhysicalDevice.unlockGaveUpAt(serial: serial))
+    }
+
+    /// `wakeIfAsleep` が確認の結果を必ず控えへ渡す(adb の実体を差し替えられないのでソース走査)
+    func testWakeIfAsleepFeedsTheObservationBack() throws {
+        let code = try source("Sources/FTAndroid/AndroidPhysicalDevice.swift")
+        XCTAssertTrue(code.contains("noteScreenState(serial: serial, unlocked: unlocked)\n        guard unlocked == false"))
+    }
+
     // MARK: - deep idle(Doze)の状態(dumpsys deviceidle get deep)
 
     func testKnownStatesAreReadBack() {

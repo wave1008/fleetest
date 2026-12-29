@@ -109,7 +109,6 @@ final class ToolOutputStatusScanTests: XCTestCase {
         // どちらも失敗の出力から確定値を作っていない
         "AndroidBridge.ensureForward",
         "AndroidBridge.findExistingForward",
-        "AndroidBridge.stopBridge",
     ]
 
     /// **戻すと落ちる根拠**: `Shell.run(...).output` を status を見ずに解析する関数を足すと、

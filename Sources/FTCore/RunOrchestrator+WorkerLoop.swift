@@ -352,7 +352,7 @@ extension RunOrchestrator {
                 breaker.recordPass()
                 if let s = laneStreakKey(streakKey) { LaneFailureStreakStore.clear(stateDir: s.dir, key: s.key) }
                 if outcome == .passed { _ = await witnessOutcome(unit: item.unitKey, worker: streakKey, passed: true) }
-                await runPasses.increment()
+                await runPasses.increment(worker.platform)
                 if let followUp = notApplicableFollowUp {
                     failed += await applyNotApplicableFollowUp(
                         followUp, item: item, worker: worker, progressLaneKey: progressLaneKey)
@@ -485,7 +485,7 @@ extension RunOrchestrator {
             // 環境ノイズという実測に基づく既存の判断)
             if unusableReason == nil, outcome == .driverUnreachable,
                ScenarioRunner.requeuesWithoutRetiring(outcome: outcome) {
-                let verdict = breaker.recordFailure(runPasses: await runPasses.snapshot())
+                let verdict = breaker.recordFailure(runPasses: await runPasses.snapshot(worker.platform))
                 await persistStreak(breaker, key: streakKey)
                 switch ScenarioRunner.unreachableLaneAction(verdict: verdict) {
                 case .retire(let reason):
@@ -514,7 +514,7 @@ extension RunOrchestrator {
             if unusableReason == nil,
                WorkerCircuitBreaker.countsAsLaneFailure(failedStepKinds: failedStepKinds.withLock { $0 }),
                await witnessOutcome(unit: item.unitKey, worker: streakKey, passed: false) {
-                let verdict = breaker.recordFailure(runPasses: await runPasses.snapshot())
+                let verdict = breaker.recordFailure(runPasses: await runPasses.snapshot(worker.platform))
                 await persistStreak(breaker, key: streakKey)
                 switch verdict {
                 case .keep:

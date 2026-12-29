@@ -193,7 +193,48 @@ public struct LocalConfig: Codable, Sendable, Equatable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         // **atomic 必須**: 読み手(FMCallSlots.concurrency → load)は別プロセスから随時読む。
         // 素の write は truncate → 書込の2段なので、途中を読むと decode 失敗 = 空設定へ倒れる
-        try encoder.encode(self).write(to: url, options: .atomic)
+        try Self.keepingUnknownKeys(of: url, in: encoder.encode(self)).write(to: url, options: .atomic)
+    }
+
+    /// 型が知らないキー(`sandbox` / `services` / `hooks` の中の書き損じも)は、書き直しても残す。
+    /// 落とすと、読む側の「未知のキーは拒否」(`ScenarioSandbox.machineSettings` 等)が次の run で効かなくなる
+    private static func keepingUnknownKeys(of url: URL, in encoded: Data) throws -> Data {
+        guard let existing = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: existing) as? [String: Any],
+              let decoded = try? JSONDecoder().decode(LocalConfig.self, from: existing),
+              let known = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(decoded)) as? [String: Any],
+              case let unknown = unknownKeys(raw, known: known), !unknown.isEmpty,
+              let output = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { return encoded }
+        return try JSONSerialization.data(withJSONObject: adding(unknown, to: output),
+                                          options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    /// `raw` にあって、型を通した `known` に無いもの(オブジェクトの中も辿る。配列の中は辿らない)
+    private static func unknownKeys(_ raw: [String: Any], known: [String: Any]) -> [String: Any] {
+        var unknown: [String: Any] = [:]
+        for (key, value) in raw {
+            if let knownValue = known[key] {
+                if let object = value as? [String: Any], let knownObject = knownValue as? [String: Any] {
+                    let inner = unknownKeys(object, known: knownObject)
+                    if !inner.isEmpty { unknown[key] = inner }
+                }
+            } else {
+                unknown[key] = value
+            }
+        }
+        return unknown
+    }
+
+    private static func adding(_ unknown: [String: Any], to output: [String: Any]) -> [String: Any] {
+        var result = output
+        for (key, value) in unknown {
+            if let object = result[key] as? [String: Any], let inner = value as? [String: Any] {
+                result[key] = adding(inner, to: object)
+            } else if result[key] == nil {
+                result[key] = value
+            }
+        }
+        return result
     }
 
 }

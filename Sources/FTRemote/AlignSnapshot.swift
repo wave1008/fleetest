@@ -270,8 +270,9 @@ public enum AlignSnapshot {
         }
         guard result.status == 0 else {
             throw SnapshotError.git("git \(args.first ?? "") failed (exit \(result.status)): "
-                + (String(data: result.data, encoding: .utf8) ?? "").suffix(300))
+                + String(decoding: result.data, as: UTF8.self).suffix(300))
         }
-        return (String(data: result.data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // 壊れたバイトは U+FFFD にして残りを活かす(`String(data:encoding:)` は1バイトで全体が nil)
+        return String(decoding: result.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

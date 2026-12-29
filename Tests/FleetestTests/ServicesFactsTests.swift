@@ -267,6 +267,39 @@ final class ServicesFactsTests: XCTestCase {
         XCTAssertThrowsError(try ServicesRuntimeLocator.unixSocketPath("ssh://me@host"))
         XCTAssertEqual(try ServicesRuntimeLocator.unixSocketPath("unix:///no/such/docker.sock"), "/no/such/docker.sock")
     }
+
+    // MARK: docker の CLI プラグインと platform
+
+    func testDockerConfigLinksTheUsersCLIPlugins() throws {
+        try write("x", "home/.docker/cli-plugins/docker-buildx")
+        try write(#"{"cliPluginsExtraDirs":["/opt/plugins"]}"#, "home/.docker/config.json")
+        let privateDir = scratch.appendingPathComponent("private")
+        try FileManager.default.createDirectory(at: privateDir, withIntermediateDirectories: true)
+        let dir = try ServicesFacts.dockerConfigDirectory(
+            privateDir: privateDir, home: scratch.appendingPathComponent("home").path, environment: [:])
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("cli-plugins/docker-buildx"), encoding: .utf8), "x")
+        let config = try String(contentsOf: dir.appendingPathComponent("config.json"), encoding: .utf8)
+        XCTAssertTrue(config.contains("cliPluginsExtraDirs"), config)
+    }
+
+    func testAnImageOfAnotherPlatformIsNotPresent() throws {
+        try write("#!/bin/sh\necho '[{\"Os\":\"linux\",\"Architecture\":\"arm64\"}]'\n", "runtime")
+        let executable = scratch.appendingPathComponent("runtime").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable)
+        let cli = RuntimeCLI(runtime: LocatedRuntime(kind: .docker, executable: executable, endpoint: "/s"))
+        XCTAssertTrue(ServicesSession.imagePresent("r", platform: "linux/arm64", cli: cli))
+        XCTAssertFalse(ServicesSession.imagePresent("r", platform: "linux/amd64", cli: cli))
+        XCTAssertTrue(ServicesSession.imagePresent("r", platform: nil, cli: cli))
+    }
+
+    func testPlatformOfAnInspectWithoutOneIsUnknown() {
+        XCTAssertNil(RuntimeListing.hasPlatform(json: [["Id": "x"]], platform: "linux/amd64"))
+        let apple: [Any] = [["variants": [["platform": ["os": "linux", "architecture": "amd64"]]]]]
+        XCTAssertEqual(RuntimeListing.hasPlatform(json: apple, platform: "linux/amd64"), true)
+        XCTAssertEqual(RuntimeListing.hasPlatform(json: apple, platform: "linux/arm64/v8"), false)
+        XCTAssertEqual(RuntimeListing.hasPlatform(json: apple, platform: "linux/x86_64"), true)
+        XCTAssertEqual(RuntimeListing.hasPlatform(json: apple, platform: "linux/aarch64"), false)
+    }
 }
 
 /// compose.yaml が「宣言を持つ」かの判定。拡張の雛形はコメントだけなので、置いただけの run を壊さない

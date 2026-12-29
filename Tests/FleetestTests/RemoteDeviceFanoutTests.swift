@@ -140,4 +140,17 @@ final class RemoteDeviceFanoutTests: XCTestCase {
         XCTAssertFalse(stamped.contains("\\/"), stamped)
         XCTAssertEqual(decoded(stamped)["name"] as? String, name)
     }
+
+    func testAChildThatFailsWithoutFinishingIsReported() {
+        XCTAssertNotNil(RemoteDeviceFanout.unreportedFailure(.exited(91), sawFinished: false))
+        XCTAssertNotNil(RemoteDeviceFanout.unreportedFailure(.spawnFailed("x"), sawFinished: false))
+        XCTAssertNil(RemoteDeviceFanout.unreportedFailure(.exited(1), sawFinished: true))
+        XCTAssertNil(RemoteDeviceFanout.unreportedFailure(.exited(0), sawFinished: false))
+        XCTAssertTrue(RemoteDeviceFanout.isFinishedLine(#"{"kind":"finished","ok":false}"#))
+        XCTAssertFalse(RemoteDeviceFanout.isFinishedLine("ssh: connect to host"))
+        let failed = decoded(RemoteDeviceFanout.machineFailedLine(machine: "M1Max", error: "boom"))
+        XCTAssertEqual(failed["kind"] as? String, "machineFailed")
+        XCTAssertEqual(failed["machine"] as? String, "M1Max")
+        XCTAssertEqual(failed["error"] as? String, "boom")
+    }
 }

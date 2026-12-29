@@ -77,6 +77,17 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
                              "走査の前提(素の adb の呼び出し)が見つからない")
     }
 
+    /// `AndroidBridge.swift` も `extension AndroidDriver` だが名前が `AndroidDriver` で始まらないので上の走査に載らない。
+    /// 停止はコールド起動の門を通らない経路なので、ここで期限なしの adb を持たないことを見る
+    func testStopBridgeUsesOnlyBoundedAdbCalls() throws {
+        let text = try Self.source("AndroidBridge.swift")
+        let start = try XCTUnwrap(text.range(of: "public func stopBridge() throws {"))
+        let end = try XCTUnwrap(text.range(of: "private static func pidofResult(", range: start.upperBound..<text.endIndex))
+        let body = String(text[start.upperBound..<end.lowerBound])
+        XCTAssertNil(body.range(of: #"(?<![A-Za-z])adb\("#, options: .regularExpression), "期限なしの adb で撃っている")
+        XCTAssertTrue(body.contains(#"adbAnswering(["shell", "am", "force-stop""#))
+    }
+
     /// 正規表現が `adb([` だけだと `adb(try Self.amStartArgs(...))`・`adb(pressArgs)`・`adb($0)` の形が素通りした(openURL の門抜け)。
     /// 引数が配列リテラルでない形も拾うこと(拾えなくなったら、ここが落ちる)
     func testScanRegexAlsoCatchesNonLiteralArgumentForms() throws {

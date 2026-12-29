@@ -7,16 +7,16 @@
 // 再投入 → 離脱 → revive 上限 → 残りが `no usable workers` で未実行のまま失敗、になる
 // (受け手報告: 39 本中 34 本失敗・多数が未実行)。
 //
-// そこで離脱には**証拠**を要求する: このレーンの連続失敗が始まってから、**別のレーンが1本でも
-// 通った**ときだけ離脱する(通ったレーンがある = run は健全で、落ち続けているのはこのデバイス)。
-// 誰も通っていなければデバイスではなく run 全体の問題なので、レーンを残して走り続ける(赤が並ぶ・
+// そこで離脱には**証拠**を要求する: このレーンの連続失敗が始まってから、**同じ OS の別のレーンが1本でも
+// 通った**ときだけ離脱する(通ったレーンがある = 同じ仕事は他で健全で、落ち続けているのはこのデバイス)。
+// 誰も通っていなければデバイスではなく run(その OS)全体の問題なので、レーンを残して走り続ける(赤が並ぶ・
 // 未実行は出ない)。凍結・消失・ブリッジ到達不能のプローブはこの判定の前段で別に効く。
 //
 // 却下した代替: condition 段階の失敗を数えない(不良なデバイスは launch / 最初のステップ = condition で
 // 落ちるので、守るべき形を見なくなる)/ 閾値のプロファイル化だけ(障害の時間帯は予測できないので
 // 常時高く設定 = 保護を捨てる)。
 //
-// 「run 全体の通過数」は呼び手が渡す(このレーン自身の通過は streak をリセットするので、
+// 「同じ OS の通過数」は呼び手が渡す(このレーン自身の通過は streak をリセットするので、
 // streak の間に増えた分は必ず他レーンのもの)。
 
 public struct WorkerCircuitBreaker: Equatable, Sendable {
@@ -63,7 +63,7 @@ public struct WorkerCircuitBreaker: Equatable, Sendable {
         heldAnnounced = false
     }
 
-    /// - runPasses: run 全体でこれまでに通ったシナリオ数(全レーン合計)
+    /// - runPasses: このレーンと同じ OS の全レーンでこれまでに通ったシナリオ数
     public mutating func recordFailure(runPasses: Int) -> Verdict {
         if consecutiveFailures == 0 { runPassesAtStreakStart = runPasses }
         consecutiveFailures += 1

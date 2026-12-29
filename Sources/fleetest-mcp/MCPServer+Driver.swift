@@ -477,6 +477,9 @@ extension MCPServer {
     /// **毎回の応答に警告が付き続ける**(1度言って黙らない)。
     /// 拒否したときは覚えたドライバを捨てる —— 起動し直した後に古い判定が残らないように
     func enforceVersion(driver: AppDriver, key: String, args: [String: Any]) async throws {
+        // Android の版は `androidDriver` が見る。Android の /status は protocolVersion を返さないので、ここを通すと
+        // 「一致」と読んで `androidDriver` が入れた版ズレの記録を消し、次の呼び出しから警告も拒否も出なくなる
+        if driver is AndroidDriver { return }
         guard let skew = await Self.bridgeVersionSkew(driver: driver) else {
             versionSkew[key] = nil
             return

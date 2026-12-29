@@ -402,7 +402,7 @@ final class BackgroundedAppPreFireTests: XCTestCase {
     func testScrollSearchGesturesTriggerTheAlertRecheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
-        XCTAssertTrue(source.contains("toolWaitedForTarget = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0"), "探索の払いを契機に立てる行が無い")
+        XCTAssertTrue(source.contains("searchSentSwipes = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0\n            toolWaitedForTarget = searchSentSwipes"), "探索の払いを契機に立てる行が無い")
         // 契機は探索の前に1回だけ宣言する(後ろで宣言し直すと探索の払いが消える)
         XCTAssertEqual(source.components(separatedBy: "var toolWaitedForTarget").count - 1, 1, "契機の宣言が1つでない")
     }

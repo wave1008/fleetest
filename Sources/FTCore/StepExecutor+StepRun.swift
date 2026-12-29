@@ -25,6 +25,9 @@ extension StepExecutor {
         hideKeyboardFoundNoKeyboard = false
         // 探索の注記は段ごと(消さないと、探索しなかった後続の段にも前の段の注記が付き続けた)
         scrollSearchNote = nil
+        // 探索はアクションも検証(exist/notExist の scroll:)も通る = 枠の注記と刻みの自己補正はここで戻す
+        pendingScrollFrameNote = nil
+        spanScale = 1
         clipRecoveryFactFromPreviousStep = clipRecoveryFactThisStep; clipRecoveryFactThisStep = nil; rollContainerNudge(for: step)
         swipeBridgeNoteThisStep = nil
         resentRefusedInputThisStep = false
@@ -244,6 +247,7 @@ extension StepExecutor {
             if let absent = absenceOnStoppedAppOutcome(step: step, error: error, durationMs: DurationConversion.milliseconds(clock.now - start), phase: phase) { return absent }
             noteHoldAlreadyReleased(onFailureOf: step, status: .failed(""))
             noteSilentInAppBridge(error)
+            if DriverError.isUndeliveredBySystemAlert(error) { noteCodesThisStep.insert(.systemAlertPresent) }
             return StepOutcome(status: .failed(await driverFailureTextNotingSentSwipes(for: error, step: step)),
                                timing: StepTiming(durationMs: DurationConversion.milliseconds(clock.now - start),
                                                   snapshotMs: phase.snapshotMs,

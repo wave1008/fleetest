@@ -195,8 +195,10 @@ final class DynamicDispatcherTests: XCTestCase {
         let fleet = try String(contentsOf: root.appendingPathComponent("Sources/fleetest/FleetRunner.swift"), encoding: .utf8)
         XCTAssertFalse(fleet.contains("ValidationError(\"interrupted while acquiring"),
                        "--fleet がロックの取得中の中断を ValidationError(64)で投げている")
-        XCTAssertEqual(fleet.components(separatedBy: "throw DeviceMachineRunner.interruptedBeforeAnySubRun").count - 1, 2,
-                       "--fleet の2つのロックの取得が共有の出口(130)で抜けていない")
+        // --split のロックは前段(MachineFanoutFrontHalf。同じ出口を投げる)
+        XCTAssertEqual(fleet.components(separatedBy: "throw DeviceMachineRunner.interruptedBeforeAnySubRun").count - 1, 1,
+                       "--fleet のロックの取得が共有の出口(130)で抜けていない")
+        XCTAssertTrue(fleet.contains("MachineFanoutFrontHalf.run("), "--split が前段を通っていない")
         XCTAssertTrue(fleet.contains("interruptedWithWorkLeft: InterruptRelay.hasReceivedInterrupt"),
                       "--fleet の終了コードが中断を見ていない")
         XCTAssertFalse(fleet.contains("FleetProfile.aggregateExitCode("), "--fleet が子の終了コードだけで終了コードを決めている")

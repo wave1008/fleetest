@@ -566,7 +566,7 @@ public enum BrokerPolicy {
         }
         if tool == "adb" {
             guard context.adbPath != nil else {
-                return SimctlPolicy.Refusal(reason: "adb was not found on this Mac (set ANDROID_HOME)")
+                return SimctlPolicy.Refusal(reason: "adb was not found on this Mac (set ANDROID_HOME or ANDROID_SDK_ROOT)")
             }
             return AdbPolicy.check(arguments, context: context)
         }

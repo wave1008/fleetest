@@ -128,18 +128,11 @@ final class RemoteDispatchLockWaitLoopTests: XCTestCase {
                        + " before we start waiting; LocalDispatchLock.acquire already does this)")
     }
 
-    func testTheHeldBranchCallsAutoReleaseUnconditionally() throws {
+    /// 列の先頭(`.held`)に限らない —— 先頭が他の利用者だと、自分の死んだロックを回収できるのは自分だけ
+    func testAutoReleaseIsNotLimitedToTheHeadOfTheQueue() throws {
         let body = try Self.acquireDispatchLockBody()
-        guard let heldRange = body.range(of: "if case .held = outcome {") else {
-            return XCTFail("the .held branch was not found in its expected shape")
-        }
-        let afterHeld = body[heldRange.upperBound...]
-        let nextMeaningfulLine = afterHeld
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
-        XCTAssertEqual(nextMeaningfulLine.trimmingCharacters(in: .whitespaces),
-                       "switch autoReleaseOurStaleLock(layout: layout) {",
-                       "the .held branch must call autoReleaseOurStaleLock as its very next"
-                       + " statement, not behind another condition")
+        XCTAssertTrue(body.contains("switch autoReleaseOurStaleLock(layout: layout) {"))
+        XCTAssertFalse(body.contains("if case .held = outcome"),
+                       "auto-release is gated behind being at the head of the queue")
     }
 }

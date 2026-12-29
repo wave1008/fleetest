@@ -656,8 +656,8 @@ struct RemoteCommand: AsyncParsableCommand {
                 throw RemoteDispatchError.remoteSetupFailed(
                     "cannot reach \(target) over ssh (status \(result.status))\n\(result.tail)")
             }
-            let home = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !home.isEmpty else {
+            // 出力は stderr 混じり(ssh の警告の行がありうる)= $HOME の行だけを採る
+            guard let home = RemoteProbe.homeLine(result.output) else {
                 throw RemoteDispatchError.remoteSetupFailed("could not determine $HOME on \(target)")
             }
             return RemoteLayout(base: RemoteLayout.resolveBase(remoteDirRaw, home: home),
@@ -744,8 +744,11 @@ struct RemoteCommand: AsyncParsableCommand {
             var host: String
 
             @Option(help: ArgumentHelp("Default base directory on this host (overrides the CLI default of ~/fleetest-runner "
-                + "unless --remote-dir is given explicitly on the dispatch command)"))
+                + "unless --remote-dir is given explicitly on the dispatch command). Omit to keep the current setting"))
             var dir: String?
+
+            @Flag(help: "Drop this machine's base directory (fall back to the CLI default)")
+            var clearDir = false
 
             @Option(help: ArgumentHelp("Cap concurrent FM calls on this machine (default: 1). "
                 + "Raising it reduces waiting for the FM slot but makes each call slower "
@@ -784,6 +787,9 @@ struct RemoteCommand: AsyncParsableCommand {
                 if fmConcurrency != nil, clearFmConcurrency {
                     throw ValidationError("--fm-concurrency and --clear-fm-concurrency cannot be combined")
                 }
+                if dir != nil, clearDir {
+                    throw ValidationError("--dir and --clear-dir cannot be combined")
+                }
                 if developerDir != nil, clearDeveloperDir {
                     throw ValidationError("--developer-dir and --clear-developer-dir cannot be combined")
                 }
@@ -796,23 +802,26 @@ struct RemoteCommand: AsyncParsableCommand {
                     var config = try LocalConfig.loadForUpdate()
                     try RemoteHostRegistry.validateUniqueHost(
                         RemoteHostEntry(machine: machine, host: host), in: config.remoteHosts ?? [])
-                    // **省略したら既存の値を保つ**。upsert なので「指定なし = nil で上書き」にすると、
-                    // 別件で add を打ち直した瞬間に設定が黙って消える。消すのは --clear-fm-concurrency だけ
                     let existingEntry = (config.remoteHosts ?? []).first { $0.machine == machine }
-                    let slots = clearFmConcurrency ? nil : (fmConcurrency ?? existingEntry?.fmConcurrency)
-                    // developerDir も同じ規律(--clear-developer-dir だけが消す)
-                    let pin = clearDeveloperDir ? nil : (developerDir ?? existingEntry?.developerDir)
-                    // color / enabled は upsert が唯一の決定点(nil なら既存を保つ・新規なら自動割り当て)
-                    let entry = RemoteHostEntry(machine: machine, host: host, dir: dir,
-                                               fmConcurrency: slots, color: color, enabled: enabled,
-                                               developerDir: pin)
+                    let entry = mergedEntry(existing: existingEntry)
                     config.remoteHosts = RemoteHostRegistry.upsert(entry, into: config.remoteHosts ?? [])
                     try config.save()
-                    return (slots, pin)
+                    return (entry.fmConcurrency, entry.developerDir)
                 }
                 let slotsNote = slots.map { " (FM concurrency \($0))" } ?? ""
                 let pinNote = pin.map { " (Xcode pinned: \($0))" } ?? ""
                 ConsoleOut.out("✅ Registered machine \"\(machine)\" → \(host)\(slotsNote)\(pinNote)")
+            }
+
+            /// **省略したら既存の値を保つ**。upsert なので「指定なし = nil で上書き」にすると、別件で add を打ち直した
+            /// 瞬間に設定が黙って消える。消すのは各 --clear-* だけ。color / enabled は upsert が決める
+            func mergedEntry(existing: RemoteHostEntry?) -> RemoteHostEntry {
+                RemoteHostEntry(
+                    machine: machine, host: host,
+                    dir: clearDir ? nil : (dir ?? existing?.dir),
+                    fmConcurrency: clearFmConcurrency ? nil : (fmConcurrency ?? existing?.fmConcurrency),
+                    color: color, enabled: enabled,
+                    developerDir: clearDeveloperDir ? nil : (developerDir ?? existing?.developerDir))
             }
         }
 

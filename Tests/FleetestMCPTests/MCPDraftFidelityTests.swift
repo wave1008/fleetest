@@ -293,6 +293,7 @@ final class MCPDraftFidelityTests: XCTestCase {
     }
 
     func testPreparationOfAnotherAppIsNotWrittenAsALine() async throws {
+        driver.statusResponse.sessionBundleID = "com.other"  // ランナーは名指しのアプリに付いている
         try await call("ft_terminate", ["bundleId": "com.other"])
         try await call("ft_clear_app_data", ["bundleId": "com.other"])
         try await call("ft_launch", ["bundleId": "com.example.app"])

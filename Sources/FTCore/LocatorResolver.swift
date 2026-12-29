@@ -655,12 +655,10 @@ public enum LocatorResolver {
     /// 曜日は日付と合わなくても解釈できる = 書き戻しの曜日名は7通りのどれでもよい
     /// 空白は種類を問わない(iOS の時刻は AM/PM の前が U+202F。書き戻しは U+0020)。個数と両端は見る
     public static func matchesDateFormat(_ actual: String, format: String) -> Bool {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = format
+        let formatter = dateFormatter(format)
         guard let date = formatter.date(from: actual) else { return false }
         let symbols = unquotedSymbols(format)
-        if symbols.contains(where: { "zZOvVXx".contains($0) }) || symbols.contains("SSSS") { return true }
+        if namesTimeZone(format) || symbols.contains("SSSS") { return true }
         func plainSpaces(_ text: String) -> String { String(text.map { $0.isWhitespace ? " " : $0 }) }
         let written = plainSpaces(actual)
         func writesBackTheSame() -> Bool { plainSpaces(formatter.string(from: date)) == written }
@@ -680,6 +678,20 @@ public enum LocatorResolver {
         }
     }
 
+    /// 書式にタイムゾーンが無ければ GMT で読む。この Mac のタイムゾーンで読むと、夏時間の切り替えで存在しない時刻・日付
+    /// (America/New_York で時計を進める日の 02:30・切り替えが 0 時の地域の日付だけの書式)が解釈できず誤って失敗する
+    private static func dateFormatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        if !namesTimeZone(format) { formatter.timeZone = TimeZone(secondsFromGMT: 0) }
+        return formatter
+    }
+
+    private static func namesTimeZone(_ format: String) -> Bool {
+        unquotedSymbols(format).contains { "zZOvVXx".contains($0) }
+    }
+
     /// 書式のうち引用符の外の文字(引用符の中は区切りの空白1つに置く = 前後の記号をつなげない)
     private static func unquotedSymbols(_ format: String) -> String {
         format.components(separatedBy: "'").enumerated().map { $0.offset.isMultiple(of: 2) ? $0.element : " " }.joined()
@@ -688,9 +700,7 @@ public enum LocatorResolver {
     /// 日付書式の不一致で、日付としては読めた回に書き戻した表記を言う(`YYYY` は週の年 = 年末年始だけ別の年になる)
     static func dateFormatMismatchHint(actual: String?, expected format: String, assert: String) -> String {
         guard assert.hasSuffix("MatchesDateFormat"), let actual else { return "" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = format
+        let formatter = dateFormatter(format)
         guard let date = formatter.date(from: actual) else { return "" }
         return " (it can be read as a date, but written in this format it is \"\(formatter.string(from: date))\""
             + (unquotedSymbols(format).contains("Y") ? "; Y is the week-based year — use yyyy for the calendar year)" : ")")

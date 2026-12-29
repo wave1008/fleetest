@@ -914,7 +914,14 @@ extension StepExecutor {
                     var confirmed: ElementInfo? = element
                     if settleCapped {
                         let after = try await freshSnapshot(.afterOwnMove)
-                        confirmed = LocatorResolver.resolve(step: step, in: after, strictForAssert: true).flatMap { again, used in
+                        // 解決は各周と同じ(scrollFrame: の枠の中・XCUITest の木の補い。画面全体から引くと枠の外の同じセレクタへ移る)
+                        let reread = ScrollFrameResolution.searchMatch(step, in: after)
+                        var rematch = reread.match
+                        if rematch == nil, !reread.inTree,
+                           let tree = await scopedPresenceTree(step: step, snapshot: after, phase: &phase) {
+                            rematch = LocatorResolver.resolve(step: step, in: tree, strictForAssert: true)
+                        }
+                        confirmed = rematch.flatMap { again, used in
                             !(recoverOnMiss && scrollSearchRelativeDrift.rejects(step: step, target: again, usedFallback: used, vertical: vertical,
                                                                                  previous: snapshot, now: after))
                                 && !TapTargetGeometry.isOffscreenForSearch(again, in: after.elements, screen: after.screen, vertical: direction == .up || direction == .down, leavesAcrossClip: searchLeavesAcrossClip(step), inferring: searchStep.containerInference ?? true, scale: driver.pointScale)

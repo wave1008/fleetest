@@ -35,9 +35,17 @@ final class LauncherIntentLaunchTests: XCTestCase {
         let start = try XCTUnwrap(java.range(of: "private boolean attemptLaunch(String bundleID) {"))
         let body = String(java[start.upperBound...].prefix(2500))
         let am = try XCTUnwrap(body.range(of: "am start -a android.intent.action.MAIN "))
-        let monkey = try XCTUnwrap(body.range(of: "monkey -p "))
+        let monkey = try XCTUnwrap(body.range(of: #"shell("monkey "#))
         XCTAssertLessThan(am.lowerBound, monkey.lowerBound)
         XCTAssertTrue(body.contains("-c android.intent.category.LAUNCHER -f 0x10200000 -n "))
+    }
+
+    /// ブリッジの monkey はホストの `activateMonkeyArguments` と同じ引数(`--pct-syskeys 0` が無いと物理キーの無い端末で何も送らない)
+    func testBridgeMonkeyUsesTheSameArgumentsAsTheHost() throws {
+        let java = try source("AndroidRunner/src/com/example/ftbridge/BridgeRouter.java")
+        let host = try AndroidDriver.activateMonkeyArguments(bundleID: "PKG").dropFirst().joined(separator: " ")
+        let bridge = #"shell(""# + host.components(separatedBy: "PKG")[0] + #"" + bundleID + ""# + host.components(separatedBy: "PKG")[1] + #"")"#
+        XCTAssertTrue(java.contains(bridge), bridge)
     }
 
     /// ホストの activate も同じ intent(解決できたとき)

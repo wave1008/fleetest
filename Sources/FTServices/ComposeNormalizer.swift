@@ -116,6 +116,9 @@ public enum ComposeNormalizer {
             var result: [NetworkDef] = []
             for entry in entries {
                 let netPath = path.append(key: entry.key)
+                if ServicePlanner.reservedNetworkNames.contains(entry.key) {
+                    fail(.reservedName(path: netPath, name: entry.key))
+                }
                 var def = NetworkDef(name: entry.key)
                 if let options = entry.value.mapEntries {
                     for option in options {
@@ -235,7 +238,8 @@ public enum ComposeNormalizer {
                 fail(.invalidServiceName(name: name))
                 return nil
             }
-            if name == "localhost" || name == "host.docker.internal" || name.hasPrefix("fleetest-") {
+            if name == "localhost" || name == "host.docker.internal" || name.hasPrefix("fleetest-")
+                || ServicePlanner.reservedServiceNames.contains(name) {
                 fail(.reservedName(path: path, name: name))
                 return nil
             }

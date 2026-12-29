@@ -331,8 +331,14 @@ public struct BridgeProvisioner: Sendable {
         for plan in plans { supplyStage?(plan.name, "ios", .pending) }
         PhaseLog.mark("provision-planned")
 
-        // 5. 共有ビルド(直列)。並列起動フェーズより前に必ず済ませる
-        try await prepareSharedBuilds(plans: plans, log: safeLog)
+        // 5. 共有ビルド(直列)。並列起動フェーズより前に必ず済ませる。失敗した成果物を使う台だけを離脱させる
+        let buildFailures = try await prepareSharedBuilds(plans: plans, log: safeLog)
+        for plan in plans {
+            guard let error = buildFailures[plan.index] else { continue }
+            earlyFailures[plan.index] = error
+            supplyStage?(plan.name, "ios", nil)
+        }
+        plans.removeAll { buildFailures[$0.index] != nil }
         PhaseLog.mark("provision-shared-builds-ready")
 
         // **ロックはここから「ポート確保が済むまで」しか要らない**。採番と確保(pid ファイル/
@@ -728,35 +734,63 @@ public struct BridgeProvisioner: Sendable {
         return (port, reclaim)
     }
 
+    /// 共有ビルドの成果物。**シミュレータと実機は別物**(SDK も DerivedData も分かれている)
+    enum SharedArtifact: Hashable, Sendable {
+        case inAppDylib(physical: Bool)
+        case runner(physical: Bool)
+    }
+
+    /// この台の起動が要る成果物(再利用だけの台は何も要らない)
+    static func sharedArtifacts(of plan: DevicePlan) -> [SharedArtifact] {
+        plan.bridges.filter { $0.plan.isLaunch }.map {
+            $0.kind == "inapp" ? .inAppDylib(physical: plan.sim.physical) : .runner(physical: plan.sim.physical)
+        }
+    }
+
+    /// 要る成果物を1つずつビルドし、**失敗はその成果物を使う台のもの**として返す(キーは plan.index)。
+    /// 1種類の失敗(実機の署名など)で他の台を巻き込まない。中断は全体を投げる
+    static func buildSharedArtifacts(
+        plans: [DevicePlan],
+        isAborted: () -> Bool = { BuildAbort.isAborted },
+        build: (SharedArtifact, DevicePlan) throws -> Void
+    ) throws -> [Int: Error] {
+        var results: [SharedArtifact: Result<Void, Error>] = [:]
+        var failures: [Int: Error] = [:]
+        for plan in plans {
+            for artifact in sharedArtifacts(of: plan) {
+                let result = results[artifact] ?? Result { try build(artifact, plan) }
+                results[artifact] = result
+                if case .failure(let error) = result {
+                    if isAborted() { throw error }
+                    if failures[plan.index] == nil { failures[plan.index] = error }
+                }
+            }
+        }
+        return failures
+    }
+
     /// 全デバイス共有のビルド成果物(in-app dylib / xcuitest の xctestrun)は、並列起動フェーズの
     /// 前にここで必ず直列に済ませる(並列に buildIfNeeded / buildForTesting が走ると出力が競合する)。
     /// xctestrun 不在時の build-for-testing もここへ前倒し(起動フェーズの startDetached では作らない)
     func prepareSharedBuilds(plans: [DevicePlan],
-                                     log: @escaping @Sendable (String) -> Void) async throws {
-        let launches = plans.flatMap { plan in
-            plan.bridges.filter { $0.plan.isLaunch }
-                .map { (sim: plan.sim, kind: $0.kind, port: $0.plan.port) }
-        }
-        let inapp = launches.first { $0.kind == "inapp" }
-        // **シミュレータと実機で xctestrun は別物**(SDK も DerivedData も分かれている)。
-        // 種別ごとに 1 つずつビルドする。first で 1 つだけ選ぶと、混在 run で選ばれなかった側が
-        // startDetached の findXCTestRun で xctestrunNotFound になる
-        let xcuiByKind = Dictionary(
-            grouping: launches.filter { $0.kind != "inapp" }, by: { $0.sim.physical })
-            .compactMap { $0.value.first }
-        guard inapp != nil || !xcuiByKind.isEmpty else { return }
+                                     log: @escaping @Sendable (String) -> Void) async throws -> [Int: Error] {
+        guard plans.contains(where: { !Self.sharedArtifacts(of: $0).isEmpty }) else { return [:] }
         let runnerBuilding = self.runnerBuilding
-        try await Task.detached(priority: .userInitiated) {
-            if let inapp {
-                // dylib は全デバイス共有(udid/port は buildIfNeeded では未使用)
-                try InAppLauncher(repoRoot: repoRoot, udid: inapp.sim.udid,
-                                  port: inapp.port, physical: inapp.sim.physical).buildIfNeeded()
-            }
-            for xcui in xcuiByKind {
-                // xctestrun は同種別の全ポート共有(startDetached がポート注入コピーを作る)
-                let launcher = BridgeLauncher(repoRoot: repoRoot, device: xcui.sim.udid,
-                                              port: xcui.port, physical: xcui.sim.physical)
-                try Self.ensureRunnerBuilt(launcher: launcher, repoRoot: repoRoot, sim: xcui.sim, log: log, building: runnerBuilding)
+        let repoRoot = self.repoRoot
+        return try await Task.detached(priority: .userInitiated) {
+            try Self.buildSharedArtifacts(plans: plans) { artifact, plan in
+                // 成果物は同種別の全ポートで共有(udid/port は代表の1台のもの。startDetached がポート注入コピーを作る)
+                let port = plan.bridges.first { $0.plan.isLaunch }!.plan.port
+                switch artifact {
+                case .inAppDylib(let physical):
+                    try InAppLauncher(repoRoot: repoRoot, udid: plan.sim.udid,
+                                      port: port, physical: physical).buildIfNeeded()
+                case .runner(let physical):
+                    let launcher = BridgeLauncher(repoRoot: repoRoot, device: plan.sim.udid,
+                                                  port: port, physical: physical)
+                    try Self.ensureRunnerBuilt(launcher: launcher, repoRoot: repoRoot, sim: plan.sim,
+                                               log: log, building: runnerBuilding)
+                }
             }
         }.value
     }

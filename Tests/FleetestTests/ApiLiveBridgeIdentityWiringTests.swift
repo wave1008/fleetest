@@ -202,4 +202,16 @@ final class ApiLiveBridgeIdentityWiringTests: XCTestCase {
         XCTAssertTrue(code.contains("!BridgeIdentityCheck.matches(expected: expected, status: status)"),
                       "不一致を検知したら早期 return すること")
     }
+
+    /// 種別が入れ替わった回は、XCUITest が別のポートに居ても乗り換える(起動器ごと)
+    func testRebuildFollowsTheBridgeToAnotherPort() throws {
+        let code = try source("Sources/fleetest/ApiLiveCommand.swift")
+        guard let start = code.range(of: "case .rebuild:\n"),
+              let end = code.range(of: "case .refuse(let message):", range: start.upperBound..<code.endIndex)
+        else { return XCTFail(".rebuild の枝が見当たらない") }
+        let branch = String(code[start.upperBound..<end.lowerBound])
+        XCTAssertFalse(branch.contains("resolution.endpoint.port == port"), "同じポートに限って組み直さない")
+        XCTAssertTrue(branch.contains("starter = makeAutoStarter(port: port)"))
+        XCTAssertTrue(branch.contains("runnerHealth.reset()"))
+    }
 }

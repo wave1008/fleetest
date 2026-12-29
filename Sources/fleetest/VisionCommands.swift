@@ -1,5 +1,5 @@
 // `fleetest vision` — 画像分類器(CheckStateClassifier / DefaultClassifier)の見本の採取と点検。
-// 見本は**推論と同じ関数(VisionClassifier.crop)で a11y の枠から切る** = 切り方のずれで取り違える事故を作らない。
+// 見本は**推論と同じ部品(VisionSample.captureParts)を同じ関数(VisionClassifier.crop)で切る** = 切り方のずれで取り違える事故を作らない。
 
 import ArgumentParser
 import Foundation
@@ -53,13 +53,20 @@ struct VisionCapture: AsyncParsableCommand {
         guard let (element, _) = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) else {
             throw CaptureRefused("no element matches \(selector) on the current screen")
         }
+        let isAndroid = driverOptions.resolvedPlatform == "android"
+        let parts = VisionSample.captureParts(of: element, in: snapshot.elements, classifier: classifier,
+                                              isAndroid: isAndroid)
+        if let refusal = Self.coverRefusal(selector: selector, subject: parts.subject, in: snapshot.elements,
+                                           screen: snapshot.screen, isAndroid: isAndroid) {
+            throw CaptureRefused(refusal)
+        }
         let png = try await driver.screenshot()
         // 一色の絵は見本にしない(MCP の ft_capture_element と同じ判定。理由はそちら)
         if BlankFrameDetector.isUnjudgeable(pngData: png) {
             throw CaptureRefused("nothing was saved: the app area of the screenshot is a single colour (nothing is"
                 + " drawn there yet, or the capture failed). Wait for the screen to draw, then capture again")
         }
-        guard let image = VisionClassifier.crop(png: png, frame: element.frame, screen: snapshot.screen) else {
+        guard let image = VisionClassifier.crop(png: png, frame: parts.crop.frame, screen: snapshot.screen) else {
             throw CaptureRefused("could not crop \(selector) from the screenshot (is it inside the screen?)")
         }
         let file: URL
@@ -72,6 +79,17 @@ struct VisionCapture: AsyncParsableCommand {
         if let foregroundWarning { ConsoleOut.err("⚠️ \(foregroundWarning)") }
         ConsoleOut.out("✅ saved \(image.width)x\(image.height) px of \(selector) to \(file.path)")
         ConsoleOut.out("   Check the classifier with: fleetest vision check --project \(project.name) --classifier \(classifier)")
+    }
+
+    /// 手前の部品に中心を覆われた要素は見本にしない(切り抜きは覆いの絵になり、保存は永続)。判定は MCP と同じ
+    /// `OcclusionGeometry.overlayCovering`。nil = 保存してよい
+    static func coverRefusal(selector: String, subject: ElementInfo, in elements: [ElementInfo], screen: FTRect,
+                             isAndroid: Bool) -> String? {
+        let paintOrderIsReal = PaintOrder.isReal(in: elements, isAndroid: isAndroid, framework: nil)
+        guard OcclusionGeometry.overlayCovering(subject, in: elements, screen: screen,
+                                                paintOrderIsReal: paintOrderIsReal) != nil else { return nil }
+        return "nothing was saved: another element may be drawn over \(selector), so its crop could show that instead."
+            + " Close or move what covers it, then capture again"
     }
 }
 

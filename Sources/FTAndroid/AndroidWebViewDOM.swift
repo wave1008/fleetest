@@ -570,12 +570,28 @@ public extension AndroidWebViewDOM {
     }
 
     /// 端送りを撃つ経路(純粋)。nil = CDP を使わない。ブラウザは木の読みと違い a11y が足りていても使う —— 申告は送った後も古いまま残り、
-    /// 先頭に着いた後の確かめの払いがページを再読み込みする(状態が消える)。`path` 付き(名指しの枠)はページの中の別の容器かもしれないので使わない
-    static func edgeJumpRoute(package: String, hasPath: Bool, browserDOMEnabled: Bool, appWebViewDOMEnabled: Bool) -> Route? {
+    /// 先頭に着いた後の確かめの払いがページを再読み込みする(状態が消える)。`path` 付き(名指しの枠)はページの中の別の容器かもしれないので使わない。
+    /// アプリ内 WebView は、名指しの枠が WebView そのもののときだけ使う(`pathTargetsWholeWebView`)
+    static func edgeJumpRoute(package: String, path: FTSwipePath?, webViewFrame: FTRect?,
+                              browserDOMEnabled: Bool, appWebViewDOMEnabled: Bool) -> Route? {
+        // キーボードを避けて置き直しただけの軌跡は名指しの枠ではない
+        let named = path.flatMap { $0.onlyAvoidsKeyboard ? nil : $0 }
         if let socket = browserSocketName(packageID: package) {
-            return browserDOMEnabled && !hasPath ? .browser(socket: socket) : nil
+            return browserDOMEnabled && named == nil ? .browser(socket: socket) : nil
         }
-        return appWebViewDOMEnabled ? .appWebView : nil
+        guard appWebViewDOMEnabled else { return nil }
+        if let named, !pathTargetsWholeWebView(named, webViewFrame: webViewFrame) { return nil }
+        return .appWebView
+    }
+
+    /// ページへ送る式はホストの軌跡を受け取らない = WebView の外の一覧・ページの中の枠を名指しされた回に撃つと、
+    /// 別の物を動かして「端」と答える。枠(`region`)があれば WebView の枠と一致すること、無ければ始点が中にあること
+    static func pathTargetsWholeWebView(_ path: FTSwipePath, webViewFrame: FTRect?) -> Bool {
+        guard let webViewFrame else { return false }
+        if let region = path.region {
+            return ScrollRegionMatch.overlap(region, webViewFrame) >= ScrollRegionMatch.minimumOverlap
+        }
+        return webViewFrame.containsClosed(x: path.fromX, y: path.fromY)
     }
 
     /// `"<before>|<after>"` を読んで動いたかを返す(純粋)。**読めない形は「動いた」に倒す** ——

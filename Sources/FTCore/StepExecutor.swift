@@ -959,7 +959,7 @@ public final class StepExecutor {
     /// このステップで割り込みを閉じた回数(**宣言ごと**。上限は `InterruptDismissalLimit.maxPerStep`)
     private(set) var interruptDismissals: [String: Int] = [:]
     /// このスコープで閉じ、**検出の対象が木から消えたと確かめた**宣言の鍵(`InterruptHandler.key`)。押しても残った・
-    /// 閉じた後の画面にも検出の対象がある・届いたか分からない相手は入らない
+    /// 閉じた後の画面にも検出の対象がある・届いたか分からない相手は入らない。押す前に自分で消えた相手は入る
     public private(set) var goneInterruptionKeys: Set<String> = []
     /// 注記用の合計(複数の宣言が発動したときも「何回閉じたか」を1つで言う)
     var interruptDismissalTotal = 0
@@ -974,6 +974,18 @@ public final class StepExecutor {
     /// このスコープで、閉じるタップが届いたか分からないまま失敗した割り込み(検出の要約と失敗)。撃ち直さない(DR-136)ので、
     /// 条件判定はこれが立っていたら「無い」と言わず判定できないとする(覆いが残っているかもしれない)
     public private(set) var interruptDismissUncertain: (key: String, error: String)?
+    /// このスコープで、閉じるボタンをどのブリッジでも押せず(何も送っていない)残った割り込み。条件判定はこれも「判定できない」にする
+    private(set) var interruptLeftOpen: (key: String, error: String)?
+
+    /// 条件判定の読みが打ち切られて天井で撮り直したか(このスコープの次の周は最初から天井で読む)
+    var conditionReadNeedsCeiling = false
+
+    /// `interruptLeftOpen` の相手がこの木にまだ写っていれば返す(自分で消えた後は判定できる)
+    public func interruptionLeftOpen(in snapshot: SnapshotResponse?) -> (key: String, error: String)? {
+        guard let left = interruptLeftOpen, let snapshot,
+              interruptHandlers.contains(where: { $0.key == left.key && $0.matchDetect(in: snapshot) != nil }) else { return nil }
+        return left
+    }
 
     /// 直前の「画面を変えるはずの操作」の記録。**失敗の診断にだけ使い、判定は変えない**。
     ///
@@ -1363,6 +1375,27 @@ public final class StepExecutor {
         return parts.isEmpty ? nil : parts.joined(separator: " / ")
     }
 
+    /// 閉じるボタンの押し。このブリッジでは押せないと断られた相手(何も送っていない)は、XCUITest の木で引き直して押す(ref はドライバごとに別)。
+    /// 引き直した木に割り込みがもう無ければ押さず(背面の同じ名前のボタンを押す)、断られたエラーを返す。
+    /// `sentNothing` = 何も送っていないまま投げた(木を読めなかった。投げるのは読みのエラー = 不達・クラッシュの種別を保つ)
+    private func pressInterruptionDismiss(_ target: ElementInfo,
+                                          handler: InterruptHandler, sentNothing: inout Bool) async throws -> Error? {
+        do {
+            try await driver.tap(ref: target.ref)
+            return nil
+        } catch where DriverError.isBridgeIncapable(error) {
+            guard let td = typeDriver else { throw error }
+            sentNothing = true
+            let tree = try await td.snapshot()
+            guard handler.matchDetect(in: tree) != nil else { return error }
+            guard let again = ElementCorrespondence.sameElement(target, in: tree.elements) ?? handler.matchDismiss(in: tree)
+            else { throw error }
+            sentNothing = false
+            try await td.tap(ref: again.ref)
+            return nil
+        }
+    }
+
     /// 宣言された割り込み(アプリ内メッセージ等)が現在の画面に出ていれば閉じる。
     /// **アクションでも検証でも**呼ぶ(割り込みは待機中にこそ出るため、アクション側だけだと
     /// `exist`/`textIs` の待ち中に出たものを閉じられない)。
@@ -1391,8 +1424,17 @@ public final class StepExecutor {
                 continue
             }
             let start = clock.now
+            var sentNothing = false
             do {
-                try await driver.tap(ref: target.ref)
+                if let refusal = try await pressInterruptionDismiss(target, handler: handler, sentNothing: &sentNothing) {
+                    // 主ドライバの木でも消えていれば、押さずに今の画面で続ける(閉じた数に入れない)
+                    snapshot = try await settledSignature(phase: &phase).snapshot
+                    guard handler.matchDetect(in: snapshot) != nil else {
+                        goneInterruptionKeys.insert(key)
+                        return
+                    }
+                    throw refusal
+                }
             } catch where DriverError.isUndeliveredBySystemAlert(error) {
                 // 閉じるタップの直前に出たシステムアラートで、ブリッジが**届けずに**断った(DR-136 の確定の印)。
                 // ステップを赤にせずこの回は見送る —— 呼び手の待ちの次の読みで、アラートは登録(iosAlertHandler)が閉じ、
@@ -1408,8 +1450,13 @@ public final class StepExecutor {
                 // 条件判定の次の読みで閉じ直せる。数えると、出てくる途中の割り込みで1回断られただけで以後閉じず、分岐が黙って飛ぶ
                 if !DriverError.isRetryableStaleRef(error) {
                     interruptDismissals[key] = InterruptDismissalLimit.maxPerStep
-                    interruptDismissUncertain = (key, error.localizedDescription)
-                    if DriverError.tapMayHaveLanded(error) { onInterruptionPressed?("a press to close the declared interruption \(key) was sent without knowing whether it arrived") }
+                    // このブリッジでは押せない(501)は何も送っていない = 「届いたか分からない」にしない
+                    if sentNothing || DriverError.isBridgeIncapable(error) {
+                        interruptLeftOpen = (key, error.localizedDescription)
+                    } else {
+                        interruptDismissUncertain = (key, error.localizedDescription)
+                        if DriverError.tapMayHaveLanded(error) { onInterruptionPressed?("a press to close the declared interruption \(key) was sent without knowing whether it arrived") }
+                    }
                 }
                 throw error
             }
@@ -1470,6 +1517,8 @@ public final class StepExecutor {
         interruptStuck = false
         interruptDismissUnresolved = nil
         interruptDismissUncertain = nil
+        interruptLeftOpen = nil
+        conditionReadNeedsCeiling = false
     }
 
     /// scrollFrame の空振り申告(ステップの注記へ載せる)。**「1ステップ1回」は nil 判定だけで

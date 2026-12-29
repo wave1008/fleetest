@@ -51,7 +51,7 @@ final class DispatchRefusalReportTests: XCTestCase {
         XCTAssertNotNil(prelock.range(of: "DispatchRefusalReport.clear()"))
         // MCP は記録があれば時刻だけの照合をしない(同じ project / profile の別の run の結果を出す)
         let jobs = try String(contentsOf: root.appendingPathComponent("Sources/fleetest-mcp/MCPServer+RunJobs.swift"), encoding: .utf8)
-        XCTAssertNotNil(jobs.range(of: "} else if refusal == nil, let found = MCPRunJobs.matchRunMeta("))
+        XCTAssertNotNil(jobs.range(of: "} else if refusal == nil {"))
     }
 
     /// `ParentDeathWatch.childEnvironment` を通らない常駐の子(services の所有者・FM の常駐・背景の掃除)へも置き場を渡さない

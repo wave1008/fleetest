@@ -692,10 +692,20 @@ struct ApiStopDeviceCommand: AsyncParsableCommand {
                 try Self.emitDirectFailure(message)
             }
         case .serial(let serial):
-            let runningAVDs = (try? AndroidDeviceCatalog.runningAVDs()) ?? [:]
-            let connected = Set((try? AndroidDeviceCatalog.connectedSerials()) ?? [])
+            // 読めなかった一覧を「無い」と読まない(Emulator を実機と取り違えて止めたことになる)
+            let runningAVDs: [String: String]
+            let connected: Set<String>
+            do {
+                runningAVDs = try AndroidDeviceCatalog.runningAVDs()
+                connected = Set(try AndroidDeviceCatalog.connectedSerials())
+            } catch {
+                try Self.emitDirectFailure(
+                    "could not read the running devices — nothing was stopped: \(error.localizedDescription)")
+            }
             switch ApiDeviceDownDirectSpec.androidSpec(
-                serial: serial, runningAVDs: runningAVDs, connectedSerials: connected) {
+                serial: serial, runningAVDs: runningAVDs, connectedSerials: connected,
+                physical: runningAVDs[serial] == nil && connected.contains(serial)
+                    ? AndroidPhysicalness.resolve(serial: serial) : nil) {
             case .success(let spec):
                 try await Self.runDirect(spec: spec, platform: "android", repoRoot: nil, force: force)
             case .failure(let message):
@@ -783,13 +793,22 @@ enum ApiDeviceDownDirectSpec {
     /// 必ず失敗し、タイルの「ブリッジ停止」が実機で使えない。
     /// **実機は kind: .physical にする**(これが無いと DeviceBooter.shutdownOne が
     /// エミュレータ扱いで `adb emu kill` を撃ち、利用者の端末を落としにいく)。
-    /// どちらでもなければ呼び出し側が emitFinished(ok:false) するためのメッセージを返す
+    /// どちらでもなければ呼び出し側が emitFinished(ok:false) するためのメッセージを返す。
+    /// `physical` は `AndroidPhysicalness.resolve` の答え。**true 以外を実機にしない**(AVD 名を読めなかった
+    /// Emulator がブリッジを止めただけで「停止した」になる)
     static func androidSpec(serial: String, runningAVDs: [String: String],
-                            connectedSerials: Set<String>) -> SpecResult {
+                            connectedSerials: Set<String>, physical: Bool?) -> SpecResult {
         if let avdID = runningAVDs[serial] {
             return .success(DeviceSpec(name: avdID, avd: avdID))
         }
         if connectedSerials.contains(serial) {
+            guard physical == true else {
+                let why = physical == false
+                    ? "is an emulator whose AVD name could not be read"
+                    : "could not be told apart from an emulator"
+                return .failure("\(serial) \(why) — nothing was stopped. Retry, or stop it with:"
+                    + " adb -s \(serial) emu kill")
+            }
             return .success(DeviceSpec(name: serial, kind: .physical, serial: serial))
         }
         return .failure("serial not found among running emulators or connected devices: \(serial)")

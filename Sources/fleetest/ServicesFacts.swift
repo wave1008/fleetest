@@ -217,7 +217,7 @@ enum ServicesFacts {
         let dockerfilePath = build.dockerfile ?? (build.context + "/Dockerfile")
         let dockerfile = try readText(dockerfilePath, what: "Dockerfile")
         return FingerprintInputs(files: files, dockerfileContents: dockerfile, args: build.args,
-                                 target: build.target, platform: platform)
+                                 target: build.target, platform: platform, network: build.network)
     }
 
     // MARK: 計画の入力
@@ -366,8 +366,10 @@ enum ServicesFacts {
         return url
     }
 
-    /// `DOCKER_CONFIG` 用のディレクトリ。利用者の config.json から **`auths` / `credsStore` / `credHelpers` だけ**を写す
-    /// (`proxies` を写すと、認証つきプロキシの URL を Docker がコンテナの環境とビルド引数へ自動注入する)。
+    /// `DOCKER_CONFIG` 用のディレクトリ。利用者の config.json から **`auths` / `credsStore` / `credHelpers` / `cliPluginsExtraDirs`
+    /// だけ**を写す(`proxies` を写すと、認証つきプロキシの URL を Docker がコンテナの環境とビルド引数へ自動注入する)。
+    /// docker CLI はプラグイン(buildx)を `$DOCKER_CONFIG/cli-plugins` から探すので、利用者の置き場へ symlink を張る
+    /// (無いと旧ビルダーになり BuildKit の構文が失敗する)。
     static func dockerConfigDirectory(
         privateDir: URL, home: String,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -379,12 +381,17 @@ enum ServicesFacts {
         var copied: [String: Any] = [:]
         if let data = FileManager.default.contents(atPath: sourceDir + "/config.json"),
            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            for key in ["auths", "credsStore", "credHelpers"] {
+            for key in ["auths", "credsStore", "credHelpers", "cliPluginsExtraDirs"] {
                 if let value = object[key] { copied[key] = value }
             }
         }
         let out = try JSONSerialization.data(withJSONObject: copied, options: [.sortedKeys])
         try writePrivateFile(out, to: dir.appendingPathComponent("config.json"))
+        let plugins = sourceDir + "/cli-plugins"
+        if FileManager.default.fileExists(atPath: plugins) {
+            try FileManager.default.createSymbolicLink(atPath: dir.appendingPathComponent("cli-plugins").path,
+                                                       withDestinationPath: plugins)
+        }
         return dir
     }
 }

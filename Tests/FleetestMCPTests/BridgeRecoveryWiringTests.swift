@@ -84,11 +84,20 @@ final class BridgeRecoveryWiringTests: XCTestCase {
                        "成功時に bridgeRecoveryFailed へ insert しないこと")
     }
 
-    /// 実機は provision() の対象外(SimulatorCatalog.isPhysical で確かめてから撃つ)
-    func testRefusesToRebuildPhysicalDevices() throws {
+    /// 実機は provision() の対象外。**問い合わせ(devicectl)は費用の無い門を通った後で、列の外**
+    /// (`physicalIOSDeviceVerdict`)。同期の `SimulatorCatalog.isPhysical` を直に呼ぶと直列の列が最大 30 秒塞がる
+    func testRefusesToRebuildPhysicalDevicesAndAsksOnlyAfterTheCheapGates() throws {
         let code = try source()
-        XCTAssertTrue(code.contains("isPhysical: SimulatorCatalog.isPhysical(udid: udid)"),
-                      "実機かどうかを確かめてから起動し直し/測り直しの可否を判定すること")
+        // 唯一の呼び出しは協調プールの外(`runOffCooperativePool`)
+        XCTAssertEqual(code.components(separatedBy: "SimulatorCatalog.isPhysical(udid:").count - 1, 1, "直列の列の上で devicectl を撃たない")
+        XCTAssertTrue(code.contains("{ SimulatorCatalog.isPhysical(udid: udid) })"))
+        for function in ["func attemptXCUITestBridgeRecovery(", "func recheckXCUITestRunnerBeforeLaunch("] {
+            guard let range = code.range(of: function) else { return XCTFail("\(function) が見当たらない") }
+            let body = String(code[range.lowerBound...].prefix(2400))
+            XCTAssertTrue(body.contains("isPhysical: false"), "\(function): 費用の無い門を先に見る")
+            XCTAssertTrue(body.contains("if passes { passes = await physicalIOSDeviceVerdict(key: key, args: args) == false }"),
+                          "\(function): 通った回だけ実機かを訊き、判らない回は撃たない")
+        }
     }
     /// **起動し直しは結果本文で言う** —— stderr だけだと JSON-RPC しか読まない呼び手に届かない
     /// (2026-09-21 T1 の「唯一の警告が stderr」と同じ型)。ref が消えたことも本文でしか伝わらない

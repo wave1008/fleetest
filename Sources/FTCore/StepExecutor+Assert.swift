@@ -85,13 +85,32 @@ extension StepExecutor {
     /// **条件の判定(canSelect = ifCanSelect / repeatWhileCanSelect)の読み**。アサーションの最初の読みと同じく、画面を動かした
     /// 直後の1読みだけ迂回する(印を消費する)。素取得のままだと、本文の tap が行を消した直後の判定が Android のキャッシュの
     /// 前の木で成立し、本文の tap(迂回して読む)が見つけられずに落ちた(Compose の Android の repeatWhileCanSelect)
-    public func conditionSnapshot() async throws -> SnapshotResponse {
+    /// 打ち切られた木で `step` が解決できない回だけ天井で撮り直す(見つかった回は払わない)。撮り直した後の周は
+    /// 最初から天井で読む(`conditionReadNeedsCeiling`。毎周2回読まない)
+    public func conditionSnapshot(for step: FlowStep? = nil) async throws -> SnapshotResponse {
         let afterOwnMove = assertionReadAfterOwnMove && driver.supportsCacheBypass
         assertionReadAfterOwnMove = false
         if afterOwnMove { markRepollBypassed() }
-        let snapshot = try await driver.snapshot(bypassingCache: afterOwnMove)
+        if conditionReadNeedsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
+        var snapshot = try await driver.snapshot(bypassingCache: afterOwnMove)
+        if step.map({ LocatorResolver.resolve(step: $0, in: snapshot, strictForAssert: true) == nil }) ?? true {
+            // 撮り直しに失敗しても読めた木は捨てない(「無い」の確定は branchAbsenceReading が打ち切りを見て断る)
+            let needsRetake = !conditionReadNeedsCeiling && snapshot.truncatedCount > 0
+            if let again = try? await untruncated(snapshot, bypassingCache: afterOwnMove) {
+                snapshot = again
+                conditionReadNeedsCeiling = conditionReadNeedsCeiling || needsRetake
+            }
+        }
         observeTreeAfterLastInteraction(snapshot.elements)
         return snapshot
+    }
+
+    /// 打ち切られた木なら天井で撮り直す(分岐の条件と select の「無い」用)。`retakenAtElementLimitCeiling` は中で割り込みを閉じるので、
+    /// 閉じる側を呼び手が持つ経路はこちら
+    func untruncated(_ snapshot: SnapshotResponse, bypassingCache: Bool) async throws -> SnapshotResponse {
+        guard snapshot.truncatedCount > 0, !SnapshotTruncation.isAtCeiling(snapshot) else { return snapshot }
+        driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
+        return try await driver.snapshot(bypassingCache: bypassingCache)
     }
 
     func assertionSnapshot(_ retry: inout AssertFreshRetry) async throws -> SnapshotResponse {
@@ -128,6 +147,7 @@ extension StepExecutor {
     /// `expectedText` = その要素で検証する文字(nil = その要素は検証の答えに合わないので見ない。文字の検証は実際の値の一致を先に見る)
     func visibleOtherMatch(of step: FlowStep, besides element: ElementInfo, in snapshot: SnapshotResponse,
                            treeSource: StaleFrameDetector.TreeSource,
+                           expectedIsUserText: Bool,
                            expectedText: (ElementInfo) -> String?,
                            phase: inout PhaseAccumulator) async throws -> ElementInfo? {
         guard let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
@@ -144,7 +164,7 @@ extension StepExecutor {
                 keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
                 looseMatch: LocatorResolver.quality(of: other, for: locator) == .substring,
                 perStepGuard: step.occlusionGuard,
-                expectedIsUserText: locator.label != nil, app: snapshot.sessionBundleID, phase: &phase)
+                expectedIsUserText: expectedIsUserText, app: snapshot.sessionBundleID, phase: &phase)
             if flip == nil, !guardFrameStaleThisEval {
                 noteCodesThisStep.insert(.visibleOtherMatchSelected)
                 return other
@@ -709,6 +729,7 @@ extension StepExecutor {
                     // 同じセレクタの別の一致の文字が見えていれば緑(画像の説明ラベルが文字の型で木に出て、木の順で先に掴まれる形)。
                     // 別の一致も同じ検証を通すので、見えていない文字の緑は増えない
                     if let other = try await visibleOtherMatch(of: step, besides: d.element, in: snapshot, treeSource: treeSource,
+                                                               expectedIsUserText: step.locator?.label != nil,
                                                                expectedText: { $0.label ?? step.locator?.label ?? "" },
                                                                phase: &phase) {
                         resolvedElementThisStep = other
@@ -959,6 +980,7 @@ extension StepExecutor {
                         // 同じセレクタの別の一致で、値が同じ答えに合い文字が見えていれば緑(exist の `visibleOtherMatch` と同じ)
                         if let other = try await visibleOtherMatch(
                             of: step, besides: element, in: snapshot, treeSource: treeSource,
+                            expectedIsUserText: true,
                             expectedText: { other in
                                 let value = assert == "idEquals" ? other.identifier
                                     : (assert.hasPrefix("value") ? TypeReadback.assertedValue(of: other, in: snapshot.elements) : other.label)
@@ -1777,13 +1799,22 @@ extension StepExecutor {
         var found = false
         var lastClassification: VisionClassifier.Classification?
         var lastSnapshot: SnapshotResponse?
+        var freshRetry = AssertFreshRetry(bypassOnRepoll: repollBypassesCache, bypassOnComposeTree: repollMayBypassOnComposeTree)
+        var needsCeiling = false
         while true {
             let start = clock.now
-            var snapshot = try await driver.snapshot(bypassingCache: false)
+            if needsCeiling { driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling) }
+            var snapshot = try await assertionSnapshot(&freshRetry)
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             try await dismissInterruption(in: &snapshot, phase: &phase)
+            var resolved = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
+            if resolved == nil, snapshot.truncatedCount > 0, !needsCeiling {
+                needsCeiling = true
+                snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
+                resolved = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
+            }
             lastSnapshot = snapshot
-            if let (element, fallback) = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) {
+            if let (element, fallback) = resolved {
                 found = true
                 lastClassification = await classifyElementImage(element, screen: snapshot.screen,
                                                                 keyboardShown: KeyboardWait.isShown(snapshot),
@@ -1793,7 +1824,11 @@ extension StepExecutor {
                     return .passed(fallback: fallback)
                 }
             }
-            if Date() >= deadline { break }
+            if Date() >= deadline {
+                // 失敗と決める前に、キャッシュを捨てた1周だけ確かめる(AssertFreshRetry)
+                if freshRetry.arm(ifSupported: driver.supportsCacheBypass) { continue }
+                break
+            }
             let waitStart = clock.now
             try await Task.sleep(for: backoff.nextDelay())
             phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)

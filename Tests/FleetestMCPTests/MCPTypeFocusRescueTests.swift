@@ -135,6 +135,19 @@ final class MCPTypeFocusRescueTests: XCTestCase {
         XCTAssertEqual(typeCalls(), ["type(ref:9,text:W3)"], "\(driver.calls)")
     }
 
+    /// 対象を省いた ft_clear_input も、叩いた容器の中の欄を消す(焦点の残った前の欄を空にしない)
+    func testClearInputWithoutATargetClearsTheFieldInsideTheTappedContainer() async throws {
+        driver.snapshotResponse = screen(focusOn: 1)
+        _ = try await server.call(tool: "ft_snapshot", args: [:])
+        _ = try await server.call(tool: "ft_tap", args: ["ref": 2])
+        let before = driver.calls.count
+
+        let body = text(try await server.call(tool: "ft_clear_input", args: [:]))
+
+        XCTAssertEqual(driver.calls[before...].filter { $0.hasPrefix("clearInput(") }, ["clearInput(ref:3)"], "\(driver.calls)")
+        XCTAssertTrue(body.contains("left input focus"), body)
+    }
+
     /// 救済の欄を消した後に引き直せなければ、救済の木の古い ref で撃たずに断る(別の要素へ打つ = MN-92.4)
     func testRescuedFieldLostAfterTheClearIsNotTypedInto() async throws {
         driver.snapshotResponse = screen(focusOn: 1)

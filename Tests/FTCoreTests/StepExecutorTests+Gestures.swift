@@ -353,15 +353,15 @@ extension StepExecutorTests {
         XCTAssertTrue(msg.contains("end locator"), "失敗理由に end locator を含むこと: \(msg)")
     }
 
-    /// in-app 相当(drag が 501)なら始点・終点の両方を typeDriver 側で取り直して drag すること
+    /// in-app 相当(drag が 501)なら、決めた始点・終点の座標のまま typeDriver で drag すること(要素を引き直さない)
     func testSwipeElementToElementFallsBackToTypeDriverWhenBridgeIncapable() async throws {
         let log = CallLog()
         let from = framed(ref: 1, id: "handle_from", x: 0, y: 100, width: 20, height: 20)
         let to = framed(ref: 2, id: "handle_to", x: 200, y: 300, width: 40, height: 40)
         let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[from, to]])
         primary.dragError = DriverError.badResponse(status: 501, body: "in-app では drag が効きません")
-        let typeFrom = framed(ref: 3, id: "handle_from", x: 0, y: 100, width: 20, height: 20)
-        let typeTo = framed(ref: 4, id: "handle_to", x: 200, y: 300, width: 40, height: 40)
+        let typeFrom = framed(ref: 3, id: "handle_from", x: 300, y: 500, width: 20, height: 20)
+        let typeTo = framed(ref: 4, id: "handle_to", x: 300, y: 600, width: 40, height: 40)
         let typeDriver = FakeAppDriver(name: "typedriver", log: log, snapshotElements: [[typeFrom, typeTo]])
         let executor = StepExecutor(driver: primary, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables())
         let step = FlowStep(action: "swipeElementToElement", locator: FlowLocator(id: "handle_from"),

@@ -495,6 +495,8 @@ enum ProfileRunner {
         // performanceMode: 復活できなかったレーンがあれば run を開始せずに失敗する
         // (既定 false ではここへ来ない=切り離して完走を優先する挙動のまま)
         if performanceMode {
+            // 中断で用意が空に戻った分をデバイスの不調として残さない
+            if interruptState.isStopped { throw RunInterruptedBeforeStartError(phase: "device supply") }
             let missingAndroid = LaneGate.missing(
                 expected: resolved.androidDevices.map(\.name),
                 actual: workers.compactMap(\.logicalName))

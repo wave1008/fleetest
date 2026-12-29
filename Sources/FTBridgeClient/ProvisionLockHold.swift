@@ -3,6 +3,7 @@
 
 import Foundation
 import Synchronization
+import FTCore
 
 /// 外側の ProvisionLock の早期解放(`PortClaimBarrier` 完了)と、adopt が止めて起動し直す区間
 /// (`launcher.stopAndWait()` で pid ファイルが消えてから、起動し直しが pid を書き直す = claimed まで)を調停する。
@@ -70,6 +71,21 @@ final class ProvisionLockHold: Sendable {
 
     /// `beginRestart` と対。起動し直しの claimed 到達か失敗で呼ぶ(呼び手が 1 回に絞る)
     func endRestart() { update { $0.restarts -= 1 } }
+
+    /// ランナーを止めて起動し直す区間を包む: `body` が起動し直しの確保で呼ぶ claimed(または終了)までロックを保つ。
+    /// `hold` が nil(呼び手が自分でロックを持つ)ならそのまま走る
+    static func duringRestart<T>(_ hold: ProvisionLockHold?, claimed: @escaping @Sendable () async -> Void,
+                                 onWait: (@Sendable (String) -> Void)? = nil,
+                                 _ body: (@escaping @Sendable () async -> Void) async throws -> T) async rethrows -> T {
+        await hold?.beginRestart(onWait: onWait)
+        let ended = LockedValue(false)
+        let end: @Sendable () -> Void = {
+            guard !ended.withLock({ let was = $0; $0 = true; return was }) else { return }
+            hold?.endRestart()
+        }
+        defer { end() }
+        return try await body({ await claimed(); end() })
+    }
 
     var isHolding: Bool { state.withLock { $0.lock != nil } }
 

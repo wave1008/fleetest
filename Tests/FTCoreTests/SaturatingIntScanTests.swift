@@ -29,10 +29,9 @@ final class SaturatingIntScanTests: XCTestCase {
         XCTAssertTrue(ContentSignature.same([element], [element]))
     }
 
-    private static var sourcesRoot: URL {
+    private static var repoRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources")
     }
 
     /// 枠・点の成分(`.x` / `.width` / `.centerY` …。`.rounded()` 付きも)を素の `Int(` に渡している行
@@ -58,18 +57,30 @@ final class SaturatingIntScanTests: XCTestCase {
     }
 
     func testSourcesDoNotConvertGeometryWithPlainInt() throws {
-        let root = Self.sourcesRoot
+        let (scanned, hits) = try Self.scan("Sources")
+        XCTAssertGreaterThan(scanned, 100, "the scan did not reach Sources")
+        XCTAssertEqual(hits, [], "convert tree geometry with Int(saturating:) — Int(_:) traps on a non-finite or huge frame")
+    }
+
+    /// in-app の dylib は対象アプリのプロセスの中で動くので、落ちるとアプリごと落ちる(`SaturatingInt.swift` は dylib の入力に無い = 書式で丸める)
+    func testInAppBridgeDoesNotConvertGeometryWithPlainInt() throws {
+        let (scanned, hits) = try Self.scan("InAppBridge/Sources")
+        XCTAssertGreaterThan(scanned, 5, "the scan did not reach InAppBridge/Sources")
+        XCTAssertEqual(hits, [], "format tree geometry with String(format:) — Int(_:) traps on a non-finite or huge frame")
+    }
+
+    private static func scan(_ directory: String) throws -> (scanned: Int, hits: [String]) {
+        let root = repoRoot.appendingPathComponent(directory)
         let walker = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
         var scanned = 0
         var hits: [String] = []
         for case let url as URL in walker where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
             scanned += 1
-            for line in Self.rawConversions(in: text) {
+            for line in rawConversions(in: text) {
                 hits.append("\(url.path.replacingOccurrences(of: root.path + "/", with: "")): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
-        XCTAssertGreaterThan(scanned, 100, "the scan did not reach Sources")
-        XCTAssertEqual(hits, [], "convert tree geometry with Int(saturating:) — Int(_:) traps on a non-finite or huge frame")
+        return (scanned, hits)
     }
 }

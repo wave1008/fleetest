@@ -59,6 +59,14 @@ final class RunnerAccessibilityHealthTests: XCTestCase {
         XCTAssertFalse(RunnerAccessibilityHealth.restartHelped(after: .unknown))
     }
 
+    /// 初期化は、再起動の後に「直っていない」と測れたときだけ(測れなかった回は消さない)
+    func testEraseNeedsAMeasuredFailureAfterTheRestart() {
+        XCTAssertTrue(RunnerAccessibilityHealth.mayEraseAfterRestart(.noAnswer(waited: 20)))
+        XCTAssertTrue(RunnerAccessibilityHealth.mayEraseAfterRestart(.answered(5)))
+        XCTAssertFalse(RunnerAccessibilityHealth.mayEraseAfterRestart(.answered(0.1)))
+        XCTAssertFalse(RunnerAccessibilityHealth.mayEraseAfterRestart(.unknown))
+    }
+
     // MARK: - ワーカー復帰の門(shouldReviveWorker)
 
     func testReviveGateRefusesOnlyUnansweringDevices() {

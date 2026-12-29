@@ -5,6 +5,20 @@
 import Foundation
 
 extension StepExecutor {
+    /// 失敗の素性がシステムアラートの下の失敗を言うか。`systemUICovered` はアプリスイッチャーが前面の断りにも使うので、
+    /// スイッチャーの印が立つ間は数えない
+    public func failureIsUnderSystemAlert(_ kind: StepFailureKind?) -> Bool {
+        kind == .systemUICovered && !appSwitcherMayCover
+    }
+
+    /// いまシステムアラートが前面か(失敗の後の1問)。XCUITest を通る操作の断り(home() 等)はランナーの 422 に理由が付かず
+    /// 素性から分からないので、要素の一覧を伏せる前に聞く。聞けない構成・照会の失敗は false
+    public func systemAlertIsInFront() async -> Bool {
+        guard let fb = fallbackDriver else { return false }
+        var phase = PhaseAccumulator()
+        return SystemUIGate.isCovered(await probeSystemAlert(fb, phase: &phase))
+    }
+
     /// **登録が無いときだけ**1回 SpringBoard に聞き、前面に出ていれば申告(probe)を返す。
     /// **返すのは生の probe**(呼び手が `SystemUIGate.describeUnregistered`/`mayBeLeftover` へ
     /// 渡す。題名を素通りさせないと 「前の run の残りかも」判断ができない)。

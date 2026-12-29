@@ -429,6 +429,8 @@ extension MCPServer {
             let pid = ProcessInfo.processInfo.processIdentifier
             runHolderAtStart = RunLease.holderPID(stateDir: stateDir, key: deviceKey)
             let warning = MCPDeviceLease.writeAndWarnIfInUse(stateDir: stateDir, key: deviceKey, pid: pid)
+            scenarioLeaseKeys[deviceKey] = ScenarioLease(platform: connection.udid != nil ? "ios" : "android",
+                                                          profile: args["profile"] as? String, project: project.name)
             // **args が同じ udid/serial を直接名乗っている呼び出しだけ**は、call() の後処理
             // (`markDeviceInUse`)が同じ鍵を args から拾って同じ警告をもう一度応答の先頭へ足す
             // (driver(args) を経由しないこのツールだけが持つ重複経路)。二重に見せないため
@@ -444,6 +446,12 @@ extension MCPServer {
         if args["fmAndVision"] as? Bool != true {
             exec = Self.withoutFMAndVision(exec)
             prologue.append(Self.fmAndVisionOffNote)
+        }
+        // run の入口(`RunPreparation`)と同じく、シナリオの子を起こす前に FM の常駐プロセスを用意する
+        // (子の環境とサンドボックスの許可がソケットのパスを読む。無いと FM の段が毎回 skip)
+        if FMServeHost.needed(fmTextVisibilityCheck: exec.fm.fmTextVisibilityCheck,
+                              screenLooksLike: exec.fm.screenLooksLike) {
+            await FMServeHost.ensureRunning { ConsoleOut.err($0) }
         }
         ScenarioHost.prepareOCRModelForScenarioRun(project: project, compilesOCR: ScenarioHost.ocrCompileNeeded(
             fmTextVisibilityCheck: exec.fm.fmTextVisibilityCheck, ocrTextVisibilityCheck: exec.occlusionOCR))

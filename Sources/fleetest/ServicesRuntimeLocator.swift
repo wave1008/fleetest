@@ -140,14 +140,17 @@ struct RuntimeCmds: Sendable {
     func imageLoad(_ file: String) -> [String] {
         isDocker ? DockerCommands.imageLoad(file: file) : AppleContainerCommands.imageLoad(file: file)
     }
-    func imagePull(_ ref: String) -> [String] {
-        isDocker ? DockerCommands.imagePull(ref: ref) : AppleContainerCommands.imagePull(ref: ref)
+    func imagePull(_ ref: String, platform: String?) -> [String] {
+        isDocker ? DockerCommands.imagePull(ref: ref, platform: platform)
+            : AppleContainerCommands.imagePull(ref: ref, platform: platform)
     }
     func imageBuild(context: String, dockerfile: String, tag: String, args: [String: String] = [:],
-                    target: String? = nil, platform: String? = nil, labels: [String: String] = [:]) -> [String] {
+                    target: String? = nil, platform: String? = nil, labels: [String: String] = [:],
+                    network: String? = nil) -> [String] {
         isDocker
             ? DockerCommands.imageBuild(context: context, dockerfile: dockerfile, tag: tag, args: args,
-                                        target: target, platform: platform, labels: labels)
+                                        target: target, platform: platform, labels: labels, network: network)
+            // Apple Container の `network` は検査が先に断る(切るオプションが無い)
             : AppleContainerCommands.imageBuild(context: context, dockerfile: dockerfile, tag: tag, args: args,
                                                 target: target, platform: platform, labels: labels)
     }
@@ -297,6 +300,32 @@ enum RuntimeListing {
             }
         }
         return nil
+    }
+
+    /// `image inspect` の JSON が `platform`(`os/arch[/variant]`)の版を持つか。nil = 読めない(os と architecture の組が
+    /// 1つも無い・`platform` に arch が無い)。Docker は `Os` / `Architecture`・Apple は `platform.os` / `.architecture` なので
+    /// 大文字小文字を無視して拾う。variant は比べない
+    static func hasPlatform(json: Any, platform: String) -> Bool? {
+        // compose.yaml は `uname -m` の綴りも受け、inspect は Go の綴りで返す
+        func arch(_ name: String) -> String { ["x86_64": "amd64", "aarch64": "arm64"][name] ?? name }
+        let parts = platform.lowercased().split(separator: "/").map(String.init)
+        guard parts.count >= 2 else { return nil }
+        var found: [(os: String, arch: String)] = []
+        func walk(_ value: Any) {
+            if let object = value as? [String: Any] {
+                var lowered: [String: Any] = [:]
+                for (key, child) in object { lowered[key.lowercased()] = child }
+                if let os = lowered["os"] as? String, let arch = lowered["architecture"] as? String {
+                    found.append((os.lowercased(), arch.lowercased()))
+                }
+                for child in object.values { walk(child) }
+            } else if let array = value as? [Any] {
+                array.forEach(walk)
+            }
+        }
+        walk(json)
+        guard !found.isEmpty else { return nil }
+        return found.contains { $0.os == parts[0] && arch($0.arch) == arch(parts[1]) }
     }
 
     static func decodeJSON(_ output: String) -> Any? {

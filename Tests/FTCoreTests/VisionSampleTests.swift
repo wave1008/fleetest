@@ -176,4 +176,21 @@ final class VisionSampleTests: XCTestCase {
         XCTAssertTrue(source.contains("if let foregroundWarning { ConsoleOut.err("),
                       "前面の取り違えは警告として出す(保存は止めない)")
     }
+
+    // MARK: - 見本にする部品は checkIsON/OFF が判定する部品
+
+    func testCheckStateCapturePicksTheSwitchInsideTheRow() {
+        func part(_ ref: Int, depth: Int, _ frame: FTRect) -> ElementInfo {
+            ElementInfo(ref: ref, type: "switch", identifier: nil, label: "Wi-Fi", value: "1", placeholder: nil,
+                        enabled: true, frame: frame, depth: depth)
+        }
+        let elements = [part(1, depth: 1, FTRect(x: 0, y: 100, width: 390, height: 44)),
+                        part(2, depth: 2, FTRect(x: 320, y: 107, width: 51, height: 31))]
+        let checked = VisionSample.captureParts(of: elements[0], in: elements,
+                                                classifier: CheckStateClassifier.name, isAndroid: false)
+        XCTAssertEqual(checked.crop.ref, 2)
+        let image = VisionSample.captureParts(of: elements[0], in: elements,
+                                              classifier: DefaultClassifier.name, isAndroid: false)
+        XCTAssertEqual(image.crop.ref, 1)
+    }
 }

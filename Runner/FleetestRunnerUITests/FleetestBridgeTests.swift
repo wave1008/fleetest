@@ -13,11 +13,18 @@ enum UnrecordedIssues {
 
     static func note(_ description: String) { lock.withLock { latest = description } }
 
-    /// `body` の間に出た失敗の先頭の1文(後ろに画面の全要素が続くので切る)。無ければ nil
+    static func reset() { lock.withLock { latest = nil } }
+
+    /// 控えた失敗の先頭の1文(後ろに画面の全要素が続くので切る)。無ければ nil
+    static func first() -> String? {
+        lock.withLock { latest }.map { String($0.components(separatedBy: ". ")[0].prefix(200)) }
+    }
+
+    /// `body` の間に出た失敗
     static func during(_ body: () -> Void) -> String? {
-        lock.withLock { latest = nil }
+        reset()
         body()
-        return lock.withLock { latest }.map { String($0.components(separatedBy: ". ")[0].prefix(200)) }
+        return first()
     }
 }
 
@@ -26,7 +33,7 @@ final class FleetestBridgeTests: XCTestCase {
     /// **XCUI の操作の失敗をテストの失敗として記録しない**(ログにだけ残す)。記録すると1件でも Tear Down して
     /// ランナーごとブリッジが消える(2026-09-19: WebView の中身を入力の途中で止め、消えた欄へ撃った typeText の
     /// 失敗1件で Tear Down。毎回再現)。このテストの成否に意味は無く(ブリッジの寿命そのもの)、操作の失敗は
-    /// 各ハンドラが HTTP のエラーとしてホストへ返す。`continueAfterFailure` だけでは止まらない
+    /// `UnrecordedIssues` の控えを読む側が伝える(打鍵は 422・ジェスチャは応答の注記)。`continueAfterFailure` だけでは止まらない
     override func record(_ issue: XCTIssue) {
         NSLog("[fleetest] XCTest issue not recorded (the bridge keeps running): %@", issue.compactDescription)
         UnrecordedIssues.note(issue.compactDescription)

@@ -17,7 +17,10 @@ extension AndroidDriver {
         if ref == nil, shadeHoldsInputFocus() { throw Self.coveredFieldError() }
         if try await typedIntoBrowserPage(ref: ref, text: nil) { return }
         do {
-            try await withoutStepExpectation { try await withBridge { try await $0.clearInput(ref: target) } }
+            pendingTypeNote = try await withoutStepExpectation { try await withBridge {
+                try await $0.clearInput(ref: target)
+                return $0.lastActionNote
+            } }
         } catch let error as DriverError {
             throw Self.noFocusFrontAdvice(after: error, front: noInputFocusFront(after: error),
                                           lastTreePackage: noFocusTreePackage) ?? error

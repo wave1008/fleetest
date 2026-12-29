@@ -159,7 +159,7 @@ public func restartApp(_ appID: String? = nil,
                        launchTiming: { driver.lastLaunchTiming },
                        note: { launchNote(driver.lastLaunchTiming) }) {
         try refuseBridgeItself(command: "restartApp", bundleID: bundle)
-        try? await driver.terminate()
+        // 終了は launch が含む(名指しのアプリだけ)。引数なしの terminate() は控えのアプリ(= 別のアプリ)を止める
         try await driver.launch(bundleID: bundle)
         try await core.awaitDisplayReachedApp()
     }

@@ -161,6 +161,22 @@ final class FindImageTests: XCTestCase {
         return root
     }
 
+    /// スクロール無しの待ちの読みは `assertionSnapshot` を通る。existImage は失敗と決める前にキャッシュを捨てた1周がある
+    /// (findImage は空を返すだけなので足さない)
+    func testImageWaitRereadsBypassingTheCacheOnlyForExistImage() async throws {
+        let root = try makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (action, bypassed) in [("existImage", 1), ("findImage", 0)] {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
+            driver.bypassSupported = true
+            let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+            executor.visionClassifierProjectRoot = root
+            _ = await executor.execute(FlowStep(action: action, expected: "[Circle Icon]", timeout: 0,
+                                                imageThreshold: FindImage.defaultThreshold))
+            XCTAssertEqual(driver.bypassedSnapshotCount, bypassed, action)
+        }
+    }
+
     func testMatchRanksTheSameImageFirst() async throws {
         let root = try makeProject()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -210,8 +210,12 @@ struct DevicesCommand: AsyncParsableCommand {
                 let emulatorSerials = Set(emulators)
                 for serial in connected where !emulatorSerials.contains(serial) {
                     if let driver = try? AndroidDriver(serial: serial) {
-                        driver.stopBridge()
-                        ConsoleOut.out("✅ Bridge stopped (physical device \(serial), device itself keeps running)")
+                        do {
+                            try driver.stopBridge()
+                            ConsoleOut.out("✅ Bridge stopped (physical device \(serial), device itself keeps running)")
+                        } catch {
+                            ConsoleOut.out("❌ \(serial): \(error.localizedDescription)")
+                        }
                     }
                 }
             }

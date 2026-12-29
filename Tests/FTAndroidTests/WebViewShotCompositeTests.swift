@@ -40,6 +40,16 @@ final class WebViewShotCompositeTests: XCTestCase {
                      "余白 30% で発動している(通常画面が毎回 CDP を叩く)")
     }
 
+    /// WebView が写っていて(矩形の中に中身がある)画面の余白が 45% を超えても貼らない
+    func testADrawnWebViewIsNotTreatedAsUncaptured() {
+        let drawn = image(bandStart: 300)
+        XCTAssertNotNil(WebViewShotComposite.largestUniformBand(drawn), "前提: 帯の門は通る")
+        XCTAssertFalse(WebViewShotComposite.looksUncaptured(drawn, rect: CGRect(x: 0, y: 0, width: 200, height: 1000)))
+        XCTAssertTrue(WebViewShotComposite.looksUncaptured(drawn, rect: CGRect(x: 0, y: 320, width: 200, height: 680)))
+        // 模様の無い右半分だけを矩形にすれば、そこは写っていない形
+        XCTAssertTrue(WebViewShotComposite.looksUncaptured(drawn, rect: CGRect(x: 100, y: 0, width: 100, height: 1000)))
+    }
+
     /// 帯から決めるときは**縦横比がほぼ一致するときだけ**貼る。
     /// 帯は「たまたま単色だっただけの領域」のこともあり、WebView がどこから始まるかも
     /// 分からないため

@@ -22,6 +22,11 @@ extension StepExecutor {
                                                                                 inFront: await xcuitestTreeInFrontOfEmptyTree(snapshot)),
                                         behindModal: nil)
         }
+        // 呼び手は天井で撮り直してから渡す。それでも打ち切られた木は「無い」と言えない(notExist と同じ)
+        if snapshot.truncatedCount > 0 {
+            return BranchAbsenceReading(undecidable: Self.undecidableTruncationMessage(
+                subject, step: step, evidence: Self.ceilingTruncationEvidence(snapshot)), behindModal: nil)
+        }
         return BranchAbsenceReading(undecidable: nil, behindModal: await absenceBehindModalNote(snapshot, step: step))
     }
 
@@ -32,7 +37,8 @@ extension StepExecutor {
         if let popover = keypadPopoverTreeThisStep {
             return await branchAbsenceReading(snapshot: popover, step: step, subject: Self.selectAbsenceSubject)
         }
-        guard let snapshot = try? await driver.snapshot() else { return nil }
+        guard let first = try? await driver.snapshot(),
+              let snapshot = try? await untruncated(first, bypassingCache: false) else { return nil }
         return await branchAbsenceReading(snapshot: snapshot, step: step, subject: Self.selectAbsenceSubject)
     }
 

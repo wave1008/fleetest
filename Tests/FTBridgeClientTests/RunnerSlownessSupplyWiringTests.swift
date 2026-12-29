@@ -142,7 +142,7 @@ final class RunnerSlownessProvisioningWiringTests: XCTestCase {
         XCTAssertTrue(text.contains(compact(
             "if bridge == \"xcuitest\", !escalating, case .launch = plan {")))
         XCTAssertTrue(text.contains(compact(
-            "return try await probeAndRestartIfDegraded( name: name, sim: sim, port: launched, claimed: claimed, log: log) ?? launched")))
+            "return try await probeAndRestartIfDegraded( name: name, sim: sim, port: launched, claimed: claimed, log: log, lockHold: lockHold) ?? launched")))
         XCTAssertEqual(text.components(separatedBy: compact("tryawaitprobeAndRestartIfDegraded(")).count - 1, 2,
                        ".reuse と新規起動の 2 呼び出しだけが共有の手順を通る")
     }
@@ -230,6 +230,8 @@ final class RunnerSlownessProvisioningWiringTests: XCTestCase {
         XCTAssertTrue(before.contains("erase:false,"), "再起動せずに初期化している")
         XCTAssertTrue(before.contains(compact("if result.helped {")), "測りが直ったと出ても初期化へ進む")
         XCTAssertFalse(before.contains(compact("if action ==")), "測り直しを省く分岐がある")
+        XCTAssertTrue(before.contains(compact("guard RunnerAccessibilityHealth.mayEraseAfterRestart(result.after)")),
+                      "測れなかった回も初期化へ進む")
     }
 
     /// **効いたかを直後に測る**(CLAUDE.md の規律): シミュレータ再起動の結果で印を消す/更新する分岐が

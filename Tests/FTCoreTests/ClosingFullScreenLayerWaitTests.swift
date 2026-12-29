@@ -32,6 +32,20 @@ final class ClosingFullScreenLayerWaitTests: XCTestCase {
         XCTAssertTrue((outcome.driverFallback ?? "").contains("it was closing"), outcome.driverFallback ?? "nil")
     }
 
+    /// 待つ間に一覧が動いても、撃つと決めた行を押す(型だけのセレクタの先頭へ乗り換えない)
+    func testTheDecidedRowIsTappedAfterTheWaitEvenWhenAnotherRowTookItsPlace() async {
+        func row(_ ref: Int, _ label: String, y: Double) -> ElementInfo {
+            el(ref, id: nil, label: label, type: "cell", frame: FTRect(x: 16, y: y, width: 370, height: 56), z: 1)
+        }
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [
+            [row(1, "行A", y: 209), layer], [row(1, "行A", y: 209), layer], [row(3, "行0", y: 209), row(5, "行A", y: 265)],
+        ])
+        let executor = StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.3), uiFramework: .reactNative)
+        let outcome = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(type: "cell"), occlusionGuard: false))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(driver.log.entries.filter { $0.hasPrefix("primary.tap(") }, ["primary.tap(ref:5)"])
+    }
+
     /// 層を待つ間に出たシステムアラートの裏へ撃たない(どの操作も同じ答え)
     func testAlertThatCameUpWhileWaitingStopsEveryTouch() async {
         for action in ["tap", "holdStart", "doubleTap"] {

@@ -128,12 +128,15 @@ extension MCPServer {
         guard let port = connectedPorts[key], let udid = udids[key] ?? nil,
               let repoRoot = try? RepoRoot.find() else { return false }
         let heldByAnotherSession = Self.heldByAnotherSession(udid: udid, repoRoot: repoRoot)
-        guard Self.shouldAttemptXCUITestBridgeRecovery(
-            isConnectionRefused: isConnectionRefused, bridge: bridges[key],
-            alreadyFailedThisSession: BridgeRecoveryFailureLedger.blocksRetry(
-                remembered: bridgeRecoveryFailed.contains(key), key: key),
-            isPhysical: SimulatorCatalog.isPhysical(udid: udid), heldByAnotherSession: heldByAnotherSession)
-        else {
+        let alreadyFailed = BridgeRecoveryFailureLedger.blocksRetry(
+            remembered: bridgeRecoveryFailed.contains(key), key: key)
+        // **実機かは最後に訊く**(devicectl は時限 30 秒)。ここへは失敗した呼び出しが全部来るので、費用の無い条件を
+        // 「Simulator なら通る」形で先に見る。問い合わせは列の外(`physicalIOSDeviceVerdict`)
+        var passes = Self.shouldAttemptXCUITestBridgeRecovery(
+            isConnectionRefused: isConnectionRefused, bridge: bridges[key], alreadyFailedThisSession: alreadyFailed,
+            isPhysical: false, heldByAnotherSession: heldByAnotherSession)
+        if passes { passes = await physicalIOSDeviceVerdict(key: key, args: args) == false }
+        guard passes else {
             if isConnectionRefused, heldByAnotherSession {
                 Self.logStderr("bridge recovery: " + Self.skippedForAnotherSessionMessage(
                     action: "rebuilding", udid: udid, port: port))
@@ -267,10 +270,10 @@ extension MCPServer {
               let repoRoot = try? RepoRoot.find() else { return "" }
         let injected = RunnerAccessibilityHealth.injectedSlowPorts().contains(port)
         let heldByAnotherSession = Self.heldByAnotherSession(udid: udid, repoRoot: repoRoot)
-        guard Self.shouldAttemptXCUITestRunnerRecheck(
-                  bridge: bridges[key], isPhysical: SimulatorCatalog.isPhysical(udid: udid),
-                  injected: injected, heldByAnotherSession: heldByAnotherSession)
-        else {
+        var passes = Self.shouldAttemptXCUITestRunnerRecheck(
+            bridge: bridges[key], isPhysical: false, injected: injected, heldByAnotherSession: heldByAnotherSession)
+        if passes { passes = await physicalIOSDeviceVerdict(key: key, args: args) == false }
+        guard passes else {
             if heldByAnotherSession {
                 BridgeRecoveryFailureLedger.recordHeld(key: udid)
                 Self.logStderr(Self.skippedForAnotherSessionMessage(

@@ -247,6 +247,8 @@ extension MCPServer {
                 throw MCPError("packagePath: package not found at \(packagePath)")
             }
         }
+        // Android は APK の package 名を読まないので、入れ直しがセッションのアプリを止めたかは前後の pidof で測る
+        let androidWasRunning = await androidAppRunning(launchedBundleIDs[installKey], driver: installDriver)
         let installNote = try await installDriver.install(packagePath: packagePath)
         // ft_clear_app_data が実機で uninstall+install に化けるときの再インストール元
         // (installedPackagePaths 参照)
@@ -260,17 +262,33 @@ extension MCPServer {
         //。次の snapshot が switchedAppNote 経由で「クラッシュしたかも」と
         // 誤診しないよう、原因をこの操作へ帰属させておく(ft_launch で消える)
         var stoppedNote = ""
+        // **「ft_install が止めた」の印は、セッションのアプリが止まったと分かった回だけ**(別アプリの install は止めない。
+        // 印があると後のクラッシュまで「この操作で止めた」と言う)
         if let launched = launchedBundleIDs[installKey] {
-            toolStoppedBundleIDs[installKey] = "ft_install"
+            if androidWasRunning == true, await androidAppRunning(launched, driver: installDriver) == false {
+                toolStoppedBundleIDs[installKey] = "ft_install"
+            }
             // 入れ直したのがセッションのアプリなら、ランナーのセッションも畳む(残ると次の木が「落ちたかも(503)」と言う)。
-            // パッケージの bundle ID が読めた iOS だけ(別アプリの install は走っているアプリを止めない)
-            if !(installDriver is AndroidDriver),
-               let installed = await ReinstallPackageCheck.bundleIDOffPool(path: packagePath), installed == launched {
+            // 畳むのはパッケージの bundle ID が読めた iOS だけ。読めない回は別のアプリと言えないので印は置く(無いと次の木が「落ちたかも」と言う)
+            let installed = installDriver is AndroidDriver ? nil : await ReinstallPackageCheck.bundleIDOffPool(path: packagePath)
+            if !(installDriver is AndroidDriver), installed == nil || installed == launched {
+                toolStoppedBundleIDs[installKey] = "ft_install"
+            }
+            if installed == launched {
                 if (try? await installDriver.status())?.sessionBundleID == launched { try? await installDriver.terminate() }
                 stoppedNote = "\nnote: \(launched) was running and the install replaced it — the app is stopped; ft_launch to continue"
             }
         }
         return text("Installed: \(packagePath)" + (installNote.map { "\n\($0)" } ?? "") + stoppedNote)
+    }
+
+    /// Android で `bundleID` のプロセスが居るか。Android でない・対象が無い・読めなければ nil
+    private func androidAppRunning(_ bundleID: String?, driver: AppDriver) async -> Bool? {
+        guard let bundleID, let android = driver as? AndroidDriver else { return nil }
+        let box = UncheckedTransfer(android)
+        return await Self.runOffCooperativePool(name: "fleetest-mcp-install") {
+            box.value.isRunning(bundleID: bundleID)
+        }
     }
 
     /// 相対パスの拒否(どの OS の ft_install も撃つ前に通す)。**スキーマ(packagePath: 絶対パス)に反する** ——
@@ -815,9 +833,23 @@ extension MCPServer {
         let simulatorUDID: String? = await Self.runOffCooperativePool(name: "fleetest-mcp-terminate") {
             candidateUDID.flatMap { isSimulator($0) ? $0 : nil }
         }
+        // **ランナーの terminate は名前を取らず、セッションのアプリを止める**。セッションが SpringBoard(alertButton の後に戻れなかった
+        // 形)や名指しと別のアプリを向いていれば送らない = Simulator は下の simctl が名前で止め、実機は断る
+        var runnerAttachedElsewhere: String?
+        if !stopsByName, let attached = (try? await terminateDriver.status())?.sessionBundleID,
+           attached != terminateBundleID {
+            guard simulatorUDID != nil else {
+                throw MCPError("ft_terminate stops whatever app the runner is attached to, and that is \(attached), not"
+                    + " \(terminateBundleID) — nothing was sent. ft_launch \(terminateBundleID) to attach to it, then"
+                    + " ft_terminate.")
+            }
+            runnerAttachedElsewhere = attached
+        }
         var runnerHadNoSession = false
         do {
-            if stopsByName, let android = terminateDriver as? AndroidDriver {
+            if runnerAttachedElsewhere != nil {
+                // simctl で名前を指して止める(下)
+            } else if stopsByName, let android = terminateDriver as? AndroidDriver {
                 try await android.terminate(bundleID: terminateBundleID)
             } else {
                 try await terminateDriver.terminate()
@@ -879,11 +911,14 @@ extension MCPServer {
         if androidWasRunning == false {
             return text("\(terminateBundleID) was not running — nothing was stopped" + terminateFrontNote)
         }
-        return text(terminateUnverified && !runnerHadNoSession
+        return text(terminateUnverified && !runnerHadNoSession && runnerAttachedElsewhere == nil
             ? "Terminate sent for \(terminateBundleID) (nothing was launched in this session, so the"
                 + " driver stopped whichever app it is attached to; nothing about the result is checked)"
             : "Terminated \(terminateBundleID)"
                 + (stopsByName && !stopsSessionApp ? " (force-stopped by package name; it is not this session's app)" : "")
+                + (runnerAttachedElsewhere.map {
+                    " (the XCUITest runner was attached to \($0), so it was stopped on the simulator directly)"
+                } ?? "")
                 + (runnerHadNoSession ? " (the XCUITest runner had no session for it, so it was stopped on the simulator directly)" : "")
                 + terminateFrontNote)
     }

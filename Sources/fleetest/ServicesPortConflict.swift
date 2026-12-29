@@ -35,13 +35,13 @@ enum ServicesPortConflict {
         return nil
     }
 
-    /// 起動失敗の文言へ添える1文
+    /// 起動失敗の文言へ添える1文。止め方は pid で言う(持ち主は別のクローンにありうる = プロジェクト名では引けない)
     static func hint(_ holder: Holder) -> String {
         let lease = holder.lease
         switch lease.kind {
         case .owner:
             return "port \(holder.port) is held by \(lease.holderDescription) of project \(lease.project) (profile \(lease.profile))"
-                + " — stop it with `fleetest services down --project \(lease.project) --profile \(lease.profile)`"
+                + " — stop it with `fleetest services down --owner-pid \(lease.pid)`"
         case .run:
             return "port \(holder.port) is held by \(lease.holderDescription) of project \(lease.project) (profile \(lease.profile))"
                 + " — wait for that run to finish"

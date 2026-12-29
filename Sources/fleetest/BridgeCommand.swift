@@ -258,10 +258,18 @@ struct Bridge: AsyncParsableCommand {
                     ConsoleOut.out("❌ \(refusal)")
                     throw ExitCode(1)
                 }
+                // 1台の失敗で残りの停止を打ち切らない
+                var failed = false
                 for serial in serials {
-                    try AndroidDriver(serial: serial).stopBridge()
-                    ConsoleOut.out("✅ Stopped the Android bridge: \(serial)")
+                    do {
+                        try AndroidDriver(serial: serial).stopBridge()
+                        ConsoleOut.out("✅ Stopped the Android bridge: \(serial)")
+                    } catch {
+                        failed = true
+                        ConsoleOut.out("❌ \(serial): \(error.localizedDescription)")
+                    }
                 }
+                if failed { throw ExitCode(1) }
                 return
             }
             let root = try RepoRoot.find()
@@ -287,7 +295,11 @@ struct Bridge: AsyncParsableCommand {
                         (name: "device on port \(candidate) (udid \($0))", keys: [$0])
                     }
                 }
-                let targets = found.map { (name: $0.device, keys: $0.udid.map { [$0] } ?? []) } + silentTargets
+                // 起動途中のランナー(待ち受け前)も stopAll は止めるので、`.pid` の宛先でも印を照合する
+                let startingTargets = BridgeLauncher.recordedRunnerDestinations(repoRoot: root)
+                    .map { (name: "device on port \($0.port) (udid \($0.udid))", keys: [$0.udid]) }
+                let targets = found.map { (name: $0.device, keys: $0.udid.map { [$0] } ?? []) }
+                    + silentTargets + startingTargets
                 if let refusal = BridgeDownRefusal.decide(
                     targets: targets, force: force,
                     runHolderPID: { RunLease.holderPID(stateDir: leaseStateDir, key: $0) },
@@ -332,7 +344,10 @@ struct Bridge: AsyncParsableCommand {
                     // busy 判定を通っても、listener の実体からデバイスが特定できる形(シミュレータの
                     // xcodebuild ランナー等)は run/MCP が握ったままのことがある。
                     // 識別子が読めない形は通す(固まったブリッジを止める手段を奪わない)
-                    if let udid = PortHolder.deviceUDID(fromListenerOn: resolvedPort),
+                    // 待受が無くても `.pid` のランナーが居れば起動途中 = その宛先で照合する
+                    if let udid = PortHolder.deviceUDID(fromListenerOn: resolvedPort)
+                        ?? BridgeLauncher.recordedRunnerDestinations(repoRoot: root)
+                            .first(where: { $0.port == resolvedPort })?.udid,
                        let refusal = DeviceBooter.deviceInUseRefusal(
                             deviceName: "the device on port \(resolvedPort) (udid \(udid))",
                             keys: [udid], force: force, offersForce: true, leaseStateDir: leaseStateDir) {

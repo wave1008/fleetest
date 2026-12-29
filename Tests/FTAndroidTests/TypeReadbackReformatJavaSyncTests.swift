@@ -38,9 +38,14 @@ final class TypeReadbackReformatJavaSyncTests: XCTestCase {
     /// applied は (current, combined, masked, before) の4引数で、規則3つを持つ
     func testAppliedAcceptsChangedValueButKeepsMaskedAndEmptyRules() throws {
         let source = try injectorSource
-        let applied = try body(of: "boolean applied(String current, String combined, boolean masked, String before)",
+        let applied = try body(of: "boolean applied(String current, String combined, boolean masked, String before, int accepted)",
                                in: source)
         XCTAssertTrue(applied.contains("if (combined.equals(current)) return true;"), "完全一致は従来どおり通す")
+        let exact = try XCTUnwrap(applied.range(of: "if (combined.equals(current)) return true;"))
+        let gate = try XCTUnwrap(applied.range(of: "if (accepted == 0) return false;"), "受理の前の値の変化を成功の根拠にしている")
+        let masked = try XCTUnwrap(applied.range(of: "if (masked)"))
+        XCTAssertLessThan(exact.lowerBound, gate.lowerBound)
+        XCTAssertLessThan(gate.lowerBound, masked.lowerBound)
         XCTAssertTrue(applied.contains("if (masked) return current.length() == combined.length();"),
                       "マスク欄は長さ一致だけ(変化で通すと伏せ字の読みに騙される)")
         XCTAssertTrue(applied.contains("return !current.isEmpty() && !current.equals(before);"),
@@ -50,7 +55,7 @@ final class TypeReadbackReformatJavaSyncTests: XCTestCase {
     /// 両方の type 経路が before を渡し、combined を作る場所で before を控えている
     func testBothTypePathsPassTheBeforeReadToApplied() throws {
         let code = codeLines(try injectorSource).joined(separator: "\n")
-        let appliedCalls = code.components(separatedBy: "applied(current, combined, masked, before)").count - 1
+        let appliedCalls = code.components(separatedBy: "applied(current, combined, masked, before, accepted)").count - 1
         XCTAssertEqual(appliedCalls, 2, "setTextAppendingAt / setTextAppending の2経路が before 付きで呼ぶ")
         XCTAssertEqual(code.components(separatedBy: "applied(current, combined, masked)").count - 1, 0,
                        "before 無しの旧形が残っている")

@@ -116,6 +116,38 @@ public struct TestClassMacro {
         }
     }
 
+    /// 収集(`scenarioMethods`・`hasLifecycleMethod`)は型の直下のメンバーだけを見るので、`#if` の中の宣言は登録されない
+    /// (コンパイルは通る)。条件は評価せず、`dropped` に当たる宣言があれば名指しする
+    static func diagnoseConditionalMembers(in declaration: some DeclGroupSyntax,
+                                           context: some MacroExpansionContext,
+                                           dropped: (FunctionDeclSyntax) -> Bool) {
+        func walk(_ members: MemberBlockItemListSyntax, conditional: Bool) {
+            for member in members {
+                if let config = member.decl.as(IfConfigDeclSyntax.self) {
+                    for clause in config.clauses {
+                        if case .decls(let inner)? = clause.elements { walk(inner, conditional: true) }
+                    }
+                } else if conditional, let fn = member.decl.as(FunctionDeclSyntax.self), dropped(fn) {
+                    context.diagnose(Diagnostic(
+                        node: Syntax(fn.name),
+                        message: FTDSLDiagnostic(
+                            "\(fn.name.text)() is inside #if, so it is not registered and never runs"
+                                + " — declare it outside #if (put the condition inside the method body)",
+                            id: "conditional-member-ignored", severity: .warning)))
+                }
+            }
+        }
+        walk(declaration.memberBlock.members, conditional: false)
+    }
+
+    /// `#if` の中にあると落ちる @TestClass のメンバー(@Test とライフサイクル)
+    static func isRegisteredTestClassMember(_ fn: FunctionDeclSyntax) -> Bool {
+        lifecycleNames.contains(fn.name.text) || fn.attributes.contains { attr in
+            guard let name = attr.as(AttributeSyntax.self)?.attributeName.trimmedDescription else { return false }
+            return name == "Test" || name.hasSuffix(".Test")
+        }
+    }
+
     /// 型宣言のメンバーから @Test メソッドを収集する
     static func scenarioMethods(in declaration: some DeclGroupSyntax,
                                 context: some MacroExpansionContext) -> [ScenarioMethod] {
@@ -237,6 +269,7 @@ extension TestClassMacro: ExtensionMacro {
         // 診断は extension ロールの1箇所だけで出す(peer ロールでも出すと同じ警告が2回出る)
         diagnoseRenamedLifecycle(in: declaration, context: context)
         diagnoseEffectfulLifecycle(in: declaration, context: context)
+        diagnoseConditionalMembers(in: declaration, context: context, dropped: isRegisteredTestClassMember)
         SharedStateDiagnostics.diagnose(
             SharedStateDiagnostics.findings(in: declaration, className: className,
                                             testMethods: Set(methods.map(\.name))),

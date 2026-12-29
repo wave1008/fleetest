@@ -409,7 +409,7 @@ extension StepExecutor {
     /// 見つかったにしてよいか: 描かれていない申告で退けるのは触る操作のときだけ。検証・`select`・`scrollTo` は触らない ——
     /// 切り取らない親の枠の外に描かれたバッジも可視域が空・当たり判定なしと申告されうるので、退けると見えている対象が赤になる
     func drawnOrUntouched(_ element: ElementInfo, step: FlowStep) async -> Bool {
-        guard step.assert == nil, let action = step.action, action != "scrollTo" else { return true }
+        guard step.assert == nil, let action = step.action, action != "scrollTo", action != "select" else { return true }
         return await !reportedNotDrawn(element)
     }
 

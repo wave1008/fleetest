@@ -43,6 +43,8 @@ final class RunStartGateOrchestratorTests: XCTestCase {
         XCTAssertEqual(summary.startCancelled, "beforeRun() failed: boom")
         XCTAssertFalse(summary.interrupted, "親の取りやめを利用者の中断として記録している")
         XCTAssertEqual(summary.failed, 0, "流していないシナリオを失敗に数えている")
+        XCTAssertEqual(summary.total, 0, "流していないシナリオを母数に残している")
+        XCTAssertEqual(summary.passed, 0, "流していないシナリオを成功に数えている")
         XCTAssertTrue(seen.skipped.isEmpty, "流していないシナリオを flowSkipped にしている: \(seen.skipped)")
         XCTAssertFalse(seen.logs.contains { $0.contains("afterAll") }, "何も始まっていない run が afterAll を撃っている")
     }

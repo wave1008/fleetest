@@ -359,7 +359,7 @@ final class InputInjector {
                     String current = existing == null ? "" : existing.toString();
                     lastRead = current;
                     if (accepted > 0) readAfterAccept = true;
-                    if (combined != null && applied(current, combined, masked, before)) {
+                    if (combined != null && applied(current, combined, masked, before, accepted)) {
                         logReformatted(current, combined, masked);
                         rememberDecoration(target, combined, current, masked);
                         return joinNotes(joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
@@ -649,9 +649,12 @@ final class InputInjector {
      * ように書いた文字列をそのまま返さない欄は、完全一致だけだと入っているのに 4 秒待って 500 になる
      * (その間の reconnectInput が IME 越しに BACK まで撃つ)。空の読み返しは整形ではなく
      * アプリが欄を消した形なので通さない。
+     * 完全一致でない2つの根拠(長さ・変化)は、SET_TEXT が受理された後にだけ使う —— 1度も受理されていない回の変化は
+     * アプリが入れた値で、こちらは何も書いていない。
      */
-    private static boolean applied(String current, String combined, boolean masked, String before) {
+    private static boolean applied(String current, String combined, boolean masked, String before, int accepted) {
         if (combined.equals(current)) return true;
+        if (accepted == 0) return false;
         if (masked) return current.length() == combined.length();
         return !current.isEmpty() && !current.equals(before);
     }
@@ -757,22 +760,26 @@ final class InputInjector {
     /** 失敗文に足す事実: web ページの数値の欄(Chrome の type=number)は a11y の text に値を出さない(値があるとき空・
      *  無いとき欄の名前)ので、入力も消去も読み返しで確かめられない。該当しない・読めないときは "" */
     private static String webNumberFact(AccessibilityNodeInfo node) {
+        if (!isWebNumberField(node)) return "";
+        return "; this is a number field in a web page, which may not report its value to accessibility (it can"
+                + " read empty when filled, or read its own name when empty), so typing and clearing cannot be"
+                + " verified here: check the screen with a screenshot";
+    }
+
+    /** web ページの中の数値の欄か。読めないときは false */
+    private static boolean isWebNumberField(AccessibilityNodeInfo node) {
         try {
             if (node == null || (node.getInputType() & android.text.InputType.TYPE_MASK_CLASS)
-                    != android.text.InputType.TYPE_CLASS_NUMBER) return "";
+                    != android.text.InputType.TYPE_CLASS_NUMBER) return false;
             AccessibilityNodeInfo parent = node.getParent();
             for (int up = 0; parent != null && up < WEB_ANCESTOR_LIMIT; up++) {
                 CharSequence cls = parent.getClassName();
-                if (cls != null && cls.toString().endsWith("WebView")) {
-                    return "; this is a number field in a web page, which may not report its value to accessibility (it can"
-                            + " read empty when filled, or read its own name when empty), so typing and clearing cannot be"
-                            + " verified here: check the screen with a screenshot";
-                }
+                if (cls != null && cls.toString().endsWith("WebView")) return true;
                 parent = parent.getParent();
             }
-            return "";
+            return false;
         } catch (RuntimeException e) {
-            return "";
+            return false;
         }
     }
 
@@ -1016,7 +1023,7 @@ final class InputInjector {
      * iOS の hybrid だけ(ScenarioRunnerMain が iOS の分岐でしか typeDriver を渡さない)ので、
      * ここの 409 はそのままシナリオの失敗になる。判断材料は失敗文言に全部載せること。
      */
-    static void clearTextAt(UiAutomation ua, double x, double y, String shortId, AccessibilityNodeInfo held,
+    static String clearTextAt(UiAutomation ua, double x, double y, String shortId, AccessibilityNodeInfo held,
                             int windowBeforePress, long timeoutMs) {
         long start = SystemClock.uptimeMillis();
         long deadline = start + timeoutMs;
@@ -1030,6 +1037,7 @@ final class InputInjector {
         boolean masked = false;
         int accepted = 0;
         AccessibilityNodeInfo pinned = null;  // 値を読んだ欄
+        boolean unverifiableEmpty = false;    // 空の読みを「消えている」の根拠にできない欄(web の数値の欄)
         boolean lost = false;                 // 直近の周回で控えの欄を読めなかった
         Rect bounds = new Rect();
         while (true) {
@@ -1061,12 +1069,15 @@ final class InputInjector {
                     if (!fresh) lastState = STALE_READ;
                 }
                 if (fresh) {
+                    if (unverifiableEmpty && accepted > 0) return UNVERIFIABLE_CLEAR_NOTE;
                     CharSequence remaining = target.isShowingHintText() ? "" : target.getText();
                     if (remaining == null || remaining.length() == 0) {
-                        return;
+                        // web の数値の欄は値があっても空と読める = 一度は "" を送ってから、確かめられないと言う
+                        if (accepted == 0 && isWebNumberField(target)) unverifiableEmpty = true;
+                        if (!unverifiableEmpty) return null;
                     }
                     pinned = target;
-                    lastRead = remaining.toString();
+                    lastRead = remaining == null ? "" : remaining.toString();
                     masked = target.isPassword();
                     boolean focused = target.isFocused();
                     if (focused && firstFireAt != 0
@@ -1116,6 +1127,11 @@ final class InputInjector {
             SystemClock.sleep(RETRY_POLL_MS);
         }
     }
+
+    /** 消去の応答の note(web の数値の欄。合否は変えない) */
+    private static final String UNVERIFIABLE_CLEAR_NOTE =
+            "the clear was sent, but this number field in a web page does not report its value to accessibility,"
+            + " so whether it is empty could not be verified (check the screen with a screenshot)";
 
     private static final String LOST_WHILE_CLEARING =
             "the field could not be found again, so whether it is empty is unknown";
@@ -1200,7 +1216,7 @@ final class InputInjector {
                     CharSequence existing = focus.isShowingHintText() ? "" : focus.getText();
                     String current = existing == null ? "" : existing.toString();
                     lastRead = current;
-                    if (combined != null && applied(current, combined, masked, before)) {
+                    if (combined != null && applied(current, combined, masked, before, accepted)) {
                         logReformatted(current, combined, masked);
                         rememberDecoration(focus, combined, current, masked);
                         return joinNotes(joinNotes(joinNotes(joinNotes(truncationNote(current, combined, masked), reformatNote(current, combined, masked)),
@@ -1326,7 +1342,7 @@ final class InputInjector {
      * 対象なし/期限切れは 409(setTextAppending の 500 とは意図的に異なる。
      * **Android には typeDriver が無いのでそのまま失敗になる** —— clearTextAt の doc 参照)。
      */
-    static void clearFocused(UiAutomation ua, long timeoutMs, long focusWaitMs) {
+    static String clearFocused(UiAutomation ua, long timeoutMs, long focusWaitMs) {
         long start = SystemClock.uptimeMillis();
         long deadline = start + timeoutMs;
         long focusDeadline = Math.min(deadline, start + focusWaitMs);  // 以下3つは setTextAppending と同じ
@@ -1337,22 +1353,36 @@ final class InputInjector {
         String lastRead = null;
         boolean masked = false;
         int accepted = 0;
+        // 最初の SET_TEXT が受理された欄。以後はこの欄だけを読む(空になった欄から前の欄へ焦点を戻すアプリで、
+        // 引き直すと別の欄まで消して成功を返す)
+        AccessibilityNodeInfo pinned = null;
+        String pinnedId = null;
+        boolean unverifiableEmpty = false;
+        boolean lost = false;
         while (true) {
             try {
-                AccessibilityNodeInfo root = ua.getRootInActiveWindow();
-                AccessibilityNodeInfo focus = root == null ? null : focusedEditable(root);
+                AccessibilityNodeInfo root = pinned != null ? null : ua.getRootInActiveWindow();
+                AccessibilityNodeInfo focus = pinned != null ? pinned : root == null ? null : focusedEditable(root);
                 boolean fresh = focus != null && focus.refresh();   // 読む前に取り直す(clearTextAt と同じ理由)
+                if (!fresh && pinnedId != null && (root = ua.getRootInActiveWindow()) != null) {
+                    // 受理の後に欄のノードが作り直された: 同じ id の欄が1つだけならそれ(clearTextAt と同じ)
+                    focus = soleEditableWithId(root, pinnedId);
+                    fresh = focus != null && focus.refresh();
+                }
+                lost = pinned != null && !fresh;
                 if (focus != null) {
                     fieldSeen = true;
                     lastRefreshOK = fresh;
                     if (!fresh) lastState = STALE_READ;
                 }
                 if (fresh) {
+                    if (unverifiableEmpty && accepted > 0) return UNVERIFIABLE_CLEAR_NOTE;
                     CharSequence remaining = focus.isShowingHintText() ? "" : focus.getText();
                     if (remaining == null || remaining.length() == 0) {
-                        return;
+                        if (accepted == 0 && isWebNumberField(focus)) unverifiableEmpty = true;
+                        if (!unverifiableEmpty) return null;
                     }
-                    lastRead = remaining.toString();
+                    lastRead = remaining == null ? "" : remaining.toString();
                     masked = focus.isPassword();
                     Bundle args = new Bundle();
                     args.putCharSequence(
@@ -1360,6 +1390,8 @@ final class InputInjector {
                     attempted = true;
                     if (focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
                         accepted++;
+                        pinned = focus;
+                        pinnedId = SnapshotBuilder.shortResourceId(focus.getViewIdResourceName());
                         lastState = "ACTION_SET_TEXT was accepted but the value is still there";
                     } else {
                         lastState = "this field does not accept ACTION_SET_TEXT (a WebView, for example)";
@@ -1370,7 +1402,7 @@ final class InputInjector {
                 android.util.Log.w(BridgeInstrumentation.TAG, "stale node while injecting text: " + e);
             }
             if (SystemClock.uptimeMillis() >= (fieldSeen ? deadline : focusDeadline)) {
-                throw new BridgeRouter.BridgeException(409, lastState + " (" + ((fieldSeen ? deadline : focusDeadline) - start) + "ms waited; "
+                throw new BridgeRouter.BridgeException(409, (lost ? LOST_WHILE_CLEARING : lastState) + " (" + ((fieldSeen ? deadline : focusDeadline) - start) + "ms waited; "
                         + failureFacts(ua, lastRead, masked, lastRefreshOK, accepted) + ")",
                         attempted ? null : BridgeRouter.INPUT_NOT_SENT_REASON);
             }
@@ -1683,6 +1715,9 @@ final class InputInjector {
                     active[i] = true;
                     int[] ids = activeIndices(active);
                     if (ids.length == 1) {
+                        // 指が0本から置く DOWN は新しいタッチ列 = downTime を取り直す。古いままだと GestureDetector が
+                        // 長押しの予約時刻(downTime + 長押し時間)を過ぎた扱いにし、短いタップが長押しになる
+                        downTime = eventTime;
                         injectTraced(ua, pointerEvent(downTime, eventTime, MotionEvent.ACTION_DOWN, ids, fingers, tSec), trace);
                     } else {
                         int idx = indexOf(ids, i);

@@ -38,10 +38,57 @@ enum DeviceInventory {
         /// 実機で、一覧(devicectl)は接続中と言うが、名指しの照会が最後まで走って届かないと答えた(`markingUnreachable`)。
         /// 推測の欄ではない: 照会の結果が `unreachable` と確定したときだけ立つ(期限切れ・起動失敗では立てない)
         var unreachable: Bool = false
+        /// この行の状態を答える一覧(simctl / devicectl / adb)が読めなかった。「起動していない」と言わない
+        var stateUnknown: Bool = false
 
         struct Bridge: Equatable {
             let port: UInt16
             let kind: String?
+        }
+    }
+
+    /// デバイスの一覧の読み口。**失敗は投げる**(空の一覧に畳むと「起動していない」「無い」が確定する)
+    struct Catalogs: Sendable {
+        var simulators: @Sendable () throws -> [SimDeviceInfo] = { try SimulatorCatalog.devices() }
+        var physicalIOS: @Sendable () throws -> [IOSPhysicalDeviceInfo] = { try IOSPhysicalDeviceCatalog.devices() }
+        var androidSerials: @Sendable () throws -> [String] = { try AndroidDeviceCatalog.connectedSerials() }
+        /// adb が入っているか。入っていない Mac(iOS だけの利用者)で、OS を名指さない一覧に「読めなかった」と言わない
+        var hasADB: @Sendable () -> Bool = { (try? AndroidDriver.findADB()) != nil }
+        var runningAVDs: @Sendable () throws -> [String: String] = { try AndroidDeviceCatalog.runningAVDs() }
+    }
+
+    /// 読み取りの失敗を覚える入れ物。文は本文の注記になる
+    struct CatalogFailures {
+        var simulators = false
+        var physicalIOS = false
+        var android = false
+        /// serial は読めたが AVD 名が引けなかった
+        var avdNames = false
+        var notes: [String] = []
+        var any: Bool { simulators || physicalIOS || android || avdNames }
+
+        mutating func read<T>(_ what: String, _ flag: WritableKeyPath<CatalogFailures, Bool>,
+                              or empty: T, _ body: () throws -> T) -> T {
+            do { return try body() } catch {
+                self[keyPath: flag] = true
+                notes.append("⚠️ could not read \(what): \(DeviceInventory.describe(error))"
+                    + " — a device missing here or shown as \"state unknown\" may be running")
+                return empty
+            }
+        }
+    }
+
+    /// 一覧が読めなかった側の「起動していない」行を「分からない」にする(純粋関数・テスト用)
+    static func markingStateUnknown(_ rows: [Row], failures: CatalogFailures) -> [Row] {
+        rows.map { row in
+            guard !row.running else { return row }
+            let unread = row.platform == "ios"
+                ? (row.physical ? failures.physicalIOS : failures.simulators)
+                : (failures.android || (failures.avdNames && !row.physical))
+            guard unread else { return row }
+            var marked = row
+            marked.stateUnknown = true
+            return marked
         }
     }
 
@@ -61,7 +108,8 @@ enum DeviceInventory {
     /// platform が不正な回で先に評価すると、呼び出し側の once 系の鍵をここで消費してしまい、
     /// 本当の初出が短縮形になる
     static func devicesText(project: String?, profile: String?, platform: String?,
-                            abbreviated: (String) -> Bool = { _ in false }) async -> String {
+                            abbreviated: (String) -> Bool = { _ in false },
+                            catalogs: Catalogs = Catalogs()) async -> String {
         guard isSupportedPlatform(platform) else {
             return "unknown platform: \(platform ?? "") (expected \"ios\" or \"android\")"
         }
@@ -69,6 +117,7 @@ enum DeviceInventory {
         let wantsAndroid = platform == nil || platform == "android"
 
         var notes: [String] = []
+        var failures = CatalogFailures()
         let lookup = resolveRoster(project: project, profile: profile, notes: &notes)
         if case .resolved(let resolved) = lookup {
             // 別の機械のデバイスはここから操作できないので落とす(CLI の ApiListDevicesCommand と同じ
@@ -85,11 +134,13 @@ enum DeviceInventory {
             var registeredRows: [Row] = []
             if wantsIOS {
                 registeredRows += await iosMachineRows(
-                    specs: local.filter { $0.platform == "ios" }.map(\.spec))
+                    specs: local.filter { $0.platform == "ios" }.map(\.spec),
+                    catalogs: catalogs, failures: &failures)
             }
             if wantsAndroid {
                 registeredRows += androidMachineRows(
-                    specs: local.filter { $0.platform == "android" }.map(\.spec))
+                    specs: local.filter { $0.platform == "android" }.map(\.spec),
+                    catalogs: catalogs, failures: &failures)
             }
 
             // **合成は profile: 無指定のときだけ**(CLI の同じ規律。profile: 指定は絞り込みの意図
@@ -98,11 +149,20 @@ enum DeviceInventory {
             var rows = registeredRows
             if profile == nil {
                 var unregisteredRows: [Row] = []
-                if wantsIOS { unregisteredRows += await iosFallbackRows() }
-                if wantsAndroid { unregisteredRows += androidFallbackRows() }
+                // 登録行で読み損ねた一覧はもう一度読むと同じ注記が二重になる
+                var again = CatalogFailures()
+                if wantsIOS { unregisteredRows += await iosFallbackRows(catalogs: catalogs, failures: &again) }
+                if wantsAndroid, platform != nil || catalogs.hasADB() { unregisteredRows += androidFallbackRows(catalogs: catalogs, failures: &again) }
+                for note in again.notes where !failures.notes.contains(note) { failures.notes.append(note) }
+                failures.simulators = failures.simulators || again.simulators
+                failures.physicalIOS = failures.physicalIOS || again.physicalIOS
+                failures.android = failures.android || again.android
+                failures.avdNames = failures.avdNames || again.avdNames
                 rows = merging(registered: registeredRows, unregistered: unregisteredRows)
             }
 
+            rows = markingStateUnknown(rows, failures: failures)
+            notes += failures.notes
             guard !rows.isEmpty else {
                 let text = noLocalDevicesText(source: resolved.label, platform: platform,
                                               allMovedAway: !movedAway.isEmpty)
@@ -122,10 +182,14 @@ enum DeviceInventory {
         }
 
         var rows: [Row] = []
-        if wantsIOS { rows += await iosFallbackRows() }
-        if wantsAndroid { rows += androidFallbackRows() }
+        if wantsIOS { rows += await iosFallbackRows(catalogs: catalogs, failures: &failures) }
+        if wantsAndroid, platform != nil || catalogs.hasADB() { rows += androidFallbackRows(catalogs: catalogs, failures: &failures) }
+        notes += failures.notes
         let header = fallbackHeader(reason: lookup.reason, abbreviated: abbreviated(lookup.reason))
-        guard !rows.isEmpty else { return ([header] + notes + ["None found."]).joined(separator: "\n") }
+        guard !rows.isEmpty else {
+            let none = failures.any ? "None listed — a device list could not be read." : "None found."
+            return ([header] + notes + [none]).joined(separator: "\n")
+        }
         return ([header] + notes + rows.map(line)).joined(separator: "\n")
     }
 
@@ -147,8 +211,10 @@ enum DeviceInventory {
     /// `--count` は該当 OS の合計台数 = 同じ機種・OS の既存デバイスを再利用し、足りない分だけ作る
     static func addDevicesHint(fleetest: String, project: String, profile: String, platform: String,
                                appID: String, count: Int) -> String {
-        "to add \(platform) devices to run profile \"\(profile)\" (now \(count)), run once:"
-            + " `\(fleetest) profile setup --project \(project) --platform \(platform) --app-id \(appID)"
+        // `--run` が無いと CLI は `<platform>-run` を作る・書き換える
+        let run = profile.contains(" ") ? "'\(profile)'" : profile
+        return "to add \(platform) devices to run profile \"\(profile)\" (now \(count)), run once:"
+            + " `\(fleetest) profile setup --project \(project) --run \(run) --platform \(platform) --app-id \(appID)"
             + " --auto-device --count <total>` (it reuses or creates devices of the same model/OS)"
     }
 
@@ -212,7 +278,8 @@ enum DeviceInventory {
     static func line(_ row: Row) -> String {
         var parts = [row.platform, row.physical ? "physical" : "virtual",
                      row.registered ? "registered" : "unregistered",
-                     row.unreachable ? "unreachable" : row.running ? "running" : "not running"]
+                     row.unreachable ? "unreachable" : row.running ? "running"
+                        : row.stateUnknown ? "state unknown" : "not running"]
         if let identifier = row.identifier {
             parts.append((row.platform == "ios" ? "udid " : "serial ") + identifier)
         }
@@ -311,18 +378,20 @@ enum DeviceInventory {
 
     /// **CLI のフラグ表記のまま出さない**: この文は FTCore(CLI 向け)から来るので
     /// 「Pick one with --project」と書いてあるが、MCP の読み手が渡せるのは `project:` 引数
-    private static func describe(_ error: Error) -> String {
+    fileprivate static func describe(_ error: Error) -> String {
         MCPMessageText.forMCP(((error as? LocalizedError)?.errorDescription ?? "\(error)")
             .replacingOccurrences(of: "\n", with: " "))
     }
 
     // MARK: - iOS
 
-    private static func iosMachineRows(specs: [DeviceSpec]) async -> [Row] {
+    private static func iosMachineRows(specs: [DeviceSpec], catalogs: Catalogs,
+                                       failures: inout CatalogFailures) async -> [Row] {
         guard !specs.isEmpty else { return [] }
-        let simDevices = (try? SimulatorCatalog.devices()) ?? []
+        let simDevices = failures.read("the simulator list (simctl)", \.simulators, or: []) { try catalogs.simulators() }
         let physicalDevices = specs.contains(where: \.isPhysical)
-            ? ((try? IOSPhysicalDeviceCatalog.devices()) ?? []) : []
+            ? failures.read("the physical iOS device list (devicectl)", \.physicalIOS, or: []) { try catalogs.physicalIOS() }
+            : []
         let live = await liveIOSBridges()
         // **名前引きを無効にする条件は「機の名前が一意でないこと」**なので、材料は実測カタログ
         // (spec ではなく)。プロファイルの表示名が違っていても、指している機の名前が同じなら
@@ -458,9 +527,11 @@ enum DeviceInventory {
     /// **どの経路からも見えず**、`udid:` を要求するエラー文が「ft_list_devices を見ろ」と言うのと
     /// 相互参照して行き止まりになる。
     /// 実行プロファイルにデバイスが無い構成では、この fallback が常用経路になる
-    private static func iosFallbackRows() async -> [Row] {
-        let simulators = ((try? SimulatorCatalog.devices()) ?? [])
-        let physical = ((try? IOSPhysicalDeviceCatalog.devices()) ?? [])
+    private static func iosFallbackRows(catalogs: Catalogs, failures: inout CatalogFailures) async -> [Row] {
+        let simulators = failures.read("the simulator list (simctl)", \.simulators, or: []) { try catalogs.simulators() }
+        let physical = failures.read("the physical iOS device list (devicectl)", \.physicalIOS, or: []) {
+            try catalogs.physicalIOS()
+        }
         guard simulators.contains(where: \.booted) || physical.contains(where: \.connected)
         else { return [] }
         return await markingUnreachableByProbe(iosFallbackRows(
@@ -513,10 +584,20 @@ enum DeviceInventory {
 
     // MARK: - Android
 
-    private static func androidMachineRows(specs: [DeviceSpec]) -> [Row] {
+    private static func connectedAndroid(catalogs: Catalogs,
+                                         failures: inout CatalogFailures) -> [AndroidSerialResolver.Device] {
+        let serials = failures.read("the Android device list (adb devices)", \.android, or: []) {
+            try catalogs.androidSerials()
+        }
+        guard !serials.isEmpty else { return [] }
+        let avds = failures.read("the running AVD names (adb)", \.avdNames, or: [:]) { try catalogs.runningAVDs() }
+        return serials.map { AndroidSerialResolver.Device(serial: $0, avd: avds[$0]) }
+    }
+
+    private static func androidMachineRows(specs: [DeviceSpec], catalogs: Catalogs,
+                                           failures: inout CatalogFailures) -> [Row] {
         guard !specs.isEmpty else { return [] }
-        let connectedSerials = AndroidSerialResolver.connectedSerials()
-        let connectedDevices = AndroidSerialResolver.describe(serials: connectedSerials)
+        let connectedDevices = connectedAndroid(catalogs: catalogs, failures: &failures)
         return specs.map { androidRow(spec: $0, connectedDevices: connectedDevices) }
     }
 
@@ -536,10 +617,9 @@ enum DeviceInventory {
                   physical: false, registered: true, bridges: [])
     }
 
-    private static func androidFallbackRows() -> [Row] {
-        let serials = AndroidSerialResolver.connectedSerials()
-        guard !serials.isEmpty else { return [] }
-        let devices = AndroidSerialResolver.describe(serials: serials)
+    private static func androidFallbackRows(catalogs: Catalogs, failures: inout CatalogFailures) -> [Row] {
+        let devices = connectedAndroid(catalogs: catalogs, failures: &failures)
+        guard !devices.isEmpty else { return [] }
         let models = AndroidSerialResolver.modelNames(serials: devices.filter { $0.avd == nil }.map(\.serial))
         return devices.map { androidFallbackRow(device: $0, model: models[$0.serial]) }
     }
@@ -547,7 +627,9 @@ enum DeviceInventory {
     /// 純粋関数(テスト用)。実機の名前は機種名(`fleetest api list-devices` と同じ)。取れなければ serial
     static func androidFallbackRow(device: AndroidSerialResolver.Device, model: String?) -> Row {
         Row(name: device.avd ?? model ?? device.serial, platform: "android", identifier: device.serial,
-            running: true, physical: device.avd == nil, registered: false, bridges: [])
+            // AVD 名が引けない回もあるので、実機かは serial の形でも見る
+            running: true, physical: device.avd == nil && !device.serial.hasPrefix("emulator-"),
+            registered: false, bridges: [])
     }
 
     // MARK: - ft_list_apps

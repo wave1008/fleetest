@@ -35,6 +35,8 @@ extension MCPServer {
         // `retakenAtElementLimitCeiling` と同じ設計)
         if webPageCeilingLatched.contains(key) {
             driver.raiseElementLimitOnNextSnapshot(BridgeAPI.maxSnapshotElementsCeiling)
+        } else if let raised = sessions[key]?.snapshotElementLimit {
+            driver.raiseElementLimitOnNextSnapshot(raised)
         }
         let native = try await driver.snapshot(bypassingCache: driver.supportsCacheBypass)
         guard !webPageCeilingLatched.contains(key), Self.needsWebPageCeiling(native) else {
@@ -65,11 +67,11 @@ extension MCPServer {
     }
 
     /// 待ちのポーリングが毎回かける要素上限(`Self.waitFor` の `elementLimit`)。
-    /// **明示指定 > ラッチ > 既定(nil)** —— `freshSnapshot` の優先順と同じにする
+    /// **明示指定 > ラッチ > 直近の ft_snapshot の上限 > 既定(nil)** —— `freshSnapshot` の優先順と同じにする
     func pollElementLimit(_ args: [String: Any]) throws -> Int? {
         if let requested = try Self.intArgument(args, "maxElements") { return requested }
         return webPageCeilingLatched.contains(Self.sessionKey(args))
-            ? BridgeAPI.maxSnapshotElementsCeiling : nil
+            ? BridgeAPI.maxSnapshotElementsCeiling : sessions[Self.sessionKey(args)]?.snapshotElementLimit
     }
 
     /// **切り詰められた web ページなら、言われる前に天井で撮り直す**

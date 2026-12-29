@@ -26,8 +26,9 @@ private enum RuntimeArgv {
     }
 
     static func build(context: String, dockerfile: String, tag: String, args: [String: String],
-                      target: String?, platform: String?, labels: [String: String]) -> [String] {
+                      target: String?, platform: String?, labels: [String: String], network: String?) -> [String] {
         var argv = ["build", "-f", dockerfile, "-t", tag]
+        if let network { argv += ["--network", network] }
         argv += sortedPairs(args, flag: "--build-arg")
         if let target { argv += ["--target", target] }
         if let platform { argv += ["--platform", platform] }
@@ -133,7 +134,9 @@ public enum DockerCommands {
     public static func volumeRemove(name: String) -> [String] { ["volume", "rm", name] }
 
     public static func imageInspectID(ref: String) -> [String] { ["image", "inspect", "--format", "{{.Id}}", ref] }
-    public static func imagePull(ref: String) -> [String] { ["pull", ref] }
+    public static func imagePull(ref: String, platform: String?) -> [String] {
+        ["pull"] + (platform.map { ["--platform", $0] } ?? []) + [ref]
+    }
     public static func imageLoad(file: String) -> [String] { ["load", "-i", file] }
     /// 1 行 1 イメージ "<repo>:<tag>\t<size>"(`RuntimeSizes.dockerImageSizes`)
     public static let imageListWithSizes = ["image", "ls", "--format", "{{.Repository}}:{{.Tag}}\t{{.Size}}"]
@@ -141,9 +144,9 @@ public enum DockerCommands {
     public static let systemDiskUsageJSON = ["system", "df", "-v", "--format", "{{json .}}"]
     public static func imageBuild(context: String, dockerfile: String, tag: String, args: [String: String] = [:],
                                   target: String? = nil, platform: String? = nil,
-                                  labels: [String: String] = [:]) -> [String] {
+                                  labels: [String: String] = [:], network: String? = nil) -> [String] {
         RuntimeArgv.build(context: context, dockerfile: dockerfile, tag: tag, args: args, target: target,
-                          platform: platform, labels: labels)
+                          platform: platform, labels: labels, network: network)
     }
 
     /// hostsFile は Apple だけが使う(Docker は内蔵 DNS)。シグネチャを揃えるために受ける。
@@ -198,7 +201,9 @@ public enum AppleContainerCommands {
 
     /// JSON が返る。ID の取り出しは呼び手。
     public static func imageInspectID(ref: String) -> [String] { ["image", "inspect", ref] }
-    public static func imagePull(ref: String) -> [String] { ["image", "pull", ref] }
+    public static func imagePull(ref: String, platform: String?) -> [String] {
+        ["image", "pull"] + (platform.map { ["--platform", $0] } ?? []) + [ref]
+    }
     public static func imageLoad(file: String) -> [String] { ["image", "load", "-i", file] }
     /// inspect と同じ JSON を全イメージぶん(`RuntimeSizes.appleImageSizes`)
     public static let imageListJSON = ["image", "ls", "--format", "json"]
@@ -206,7 +211,7 @@ public enum AppleContainerCommands {
                                   target: String? = nil, platform: String? = nil,
                                   labels: [String: String] = [:]) -> [String] {
         RuntimeArgv.build(context: context, dockerfile: dockerfile, tag: tag, args: args, target: target,
-                          platform: platform, labels: labels)
+                          platform: platform, labels: labels, network: nil)
     }
 
     /// cpus は整数に切り上げる(`-c` は個数)。hosts ファイルは `-v <file>:/etc/hosts`(`--mount` は単一ファイルを受けない)。

@@ -257,6 +257,7 @@ extension StepExecutor {
                 // 同じ状態の先頭の一致が2回続けて描かれていなかった(揺れではない)→ 同じセレクタの後ろの一致で描かれているもの
                 // (exist と同じ `visibleOtherMatch`)。状態が変わった・先頭を引けない回は置き換えない(先へ進んだ画面の別の行を掴む)
                 if let other = try await visibleOtherMatch(of: step, besides: again, in: retaken, treeSource: retakenSource,
+                                                           expectedIsUserText: step.locator?.label != nil,
                                                            expectedText: { $0.label ?? step.locator?.label ?? "" }, phase: &phase) {
                     return .use(other, retaken)
                 }

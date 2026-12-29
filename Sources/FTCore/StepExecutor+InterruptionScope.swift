@@ -10,7 +10,7 @@ extension StepExecutor {
     public struct InterruptDismissal: Sendable {
         /// 検出セレクタの要約(ステップの注記に出す文言と同じもの)
         public let key: String
-        /// このスコープで閉じた回数(注記の ×N)
+        /// このスコープで閉じた回数(注記の ×N)。0 = 押す前に自分で消えた(木だけ新しい)
         public let count: Int
         /// 整定を待って撮り直した木
         public let snapshot: SnapshotResponse
@@ -26,14 +26,18 @@ extension StepExecutor {
         var phase = PhaseAccumulator()
         let before = interruptDismissalTotal
         try? await dismissInterruption(in: &current, phase: &phase)
-        guard interruptDismissalTotal > before, let key = lastDismissedInterrupt else { return nil }
-        return InterruptDismissal(key: key, count: interruptDismissalTotal, snapshot: current)
+        let closed = interruptDismissalTotal > before
+        guard let key = closed ? lastDismissedInterrupt : interruptHandlers.first(where: {
+            goneInterruptionKeys.contains($0.key) && $0.matchDetect(in: snapshot) != nil && $0.matchDetect(in: current) == nil
+        })?.key else { return nil }
+        current = (try? await untruncated(current, bypassingCache: driver.supportsCacheBypass)) ?? current
+        return InterruptDismissal(key: key, count: closed ? interruptDismissalTotal : 0, snapshot: current)
     }
 
     /// 宣言された割り込みがこの木に写っていて、閉じるボタンもあるか(照合だけ。木は読まない・押さない)。
     /// 直前のステップで、押しても閉じなかった・届いたか分からない相手が居たら false(押し足さない。DR-136)
     public func canCloseDeclaredInterruption(in snapshot: SnapshotResponse) -> Bool {
-        !handlersSuppressed && !interruptStuck && interruptDismissUncertain == nil && interruptHandlers.contains { $0.matchDetect(in: snapshot) != nil && $0.matchDismiss(in: snapshot) != nil }
+        !handlersSuppressed && !interruptStuck && interruptDismissUncertain == nil && interruptLeftOpen == nil && interruptHandlers.contains { $0.matchDetect(in: snapshot) != nil && $0.matchDismiss(in: snapshot) != nil }
     }
 
     /// **ステップの外で対象を確かめる呼び手(ft_batch の ref)が、断られた後に**宣言された割り込みを閉じる(確かめ直すため)。覆われたままでは

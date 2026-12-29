@@ -211,36 +211,35 @@ extension RemoteRunDispatcher {
                 total = t
                 holder = h
             }
-            // 先頭なのに取れなかった = 誰かが掴んでいる。**自分の死んだディスパッチなら回収する**
+            // 取れなかった = 誰かが掴んでいる。**自分の死んだディスパッチなら回収する**(列の先頭でなくても試す ——
+            // 先頭が他の利用者だと、こちらの死んだロックを回収できるのは自分だけ)
             // (毎周試す ―― 待ち始めた時点では保持者が生きているのが普通なので初回はほぼ必ず
             // 空振りし、待っている間に保持者が死ぬことがある。判定は pid の生死だけなので
             // 毎周撃っても安い。LocalDispatchLock.acquire と同じ規律)
-            if case .held = outcome {
-                switch autoReleaseOurStaleLock(layout: layout) {
-                case .released:
-                    continue // 待機列経由で撃ち直す
-                case .keptBecauseRunIsAlive(let reason):
-                    // 向こうで run が生きているので、待てるなら待つ(待たないならそのまま落とす)。
-                    // 定型文(heldMessage)は unlock を勧めるので使わない(unlock も同じ理由で断る)
-                    guard waitLock != nil else {
-                        dequeueTicket(layout: layout, ticket: ticket)
-                        // 待機の状態を作らずに断る唯一の経路。記録は同じ形で書く(refused() と同じ意味 = 待たずに断った)
-                        DispatchRefusalReport.write(.init(limitSeconds: nil, waitedSeconds: elapsed))
-                        throw RemoteDispatchError.remoteSetupFailed(
-                            "the dispatch lock on \(host.sshTarget) belongs to an earlier dispatch of yours"
-                            + " from this Mac that is no longer running here, so it was not released:"
-                            + " \(reason)")
-                    }
-                    // 待つ理由を1回だけ言う。待機行は控えの持ち主(= もう居ない手元の pid)しか名指さないので、
-                    // 言わないと「死んだ pid を待ち続けている」ようにしか読めない
-                    if !announcedKeptLock {
-                        announcedKeptLock = true
-                        log("==> the dispatch lock on \(host.sshTarget) was left by an earlier dispatch of yours"
-                            + " whose run is still going there — waiting for it to end: \(reason)")
-                    }
-                case .notOurs:
-                    break
+            switch autoReleaseOurStaleLock(layout: layout) {
+            case .released:
+                continue // 待機列経由で撃ち直す
+            case .keptBecauseRunIsAlive(let reason):
+                // 向こうで run が生きているので、待てるなら待つ(待たないならそのまま落とす)。
+                // 定型文(heldMessage)は unlock を勧めるので使わない(unlock も同じ理由で断る)
+                guard waitLock != nil else {
+                    dequeueTicket(layout: layout, ticket: ticket)
+                    // 待機の状態を作らずに断る唯一の経路。記録は同じ形で書く(refused() と同じ意味 = 待たずに断った)
+                    DispatchRefusalReport.write(.init(limitSeconds: nil, waitedSeconds: elapsed))
+                    throw RemoteDispatchError.remoteSetupFailed(
+                        "the dispatch lock on \(host.sshTarget) belongs to an earlier dispatch of yours"
+                        + " from this Mac that is no longer running here, so it was not released:"
+                        + " \(reason)")
                 }
+                // 待つ理由を1回だけ言う。待機行は控えの持ち主(= もう居ない手元の pid)しか名指さないので、
+                // 言わないと「死んだ pid を待ち続けている」ようにしか読めない
+                if !announcedKeptLock {
+                    announcedKeptLock = true
+                    log("==> the dispatch lock on \(host.sshTarget) was left by an earlier dispatch of yours"
+                        + " whose run is still going there — waiting for it to end: \(reason)")
+                }
+            case .notOurs:
+                break
             }
             let status = DispatchWaitStatus(
                 target: host.sshTarget, position: position, total: total,
@@ -538,13 +537,16 @@ extension RemoteRunDispatcher {
                                    reportDir: String) -> LockDisposition {
         guard Self.shouldAwaitRemoteRunEnd(exitCode: exitCode, interrupted: interrupted) else { return .undecided }
         let deadline = Date().addingTimeInterval(Self.remoteRunEndWaitLimitSeconds)
+        var ended = false
         waitLoop: while Date() < deadline {
             guard let output = try? sshCapture(RemoteDispatchLock.runEndedCommand(reportDir: reportDir))
             else { break waitLoop }  // ssh 自体が通らない ―― 下の条件付き解放も同じ理由で失敗し kept 側に倒れる
-            if RemoteDispatchLock.runHasEnded(output) { break waitLoop }
+            ended = RemoteDispatchLock.runHasEnded(output)
+            if ended { break waitLoop }
             sleep(Self.remoteRunEndPollIntervalSeconds)
         }
         guard releaseLockIfRunEnded(layout: layout, reportDir: reportDir) else {
+            if ended, parentHoldsThisLock { return .endedUnderParentLock }
             logKeptDispatchLock(afterCollecting: true)
             return .kept
         }

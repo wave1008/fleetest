@@ -22,6 +22,12 @@ extension MCPServer {
     /// `StepExecutor.execute` には渡さない(効くのはその呼び出しの後続の手だけ = 呼び出しを跨がない)
     static let batchDeclarationCommands: Set<String> = ["irregularHandler", "iosAlertHandler"]
 
+    /// 掴めず空の要素を返した select(失敗ではない = DSL の select と同じ)
+    static func isEmptySelect(_ step: FlowStep, _ outcome: StepOutcome) -> Bool {
+        guard step.action == "select", outcome.selectNotFound, case .skipped = outcome.status else { return false }
+        return true
+    }
+
     static func isBatchDeclaration(_ step: FlowStep) -> Bool {
         step.action.map(batchDeclarationCommands.contains) ?? false
     }
@@ -1090,7 +1096,12 @@ extension MCPServer {
             executor.nextStepSetsPicker = nextStep?.action == "setPickerValue"
             // type の直後の pressEnter は ft_type の pressEnter と同じ扱い(前の中身が残り焦点が離れた回に、Enter を別の欄へ送らない)
             let returnFollows = plan.step.action == "type" && nextStep?.action == "pressEnter"
-            let outcome = await TypeClearFirstScope.$returnFollows.withValue(returnFollows) { await executor.execute(plan.step) }
+            // select の待ちは DSL と同じ既定(省略時は defaultTimeout)。下書きには書かれた行のまま(plan.step)を残す
+            var performed = plan.step
+            if performed.action == "select", performed.timeout == nil {
+                performed.timeout = executionDefaults(args).tunables.defaultTimeout
+            }
+            let outcome = await TypeClearFirstScope.$returnFollows.withValue(returnFollows) { await executor.execute(performed) }
             Self.splitReverseSweepPhase("step \(index + 1)", outcome)
             noteAnsweredAlerts()
             let pressedSystemAlert = systemAlertPressed.withLock { pressed in
@@ -1108,6 +1119,9 @@ extension MCPServer {
             // 追える(失敗の印 `failure` を付けて記録 = 下書きでは TODO)
             // **キーボードが出ておらず何も送らなかった hideKeyboard は記録しない**(ft_hide_keyboard と同じ答え・同じ下書き)
             let sentNothing = plan.step.action == "hideKeyboard" && executor.hideKeyboardFoundNoKeyboard
+            // **掴めなかった select は失敗でない**(DSL の select は空の要素を返して先へ進む)。下書きにも TODO にしない
+            let selectedNothing = Self.isEmptySelect(plan.step, outcome)
+            let succeeded = outcome.status.isSuccess || selectedNothing
             if !sentNothing {
                 // 座標の手は ft_tap の座標形と同じ注意書きを下書きへ残す
                 var recorded = plan.step
@@ -1119,18 +1133,18 @@ extension MCPServer {
                 if recorded.locator != nil { recorded.targetName = Self.draftTargetName(outcome.resolvedElement) }
                 var entry = InteractionLog.Entry(step: recorded, unresolved: nil, summary: plan.summary)
                 if index == firstActing { entry.retargeted = firstStepRetargeted }
-                if !outcome.status.isSuccess {
+                if !succeeded {
                     entry.failure = Self.failureReason(outcome).split(whereSeparator: \.isNewline).first.map(String.init) ?? "failed"
                 }
                 recordAction(entry, args: args)
-                if !outcome.status.isSuccess {
+                if !succeeded {
                     noteClosedDeclarations(executor.goneInterruptionKeys.union(index == firstActing ? closedBeforeFirstStep : []))
                 }
             }
             // 記録(`recordAction`)が捨てた後に書き戻す = この手が立てた印を残す
             sessions[Self.sessionKey(args), default: DeviceSession()].typedOverLeftover = executor.typedOverLeftover.value
             let refNote = index == firstActing ? (refResolutionNote ?? "") : ""
-            guard outcome.status.isSuccess else {
+            guard succeeded else {
                 let reason = Self.failureReason(outcome)
                 var coveredNote = ""
                 if let thrown = outcome.thrownDriverError { coveredNote = await coveredDriverErrorHint(thrown, args: args) }
@@ -1181,7 +1195,7 @@ extension MCPServer {
             } else {
                 pendingTypeKeyboardChecks[Self.sessionKey(args)] = nil
             }
-            var okLine = "\(index + 1). \(plan.summary) — ok (\(ms)ms\(Self.batchSweepTimeNote(totalMs: ms, outcome.reverseSweep)))" + takeClosedAlertsNote()
+            var okLine = "\(index + 1). \(plan.summary) — \(selectedNothing ? "not found (empty element, as select returns)" : "ok") (\(ms)ms\(Self.batchSweepTimeNote(totalMs: ms, outcome.reverseSweep)))" + takeClosedAlertsNote()
             if case .passedViaFallback(let locator) = outcome.status {
                 okLine += " (matched via the fallback \(locator.summary))"
             }

@@ -81,9 +81,9 @@ final class TypedEchoOCRCheckTests: XCTestCase {
     func testTheTypePathCallsTheCheck() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try SplitSource.read("Sources/FTCore/StepExecutor+Actions.swift", root: root)
-        // 打鍵の成功経路は2つ(typeDriver 経由と主経路)。どちらからも確認を呼ぶ
-        // 門(shouldCheck / shouldJudgeNothingDrawn)は typedTextDrawnFailure の中。呼び口は2つで、どちらも失敗を返す
-        XCTAssertEqual(source.components(separatedBy: "typedTextDrawnFailure(driver:").count - 1, 2)
+        // 打鍵の成功経路は3つ(typeDriver 経由・主経路・409 の回し先)。どれからも確認を呼ぶ
+        // 門(shouldCheck / shouldJudgeNothingDrawn)は typedTextDrawnFailure の中。呼び口は3つで、どれも失敗を返す
+        XCTAssertEqual(source.components(separatedBy: "typedTextDrawnFailure(driver:").count - 1, 3)
         XCTAssertEqual(source.components(separatedBy: "return StepOutcome(status: .failed(failure))").count - 1 >= 2, true)
         let wrapper = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+TypedEchoOCR.swift"), encoding: .utf8)
         XCTAssertTrue(wrapper.contains("TypedEchoOCRCheck.shouldCheck(") && wrapper.contains("TypedEchoOCRCheck.shouldJudgeNothingDrawn("))

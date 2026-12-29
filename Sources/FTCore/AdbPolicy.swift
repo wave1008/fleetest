@@ -35,14 +35,19 @@ public enum AndroidPackageNameGrammar {
 /// adb の場所(唯一の定義元。FTAndroid の `AndroidDriver.findADB` もここを引く)。
 /// 親(サンドボックスの broker)が子に代わって実行するときは、子が送ってきたパスではなくこれを使う
 public enum AdbLocator {
-    public static func adbPath(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+    public static func adbPath(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> String? {
+        // SDK の順は `AndroidSDKLocator` と同じ
         let candidates = [
             environment["ANDROID_HOME"].map { $0 + "/platform-tools/adb" },
+            environment["ANDROID_SDK_ROOT"].map { $0 + "/platform-tools/adb" },
             NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb",
             "/usr/local/bin/adb",
             "/opt/homebrew/bin/adb",
         ].compactMap { $0 }
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        return candidates.first(where: isExecutable)
     }
 
     /// adb サーバのポート(`ANDROID_ADB_SERVER_PORT`。既定 5037)

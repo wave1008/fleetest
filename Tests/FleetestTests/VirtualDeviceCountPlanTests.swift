@@ -126,4 +126,14 @@ final class VirtualDeviceCountPlanTests: XCTestCase {
         ]]
         XCTAssertEqual(try RunProfileDeviceEditor.localDeviceNames(inRunProfileObject: object, platform: "ios"), ["a"])
     }
+
+    /// `avdmanager delete avd` が固まっても create は待ち続けない
+    func testDeletingAnExistingAVDHasATimeout() throws {
+        XCTAssertEqual(VirtualDeviceFactory.avdManagerDeleteTimeoutSeconds, 60)
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/fleetest/VirtualDeviceFactory.swift"),
+                                encoding: .utf8)
+        XCTAssertTrue(source.contains("timeout: avdManagerDeleteTimeoutSeconds)"))
+    }
 }

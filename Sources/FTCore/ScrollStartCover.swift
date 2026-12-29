@@ -260,8 +260,12 @@ public enum ScrollStartCover {
         let inWindow = listsInWindow(window, in: snapshot, vertical: vertical)
         // 同じ枠の重複(入れ物と中の一覧が同じ大きさで2つの節に出る形)は1つに数える
         let distinct = inWindow.reduce(into: [FTRect]()) { if !$0.contains($1) { $0.append($1) } }
-        let lists = distinct.filter { inner in
-            !distinct.contains { outer in outer != inner && outer.contains(inner) }
+        // **包含は丸ごと**(`FTRect.contains` は中心点の判定で、内側が外側の中心を覆うと両方が消える)。
+        // 大きい順に残す = 丸めの差で互いに包含し合う2枠も1つになる
+        var lists: [FTRect] = []
+        for frame in distinct.sorted(by: { $0.width * $0.height > $1.width * $1.height })
+        where !lists.contains(where: { TapTargetGeometry.contains($0, frame) }) {
+            lists.append(frame)
         }
         return lists.count == 1 ? .confineTo(lists[0]) : .refuse(windows: own)
     }

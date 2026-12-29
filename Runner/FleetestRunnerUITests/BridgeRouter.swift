@@ -152,6 +152,14 @@ final class BridgeRouter {
 
     func handle(_ request: BridgeHTTPServer.Request) -> BridgeHTTPServer.Response {
         InterruptionGuard.shared.reset()
+        // NSException は defer を飛ばして抜ける(BridgeHTTPServer が捕まえて生き続ける)ので、前の要求が残した状態はここで戻す
+        if ResponseMeasurement.requestDepth > 0 {
+            QuiescenceWait.resetRequestState()
+            ResponseMeasurement.requestDepth = 0
+            treeHistory = StableBeforeTouch.History()
+        }
+        let notesIssues = request.method == "POST" && Self.issueNotedPaths.contains(request.path)
+        if notesIssues { UnrecordedIssues.reset() }
         // `/home` の対象は要求ごとに消す(handleHome の defer で消すと、出た後にこの関数が組む 422 の名指しが読めない)
         homeTargetApp = nil
         skipSettle = request.skipSettle
@@ -223,6 +231,9 @@ final class BridgeRouter {
             if request.method == "POST", Self.mutatingPaths.contains(request.path), !skipSettle {
                 settlePending = true
             }
+            if notesIssues, response.status == 200, let failure = UnrecordedIssues.first() {
+                response = Self.notingIssue(failure, on: response)
+            }
             // **アラートに遮られて XCTest が諦めた操作を 200 にしない**(issue は record で握りつぶされる)。
             // 422 = 「セッションはあるが今は無理」(409 は requireApp だけ = ホストが activate を撃つ)
             if let blocked = InterruptionGuard.shared.take() {
@@ -250,6 +261,16 @@ final class BridgeRouter {
             }
             return .error(Self.describingLostConnection(error, appState: app?.state, bundleID: sessionBundleID), status: 500)
         }
+    }
+
+    /// XCTest の操作は失敗しても例外を投げないので、200 の応答に失敗を注記する(打鍵は `requireSent` が 422 にする)
+    private static let issueNotedPaths: Set<String> = ["/tap", "/press", "/doubletap", "/swipe", "/drag", "/pinch", "/gesture", "/hold"]
+
+    private static func notingIssue(_ failure: String, on response: BridgeHTTPServer.Response) -> BridgeHTTPServer.Response {
+        guard var ok = try? JSONDecoder().decode(OKResponse.self, from: response.body) else { return response }
+        ok.note = [ok.note, "XCTest reported a failure while sending this gesture, so it may not have happened: \(failure)"]
+            .compactMap { $0 }.joined(separator: "; ")
+        return .json(ok)
     }
 
     /// 遮ったのが対象アプリ自身のアラートか。**両方が肯定的に読めたときだけ** true(セッションのアプリにアラートがあり、
@@ -303,6 +324,11 @@ final class BridgeRouter {
     private func handleLaunch(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(LaunchRequest.self, body)
         let target = XCUIApplication(bundleIdentifier: req.bundleID)
+        // 別のアプリはステータスバーの出し方も Web のページも違う
+        if req.bundleID != sessionBundleID {
+            statusBarBottomByScreen = [:]
+            webSliderGrab = nil
+        }
         // springboard は起動せず参照のみ(launch するとホームに飛びシステムアラートを消す。
         // ハイブリッドのフォールバックで、アプリ上に載ったシステム UI を非破壊で走査/操作するため)。
         if req.bundleID == "com.apple.springboard" {
@@ -456,7 +482,8 @@ final class BridgeRouter {
                 band = .measured(Double(bar.frame.maxY))
             }
         })
-        statusBarBottomByScreen[key] = band
+        // 読めなかった結果は控えない(次の読みで聞き直す)。横向きは帯が無いのが普通なので控える(毎回の照会を払わない)
+        if band != .unknown || screen.width > screen.height { statusBarBottomByScreen[key] = band }
         return band
     }
 
@@ -694,9 +721,14 @@ final class BridgeRouter {
         if springBoardTapWouldMissNow(bundleID: "com.apple.springboard") {
             throw refuseLandscapeSpringBoardTap()
         }
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        if let display = DisplayRouting.target(for: systemUIAnchor()) {
+            try CoordinatePinch.tap(at: point, display: display, touchSeconds: Self.doubleTapTouchDuration, systemUI: true)
+            return .json(OKResponse())
+        }
         gestureQuiescence {
             ResponseMeasurement.noteInjection()
-            coordinate(systemUIAnchor(), CGPoint(x: frame.midX, y: frame.midY)).tap()
+            coordinate(systemUIAnchor(), point).tap()
         }
         return .json(OKResponse())
     }
@@ -739,6 +771,10 @@ final class BridgeRouter {
     private func handleSystemUISwipe(_ body: Data) throws -> BridgeHTTPServer.Response {
         let req = try decode(SwipeRequest.self, body)
         let app = systemUIAnchor()
+        if let display = DisplayRouting.target(for: app) {
+            try swipeOnDisplay(req.direction, path: nil, velocity: nil, display: display, systemUI: true)
+            return .json(OKResponse())
+        }
         gestureQuiescence {
             ResponseMeasurement.noteInjection()
             switch req.direction {
@@ -1050,7 +1086,7 @@ final class BridgeRouter {
         var lastCapture: Captured?
         defer { stableWaitMs = Int(Date().timeIntervalSince(entered) * 1000) }
         if !waitForStableTree(app, threshold: threshold, since: entered, label: "stable-before-touch",
-                              whileForeground: false, onCapture: { lastCapture = $0 }) {
+                              onCapture: { lastCapture = $0 }) {
             stableWaitNote = StableBeforeTouch.capNote
             return nil
         }
@@ -1061,6 +1097,8 @@ final class BridgeRouter {
     /// 木を撮り直して引き直す)。木は待ちが木を読んで整定した回はその木(読み直さない)、それ以外は1回読む(30〜120ms)。
     /// `settle: false`(skipSettle)では待ちと一緒に省く(利用者が待たないと決めた手 = コマンドごとの無効スイッチ)。判定は `StaleRefGuard.movedSinceSnapshot`
     private func refuseIfMovedBeforeFire(_ app: XCUIApplication, ref: Int?, settled: Captured?) throws {
+        // 待ちの間に前面から外れたら、木を読まず送らずに断る(背面のアプリの読みはランナーごと落ち、座標は前面の別の画面に当たる)
+        _ = try requireForegroundAppForGesture()
         guard let ref, !skipSettle, let stored = refElements[ref] else { return }
         let fresh = settled ?? (try? captureOnce(app))
         guard StaleRefGuard.movedSinceSnapshot(stored, snapshot: Array(refElements.values), in: fresh?.elements) else { return }
@@ -1071,13 +1109,13 @@ final class BridgeRouter {
 
     /// 木が `threshold` 秒変わっていない状態まで 0.1 秒ごとに読む(`entered` から `StableBeforeTouch.waitCapSeconds` で打ち切る)。
     /// 打ち切ったら false。木の読みの失敗は「変わった」と数える(撃つのを止めない)。
-    /// `whileForeground`: 読む前に前面かを見て、外れたら読まずに false(ジェスチャーの後 = ホームのジェスチャーになるドラッグ・
-    /// 別のアプリを開く・落ちる。前面に居ないアプリの木を読むと XCTest が Tear Down してランナーごと落ちる)。その間は
-    /// `Thread.sleep` でなく run loop を回す —— 寝ている間は `app.state` が更新されない(`handleHome` と同じ)。タップの前の待ち(DR-340)は false のまま
+    /// 読む前に前面かを見て、外れたら読まずに false(ホームのジェスチャーになるドラッグ・別のアプリを開く・落ちる。
+    /// 前面に居ないアプリの木を読むと XCTest が Tear Down してランナーごと落ちる)。間は `Thread.sleep` でなく run loop を回す ——
+    /// 寝ている間は `app.state` が更新されない(`handleHome` と同じ)
     private func waitForStableTree(_ app: XCUIApplication, threshold: Double, since entered: Date, label: String,
-                                   whileForeground: Bool, onCapture: ((Captured) -> Void)? = nil) -> Bool {
+                                   onCapture: ((Captured) -> Void)? = nil) -> Bool {
         while true {
-            if whileForeground, app.state != .runningForeground {
+            if app.state != .runningForeground {
                 NSLog("[fleetest] %@: the app left the foreground — stopped reading the tree", label)
                 return false
             }
@@ -1090,11 +1128,7 @@ final class BridgeRouter {
                       StableBeforeTouch.waitCapSeconds)
                 return false
             }
-            if whileForeground {
-                RunLoop.current.run(until: Date(timeIntervalSinceNow: StableBeforeTouch.pollSeconds))
-            } else {
-                Thread.sleep(forTimeInterval: StableBeforeTouch.pollSeconds)
-            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: StableBeforeTouch.pollSeconds))
         }
     }
 
@@ -1127,7 +1161,7 @@ final class BridgeRouter {
         }
         NSLog("[fleetest] gesture: no idle notification within %.2fs — settling on the tree%@", threshold,
               Self.fakeNoIdle ? " (injected)" : "")
-        if !waitForStableTree(app, threshold: threshold, since: entered, label: "gesture (before)", whileForeground: true),
+        if !waitForStableTree(app, threshold: threshold, since: entered, label: "gesture (before)"),
            app.state != .runningForeground {
             _ = try requireForegroundAppForGesture()
         }
@@ -1135,8 +1169,7 @@ final class BridgeRouter {
         let result = try QuiescenceWait.around(skip: false, skipByDefault: true, body)
         treeHistory = StableBeforeTouch.History()
         let afterStart = Date()
-        treeSettledAfterAction = waitForStableTree(app, threshold: threshold, since: afterStart, label: "gesture (after)",
-                                                   whileForeground: true)
+        treeSettledAfterAction = waitForStableTree(app, threshold: threshold, since: afterStart, label: "gesture (after)")
         // 測る口(この経路だけ・まれ): 前の木の待ち・操作・後の木の待ちの内訳
         NSLog("[fleetest] gesture tree path: before=%.2fs action=%.2fs after=%.2fs", sent.timeIntervalSince(entered),
               afterStart.timeIntervalSince(sent), Date().timeIntervalSince(afterStart))
@@ -1191,7 +1224,8 @@ final class BridgeRouter {
         let moved = req.probeStaleRef == true ? movedBeforeFire(app, ref: req.ref, point: point) : nil
         // アプリが主画面以外の画面(Duo の内側)に出ているときは XCUICoordinate が届かない(DisplayRouting)
         if let display = DisplayRouting.target(for: app) {
-            try CoordinatePinch.tap(at: point, display: display, touchSeconds: Self.doubleTapTouchDuration)
+            try CoordinatePinch.tap(at: point, display: display, touchSeconds: Self.doubleTapTouchDuration,
+                                    systemUI: sessionBundleID == "com.apple.springboard")
             return touchResponse(hitAreaMiss: moved)
         }
         // 非公開 API が無い Xcode では下の XCUICoordinate へ縮退する。
@@ -1341,6 +1375,11 @@ final class BridgeRouter {
         // 解決する。`swipeUp(velocity: .default)` が `swipeUp()` と同一である保証は公開されておらず、
         // 未指定側(search / DSL の swipe = スイート内の大半)の挙動を確認なしに変えることになる
         let velocity = req.velocity.map { XCUIGestureVelocity($0) }
+        // 主画面以外の画面(DisplayRouting)は XCUICoordinate が届かないので合成で送る
+        if let display = DisplayRouting.target(for: app) {
+            try swipeOnDisplay(req.direction, path: req.path, velocity: req.velocity, display: display, systemUI: false)
+            return .json(OKResponse())
+        }
         // **スクロール領域を指定された場合は座標ドラッグ**(swipeUp() 系は始点を選べない)。
         // 同じ velocity なら両者の物理は一致する(2026-08-02 実測: 984.3pt 対 985.3pt)。
         // 速度未指定のときは既定速度を模倣せず**素の press-drag** にする —— 指定領域を
@@ -1403,6 +1442,10 @@ final class BridgeRouter {
     private static func landscapeDefaultSwipe(_ direction: FTSwipeDirection, frame: CGRect)
         -> (CGPoint, CGPoint)? {
         guard frame.width > frame.height else { return nil }
+        return defaultSwipePoints(direction, size: frame.size)
+    }
+
+    private static func defaultSwipePoints(_ direction: FTSwipeDirection, size frame: CGSize) -> (CGPoint, CGPoint) {
         let margin = BridgeAPI.defaultSwipeMarginRatio
         let midX = frame.width / 2
         let midY = frame.height / 2
@@ -1425,6 +1468,25 @@ final class BridgeRouter {
             return (CGPoint(x: frame.width * margin, y: midY),
                     CGPoint(x: frame.width * (1 - margin), y: midY))
         }
+    }
+
+    private func swipeOnDisplay(_ direction: FTSwipeDirection, path: FTSwipePath?, velocity: Double?,
+                                display: DisplayRouting.Target, systemUI: Bool) throws {
+        let (from, to) = path.map { (CGPoint(x: $0.fromX, y: $0.fromY), CGPoint(x: $0.toX, y: $0.toY)) }
+            ?? Self.defaultSwipePoints(direction, size: display.interfaceSize)
+        let move = velocity.map { Double(hypot(to.x - from.x, to.y - from.y)) / $0 } ?? BridgeRouter.gestureMinSeconds
+        try strokeOnDisplay(from: from, to: to, move: max(move, BridgeRouter.gestureMinSeconds), hold: 0,
+                            name: "fleetest swipe", display: display, systemUI: systemUI)
+    }
+
+    /// 主画面以外の画面への1本指の引き(押す → `move` 秒で動かす → `hold` 秒留めて離す)
+    private func strokeOnDisplay(from: CGPoint, to: CGPoint, move: TimeInterval, hold: TimeInterval, name: String,
+                                 display: DisplayRouting.Target, systemUI: Bool) throws {
+        let press = BridgeRouter.gestureMinSeconds
+        var finger: [(point: CGPoint, offset: TimeInterval)] = [(from, 0), (from, press), (to, press + move)]
+        if hold > 0 { finger.append((to, press + move + hold)) }
+        try CoordinatePinch.synthesize(fingers: [finger], name: name, orientation: .portrait,
+                                       display: display, systemUI: systemUI)
     }
 
     /// 2点間ドラッグ(座標は tap と同じポイント座標)。press=静止時間で長押し→ドラッグを再現し、
@@ -1908,7 +1970,7 @@ final class BridgeRouter {
                 }
             }
             if grabbed != nil || ((slider.value as? String) == before && isOnWebPage(want, app: app)) {
-                dragWebSlider(app, slider: slider, track: want, grabbed: grabbed, to: CGFloat(position))
+                try dragWebSlider(app, slider: slider, track: want, grabbed: grabbed, seen: webThumb != nil, to: CGFloat(position))
             }
         }
         return .json(SliderPositionResponse(position: Double(slider.normalizedSliderPosition), value: slider.value as? String))
@@ -1920,12 +1982,20 @@ final class BridgeRouter {
 
     /// Web の range は adjust で動かない: WebKit は位置の割合を答えず(常に 0)、adjust は左端から引く = つまみを掴んでいない。
     /// つまみを引く。居場所が分からない回は、値から見当を付けた所 → 帯を刻んだ所の順に、反対の端へ引いて値が変わった所で掴めたとみなす。
+    /// `seen` = 木に見えているつまみから引く回。値が変わらなくても掴めている(同じ刻みの中の位置)ので探さない(探すと端まで振る)。
     /// 掴んでいない所からの引きはページの値を変えない。どこも掴めなければ何も変わらず、呼び手が「動かない」と言う
-    private func dragWebSlider(_ app: XCUIApplication, slider: XCUIElement, track: CGRect, grabbed: CGFloat?, to position: CGFloat) {
+    private func dragWebSlider(_ app: XCUIApplication, slider: XCUIElement, track: CGRect, grabbed: CGFloat?, seen: Bool, to position: CGFloat) throws {
         func x(_ p: CGFloat) -> CGFloat { min(max(track.minX + p * track.width, track.minX + 1), track.maxX - 1) }
-        func drag(from: CGFloat, to: CGFloat) {
+        let display = DisplayRouting.target(for: app)
+        func drag(from: CGFloat, to: CGFloat) throws {
+            // 終点で短く留める = 最後の位置がページに届いてから離す
+            if let display {
+                try strokeOnDisplay(from: CGPoint(x: from, y: track.midY), to: CGPoint(x: to, y: track.midY),
+                                    move: BridgeRouter.gestureMinSeconds, hold: 0.1, name: "fleetest slider",
+                                    display: display, systemUI: false)
+                return
+            }
             QuiescenceWait.around(skip: skipSettle) {
-                // 終点で短く留める = 最後の位置がページに届いてから離す
                 coordinate(app, CGPoint(x: from, y: track.midY)).press(
                     forDuration: 0.05, thenDragTo: coordinate(app, CGPoint(x: to, y: track.midY)),
                     withVelocity: .default, thenHoldForDuration: 0.1)
@@ -1933,19 +2003,27 @@ final class BridgeRouter {
             CoordinatePinch.noteTouchEnded()
         }
         let before = slider.value as? String
-        var thumb = grabbed
-        if thumb == nil {
-            var starts = stride(from: track.minX + Self.webThumbStep / 2, to: track.maxX, by: Self.webThumbStep).map { $0 }
-            if let number = before.flatMap(Double.init), (0...100).contains(number) { starts.insert(x(CGFloat(number) / 100), at: 0) }
-            for start in starts {
-                let end = start < track.midX ? x(1) : x(0)
-                drag(from: start, to: end)
-                if (slider.value as? String) != before { thumb = end; break }
+        let target = x(position)
+        if let held = grabbed {
+            if held == target { return }
+            try drag(from: held, to: target)
+            if seen || (slider.value as? String) != before {
+                webSliderGrab = (track, slider.value as? String, target)
+                return
             }
         }
+        // ここへ来る控えは空振りした = 捨てて探し直す(残すと同じ所を引き続ける)
+        webSliderGrab = nil
+        var thumb: CGFloat?
+        var starts = stride(from: track.minX + Self.webThumbStep / 2, to: track.maxX, by: Self.webThumbStep).map { $0 }
+        if let number = before.flatMap(Double.init), (0...100).contains(number) { starts.insert(x(CGFloat(number) / 100), at: 0) }
+        for start in starts {
+            let end = start < track.midX ? x(1) : x(0)
+            try drag(from: start, to: end)
+            if (slider.value as? String) != before { thumb = end; break }
+        }
         guard let thumb else { return }
-        let target = x(position)
-        if thumb != target { drag(from: thumb, to: target) }
+        if thumb != target { try drag(from: thumb, to: target) }
         webSliderGrab = (track, slider.value as? String, target)
     }
 
@@ -2365,6 +2443,7 @@ final class BridgeRouter {
         }
         self.app = nil
         sessionBundleID = nil
+        webSliderGrab = nil
         refFrames = [:]
         refIdentity = [:]
         refElements = [:]

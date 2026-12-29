@@ -23,7 +23,7 @@ final class ServicesPortConflictTests: XCTestCase {
         let hint = ServicesPortConflict.hint(found!)
         XCTAssertTrue(hint.contains("port 8090"))
         XCTAssertTrue(hint.contains("pid 22872"))
-        XCTAssertTrue(hint.contains("`fleetest services down --project sutstore_ios --profile p`"))
+        XCTAssertTrue(hint.contains("`fleetest services down --owner-pid \(found!.lease.pid)`"))
     }
 
     func testIgnoresDeadAndNonOverlapping() {

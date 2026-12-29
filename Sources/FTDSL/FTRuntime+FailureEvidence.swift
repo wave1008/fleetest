@@ -20,6 +20,8 @@ extension FTDriveCore {
         // 失敗したら**シナリオ全体を中断**する(Shirates と同じ。scene を跨いで続行しない。
         // afterEach だけは runLifecycle(allowAfterFailure:) がこのフラグを一時解除して実行する)
         scenarioAborted = true
+        // 呼び手の渡し忘れに依存しないよう素性からも導く(登録の門で落ちた回は注記 system-alert-present が立たない)
+        let underSystemAlert = systemAlertPresent || self.executor.failureIsUnderSystemAlert(failureKind)
 
         // 失敗時のスクリーンショット+要素一覧。Android は画面凍結(白フレーム)で
         // 証跡が無効になり得るため、blank を検知したら最大3回撮り直して回復を待つ
@@ -65,7 +67,7 @@ extension FTDriveCore {
             // **アラートが前面にある失敗では、背面のアプリの要素一覧を載せない**(MCP と同じ規律 = `AlertTreeScope`):
             // 押せなかった画面の一覧を読むと「対象はあったのに撃てなかった」と原因を取り違える。システムアラートは
             // 一覧ごと伏せ(原因は失敗文言とスクショが言う)、アプリ内のアラートはその部分木だけを残す
-            let elementsText: String? = systemAlertPresent ? nil : snapshot.map { snapshot in
+            let elementsText: String? = underSystemAlert ? nil : snapshot.map { snapshot in
                 AlertTreeScope.frontInAppAlert(in: snapshot)
                     .map { SnapshotRenderer.render(AlertTreeScope.alertOnly($0, in: snapshot)) }
                     ?? SnapshotRenderer.render(snapshot)
@@ -99,7 +101,7 @@ extension FTDriveCore {
                 let index = sceneIndexForWriting()
                 record.scenes[index].failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)
                 record.scenes[index].evidenceBlank = evidenceBlank
-                record.scenes[index].failureUnderSystemAlert = systemAlertPresent
+                record.scenes[index].failureUnderSystemAlert = underSystemAlert
                 record.scenes[index].evidenceFromAppWindowOnly = shotFromAppWindowOnly.value
                 record.scenes[index].failureElements = elementsText
                 record.scenes[index].failureWithScreenOff = screenOff
@@ -109,7 +111,7 @@ extension FTDriveCore {
             // 判定は FrozenFrameJudgement(純関数)。システムアラートに覆われている間の白は
             // 凍結の証拠にしない
             if FrozenFrameJudgement.shouldMarkFrozen(evidenceBlank: evidenceBlank,
-                                                     systemAlertPresent: systemAlertPresent,
+                                                     systemAlertPresent: underSystemAlert,
                                                      capturedFromAppWindowOnly: shotFromAppWindowOnly.value,
                                                      screenOff: screenOff) {
                 markDeviceFrozen()

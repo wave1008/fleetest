@@ -1,7 +1,8 @@
 // TEST EXPLORER(VSCode拡張)の右クリック「削除」= 物理削除の実体。
 // --method 指定: その @Test メソッドの記述だけをソースから除去する。ファイルは絶対に削除しない
 //                (最後の1メソッドを消しても空クラスのまま残す)。
-// --delete-file: --file を丸ごと削除する(クラスノードの削除。1クラス1ファイル前提)。
+// --delete-file: --class を宣言している --file(.swift)を丸ごと削除する(クラスノードの削除)。同じファイルの
+//                他のクラスも消える(名前を挙げた確認は拡張が出す = workbench.delete.targetClassWithOthers)。
 // どちらも無い場合はエラー(意図しないファイル削除を防ぐため、削除対象は明示必須)。
 // 成功時は無出力で exit 0。失敗は throw(ArgumentParser が stderr に出力し非0終了。拡張が拾う)。
 // 削除後のビルドは呼び出し側(拡張)が list-scenarios 再取得で行うためここでは行わない。
@@ -42,6 +43,14 @@ struct ApiDeleteScenarioCommand: AsyncParsableCommand {
         }
         guard deleteFile else {
             throw ValidationError("nothing to delete was specified (--method for a function, --delete-file for the class)")
+        }
+        // 指されたクラスが無いファイル(古いツリー・打ち間違いのパス)は消さない
+        guard (file as NSString).pathExtension == "swift" else {
+            throw ValidationError("not a .swift file, not deleting: \(file)")
+        }
+        let source = try String(contentsOfFile: file, encoding: .utf8)
+        guard ScenarioSourceEditor.classDeclarationLine(inSource: source, className: className) != nil else {
+            throw ScenarioSourceEditError.classNotFound(className)
         }
         try FileManager.default.removeItem(atPath: file)  // クラス削除 = ファイル削除
     }

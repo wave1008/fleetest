@@ -109,7 +109,7 @@ final class TypedInputCheckRoutesTests: XCTestCase {
         func count(_ needle: String, in text: String) -> Int { text.components(separatedBy: needle).count - 1 }
         // (経路, ファイル, 入口の呼び出し, 件数)
         let routes: [(String, String, String, Int)] = [
-            ("DSL ロケータ有り: typeDriver 経路 + 主経路", "Sources/FTCore/StepExecutor+Actions+Type.swift", "await typedInputFailure(", 2),
+            ("DSL ロケータ有り: typeDriver 経路 + 主経路 + 409 の回し先", "Sources/FTCore/StepExecutor+Actions+Type.swift", "await typedInputFailure(", 3),
             ("DSL ロケータ無し: 焦点救済 + 素", "Sources/FTCore/StepExecutor+DirectActions.swift", "await typedInputFailure(", 2),
             ("DSL ロケータ無し: 打つ前の値は焦点の欄から", "Sources/FTCore/StepExecutor+DirectActions.swift", "await focusedPriorForTyping(", 1),
             ("DSL ロケータ有り: 打つ前の値", "Sources/FTCore/StepExecutor+Actions+Type.swift", "TypedInputCheck.Prior(target:", 1),

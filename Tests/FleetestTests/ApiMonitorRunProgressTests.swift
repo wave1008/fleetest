@@ -67,6 +67,14 @@ final class ApiMonitorRunProgressTests: XCTestCase {
         XCTAssertEqual(out.first?.actions, 321)
     }
 
+    func testLaneVariantIsPassedThroughFromTheLedger() {
+        let lanes = [RunProgressLane(key: "UDID-A", name: "iPhone 17-01", platform: "ios",
+                                     scenario: "05_検索", scenarioStartedAt: "2026-09-20T10:06:21Z",
+                                     expectedSeconds: nil, variant: "dark")]
+        let out = ApiMonitorCommand.monitorRuns(records: [record(lanes: lanes)], now: now, myIssuer: "bob@office")
+        XCTAssertEqual(out.first?.lanes.first?.variant, "dark")
+    }
+
     /// レーンの expectedSeconds も台帳の値をそのまま運ぶ
     func testLaneExpectedSecondsIsPassedThroughFromTheLedger() {
         let lanes = [RunProgressLane(key: "UDID-A", name: "iPhone 17-01", platform: "ios",

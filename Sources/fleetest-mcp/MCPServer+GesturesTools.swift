@@ -36,15 +36,13 @@ extension MCPServer {
         try Self.validateScrollFrameArg(args)
         let swipeDriver = try await driver(args)
         // **未指定は今までと1バイトも変えない**(全画面固定の既定経路)。
-        // **例外はキーボード表示中**: 直近の `ft_snapshot` の控えがキーボードを
-        // 申告していれば、素の driver.swipe ではなく DSL の swipe と同じ StepExecutor の
-        // "swipe" ステップへ回す(StepExecutor+Actions.swift 参照。座標の合成・fail-fast を
-        // MCP に2つ目実装しない)。**控えは古びうる方向にだけ倒す** —— 消えていれば
-        // ここを通らず素の swipe へ落ち、StepExecutor 自身の撮り直しがキーボード無しと
-        // 判定するので path は結局 nil(黙って全画面固定に戻るだけで誤動作しない)
+        // **例外はキーボード表示中**: キーボードが出ていれば、素の driver.swipe ではなく DSL の swipe と同じ StepExecutor の
+        // "swipe" ステップへ回す(StepExecutor+Actions.swift 参照。座標の合成・fail-fast を MCP に2つ目実装しない)。
+        // 控えの後に操作していればキーボードは出入りしうるので、座標の手と同じく読み直して決める(`coordinateKeyboardTree`)
         guard args["scrollFrame"] != nil else {
             let cached = lastSnapshots[Self.sessionKey(args)]
-            let keyboardUp = cached.map(KeyboardWait.isShown) == true
+            let keyboardTree = await coordinateKeyboardTree(swipeDriver, args: args)
+            let keyboardUp = keyboardTree.map(KeyboardWait.isShown) == true
             guard keyboardUp else {
                 let key = Self.sessionKey(args)
                 let modalBaseline = Self.modalWatchBaseline(cached, sessionActionCount: sessionActionCounts[key] ?? 0,
@@ -93,7 +91,7 @@ extension MCPServer {
             recordInteraction(action: "swipe", resolvedRef: nil, args: args,
                               direction: direction.rawValue)
             return text("swipe \(direction.rawValue) sent"
-                + Self.keyboardSwipeAreaNote(cached)
+                + Self.keyboardSwipeAreaNote(keyboardTree)
                 + Self.changedHint(args, otherwise: " If anything moved, the old refs are stale"
                     + " — take a fresh ft_snapshot before using any ref")
                 + waitForWithoutSnapshotAfterNote(args) + (await snapshotAfterBody(args, outsideTheAppTree: false, firstRead: executor.settledTree)))

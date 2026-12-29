@@ -55,6 +55,20 @@ final class SecretRedactorTests: XCTestCase {
         XCTAssertEqual(ScenarioEvent.decode(line: masked)?.description, "type ***")
     }
 
+    /// 数字の値が数値の欄の並びと重なっても、行は壊れない(文字列の欄だけ伏せる)
+    func testNumericFieldsAreNotReplacedInAnEventLine() throws {
+        let redactor = SecretRedactor()
+        redactor.register("1234")
+        var event = ScenarioEvent(kind: "step")
+        event.description = "type 1234"
+        event.durationMs = 41234
+        let line = redactor.redact(event.encodedChildLine())
+        let decoded = try XCTUnwrap(ScenarioEvent.decode(line: line), line)
+        XCTAssertEqual(decoded.durationMs, 41234)
+        XCTAssertEqual(decoded.description, "type ***")
+        XCTAssertEqual(redactor.redact(#"{"pin":1234}"#), #"{"pin":***}"#, "イベントでない行は従来どおり全体を置換する")
+    }
+
     /// ある値が別の値の一部でも、長い値を先に伏せて断片を残さない
     func testLongerValueIsMaskedBeforeItsSubstring() {
         let redactor = SecretRedactor()

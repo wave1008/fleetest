@@ -139,40 +139,54 @@ public enum RecordingFramePlan {
     public struct Candidate: Equatable, Sendable {
         /// "<platform>:<デバイス論理名>"
         public var worker: String
+        /// バリアントの無い run は nil。録画は (worker, variant) ごとに1本
+        public var variant: String?
         public var failed: Bool
-        public init(worker: String, failed: Bool) { self.worker = worker; self.failed = failed }
+        public init(worker: String, variant: String? = nil, failed: Bool) {
+            self.worker = worker
+            self.variant = variant
+            self.failed = failed
+        }
         var deviceName: String {
             guard let colon = worker.firstIndex(of: ":") else { return worker }
             return String(worker[worker.index(after: colon)...])
         }
+        var listName: String { variant.map { "\(deviceName) [\($0)]" } ?? deviceName }
     }
 
-    /// 選んだ候補の添字。1 台ならそれ・--device があれば worker 全体かデバイス名と一致するもの・
-    /// 無ければ失敗が 1 台だけのときそれ・それ以外は候補を挙げて断る
-    public static func selectCandidate(_ candidates: [Candidate], device: String?) throws -> Int {
+    /// 選んだ候補の添字。--device(worker 全体かデバイス名)と --variant で絞り、1 本ならそれ・
+    /// --device が無ければ失敗が 1 本だけのときそれ・それ以外は候補を挙げて断る
+    public static func selectCandidate(_ candidates: [Candidate], device: String?,
+                                       variant: String? = nil) throws -> Int {
         guard !candidates.isEmpty else {
             throw RecordingFramePlanError(message: "no recording found for this scenario")
         }
-        if let device {
-            let hits = candidates.indices.filter {
-                candidates[$0].worker == device || candidates[$0].deviceName == device
-            }
-            guard hits.count == 1 else {
-                throw RecordingFramePlanError(
-                    message: "no unique recording for device \(device.debugDescription); candidates: "
-                        + candidateList(candidates))
-            }
-            return hits[0]
+        let hits = candidates.indices.filter { index in
+            let candidate = candidates[index]
+            if let device, candidate.worker != device, candidate.deviceName != device { return false }
+            if let variant, candidate.variant != variant { return false }
+            return true
         }
-        if candidates.count == 1 { return 0 }
-        let failed = candidates.indices.filter { candidates[$0].failed }
-        if failed.count == 1 { return failed[0] }
+        if hits.count == 1 { return hits[0] }
+        if hits.isEmpty {
+            let asked = [device.map { "device \($0.debugDescription)" },
+                         variant.map { "variant \($0.debugDescription)" }].compactMap { $0 }.joined(separator: ", ")
+            throw RecordingFramePlanError(
+                message: "no recording for \(asked); candidates: " + candidateList(candidates))
+        }
+        let failed = hits.filter { candidates[$0].failed }
+        if device == nil, failed.count == 1 { return failed[0] }
+        // 絞り込みに使える指定だけを挙げる
+        var options: [String] = []
+        if Set(hits.map { candidates[$0].worker }).count > 1 { options.append("--device") }
+        if Set(hits.map { candidates[$0].variant }).count > 1 { options.append("--variant") }
+        let advice = options.isEmpty ? "" : "; pick one with " + options.joined(separator: " and ")
         throw RecordingFramePlanError(
-            message: "the scenario was recorded on \(candidates.count) devices (\(failed.count) failed);"
-                + " pick one with --device: " + candidateList(candidates))
+            message: "\(hits.count) recordings match (\(failed.count) failed)\(advice): "
+                + candidateList(hits.map { candidates[$0] }))
     }
 
     private static func candidateList(_ candidates: [Candidate]) -> String {
-        candidates.map { $0.deviceName }.joined(separator: ", ")
+        candidates.map { $0.listName }.joined(separator: ", ")
     }
 }

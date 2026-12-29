@@ -44,9 +44,11 @@ public enum PinchRegion {
                     guard let owner = topmost(at: point, in: elements) else { return false }
                     return sameContent(owner, centreOwner)
                 }) else { continue }
+                // 縦の枠は高さを幅の2倍より大きくする(向きの規則は「2倍を超えたら縦」= ちょうど2倍だと指が
+                // 確かめていない横の2点に置かれる)
                 return vertical
-                    ? FTRect(x: centreX - radius / 2, y: centreY - radius,
-                             width: radius, height: radius * 2)
+                    ? FTRect(x: centreX - radius / 4, y: centreY - radius,
+                             width: radius / 2, height: radius * 2)
                     : FTRect(x: centreX - radius, y: centreY - radius / 2,
                              width: radius * 2, height: radius)
             }

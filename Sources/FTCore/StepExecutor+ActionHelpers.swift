@@ -297,23 +297,4 @@ extension StepExecutor {
         }
         return resolved
     }
-
-    /// typeDriver で始点・終点を取り直してドラッグする(ref はブリッジごとに別名前空間なので、
-    /// typeViaTypeDriver と同じ理由で両方とも撮り直す)。解決できなければ false(呼び出し側で再スロー)。
-    func dragViaTypeDriver(_ td: AppDriver, step: FlowStep, endStep: FlowStep,
-                                   durationSeconds: Double,
-                                   phase: inout PhaseAccumulator) async throws -> Bool {
-        let clock = ContinuousClock()
-        var start = clock.now
-        let snapshot = try await td.snapshot()
-        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-        guard let (from, _) = LocatorResolver.resolve(step: step, in: snapshot),
-              let (to, _) = LocatorResolver.resolve(step: endStep, in: snapshot) else { return false }
-        start = clock.now
-        try await td.drag(fromX: from.frame.centerX, fromY: from.frame.centerY,
-                          toX: to.frame.centerX, toY: to.frame.centerY,
-                          pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: durationSeconds)
-        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-        return true
-    }
 }

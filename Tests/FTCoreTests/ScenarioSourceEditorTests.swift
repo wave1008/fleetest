@@ -263,6 +263,24 @@ final class ScenarioSourceEditorTests: XCTestCase {
     }
 
     /// 1行で閉じた func を消しても、次のメソッドは残す(同じインデントの次の `}` を自分の閉じと読まない)
+    func testRemoveMethodStripsAnAttributeFoldedOverSeveralLines() throws {
+        let src = """
+        class C {
+            func keep() { note(a,
+                               b) }
+
+            @Test("長い) 題",
+                  scenarioTimeout: 120)
+            func S0010() {
+            }
+        }
+        """
+        let result = try ScenarioSourceEditor.removeMethod(inSource: src, className: "C", method: "S0010")
+        XCTAssertFalse(result.contains("@Test"), result)
+        XCTAssertFalse(result.contains("scenarioTimeout"), result)
+        XCTAssertTrue(result.contains("b) }"), result)
+    }
+
     func testRemoveOneLineMethodKeepsTheNextMethod() throws {
         let src = "@TestClass\nclass C {\n    @Test\n    func a() { tap(\"x\") }  // 1行\n\n    @Test\n    func b() {\n        tap(\"y\")\n    }\n}\n"
         let result = try ScenarioSourceEditor.removeMethod(inSource: src, className: "C", method: "a")

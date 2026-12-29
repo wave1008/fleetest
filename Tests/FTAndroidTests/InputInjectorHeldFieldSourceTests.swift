@@ -41,7 +41,7 @@ final class InputInjectorHeldFieldSourceTests: XCTestCase {
         let typing = try slice(injector, from: "static String setTextAppendingAt(", to: "private static String refindFacts(")
         XCTAssertTrue(typing.contains("if (target == null && shortId == null && heldInFrontWindow(held, root)) {"))
         XCTAssertTrue(typing.contains("if (pinned == null && fresh) held = target;"))
-        let clearing = try slice(injector, from: "static void clearTextAt(", to: "private static final String LOST_WHILE_CLEARING")
+        let clearing = try slice(injector, from: "static String clearTextAt(", to: "private static final String LOST_WHILE_CLEARING")
         XCTAssertTrue(clearing.contains(": heldInFrontWindow(held, root) ? held"))
         // 押して別の窓(日付のダイアログ)が開いたら、点に在る焦点の無い欄を消さない・書かない
         XCTAssertTrue(typing.contains("boolean otherWindow = pinned == null && shortId == null && !mayUseRefound(held, windowBeforePress, root, target);"))
@@ -75,7 +75,7 @@ final class InputInjectorHeldFieldSourceTests: XCTestCase {
         XCTAssertTrue(injector.contains("!decoratedNode.equals(node) || !current.equals(decoratedRead)) return null;"))
         XCTAssertEqual(injector.components(separatedBy: "decorated = joinNotes(decorationNote(").count - 1, 2, "ref あり・なしの2経路")
         XCTAssertEqual(injector.components(separatedBy: "rememberDecoration(").count - 1, 3)
-        XCTAssertTrue(injector.contains("!= android.text.InputType.TYPE_CLASS_NUMBER) return \"\";"))
+        XCTAssertTrue(injector.contains("!= android.text.InputType.TYPE_CLASS_NUMBER) return false;"))
         XCTAssertEqual(injector.components(separatedBy: "webNumberFact(pinned != null ? pinned : held)").count - 1, 2,
                        "入力と消去の失敗文")
     }

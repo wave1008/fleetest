@@ -324,19 +324,22 @@ struct ApiLiveServe: AsyncParsableCommand {
                     break
                 case .rebuild:
                     // **起動し直しは「switched the driver」と同じ形**(再解決してから組み直す)。
-                    // composeDriver は in-app 側の本人確認もその内側でやり直す。**ポートが動いていたら
-                    // 追従しない** —— starter/deviceLease は元の port を見続けるので、ここで
-                    // 乗り換えると自動起動・デバイスの印との整合が崩れる(乗り換えは makeLiveDriver の
-                    // 起動時ロジックの役目で、ここでは再現しない)
+                    // composeDriver は in-app 側の本人確認もその内側でやり直す。**XCUITest が別のポートへ移って
+                    // いたら乗り換える**(run の起動し直しで in-app とポートが入れ替わる。前のドライバのままだと
+                    // 以後の全命令が種別の違うブリッジへ届く)。起動器も新しいポートで作り直す
                     let resolution = await XCUIBridgeResolver.resolve(
                         preferred: port, repoRoot: repoRoot, autoStart: false,
                         logger: { message in ConsoleOut.err("[live serve] " + message) })
-                    if resolution.endpoint.port == port,
-                       let rebuilt = try? await composeDriver(
+                    if let rebuilt = try? await composeDriver(
                            resolution: resolution, physical: physical, repoRoot: repoRoot) {
+                        let previousPort = port
                         (driver, port, primaryBridge) = rebuilt
-                        logStderr("port \(port) no longer matched \(udid) (expected the \(expectedBridge)"
-                                  + " bridge) — rebuilt the driver")
+                        if port != previousPort {
+                            starter = makeAutoStarter(port: port)
+                            await runnerHealth.reset()
+                        }
+                        logStderr("port \(previousPort) no longer matched \(udid) (expected the \(expectedBridge)"
+                                  + " bridge) — rebuilt the driver on port \(port)")
                     } else {
                         logStderr("port \(port) no longer matches \(udid) as the \(expectedBridge) bridge, but a"
                                   + " fresh resolution could not be composed for it yet — continuing with the"

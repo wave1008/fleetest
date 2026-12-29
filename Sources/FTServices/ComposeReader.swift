@@ -81,7 +81,7 @@ public enum ComposeReader {
             let isPlain = scalar.style == .plain || scalar.style == .any
             if isPlain {
                 if scalar.string == "<<" { throw ComposeRefusal.unsupportedMergeKey(path: path) }
-                if Resolver.default.resolveTag(of: node) != .str {
+                if case .string = scalarValue(node, scalar: scalar) {} else {
                     throw ComposeRefusal.nonStringKey(path: path.append(key: scalar.string))
                 }
             }
@@ -89,13 +89,16 @@ public enum ComposeReader {
         }
 
         /// 引用符つき・ブロックスカラーは常に文字列(`"8080"` は string のまま)。
+        /// Yams の既定の解決は YAML 1.1(`yes`/`on` が真偽・`33:33` が 60 進)で、文字列へ戻す欄(environment・user)の値が
+        /// 黙って変わる。真偽は true/false だけ・数は書いた表記に戻せるものだけを数にする(`0755`・`1_000`・`12:30` は文字列)
         static func scalarValue(_ node: Node, scalar: Node.Scalar) -> ComposeValue {
             guard scalar.style == .plain || scalar.style == .any else { return .string(scalar.string) }
             let name = Resolver.default.resolveTag(of: node)
             if name == .null { return .null }
-            if name == .bool, let flag = node.bool { return .bool(flag) }
-            if name == .int, let number = node.int { return .int(number) }
-            if name == .float, let number = node.float { return .double(number) }
+            if name == .bool, ["true", "True", "TRUE", "false", "False", "FALSE"].contains(scalar.string),
+               let flag = node.bool { return .bool(flag) }
+            if name == .int, let number = node.int, String(number) == scalar.string { return .int(number) }
+            if name == .float, let number = node.float, String(number) == scalar.string { return .double(number) }
             return .string(scalar.string)
         }
     }

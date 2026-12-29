@@ -41,10 +41,13 @@ final class DeviceInventoryTests: XCTestCase {
         let hint = DeviceInventory.addDevicesHint(fleetest: "/x/.build/debug/fleetest", project: "project1",
                                                   profile: "ios-run", platform: "ios",
                                                   appID: "com.sutec.mobile.ios", count: 2)
-        XCTAssertTrue(hint.contains("`/x/.build/debug/fleetest profile setup --project project1 --platform ios"
+        XCTAssertTrue(hint.contains("`/x/.build/debug/fleetest profile setup --project project1 --run ios-run --platform ios"
             + " --app-id com.sutec.mobile.ios --auto-device --count <total>`"), hint)
         XCTAssertTrue(hint.contains("(now 2)"), hint)
         XCTAssertTrue(hint.contains("\"ios-run\""), hint)
+        let spaced = DeviceInventory.addDevicesHint(fleetest: "fleetest", project: "p", profile: "my run",
+                                                    platform: "ios", appID: "a", count: 1)
+        XCTAssertTrue(spaced.contains("--run 'my run' "), spaced)
     }
 
     func testAllRunProfilesLabelNamesTheProject() {

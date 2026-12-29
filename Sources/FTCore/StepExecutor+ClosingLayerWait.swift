@@ -43,7 +43,9 @@ extension StepExecutor {
             start = clock.now
             current = try await freshSnapshot(.afterOwnMove)
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-            guard let (found, _) = LocatorResolver.resolve(step: step, in: current) else {
+            // 撃つと決めた要素を引き直す(セレクタの先頭へ乗り換えない)
+            guard let (found, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                                originalElements: snapshot.elements, in: current) else {
                 return ClosingLayerWait(element: nil, snapshot: current,
                                         note: "waited for the full-screen layer \(name) over the target to go away, and the target left the tree meanwhile")
             }

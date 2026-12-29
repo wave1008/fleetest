@@ -141,9 +141,9 @@ enum CoordinatePinch {
 
     /// 主画面以外の画面への単純なタップ(XCUICoordinate は主画面にしか届かない = DisplayRouting)。
     /// 接触時間は doubletap の1回ぶんと同じ長さ(RN の PanResponder が拾った実測値。BridgeRouter.doubleTapTouchDuration)
-    static func tap(at point: CGPoint, display: DisplayRouting.Target, touchSeconds: TimeInterval) throws {
+    static func tap(at point: CGPoint, display: DisplayRouting.Target, touchSeconds: TimeInterval, systemUI: Bool) throws {
         try send(fingers: [[(point: point, offset: 0), (point: point, offset: touchSeconds)]],
-                 name: "fleetest tap", orientation: .portrait, display: display, systemUI: false)
+                 name: "fleetest tap", orientation: .portrait, display: display, systemUI: systemUI)
     }
 
     /// 主画面への単純なタップを直接合成する(BridgeRouter.handleTap。接触時間は `tapTouchDuration`)

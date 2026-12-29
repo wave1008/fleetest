@@ -14,12 +14,28 @@ extension MCPServer {
     }
 
     /// `args` は call() が記憶した宛先を畳み込んだ後の引数。**ドライバを作らない・ブリッジへ問い合わせない**
-    /// (止めた後に手放せなければ意味が無い)。鍵は udid / serial の明示 → 記録済みの解決結果の順
+    /// (止めた後に手放せなければ意味が無い)。鍵は udid / serial の明示 → 記録済みの解決結果 →
+    /// ft_run_scenario が印を置いた台の順(プロファイルを名指した回はそのプロファイルで選んだ台だけ)。
+    /// 名指した宛先が分からないときに別の台を手放さない
     func ftReleaseDevice(_ args: [String: Any]) async throws -> [[String: Any]] {
         let explicit = ((args["udid"] as? String) ?? (args["serial"] as? String)).flatMap { $0.isEmpty ? nil : $0 }
-        guard let deviceKey = explicit ?? leaseDeviceKey(args: args) else {
-            return text("Nothing to release: this session has not driven any device matching this target.")
+        let profile = args["profile"] as? String
+        let project = (try? ScenarioHost.project(named: args["project"] as? String))?.name ?? args["project"] as? String
+        let namesAPort = args["port"] != nil && args[Self.deviceFromMemoryKey] as? Bool != true
+        let platform = args["platform"] as? String
+        let held = scenarioLeaseKeys.filter { platform == nil || $0.value.platform == platform }.keys.sorted()
+        let deviceKeys = (explicit ?? leaseDeviceKey(args: args)).map { [$0] } ?? 
+            (namesAPort ? [] : held.filter { profile == nil || (scenarioLeaseKeys[$0]?.profile == profile && scenarioLeaseKeys[$0]?.project == project) })
+        guard !deviceKeys.isEmpty else {
+            return text("Nothing to release: this session has not driven any device matching this target."
+                + (held.isEmpty ? "" : " It still holds \(held.joined(separator: ", ")) from ft_run_scenario;"
+                    + " pass that udid / serial, or no target, to release."))
         }
+        return text(deviceKeys.map(releaseDevice(key:)).joined(separator: "\n"))
+    }
+
+    private func releaseDevice(key deviceKey: String) -> String {
+        scenarioLeaseKeys[deviceKey] = nil
         // 鍵(udid / serial)を記録に持つセッションを全部手放す(同じ機がポート違いで複数あっても漏らさない)
         let sessionKeys = Set(sessions.compactMap { key, session -> String? in
             session.udid == .some(.some(deviceKey)) || session.connectedAndroidSerial == deviceKey ? key : nil
@@ -40,8 +56,8 @@ extension MCPServer {
         let otherHolder = deviceLeaseStateDir.flatMap {
             MCPDeviceLease.holderPID(stateDir: $0, key: deviceKey, excluding: [pid])
         }
-        return text(Self.releaseDeviceReply(deviceKey: deviceKey, removedLease: removed, forgotState: hadState,
-                                            otherHolderPID: otherHolder))
+        return Self.releaseDeviceReply(deviceKey: deviceKey, removedLease: removed, forgotState: hadState,
+                                       otherHolderPID: otherHolder)
     }
 
     /// 応答の文(純粋関数)。事実だけ: 何を手放したか・何に触っていないか・まだ別のセッションが持っているか

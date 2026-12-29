@@ -125,8 +125,8 @@ extension StepExecutor {
                                                                   viaXCUITest ? "fell back to XCUITest" : nil,
                                                                   (viaXCUITest ? typeDriver : driver)?.lastActionNote))
             }
-            if typeDriverGestures.contains("press") || pressFallbackLatched, let td = typeDriver,
-               try await pressViaTypeDriver(td, step: step, phase: &phase) {
+            if typeDriverGestures.contains("press") || pressFallbackLatched, let td = typeDriver {
+                try await pressViaTypeDriver(td, element: element, in: snapshot, step: step, phase: &phase)
                 bandAdvisoryIfNotCleared()
                 return StepOutcome(status: .passed, healedStep: healedStep,
                                    healedByFingerprint: healedByFingerprint,
@@ -151,7 +151,7 @@ extension StepExecutor {
                 // 「このブリッジでは不可」(501 / ルート不明 404)だけ XCUITest へ回す。
                 // 409 を含めない理由は DriverError.isBridgeIncapable 参照
                 guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
-                guard try await pressViaTypeDriver(td, step: step, phase: &phase) else { throw error }
+                try await pressViaTypeDriver(td, element: element, in: snapshot, step: step, phase: &phase)
                 bandAdvisoryIfNotCleared()
                 pressFallbackLatched = true
                 driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest", td.lastActionNote)

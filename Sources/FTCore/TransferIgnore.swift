@@ -40,6 +40,18 @@ public enum TransferIgnore {
         }
     }
 
+    /// 見つけた宣言を読めない(UTF-8 でない・権限が無い)。空として扱うと除外なしの `--delete` で受け側の宣言済みの
+    /// ファイルが消えるので、転送を始めさせない
+    public struct UnreadableError: LocalizedError, CustomStringConvertible {
+        public let path: String
+        public let reason: String
+        public var description: String {
+            "cannot read \(path) (\(reason)); not transferring, because --delete would remove the paths it protects."
+                + " Save it as UTF-8 and make sure it is readable"
+        }
+        public var errorDescription: String? { description }
+    }
+
     /// 1ファイルぶんの翻訳(純粋関数)。`directory` は転送ルートからの相対パス
     /// (ルート自身なら ""。先頭・末尾の "/" 無し)
     public static func excludePatterns(lines: [String], directory: String) -> [String] {
@@ -64,7 +76,7 @@ public enum TransferIgnore {
     /// 歩かない(`workspace/apps/` のステージング済みバンドルは数千ファイル)。見つけた順は
     /// パスの辞書順に固定する(rsync 引数が走るたびに並び替わらない)
     public static func scan(transferRoot: URL, skipTopLevel: Set<String>,
-                            skipAnywhere: Set<String>) -> Scan {
+                            skipAnywhere: Set<String>) throws -> Scan {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(at: transferRoot,
                                              includingPropertiesForKeys: [.isDirectoryKey],
@@ -90,8 +102,13 @@ public enum TransferIgnore {
         found.sort()
         var patterns: [String] = []
         for relative in found {
-            let text = (try? String(contentsOf: transferRoot.appendingPathComponent(relative),
-                                    encoding: .utf8)) ?? ""
+            let file = transferRoot.appendingPathComponent(relative)
+            let text: String
+            do {
+                text = try String(contentsOf: file, encoding: .utf8)
+            } catch {
+                throw UnreadableError(path: file.path, reason: error.localizedDescription)
+            }
             let directory = relative.hasSuffix("/" + fileName)
                 ? String(relative.dropLast(fileName.count + 1)) : ""
             patterns += excludePatterns(lines: text.components(separatedBy: .newlines),

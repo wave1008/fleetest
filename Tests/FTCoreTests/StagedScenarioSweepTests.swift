@@ -90,4 +90,44 @@ final class StagedScenarioSweepTests: XCTestCase {
         XCTAssertTrue(source.contains("waitSeconds: waitLock ?? 0"))
         XCTAssertTrue(source.contains("StagedScenarioSweep.waitUntilFree"))
     }
+
+    // MARK: - 持ち主の機械と pid
+
+    /// ランナーへ送られた置き場は、手元の pid がランナーに居なくてもビルドの掃除で消さない
+    func testAStageOwnedByAnotherMachineSurvivesTheSweep() throws {
+        let dir = try stage(owner: nil)
+        try StagedScenarioSweep.claim(stageDir: dir, pid: 4242, machine: "issuer")
+        XCTAssertFalse(StagedScenarioSweep.sweepIfAbandoned(scenariosDir: scenarios, isAlive: { _ in false },
+                                                            machine: "runner"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    /// 機械の識別子が読めない回は pid だけで決める(生きている置き場を消さない・死んでいれば消す)
+    func testAnUnreadableMachineIDFallsBackToThePid() throws {
+        for (owner, now) in [("", ""), ("", "runner"), ("issuer", "")] {
+            let dir = try stage(owner: nil)
+            try StagedScenarioSweep.claim(stageDir: dir, pid: 4242, machine: owner)
+            XCTAssertFalse(StagedScenarioSweep.sweepIfAbandoned(scenariosDir: scenarios, isAlive: { _ in true }, machine: now))
+            XCTAssertTrue(StagedScenarioSweep.sweepIfAbandoned(scenariosDir: scenarios, isAlive: { _ in false }, machine: now))
+        }
+    }
+
+    /// 同じ pid のまま実行し直した run-file(execv は defer を走らせない)は、自分の置き場を片付けて置き直せる
+    func testWaitUntilFreeClearsAStageOwnedByItsOwnPid() throws {
+        let dir = try stage(owner: getpid())
+        XCTAssertTrue(StagedScenarioSweep.waitUntilFree(scenariosDir: scenarios, waitSeconds: 0, isAlive: { _ in true }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    func testWaitUntilFreeClearsAStageLeftByAnotherMachine() throws {
+        let dir = try stage(owner: nil)
+        try StagedScenarioSweep.claim(stageDir: dir, pid: 4242, machine: "other")
+        XCTAssertTrue(StagedScenarioSweep.waitUntilFree(scenariosDir: scenarios, waitSeconds: 0, isAlive: { _ in true },
+                                                        machine: "here"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    func testTheMachineIDIsReadable() {
+        XCTAssertFalse(StagedScenarioSweep.machineID().isEmpty)
+    }
 }

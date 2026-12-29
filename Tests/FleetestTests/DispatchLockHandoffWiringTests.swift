@@ -39,7 +39,8 @@ final class DispatchLockHandoffWiringTests: XCTestCase {
         XCTAssertEqual(gated.sorted(),
                        // logKeptDispatchLock と performDispatch はロック操作ではなく「保持している」と言うかの門
                        // (親が握るロックを子が「まだ終わっていないかも・保持」と言わない。performDispatch は終わりの1行)
-                       ["acquireDispatchLock", "logKeptDispatchLock", "performDispatch", "releaseDispatchLock",
+                       // awaitRemoteRunEnd は、run の終わりを確かめたことを「親が外す」として返すだけ
+                       ["acquireDispatchLock", "awaitRemoteRunEnd", "logKeptDispatchLock", "performDispatch", "releaseDispatchLock",
                         "releaseLockIfRunEnded"],
                        "親が握っているときに飛ばす箇所が増減した(取得と解放は必ず両方)")
     }
@@ -94,11 +95,21 @@ final class DispatchLockHandoffWiringTests: XCTestCase {
         XCTAssertLessThan(acquire.lowerBound, addTask.lowerBound)
     }
 
-    /// `--fleet` は素の経路と `--split` の2つが子を起こすので、どちらも取り切ること
+    /// `--fleet` は素の経路と `--split` の2つが子を起こすので、どちらも取り切ること。`--split` は前段
+    /// (MachineFanoutFrontHalf)経由 = ビルドの前にこの Mac のロックを取る
     func testBothFleetPathsPrelock() throws {
         let text = try source("Sources/fleetest/FleetRunner.swift")
-        XCTAssertEqual(text.components(separatedBy: "prelock.acquireInOrder(").count - 1, 2,
-                       "--fleet と --fleet --split のどちらかが取り切っていない")
+        XCTAssertEqual(text.components(separatedBy: "prelock.acquireInOrder(").count - 1, 1,
+                       "--fleet(素の経路)が取り切っていない")
+        let split = try XCTUnwrap(text.range(of: "private static func runSplit("))
+        let rest = String(text[split.lowerBound...])
+        let front = try XCTUnwrap(rest.range(of: "MachineFanoutFrontHalf.run("), "--split が前段を通っていない")
+        let plan = try XCTUnwrap(rest.range(of: "try planSplit("))
+        let launch = try XCTUnwrap(rest.range(of: "addTask {"))
+        XCTAssertLessThan(front.lowerBound, plan.lowerBound, "--split がロックより前にビルドしている")
+        XCTAssertLessThan(plan.lowerBound, launch.lowerBound)
+        XCTAssertEqual(text.components(separatedBy: "ScenarioHost.build(project: project").count - 1, 1,
+                       "planSplit の外にビルドがある")
     }
 
     /// 子を起こす2経路が印を渡していること(渡さなければ親が握ったロックを子が待つ)

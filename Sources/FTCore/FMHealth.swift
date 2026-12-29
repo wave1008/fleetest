@@ -207,11 +207,12 @@ public enum FMHealth {
         }
     }
 
-    /// 拒否で skip になった撃ち直しも結果 JSON に残す
+    /// 拒否で skip になった撃ち直しも結果 JSON に残す。**全部 skip だった回も欄を残す**(`calls: 0`。
+    /// 欄ごと省くと FM を使わなかったシナリオと区別できない)
     public static func usage() -> FMUsageRecord? {
         state.withLock { st in
             let all = st.samples.values.flatMap { $0 }
-            guard !all.isEmpty || !st.retries.isEmpty else { return nil }
+            guard !all.isEmpty || !st.retries.isEmpty || st.skipped > 0 || !st.gateWaitMs.isEmpty else { return nil }
             var byKind: [String: FMKindUsage] = [:]
             for kind in Set(st.samples.keys).union(st.retries.keys) {
                 let list = st.samples[kind] ?? []

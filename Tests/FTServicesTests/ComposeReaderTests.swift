@@ -29,6 +29,15 @@ final class ComposeReaderTests: XCTestCase {
         ]))
     }
 
+    /// YAML 1.1 の真偽値・60進数・8進数は compose.yaml に書いた表記のまま文字列で読む
+    func testPlainScalarsKeepTheirSpelling() throws {
+        for text in ["yes", "no", "on", "off", "NO", "33:33", "12:30", "0755"] {
+            XCTAssertEqual(try read("v: \(text)\n").get(),
+                           .map([ComposeMapEntry(key: "v", value: .string(text))]), text)
+        }
+        XCTAssertEqual(try read("on: 1\n").get(), .map([ComposeMapEntry(key: "on", value: .int(1))]))
+    }
+
     func testDuplicateKeyIsRefused() {
         // 重複は Yams が構文解析で断る = path はキー名だけ(親の "b." は付かない)
         XCTAssertEqual(refusal("a: 1\nb:\n  c: 1\n  c: 2\n"), .duplicateKey(path: ComposePath("c")))

@@ -101,10 +101,17 @@ public final class SecretRedactor: Sendable {
         return values
     }
 
-    /// 登録済みの値を `***` へ。登録が無ければ入力をそのまま返す
+    /// 登録済みの値を `***` へ。登録が無ければ入力をそのまま返す。
+    /// イベントの JSON の行は**文字列の値の中だけ**を置換する(数値の欄に置換が当たると `4***` になって行が復号できず、
+    /// ステップの記録や合否の報告が消える)
     public func redact(_ text: String) -> String {
         let list = forms.withLock { $0 }
         guard !list.isEmpty else { return text }
+        guard Self.isEventLine(text) else { return replaced(text, forms: list) }
+        return Self.mappingStringValues(text) { replaced($0, forms: list) }
+    }
+
+    private func replaced(_ text: String, forms list: [String]) -> String {
         var out = text
         for form in list where out.contains(form) { out = out.replacingOccurrences(of: form, with: Self.mask) }
         for (_, pattern) in loosePatterns.withLock({ $0 }) {
@@ -113,6 +120,41 @@ public final class SecretRedactor: Sendable {
             out = pattern.stringByReplacingMatches(in: out, range: range, withTemplate: Self.mask)
         }
         return out
+    }
+
+    /// `kind` を持つ JSON のオブジェクト1つだけの行か(NDJSON のイベント)
+    private static func isEventLine(_ text: String) -> Bool {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard body.hasPrefix("{"), body.hasSuffix("}"),
+              let object = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]
+        else { return false }
+        return object["kind"] is String
+    }
+
+    /// 有効な JSON の文字列の値(キーは除く)の引用符の内側へ `transform` を掛ける。他の部分はそのまま
+    private static func mappingStringValues(_ json: String, _ transform: (String) -> String) -> String {
+        let bytes = Array(json.utf8)
+        let quote = UInt8(ascii: "\""), backslash = UInt8(ascii: "\\"), colon = UInt8(ascii: ":")
+        var out: [UInt8] = []
+        var index = 0
+        while index < bytes.count {
+            guard bytes[index] == quote else { out.append(bytes[index]); index += 1; continue }
+            var end = index + 1
+            while end < bytes.count, bytes[end] != quote { end += bytes[end] == backslash ? 2 : 1 }
+            guard end < bytes.count else { out += bytes[index...]; break }
+            var next = end + 1
+            while next < bytes.count, bytes[next] == UInt8(ascii: " ") { next += 1 }
+            let inner = bytes[(index + 1)..<end]
+            out.append(quote)
+            if next < bytes.count, bytes[next] == colon {
+                out += inner
+            } else {
+                out += Array(transform(String(decoding: inner, as: UTF8.self)).utf8)
+            }
+            out.append(quote)
+            index = end + 1
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// テスト用: 登録を空にする

@@ -343,7 +343,7 @@ struct Doctor: AsyncParsableCommand {
                 }
             }
         } else {
-            ConsoleOut.out("⚠️ adb not found (set ANDROID_HOME if you use Android)")
+            ConsoleOut.out("⚠️ adb not found (set ANDROID_HOME or ANDROID_SDK_ROOT if you use Android)")
         }
 
         // 何が赤かったかは上の行がそのまま持っているので、ここでは数だけ添えて非0で抜ける

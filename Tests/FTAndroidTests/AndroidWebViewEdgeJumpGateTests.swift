@@ -1,6 +1,7 @@
 // CDP の端送り(`AndroidWebViewDOM.shouldJumpToEdge` / `ScrollJump`)の門。
 // 木に webView が無いのに撃つと、保持された裏の WebView を動かして true を返し、ネイティブのリストが送られない。
 
+import FTCore
 import JavaScriptCore
 import XCTest
 @testable import FTAndroid
@@ -25,13 +26,37 @@ final class AndroidWebViewEdgeJumpGateTests: XCTestCase {
     /// 名指しの枠(`path`)・切るスイッチでは使わない
     func testTheBrowserUsesItsOwnSocketAndAppsKeepTheirs() {
         func route(_ package: String, hasPath: Bool = false, browser: Bool = true, app: Bool = true) -> AndroidWebViewDOM.Route? {
-            AndroidWebViewDOM.edgeJumpRoute(package: package, hasPath: hasPath, browserDOMEnabled: browser, appWebViewDOMEnabled: app)
+            let path = hasPath ? FTSwipePath(fromX: 50, fromY: 80, toX: 50, toY: 20) : nil
+            return AndroidWebViewDOM.edgeJumpRoute(package: package, path: path, webViewFrame: FTRect(x: 0, y: 0, width: 100, height: 100),
+                                                   browserDOMEnabled: browser, appWebViewDOMEnabled: app)
         }
         XCTAssertEqual(route("com.android.chrome"), .browser(socket: "chrome_devtools_remote"))
         XCTAssertNil(route("com.android.chrome", hasPath: true))
         XCTAssertNil(route("com.android.chrome", browser: false))
         XCTAssertEqual(route("com.example", hasPath: true, browser: false), .appWebView)
         XCTAssertNil(route("com.example", app: false))
+    }
+
+    /// アプリ内 WebView は、名指しの枠が WebView そのもののときだけページを飛ばす(外の一覧・ページの中の枠は指で払う)
+    func testAnAppWebViewJumpsOnlyWhenTheNamedFrameIsTheWebViewItself() {
+        let webView = FTRect(x: 0, y: 1000, width: 1000, height: 800)
+        func route(_ path: FTSwipePath?, webView frame: FTRect? = webView) -> AndroidWebViewDOM.Route? {
+            AndroidWebViewDOM.edgeJumpRoute(package: "com.example", path: path, webViewFrame: frame,
+                                            browserDOMEnabled: true, appWebViewDOMEnabled: true)
+        }
+        func path(y: Double, region: FTRect?) -> FTSwipePath {
+            FTSwipePath(fromX: 500, fromY: y, toX: 500, toY: y - 200, region: region)
+        }
+        XCTAssertEqual(route(nil), .appWebView)
+        XCTAssertEqual(route(path(y: 1700, region: webView)), .appWebView)
+        XCTAssertNil(route(path(y: 800, region: FTRect(x: 0, y: 0, width: 1000, height: 1000))), "WebView の外の一覧")
+        XCTAssertNil(route(path(y: 1400, region: FTRect(x: 0, y: 1100, width: 1000, height: 300))), "ページの中の枠")
+        XCTAssertEqual(route(path(y: 1400, region: nil)), .appWebView)
+        XCTAssertNil(route(path(y: 800, region: nil)))
+        XCTAssertNil(route(path(y: 1400, region: webView), webView: nil))
+        var keyboardOnly = path(y: 800, region: nil)
+        keyboardOnly.onlyAvoidsKeyboard = true
+        XCTAssertEqual(route(keyboardOnly), .appWebView)
     }
 
     /// 「none」(スクロール余地なし)は手段の無効化ではない = `.unavailable` と別の値

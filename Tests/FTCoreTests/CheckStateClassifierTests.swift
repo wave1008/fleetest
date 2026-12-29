@@ -222,6 +222,27 @@ final class CheckStateClassifierTests: XCTestCase {
         XCTAssertTrue(VisionClassifier.describe(model.mismatches[0]).contains("is classified as"))
     }
 
+    /// 点検が当てにならないモデル(全見本に同じ答え)は読み直すが、上限で控える = 待ちの各周で全見本の推論を払い続けない
+    func testAnInconclusiveModelIsReloadedOnlyAFewTimes() throws {
+        XCTAssertEqual(VisionClassifier.maxInconclusiveLoads, 3)
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = CheckStateClassifier.directory(projectRoot: root)
+        for label in ["[ON]", "[OFF]"] {
+            for old in try FileManager.default.contentsOfDirectory(at: dir.appendingPathComponent(label), includingPropertiesForKeys: nil) {
+                try FileManager.default.removeItem(at: old)
+            }
+            for i in 0..<2 {
+                try Self.checkboxPNG(on: true, shift: 4).write(to: dir.appendingPathComponent("\(label)/same\(i).png"))
+            }
+        }
+        let set = try XCTUnwrap(try VisionClassifier.trainingSet(at: dir))
+        let cache = CheckStateClassifier.cacheDirectory(projectRoot: root)
+        let loads = try (0..<4).map { _ in try VisionClassifier.loadBlocking(set, cacheDirectory: cache) }
+        XCTAssertFalse(loads[0] === loads[1], "一時的な失敗かもしれない間は読み直す")
+        XCTAssertTrue(loads[2] === loads[3], "上限の後も読み直している")
+    }
+
     /// 実行器は読み込んだモデルの取り違えを覚える(FTRuntime がシナリオ終了時に警告する元)
     func testExecutorRemembersTheSelfCheckMismatches() async throws {
         let root = try Self.makeProject()
@@ -601,6 +622,10 @@ final class CheckStateClassifierTests: XCTestCase {
         let root = try Self.makeProject()
         defer { try? FileManager.default.removeItem(at: root) }
         let set = try XCTUnwrap(try VisionClassifier.trainingSet(at: CheckStateClassifier.directory(projectRoot: root)))
+        XCTAssertTrue(VisionClassifier.isDegenerate(answers: ["[ON]", "[ON]", "[ON]"], labelCount: 2))
+        XCTAssertTrue(VisionClassifier.isDegenerate(answers: [nil, nil], labelCount: 2))
+        XCTAssertFalse(VisionClassifier.isDegenerate(answers: ["[ON]", "[OFF]"], labelCount: 2))
+        XCTAssertFalse(VisionClassifier.isDegenerate(answers: ["[ON]", "[ON]"], labelCount: 1))
         let controls = VisionClassifier.controlSamples(set, excluding: [])
         XCTAssertEqual(controls.map(\.label), ["[OFF]", "[ON]"])
         let skipFirstOff = VisionClassifier.controlSamples(set, excluding: [

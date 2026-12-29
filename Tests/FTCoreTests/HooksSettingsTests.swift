@@ -71,6 +71,7 @@ final class HooksSettingsTests: XCTestCase {
         XCTAssertEqual(overlap("/ws/scripts"), expected("/ws/scripts"))
         XCTAssertEqual(overlap("/ws/scripts/sub"), expected("/ws/scripts/sub"))
         XCTAssertEqual(overlap("/ws"), expected("/ws"))
+        XCTAssertEqual(overlap("/"), expected("/"))
     }
 
     func testDisjointEntriesPass() throws {

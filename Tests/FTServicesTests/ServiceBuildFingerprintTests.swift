@@ -44,6 +44,7 @@ final class ServiceBuildFingerprintTests: XCTestCase {
     func testArgAddedChanges() { assertChanges({ $0.args["C"] = "3" }, "arg added") }
     func testTargetChanges() { assertChanges({ $0.target = "dev" }, "target") }
     func testPlatformChanges() { assertChanges({ $0.platform = "linux/amd64" }, "platform") }
+    func testBuildNetworkChanges() { assertChanges({ $0.network = "none" }, "network") }
     func testTargetNilVsEmptyDiffer() {
         var a = base(); a.target = nil
         var b = base(); b.target = ""

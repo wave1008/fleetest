@@ -510,6 +510,20 @@ final class BlankWorkerRecoveryTests: XCTestCase {
         XCTAssertTrue(result.repaired.isEmpty, "戻らなかった台を repaired に出している")
     }
 
+    /// 張り直しで一覧から落ちた凍結デバイスは「回復」でなく除外
+    func testDeviceDroppedByTheRecoveryIsExcluded() async {
+        let lines = LockedBox<[String]>([])
+        let result = await BlankWorkerTriage.excludeBlankScreenWorkers(
+            [Self.worker("dead", frozen: true), Self.worker("ok", frozen: false)],
+            recover: { _, _ in [Self.worker("ok", frozen: false)] },
+            sleep: noTriageSleep, log: { line in lines.mutate { $0.append(line) } })
+        XCTAssertEqual(result.excluded, ["dead"])
+        XCTAssertEqual(result.excludedCauses, ["dead": .deviceGone])
+        XCTAssertEqual(result.workers.map(\.label), ["ok"])
+        XCTAssertTrue(result.repaired.isEmpty)
+        XCTAssertFalse(lines.value.contains { $0.contains("all lanes") }, "\(lines.value)")
+    }
+
     /// 回復手段が無い(nil)なら**即座に外す**(無駄な再試行をしない)
     func testNoRecoveryMeansImmediateExclusion() async {
         let recoverCalls = LockedBox(0)

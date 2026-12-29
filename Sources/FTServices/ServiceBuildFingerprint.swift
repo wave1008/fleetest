@@ -29,13 +29,15 @@ public struct FingerprintInputs: Sendable, Equatable {
     public var args: [String: String]
     public var target: String?
     public var platform: String?
+    public var network: String?
     public init(files: [FileFact], dockerfileContents: String, args: [String: String] = [:],
-                target: String? = nil, platform: String? = nil) {
+                target: String? = nil, platform: String? = nil, network: String? = nil) {
         self.files = files
         self.dockerfileContents = dockerfileContents
         self.args = args
         self.target = target
         self.platform = platform
+        self.network = network
     }
 }
 
@@ -54,6 +56,8 @@ public enum ServiceBuildFingerprint {
             parts += [k, inputs.args[k] ?? ""]
         }
         parts += optional("target", inputs.target) + optional("platform", inputs.platform)
+        // 宣言があるときだけ混ぜる(無い構成の指紋を変えない)
+        if let network = inputs.network { parts += ["network", network] }
         let digest = SHA256.hash(data: Data(parts.joined(separator: sep).utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }

@@ -63,17 +63,23 @@ enum RemoteDeviceFanout {
                     // 同じ rsync 引数(RemoteTransferPlan)を使う = 転送の規則を二重に持たない
                     if let project, let failure = RemoteProjectSync.run(project: project, machine: machine) {
                         relay(logLine("❌ \(failure)"))
+                        relay(machineFailedLine(machine: machine, error: failure))
                         return
                     }
                     let args = childArgs(subcommand: subcommand, machine: machine, project: project,
                                          profile: profile, extraArgs: extraArgs + (machineArgs[machine] ?? []))
-                    await runChild(args: args, machine: machine,
-                                   formatSpawnFailure: { logLine("❌ \(machine): \($0)") },
-                                   relay: { line in
-                                       if let out = machineStamped(line: line, machine: machine) {
-                                           relay(out)
-                                       }
-                                   })
+                    let sawFinished = LockedValue(false)
+                    let outcome = await runChild(args: args, machine: machine,
+                                                 formatSpawnFailure: { logLine("❌ \(machine): \($0)") },
+                                                 relay: { line in
+                                                     if isFinishedLine(line) { sawFinished.withLock { $0 = true } }
+                                                     if let out = machineStamped(line: line, machine: machine) {
+                                                         relay(out)
+                                                     }
+                                                 })
+                    if let error = unreportedFailure(outcome, sawFinished: sawFinished.withLock { $0 }) {
+                        relay(machineFailedLine(machine: machine, error: error))
+                    }
                 }
             }
         }
@@ -124,9 +130,14 @@ enum RemoteDeviceFanout {
         await withTaskGroup(of: Void.self) { group in
             for machine in machines {
                 group.addTask {
-                    await runChild(args: sweepChildArgs(machine: machine, force: force), machine: machine,
-                                   formatSpawnFailure: { "❌ \($0)" },
-                                   relay: { relay("[\(machine)] \($0)") })
+                    let outcome = await runChild(args: sweepChildArgs(machine: machine, force: force),
+                                                 machine: machine,
+                                                 formatSpawnFailure: { "❌ \($0)" },
+                                                 relay: { relay("[\(machine)] \($0)") })
+                    // 子の出力はプレーンテキストで終端の行が無い = 終了コードだけが失敗を知らせる
+                    if let error = unreportedFailure(outcome, sawFinished: false) {
+                        relay("❌ \(machine): \(error)")
+                    }
                 }
             }
         }
@@ -167,6 +178,39 @@ enum RemoteDeviceFanout {
         return String(decoding: encoded, as: UTF8.self)
     }
 
+    /// 子が締めた(`finished`)行か。ok:false は `machineStamped` が `machineFailed` に移すので、
+    /// この行があった子には親から重ねて失敗を言わない
+    static func isFinishedLine(_ line: String) -> Bool {
+        guard let data = line.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return false }
+        return object["kind"] as? String == "finished"
+    }
+
+    enum ChildOutcome: Equatable {
+        case spawnFailed(String)
+        case exited(Int32)
+    }
+
+    /// 子が自分で言わなかった失敗の理由(nil = 言うことは無い)。`remote exec` は届かない・ランナー側の
+    /// 用意が無いとき stderr に書いて非ゼロで終わるだけで、stdout に `finished` を出さない
+    static func unreportedFailure(_ outcome: ChildOutcome, sawFinished: Bool) -> String? {
+        switch outcome {
+        case .spawnFailed(let reason): return reason
+        case .exited(let status):
+            guard status != 0, !sawFinished else { return nil }
+            return "remote exec exited with status \(status) without reporting a result (see the output log)"
+        }
+    }
+
+    static func machineFailedLine(machine: String, error: String) -> String {
+        let object = ["kind": "machineFailed", "machine": machine, "error": error]
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// NDJSON の log 行(中継経路に流すので JSON で作る)
     static func logLine(_ message: String) -> String {
         let encoder = JSONEncoder()
@@ -183,7 +227,7 @@ enum RemoteDeviceFanout {
     ///   掃討の出力へ生の JSON が混ざる
     private static func runChild(args: [String], machine: String,
                                  formatSpawnFailure: @escaping @Sendable (String) -> String,
-                                 relay: @escaping @Sendable (String) -> Void) async {
+                                 relay: @escaping @Sendable (String) -> Void) async -> ChildOutcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: RemoteProjectSync.selfBinaryPath())
         process.environment = ParentDeathWatch.childEnvironment()
@@ -198,8 +242,9 @@ enum RemoteDeviceFanout {
         do {
             try process.run()
         } catch {
-            relay(formatSpawnFailure("cannot start the fan-out child: \(error.localizedDescription)"))
-            return
+            let reason = "cannot start the fan-out child: \(error.localizedDescription)"
+            relay(formatSpawnFailure(reason))
+            return .spawnFailed(reason)
         }
 
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -227,6 +272,7 @@ enum RemoteDeviceFanout {
             }
             thread.start()
         }
+        return .exited(process.terminationStatus)
     }
 
 }

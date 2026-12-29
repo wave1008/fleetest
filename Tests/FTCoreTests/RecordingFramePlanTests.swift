@@ -101,6 +101,18 @@ final class RecordingFramePlanTests: XCTestCase {
         }
     }
 
+    /// 同じデバイスで走ったバリアントは --variant で選ぶ(--device だけでは分けられない)
+    func testVariantsOnOneDeviceAreSelectedByVariant() throws {
+        let c = [RecordingFramePlan.Candidate(worker: "ios:A", variant: "light", failed: false),
+                 RecordingFramePlan.Candidate(worker: "ios:A", variant: "dark", failed: false)]
+        XCTAssertEqual(try RecordingFramePlan.selectCandidate(c, device: nil, variant: "dark"), 1)
+        XCTAssertEqual(try RecordingFramePlan.selectCandidate(c, device: "A", variant: "light"), 0)
+        XCTAssertThrowsError(try RecordingFramePlan.selectCandidate(c, device: "A")) {
+            let m = ($0 as? RecordingFramePlanError)?.message ?? ""
+            XCTAssertTrue(m.contains("--variant") && m.contains("A [light], A [dark]"), m)
+        }
+    }
+
     /// 既定値はリテラルで固定する(差し替え口で値を渡すテストだけだと、既定を戻す変更が緑のまま通る)
     func testDefaultsArePinned() {
         XCTAssertEqual(RecordingFramePlan.defaultSecondsBefore, 5)

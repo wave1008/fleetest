@@ -126,11 +126,12 @@ enum InAppWebViewDOM {
         return first
     }
 
-    /// 欄を押す直前: 押す点(窓の座標)の要素と今の焦点をページに覚えさせる。false = 押す点に要素が無い(焦点は確かめない)/ nil = 答えが返らない
+    /// 欄を押す直前: 押す点(画面の座標)の要素と今の焦点をページに覚えさせる。false = 押す点に要素が無い(焦点は確かめない)/ nil = 答えが返らない
     static func markFocusTarget(webView: WKWebView, at point: CGPoint) -> Bool? {
         guard !disabled else { return false }
         return evaluate(webView) {
-            let local = webView.convert(point, from: nil), scroller = webView.scrollView
+            let inWindow = webView.window?.convert(point, from: nil as UIWindow?) ?? point
+            let local = webView.convert(inWindow, from: nil), scroller = webView.scrollView
             return WebViewDOM.markFocusTargetJavaScript(
                 x: Double(local.x), y: Double(local.y), zoomScale: Double(scroller.zoomScale),
                 contentOffsetX: Double(scroller.contentOffset.x), contentOffsetY: Double(scroller.contentOffset.y))
@@ -239,7 +240,8 @@ enum InAppWebViewDOM {
             let local = WebViewDOM.localRect(node, viewport: viewport)
             // ローカル → 画面。convert は親階層の transform も含めて正しく写す
             func onScreen(_ box: FTRect) -> CGRect {
-                webView.convert(CGRect(x: box.x + origin.x, y: box.y + origin.y, width: box.width, height: box.height), to: nil)
+                InAppSnapshot.screenRect(CGRect(x: box.x + origin.x, y: box.y + origin.y, width: box.width, height: box.height),
+                                         in: webView)
             }
             let frame = onScreen(local)
             let whole = node.whole.map {
@@ -276,8 +278,8 @@ enum InAppWebViewDOM {
 
         let covered = (payload.covered ?? []).map { text -> ElementInfo in
             let local = WebViewDOM.localRect(x: text.x, y: text.y, width: text.width, height: text.height, viewport: viewport)
-            let frame = webView.convert(CGRect(x: local.x + origin.x, y: local.y + origin.y,
-                                               width: local.width, height: local.height), to: nil)
+            let frame = InAppSnapshot.screenRect(CGRect(x: local.x + origin.x, y: local.y + origin.y,
+                                                        width: local.width, height: local.height), in: webView)
             return ElementInfo(ref: 0, type: "staticText", identifier: nil, label: text.label, value: nil, placeholder: nil, enabled: true,
                                frame: FTRect(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height),
                                depth: 0, web: true)

@@ -403,6 +403,10 @@ static NSString *ftResolveAdbPath(NSString *cliAdb) {
     if (androidHome.length > 0) {
         [candidates addObject:[androidHome stringByAppendingPathComponent:@"platform-tools/adb"]];
     }
+    NSString *sdkRoot = env[@"ANDROID_SDK_ROOT"];
+    if (sdkRoot.length > 0) {
+        [candidates addObject:[sdkRoot stringByAppendingPathComponent:@"platform-tools/adb"]];
+    }
     NSString *home = env[@"HOME"];
     if (home.length > 0) {
         [candidates addObject:[home stringByAppendingPathComponent:@"Library/Android/sdk/platform-tools/adb"]];

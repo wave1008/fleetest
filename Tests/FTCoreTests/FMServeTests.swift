@@ -233,6 +233,16 @@ final class FMServeTests: XCTestCase {
         }
     }
 
+    /// MCP の `ft_run_scenario` は run の共通入口を通らないので、自分で用意する
+    func testMCPScenarioRunEnsuresTheFMProcess() throws {
+        let path = "Sources/fleetest-mcp/MCPServer+ScenarioTools.swift"
+        let text = try source(path)
+        let needed = try XCTUnwrap(text.range(of: "FMServeHost.needed(fmTextVisibilityCheck: exec.fm"), path)
+        let ensure = try XCTUnwrap(text.range(of: "await FMServeHost.ensureRunning"), path)
+        let run = try XCTUnwrap(text.range(of: "await ScenarioHost.run(", range: ensure.upperBound..<text.endIndex), path)
+        XCTAssertLessThan(needed.lowerBound, run.lowerBound, path)
+    }
+
     /// シナリオのプロセスへソケットを渡し、サンドボックスがその接続を許す(どちらかが欠けると FM の検証が黙って skip になる)
     func testScenarioProcessesGetTheSocketAndThePermission() throws {
         XCTAssertTrue(try source("Sources/FTCore/ScenarioHost.swift")

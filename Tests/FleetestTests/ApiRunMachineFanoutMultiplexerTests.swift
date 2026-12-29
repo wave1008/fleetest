@@ -264,6 +264,7 @@ final class ApiRunMachineFanoutMultiplexerTests: XCTestCase {
         XCTAssertEqual(finished["passed"] as? Bool, false)
 
         XCTAssertEqual(mux.totalFailed, 1, "B.S1 は完了済みなので合成されない")
+        XCTAssertEqual(mux.totalPassed, 1, "runFinished を出さずに終わった子が終えた分も数える")
     }
 
     func testChildExitWithAllScenariosFinishedSynthesizesNothing() {
@@ -283,5 +284,25 @@ final class ApiRunMachineFanoutMultiplexerTests: XCTestCase {
         XCTAssertEqual(mux.totalFailed, 0, "キャンセルの経路では失敗を合成しない")
         _ = mux.childExited(1, exitCode: 0)
         XCTAssertEqual(mux.unfinishedTotal, 2, "合成する経路でも数える")
+    }
+
+    /// 子の runFinished があるときは二重に数えない。振り直しで取り消した終了は、子が死ねば未完了
+    func testTalliesAreNotDoubleCountedAndRequeuedResultsAreNotCounted() {
+        let units = ["A.S1", "A.S2"].map { ScenarioUnitKey(id: $0, variant: nil) }
+        var mux = MachineFanoutMultiplexer(groupMachines: [nil, "M1Max"], assignedUnits: [units, units])
+        _ = mux.ingest(childIndex: 0, line: #"{"kind":"scenarioFinished","scenario":"A.S1","passed":true}"#)
+        _ = mux.ingest(childIndex: 0, line: #"{"kind":"runFinished","passed":1,"failed":0,"skipped":0}"#)
+        _ = mux.childExited(0, exitCode: 0, assigned: [units[0]])
+        XCTAssertEqual(mux.totalPassed, 1)
+
+        _ = mux.ingest(childIndex: 1, line: #"{"kind":"scenarioFinished","scenario":"A.S1","passed":false}"#)
+        _ = mux.ingest(childIndex: 1, line:
+            #"{"kind":"scenarioRequeued","scenario":"A.S1","worker":"ios:x","reason":"r","attempt":1,"limit":2}"#)
+        _ = mux.ingest(childIndex: 1, line:
+            #"{"kind":"scenarioFinished","scenario":"A.S2","passed":false,"notApplicableReason":"n"}"#)
+        _ = mux.childExited(1, exitCode: 255)
+        XCTAssertEqual(mux.totalFailed, 1, "振り直し中の A.S1 は未完了として1回だけ")
+        XCTAssertEqual(mux.totalSkipped, 1)
+        XCTAssertEqual(mux.totalPassed, 1)
     }
 }

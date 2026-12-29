@@ -82,6 +82,37 @@ final class ProvisionLockHoldTests: XCTestCase {
         XCTAssertFalse(isLockedByOthers(dir))
     }
 
+    /// 確保の後に起こし直す区間は、解けた後でもロックを取り直して起動し直しの claimed まで保つ
+    func testDuringRestartHoldsUntilTheRestartClaims() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ProvisionLockHoldTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let hold = try await makeHold(dir)
+        hold.barrierCompleted()
+        XCTAssertFalse(hold.isHolding)
+        await ProvisionLockHold.duringRestart(hold, claimed: {}) { claimed in
+            XCTAssertTrue(hold.isHolding)
+            await claimed()
+            XCTAssertFalse(hold.isHolding)
+        }
+        do {
+            try await ProvisionLockHold.duringRestart(hold, claimed: {}) { _ in throw CancellationError() }
+            XCTFail("the error must be rethrown")
+        } catch {}
+        XCTAssertFalse(hold.isHolding, "失敗した起動し直しがロックを握ったまま")
+    }
+
+    /// 供給の中の起こし直し(起動し直し・シミュレータの再起動)は両方とも持ち手を通す
+    func testProvisionerWiresRunnerRecoveryThroughHold() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent(
+            "Sources/FTBridgeClient/BridgeProvisioner+RunnerRecovery.swift"), encoding: .utf8)
+        XCTAssertEqual(text.components(separatedBy: "ProvisionLockHold.duringRestart(lockHold, claimed: claimed").count - 1, 2)
+        XCTAssertEqual(text.components(separatedBy: "claimed: held, log: log,").count - 1, 2,
+                       "起動し直しの確保で区間を閉じる")
+    }
+
     func testProvisionerWiresAdoptRestartThroughHold() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

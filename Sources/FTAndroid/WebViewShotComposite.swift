@@ -48,6 +48,25 @@ enum WebViewShotComposite {
                       width: Double(pixels.width), height: Double(best.height))
     }
 
+    /// `rect`(webView ノードの矩形)の中身が**写っていない**か。行が1色で、その色が矩形の高さの `minRatio` 以上を占める。
+    /// 取り逃した層は矩形全体が1色になる。残りの 1 割は WebView の上に描かれる小さいネイティブの部品(FAB 等)の分。
+    /// 写っている矩形へ貼ると、上に重なるネイティブの部品が消え、別のページが貼られうる
+    static func looksUncaptured(_ image: CGImage, rect: CGRect, minRatio: Double = 0.9) -> Bool {
+        guard let pixels = Pixels(image) else { return false }
+        let left = max(0, Int(saturating: rect.minX.rounded(.up))), right = min(pixels.width, Int(saturating: rect.maxX.rounded(.down)))
+        let top = max(0, Int(saturating: rect.minY.rounded(.up))), bottom = min(pixels.height, Int(saturating: rect.maxY.rounded(.down)))
+        guard right > left, bottom > top else { return false }
+        var rows = 0
+        var colours: [Int: Int] = [:]
+        for y in stride(from: top, to: bottom, by: rowStride) {
+            rows += 1
+            guard pixels.rowIsUniform(y: y, from: left, to: right) else { continue }
+            colours[pixels.colourKey(x: left, y: y), default: 0] += 1
+        }
+        guard let dominant = colours.values.max() else { return false }
+        return Double(dominant) >= Double(rows) * minRatio
+    }
+
     /// どこへ貼るか。**領域の幅にページを合わせ、上端から貼る**。貼れないときは nil。
     ///
     /// 領域の出どころで許容が違う:
@@ -226,12 +245,19 @@ enum WebViewShotComposite {
             return true
         }
 
-        func rowIsUniform(y: Int) -> Bool {
-            guard y >= 0, y < height else { return false }
-            let base = y * width * 4
-            for x in stride(from: columnStride, to: width, by: columnStride)
-            where !matches(base, base + x * 4) { return false }
+        func rowIsUniform(y: Int) -> Bool { rowIsUniform(y: y, from: 0, to: width) }
+
+        func rowIsUniform(y: Int, from left: Int, to right: Int) -> Bool {
+            guard y >= 0, y < height, left >= 0, left < right, right <= width else { return false }
+            let row = y * width * 4
+            for x in stride(from: left + columnStride, to: right, by: columnStride)
+            where !matches(row + left * 4, row + x * 4) { return false }
             return true
+        }
+
+        func colourKey(x: Int, y: Int) -> Int {
+            let at = (y * width + x) * 4
+            return Int(buffer[at]) << 16 | Int(buffer[at + 1]) << 8 | Int(buffer[at + 2])
         }
 
     }

@@ -71,10 +71,9 @@ final class InAppSyntheticInputScopeTests: XCTestCase {
         XCTAssertEqual(code.components(separatedBy: "try self.pageTapWindow(ref: ref, at:").count - 1, 3, "tap・type・clear")
         let page = try Self.slice(code, from: "private func pageTapWindow(", to: "static func backToFront(")
         XCTAssertTrue(page.contains("page === owner else { throw covered(\"web view\") }"), "手前の別のページを押さない")
-        XCTAssertTrue(page.contains("owner?.window?.convert(point, to: nil as UIWindow?)"), "原点のずれた窓")
-        XCTAssertTrue(page.contains("window.convert(onScreen, from: nil as UIWindow?)"), "原点のずれた窓")
+        XCTAssertTrue(page.contains("window.convert(point, from: nil as UIWindow?)"), "原点のずれた窓")
         let drop = try Self.slice(try Self.bridgeSource("InAppSnapshot.swift"), from: "static func droppingCovered(", to: "static func merged(")
-        XCTAssertTrue(drop.contains("coveringWindow(own.convert(captured.frames[index], to: nil as UIWindow?), by: front)"))
+        XCTAssertTrue(drop.contains("coveringWindow(captured.frames[index], by: front)"))
         XCTAssertTrue(drop.contains("BridgeAPI.keptParents(parents: captured.parents, order: kept)"))
         XCTAssertTrue(drop.contains("visible.covered += Set(captured.frames.indices).subtracting(kept)"), "XCUITest の木の照会が覆われた要素を採らない")
     }

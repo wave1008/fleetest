@@ -8,7 +8,6 @@
 
 import ArgumentParser
 import Foundation
-import FTBridgeClient
 import FTCore
 
 struct RunFileCommand: AsyncParsableCommand {
@@ -79,10 +78,9 @@ struct RunFileCommand: AsyncParsableCommand {
         }
         guard !urls.isEmpty else { throw ValidationError("specify at least one file to run") }
 
-        let repoRoot = try RepoRoot.find()
         let target: TestProject
         var stagedDir: URL?
-        if let owner = Self.owningProject(of: urls, repoRoot: repoRoot),
+        if let owner = Self.owningProject(of: urls),
            project == nil || project == owner.name {
             // 既に登録済みターゲットの中にあるファイルはコピーしない(重複クラス定義になる)
             target = owner
@@ -138,8 +136,10 @@ struct RunFileCommand: AsyncParsableCommand {
 
     /// 全ファイルが同じプロジェクトの**コンパイル対象**に入っているならそのプロジェクト。
     /// _disabled/ は SPM ターゲットから除外されているので対象外(= ステージして実行できる)
-    static func owningProject(of urls: [URL], repoRoot: URL) -> TestProject? {
-        ProjectStore.all(repoRoot: repoRoot).first { project in
+    /// 探すのは利用者のパッケージ(`ScenarioHost.packageRoot()`)。ツールのルート(`RepoRoot`)は外部パッケージ構成では別の場所
+    static func owningProject(of urls: [URL]) -> TestProject? {
+        guard let packageRoot = ScenarioHost.packageRoot() else { return nil }
+        return ProjectStore.all(repoRoot: packageRoot).first { project in
             urls.allSatisfy {
                 isDescendant($0, of: project.scenariosDir)
                     && !isDescendant($0, of: project.disabledDir)

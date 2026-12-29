@@ -187,10 +187,11 @@ final class LocalDispatchLock {
                 total = t
                 holder = h
             }
-            // 先頭なのに取れなかった = 誰かが掴んでいる。**自分の死んだ run のロックなら回収する**
+            // 取れなかった = 誰かが掴んでいる。**自分の死んだ run のロックなら回収する**
+            // (列の先頭でなくても試す —— 先頭が他の利用者だと、こちらの死んだロックを回収できるのは自分だけ)
             // (毎周試す —— 待ち始めた時点では保持者が生きているのが普通なので、待っている間に
             // 保持者が死ぬことがある。判定は pid の生死だけなので毎周撃っても安い)
-            if case .held = outcome, autoReleaseOurDeadLock() {
+            if autoReleaseOurDeadLock() {
                 continue
             }
             let status = DispatchWaitStatus(

@@ -64,6 +64,7 @@ public enum AndroidPhysicalDevice {
         while Date() < deadline {
             let resumed = hasResumedActivity(adb: adb, serial: serial)
             if resumed == true {
+                noteScreenState(serial: serial, unlocked: true)
                 log("✔ \(serial): screen woken and unlocked"
                     + " (the device keeps its own screen-timeout setting)")
                 return
@@ -71,9 +72,22 @@ public enum AndroidPhysicalDevice {
             lastCheckReadable = resumed != nil
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
-        if lastCheckReadable { unlockFailedAt.withLock { $0[serial] = Date() } }
+        if lastCheckReadable { noteUnlockGaveUp(serial: serial, at: Date()) }
         log(unlockFailureMessage(serial: serial, lastCheckReadable: lastCheckReadable))
     }
+
+    static func noteUnlockGaveUp(serial: String, at: Date) {
+        unlockFailedAt.withLock { $0[serial] = at }
+    }
+
+    /// 解除できていると読めた回は「待ち切れた」控えを捨てる(手で解除した・ロックなしに直した端末を、次の消灯でまた起こす)。
+    /// 読めない回(nil)とロック中(false)は残す
+    static func noteScreenState(serial: String, unlocked: Bool?) {
+        guard unlocked == true else { return }
+        unlockFailedAt.withLock { $0[serial] = nil }
+    }
+
+    static func unlockGaveUpAt(serial: String) -> Date? { unlockFailedAt.withLock { $0[serial] } }
 
     static func inUnlockCooldown(failedAt: Date?, now: Date) -> Bool {
         guard let failedAt else { return false }
@@ -82,7 +96,7 @@ public enum AndroidPhysicalDevice {
 
     /// 間隔の間は待たずに返すときの文言(解除できないと分かっている端末へ、道具ごとに 20 秒の待ちを払わない)
     static func lockedStillMessage(serial: String) -> String {
-        "⚠️ \(serial): the lock screen could not be cleared a moment ago (a PIN/pattern lock cannot be cleared over adb),"
+        "⚠️ \(serial): the lock screen could not be cleared earlier (a PIN/pattern lock cannot be cleared over adb),"
             + " so it was not waited for again — unlock the device by hand, or set it to no lock"
     }
 
@@ -113,9 +127,10 @@ public enum AndroidPhysicalDevice {
     @discardableResult
     public static func wakeIfAsleep(serial: String, log: (String) -> Void = { _ in },
                                     retriesAfterGivingUp: Bool = true) async -> Bool {
-        guard await BlockingWork.offPool(name: "fleetest.android.screen-check", { screenAwakeAndUnlocked(serial: serial) }) == false
-        else { return false }
-        let gaveUpAt = unlockFailedAt.withLock({ $0[serial] })
+        let unlocked = await BlockingWork.offPool(name: "fleetest.android.screen-check", { screenAwakeAndUnlocked(serial: serial) })
+        noteScreenState(serial: serial, unlocked: unlocked)
+        guard unlocked == false else { return false }
+        let gaveUpAt = unlockGaveUpAt(serial: serial)
         if inUnlockCooldown(failedAt: gaveUpAt, now: Date()) || (!retriesAfterGivingUp && gaveUpAt != nil) {
             log(lockedStillMessage(serial: serial))
             return false

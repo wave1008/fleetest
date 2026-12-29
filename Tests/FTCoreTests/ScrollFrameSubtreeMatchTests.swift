@@ -60,4 +60,15 @@ final class ScrollFrameSubtreeMatchTests: XCTestCase {
                                     truncatedCount: 0)
         XCTAssertNil(ScrollFrameResolution.matchInsideScrollFrame(step(), matched: flat.elements[1], in: flat))
     }
+
+    /// 枠の祖先を指すスコープが付いていても、枠の中の行を見つける
+    func testScopeOutsideTheScrollFrameStillFindsTheRowInside() {
+        var elements = screen(withTarget: true)
+        elements[0] = el(1, "other", nil, id: "sheet", y: 0, height: 800, depth: 0)
+        let snapshot = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                        elements: elements, truncatedCount: 0)
+        var scoped = step()
+        scoped.locator?.scope = [FlowLocator(id: "sheet")]
+        XCTAssertEqual(ScrollFrameResolution.matchInsideScrollFrame(scoped, matched: elements[2], in: snapshot)?.match?.0.ref, 6)
+    }
 }

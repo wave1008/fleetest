@@ -1,8 +1,7 @@
 // RunEnvironment.swift
 // 実行環境変数(FT_PRE_ACTION_PING 等)の注入を1箇所にする唯一の定義元。
-// 呼び手: fleetest の4経路(ProfileRunner / ApiRunCommand の profile 有無2経路 / Fleetest.swift の
-// profile 無し経路)と fleetest-mcp の resolveProfileTarget。**値の意味は ProfileRunner の現行に揃える**
-// (根拠・実測は各呼び手の旧コメント参照。ここでは「何を書くか」だけを持つ)。
+// 呼び手: fleetest の run の各経路(ProfileRunner / ApiRunCommand / Fleetest.swift)と fleetest-mcp
+// (resolveProfileTarget・ft_run_scenario)。**値の意味は ProfileRunner に揃える**。
 //
 // キーの唯一の定義元は `RunEnvironmentKeys`。読み手(WebViewDelegatingDriver.preActionPing / AdbInstallVerifier.bypassEnabled)はここを参照する。
 
@@ -37,12 +36,34 @@ public enum RunEnvironment {
         return result
     }
 
+    /// 最初の `apply` より前の値(手で export した分)。**今の環境を土台にしない** —— fleetest-mcp は1プロセスで
+    /// プロファイルを切り替えるので、前の呼び出しが書いた値が「手で export した値」に化ける
+    private static let launchValues: [String: String] = ProcessInfo.processInfo.environment.filter {
+        managedKeys.contains($0.key)
+    }
+
+    private static let managedKeys = [RunEnvironmentKeys.preActionPing, RunEnvironmentKeys.animations,
+                                      RunEnvironmentKeys.playProtectBypass]
+
+    /// 子プロセスへ継がせる環境から `apply` が書いた値を外し、起動時の値へ戻す。子(`fleetest run`)は継いだ値を
+    /// 「手で export した値」と読むので、外さないと前のプロファイルの設定が別の run へ持ち越る
+    public static func restoringLaunchValues(in environment: [String: String]) -> [String: String] {
+        var restored = environment
+        for key in managedKeys { restored[key] = launchValues[key] }
+        return restored
+    }
+
     public static func apply(iosPreActionPing: Bool, enableAnimations: Bool,
                              playProtectBypass: Bool) {
-        for (key, value) in variables(iosPreActionPing: iosPreActionPing,
-                                       enableAnimations: enableAnimations,
-                                       playProtectBypass: playProtectBypass) {
-            setenv(key, value, 1)
+        let launch = launchValues
+        let written = variables(iosPreActionPing: iosPreActionPing, enableAnimations: enableAnimations,
+                                playProtectBypass: playProtectBypass, current: launch)
+        for key in managedKeys {
+            if let value = written[key] ?? launch[key] {
+                setenv(key, value, 1)
+            } else {
+                unsetenv(key)
+            }
         }
     }
 

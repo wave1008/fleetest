@@ -145,6 +145,15 @@ final class RegionTextAbandonedInFlightTests: XCTestCase {
         XCTAssertEqual(RegionText.abandonedInFlight, before, "戻った読みを引いていない(近道が永久に閉じる)")
     }
 
+    /// 読みが戻る(-1)のが、諦めた側の加算(+1)より先に走っても 0 に戻る
+    func testDecrementArrivingBeforeTheIncrementLeavesNothingBehind() {
+        let before = RegionText.abandonedInFlight
+        RegionText.noteAbandoned(-1)
+        XCTAssertEqual(RegionText.abandonedInFlight, max(0, before - 1))
+        RegionText.noteAbandoned(+1)
+        XCTAssertEqual(RegionText.abandonedInFlight, before)
+    }
+
     private static func tinyTextPNG() -> Data? {
         let w = 120, h = 40
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,

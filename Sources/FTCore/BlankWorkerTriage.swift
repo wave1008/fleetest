@@ -28,12 +28,16 @@ public enum BlankWorkerTriage {
         public let workers: [RunWorker]
         public let excludedWorkers: [RunWorker]
         public let repairedWorkers: [RunWorker]
+        /// label → 除外の型付きの原因(`preRunTriage` の `excludedCauses` へ渡す)。回復の途中で一覧から落ちた台だけ
+        public let excludedCauses: [String: WorkerAnomalyCause]
         public var excluded: [String] { excludedWorkers.map(\.label) }
         public var repaired: [String] { repairedWorkers.map(\.label) }
-        public init(workers: [RunWorker], excludedWorkers: [RunWorker], repairedWorkers: [RunWorker]) {
+        public init(workers: [RunWorker], excludedWorkers: [RunWorker], repairedWorkers: [RunWorker],
+                    excludedCauses: [String: WorkerAnomalyCause] = [:]) {
             self.workers = workers
             self.excludedWorkers = excludedWorkers
             self.repairedWorkers = repairedWorkers
+            self.excludedCauses = excludedCauses
         }
     }
 
@@ -400,6 +404,21 @@ public enum BlankWorkerTriage {
         // **deviceKey(udid/serial)で追跡する** —— 回復するとブリッジを張り直すので label(ポート)が
         // 変わりうる。label のまま差分を取ると回復した機を「別の未知の機」として見失う
         let originalBlankKeys = deviceKeys(for: blankLabels, in: current)
+        let originalBlankWorkers = current.filter { deviceKey($0).map(originalBlankKeys.contains) == true }
+        let originalVerdicts = verdicts
+        // 回復の張り直しは、供給し直せなかった台を一覧から落として返す。判定が無くなるだけで回復ではないので除外に数える
+        func droppedByRecovery() -> [RunWorker] {
+            let present = Set(current.compactMap(deviceKey))
+            return originalBlankWorkers.filter { deviceKey($0).map(present.contains) != true }
+        }
+        /// `syncStore` は今の一覧に居る台しか公表しないので、落ちた台の凍結はここで残す
+        func republishDropped(_ dropped: [RunWorker]) {
+            guard let stateDir else { return }
+            for worker in dropped {
+                guard let key = deviceKey(worker), let verdict = originalVerdicts[worker.label] else { continue }
+                DeviceFrozenStore.publish(stateDir: stateDir, key: key, verdict: verdict)
+            }
+        }
 
         if let recover {
             for attempt in 1...recoveryAttempts {
@@ -412,9 +431,11 @@ public enum BlankWorkerTriage {
                 verdicts = await frozenVerdicts(current, environment: environment, nudge: nudge,
                                            recordingTo: stateDir, sleep: sleep)
                 syncStore(verdicts, of: current, stateDir: stateDir)
+                republishDropped(droppedByRecovery())
                 blankLabels = verdicts
                     .filter { $0.value.isFrozen && !$0.value.isInjectedOnly }.keys.sorted()
                 if blankLabels.isEmpty {
+                    if !droppedByRecovery().isEmpty { break }
                     log("✅ every frozen device recovered — starting with all lanes")
                     return Result(workers: current, excludedWorkers: [],
                                   repairedWorkers: repairedWorkers(originalBlankKeys: originalBlankKeys,
@@ -434,7 +455,15 @@ public enum BlankWorkerTriage {
                                        stillBlankLabels: blankLabels, in: current)
         let outcome = exclude(current, blankByLabel: Dictionary(
             uniqueKeysWithValues: blankLabels.map { ($0, true) }))
-        return Result(workers: outcome.workers, excludedWorkers: outcome.excludedWorkers, repairedWorkers: repaired)
+        let dropped = droppedByRecovery()
+        for worker in dropped {
+            log("⚠️ \(worker.label): its screen was frozen and the device did not come back from the recovery,"
+                + " so it is excluded from dispatch")
+        }
+        return Result(workers: outcome.workers, excludedWorkers: outcome.excludedWorkers + dropped,
+                      repairedWorkers: repaired,
+                      excludedCauses: Dictionary(dropped.map { ($0.label, WorkerAnomalyCause.deviceGone) },
+                                                 uniquingKeysWith: { first, _ in first }))
     }
 
     /// label → deviceKey(udid/serial)。回復で label が変わっても同一デバイスを追跡するための対応表

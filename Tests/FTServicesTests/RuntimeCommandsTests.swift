@@ -88,6 +88,11 @@ final class RuntimeCommandsTests: XCTestCase {
     }
 
     func testImageCommands() {
+        XCTAssertEqual(DockerCommands.imagePull(ref: "r", platform: nil), ["pull", "r"])
+        XCTAssertEqual(DockerCommands.imagePull(ref: "r", platform: "linux/amd64"), ["pull", "--platform", "linux/amd64", "r"])
+        XCTAssertEqual(AppleContainerCommands.imagePull(ref: "r", platform: nil), ["image", "pull", "r"])
+        XCTAssertEqual(AppleContainerCommands.imagePull(ref: "r", platform: "linux/amd64"),
+                       ["image", "pull", "--platform", "linux/amd64", "r"])
         XCTAssertEqual(DockerCommands.imageInspectID(ref: "r"), ["image", "inspect", "--format", "{{.Id}}", "r"])
         XCTAssertEqual(AppleContainerCommands.imageInspectID(ref: "r"), ["image", "inspect", "r"])
         XCTAssertEqual(DockerCommands.imageLoad(file: "/f.tar"), ["load", "-i", "/f.tar"])
@@ -100,6 +105,11 @@ final class RuntimeCommandsTests: XCTestCase {
         XCTAssertEqual(AppleContainerCommands.imageBuild(context: "/c", dockerfile: "/c/Dockerfile", tag: "t:1",
                                                          args: ["B": "2", "A": "1"], target: "prod",
                                                          platform: "linux/arm64", labels: ["k": "v"]), expected)
+    }
+
+    func testDockerImageBuildPassesNetwork() {
+        XCTAssertEqual(DockerCommands.imageBuild(context: "/c", dockerfile: "/c/Dockerfile", tag: "t:1", network: "none"),
+                       ["build", "-f", "/c/Dockerfile", "-t", "t:1", "--network", "none", "/c"])
     }
 
     func testListByPrefix() {

@@ -74,6 +74,8 @@ public enum BridgeProvisionerError: Error, LocalizedError {
     case simulatorEraseFailed(name: String, detail: String)
     /// 起動し直した直後のランナーが 1 問にも答えなかった(測った事実)。このデバイスは今回の run では使えない
     case runnerNotAnswering(name: String, port: UInt16, waited: TimeInterval)
+    /// シミュレータの再起動の後に状態を測れなかった。初期化せず、この run では使わない
+    case runnerNotMeasurable(name: String, port: UInt16)
     /// 別の実在するワークスペースの、再利用できないブリッジがこのデバイスに居る(BridgePlan.blockedByForeign)。
     /// 止めると相手の run を壊すので止めない
     case foreignBridgeInTheWay(name: String, port: UInt16, owner: String, reason: String)
@@ -128,6 +130,9 @@ public enum BridgeProvisionerError: Error, LocalizedError {
             return "\(name): the xcuitest bridge on port \(port) did not answer a one-element accessibility"
                 + " query within \(Int(waited.rounded()))s even after it was restarted, so this device is"
                 + " not used in this run"
+        case .runnerNotMeasurable(let name, let port):
+            return "\(name): the xcuitest bridge on port \(port) could not be measured after rebooting the simulator,"
+                + " so the simulator was not erased and this device is not used in this run"
         case .foreignBridgeInTheWay(let name, let port, let owner, let reason):
             return "\(name): the \(reason) on port \(port) belongs to another workspace (\(owner))"
                 + " — not stopping it, because that would break the other workspace's runs."

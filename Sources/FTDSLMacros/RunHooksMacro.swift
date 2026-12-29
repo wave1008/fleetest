@@ -53,6 +53,8 @@ extension RunHooksMacro: ExtensionMacro {
             return []
         }
         diagnoseHookSignatures(in: declaration, context: context)
+        TestClassMacro.diagnoseConditionalMembers(in: declaration, context: context,
+                                                  dropped: { hookNames.contains($0.name.text) })
         guard !protocols.isEmpty else { return [] }
 
         let className = cls.name.text

@@ -469,8 +469,15 @@ extension StepExecutor {
                 return StepOutcome(status: failed(.driverError, Self.typeFocusMissMessage(step, tried: true, isAndroid: isAndroid)
                     + (await inputGoneFromTreeHint(step))))
             }
+            // 値の読み返しは XCUITest が済ませる。伏せ字の欄の文字数と描かれたかはランナーが判定しないので、他の経路と同じくここで通す
+            if let failure = await typedInputFailure(td, prior: typedPrior, text: text, phase: &phase) {
+                return StepOutcome(status: .failed(failure))
+            }
+            if let failure = await typedTextDrawnFailure(driver: actingDriver, element: element, elements: snapshot.elements,
+                                                         step: step, text: text, fieldValue: existingValue + text, phase: &phase) {
+                return StepOutcome(status: .failed(failure))
+            }
             // セレクタは正しくドライバが変わっただけ = .passedViaFallback(ロケータ用)は立てない
-            // (typeDriver = xcuitest が自前で読み返し済みなので、ここでも読み返さない)
             driverFallback = Self.joinNotes("fell back to XCUITest", routed.note, td.lastActionNote,
                                             replaceFallbackNote, existingValueNote, nonInputNote)
             typedVia = td

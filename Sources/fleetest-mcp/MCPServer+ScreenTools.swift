@@ -49,6 +49,10 @@ extension MCPServer {
         let (args, inheritedNote) = inheritingSnapshotFilters(args)
         let snapshotDriver = try await driver(args)
         let previousRead = lastSnapshots[Self.sessionKey(args)]
+        let raised = try Self.intArgument(args, "maxElements").flatMap { $0 > BridgeAPI.maxSnapshotElements ? $0 : nil }
+        if raised != nil || sessions[Self.sessionKey(args)] != nil {
+            sessions[Self.sessionKey(args), default: DeviceSession()].snapshotElementLimit = raised
+        }
         var snapshot: SnapshotResponse
         do {
             snapshot = try await freshSnapshot(snapshotDriver, args: args)
@@ -1439,10 +1443,51 @@ extension MCPServer {
                 }
             }
         }
+        // **`ft_tap(容器)` → 対象なしの消去は、叩いた容器の中の欄を消す**(`ft_type` の消去・DSL の `clearInput()` と同じ
+        // `InputFocusRescue`)。素の `ref: nil` は焦点の欄 = 前の欄を空にする。返る ref は生読みの native
+        var rescuedNativeRef: Int?
+        var rescuedTree: [ElementInfo] = []
+        if clearRef == nil, let tapped = lastTapTargets[Self.sessionKey(args)],
+           let fresh = try? await clearDriver.snapshot(bypassingCache: clearDriver.supportsCacheBypass) {
+            let place = InputFocusRescue.place(from: tapped, in: fresh, before: treesBeforeLastTap[Self.sessionKey(args)],
+                                               typedSinceTap: sessions[Self.sessionKey(args)]?.typedSinceLastTap ?? false)
+            if case .movedOn = place { lastTapTargets[Self.sessionKey(args)] = nil }
+            if case .elsewhere(let focused) = place {
+                let focusedName = focused.map(RefGuard.describe)
+                if let field = InputFocusRescue.fieldToType(after: tapped, in: fresh.elements,
+                                                            before: treesBeforeLastTap[Self.sessionKey(args)]) {
+                    rescuedNativeRef = field.ref
+                    rescuedTree = fresh.elements
+                    clearTarget = field
+                    treeBeforeClear = fresh.elements
+                    clearNote += " (tapping \(RefGuard.describe(tapped)) left input focus"
+                        + (focusedName.map { " on \($0)" } ?? " nowhere")
+                        + ", so the field inside it was cleared instead, \(RefGuard.describe(field)))"
+                } else if let focused, !InputFocusRescue.focusWasAlreadyThere(
+                              before: focusedBeforeLastTaps[Self.sessionKey(args)], after: focused) {
+                    // 焦点は叩いた操作が動かした先 = 意図どおり
+                } else if focused != nil || !KeyboardWait.isShown(fresh) {
+                    clearNote += " (warning: tapping \(RefGuard.describe(tapped)) left input focus"
+                        + (focusedName.map { " on \($0)" } ?? " nowhere")
+                        + ", and no single input field inside the tapped element could be chosen"
+                        + " — the field that has focus was cleared; pass the field's ref)"
+                }
+            }
+        }
         // clearRef はセッション ref。ブリッジへ渡す直前にだけ native へ戻す
         var clearedByScreenCheck = false
         do {
-            try await clearDriver.clearInput(ref: clearRef.map { nativeRef($0, args: args) })
+            do {
+                try await clearDriver.clearInput(ref: rescuedNativeRef ?? clearRef.map { nativeRef($0, args: args) })
+            } catch DriverError.staleRef(let detail) where rescuedNativeRef != nil {
+                // 直前のタップで上がるキーボードが欄を動かした。撃つ前の断りと確定しているので読み直して1回だけやり直す(ft_type と同じ)
+                let reread = try? await clearDriver.snapshot(bypassingCache: clearDriver.supportsCacheBypass)
+                guard let field = clearTarget,
+                      let moved = reread.flatMap({ Self.relocateAfterClear(field, in: $0.elements, before: rescuedTree) }) else {
+                    throw DriverError.staleRef(detail: detail)
+                }
+                try await clearDriver.clearInput(ref: moved.ref)
+            }
         } catch {
             // ref 指定の失敗はランナーが既にタップを撃った後(焦点待ちの 422 等)——
             // 記録せずに投げると、次の ft_type/ft_snapshot が「このセッションの誰も
@@ -1726,12 +1771,10 @@ extension MCPServer {
         }
         // CheckStateClassifier の見本は checkIsON/OFF が判定する部品を切り抜く(`RowStatePart` → `NestedSwitch`)
         let isAndroid = Self.platformName(args) == "android"
-        var subject = element
-        if classifier == "CheckStateClassifier" {
-            if let part = RowStatePart.inner(of: element, in: elements, isAndroid: isAndroid) {
-                subject = part
-                refNote += " (cropped the part that carries the state inside it, as checkIsON does)"
-            }
+        let parts = VisionSample.captureParts(of: element, in: elements, classifier: classifier, isAndroid: isAndroid)
+        let subject = parts.subject
+        if subject.ref != element.ref {
+            refNote += " (cropped the part that carries the state for it, as checkIsON does)"
         }
         if let refusal = Self.captureCoverRefusal(subject, in: elements, screen: screen, naming: naming) { throw MCPError(refusal) }
         let png = try await d.screenshot()
@@ -1741,11 +1784,8 @@ extension MCPServer {
             throw MCPError("nothing was saved: the app area of the screenshot is a single colour (nothing is drawn"
                 + " there yet, or the capture failed). Wait for the screen to draw, then capture again")
         }
-        // 切り抜きは checkIsON/OFF と同じ(`NestedSwitch`)。画像の見本(DefaultClassifier)は imageIs と同じ要素の枠
-        let inner = classifier == "CheckStateClassifier"
-            ? NestedSwitch.inner(of: subject, in: elements, isAndroid: isAndroid) : nil
-        if inner != nil { refNote += " (cropped the switch control inside it, as checkIsON does)" }
-        guard let image = VisionClassifier.crop(png: png, frame: (inner ?? subject).frame, screen: screen) else {
+        if parts.crop.ref != subject.ref { refNote += " (cropped the switch control inside it, as checkIsON does)" }
+        guard let image = VisionClassifier.crop(png: png, frame: parts.crop.frame, screen: screen) else {
             throw MCPError(VisionClassifier.cropFailureReason(png: png, screen: screen))
         }
         let captureName = try variant.map { VariantCapture.fileName(variant: $0.name) } ?? Self.stringArgument(args, "name")

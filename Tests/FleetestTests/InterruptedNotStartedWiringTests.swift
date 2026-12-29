@@ -35,4 +35,16 @@ final class InterruptedNotStartedWiringTests: XCTestCase {
                            "\(file): record the scenarios that did not start (recordInterruptedBeforeStart)")
         }
     }
+
+    /// 逐次ループの中で接続の失敗をループの外へ投げない(済んだ分の集計と後始末が飛ぶ)
+    func testSequentialLoopDoesNotThrowOutOnAConnectionFailure() throws {
+        let text = try source("Sources/fleetest/Fleetest.swift")
+        let start = try XCTUnwrap(text.range(of: "private func runSequential("))
+        let end = try XCTUnwrap(text.range(of: "static func directAndroidLabel("))
+        let body = String(text[start.lowerBound..<end.lowerBound])
+        let status = try XCTUnwrap(body.range(of: "_ = try await driver.status()"))
+        let after = String(body[status.upperBound...].prefix(600))
+        XCTAssertTrue(after.contains("} catch {"), "driver.status() の失敗がループの外へ出る")
+        XCTAssertTrue(after.contains("failedCount += 1"))
+    }
 }

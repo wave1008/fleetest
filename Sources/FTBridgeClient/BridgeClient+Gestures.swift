@@ -153,11 +153,12 @@ extension BridgeClient {
         let request = ClearRequest(ref: ref, expect: ref.flatMap { refExpectations[$0] },
                                    focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
                                    focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil)
-        let _: OKResponse = try await FocusedInputProbe.track(.clear, ref: ref) {
+        let res: OKResponse = try await FocusedInputProbe.track(.clear, ref: ref) {
             try await post("/clear", body: request,
                            timeout: Self.clearTimeout(base: interactionTimeout,
                                                       valueLength: ref.flatMap { r in mutable.withLock { $0.refValueLengths[r] } }))
         }
+        appendActionNote(res.note)
     }
 
     public func hideKeyboard() async throws {
@@ -314,10 +315,11 @@ extension BridgeClient {
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
         beginAction()
-        let _: OKResponse = try await post("/drag", body: Self.dragRequest(
+        let res: OKResponse = try await post("/drag", body: Self.dragRequest(
             fromX: fromX, fromY: fromY, toX: toX, toY: toY,
             pressSeconds: pressSeconds, durationSeconds: durationSeconds, comesToRest: RestingDrag.requested),
             timeout: timeout(forDuration: pressSeconds + durationSeconds))
+        lastActionNote = res.note
     }
 
     /// `/drag` と `/systemui/drag` の要求(純粋)。`comesToRest` = 慣性を残さずに終える形を頼まれた(`RestingDrag.requested`)。

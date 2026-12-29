@@ -785,7 +785,7 @@ extension StepExecutor {
             notePickerStart(pickerNote)
             consumeSwipeBridgeNote(from: td)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-            if !DriverError.isScrollHeldByApp(error) {
+            if !DriverError.isOneOffScrollRefusal(error) {
                 if path == nil { swipeFallbackLatched = true } else { pathSwipeFallbackLatched = true }
             }
             logSearchGesture("swipe-\(direction.rawValue)", path: path, viaXCUITest: true, ms: DurationConversion.milliseconds(clock.now - start),

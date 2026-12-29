@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 432
+    public static let bridgeProtocolVersion = 434
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -72,8 +72,10 @@ public enum BridgeAPI {
     public static let clearFirstRefusedReason = "clear-first-refused"
 
     /// in-app の `/swipe` の 501 の本文の接頭辞: 指の下に、アプリがスクロールを止めた(`isScrollEnabled == false`)一覧しか無い。
-    /// 同期相手: InAppBridge.swift(`heldScrollError`)・`DriverError.isScrollHeldByApp`
+    /// 同期相手: InAppBridge.swift(`heldScrollError`)・`DriverError.isOneOffScrollRefusal`
     public static let scrollHeldPrefix = "the app has disabled scrolling"
+    /// in-app の swipe が、指の下の手前の面に覆われて裏の一覧を動かさなかった 501 の本文の接頭辞。扱いは `scrollHeldPrefix` と同じ(この1回だけ XCUITest へ回す)
+    public static let scrollCoveredPrefix = "another view covers the scroll view under the finger"
 
     /// `ErrorResponse.reason` の値: システムアラートが前面にあって、**撃たずに断った / XCTest が合成せずに諦めた**(422)。
     /// 付くのは届いていないと確定できる要求だけ(XCUITest ランナーの `/tap`。`InterruptionGuard.notDeliveredReason`)——

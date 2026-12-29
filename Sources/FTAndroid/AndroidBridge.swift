@@ -15,7 +15,7 @@ extension AndroidDriver {
     /// デバイス側の listen ポート(全デバイス共通。デバイス毎に独立 loopback なので衝突しない)
     static let bridgeDevicePort: UInt16 = 8123
     /// AndroidRunner/build.sh の VERSION_CODE と同期(不一致なら自動で再インストール)
-    public static let expectedBridgeVersionCode = 186
+    public static let expectedBridgeVersionCode = 188
     /// am instrument の起動コマンド自身の stdout/stderr の逃がし先(デバイス側。shell が書ける
     /// /data/local/tmp)。起動失敗時と次の起動の前にホストへ pull する(persistInstrumentLog)
     static let instrumentDeviceLogPath = "/data/local/tmp/ftbridge-instrument.log"
@@ -573,17 +573,23 @@ extension AndroidDriver {
     // MARK: - CLI(bridge down / status / doctor)用
 
     /// ブリッジ停止 + forward 解放(fleetest bridge down --platform android)
-    public func stopBridge() {
-        _ = try? adb(["shell", "am", "force-stop", Self.bridgePackage])
-        if let list = try? adb(["forward", "--list"]) {
+    /// 止めたと言えるのは force-stop が 0 で返った回だけ(期限切れ・非 0 は投げる)。forward と控えはどちらでも片付ける
+    public func stopBridge() throws {
+        let stopped = Result { try adbAnswering(["shell", "am", "force-stop", Self.bridgePackage]) }
+        if let list = try? adbAnswering(["forward", "--list"]) {
             for line in list.output.split(separator: "\n") {
                 let parts = line.split(separator: " ").map(String.init)
                 guard parts.count == 3, parts[2] == "tcp:\(Self.bridgeDevicePort)",
                       serial == nil || parts[0] == serial else { continue }
-                _ = try? adb(["forward", "--remove", parts[1]])
+                _ = try? adbAnswering(["forward", "--remove", parts[1]])
             }
         }
         Self.setRegistry(bridgeKey, nil)
+        let result = try stopped.get()
+        guard result.status == 0 else {
+            throw DriverError.badResponse(status: Int(result.status),
+                body: "failed to stop the Android bridge: \(result.tail)")
+        }
     }
 
     /// 生死判定の唯一の信号(`adb shell pidof <bridgePackage>`)。`bridgeDoctorSummary` と

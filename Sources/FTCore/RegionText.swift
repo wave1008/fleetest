@@ -340,8 +340,15 @@ public enum RegionText {
     /// 自体は `RegionTextAwaitModelCompileTests` が固定する**(`modelReadyOverrideForTesting` と同じ規律)
     public static var modelCompileFinishOverrideForTesting: (@Sendable () async -> Void)? {
         get { testingHooks.withLock { $0.modelCompileFinish } }
-        set { testingHooks.withLock { $0.modelCompileFinish = newValue } }
+        set {
+            testingHooks.withLock { $0.modelCompileFinish = newValue }
+            modelCompileWaitExhausted.withLock { $0 = false }
+        }
     }
+
+    /// 上限まで待って戻らなかった(コンパイルがハングしている)。立っている間は終了の宣言が来るまで待たない ——
+    /// ステップごとに上限ぶん待ち直すと、待ちは締め切りから除かれるのでシナリオが際限なく延びる
+    private static let modelCompileWaitExhausted = Mutex(false)
 
     /// `awaitModelCompile` の戻り値。呼び手(occlusionFlip)は `waited` を締め切りの計上に使う
     public enum ModelCompileWaitOutcome: Sendable, Equatable {
@@ -379,6 +386,7 @@ public enum RegionText {
             requestReprobeIfDue()
             return .finishedUnready(waited: .zero)
         }
+        if modelCompileWaitExhausted.withLock({ $0 }) { return .capped(waited: .zero) }
         compileModelIfNeeded(mode: mode)
         let clock = ContinuousClock()
         let start = clock.now
@@ -388,7 +396,9 @@ public enum RegionText {
         DeadlineExclusion.end(token)
         let waited = clock.now - start
         switch outcome {
-        case .exhausted: return .capped(waited: waited)
+        case .exhausted:
+            modelCompileWaitExhausted.withLock { $0 = true }
+            return .capped(waited: waited)
         case .value: return isModelReady ? .compiled(waited: waited) : .finishedUnready(waited: waited)
         }
     }
@@ -491,11 +501,13 @@ public enum RegionText {
 
     /// 予算切れで諦めたが、まだ走っている読みの本数(shouldTakeShortcut の doc)
     public static var abandonedInFlight: Int {
-        abandoned.withLock { $0 }
+        abandoned.withLock { max(0, $0) }
     }
 
-    private static func noteAbandoned(_ delta: Int) {
-        abandoned.withLock { $0 = max(0, $0 + delta) }
+    /// **内部の値は負を許す**(丸めは読み口だけ): 期限の確定から呼び手の再開までに読みが戻ると -1 が +1 より先に走り、
+    /// ここで 0 に丸めると後の +1 が残って近道が閉じたままになる
+    static func noteAbandoned(_ delta: Int) {
+        abandoned.withLock { $0 += delta }
     }
 
     /// 拡大後に許す画素数の上限。**根拠**: コーパスの crop は最大でも約 0.19 MP で、

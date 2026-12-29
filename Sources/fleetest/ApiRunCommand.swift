@@ -736,6 +736,10 @@ struct ApiRunCommand: AsyncParsableCommand {
                     // performanceMode: 復活できなかったレーンがあれば run を開始せずに失敗する
                     // (既定 false ではここへ来ない=切り離して完走を優先する通常の挙動)
                     if performanceMode {
+                        // 中断で用意が空に戻った分をデバイスの不調として残さない
+                        if interruptState.isStopped {
+                            throw RunInterruptedBeforeStartError(phase: "device supply")
+                        }
                         let missingAndroid = LaneGate.missing(
                             expected: resolvedProfile.androidDevices.map(\.name),
                             actual: androidWorkers.compactMap(\.logicalName))
@@ -783,6 +787,7 @@ struct ApiRunCommand: AsyncParsableCommand {
                              setOverrides: profileOverrides.mapValues(\.token),
                              servicesWarnings: cleanup.servicesSession?.warnings ?? [],
                              responseMeasurement: resolvedProfile.flatMap(ResponseMeasurementPolicy.runInfo(resolved:)),
+                             interrupted: error is RunInterruptedBeforeStartError,
                              abortReason: error.localizedDescription)
             // `--failed` が拾えるよう、始まらなかった分を直近失敗として残す(`run` の供給段は
             // ProfileRunner.run の defer が同じ記録を書く。**対象外は selected に既に居ない**)
@@ -807,9 +812,10 @@ struct ApiRunCommand: AsyncParsableCommand {
         // 赤の run はサービスのログの末尾も記録へ(ProfileRunner.run と同じ。片付けの前に読む)
         if outcome.failed > 0, let runDir = recorder?.runDir { cleanup.servicesSession?.saveLogs(to: runDir) { logStderr($0) } }
         // effectiveSettings は上(do/catch より前)で計算済み —— 供給段の abort 記録もここを使うため
-        // beforeRun の失敗(自分の・親の取りやめ)で1本も流さなかった run は、流さなかった分を未実行の本数に数えない
+        // beforeRun の失敗(自分の・親の取りやめ)で1本も流さなかった run は、母数を数えた分(開始前の失敗・対象外)だけにする
+        // (流さなかった分を未実行の本数に数えない。0 固定にすると failed > total。RunOrchestrator の summaryTotal と同じ数え方)
         let nothingRan = outcome.beforeRunFailed || outcome.startCancelled != nil
-        let slowWorkers = recorder?.finish(total: nothingRan ? 0 : unitCount * measuredCopies + declaredNotApplicableCount, passed: outcome.passed, failed: outcome.failed,
+        let slowWorkers = recorder?.finish(total: nothingRan ? outcome.failed + outcome.skipped : unitCount * measuredCopies + declaredNotApplicableCount, passed: outcome.passed, failed: outcome.failed,
                          degradedWorkers: outcome.degradedWorkers,
                          freezeRetries: outcome.freezeRetries,
                          blankRepairs: outcome.blankRepairs,

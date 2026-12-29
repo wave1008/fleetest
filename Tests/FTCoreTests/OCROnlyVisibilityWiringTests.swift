@@ -28,7 +28,7 @@ final class OCROnlyVisibilityWiringTests: XCTestCase {
         let text = source
         XCTAssertFalse(text.isEmpty, "走査対象が読めていない")
         XCTAssertTrue(text.contains("let fmConfigured = fmVisibilityCheckEnabled && delegate != nil"))
-        XCTAssertTrue(text.contains("guard fmConfigured || occlusionOCRMode != .off else { return .pass(.keep) }"),
+        XCTAssertTrue(text.contains("guard fmConfigured || occlusionOCRMode != .off else {"),
                       "FM が無くても OCR の段があれば guard は続くはず")
         XCTAssertFalse(text.contains("guard let delegate else { return nil }"),
                        "delegate が無いだけで guard を止めると OCR だけの検証が効かない")

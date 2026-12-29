@@ -60,6 +60,10 @@ final class FakeAppDriver: AppDriver {
     var screenOrientation: FTOrientation = .portrait
     /// 指定すると画面の寸法をこれに固定する(画像の照合など、絵と寸法を合わせる回用)
     var screenOverride: FTRect?
+    /// SnapshotResponse.truncatedCount(全 snapshot() に一律)と、上限を上げるよう頼まれた値
+    var truncatedCount = 0
+    private(set) var raisedElementLimits: [Int] = []
+    func raiseElementLimitOnNextSnapshot(_ limit: Int?) { if let limit { raisedElementLimits.append(limit) } }
     /// SnapshotResponse.keyboardFrame(全 snapshot() 呼び出しに一律で乗せる。
     /// キーボード遮蔽の配線テスト専用。既定 nil = 従来どおりキーボード非表示扱い)。
     /// **keyboardFrames(呼び出し回数ぶんの列)が設定されていればそちらを優先する**
@@ -197,7 +201,7 @@ final class FakeAppDriver: AppDriver {
                                 screen: screenOverride ?? (screenOrientation == .portrait
                                     ? FTRect(x: 0, y: 0, width: 400, height: 800)
                                     : FTRect(x: 0, y: 0, width: 800, height: 400)),
-                                elements: elements, truncatedCount: 0, keyboardShown: keyboardShown,
+                                elements: elements, truncatedCount: truncatedCount, keyboardShown: keyboardShown,
                                 keyboardFrame: effectiveKeyboardFrame,
                                 overlayWindowFrames: overlayWindowFrames)
         if let windows = activeWindowFrames, !windows.isEmpty { response.activeWindowFrame = windows[min(sequenceIndex, windows.count - 1)] }

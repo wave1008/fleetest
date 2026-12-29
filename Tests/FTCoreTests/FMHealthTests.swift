@@ -373,4 +373,15 @@ final class FMHealthTests: XCTestCase {
         XCTAssertEqual(usage.byKind["screenLooksLike"]?.retries, 250)
         XCTAssertEqual(usage.byKind["screenLooksLike"]?.retrySuccesses, 0)
     }
+
+    /// 全部 skip・待ちだけの回も欄を残す
+    func testSkipOnlyScenarioStillReportsUsage() throws {
+        FMHealth.recordSkip()
+        let usage = try XCTUnwrap(FMHealth.usage())
+        XCTAssertEqual(usage.calls, 0)
+        XCTAssertEqual(usage.skipped, 1)
+        FMHealth.reset()
+        FMHealth.recordGateWait(ms: 300)
+        XCTAssertEqual(FMHealth.usage()?.gateWaitTotalMs, 300)
+    }
 }

@@ -112,15 +112,21 @@ extension StepExecutor {
             let clock = ContinuousClock()
             let deadline = Date().addingTimeInterval(step.timeout ?? tunables.defaultTimeout)
             var backoff = PollBackoff()
+            var freshRetry = AssertFreshRetry(bypassOnRepoll: repollBypassesCache, bypassOnComposeTree: repollMayBypassOnComposeTree)
             while true {
                 let start = clock.now
-                var snapshot = try await driver.snapshot(bypassingCache: false)
+                var snapshot = try await assertionSnapshot(&freshRetry)
                 phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                 try await dismissInterruption(in: &snapshot, phase: &phase)
                 scan = try await scanImage(templates: templates, label: label, single: single,
                                            threshold: threshold, tolerance: tolerance,
                                            snapshot: snapshot, carried: scan.nearest, phase: &phase)
-                if !scan.found.isEmpty || Date() >= deadline { break }
+                if !scan.found.isEmpty { break }
+                if Date() >= deadline {
+                    // existImage は失敗と決める前にキャッシュを捨てた1周を確かめる(findImage は空を返すだけなので足さない)
+                    if action == "existImage", freshRetry.arm(ifSupported: driver.supportsCacheBypass) { continue }
+                    break
+                }
                 let waitStart = clock.now
                 try await Task.sleep(for: backoff.nextDelay())
                 phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)

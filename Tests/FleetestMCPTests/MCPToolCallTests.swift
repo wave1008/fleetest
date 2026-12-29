@@ -773,7 +773,8 @@ final class MCPToolCallTests: XCTestCase {
 
     func testTerminate() async throws {
         _ = try await server.call(tool: "ft_terminate", args: ["bundleId": "com.example.app"])
-        XCTAssertEqual(driver.calls, ["terminate"])
+        // 送る前にランナーのセッションの相手を読む
+        XCTAssertEqual(driver.calls, ["status", "terminate"])
     }
 
     /// 対象が分からない(bundleId も無く、このセッションで ft_launch もしていない)

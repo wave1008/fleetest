@@ -130,7 +130,9 @@ enum ProfileRunOrchestrator {
                     // 答えたのが別のデバイスのブリッジなら接続不能と同じ扱い(BridgeProbeOutcome.hijacked)
                     if case .mismatch(let detail) = BridgeIdentityCheck.verdict(
                         expected: BridgeIdentityCheck.expected(for: worker.connection, probedPort: port),
-                        status: status, remedy: BridgeIdentityCheck.runLaneRemedy) {
+                        // 実機のランナーは udid を名乗らないので、台帳で補ってから判定する
+                        status: BridgeDiscovery.statusForIdentityCheck(status, port: port, repoRoot: repoRoot),
+                        remedy: BridgeIdentityCheck.runLaneRemedy) {
                         return .hijacked(detail: detail)
                     }
                     return .ok

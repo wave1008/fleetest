@@ -95,6 +95,28 @@ public enum LastResultsStore {
         body()
     }
 
+    /// この run が書いた failed の取り消し(振り直しで捨てた単位。取り消さないと同じ run の passed で上書きできず
+    /// `--failed` に残る)。ほかの run の記録は触らない。**呼び手は、同じ単位の失敗がこの run にもう無いと確かめてから呼ぶ**
+    static func retract(stateDir: URL, unit: ScenarioUnitKey, runID: String, declaredVariants: [String]) {
+        let fm = FileManager.default
+        let failed = "failed\n" + runID
+        withLock(stateDir: stateDir) {
+            let id = stateDir.appendingPathComponent(unit.id)
+            guard let variant = unit.variant else {
+                let run = stateDir.appendingPathComponent(".\(unit.id).run")
+                guard (try? String(contentsOf: run, encoding: .utf8)) == failed else { return }
+                try? fm.removeItem(at: id)
+                try? fm.removeItem(at: run)
+                return
+            }
+            let file = variantDir(stateDir: stateDir, variant: variant).appendingPathComponent(unit.id)
+            guard (try? String(contentsOf: file, encoding: .utf8)) == failed else { return }
+            try? fm.removeItem(at: file)
+            try? fm.removeItem(at: id)
+            aggregate(stateDir: stateDir, id: unit.id, variants: declaredVariants + [variant])
+        }
+    }
+
     private static func variantDir(stateDir: URL, variant: String) -> URL {
         stateDir.appendingPathComponent(variantsDirName).appendingPathComponent(variant)
     }

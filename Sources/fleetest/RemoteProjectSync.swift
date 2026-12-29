@@ -26,10 +26,15 @@ enum RemoteProjectSync {
         // リモートシェルが実行時に展開する形のまま)
         let layout = RemoteLayout(base: RemoteLayout.resolveBase(resolved.remoteDirRaw, home: "$HOME"),
                                   issuer: issuer, home: "$HOME")
+        let ignore: TransferIgnore.Scan
+        do {
+            ignore = try RemoteTransferPlan.projectIgnore(project: project, localProjectsDir: localProjectsDir)
+        } catch {
+            return "\(machine): \(error.localizedDescription)"
+        }
         let args = RemoteTransferPlan.rsyncArgs(
             project: project, localProjectsDir: localProjectsDir,
-            layout: layout, sshTarget: resolved.hostSpec.sshTarget,
-            ignore: RemoteTransferPlan.projectIgnore(project: project, localProjectsDir: localProjectsDir))
+            layout: layout, sshTarget: resolved.hostSpec.sshTarget, ignore: ignore)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
         process.arguments = args

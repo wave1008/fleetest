@@ -98,4 +98,19 @@ final class RunEnvironmentTests: XCTestCase {
             RunEnvironmentKeys.playProtectBypass: "0",
         ])
     }
+
+    /// 長く生きるプロセス(fleetest-mcp)で続けて呼んでも、前の設定が残らない
+    func testApplyingAgainRestoresTheLaunchValues() {
+        func value(_ key: String) -> String? { getenv(key).map { String(cString: $0) } }
+        RunEnvironment.apply(iosPreActionPing: true, enableAnimations: false, playProtectBypass: true)
+        let launched = [RunEnvironmentKeys.preActionPing, RunEnvironmentKeys.animations,
+                        RunEnvironmentKeys.playProtectBypass].map { value($0) }
+        RunEnvironment.apply(iosPreActionPing: false, enableAnimations: true, playProtectBypass: false)
+        XCTAssertEqual(value(RunEnvironmentKeys.preActionPing), "0")
+        XCTAssertEqual(value(RunEnvironmentKeys.animations), "1")
+        XCTAssertEqual(value(RunEnvironmentKeys.playProtectBypass), "0")
+        RunEnvironment.apply(iosPreActionPing: true, enableAnimations: false, playProtectBypass: true)
+        XCTAssertEqual([RunEnvironmentKeys.preActionPing, RunEnvironmentKeys.animations,
+                        RunEnvironmentKeys.playProtectBypass].map { value($0) }, launched)
+    }
 }

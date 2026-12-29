@@ -28,7 +28,7 @@ extension BridgeProvisioner {
                 persisted: persisted, isSimulator: !sim.physical, hasForeignLease: lease, canWipe: block == nil)
             if action == .restartSimulator {
                 return try await escalateStuckRunner(block: block, name: name, sim: sim,
-                                                     port: launchPort, claimed: claimed, log: log)
+                                                     port: launchPort, claimed: claimed, log: log, lockHold: lockHold)
             }
         }
         // **新しく起動した XCUITest ランナーも 1 問測る**(.reuse の入口と同じ手順 = probeAndRestartIfDegraded)。
@@ -40,7 +40,7 @@ extension BridgeProvisioner {
                 preinstallAppPath: preinstallAppPath, signingAppPath: signingAppPath, claimed: claimed, log: log, lockHold: lockHold,
                 escalating: true, replanned: replanned)
             return try await probeAndRestartIfDegraded(
-                name: name, sim: sim, port: launched, claimed: claimed, log: log) ?? launched
+                name: name, sim: sim, port: launched, claimed: claimed, log: log, lockHold: lockHold) ?? launched
         }
         switch plan {
         case .reuse(let port):
@@ -62,7 +62,7 @@ extension BridgeProvisioner {
                     // **効いたかを直後に測る**(escalateStuckRunner が測っている): 健全なら印を消し、直らなければ印を進める
                     // (再起動止まり = simulatorRestartDidNotHelp / 初期化後 = wipeDidNotHelp。以後このプロセス内の測り直しも止める)
                     return try await escalateStuckRunner(block: block, name: name, sim: sim,
-                                                         port: port, claimed: claimed, log: log)
+                                                         port: port, claimed: claimed, log: log, lockHold: lockHold)
                 case .reuseWithoutRestarting:
                     // 以後の測り直しも止める(recheckRunner の門 = RunnerRestartFutility.shared.contains と揃える)
                     RunnerRestartFutility.shared.mark(udid: sim.udid)
@@ -78,7 +78,7 @@ extension BridgeProvisioner {
                     }
                 case .proceedNormally:
                     if let restarted = try await probeAndRestartIfDegraded(
-                        name: name, sim: sim, port: port, claimed: claimed, log: log) {
+                        name: name, sim: sim, port: port, claimed: claimed, log: log, lockHold: lockHold) {
                         return restarted
                     }
                 }

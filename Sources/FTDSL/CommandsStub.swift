@@ -22,8 +22,11 @@ extension FTDriveCore {
             return
         }
         let message = "\(command): \(reason)"
-        recordStep(description: description, status: .failed(message), file: file, line: line, durationMs: durationMs, command: command)
-        handleFailure(stepDescription: description, reason: message)
+        // 素性は書き方の誤りだけ言える(中継の側の失敗は型が無いので省く)
+        let failureKind: StepFailureKind? = error == nil ? nil : .argumentRejected
+        recordStep(description: description, status: .failed(message), file: file, line: line, durationMs: durationMs,
+                   command: command, failureKind: failureKind)
+        handleFailure(stepDescription: description, reason: message, failureKind: failureKind)
     }
 
     func stub(_ request: String, _ made: Result<StubRule, StubDeclarationError>, file: String, line: Int, apply: (StubRule) -> String?) {

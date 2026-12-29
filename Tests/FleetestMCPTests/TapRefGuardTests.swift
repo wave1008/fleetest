@@ -48,6 +48,20 @@ final class TapRefGuardTests: XCTestCase {
         XCTAssertEqual(try verdict(old, fresh, taken: taken), .differentRow(.identifier, taken: 3, now: 1))
     }
 
+    /// 1行ぶんずれて、元の行も移った先の行も両方の木に残っている(普通の一覧の短いスクロール・行の入れ替え)
+    func testShiftByOneRowIsRefusedWhenBothRowsRemain() throws {
+        func list(_ rows: [String], from y: Double) -> [ElementInfo] {
+            rows.enumerated().flatMap { i, id in
+                [row(10 + i * 2, id, y: y + Double(i) * 60), chevron(11 + i * 2, y: y + 16 + Double(i) * 60)]
+            }
+        }
+        let taken = list(["a", "b", "c"], from: 200)
+        XCTAssertEqual(try verdict(taken[3], list(["a", "b", "c"], from: 140), taken: taken),
+                       .differentRow(.identifier, taken: 3, now: 3))
+        XCTAssertEqual(try verdict(taken[3], list(["b", "a", "c"], from: 200), taken: taken),
+                       .differentRow(.identifier, taken: 3, now: 3))
+    }
+
     /// 親に id もラベルも無く行を区別できない: 動いたときだけ注記(断らない)・動かなければ通す
     func testIndistinctRowsOnlyNote() throws {
         let old = chevron(1, y: 300)
@@ -56,6 +70,19 @@ final class TapRefGuardTests: XCTestCase {
         XCTAssertEqual(try verdict(old, [chevron(3, y: 300), chevron(4, y: 352)], taken: taken), .proceed)
         // 採った木が無い = 行を比べられない
         XCTAssertEqual(try verdict(old, [chevron(3, y: 280), chevron(4, y: 332)], taken: []), .rowsIndistinct(.identifier, taken: 0, now: 2))
+    }
+
+    /// 全行に共通の祖先と無名の入れ物しか無い並びは、行を区別できない(「同じ行」と読まない)
+    func testSharedAncestorsAndUnnamedContainersDoNotMakeTheSameRow() throws {
+        func box(_ ref: Int, _ id: String?, y: Double, height: Double) -> ElementInfo {
+            ElementInfo(ref: ref, type: "other", identifier: id, label: nil, value: nil, placeholder: nil,
+                        enabled: true, frame: FTRect(x: 0, y: y, width: 402, height: height), depth: 1)
+        }
+        let list = box(90, "list", y: 0, height: 800)
+        let old = chevron(1, y: 300)
+        let taken = [list, box(91, nil, y: 280, height: 52), old, chevron(2, y: 400)]
+        let fresh = [list, box(92, nil, y: 280, height: 52), chevron(3, y: 240), chevron(4, y: 340)]
+        XCTAssertEqual(try verdict(old, fresh, taken: taken), .rowsIndistinct(.identifier, taken: 2, now: 2))
     }
 
     // MARK: - id の無い要素(ラベルで引き直す形)

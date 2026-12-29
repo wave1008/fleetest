@@ -21,6 +21,37 @@ final class ProfileWorkerFactoryBlankRebootTests: XCTestCase {
         XCTAssertEqual(text, "the screen was a single uniform color in 5 captures 8s apart")
     }
 
+    // MARK: - 回復の確かめ(撮れない回を「直った」と言わない)
+
+    private func clearance(_ frames: [Bool?]) async -> AndroidHealthProbe.BlankClearance {
+        var remaining = frames
+        return await AndroidHealthProbe.blankClearance(samples: frames.count,
+                                                       uniform: { remaining.removeFirst() }, pause: {})
+    }
+
+    func testAnUncapturableScreenIsNotReportedAsCleared() async {
+        let failed = await clearance([nil])
+        XCTAssertEqual(failed, .unobservable)
+        let midway = await clearance([true, nil, false])
+        XCTAssertEqual(midway, .drawing, "1回の撮影の失敗で残りを見ずに諦めた")
+        let neverDrawn = await clearance([true, nil, true])
+        XCTAssertEqual(neverDrawn, .stillBlank)
+        let drawing = await clearance([true, false, true])
+        XCTAssertEqual(drawing, .drawing)
+        let blank = await clearance([true, true])
+        XCTAssertEqual(blank, .stillBlank)
+    }
+
+    /// 回復を言う2か所が `isPersistentlyBlank` の否定に戻らない(実機の撮影を差し替えられないのでソース走査)
+    func testTriageNeverReadsClearedFromTheNegatedBlankCheck() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FTAndroid/ProfileWorkerFactory.swift")
+        let code = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(code.contains("AndroidHealthProbe.isPersistentlyBlank("))
+        XCTAssertEqual(code.components(separatedBy: "AndroidHealthProbe.blankClearance(").count - 1, 2)
+    }
+
     // MARK: - blankPollShouldContinue(純粋関数)
 
     func testPollContinuesWhileWithinBudget() {

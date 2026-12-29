@@ -511,6 +511,31 @@ public struct BridgeLauncher: Sendable {
         }
     }
 
+    /// `.pid` が生きているランナーの宛先の udid(`bridge down` の使用中の検査用。**起動途中のランナーは
+    /// まだ待ち受けていないので、ポートの走査にも待受の持ち主にも現れない** = stopAll はそれも止める)
+    public static func recordedRunnerDestinations(repoRoot: URL) -> [(port: UInt16, udid: String)] {
+        let stateDir = repoRoot.appendingPathComponent(".fleetest")
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: stateDir, includingPropertiesForKeys: nil)) ?? []
+        return entries.compactMap { entry in
+            let name = entry.deletingPathExtension().lastPathComponent
+            guard entry.pathExtension == "pid", name.hasPrefix("bridge-"),
+                  let port = UInt16(name.dropFirst("bridge-".count)),
+                  let text = try? String(contentsOf: entry, encoding: .utf8),
+                  let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let command = (try? Shell.run(["ps", "-ww", "-p", String(pid), "-o", "command="]))?
+                    .outputIfSucceeded,
+                  let udid = recordedRunnerDestination(command: command, port: port) else { return nil }
+            return (port, udid)
+        }.sorted { $0.port < $1.port }
+    }
+
+    /// そのポートのランナーのコマンド行なら宛先の udid(pid の再利用で無関係なプロセスなら nil。純粋関数)
+    public static func recordedRunnerDestination(command: String, port: UInt16) -> String? {
+        guard command.contains("FleetestRunner-\(port).xctestrun") else { return nil }
+        return RunnerDestination.udid(inCommand: command)
+    }
+
     /// ready 直後の実機ランナーへ screenshot を1回撃ち、ログに認可エラーが出たらその理由を返す。
     /// 画像は認可が無くても返るのでログでしか分からない。ログは xcodebuild 経由で遅れて届くので
     /// 1 秒おいてもう1回だけ読む(届かなければそのまま ready 扱い = 見逃しは退行ではない)

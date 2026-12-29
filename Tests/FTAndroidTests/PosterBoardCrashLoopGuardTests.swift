@@ -68,6 +68,13 @@ final class PosterBoardCrashLoopGuardTests: XCTestCase {
         XCTAssertEqual(r.logs, [])
     }
 
+    /// 起動途中・停止途中の台を `shutdownOne`(既定の stop)が「停止済み」と読み飛ばさない
+    func testATransitioningSimulatorStillNeedsShutdown() {
+        XCTAssertTrue(DeviceBooter.needsSimulatorShutdown(device(booted: false, transitioning: true)))
+        XCTAssertTrue(DeviceBooter.needsSimulatorShutdown(device(booted: true)))
+        XCTAssertFalse(DeviceBooter.needsSimulatorShutdown(device(booted: false)))
+    }
+
     func testBelowThresholdDoesNothing() async {
         let r = Recorder()
         _ = await run(count: 4, device: device(booted: true), recorder: r)

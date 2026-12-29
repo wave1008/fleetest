@@ -73,6 +73,8 @@ enum QuiescenceWait {
     private static var capDepth = 0
     /// 押す前の待ちだけの上限(`waitPreEventReportingIdle` が立てて戻す)。nil = `quiescenceCapSeconds`
     private static var capOverrideSeconds: TimeInterval?
+    /// 上限を差し替えている間の元の値(戻す前に例外で抜けた回の後始末に使う)
+    private static var cappedFrom: Double?
     /// 上限まで待った回数(リクエストごとに takeCapNote が読んで消す)
     private static var capHits = 0
     /// true の間だけ待ちの上限を縮める(QuiescenceWait.around が操作の間だけ立てる)
@@ -86,6 +88,7 @@ enum QuiescenceWait {
         let cap = capOverrideSeconds ?? quiescenceCapSeconds
         if outermost {
             previous = get()
+            cappedFrom = previous
             set(min(previous, cap))
         }
         capDepth += 1
@@ -94,6 +97,7 @@ enum QuiescenceWait {
         capDepth -= 1
         if outermost {
             set(previous)
+            cappedFrom = nil
             // 上限ちょうどで抜けた = 知らせが来なかった(XCTest の続行の処理ぶんの余裕を引いて判定する)。
             // 押す前の待ち(上限の差し替え中)は数えない: 来なければ呼び手が木で見るので、この注記は誤りになる
             let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
@@ -102,6 +106,17 @@ enum QuiescenceWait {
                 NSLog("[fleetest] quiescence: no idle notification within %.0fs — continued", quiescenceCapSeconds)
             }
         }
+    }
+
+    /// NSException で `defer` を飛ばして抜けた要求の後始末(`BridgeRouter.handle` が次の要求の頭で呼ぶ)
+    static func resetRequestState() {
+        skipping = false
+        capArmed = false
+        skippingPostEvent = false
+        capOverrideSeconds = nil
+        capDepth = 0
+        if let previous = cappedFrom { timeoutSetter?(previous) }
+        cappedFrom = nil
     }
 
     /// 直前の操作で上限まで待ったなら注記を返して数え直す(応答の OKResponse.note へ載せる)

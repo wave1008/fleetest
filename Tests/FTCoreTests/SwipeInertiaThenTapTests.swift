@@ -79,6 +79,14 @@ final class SwipeInertiaThenTapTests: XCTestCase {
                        "\(driver.log.entries)")
     }
 
+    /// 探索つきの tap でも、対象が最初から見えていて1本も送らなければ、前の swipe の慣性は残っている
+    func testSearchThatSentNoSwipeStillAbsorbsTheMomentum() async {
+        let (executor, driver) = make(.compose)
+        _ = await executor.execute(swipe)
+        _ = await executor.execute(FlowStep(action: "tap", locator: FlowLocator(id: "row_12"), direction: "down"))
+        XCTAssertEqual(driver.dragCalls.count, 1, "\(driver.log.entries)")
+    }
+
     func testTheMomentumIsAbsorbedOnlyOnce() async {
         let (executor, driver) = make(.compose)
         _ = await executor.execute(swipe)

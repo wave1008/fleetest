@@ -488,7 +488,11 @@ extension StepExecutor {
         // スクショ・ink・OCR 近道までは進み、FM だけを撃たずに OCROnlyVisibility へ落ちる(V18)
         let fmAvailable = fmConfigured && delegate?.acceptsImages == true && !FMNoVerdictInjection.isActive(environment: ProcessInfo.processInfo.environment)
         e.fmAvailable = fmAvailable
-        guard fmConfigured || occlusionOCRMode != .off else { return .pass(.keep) }
+        guard fmConfigured || occlusionOCRMode != .off else {
+            // OCR の段を指定しても非対応の OS では mode が off で届く = 文字は確かめていない
+            if !OCRSupport.isSupported { noteCodesThisStep.insert(.visualTextCheckUnsupported) }
+            return .pass(.keep)
+        }
         return .next
     }
 

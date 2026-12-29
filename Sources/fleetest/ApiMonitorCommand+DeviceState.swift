@@ -11,6 +11,13 @@ import FTRemote
 import ImageIO
 import UniformTypeIdentifiers
 
+private extension Result {
+    var isFailure: Bool {
+        if case .failure = self { return true }
+        return false
+    }
+}
+
 extension ApiMonitorCommand {
     // MARK: - デバイス状態判定
 
@@ -33,10 +40,14 @@ extension ApiMonitorCommand {
                                 knownIOSUDIDs: [String: String] = [:])
         async -> (states: [DeviceRuntimeState], skipped: [String]) {
         async let bridgeStatusesTask = scanBridgeStatuses(repoRoot: repoRoot)
-        let simCatalog = (try? SimulatorCatalog.devices()) ?? []
-        let runningAVDs = (try? AndroidDeviceCatalog.runningAVDs()) ?? [:]
+        // 読めなかった一覧は空と区別して控える(`markingListingUnread`)
+        let simRead = Result { try SimulatorCatalog.devices() }
+        let simCatalog = (try? simRead.get()) ?? []
+        let avdRead = Result { try AndroidDeviceCatalog.runningAVDs() }
+        let runningAVDs = (try? avdRead.get()) ?? [:]
         // 実機は AVD 照合に載らないので adb の接続一覧で見る(エミュレータも含む全 serial)
-        let connectedSerials = Set((try? AndroidDeviceCatalog.connectedSerials()) ?? [])
+        let serialRead = Result { try AndroidDeviceCatalog.connectedSerials() }
+        let connectedSerials = Set((try? serialRead.get()) ?? [])
         // ブート未完了なのに connected 扱いでスクショ取得(=ブリッジAPK自動インストール)を
         // 試みるとパッケージマネージャ未起動で失敗するため、起動中の対象のみブート完了を確認する
         let androidCandidateSerials = Set(targets.compactMap { target -> String? in
@@ -91,12 +102,14 @@ extension ApiMonitorCommand {
         } ?? [:]
 
         let registeredStates = targets.map { target in
-            target.platform == "ios"
+            let state = target.platform == "ios"
                 ? iosState(target: target, catalog: simCatalog, bridgeStatuses: bridgeStatuses,
                            listing: listing, hardwareUDID: hardwareUDIDs[target.id],
                            iosBridgePorts: iosBridgePorts)
                 : androidState(target: target, runningAVDs: runningAVDs,
                                connectedSerials: connectedSerials, bootCompleted: bootCompleted)
+            return markingListingUnread(state, simulatorUnread: simRead.isFailure,
+                                        avdUnread: avdRead.isFailure, serialUnread: serialRead.isFailure)
         }
         guard includeUnregistered else { return (registeredStates, []) }
 
@@ -608,11 +621,25 @@ extension ApiMonitorCommand {
         }
     }
 
+    /// その台の判定に使う一覧(simctl / adb)を読めなかった周期の offline は「停止」の観測ではない
+    static func markingListingUnread(_ state: DeviceRuntimeState, simulatorUnread: Bool, avdUnread: Bool,
+                                     serialUnread: Bool) -> DeviceRuntimeState {
+        let physical = state.target.spec.isPhysical
+        let unread = state.target.platform == "ios"
+            ? !physical && simulatorUnread
+            : serialUnread || (!physical && avdUnread)
+        guard unread, state.state == "offline" else { return state }
+        return DeviceRuntimeState(
+            target: state.target, state: state.state,
+            detail: "could not read the device list (\(state.target.platform == "ios" ? "simctl" : "adb"))",
+            iosPort: nil, androidSerial: nil, listingUnread: true)
+    }
+
     /// **実機の一覧を読めなかった周期は「未接続」の観測ではない** —— 直前に繋がっていた端末は繋がっているとみなす。
     /// ブリッジの無応答は別に観測しているので、connected からの降格(→ booted)は従来どおり数える
     static func keepingKnownReachability(_ state: DeviceRuntimeState,
                                          confirmed: ConfirmedDeviceState?) -> DeviceRuntimeState {
-        guard state.iosListingUnread, let confirmed, confirmed.state != "offline" else { return state }
+        guard state.listingUnread, let confirmed, confirmed.state != "offline" else { return state }
         if state.state == "connected" {
             return DeviceRuntimeState(target: state.target, state: state.state, detail: state.detail,
                                       iosPort: state.iosPort, androidSerial: nil,
@@ -639,11 +666,11 @@ extension ApiMonitorCommand {
             if unread, let udid = hardwareUDID, let port = iosBridgePorts[udid] {
                 return DeviceRuntimeState(target: target, state: "connected",
                                           detail: "port \(port)", iosPort: port, androidSerial: nil,
-                                          iosUdid: udid, iosListingUnread: true)
+                                          iosUdid: udid, listingUnread: true)
             }
             return DeviceRuntimeState(target: target, state: "offline",
                                       detail: error.localizedDescription,
-                                      iosPort: nil, androidSerial: nil, iosListingUnread: unread)
+                                      iosPort: nil, androidSerial: nil, listingUnread: unread)
         }
         // 実機は /status の device が機種名("iPhone")で返り、実行プロファイルのデバイス名
         // (例「iPhone wave(実機)」)と一致しない。名前照合では永久に connected にならないので、

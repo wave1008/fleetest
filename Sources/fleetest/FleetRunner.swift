@@ -70,16 +70,11 @@ enum FleetRunner {
         let junitTempDir = try makeJUnitTempDir(requested: junit, always: split)
         defer { if let junitTempDir { try? FileManager.default.removeItem(at: junitTempDir) } }
 
-        // dispatch.lock の待機チケットは**この run で1回だけ**採り、全エントリの子へ同じ値を配る
-        // (DispatchTicketIssuer の宣言。機械ごとに採り直すと、機械 A と機械 B で前後関係が
-        // 食い違って互いに相手を待つ)。--split と共用するので分岐より前で採る。
-        // **--fleet に runGroup は無い**(エントリごとに別の run。束ね鍵を持たない)ので pid で区別する
-        let ticket = DispatchTicketIssuer.issue(runGroup: nil)
         // 自己修復の書き戻しは全エントリが終わってから親が1回だけ(HealSourceWriteBack.Collection)
         let healCollection = HealSourceWriteBack.Collection()
 
-        // --split は別経路(FleetSplit.swift の項参照)。**この分岐より下は --junit 配線を除き無改修**
-        // (プレーンな --fleet の挙動を1バイトも変えない契約)
+        // --split は別経路(FleetSplit.swift の項参照)。ロックの前段(チケット・ビルド前の手元ロック・中断)は
+        // ほかのマシンをまたぐ経路と同じ MachineFanoutFrontHalf
         if split {
             return try await runSplit(
                 project: project, fleetName: fleetName, fleet: fleet,
@@ -87,9 +82,16 @@ enum FleetRunner {
                 setOverrides: setOverrides, noLPT: noLPT, lptHistoryRuns: lptHistoryRuns,
                 performanceMode: performanceMode,
                 forceLock: forceLock, waitLock: waitLock, remoteDir: remoteDir, remoteTimeout: remoteTimeout,
-                quiet: quiet, junit: junit, junitTempDir: junitTempDir, ticket: ticket,
+                quiet: quiet, junit: junit, junitTempDir: junitTempDir,
                 healCollection: healCollection)
         }
+
+        // dispatch.lock の待機チケットは**この run で1回だけ**採り、全エントリの子へ同じ値を配る
+        // (DispatchTicketIssuer の宣言。機械ごとに採り直すと、機械 A と機械 B で前後関係が
+        // 食い違って互いに相手を待つ)。**プロセス環境へも書く** —— 親の本取得は環境のチケットを読む
+        // **--fleet に runGroup は無い**(エントリごとに別の run。束ね鍵を持たない)ので pid で区別する
+        let ticket = DispatchTicketIssuer.issue(runGroup: nil)
+        setenv(DispatchTicket.environmentKey, ticket.environmentValue, 1)
 
         let binary = selfBinaryPath()
         log("==> fleet \"\(fleetName)\": launching \(fleet.runs.count) entr"
@@ -173,9 +175,95 @@ enum FleetRunner {
         setOverrides: [String: RunProfileSetValue] = [:], noLPT: Bool, lptHistoryRuns: Int?,
         performanceMode: Bool,
         forceLock: Bool, waitLock: Int?, remoteDir: String?, remoteTimeout: Int?,
-        quiet: Bool, junit: String?, junitTempDir: URL?, ticket: DispatchTicket,
+        quiet: Bool, junit: String?, junitTempDir: URL?,
         healCollection: HealSourceWriteBack.Collection
     ) async throws -> Int32 {
+        // ロックを取るのは**実際にディスパッチするエントリだけ**(0本割当のエントリの機械を
+        // 握ると、走らせもしない run が他人のディスパッチを止める)
+        guard let (held, planned) = try MachineFanoutFrontHalf.run(
+            settings: .init(
+                mode: .cliRun, remoteDir: remoteDir, forceLock: forceLock, waitLock: waitLock,
+                setOverrides: setOverrides, log: { FleetRunner.log($0) },
+                emitLocalLockWaiting: nil, emitLocalDevicesWaiting: nil),
+            build: { parentInterrupt -> (built: SplitPlan, plan: MachineFanoutFrontHalf.Plan)? in
+                let planned = try parentInterrupt.stage("the scenario build", log: { FleetRunner.log($0) }) {
+                    try planSplit(
+                        project: project, fleetName: fleetName, fleet: fleet, scenarios: scenarios,
+                        folders: folders, setOverrides: setOverrides, lptHistoryRuns: lptHistoryRuns)
+                }
+                guard !planned.active.isEmpty else { return nil }
+                return (planned, .init(leaseChecks: [], machines: planned.active.map { $0.1.host },
+                                       prelockProject: project))
+            }) else { return 0 }
+        defer { held.close() }
+        let (active, buckets) = planned
+        let ticket = held.ticket
+        let prelock = held.prelock
+        let lockMarkers = held.lockMarkers
+
+        let binary = selfBinaryPath()
+        log("==> fleet \"\(fleetName)\" --split: dispatching \(active.count) of \(fleet.runs.count) entr"
+            + "\(fleet.runs.count == 1 ? "y" : "ies") in parallel")
+        if active.count > 1 { log(runMemoPerMachineNotice) }
+        try held.exitIfInterruptedBeforeLaunch(log: { FleetRunner.log($0) })
+        let hidesTempJUnitLine: (@Sendable (String) -> Bool)? = junit == nil ? { @Sendable in isJUnitPathNotice($0) } : nil
+
+        let outcomes = await withTaskGroup(of: (Int, FleetEntryOutcome).self) { group in
+            for (index, entry, ids) in active {
+                group.addTask {
+                    let args = buildArgs(
+                        project: project.name, host: entry.host, profile: entry.profile, fleetEntry: true,
+                        scenarios: ids.map(\.description), folders: [],
+                        setOverrides: setOverrides, noLPT: noLPT, lptHistoryRuns: lptHistoryRuns,
+                        performanceMode: performanceMode, forceLock: forceLock,
+                        remoteDir: remoteDir, remoteTimeout: remoteTimeout,
+                        quiet: quiet,
+                        junitPath: entryJUnitPath(tempDir: junitTempDir, index: index))
+                    let start = Date()
+                    let exitCode = await runEntry(binary: binary, args: args,
+                                                  hostLabel: entry.host, ticket: ticket,
+                                                  lockMarker: lockMarkers[entry.host],
+                                                  healCollection: healCollection,
+                                                  lineInterceptor: hidesTempJUnitLine)
+                    return (index, FleetEntryOutcome(
+                        host: entry.host, profile: entry.profile, exitCode: exitCode,
+                        duration: Date().timeIntervalSince(start)))
+                }
+            }
+            var collected: [Int: FleetEntryOutcome] = [:]
+            for await (index, outcome) in group {
+                collected[index] = outcome
+                prelock.release(afterChildOf: outcome.host, exitCode: outcome.exitCode)
+            }
+            return active.map { collected[$0.0]! }
+        }
+
+        let skippedByHost = Dictionary(uniqueKeysWithValues: active.map { index, entry, _ in
+            (entry.host, entryJUnitPath(tempDir: junitTempDir, index: index)
+                .flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+                .flatMap { JUnitMerge.skippedCount(inXML: $0, host: entry.host) })
+        })
+        printSplitSummary(fleetName: fleetName, fleet: fleet, outcomes: outcomes, buckets: buckets,
+                          skippedByHost: skippedByHost)
+        healCollection.finish(project: project) { log($0) }
+        // active だけを対象にする(0本割当で見送ったエントリは --junit を渡していないので
+        // 「出力が無い」合成失敗の対象に含めない)
+        if let junit, let junitTempDir {
+            mergeAndWriteJUnit(junit: junit, project: project.name, tempDir: junitTempDir,
+                                entries: active.map { (host: $0.1.host, index: $0.0) },
+                                beforeRunFailures: [])  // --fleet は @RunHooks を断る(RunWideHookPlan.fleetRefusal)
+        }
+        return fleetExitCode(outcomes)
+    }
+
+    private typealias SplitPlan = (active: [(Int, FleetRunEntry, [ScenarioUnitKey])], buckets: [FleetSplit.Bucket])
+
+    /// `--split` の配分(手元のロックを握っている間に走る = ビルドの直列化)。active が空 = 走らせるものが無い
+    private static func planSplit(
+        project: TestProject, fleetName: String, fleet: FleetProfileDocument,
+        scenarios: [String], folders: [String], setOverrides: [String: RunProfileSetValue],
+        lptHistoryRuns: Int?
+    ) throws -> SplitPlan {
         log("==> fleet \"\(fleetName)\" --split: building \(project.name) locally to resolve"
             + " the scenario list (plain --fleet skips this build)")
         try ScenarioHost.build(project: project, log: { log($0) })
@@ -284,77 +372,10 @@ enum FleetRunner {
             let ids = byEntryIndex[index] ?? []
             return ids.isEmpty ? nil : (index, entry, ids)
         }
-        guard !active.isEmpty else {
+        if active.isEmpty {
             log("==> fleet \"\(fleetName)\" --split: no entry was assigned a scenario; nothing to dispatch")
-            return 0
         }
-
-        let binary = selfBinaryPath()
-        log("==> fleet \"\(fleetName)\" --split: dispatching \(active.count) of \(fleet.runs.count) entr"
-            + "\(fleet.runs.count == 1 ? "y" : "ies") in parallel")
-        if active.count > 1 { log(runMemoPerMachineNotice) }
-
-        // ロックを取るのは**実際にディスパッチするエントリだけ**(0本割当のエントリの機械を
-        // 握ると、走らせもしない run が他人のディスパッチを止める)
-        let prelock = DispatchPrelock(actions: DispatchPrelock.live(
-            project: project, remoteDir: remoteDir, forceLock: forceLock,
-            // 機械ごとに `--wait-lock` を払い直さない(期限は1つ = WaitLockDeadline。ほかのマシンをまたぐ経路と同じ)
-            waitLockProvider: { [deadline = WaitLockDeadline(limitSeconds: waitLock)] in deadline.remaining() },
-            runGroup: nil, mode: .cliRun, log: { FleetRunner.log($0) }))
-        defer { prelock.releaseAll() }
-        // false = 中断済みで握った分は外し終えている。子を1つも起こさずに抜ける(DeviceMachineRunner と同じ)
-        guard prelock.acquireInOrder(machines: DispatchPrelock.machinesToLock(active.map { $0.1.host })) else {
-            throw DeviceMachineRunner.interruptedBeforeAnySubRun  // 何が起きたかの1行は DispatchPrelock が出す
-        }
-        let lockMarkers = prelock.markers
-        let hidesTempJUnitLine: (@Sendable (String) -> Bool)? = junit == nil ? { @Sendable in isJUnitPathNotice($0) } : nil
-
-        let outcomes = await withTaskGroup(of: (Int, FleetEntryOutcome).self) { group in
-            for (index, entry, ids) in active {
-                group.addTask {
-                    let args = buildArgs(
-                        project: project.name, host: entry.host, profile: entry.profile, fleetEntry: true,
-                        scenarios: ids.map(\.description), folders: [],
-                        setOverrides: setOverrides, noLPT: noLPT, lptHistoryRuns: lptHistoryRuns,
-                        performanceMode: performanceMode, forceLock: forceLock,
-                        remoteDir: remoteDir, remoteTimeout: remoteTimeout,
-                        quiet: quiet,
-                        junitPath: entryJUnitPath(tempDir: junitTempDir, index: index))
-                    let start = Date()
-                    let exitCode = await runEntry(binary: binary, args: args,
-                                                  hostLabel: entry.host, ticket: ticket,
-                                                  lockMarker: lockMarkers[entry.host],
-                                                  healCollection: healCollection,
-                                                  lineInterceptor: hidesTempJUnitLine)
-                    return (index, FleetEntryOutcome(
-                        host: entry.host, profile: entry.profile, exitCode: exitCode,
-                        duration: Date().timeIntervalSince(start)))
-                }
-            }
-            var collected: [Int: FleetEntryOutcome] = [:]
-            for await (index, outcome) in group {
-                collected[index] = outcome
-                prelock.release(afterChildOf: outcome.host, exitCode: outcome.exitCode)
-            }
-            return active.map { collected[$0.0]! }
-        }
-
-        let skippedByHost = Dictionary(uniqueKeysWithValues: active.map { index, entry, _ in
-            (entry.host, entryJUnitPath(tempDir: junitTempDir, index: index)
-                .flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
-                .flatMap { JUnitMerge.skippedCount(inXML: $0, host: entry.host) })
-        })
-        printSplitSummary(fleetName: fleetName, fleet: fleet, outcomes: outcomes, buckets: buckets,
-                          skippedByHost: skippedByHost)
-        healCollection.finish(project: project) { log($0) }
-        // active だけを対象にする(0本割当で見送ったエントリは --junit を渡していないので
-        // 「出力が無い」合成失敗の対象に含めない)
-        if let junit, let junitTempDir {
-            mergeAndWriteJUnit(junit: junit, project: project.name, tempDir: junitTempDir,
-                                entries: active.map { (host: $0.1.host, index: $0.0) },
-                                beforeRunFailures: [])  // --fleet は @RunHooks を断る(RunWideHookPlan.fleetRefusal)
-        }
-        return fleetExitCode(outcomes)
+        return (active, buckets)
     }
 
     /// エントリごとの machine 識別子と固定オフセット(ディスパッチ経路の平均秒 × 1000)。

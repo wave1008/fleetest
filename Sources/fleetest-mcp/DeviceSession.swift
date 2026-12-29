@@ -43,6 +43,9 @@ struct DeviceSession {
     var pendingTypeKeyboardCheck: PendingTypeKeyboardCheck?
     /// 打った後に上限まで待ってもキーボードが現れなかったと観測済みか(`KeyboardWait.shouldAwaitAppearance` の iOS・申告なしの待ちを止める)
     var keyboardKnownAbsent = false
+    /// 直近の ft_snapshot が `maxElements` で上げた上限(省いた回は nil)。操作の確かめの読み直しも同じ件数で読む ——
+    /// 既定の件数で読むと、上限を上げて得た後ろの ref が「もう無い」・selector が「一致なし」になる
+    var snapshotElementLimit: Int?
     /// **直前の `ft_tap` が叩いた要素**。ref なし `ft_type` が「叩いた欄へ焦点が
     /// 立たなかった」形を救うための材料(DSL の `StepExecutor.lastTapTarget` と同じ役)。
     /// tap / type 以外の操作(`recordInteraction`)で消える —— 間に別の操作を挟んだ type は

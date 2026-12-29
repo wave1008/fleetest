@@ -17,7 +17,7 @@ extension DescribeCommandCollector {
     /// 枝の本体にこれしか無い if は、枝が走ってもステップが記録されない = 見出しを出せない(偽に見える)ので表に載せない
     static let nonRecordingCommandNames: Set<String> = flatBlockCalls.subtracting(["verify"])
         .union(["account", "currentVariant", "data", "dataFile", "lastElement", "describeCommand",
-                "disableHandler", "enableHandler"])
+                "disableHandler", "enableHandler", "iosAlertHandler", "irregularHandler"])
 
     /// 枝の本体にあればステップを記録する DSL の名前
     static let recordingCommandNames: Set<String> = commandNames.subtracting(nonRecordingCommandNames)

@@ -190,6 +190,17 @@ final class FalsePassRefusalTests: XCTestCase {
         XCTAssertEqual(shot, Data([1]))
         XCTAssertTrue(executor.noteCodesThisStep.contains(.judgmentCaptureFellBack))
     }
+
+    /// タイムゾーンの無い書式は、夏時間で飛ぶ時刻・日付も書式どおりと判定する
+    func testDateFormatDoesNotDependOnTheHostTimeZone() {
+        let saved = NSTimeZone.default
+        defer { NSTimeZone.default = saved }
+        for (zone, text, format) in [("America/New_York", "2026-03-08 02:30", "yyyy-MM-dd HH:mm"),
+                                     ("America/Santiago", "2026/09/06", "yyyy/MM/dd")] {
+            NSTimeZone.default = TimeZone(identifier: zone)!
+            XCTAssertTrue(LocatorResolver.matchesDateFormat(text, format: format), "\(zone) \(text)")
+        }
+    }
 }
 
 private final class FailingScreenshotDriver: AppDriver {

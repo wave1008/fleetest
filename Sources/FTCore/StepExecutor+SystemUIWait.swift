@@ -295,9 +295,11 @@ extension StepExecutor {
             return nil
         }
         let start = ContinuousClock.now
+        let treeChosenFrom = snapshot.elements
         snapshot = try await freshSnapshot(.afterOwnMove)
         phase.snapshotMs += DurationConversion.milliseconds(ContinuousClock.now - start)
-        guard let (again, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
+        guard let (again, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                            originalElements: treeChosenFrom, in: snapshot) else {
             return StepOutcome(status: failed(.notFound, "element not found: \(step.locatorSummary) — a system alert appeared while the tool was waiting for or scrolling to it; it was closed, and the element was no longer on the screen, so it was not tapped"))
         }
         element = again
@@ -330,7 +332,8 @@ extension StepExecutor {
     /// 差し替え(element と snapshot は必ず対 = ref の名前空間を混ぜない)、待った時間を返す
     func awaitEnabledBeforeTap(step: FlowStep, element: inout ElementInfo, snapshot: inout SnapshotResponse,
                                phase: inout PhaseAccumulator) async throws -> (note: String?, timedOutMs: Int?, replaced: Bool, lostMs: Int?) {
-        switch try await waitUntilEnabledOutcome(step: step, phase: &phase) {
+        switch try await waitUntilEnabledOutcome(step: step, original: element, originalElements: snapshot.elements,
+                                                 phase: &phase) {
         case .notWaited:
             return (nil, nil, false, nil)
         case .lost(let waitedMs):
@@ -367,7 +370,9 @@ extension StepExecutor {
             var fresh = try await freshSnapshot(.afterOwnMove)
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             try await dismissInterruption(in: &fresh, phase: &phase)
-            guard let (again, _) = LocatorResolver.resolve(step: step, in: fresh), !covered(again, fresh) else { continue }
+            guard let (again, _) = SameTargetResolution.resolve(step: step, original: element,
+                                                                originalElements: snapshot.elements, in: fresh),
+                  !covered(again, fresh) else { continue }
             return (again, fresh, "waited \(DurationConversion.milliseconds(clock.now - began))ms for a window drawn over the field to go away")
         }
         return nil
@@ -389,7 +394,8 @@ extension StepExecutor {
     ///
     /// **`enabled` を明示したセレクタでは待たない** —— `&&enabled=false` は
     /// 「無効なものを狙って掴む」宣言なので、待つと必ず予算を捨てる
-    func waitUntilEnabledOutcome(step: FlowStep, phase: inout PhaseAccumulator) async throws -> EnabledWaitOutcome {
+    func waitUntilEnabledOutcome(step: FlowStep, original: ElementInfo, originalElements: [ElementInfo],
+                                 phase: inout PhaseAccumulator) async throws -> EnabledWaitOutcome {
         let constrained = ([step.locator] + (step.fallbacks ?? []))
             .contains { $0?.enabled != nil }
         guard !constrained else { return .notWaited }
@@ -412,7 +418,11 @@ extension StepExecutor {
             // ことになる(有効になった瞬間に覆いの上を撃つ)。解決の前に閉じるのは
             // executeAction 入口と同じ規律。宣言が無ければコストゼロ
             try await dismissInterruption(in: &snapshot, phase: &phase)
-            guard let (element, _) = LocatorResolver.resolve(step: step, in: snapshot) else {
+            // 有効になるのを待つのは撃つと決めた要素。並びが動いてもセレクタの先頭へ乗り換えない
+            guard let element = SameTargetResolution.resolve(step: step, original: original,
+                                                             originalElements: originalElements, in: snapshot)?.0
+                ?? SameTargetResolution.relabeledInPlace(step: step, original: original,
+                                                         originalElements: originalElements, in: snapshot) else {
                 lastElement = nil; lastSnapshot = nil; lastReadUnresolved = true
                 continue
             }

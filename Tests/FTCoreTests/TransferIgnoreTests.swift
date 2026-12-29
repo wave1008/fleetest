@@ -58,7 +58,7 @@ final class TransferIgnoreTests: XCTestCase {
             "workspace/results/.fleetest-transfer-ignore": "nested-results\n",
             "scenarios/a.swift": "",
         ])
-        let scan = TransferIgnore.scan(transferRoot: root,
+        let scan = try TransferIgnore.scan(transferRoot: root,
                                        skipTopLevel: ["results"], skipAnywhere: ["node_modules"])
         XCTAssertEqual(scan.files, [
             "workspace/.fleetest-transfer-ignore",
@@ -74,16 +74,27 @@ final class TransferIgnoreTests: XCTestCase {
     }
 
     func testScanOfAMissingRootOrATreeWithoutTheFileIsEmpty() throws {
-        XCTAssertEqual(TransferIgnore.scan(
+        XCTAssertEqual(try TransferIgnore.scan(
             transferRoot: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)"),
             skipTopLevel: [], skipAnywhere: []), .none)
         let root = try makeTree(["workspace/data/x.json": "{}"])
-        XCTAssertEqual(TransferIgnore.scan(transferRoot: root, skipTopLevel: [], skipAnywhere: []), .none)
+        XCTAssertEqual(try TransferIgnore.scan(transferRoot: root, skipTopLevel: [], skipAnywhere: []), .none)
     }
 
     /// 名前が同じでもディレクトリなら読まない(ファイルだけ)
     func testScanIgnoresADirectoryNamedLikeTheFile() throws {
         let root = try makeTree(["workspace/.fleetest-transfer-ignore/inner.txt": "x"])
-        XCTAssertEqual(TransferIgnore.scan(transferRoot: root, skipTopLevel: [], skipAnywhere: []), .none)
+        XCTAssertEqual(try TransferIgnore.scan(transferRoot: root, skipTopLevel: [], skipAnywhere: []), .none)
+    }
+
+    /// 読めない宣言を空として扱わない(除外なしの --delete になる)
+    func testScanThrowsWhenADeclarationIsNotUTF8() throws {
+        let root = try makeTree(["workspace/data.txt": ""])
+        // Shift_JIS の「台帳」
+        try Data([0x23, 0x20, 0x91, 0xE4, 0x92, 0xA0, 0x0A, 0x2F, 0x78, 0x0A])
+            .write(to: root.appendingPathComponent("workspace/.fleetest-transfer-ignore"))
+        XCTAssertThrowsError(try TransferIgnore.scan(transferRoot: root, skipTopLevel: [], skipAnywhere: [])) {
+            XCTAssertTrue("\($0)".contains("workspace/.fleetest-transfer-ignore"), "\($0)")
+        }
     }
 }

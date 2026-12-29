@@ -83,6 +83,22 @@ final class RunPreparationOrderParityTests: XCTestCase {
         XCTAssertEqual(lines[junit - 1], "if !(error is RunInterruptedBeforeStartError) {")
     }
 
+    func testApiRunRecordsAnInterruptionBeforeTheRunAsAnInterruption() throws {
+        let api = try code("Sources/fleetest/ApiRunCommand.swift")
+        XCTAssertTrue(api.contains("interrupted: error is RunInterruptedBeforeStartError,"))
+        // 流さなかった run の母数は数えた分(0 固定は failed > total)
+        XCTAssertTrue(api.contains { $0.contains("total: nothingRan ? outcome.failed + outcome.skipped :") })
+    }
+
+    /// 中断で用意が空に戻った回を、計測モードのレーン不足(デバイスの不調)にしない
+    func testPerformanceModeLaneGateLooksAtTheInterruptionFirst() throws {
+        for path in ["Sources/fleetest/ProfileRunner.swift", "Sources/fleetest/ApiRunCommand.swift"] {
+            let lines = try code(path)
+            let gate = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("let missingAndroid = LaneGate.missing(") })
+            XCTAssertTrue(lines[max(0, gate - 4)..<gate].contains { $0.contains("interruptState.isStopped") }, path)
+        }
+    }
+
     /// `prepareSupply` の順序を api run に揃える —— 環境変数は run-setup.sh より前・run-setup.sh の後に中断を見てから
     /// 死活確認、供給のタスクの前にも中断を見る。(意図した差: 出力先 = ConsoleOut と logSupply・wipeStatus は api run だけ・
     /// 見出し行の位置・FM の確認の位置)

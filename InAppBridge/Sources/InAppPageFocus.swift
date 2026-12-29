@@ -38,7 +38,9 @@ extension FTInAppBridge {
         }
         func frontmost(in view: UIView) -> WKWebView? {
             guard !view.isHidden, view.alpha > 0.01 else { return nil }
-            if let web = view as? WKWebView { return web.bounds.contains(web.convert(point, from: nil)) ? web : nil }
+            if let web = view as? WKWebView {
+                return web.bounds.contains(web.convert(window.convert(point, from: nil as UIWindow?), from: nil)) ? web : nil
+            }
             for child in view.subviews.reversed() { if let web = frontmost(in: child) { return web } }
             return nil
         }

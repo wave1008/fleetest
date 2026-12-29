@@ -195,6 +195,14 @@ final class OwnDialogSearchGateTests: XCTestCase {
         XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .confineTo(vertical))
     }
 
+    /// 内側の一覧が外側の中心を覆う入れ子(中心が互いの中にある)も、外側の1つに数える
+    func testNestedListsCoveringEachOthersCentreCountAsTheOuterOne() {
+        let outer = FTRect(x: 80, y: 1300, width: 1120, height: 300)
+        let s = snap([el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391)), el(2, outer, scrollable: true),
+                      el(3, FTRect(x: 100, y: 1340, width: 1000, height: 200), scrollable: true)])
+        XCTAssertEqual(ScrollStartCover.ownDialogSearchGate(in: s, ownWindows: own([line()]), at: start, vertical: true), .confineTo(outer))
+    }
+
     /// キーボードが出ていても(入力欄を持つダイアログ)窓の外の始点なら断る = 窓の行が浮いた窓の裏付け
     func testKeyboardShownDialogStillRefuses() {
         let s = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: [el(1, FTRect(x: 80, y: 1274, width: 1120, height: 391))],

@@ -176,7 +176,13 @@ extension FTDriveCore {
         captureStillFrameIfRecording(changedScreen: !isAssertion, status: status)
 
         if case .failed(let reason) = status {
-            handleFailure(stepDescription: description, reason: reason, failureKind: failureKind)
+            var alertInFront = false
+            if let command, Self.alertGatedCommands.contains(command) {
+                let executor = self.executor
+                alertInFront = FTSync.run { await executor.systemAlertIsInFront() } ?? false
+            }
+            handleFailure(stepDescription: description, reason: reason, systemAlertPresent: alertInFront,
+                          failureKind: failureKind)
         }
         return status
     }
@@ -250,16 +256,17 @@ extension FTDriveCore {
             return .passed
         case .failure(let error):
             let status = StepResult.Status.failed(error.localizedDescription)
+            let failureKind = StepFailureKind.of(thrown: error)
             recordStep(description: description, status: status, file: filePath, line: Int(line),
-                      durationMs: elapsedMs, command: "screenshot")
-            handleFailure(stepDescription: description, reason: error.localizedDescription)
+                      durationMs: elapsedMs, command: "screenshot", failureKind: failureKind)
+            handleFailure(stepDescription: description, reason: error.localizedDescription, failureKind: failureKind)
             return status
         case nil:
             let reason = "the operation timed out (\(Int(FTSync.commandTimeout))s)"
             let status = StepResult.Status.failed(reason)
             recordStep(description: description, status: status, file: filePath, line: Int(line),
-                      durationMs: elapsedMs, command: "screenshot")
-            handleFailure(stepDescription: description, reason: reason)
+                      durationMs: elapsedMs, command: "screenshot", failureKind: .timeout)
+            handleFailure(stepDescription: description, reason: reason, failureKind: .timeout)
             return status
         }
     }

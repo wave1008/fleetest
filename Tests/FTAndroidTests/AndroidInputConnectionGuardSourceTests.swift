@@ -108,8 +108,8 @@ final class AndroidInputConnectionGuardSourceTests: XCTestCase {
     /// type が拾って渡し、読んだら消える(後の別の操作に古い注記を付けない)
     func testAndroidDriverCarriesTheTypeNoteOnceToTheReader() throws {
         let src = try read("Sources/FTAndroid/AndroidDriver.swift") + "\n" + read("Sources/FTAndroid/AndroidDriver+TextInput.swift")
-        XCTAssertEqual(src.components(separatedBy: "return $0.lastActionNote").count - 1, 3,
-                       "type の2経路(末尾の改行の有無)と pressEnter のどれかで注記を拾っていない")
+        XCTAssertEqual(src.components(separatedBy: "return $0.lastActionNote").count - 1, 4,
+                       "type の2経路(末尾の改行の有無)・clearInput・pressEnter のどれかで注記を拾っていない")
         let getter = try body(of: "public var lastActionNote: String? {", in: src)
         XCTAssertTrue(getter.contains("defer { pendingTypeNote = nil }"), "読んだ後に消していない")
     }

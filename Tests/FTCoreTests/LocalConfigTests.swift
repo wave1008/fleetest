@@ -151,6 +151,23 @@ final class LocalConfigIssuerIdTests: XCTestCase {
         XCTAssertNil(loaded.issuerId)
         XCTAssertEqual(loaded.defaultProject, "SampleApp")
     }
+
+    /// 型が知らないキーは書き直しても残り、知っている欄を消す変更は効く
+    func testSaveKeepsUnknownKeysAndStillRemovesKnownOnes() throws {
+        let url = tempConfigURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try #"{"issuerId": "a", "myNote": 1, "sandbox": {"denyReads": ["/x"]}}"#
+            .write(to: url, atomically: true, encoding: .utf8)
+        var config = try LocalConfig.loadForUpdate(from: url)
+        config.issuerId = nil
+        config.defaultProject = "p"
+        try config.save(to: url)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertNil(raw["issuerId"])
+        XCTAssertEqual(raw["defaultProject"] as? String, "p")
+        XCTAssertEqual(raw["myNote"] as? Int, 1)
+        XCTAssertEqual((raw["sandbox"] as? [String: Any])?["denyReads"] as? [String], ["/x"])
+    }
 }
 
 /// `LocalConfig.save` の原子性。読み手(`FMCallSlots.concurrency` → `load`)は別プロセスから随時読むので、

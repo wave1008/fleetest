@@ -216,11 +216,16 @@ enum VirtualDeviceFactory {
                                           log: (String) -> Void) throws {
         log("Deleting the existing AVD before recreating it: \(avdID)...")
         let result = try Shell.run(AndroidSDKLocator.avdManagerCommand(
-            URL(fileURLWithPath: avdmanagerPath), Array(DeviceDeletion.androidCommand(avd: avdID).dropFirst())))
+            URL(fileURLWithPath: avdmanagerPath), Array(DeviceDeletion.androidCommand(avd: avdID).dropFirst())),
+            timeout: avdManagerDeleteTimeoutSeconds)
         guard result.status == 0 else {
             throw Failure("avdmanager delete avd failed: \(result.tail)")
         }
     }
+
+    /// avdmanager delete avd の上限(秒)。手元のファイル削除だけ。**尽きたとき** = 答えていない対話か固まった JVM なので
+    /// 子孫ごと止めてエラーにする
+    static let avdManagerDeleteTimeoutSeconds: Double = 60
 
     /// avdmanager create avd の上限(秒)。AVD の作成は手元のファイル操作だけ(実測 数秒)。
     /// **尽きたとき** = 答えていない対話プロンプト(「カスタムハードウェアプロファイルを作成しますか?」

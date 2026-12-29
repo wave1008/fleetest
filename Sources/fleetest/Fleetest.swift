@@ -1579,15 +1579,26 @@ struct RunScenarios: AsyncParsableCommand {
             }
             let driver: AppDriver
             let connection: DriverConnection
-            if platform == "android" {
-                driver = try AndroidDriver(serial: serial)
-                connection = DriverConnection(platform: "android", serial: serial)
-            } else {
-                let target = PortDirectIOSTarget(port: port)
-                driver = target.makeDriver()
-                connection = target.connection(simulatorUDID: iosUdid)
+            do {
+                if platform == "android" {
+                    driver = try AndroidDriver(serial: serial)
+                    connection = DriverConnection(platform: "android", serial: serial)
+                } else {
+                    let target = PortDirectIOSTarget(port: port)
+                    driver = target.makeDriver()
+                    connection = target.connection(simulatorUDID: iosUdid)
+                }
+                _ = try await driver.status()
+            } catch {
+                // ループの外へ投げない: 済んだ分の集計と、後始末(持ち越しの解除・tearDownDevice・afterAll)が飛ぶ
+                let reason = "could not connect to the \(platform) device: \(error.localizedDescription)"
+                recorder?.recordSkipped(unit: item.unitKey, title: item.info.title, platform: platform,
+                                        worker: nil, reason: reason)
+                ConsoleOut.out("❌ \(item.info.id): \(reason)")
+                placementGate.record(item.info, variant: item.variant, passed: false)
+                failedCount += 1
+                continue
             }
-            _ = try await driver.status()
             // 結果 JSON の worker は "<platform>:<logicalName ?? label>"。Android の直指定は serial で記録する
             // (無いと "android:android" と同じ語が2回並び、どの端末か後から分からない)。serial が無いときは欄の中身を言わない(label のまま)
             // label は実行ログの見出し `▶ <シナリオ> [<label>]` に出る。Android は serial・iOS は port で端末を言う(worker は "ios:<port>")

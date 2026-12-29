@@ -127,9 +127,10 @@ extension MCPServer {
     /// どの取得に効いたのか読み手に説明できない)。上限に当たった応答の注記がこの引数を名指しする
     nonisolated(unsafe) static let maxElementsProperty: [String: Any] = [
         "type": "integer",
-        "description": "Element limit for THIS read only (default \(BridgeAPI.maxSnapshotElements),"
+        "description": "Element limit (default \(BridgeAPI.maxSnapshotElements),"
             + " max \(BridgeAPI.maxSnapshotElementsCeiling)). Raise it when a note says the limit"
-            + " dropped elements — scrolling will never bring them back",
+            + " dropped elements — scrolling will never bring them back. A raised limit also applies to the"
+            + " re-reads of later actions on this device, until your next ft_snapshot",
     ]
     /// press/drag/pinch が共有する秒数上限の上書き口(既定 `BridgeAPI.defaultMaxGestureSeconds`・
     /// 最大 `BridgeAPI.gestureSecondsCeiling`)
@@ -779,6 +780,17 @@ extension MCPServer {
             return noFocusNote(snapshot, typedNewline: expected?.contains("\n") ?? false)
         }
         let name = RefGuard.describe(field)
+        // **改行は送信・次の欄への移動になりうる**: いま焦点のある欄が打った欄とは限らず、空にもなりうるので、
+        // 入っていると読めたときだけ言い切る(警告すると打ち直されて二重に送信される。DSL の `TypedInputVerdict` も改行入りは見ない)
+        if let expected, expected.contains("\n") {
+            let typed = withoutTrailingNewlines(FlowMatchMode.normalizeInvisibleCharacters(expected))
+            if !typed.isEmpty, let value = field.value.map(FlowMatchMode.normalizeInvisibleCharacters),
+               value.contains(typed) {
+                return " (into \(name), which now reads \"\(SnapshotRenderer.truncate(value, 40))\")"
+            }
+            return " (the text contains a newline, which may have submitted it or moved focus; focus is now on"
+                + " \(name), and where the text landed was not checked)"
+        }
         guard let value = field.value.map(FlowMatchMode.normalizeInvisibleCharacters), !value.isEmpty
         else { return " (into \(name); its value could not be read back)" }
         // expected も同じ正規化をかける(replaceVerificationNote と同じ。無いとゼロ幅文字入りの入力が
@@ -803,6 +815,12 @@ extension MCPServer {
         }
         return " (warning: it went into \(name), but that field reads"
             + " \"\(SnapshotRenderer.truncate(value, 40))\" — the text may not have landed)"
+    }
+
+    private static func withoutTrailingNewlines(_ text: String) -> String {
+        var result = text
+        while result.hasSuffix("\n") { result.removeLast() }
+        return result
     }
 
     /// `ft_type(replace: true)` 後の読み返し。**無条件の「replaced」を断言しない** ——
@@ -837,6 +855,18 @@ extension MCPServer {
                 ? noFocusNote(fresh, typedNewline: expected.contains("\n"))
                 : " (\(requestedAs) requested; the field could not be read back)"
         }
+        // 改行は送信・次の欄への移動になりうる(typedIntoNote と同じ)。焦点頼みの欄は打った欄とは限らず、
+        // 欄を名指した回も末尾の改行で空になりうるので、不一致は警告にしない
+        if expected.contains("\n") {
+            let verbatim = FlowMatchMode.normalizeInvisibleCharacters(expected)
+            let typed = withoutTrailingNewlines(verbatim)
+            let value = found.value.map(FlowMatchMode.normalizeInvisibleCharacters)
+            let submitted = expected.hasSuffix("\n") && (value ?? "").isEmpty
+            if !typed.isEmpty, value != typed, value != verbatim, target == nil || submitted {
+                return " (\(requestedAs) requested; the newline may have submitted the text or moved focus, so the"
+                    + " result was not checked)"
+            }
+        }
         guard let rawValue = found.value else {
             // **値が無い = 空、であって「読めない」ではない**: Android の空の EditText は
             // value 属性そのものを省き、iOS も空欄は nil を返す(空文字ではなく nil)。
@@ -861,8 +891,7 @@ extension MCPServer {
         // **末尾の改行は IME アクション(撃たれて欄の値には残らない)**: そのまま比べると、正しく置き換わった欄を
         // 「does not match what was typed」と警告し、読み手が打ち直して送信・検索を二重に撃つ
         let verbatimExpected = FlowMatchMode.normalizeInvisibleCharacters(expected)
-        var normalizedExpected = verbatimExpected
-        while normalizedExpected.hasSuffix("\n") { normalizedExpected.removeLast() }
+        let normalizedExpected = withoutTrailingNewlines(verbatimExpected)
         let clearOnly = normalizedExpected.isEmpty
         if value == normalizedExpected || value == verbatimExpected {
             return clearOnly ? " (cleared the field)" : " (replaced the field's prior content)"

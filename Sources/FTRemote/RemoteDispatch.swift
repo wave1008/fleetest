@@ -483,14 +483,14 @@ public enum RemoteTransferPlan {
     /// プロジェクト転送の対象ツリーにある `.fleetest-transfer-ignore` を読む(rsyncArgs の `ignore`
     /// に渡す)。**3つの呼び手(run のディスパッチ・モニター/デバイスの fan-out・ミラー)が
     /// 同じ走査を使う** —— 片方だけ読まないと「run では残るのに fan-out の転送で台帳が消える」になる
-    public static func projectIgnore(project: String, localProjectsDir: String) -> TransferIgnore.Scan {
-        TransferIgnore.scan(
+    public static func projectIgnore(project: String, localProjectsDir: String) throws -> TransferIgnore.Scan {
+        try TransferIgnore.scan(
             transferRoot: URL(fileURLWithPath: "\(localProjectsDir)/\(project)"),
             skipTopLevel: Set(projectTopLevelExcludes), skipAnywhere: [])
     }
 
-    public static func workspaceIgnore(localWorkspaceDir: String) -> TransferIgnore.Scan {
-        TransferIgnore.scan(
+    public static func workspaceIgnore(localWorkspaceDir: String) throws -> TransferIgnore.Scan {
+        try TransferIgnore.scan(
             transferRoot: URL(fileURLWithPath: localWorkspaceDir),
             skipTopLevel: [], skipAnywhere: Set(workspaceExcludesAnywhere))
     }
@@ -981,9 +981,9 @@ public enum RemoteTimeout {
     /// 固定オーバーヘッド」で minimum..maximum にクランプする(遅いデバイス起動・LPT 待ちを
     /// 1シナリオ600秒/固定900秒で見込む。根拠は RR-16.2)。
     ///
-    /// **戻り値 nil = タイムアウトを掛けない**(欠陥2)。`scenarioCount` は呼び出し側の
-    /// 明示 `--scenario` の個数で、プロファイル全体や `--fleet` では実行本数を実行前に知らない
-    /// ため 0 になる。**0 を「見積り不能」ではなく「overhead だけの極小値」として扱い
+    /// **戻り値 nil = タイムアウトを掛けない**(欠陥2)。`scenarioCount` は確定した実行本数
+    /// (`RemoteRunDispatcher.timeoutScenarioCount`)で、プロファイル全体・クラス名の指定・`--fleet` では
+    /// 実行前に知らないため 0 になる。**0 を「見積り不能」ではなく「overhead だけの極小値」として扱い
     /// minimum(1800秒)へ丸めてはいけない** —— そうすると30分を超える正当な run が SIGKILL される。
     /// タイムアウトは「無限に待たない」ための安全弁であって、正当な実行を打ち切る装置ではない
     /// —— 見積りが立たないときは安全弁を掛けない方が実害が小さい。呼び手が上限を望むなら

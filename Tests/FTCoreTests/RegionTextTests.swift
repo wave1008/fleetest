@@ -342,6 +342,19 @@ final class RegionTextAwaitModelCompileTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(elapsed, .milliseconds(150), "上限より早く諦めている(所要 \(elapsed))")
         XCTAssertLessThan(elapsed, .seconds(2), "上限を大きく超えて待っている(所要 \(elapsed))")
     }
+
+    func testDoesNotWaitAgainAfterTheCapWasExhausted() async {
+        RegionText.modelReadyOverrideForTesting = false
+        RegionText.modelCompileFinishOverrideForTesting = {
+            try? await Task.sleep(for: .seconds(5))
+        }
+        _ = await RegionText.awaitModelCompile(mode: .on, cap: .milliseconds(150))
+        let clock = ContinuousClock()
+        let start = clock.now
+        let outcome = await RegionText.awaitModelCompile(mode: .on, cap: .seconds(3))
+        XCTAssertEqual(outcome, .capped(waited: .zero))
+        XCTAssertLessThan(clock.now - start, .seconds(1), "尽きた後の2回目も待っている")
+    }
 }
 
 /// 差し替え口(`recognizeOverrideForTesting`)だけになると「探りの撃ち直しを一度も通らない」

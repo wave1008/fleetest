@@ -583,37 +583,48 @@ extension StepExecutor {
     /// 1枚 0.3〜0.6s かかるため、それより細かく刻んでも意味がない)
     private static let typeVerifyPollSeconds: TimeInterval = 0.3
 
-    /// typeDriver で press を試みる。ref はブリッジごとに別名前空間なので typeDriver 側 snapshot で
-    /// 取り直す(typeViaTypeDriver と同じ理由)。解決できなければ false(呼び出し側で再スロー)。
-    /// typeDriver で tap する(`pressViaTypeDriver` と同じ: ref はブリッジごとに別名前空間なので取り直す)。
-    /// 解決できなければ false
-    func tapViaTypeDriver(_ td: AppDriver, step: FlowStep,
-                                  phase: inout PhaseAccumulator) async throws -> Bool {
+    /// in-app の木で決めた要素を XCUITest の木の中で引き直す(ref はブリッジごとに別名前空間)。セレクタでは引き直さない
+    /// (先頭の一致は、撃つと決めた要素と限らない)。同じ要素と言い切れなければ nil = 呼び手は決めた枠の中心(座標)へ送る
+    private func counterpartOnTypeDriver(_ td: AppDriver, of element: ElementInfo, in inApp: SnapshotResponse,
+                                         phase: inout PhaseAccumulator) async throws -> ElementInfo? {
         let clock = ContinuousClock()
-        var start = clock.now
-        let snapshot = try await td.snapshot()
+        let start = clock.now
+        let xcTree = try await td.snapshot()
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-        guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
-        let target = NestedSwitch.inner(of: resolved.element, in: snapshot.elements, isAndroid: isAndroid) ?? resolved.element
-        start = clock.now
-        try await td.tap(ref: target.ref)
-        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-        return true
+        // id の一致は、in-app の側でも1つのときだけ(XCUITest の木に片方しか出ないと別の行になる)
+        if !(element.identifier ?? "").isEmpty,
+           !ElementCorrespondence.isTheOnlyOne(element, in: inApp.elements) { return nil }
+        guard let same = ElementCorrespondence.sameElement(element, in: xcTree.elements) else { return nil }
+        return NestedSwitch.inner(of: same, in: xcTree.elements, isAndroid: isAndroid) ?? same
     }
 
-    func pressViaTypeDriver(_ td: AppDriver, step: FlowStep,
-                                    phase: inout PhaseAccumulator) async throws -> Bool {
+    /// 決めた要素を typeDriver で tap する
+    func tapViaTypeDriver(_ td: AppDriver, element: ElementInfo, in snapshot: SnapshotResponse,
+                          phase: inout PhaseAccumulator) async throws {
+        let target = try await counterpartOnTypeDriver(td, of: element, in: snapshot, phase: &phase)
         let clock = ContinuousClock()
-        var start = clock.now
-        let snapshot = try await td.snapshot()
-        phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
-        guard let resolved = LocatorResolver.resolveDetailed(step: step, in: snapshot) else { return false }
-        let target = NestedSwitch.inner(of: resolved.element, in: snapshot.elements, isAndroid: isAndroid) ?? resolved.element
-        start = clock.now
-        try await td.press(ref: target.ref,
-                           duration: step.duration ?? FlowStep.defaultTapHoldSeconds)
+        let start = clock.now
+        if let target {
+            try await td.tap(ref: target.ref)
+        } else {
+            try await td.tap(x: element.frame.centerX, y: element.frame.centerY)
+        }
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-        return true
+    }
+
+    /// 決めた要素を typeDriver で長押しする
+    func pressViaTypeDriver(_ td: AppDriver, element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep,
+                            phase: inout PhaseAccumulator) async throws {
+        let target = try await counterpartOnTypeDriver(td, of: element, in: snapshot, phase: &phase)
+        let duration = step.duration ?? FlowStep.defaultTapHoldSeconds
+        let clock = ContinuousClock()
+        let start = clock.now
+        if let target {
+            try await td.press(ref: target.ref, duration: duration)
+        } else {
+            try await td.press(x: element.frame.centerX, y: element.frame.centerY, duration: duration)
+        }
+        phase.actionMs += DurationConversion.milliseconds(clock.now - start)
     }
 
     /// typeDriver で clearInput を試みる。ref はブリッジごとに別名前空間なので typeDriver 側 snapshot で

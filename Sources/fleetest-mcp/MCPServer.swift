@@ -136,6 +136,15 @@ final class MCPServer {
     /// nil = 印を置かない。**差し替えドライバ(テスト)では既定 nil** —— 既定のままだと偽のデバイスの印を本物の
     /// `.fleetest/` へ書き散らす(実際に `mcp-emulator-5554.lease` が残った)。テストは一時フォルダを渡す
     var deviceLeaseStateDir: URL?
+    /// ft_run_scenario が印を置いたデバイス。あの経路はセッションの記憶(udids 等)に何も残さないので、
+    /// 宛先を省いた ft_release_device はここから鍵を引く
+    var scenarioLeaseKeys: [String: ScenarioLease] = [:]
+    struct ScenarioLease {
+        let platform: String
+        /// 台を選んだ実行プロファイル(直指定・自動解決なら nil)と、そのプロジェクト(同じ名前のプロファイルを見分ける)
+        let profile: String?
+        let project: String
+    }
     /// **セッション(プロセス)を通じて1度だけ**満額で説明した注記の鍵。以後は短縮形にする
     /// (`once` 参照)。sessionKey を跨いで共有する — 説明の中身は接続先に依らず同じ文なので、
     /// 機ごとに割ると同じ長文が機の数だけ繰り返される

@@ -148,8 +148,11 @@ private func runRemoteAlignment(hostSpec: RemoteHostSpec, layout: RemoteLayout, 
         throw RemoteDispatchError.remoteSetupFailed(
             "could not create a temporary alignment directory (exit \(temporary.status))\n\(temporary.tail)")
     }
-    let directory = temporary.output.trimmingCharacters(in: .whitespacesAndNewlines)
     let prefix = "/tmp/fleetest-remote-align."
+    // 出力は stderr 混じり(ssh の警告の行がありうる)= 作った場所の行だけを採る
+    let directory = temporary.output.split(whereSeparator: \.isNewline)
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .first { $0.hasPrefix(prefix) } ?? ""
     let suffix = directory.dropFirst(prefix.count)
     guard directory.hasPrefix(prefix), suffix.count == 8,
           suffix.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }) else {

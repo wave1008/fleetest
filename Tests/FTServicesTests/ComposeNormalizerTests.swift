@@ -183,6 +183,16 @@ final class ComposeNormalizerTests: XCTestCase {
     func testRestartIsForbidden() throws { try assertForbidden("restart: always\n", path: "services.app.restart") }
     func testExtraHostsIsForbidden() throws { try assertForbidden("extra_hosts: [\"a:1.2.3.4\"]\n", path: "services.app.extra_hosts") }
 
+    /// 計画が自分で作る中継・到達確認・外向きネットワークと同じ名前は使えない
+    func testNamesUsedByThePlanAreRefused() throws {
+        for name in ["relay", "udpcheck"] {
+            XCTAssertEqual(try refusals("services:\n  \(name):\n    image: x\n"),
+                           [.reservedName(path: ComposePath("services.\(name)"), name: name)])
+        }
+        XCTAssertEqual(try refusals("services:\n  app:\n    image: x\nnetworks:\n  egress: {}\n"),
+                       [.reservedName(path: ComposePath("networks.egress"), name: "egress")])
+    }
+
     func testExternalNetworkIsForbidden() throws {
         let result = try refusals("""
         services:

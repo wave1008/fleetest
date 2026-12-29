@@ -341,9 +341,16 @@ public struct FTSelector {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard !tokens.isEmpty else { return [FlowLocator()] }
-        return cartesian(tokens.map(expandGroups)).map { combination in
+        let choices = tokens.map { token -> [[String]] in
+            let expanded = expandGroups(token)
+            // 否定の `(a|b)` は「どれでもない」= 全部を1つの節の `not` へ並べる(節へ展開すると和集合になり全要素に一致する)。
+            // `(!a|!b)` のように群の外が否定でない形は、書いたとおりの OR
+            let negated = !token.hasPrefix("(") && expanded.allSatisfy { parseFilter($0).isNegationOnly }
+            return negated ? [expanded] : expanded.map { [$0] }
+        }
+        return cartesian(choices).map { combination in
             var locator = FlowLocator()
-            for token in combination { merge(parseFilter(token), into: &locator) }
+            for token in combination.flatMap({ $0 }) { merge(parseFilter(token), into: &locator) }
             return locator
         }
     }
@@ -988,15 +995,65 @@ public struct FTSelector {
             guard isRegexFilterName(String(text[nameRange])) else { searchFrom = whole.upperBound; continue }
             let valueStart = whole.upperBound
             // 値の終わり: 次の `&&` / `||` / `>>` か、相対指定(`:right(` 等。解析が値を切る所 = 48周目 amax F2: 綴り誤りの
-            // `:rigth(` まで値に含めて検査をすり抜けた)。`(?:` の `:` は非捕獲の群なので相対指定と見ない
+            // `:rigth(` まで値に含めて検査をすり抜けた)。`(?:` の `:` は非捕獲の群なので相対指定と見ない。
+            // ほかに解析が値を切る所: 相対指定の引数を閉じる `)`・`<基準>` の `>`・括弧なしの相対指定
             let separators = ["&&", "||", ">>"].compactMap { text.range(of: $0, range: valueStart..<text.endIndex)?.lowerBound }
             let relative = relativeMarker.firstMatch(in: text, range: NSRange(valueStart..., in: text))
                 .flatMap { Range($0.range, in: text)?.lowerBound }
-            let end = (separators + [relative].compactMap { $0 }).min() ?? text.endIndex
+            var end = (separators + [relative].compactMap { $0 }).min() ?? text.endIndex
+            if let close = enclosingClose(text, before: nameRange.lowerBound, notBefore: valueStart, opaque: spans) {
+                end = min(end, close)
+            }
+            end = bareRelativeStart(text, in: valueStart..<end) ?? end
             spans.append(valueStart..<end)
             searchFrom = end
         }
         return spans
+    }
+
+    /// 名前より前で開き、値の始まりより後ろで閉じる相対指定の引数(`:名前(`)・節頭の `<` の、もっとも内側の閉じ位置。
+    /// 数え方は解析(`matchingParen` / `matchingAngle`)と同じ
+    private static func enclosingClose(_ text: String, before name: String.Index, notBefore valueStart: String.Index,
+                                       opaque: [Range<String.Index>]) -> String.Index? {
+        func outsideValues(_ index: String.Index) -> Bool { !opaque.contains { $0.contains(index) } }
+        var closes: [String.Index] = []
+        for match in relativeMarker.matches(in: text, range: NSRange(text.startIndex..<name, in: text)) {
+            guard let range = Range(match.range, in: text), outsideValues(range.lowerBound),
+                  let close = matchingParen(text, open: text.index(before: range.upperBound)) else { continue }
+            closes.append(close)
+        }
+        for open in text[..<name].indices where text[open] == "<" && outsideValues(open) {
+            let prefix = text[..<open].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard prefix.isEmpty || prefix.hasSuffix("||") || prefix.hasSuffix(">>") || prefix.hasSuffix("("),
+                  let close = matchingAngle(text, open: open) else { continue }
+            closes.append(close)
+        }
+        return closes.filter { $0 >= valueStart }.min()
+    }
+
+    /// 値の末尾に付いた括弧なしの相対指定(`:rightButton`)とその書き損じの始まり。**値の終わりか次の `:` まで英字が続く形だけ**
+    /// (`^position:right$` のような正規表現の中の並びは解析も値として読む)。書き損じは3文字以上(`:b` 等は値のまま)
+    private static func bareRelativeStart(_ text: String, in value: Range<String.Index>) -> String.Index? {
+        var depth = 0
+        var index = value.lowerBound
+        while index < value.upperBound {
+            let char = text[index]
+            if char == "(" { depth += 1 }
+            if char == ")" { depth = max(0, depth - 1) }
+            if depth == 0, char == ":" {
+                var cursor = text.index(after: index)
+                while cursor < value.upperBound, text[cursor].isLetter { cursor = text.index(after: cursor) }
+                let name = String(text[text.index(after: index)..<cursor])
+                let endsThere = cursor == value.upperBound || text[cursor] == ":"
+                    || text[cursor..<value.upperBound].allSatisfy(\.isWhitespace)
+                if !name.isEmpty, endsThere,
+                   relativeCommand(text, after: index) != nil || (name.count >= 3 && isNearMissCommand(name)) {
+                    return index
+                }
+            }
+            index = text.index(after: index)
+        }
+        return nil
     }
 
     /// セレクタ式の構文エラー(無ければ nil)。**パースと違い失敗する**のがこの関数の存在理由:
@@ -1037,16 +1094,16 @@ public struct FTSelector {
 
     /// 正規表現のフィルタの値を伏せた後の構造の検査(`validationError` の後半)
     private static func structuralError(_ text: String) -> String? {
-        let alternatives = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("=")
-            ? [text] : splitTopLevel(text, separator: "||")
+        // 割り方は parse と同じ(全体が `=` で始まっても `||` で割る。`=` は節ごと)
+        let alternatives = splitTopLevel(text, separator: "||")
         for (offset, clause) in alternatives.enumerated() {
             let trimmed = clause.trimmingCharacters(in: .whitespacesAndNewlines)
-            // 空の選択肢は黙って捨てられ、書き損じ(`#a||`)が通る。`=` で始まる全体の生ラベルは割らない
+            // 空の選択肢は黙って捨てられ、書き損じ(`#a||`)が通る
             if trimmed.isEmpty {
                 return "alternative \(offset + 1) of \(alternatives.count) is empty around `||`: \"\(text)\"."
                     + " Remove the stray `||` (escape a literal label with a leading =)"
             }
-            // `=` エスケープは全体が生ラベル(clauseError と同じ免除)。ここで先に弾かないと、
+            // `=` エスケープは節全体が生ラベル(clauseError と同じ免除)。ここで先に弾かないと、
             // 括弧チェックを全体テキストにまとめて掛けていたときと同じく、エスケープした
             // リテラルの中の "(" ")" を構文エラーと誤認する(例: `=smile :)`)
             if trimmed.hasPrefix("=") {
@@ -1114,6 +1171,7 @@ public struct FTSelector {
         // 落とす(無関係なラベル中の `:` を巻き込まないための条件)
         if let bad = malformedRelativeName(in: segment) {
             return unknownMarkerError(":\(bad)", segment)
+                + (regexValueSpans(segment).isEmpty ? "" : "; inside a regular expression, write the colon as [:]")
         }
         let split = splitRelativeChain(segment)
         // `<` 始まりは括弧形式(`<基準>:方向型`)の予約。読めなければ黙って生ラベルにせず落とす
@@ -1180,8 +1238,10 @@ public struct FTSelector {
                 ? "there is a clause with no conditions: \"\(text)\""
                 : "an ordinal-only clause is only allowed as `ancestor >> [n]`: \"\(text)\""
         }
-        // 展開後のロケータ数(`(a|b)&&(c|d)` の直積)は実行前に上限で止める
-        if parseFilterVariants(text).count >= maxExpansion {
+        // 展開後のロケータ数(`(a|b)&&(c|d)` の直積)は実行前に上限で止める。否定の `(a|b)` は数が増えないので
+        // トークン単位でも見る(展開は上限で黙って打ち切られ、除外が抜ける)
+        if tokens.contains(where: { expandGroups($0).count >= maxExpansion })
+            || parseFilterVariants(text).count >= maxExpansion {
             return "too many `(a|b)` combinations (limit \(maxExpansion)): \"\(text)\""
         }
         return nil
@@ -1213,12 +1273,18 @@ public struct FTSelector {
 
     private static func tokenError(_ token: String) -> String? {
         if token.hasPrefix("=") { return nil }
+        // `!=値` は属性名の書き落とし(通すとラベル `!=値` に解かれて notExist が緑になる)
+        if token.hasPrefix("!=") {
+            return "the attribute name is missing before `!=`: \"\(token)\""
+                + " (write it like `text!=Cancel`; escape a label with a leading =)"
+        }
         // `!` 短縮形は中身を同じ規則で検査する(`!textContans=x` の綴り誤りを見逃さない)
-        if token.hasPrefix("!"), token.count > 1, !token.hasPrefix("!=") {
+        if token.hasPrefix("!"), token.count > 1 {
             let inner = String(token.dropFirst())
             // 序数の否定は候補集合を絞れず**黙って無視される**ので、書けたことにしない
             // (完全形の `pos!=n` を弾いているのと同じ理由)
-            if inner.hasPrefix("["), inner.hasSuffix("]") {
+            // 形でなく解いた結果で見る(`!.button[2]` / `!#row[2]` / `!pos=2`)
+            if inner.hasPrefix("[") && inner.hasSuffix("]") || parseFilter(inner).index != nil {
                 return "an ordinal cannot be negated: \"\(token)\""
             }
             return tokenError(inner)

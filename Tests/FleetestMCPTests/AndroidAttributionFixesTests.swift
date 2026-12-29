@@ -52,7 +52,7 @@ final class AndroidAttributionFixesTests: XCTestCase {
 
     func testBridgeRouterSourceCarriesTheFixes() throws {
         let java = try source("AndroidRunner/src/com/example/ftbridge/BridgeRouter.java")
-        XCTAssertTrue(java.contains("launchFailureReason(bundleID)"))
+        XCTAssertTrue(java.contains("launchFailureReason(bundleID, output)"))
         XCTAssertTrue(java.contains("installed but disabled"))
         XCTAssertTrue(java.contains("stoppedForeground"))
         // ref なしの入力・消去も、焦点が残ったまま IME が閉じた欄を張り直してから撃つ(emu9 F1 の ft_type ref なし)

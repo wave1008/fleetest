@@ -246,10 +246,16 @@ public enum VisionClassifier {
 
     /// 学習・推論の点検もこのロックの内側で走る(別 digest の同時学習を直列化する意図)
     private static let loaded = Mutex<[String: Model]>([:])
+    /// digest ごとの、点検が当てにならなかった読み込みの回数
+    private static let inconclusiveLoads = Mutex<[String: Int]>([:])
+    /// 点検が当てにならないモデルを読み直す回数の上限。一時的な推論の失敗は次の判定で直る。読めない見本が混ざる等の直らない形では、
+    /// 待ちの各周が全見本の推論を払い続けるので、使い切ったらそのモデルを控える(対照を残したまま使うので、壊れた推論の答えは捨てられる)
+    static let maxInconclusiveLoads = 3
 
     /// プロセス内の控えを捨てる(ファイルのキャッシュから読み直すことをテストで確かめるため)
     static func forgetLoadedModelsForTesting() {
         loaded.withLock { $0 = [:] }
+        inconclusiveLoads.withLock { $0 = [:] }
     }
 
     /// 学習済みモデルを返す(無ければ学ぶ)。**ブロックする** —— 協調スレッドプールの上で呼ばない
@@ -267,12 +273,18 @@ public enum VisionClassifier {
                 let compiled = try MLModel.compileModel(at: CacheLayout.model(cacheDirectory))
                 let model = Model(vnModel: try VNCoreMLModel(for: MLModel(contentsOf: compiled)),
                                   labels: set.labels.keys.sorted())
-                model.mismatches = selfCheck(model, set, cachedAt: CacheLayout.selfCheck(cacheDirectory), usage: &usage)
-                return model
+                let check = selfCheck(model, set, cachedAt: CacheLayout.selfCheck(cacheDirectory), usage: &usage)
+                model.mismatches = check.mismatches
+                return (model: model, check: check)
             }
-            model.controls = controlSamples(set, excluding: model.mismatches)
-            cache[set.digest] = model
-            return model
+            // 点検が当てにならない回は、次の読み込みで点検し直す(上限 maxInconclusiveLoads)
+            model.model.controls = controlSamples(set, excluding: model.check.degenerate ? [] : model.check.mismatches)
+            let settled = model.check.conclusive || inconclusiveLoads.withLock {
+                $0[set.digest, default: 0] += 1
+                return $0[set.digest, default: 0] >= maxInconclusiveLoads
+            }
+            if settled { cache[set.digest] = model.model }
+            return model.model
         }
     }
 
@@ -339,24 +351,48 @@ public enum VisionClassifier {
 
     /// 学習の点検: 見本の1枚1枚を学習したモデル自身に掛け、見本のラベルと違う答えを集める。
     /// 結果はモデルの隣に控え、同じ digest では掛け直さない(見本が変われば digest が変わる)
-    static func selfCheck(_ model: Model, _ set: TrainingSet, cachedAt url: URL, usage: inout VisionUsage) -> [Mismatch] {
+    static func selfCheck(_ model: Model, _ set: TrainingSet, cachedAt url: URL, usage: inout VisionUsage) -> SelfCheck {
         if let data = try? Data(contentsOf: url), let cached = try? JSONDecoder().decode([Mismatch].self, from: data) {
-            return cached
+            return SelfCheck(mismatches: cached, conclusive: true, degenerate: false)
         }
         var mismatches: [Mismatch] = []
+        var answers: [String?] = []
+        var failedInference = false
         for (label, images) in set.labels.sorted(by: { $0.key < $1.key }) {
             for image in images {
                 guard let source = CGImageSourceCreateWithURL(image as CFURL, nil),
                       let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-                let answer = try? usage.measure { try model.classifyUnrecorded(cgImage) }
+                var answer: Classification?
+                do { answer = try usage.measure { try model.classifyUnrecorded(cgImage) } } catch {
+                    // 答えを得られなかっただけ = 取り違えに数えない(数えると健全な見本が対照から外れる)
+                    failedInference = true
+                    answers.append(nil)
+                    continue
+                }
+                answers.append(answer?.label)
                 guard answer?.label != label else { continue }
                 mismatches.append(Mismatch(sample: samplePath(image, in: set), expected: label,
                                            predicted: answer?.label, confidence: answer?.confidence ?? 0))
             }
         }
+        let degenerate = isDegenerate(answers: answers, labelCount: set.labels.count)
+        let conclusive = !failedInference && !degenerate
         // atomic に置き換える(置き場はサンドボックスの子も書けるので、その場で書くと子が置いた symlink の先を書き換える)
-        if let data = try? JSONEncoder().encode(mismatches) { try? data.write(to: url, options: .atomic) }
-        return mismatches
+        if conclusive, let data = try? JSONEncoder().encode(mismatches) { try? data.write(to: url, options: .atomic) }
+        return SelfCheck(mismatches: mismatches, conclusive: conclusive, degenerate: degenerate)
+    }
+
+    struct SelfCheck {
+        var mismatches: [Mismatch]
+        /// 控えてよいか(推論の例外も、全部同じ答えも無い)。壊れた推論の結果を控えると、対照が外れたまま残る
+        var conclusive: Bool
+        /// 全見本に同じ答え = 壊れた推論の形。取り違えを理由に対照を外さない(掛ければ壊れている間は答えが捨てられる)
+        var degenerate: Bool
+    }
+
+    /// ラベルが2つ以上あるのに、全見本(2枚以上)の答えが1つに揃っているか
+    static func isDegenerate(answers: [String?], labelCount: Int) -> Bool {
+        labelCount >= 2 && answers.count >= 2 && Set(answers).count == 1
     }
 
     /// 分類器フォルダからの相対パス(Mismatch.sample の書式)

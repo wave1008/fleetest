@@ -177,13 +177,27 @@ final class RemoteDispatcherScenarioTextsTests: XCTestCase {
         XCTAssertTrue(failed.contains("Skip.Int"))
     }
 
+    func testTheDispatchDirectoryIsKeptWhenReportsWereNotCollectedOrTheRunMayBeAlive() {
+        XCTAssertTrue(RemoteRunDispatcher.shouldRemoveDispatchDir(reportsComplete: true, lockDisposition: .undecided))
+        XCTAssertTrue(RemoteRunDispatcher.shouldRemoveDispatchDir(reportsComplete: true, lockDisposition: .releasedEarly))
+        XCTAssertTrue(RemoteRunDispatcher.shouldRemoveDispatchDir(reportsComplete: true, lockDisposition: .endedUnderParentLock))
+        XCTAssertFalse(RemoteRunDispatcher.LockDisposition.endedUnderParentLock.releasesAtExit, "親のロックを子が外す")
+        XCTAssertFalse(RemoteRunDispatcher.shouldRemoveDispatchDir(reportsComplete: false, lockDisposition: .undecided))
+        XCTAssertFalse(RemoteRunDispatcher.shouldRemoveDispatchDir(reportsComplete: true, lockDisposition: .kept))
+    }
+
+    func testDispatchOverheadLeavesOutTheLockWaitAndTheHooksReap() {
+        XCTAssertEqual(RemoteRunDispatcher.dispatchOverheadSeconds(elapsed: 620, lockWait: 600, hooksReap: 8), 12)
+        XCTAssertEqual(RemoteRunDispatcher.dispatchOverheadSeconds(elapsed: 1, lockWait: 2, hooksReap: 0), 0)
+    }
+
     /// 回収の rsync が一部だけ転送で終わっても(終了コード ≠ 0)、転送できた分の後処理は進める ——
     /// 出力を捨てる形・「成功したときだけ一覧を返す」形に戻さない(RemoteDispatchTests が本物の rsync で
     /// 「一部失敗でも出力に転送できた分が並ぶ」ことを確かめている)
     func testPartialCollectionKeepsTheTransferredList() throws {
         let source = try SplitSource.read("Sources/fleetest/RemoteRunDispatcher.swift", root: URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
-        XCTAssertTrue(source.contains("return (false, result.output)"),
+        XCTAssertTrue(source.contains("return (false, false, result.output)"),
                       "collectRsyncCapturingOutput must return the output on a non-zero exit")
         XCTAssertFalse(source.contains("collected ? RemoteArtifactCollection.transferredScenarioJSONPaths"),
                        "collectArtifacts must read the transferred list even when the collection partly failed")

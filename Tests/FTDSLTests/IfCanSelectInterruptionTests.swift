@@ -35,6 +35,8 @@ final class IfCanSelectInterruptionTests: XCTestCase {
         /// 覆いを閉じても目的の要素は出てこない(陰性側の対照に使う)
         var targetEverAppears = true
         private(set) var tappedRefs: [Int] = []
+        /// このブリッジでは押せない(501。何も送っていない)
+        var refusesTaps = false
         private(set) var snapshotCount = 0
 
         func status() async throws -> StatusResponse {
@@ -57,6 +59,7 @@ final class IfCanSelectInterruptionTests: XCTestCase {
                                     elements: elements, truncatedCount: 0)
         }
         func tap(ref: Int) async throws {
+            if refusesTaps { throw DriverError.badResponse(status: 501, body: "use XCUITest") }
             tappedRefs.append(ref)
             if ref == 2 { covered = false }
         }
@@ -129,6 +132,18 @@ final class IfCanSelectInterruptionTests: XCTestCase {
         XCTAssertTrue((step.note ?? "").contains("dismissed the interruption"),
                       "注記に残すこと(説明に重ねない = DR-283): \(step.note ?? "")")
         XCTAssertEqual(step.status, "skipped", "不成立の記録の仕方は変えない")
+    }
+
+    /// 閉じるボタンを押せず覆いが残ったら、「無い」ではなく「判定できない」
+    func test閉じられずに残った覆いは無いと答えない() {
+        let driver = CoveredAppDriver()
+        driver.refusesTaps = true
+        let core = makeCore(driver)
+        core.executor.interruptHandlers = [StepExecutor.InterruptHandler(detect: FlowLocator(id: "promo_modal"),
+                                                                         dismiss: FlowLocator(id: "btn_promo_close"))]
+        let outcome = core.canSelect(FTSelector.parse("いますぐ利用する"), waitSeconds: 0)
+        XCTAssertFalse(outcome.found)
+        XCTAssertTrue(outcome.unread?.reason.contains("cannot be decided") == true, "\(outcome)")
     }
 
     /// 陰性対照: **宣言が無ければ何もしない**(閉じるための追加コストを払わない)

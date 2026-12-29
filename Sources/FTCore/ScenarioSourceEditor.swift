@@ -202,12 +202,22 @@ public enum ScenarioSourceEditor {
             throw ScenarioSourceEditError.methodNotFound(method)
         }
 
-        // 属性ブロック先頭: func 行の直上から、@ で始まる行(@Test / @Deleted 等)を遡って含める
+        // 属性ブロック先頭: func 行の直上から、@ で始まる行(@Test / @Deleted 等)を遡って含める。
+        // 引数を複数行に折った属性は閉じ丸括弧の行から開き丸括弧の行まで辿り、そこが @ で始まるときだけ含める
         var startIdx = funcIdx
         var j = funcIdx - 1
         while j >= 0 {
-            let trimmed = lines[j].trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
-            if trimmed.hasPrefix("@") { startIdx = j; j -= 1 } else { break }
+            var top = j
+            var unclosed = Self.unopenedParentheses(lines[top])
+            while unclosed > 0 {
+                top -= 1
+                guard top >= 0 else { throw ScenarioSourceEditError.methodNotFound(method) }
+                unclosed += Self.unopenedParentheses(lines[top])
+            }
+            let trimmed = lines[top].trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+            guard trimmed.hasPrefix("@") else { break }
+            startIdx = top
+            j = top - 1
         }
 
         // メソッド間の区切り空行が二重に残らないよう、直後の空行を1行だけ巻き込む
@@ -218,6 +228,25 @@ public enum ScenarioSourceEditor {
         }
         lines.removeSubrange(startIdx...removeEnd)
         return lines.joined(separator: "\n")
+    }
+
+    /// その行の `)` の数 - `(` の数(行末コメントと文字列リテラルの中は数えない)
+    private static func unopenedParentheses(_ line: String) -> Int {
+        let code = ScenarioSourceComments.trailingCommentStart(inLine: line).map { String(line[..<$0]) } ?? line
+        var count = 0, inString = false, escaped = false
+        for ch in code {
+            if inString {
+                if escaped { escaped = false } else if ch == "\\" { escaped = true } else if ch == "\"" { inString = false }
+                continue
+            }
+            switch ch {
+            case "\"": inString = true
+            case "(": count -= 1
+            case ")": count += 1
+            default: break
+            }
+        }
+        return count
     }
 
     /// func 宣言の行がその行の中で本体を閉じているか(行末コメントを除いて `}` で終わり、文字列リテラルの外の

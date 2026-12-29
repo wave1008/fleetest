@@ -1,6 +1,6 @@
 import XCTest
 @testable import FTDSL
-import FTCore
+@testable import FTCore
 
 /// セレクタ式のパース/直列化/構文検証。既存記法(`#id` / ラベル / `.型[n]` / `>>` / `||`)が
 /// 壊れていないこと、`&&` 合成・部分一致記法・相対セレクタ(基準が先)が意図どおり読めること、
@@ -626,9 +626,46 @@ final class FTSelectorTests: XCTestCase {
     func testNegationShorthandValidation() {
         XCTAssertNotNil(FTSelector.validationError("!キャンセル"))       // 否定だけの節
         XCTAssertNotNil(FTSelector.validationError(".button&&![2]"))   // 序数は否定できない
+        for bad in [".cell&&!.cell[1]", ".cell&&!#row[2]", ".button&&!pos=2", ".button&&!=キャンセル"] {
+            XCTAssertNotNil(FTSelector.validationError(bad), bad)
+        }
+        XCTAssertNil(FTSelector.validationError(".button&&=!="))
         XCTAssertNotNil(FTSelector.validationError(".button&&!textContans=x"))
         // `=` エスケープで「!」始まりのラベルはそのまま書ける
         XCTAssertEqual(FTSelector.parse("=!注意").primary, FlowLocator(label: "!注意"))
+    }
+
+    /// 否定の `(a|b)` は「どれでもない」(節へ展開すると和集合になり除外した要素に一致する)
+    func testNegatedGroupExcludesEveryAlternative() {
+        for (grouped, plain) in [(".button&&!(保存|OK)", ".button&&!保存&&!OK"),
+                                 (".button&&text!=(保存|OK)", ".button&&text!=保存&&text!=OK")] {
+            XCTAssertNil(FTSelector.validationError(grouped), grouped)
+            XCTAssertEqual(FTSelector.parse(grouped).primary, FTSelector.parse(plain).primary, grouped)
+            XCTAssertTrue(FTSelector.parse(grouped).fallbacks.isEmpty, grouped)
+        }
+        XCTAssertEqual(FTSelector.parse("(保存|OK)&&.button").fallbacks.count, 1, "肯定の群は和集合のまま")
+        let many = (1...FTSelector.maxExpansion).map { "a\($0)" }.joined(separator: "|")
+        XCTAssertNotNil(FTSelector.validationError(".button&&!(\(many))"), "展開の打ち切りで除外が抜ける")
+    }
+
+    /// `=` で始まる式も parse と同じく `||` で割って、2つ目以降を検査する
+    func testClausesAfterALiteralClauseAreValidated() {
+        XCTAssertNotNil(FTSelector.validationError("=保存||textContans=x"))
+        XCTAssertNotNil(FTSelector.validationError("=保存||.button:rigth(y)"))
+        XCTAssertNil(FTSelector.validationError("=保存||#ok"))
+    }
+
+    /// 正規表現の値の終わりは解析が切る所と同じ
+    func testRegexValueEndsWhereTheParserCutsIt() {
+        for good in ["見出し:below(textMatches=^行 [0-9]+$)", "見出し:below(textMatches=^a$)||#x",
+                     "<textMatches=^a$>:rightButton", "textMatches=^a$:rightButton",
+                     "textMatches=^position:right$", "textMatches=^(?:right)$"] {
+            XCTAssertNil(FTSelector.validationError(good), good)
+        }
+        XCTAssertEqual(FTSelector.parse("見出し:below(textMatches=^a$)||#x").fallbacks.map(\.id), ["x"])
+        for bad in ["textMatches=^a$:rightButon", "textMatches=^a$:rightButon:below"] {
+            XCTAssertNotNil(FTSelector.validationError(bad), bad)
+        }
     }
 
     // MARK: - 正規表現フィルタは `(a|b)` を展開しない(PCRE の選言であってフィルタ内 OR ではない)

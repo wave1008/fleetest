@@ -311,6 +311,14 @@ final class WebViewDelegatingDriverTests: XCTestCase {
     }
 
     /// Web の欄の焦点を外せるのは in-app だけ。できないと答えても XCUITest へは回さない
+    /// シナリオ実行の形(最外が ActionCountingDriver = hideKeyboard は hideKeyboardIfShown を通る)でも primary だけ
+    func testHideKeyboardThroughActionCountingDriverGoesOnlyToPrimaryWhileDelegating() async throws {
+        let (driver, primary, delegated) = try await delegatingDriver()
+        try await ActionCountingDriver(base: driver, counter: ActionCounter(), role: "main").hideKeyboard()
+        XCTAssertEqual(primary.calls, ["snapshot", "hideKeyboard"])
+        XCTAssertFalse(delegated.calls.contains("hideKeyboard"))
+    }
+
     func testHideKeyboardGoesOnlyToPrimaryWhileDelegating() async throws {
         let (driver, primary, delegated) = try await delegatingDriver()
         try await driver.hideKeyboard()

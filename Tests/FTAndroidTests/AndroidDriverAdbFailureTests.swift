@@ -51,6 +51,17 @@ final class AndroidDriverAdbFailureTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: command, encoding: .utf8).contains("android.recordedPackage == nil"))
     }
 
+    /// force-stop が非 0 の回を「ブリッジを止めた」と言わない。forward は片付けてから投げる
+    func testStopBridgeThrowsWhenForceStopFails() throws {
+        let driver = AndroidDriver(serial: serial, adbPath: try fakeADB(
+            "case \"$*\" in *force-stop*) echo 'Error: nope' >&2; exit 1;; esac; exit 0"))
+        XCTAssertThrowsError(try driver.stopBridge()) { error in
+            XCTAssertTrue("\(error)".contains("failed to stop the Android bridge"), "\(error)")
+        }
+        let ok = AndroidDriver(serial: serial, adbPath: try fakeADB("exit 0"))
+        XCTAssertNoThrow(try ok.stopBridge())
+    }
+
     func testHideKeyboardIsANoOpWhenTheKeyboardIsReadAsHidden() async throws {
         let driver = AndroidDriver(serial: serial, adbPath: try fakeADB("echo 'mInputMethodWindow=null'; exit 0"))
         try await driver.hideKeyboard()

@@ -170,7 +170,7 @@ final class MonitorCycleReadsTests: XCTestCase {
         let state = iosState(physicalTarget("a", udid: udid), listing: listing, ports: [udid: 8123])
         XCTAssertEqual(state.state, "connected")
         XCTAssertEqual(state.iosPort, 8123)
-        XCTAssertTrue(state.iosListingUnread)
+        XCTAssertTrue(state.listingUnread)
     }
 
     /// spec が Identifier の実機も、解いた UDID のランナーが答えていれば connected

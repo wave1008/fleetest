@@ -97,6 +97,8 @@ struct ApiMonitorRunProgressLane: Codable, Equatable {
     /// **記録用**(画面には出さない。ユーザー決定): 実行中シナリオの実績中央値(秒)。
     /// 台帳の値をそのまま運ぶ(作り替えない)
     let expectedSeconds: Int?
+    /// 実行中シナリオのバリアント名(variants の無い run・待機中は欄ごと省く)
+    let variant: String?
 }
 
 /// フリート横断の run 進捗。1 run 分(DS-18.2 の monitorRuns.runs[])

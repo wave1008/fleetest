@@ -657,6 +657,9 @@ public enum DeviceBooter {
         }
     }
 
+    /// 起動途中・停止途中(`transitioning`)は停止ではない = shutdown を撃って確かめる(`shutdownObservation` と同じ規則)
+    static func needsSimulatorShutdown(_ sim: SimDeviceInfo) -> Bool { sim.booted || sim.transitioning }
+
     /// 未起動なら何もしない。repoRoot 指定時(iOSのみ)は simctl shutdown 前に稼働ブリッジを探して
     /// 停止する(放置するとブリッジプロセス/pidファイルがゾンビ化しポート採番がずれていく)。
     /// iOS の exit code 不信任リトライの理由は下記コメント参照。
@@ -703,7 +706,7 @@ public enum DeviceBooter {
             } else if platform == "android", let serial = try? AndroidDeviceCatalog.resolveSerial(spec: spec),
                       let driver = try? AndroidDriver(serial: serial) {
                 log("→ \(spec.name): stopping the bridge (\(serial))")
-                driver.stopBridge()
+                try driver.stopBridge()
             }
             log("✔ \(spec.name): physical device — stopped its bridge only (the device itself keeps running)")
             return
@@ -720,7 +723,7 @@ public enum DeviceBooter {
                     log("→ \(spec.name): stopping the bridge (port \(port))")
                 }
             }
-            guard sim.booted else {
+            guard needsSimulatorShutdown(sim) else {
                 log("✔ \(spec.name): already stopped")
                 return
             }

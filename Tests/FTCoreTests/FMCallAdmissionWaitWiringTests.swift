@@ -88,7 +88,7 @@ final class FMCallAdmissionWaitWiringTests: XCTestCase {
             XCTAssertTrue(secondAcquired, "解放後に2本目が取れるはず")
             FMCallAdmission.leave()
 
-            // usage() は FM 呼び出しが1件も無ければ nil を返す契約なので、読むために1件入れる
+            // 待ちが FM 呼び出しの欄に並んで残ることを見る
             FMHealth.record(kind: "test", path: .text, ms: 1, ok: true)
             let usage = try XCTUnwrap(FMHealth.usage())
             XCTAssertGreaterThan(usage.gateWaitMaxMs, 200,

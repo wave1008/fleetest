@@ -53,6 +53,7 @@ public final class AndroidDriver: AppDriver {
     /// 直近の木に `webView` ノードがあったか(端送りの CDP の門。木を見ずに撃つと、WebView を保持したまま
     /// 別の画面に居るとき裏のページを動かしてネイティブのリストが送られない)。snapshot 前は false
     private var lastTreeHasWebView = false
+    private var lastTreeWebViewFrame: FTRect?
     /// 直近の木のアドレス欄の値(端送りの CDP が表のタブを先に試すため)
     private var lastURLBarValue: String?
     /// 直近の木の前面パッケージ(`sessionBundleID ?? currentPackage`。帳簿が nil の MCP でも撃てるように)
@@ -155,7 +156,7 @@ public final class AndroidDriver: AppDriver {
         // static(serial 選定より前)。android の文言は physicalDevice で分岐しないのでここでは無害
         throw DriverError.bridgeUnreachable(
             context: DriverErrorContext(bridge: .android, physicalDevice: false),
-            detail: "adb not found (set ANDROID_HOME)")
+            detail: "adb not found (set ANDROID_HOME or ANDROID_SDK_ROOT)")
     }
 
     // MARK: - adb helpers
@@ -558,6 +559,7 @@ public final class AndroidDriver: AppDriver {
             previous: lastTreeForegroundPackage, departed: departedTreePackage, new: snapshot.sessionBundleID ?? currentPackage,
             appUnderTest: currentPackage)
         lastTreeHasWebView = readBrowserDOM || WebViewDOM.webViewElement(in: snapshot.elements) != nil
+        lastTreeWebViewFrame = WebViewDOM.webViewFrame(in: snapshot.elements)
         lastURLBarValue = AndroidWebViewDOM.urlBarValue(in: snapshot.elements)
         syncLocalState(from: snapshot)
         // IME は別プロセスの window でアプリの a11y ツリーに出ないため、オンデバイスのブリッジでは
@@ -650,7 +652,7 @@ public final class AndroidDriver: AppDriver {
                       path: FTSwipePath?) async throws {
         beginAction()
         atEdgeOnLastSwipe = nil
-        if intent == .edge, await webViewJumpToEdge(direction, hasPath: path.map { !$0.onlyAvoidsKeyboard } ?? false) { return }
+        if intent == .edge, await webViewJumpToEdge(direction, path: path) { return }
         // **ドラッグより先に a11y のスクロール操作で送る**: ドラッグは端を越えた余りが入れ子の親
         // (SwipeRefreshLayout 等)へ渡り、上端へ戻す最後の1本が引っ張って更新になる。
         // 「もう端」は atEdge で受ける(撃つとその1本が更新を引く)。**動かしたことは申告しない**
@@ -715,9 +717,9 @@ public final class AndroidDriver: AppDriver {
 
     /// CDP でページを端まで飛ばせたか。**使えないと分かったら以後は試さない**
     /// (ネイティブ画面で毎回 adb のソケット探索を払わないため。アプリが変わればやり直す)
-    private func webViewJumpToEdge(_ direction: FTSwipeDirection, hasPath: Bool) async -> Bool {
+    private func webViewJumpToEdge(_ direction: FTSwipeDirection, path: FTSwipePath?) async -> Bool {
         guard let package = lastTreeForegroundPackage ?? currentPackage,
-              let route = AndroidWebViewDOM.edgeJumpRoute(package: package, hasPath: hasPath,
+              let route = AndroidWebViewDOM.edgeJumpRoute(package: package, path: path, webViewFrame: lastTreeWebViewFrame,
                                                           browserDOMEnabled: AndroidWebViewDOM.isBrowserDOMEnabled,
                                                           appWebViewDOMEnabled: AndroidWebViewDOM.isAppWebViewDOMEnabled),
               AndroidWebViewDOM.shouldJumpToEdge(treeHasWebView: lastTreeHasWebView,
@@ -1064,16 +1066,19 @@ public final class AndroidDriver: AppDriver {
         guard let package = snapshot?.sessionBundleID ?? currentPackage,
               WebViewShotComposite.canFillFromApp(packageID: package) else { return nil }
         // 木の webView ノード(あれば正確な矩形)。無ければ帯で代用する
+        let node = snapshot.flatMap { WebViewDOM.webViewElement(in: $0.elements) }
         let nodeRect = snapshot.flatMap { tree -> CGRect? in
-            guard let node = WebViewDOM.webViewElement(in: tree.elements) else { return nil }
+            guard let node else { return nil }
             return WebViewShotComposite.imageRect(
                 frame: (node.frame.x, node.frame.y, node.frame.width, node.frame.height),
                 screen: (tree.screen.width, tree.screen.height),
                 imageWidth: base.width, imageHeight: base.height)
         }
+        // 写っている WebView には貼らない(帯は別の場所の余白のこともある)
+        if let nodeRect, !WebViewShotComposite.looksUncaptured(base, rect: nodeRect) { return nil }
         guard let pagePNG = await AndroidWebViewDOM.capturePagePNG(
                 serial: serial ?? "", packageID: package, route: .appWebView,
-                webViewLabel: nil, urlBarValue: nil, adb: { try self.adbForDOM($0) }),
+                webViewLabel: node?.label, urlBarValue: nil, adb: { try self.adbForDOM($0) }),
               let overlay = WebViewShotComposite.cgImage(fromPNG: pagePNG),
               let rect = WebViewShotComposite.pasteRect(
                 in: nodeRect ?? band, pageWidth: overlay.width, pageHeight: overlay.height,

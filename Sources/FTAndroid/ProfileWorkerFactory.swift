@@ -1115,20 +1115,22 @@ public enum ProfileWorkerFactory {
             // (約25秒周期でフラッピングする)も拾ってしまい、そのまま破壊的な再起動へ進めると
             // 健全機を巻き込む(実測: E2E-Flutter/android のラウンド開始時に毎回同じ1台がここで
             // 誤って再起動されていた)
-            guard await AndroidHealthProbe.isPersistentlyBlank(serial: serial) else {
+            let clearance = await AndroidHealthProbe.blankClearance(serial: serial)
+            if clearance == .drawing {
                 repairedDevices.append((worker.label, serial))
                 log("✅ \(worker.label): the blank screen cleared on its own (it was transient)"
                     + " — using it in this run")
                 continue
             }
+            let evidence = clearance == .unobservable
+                ? "the screen could not be captured"
+                : Self.uniformBlankEvidenceText(samples: flapCheckSamples, intervalMs: flapCheckIntervalMs)
             log("🔁 \(worker.label): sleep/wake did not clear the frozen screen"
-                + " (\(Self.uniformBlankEvidenceText(samples: flapCheckSamples, intervalMs: flapCheckIntervalMs)))"
+                + " (\(evidence))"
                 + " — restarting the guest"
                 + " (waiting up to \(Int(blankRebootTimeoutSeconds))s for boot; it will be used in this run)")
             let rebootIssuedAt = Date()
-            // ブート完了が確認できない個体は blank 再判定に進めず除外する: 再起動中は screencap 取得
-            // 自体が失敗し、probeBlank はそれを「非 blank」(誤除外しない安全側)に倒すため、
-            // 判定に掛けるとブート途中の個体を「復帰した」と誤認して run に載せてしまう
+            // ブート完了が確認できない個体は blank 再判定に進めず除外する(ブート途中の絵を「復帰した」と読まない)
             guard await rebootGuest(serial: serial, timeout: blankRebootTimeoutSeconds) else {
                 excludedIndices.insert(index)
                 log("⚠️ \(worker.label): could not confirm the guest finished booting — "
@@ -1144,7 +1146,7 @@ public enum ProfileWorkerFactory {
             while Self.blankPollShouldContinue(
                 elapsedSeconds: Date().timeIntervalSince(rebootIssuedAt),
                 budgetSeconds: blankRebootTimeoutSeconds) {
-                if await !AndroidHealthProbe.isPersistentlyBlank(serial: serial, samples: 1, intervalMs: 0) {
+                if await AndroidHealthProbe.blankClearance(serial: serial, samples: 1, intervalMs: 0) == .drawing {
                     cleared = true
                     break
                 }
@@ -1156,7 +1158,7 @@ public enum ProfileWorkerFactory {
                 continue
             }
             excludedIndices.insert(index)
-            log("⚠️ \(worker.label): the screen is still blank after a guest restart — excluding it from dispatch")
+            log("⚠️ \(worker.label): the screen was not observed drawing after a guest restart — excluding it from dispatch")
         }
         guard !excludedIndices.isEmpty else {
             return BlankScreenTriage(workers: workers, repairedWorkers: repairedWorkers(), excludedWorkers: [])

@@ -201,4 +201,14 @@ final class AdbPolicyTests: XCTestCase {
         XCTAssertTrue(String(decoding: refused.1, as: UTF8.self).contains("not allowed"))
         XCTAssertEqual(recorder.all, [["/parent/platform-tools/adb", "-s", "emulator-5554", "shell", "wm", "density"]])
     }
+
+    func testAdbLocatorSearchesBothSDKVariablesInOrder() {
+        let both = ["ANDROID_HOME": "/home-sdk", "ANDROID_SDK_ROOT": "/root-sdk"]
+        XCTAssertEqual(AdbLocator.adbPath(environment: ["ANDROID_SDK_ROOT": "/root-sdk"],
+                                          isExecutable: { $0 == "/root-sdk/platform-tools/adb" }),
+                       "/root-sdk/platform-tools/adb")
+        XCTAssertEqual(AdbLocator.adbPath(environment: both, isExecutable: { _ in true }), "/home-sdk/platform-tools/adb")
+        XCTAssertEqual(AdbLocator.adbPath(environment: both, isExecutable: { !$0.hasPrefix("/home-sdk") }),
+                       "/root-sdk/platform-tools/adb")
+    }
 }

@@ -590,12 +590,7 @@ extension MCPServer {
                 stoppedByTool: toolStoppedBundleIDs[Self.sessionKey(args)],
                 keyguardShowing: await keyguardFact(for: after, driver: scrollDriver, args: args))
             // 届かなくてもスワイプを撃った探索は画面を動かした。下書きに行は残さず(再生しても届かない)、動かした事実だけ TODO に残す
-            if let swipes = outcome.scrollSwipes, swipes > 0 {
-                var entry = InteractionLog.Entry(
-                    step: nil, unresolved: nil, summary: "scrollTo \"\(selectorText)\" (did not reach it)")
-                entry.todoNote = Self.failedScrollTodo(selector: selectorText, swipes: swipes)
-                recordAction(entry, args: args)
-            }
+            recordScrollThatMovedScreen(selectorText, outcome: outcome, args: args)
             // **fail-fast(scrollFrame 未解決)は別の文で伝える**: 通常の「did not reach the
             // element」はスワイプを何本か送った前提の文言で、fail-fast は1本も送っていないので
             // そのままでは誤解を招く(StepNote.scrollFrameMissing = DSL と共有した判定)
@@ -706,6 +701,9 @@ extension MCPServer {
         // (StepExecutor の scrollTo 経路は要素を掴んでも記録しない)ので、それを当てにすると
         // この検査は一度も走らない。`matches` は waitFor と同じ = DSL と同じ照合
         if !Self.matches(selectorText, in: after) {
+            // この下の2つの断りも画面は動かした後。失敗の経路と同じく下書き・操作の数・台帳に残す
+            recordScrollThatMovedScreen(selectorText, outcome: outcome, args: args)
+            recordSnapshot(after, scrollDriver is AndroidDriver ? "android" : "ios", args)
             throw MCPError("scrollTo \"\(selectorText)\" reached the element, but it is gone from"
                 + " the screen now — the search itself changed the screen"
                 + " (a swipe over a tappable row can fire it)\(Self.truncationHint(after))."
@@ -726,6 +724,8 @@ extension MCPServer {
                TapTargetGeometry.isOffscreenForSearch($0, in: after.elements, screen: after.screen, vertical: direction == .up || direction == .down,
                                                       leavesAcrossClip: true, inferring: containerInferenceEnabled(args), scale: scrollDriver.pointScale)  // ft_scroll_to は検証でない(DSL の scrollTo と同じ)
            }) {
+            recordScrollThatMovedScreen(selectorText, outcome: outcome, args: args)
+            recordSnapshot(after, scrollDriver is AndroidDriver ? "android" : "ios", args)
             throw MCPError("scrollTo \"\(selectorText)\" is in the tree but its centre is still off"
                 + " screen (⚠️offscreen) — the search ran out of swipes without actually reaching it"
                 + "\(Self.truncationHint(after)). \(Self.visibleLabelsHint(after))"
@@ -847,5 +847,16 @@ extension MCPServer {
                                       collapsingBulk: collapsingBulk,
                                       interactiveOnly: treeArgs["interactiveOnly"] as? Bool == true,
                                       unit: Self.coordinateUnit(scrollDriver)))
+    }
+
+    /// 届かずに断る探索が、スワイプ(ゆっくりのドラッグを含む)を1本でも撃っていれば画面は動いている。下書きには TODO だけを残し、
+    /// 操作の数を進める(古い ref の照合が「このセッションは何もしていない」と読まない)
+    private func recordScrollThatMovedScreen(_ selectorText: String, outcome: StepOutcome, args: [String: Any]) {
+        let swipes = (outcome.scrollSwipes ?? 0) + (outcome.slowDrags ?? 0)
+        guard swipes > 0 else { return }
+        var entry = InteractionLog.Entry(
+            step: nil, unresolved: nil, summary: "scrollTo \"\(selectorText)\" (did not reach it)")
+        entry.todoNote = Self.failedScrollTodo(selector: selectorText, swipes: swipes)
+        recordAction(entry, args: args)
     }
 }

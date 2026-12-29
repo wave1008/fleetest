@@ -152,6 +152,20 @@ final class DefaultClassifierTests: XCTestCase {
         XCTAssertFalse(message.contains("crop failed"), message)
     }
 
+    /// imageIs の待ちの読みも `assertionSnapshot` を通る = 失敗と決める前にキャッシュを捨てた1周がある
+    func testImageIsRereadsBypassingTheCacheBeforeFailing() async throws {
+        let root = try Self.makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[]])
+        driver.bypassSupported = true
+        let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables())
+        executor.visionClassifierProjectRoot = root
+        let outcome = await executor.execute(FlowStep(assert: "imageIs", locator: FlowLocator(id: "icon"),
+                                                      expected: "[Circle Icon]", timeout: 0))
+        XCTAssertNotNil(reason(outcome))
+        XCTAssertEqual(driver.bypassedSnapshotCount, 1)
+    }
+
     func testImageIsWithoutSamplesFailsAndSaysWhereToPutThem() async {
         let outcome = await imageIs("[Circle Icon]", screenIsCircle: true, projectRoot: nil)
         XCTAssertTrue(reason(outcome)?.contains("vision/classifiers/DefaultClassifier") == true, reason(outcome) ?? "")

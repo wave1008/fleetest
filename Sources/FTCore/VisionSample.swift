@@ -21,6 +21,16 @@ public enum VisionSample {
         }
     }
 
+    /// 見本にする部品(`subject`)と、切り抜く枠の部品(`crop`)。CLI と `ft_capture_element` が同じものを呼ぶ。
+    /// CheckStateClassifier は checkIsON/OFF が判定する部品(`RowStatePart` → `NestedSwitch`)、ほかは imageIs と同じ要素の枠
+    public static func captureParts(of element: ElementInfo, in elements: [ElementInfo], classifier: String,
+                                    isAndroid: Bool) -> (subject: ElementInfo, crop: ElementInfo) {
+        guard classifier == CheckStateClassifier.name else { return (element, element) }
+        let subject = RowStatePart.inner(of: element, in: elements, isAndroid: isAndroid)
+            ?? RowStatePart.outer(of: element, in: elements, isAndroid: isAndroid) ?? element
+        return (subject, NestedSwitch.inner(of: subject, in: elements, isAndroid: isAndroid) ?? subject)
+    }
+
     /// label/name が `classifierFolder` の外へ出ないための下拵え。`..`/`.`/空の部品と絶対パスを断る
     /// (絶対パスは先頭が空の部品として弾かれる)。`save` の containment チェックとは独立の一次防御
     private static func pathIssue(_ value: String, kind: String) -> String? {

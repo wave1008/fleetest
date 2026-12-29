@@ -465,7 +465,7 @@ final class FTInAppBridge {
         guard let window = keyboardAccessoryWindow() else { return observed }
         let bars = inputAccessoryRoots(keyWindow: window).filter { !isWebKitFormAccessory($0) }
             .map { accessory -> FTRect in
-                let frame = accessory.convert(accessory.bounds, to: nil)
+                let frame = InAppSnapshot.screenRect(accessory)
                 return FTRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
             }
         let reported = FTRect(x: observed.minX, y: observed.minY, width: observed.width, height: observed.height)
@@ -720,6 +720,11 @@ final class FTInAppBridge {
                                            receiverNow: now?.rect, liveCurrent: live)
     }
 
+    /// main で呼ぶ。ref の要素が載っている窓(入力バーはキーボード側の窓に載り、手前の窓を選ぶ規則では拾えない)
+    private func nodeWindow(ref: Int) -> UIWindow? {
+        (nodes.object(forKey: NSNumber(value: ref)) as? NSObject).flatMap { Self.window(of: $0) }
+    }
+
     /// main で呼ぶ。ref の要素の今の枠(snapshot と同じ補正 = Flutter の縮んだ AX 矩形は `InAppSnapshot.rescaleBelow`・
     /// UIView は view の幾何。面積 0 もそのまま返す)。ノードが無ければ nil
     private func liveFrame(ref: Int) -> CGRect? {
@@ -757,8 +762,8 @@ final class FTInAppBridge {
             // 同じ判定に揃える)
             guard (screen.minX...screen.maxX).contains(p.x),
                   (screen.minY...screen.maxY).contains(p.y) else {
-                throw InAppError(422, "the point (\(Int(p.x)), \(Int(p.y))) is outside the screen"
-                    + " (\(Int(screen.width))x\(Int(screen.height))) — nothing to tap there",
+                throw InAppError(422, "the point \(Self.describe(p)) is outside the screen"
+                    + " \(Self.describe(screen)) — nothing to tap there",
                     reason: BridgeAPI.invalidArgumentReason)
             }
             // **キーボードの上も撃たない**。in-app はキーを押せない(キーボードは別プロセスが描く)うえ、
@@ -768,8 +773,8 @@ final class FTInAppBridge {
             // **501(このブリッジにはできない)で返す**: 人の指はキーを押せるので、inapp-boost モードではホストが XCUITest で撃つ
             // (`StepExecutor` の `isBridgeIncapable`)。422 だと inapp-boost モードでも失敗した。画面の外は人も押せないので 422 のまま
             if let keyboard = Self.keyboardFrameIfVisible(), keyboard.contains(p) {
-                throw InAppError(501, "the point (\(Int(p.x)), \(Int(p.y))) is on the software keyboard"
-                    + " (\(Int(keyboard.minX)),\(Int(keyboard.minY)) \(Int(keyboard.width))x\(Int(keyboard.height)))"
+                throw InAppError(501, "the point \(Self.describe(p)) is on the software keyboard"
+                    + " \(Self.describe(keyboard))"
                     + " — the in-app bridge cannot press keys, and what lies beneath is not visible."
                     + " Use type to enter text; pressEnter closes the keyboard so what is under it can be reached")
             }
@@ -795,7 +800,7 @@ final class FTInAppBridge {
                     // ref のタップと同じ断り(tapByRef の activate 不発の枝)。合成タッチを送ると何も起きないまま成功を返す
                     if let refusedNodeIsView,
                        AppUIFramework(rawValue: self.uiFramework)?.rejectsSyntheticTap(nodeIsView: refusedNodeIsView) == true {
-                        throw InAppError(501, "activate did not fire on the SwiftUI element at (\(Int(p.x)), \(Int(p.y))) and a synthetic"
+                        throw InAppError(501, "activate did not fire on the SwiftUI element at \(Self.describe(p)) and a synthetic"
                             + " touch would be silently ignored; nothing was sent. inapp-boost mode hands it to the XCUITest bridge")
                     }
                     clippedNote.text = clipped.map {
@@ -874,7 +879,7 @@ final class FTInAppBridge {
         var activateRefused = false  // activate を撃って false だった(撃たずに見送った回と注記の文を分ける)
         func realTouchElsewhere(_ miss: TapHitAreaMiss?) -> InAppError? {
             guard handOff, let miss, case .receivedBy(let receiver) = miss.kind else { return nil }
-            return InAppError(501, "in-app did not press it because a real touch at the centre (\(Int(miss.x)), \(Int(miss.y)))"
+            return InAppError(501, "in-app did not press it because a real touch at the centre \(Self.describe(CGPoint(x: miss.x, y: miss.y)))"
                 + " lands on another view (\(receiver)); the host sends a real touch through XCUITest instead",
                 reason: BridgeAPI.realTouchElsewhereReason)
         }
@@ -900,7 +905,7 @@ final class FTInAppBridge {
                 // 中心が切り取られていても、見えている部分があり当たり先が対象ならそこを押す(xcuitest モードの可視域と同じ扱い)
                 if let node = targetNode, let clip = Self.drawnClip(of: node), !clip.contains(p),
                    !Self.landsOnTargetOrInside(node: node, at: p), let frame = freshTapFrame ?? self.frames[ref],
-                   let part = FocusLanding.visibleTouchPoint(frame: frame, clip: clip, window: window.bounds),
+                   let part = FocusLanding.visibleTouchPoint(frame: frame, clip: clip, window: InAppSnapshot.screenRect(window)),
                    Self.landsOnTargetOrInside(node: node, at: part) {
                     p = part
                     movedToVisiblePart = true
@@ -916,7 +921,8 @@ final class FTInAppBridge {
                     delivery = nil
                     hitAreaMiss = nil
                     throw InAppError(422, "reference [\(ref)] is cut off at the point to touch \(Self.describe(CGRect(origin: p, size: .zero)))"
-                        + " by a view that clips it (drawn area \(Self.describe(clip))); nothing was sent", reason: BridgeAPI.clippedOutReason)
+                        + " by a view that clips it (\(clip.isNull ? "nothing of it is drawn" : "drawn area " + Self.describe(clip)));"
+                        + " nothing was sent", reason: BridgeAPI.clippedOutReason)
                 }
                 if let refusal = realTouchElsewhere(hitAreaMiss) {
                     note = nil
@@ -990,7 +996,7 @@ final class FTInAppBridge {
                 // 見る枠は保存時の枠(取り直しは木を丸ごと撮るので待つ前には撃たない。動いていれば枠の中の絵が変わる)、
                 // 撃つ座標は止まった後に取り直す
                 guard let rect = self.frames[ref] else { synthFallback(window); return }
-                InAppSettle.waitForStillFrame(window, rect: rect, capMs: Self.tapByRefSettleCapMs) { _ in
+                InAppSettle.waitForStillFrame(window, rect: window.convert(rect, from: nil as UIWindow?), capMs: Self.tapByRefSettleCapMs) { _ in
                     if let fresh = self.refreshedNode(matching: stale, ref: ref, window: window) {
                         adoptFreshFrame(fresh)
                     }
@@ -1286,7 +1292,7 @@ final class FTInAppBridge {
         return hit === anchor || hit.isDescendant(of: anchor)
     }
 
-    /// node を切り取る祖先(clipsToBounds)の枠の積(窓の座標)。切り取る祖先が無ければ nil。
+    /// node を切り取る祖先(clipsToBounds)の枠の積(画面座標)。祖先どうしが重ならなければ `.null`。切り取る祖先が無ければ nil。
     /// スナップショットの容器の枠を絞る規則(InAppSnapshot.collect の drawClip)と同じ祖先を見る
     static func drawnClip(of node: NSObject) -> CGRect? {
         guard let view = (node as? UIView) ?? nearestView(of: node) else { return nil }
@@ -1294,8 +1300,7 @@ final class FTInAppBridge {
         var current = view.superview
         while let ancestor = current, !(ancestor is UIWindow) {
             if ancestor.clipsToBounds {
-                let frame = ancestor.convert(ancestor.bounds, to: nil)
-                clip = (clip ?? .infinite).intersection(frame)
+                clip = (clip ?? .infinite).intersection(InAppSnapshot.screenRect(ancestor))
             }
             current = ancestor.superview
         }
@@ -1438,7 +1443,7 @@ final class FTInAppBridge {
     /// main で呼ぶ(タップの直前)
     private static func receiverMark() -> ReceiverMark? {
         guard let view = FTCurrentTextReceiver() as? UIView else { return nil }
-        return ReceiverMark(id: ObjectIdentifier(view), rect: view.convert(view.bounds, to: nil))
+        return ReceiverMark(id: ObjectIdentifier(view), rect: InAppSnapshot.screenRect(view))
     }
 
     /// `collapsedTarget` = 叩いた要素の今の AX の枠(面積 0 でもそのまま)。`FocusLanding.receiverIsCollapsedTarget` の材料
@@ -1456,14 +1461,14 @@ final class FTInAppBridge {
         // Web の欄は続く `requirePageFocusMoved` がページに聞く。枠では見ない(ページの下端の欄は、キーボードがページを押し上げると
         // 受け口の下端が押した点より上に来て、焦点が正しくても断っていた)
         if let page, view.isDescendant(of: page) { return nil }
-        let rect = view.convert(view.bounds, to: nil)
+        let rect = InAppSnapshot.screenRect(view)
         if let collapsedTarget, targetIsInput,
            FocusLanding.receiverIsCollapsedTarget(receiver: rect, liveTarget: collapsedTarget) { return nil }
         let moved = before.map { $0.id != ObjectIdentifier(view) || $0.rect != rect } ?? true
         guard FocusLanding.landed(receiver: rect, tapped: point, target: target, targetIsInput: targetIsInput,
                                   movedSinceTap: moved, soleInnerInput: soleInnerInput) else {
             return "keyboard focus is not on the tapped element — it is on another field"
-                + " (receiver at \(Self.describe(rect)), tapped \(Int(point.x)),\(Int(point.y))),"
+                + " (receiver at \(Self.describe(rect)), tapped \(Self.describe(point))),"
                 + " so \(action) would act on that field instead. The ref is probably not a text"
                 + " input (or the tap did not reach it): pass the ref of the input element itself."
         }
@@ -1485,9 +1490,12 @@ final class FTInAppBridge {
         String(UInt(bitPattern: value), radix: 16)
     }
 
+    // 書式で丸める: `Int(_:)` は非有限・巨大な値でアプリごと落ちる(離れた枠の積 `.null` の原点は無限大)
     private static func describe(_ rect: CGRect) -> String {
-        "(\(Int(rect.minX)),\(Int(rect.minY)) \(Int(rect.width))x\(Int(rect.height)))"
+        String(format: "(%.0f,%.0f %.0fx%.0f)", rect.minX, rect.minY, rect.width, rect.height)
     }
+
+    private static func describe(_ point: CGPoint) -> String { String(format: "(%.0f, %.0f)", point.x, point.y) }
 
     private func handleType(_ body: Data) throws -> InAppHTTPServer.Response {
         let req = try decode(TypeRequest.self, body)
@@ -1512,7 +1520,7 @@ final class FTInAppBridge {
                 // 直前の tap が焦点を立てた欄は叩き直さない(CMP は焦点のある欄の2度目のタップで編集メニューを出し、残る)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? window, point)
+                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? self.nodeWindow(ref: ref) ?? window, point)
                 }
             }
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
@@ -1604,7 +1612,7 @@ final class FTInAppBridge {
                 landedByPriorTap = self.priorTapLanded(ref: ref)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? window, point)
+                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? self.nodeWindow(ref: ref) ?? window, point)
                 }
                 // 焦点を立てた叩きの直前の受け口(叩き直さなかったなら、焦点を立てた前の tap の記録のもの)
                 focusedFrom = landedByPriorTap ? prior?.before : before
@@ -1844,7 +1852,7 @@ final class FTInAppBridge {
             // 中の _UIQueuingScrollView は contentOffset を直に書いてもページが切り替わらず、余地の計算も
             // インセットのせいで「端」に見えて 200 の no-op になる(E2EX-RN の PagerView: 探索が「何も動かない」で
             // 打ち切った)。ページ送りを API で撃っても delegate は呼ばれず、アプリの onPageSelected も動かない
-            let fingerPoint = req.path.map { CGPoint(x: $0.fromX, y: $0.fromY) }
+            let fingerPoint = req.path.map { window.convert(CGPoint(x: $0.fromX, y: $0.fromY), from: nil as UIWindow?) }
                 ?? CGPoint(x: window.bounds.midX, y: window.bounds.midY)
             if scrollViews.contains(where: { sv in
                 sv.convert(sv.bounds, to: window).contains(fingerPoint) && Self.isOwnedByPageViewController(sv)
@@ -1866,6 +1874,12 @@ final class FTInAppBridge {
                 if ended == nil, let held = Self.target(scrollViews, direction: req.direction, path: req.path, centre: centre,
                                                         eligible: Self.isHeldWithHiddenContent) {
                     throw Self.heldScrollError(Self.describeScrollView(held, in: window))
+                }
+                // 指の下が一覧と無関係の面(スクロールしない全面のダイアログ・読み込み中の幕)。本物の指は裏の一覧に届かないので
+                // 「端」と言わず XCUITest の本物の払いへ回す
+                if ended == nil, let under = Self.target(scrollViews, direction: req.direction, path: req.path, centre: centre,
+                                                         throughCover: true) {
+                    throw Self.coveredScrollError(Self.describeScrollView(under, in: window))
                 }
                 swipeNote = FTSwipeDirection.inAppSwipeWithoutRoomNote(
                     ended: ended.map { Self.describeScrollView($0, in: window) },
@@ -1890,8 +1904,8 @@ final class FTInAppBridge {
             // (動いたと数えた払いが何ページ・何pt動かしたかを、結果から読む材料。動かなかった払いは `moved nothing` と言う)
             let offsetAfter = scrollView.contentOffset
             swipeNote = "in-app swipe \(offsetAfter == offsetBefore ? "moved nothing" : "moved"): target \(Self.describeScrollView(scrollView, in: window))"
-                + " offset \(Int(offsetBefore.x)),\(Int(offsetBefore.y))>\(Int(offsetAfter.x)),\(Int(offsetAfter.y))"
-                + " content \(Int(scrollView.contentSize.width))x\(Int(scrollView.contentSize.height))"
+                + String(format: " offset %.0f,%.0f>%.0f,%.0f content %.0fx%.0f", offsetBefore.x, offsetBefore.y,
+                         offsetAfter.x, offsetAfter.y, scrollView.contentSize.width, scrollView.contentSize.height)
             if req.edge == true { atEdge = false }
             // **端送りは動かした後も待たない**: 端送りの後にホストは必ず
             // `settledSignature`(署名が2回続けて一致)で整定を待つので、ここで待つのは二重。
@@ -1960,7 +1974,7 @@ final class FTInAppBridge {
     private static func scrollViaAccessibility(_ root: NSObject, finger: FTSwipeDirection) -> Bool {
         var visited = 0
         // 指を置く点 = 画面中央(scrollFrame 無しは XCUITest / Android も画面中央を払う)
-        let centre = (root as? UIView).map { CGPoint(x: $0.bounds.midX, y: $0.bounds.midY) }
+        let centre = (root as? UIView).map { InAppSnapshot.screenRect($0) }.map { CGPoint(x: $0.midX, y: $0.midY) }
         return scrollWalk(root, accessibilityDirection(finger: finger), reaching: centre,
                           rootSize: (root as? UIView)?.bounds.size, flutter: nil, visited: &visited)
     }
@@ -2013,7 +2027,7 @@ final class FTInAppBridge {
     /// 走査上限。AX ツリーは深いことがあるので暴走を止める(実測の受理は 20〜100 要素目)
     private static let axScrollMaxVisits = 2000
 
-    /// point: 指を置く点(window 座標)。nil = 刈らない(領域指定は一致した容器を根にするので要らない)。
+    /// point: 指を置く点(画面座標 = InAppSnapshot.frame と同じ)。nil = 刈らない(領域指定は一致した容器を根にするので要らない)。
     /// 点があれば、枠がその点を含まない要素は**部分木ごと**飛ばす(`ScrollPointReach`)
     /// `rootSize`: 点で走査するときの根の大きさ。根の全体を覆う要素には scroll を受理させない(`ScrollPointReach.mayAccept`)
     /// `flutter`: Flutter の縮んだ AX 矩形の補正の状態(InAppSnapshot.rescaleBelow)。刈り込みの枠を snapshot と揃える
@@ -2160,9 +2174,9 @@ final class FTInAppBridge {
         var found: [UIScrollView] = []
         var stack: [UIView] = [window]
         while let v = stack.popLast() {
-            if let sv = v as? UIScrollView, !sv.isHidden, sv.alpha > 0.01 {
-                found.append(sv)
-            }
+            // 隠れた・透明な親は部分木ごと飛ばす(残した非選択のタブの一覧を「見えている」と数えない)
+            if v.isHidden || v.alpha <= 0.01 { continue }
+            if let sv = v as? UIScrollView { found.append(sv) }
             stack.append(contentsOf: v.subviews)
         }
         return found
@@ -2179,7 +2193,7 @@ final class FTInAppBridge {
     /// ページの内側にも送れる枠(全画面に重ねた規約・一覧)があれば、指の下の枠を選ぶ(`target` の鎖と同じ)。外側だけを見ると、
     /// 重ねた面の後ろのページが動き、面の中身は動かないまま「端」と読む。hitTest は WebView に直接訊く(interop の殻が窓の hitTest を横取りする)
     private static func webContentScrollView(in window: UIWindow, at path: FTSwipePath?, direction: FTSwipeDirection) -> UIScrollView? {
-        let center = path.map { CGPoint(x: $0.fromX, y: $0.fromY) }
+        let center = path.map { window.convert(CGPoint(x: $0.fromX, y: $0.fromY), from: nil as UIWindow?) }
             ?? CGPoint(x: window.bounds.midX, y: window.bounds.midY)
         var best: UIScrollView?
         var bestArea: CGFloat = 0
@@ -2206,10 +2220,14 @@ final class FTInAppBridge {
     /// **画面のどこかの「余地のある最大の容器」へ落とさない** —— 落とすと指定と違う領域が黙って動く:
     /// 領域指定では固定の帯を横に払うとカルーセルが動き(05_スクロール S0090 scene 8)、scrollFrame 無しでも
     /// 画面中央が縦リストなのに画面下のカルーセルが動いた(XCUITest / Android は動かさない。scene 9)
-    /// `eligible` = 候補の条件(既定は「動かせる」)
+    /// `eligible` = 候補の条件(既定は「動かせる」)。`throughCover` = 手前の別の面に隠れた一覧も返す(断る理由の特定にだけ使う)。
+    /// `centre` は窓の座標、`path` は画面座標
     private static func target(_ scrollViews: [UIScrollView], direction: FTSwipeDirection, path: FTSwipePath?, centre: CGPoint,
-                               eligible: (UIScrollView, FTSwipeDirection) -> Bool = hasRoom) -> UIScrollView? {
-        let point = path.map { CGPoint(x: $0.fromX, y: $0.fromY) } ?? centre
+                               eligible: (UIScrollView, FTSwipeDirection) -> Bool = hasRoom,
+                               throughCover: Bool = false) -> UIScrollView? {
+        let point = path.flatMap { path in
+            scrollViews.first?.window?.convert(CGPoint(x: path.fromX, y: path.fromY), from: nil as UIWindow?)
+        } ?? centre
         let containing = scrollViews.filter { sv in
             guard eligible(sv, direction), let window = sv.window else { return false }
             return sv.convert(sv.bounds, to: window).contains(point)
@@ -2218,7 +2236,8 @@ final class FTInAppBridge {
         // 小さい背面の一覧へ届き、背面を動かして木の一覧は動かなかった(E2EY-iOS の横向きの全面のシート: 払いの注記の届け先の持ち主が
         // NavigationStackHostingController)。**当たったビューの祖先にスクロールビューが居るなら、その鎖の外へは回さない**: 鎖の中に余地が
         // 無ければ nil(端)。鎖の外の余地のある容器へ回すと、下端に着いたシートの一覧の次の払いがシートの裏の一覧を送った(E2EY-RN の
-        // 半分開きのシート)。入れ子の内側が端なら外側(祖先)が動くのは鎖の中なので変わらない。祖先にスクロールビューが無い(自前描画等)ときだけ最小の面積
+        // 半分開きのシート)。入れ子の内側が端なら外側(祖先)が動くのは鎖の中なので変わらない。祖先にスクロールビューが無い(自前描画等)ときだけ最小の面積。
+        // そのときも候補は当たったビューの子孫だけ(ホスティングビュー等)。子孫でない一覧は手前の別の面の裏に居る = 本物の指は届かない
         if let window = scrollViews.first?.window, let hit = window.hitTest(point, with: nil) {
             var view: UIView? = hit
             var chainHasScrollView = false
@@ -2230,6 +2249,10 @@ final class FTInAppBridge {
                 view = current.superview
             }
             if chainHasScrollView { return nil }
+            if !throughCover {
+                return containing.filter { $0.isDescendant(of: hit) }
+                    .min(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height })
+            }
         }
         return containing.min(by: { $0.bounds.width * $0.bounds.height
                                     < $1.bounds.width * $1.bounds.height })
@@ -2246,10 +2269,14 @@ final class FTInAppBridge {
         !sv.isScrollEnabled && hasHiddenContent(sv, finger)
     }
 
-    /// ホストは本文の接頭辞で見分ける(`DriverError.isScrollHeldByApp` = この1回だけ XCUITest へ回し、以後の送りは in-app のまま)
+    /// ホストは本文の接頭辞で見分ける(`DriverError.isOneOffScrollRefusal` = この1回だけ XCUITest へ回し、以後の送りは in-app のまま)
     private static func heldScrollError(_ scrollView: String) -> InAppError {
         InAppError(501, BridgeAPI.scrollHeldPrefix + " on the scroll view under the finger (\(scrollView)); nothing was moved."
             + " inapp-boost mode hands it to the XCUITest bridge")
+    }
+
+    private static func coveredScrollError(_ scrollView: String) -> InAppError {
+        InAppError(501, BridgeAPI.scrollCoveredPrefix + " (\(scrollView)); nothing was moved. inapp-boost mode hands it to the XCUITest bridge")
     }
 
     /// 指定方向に隠れた中身があるか(1pt でもあれば真。スクロールを止めてあるかは見ない)。指の向きとスクロール方向は逆。
@@ -2321,10 +2348,11 @@ final class FTInAppBridge {
         return view.map { !WebViewDOM.isInteropHosted(ancestorClassNames: Self.ancestorClassNames(of: $0)) } ?? false
     }
 
-    /// 単発の合成タップの出口
+    /// 単発の合成タップの出口。`point` は画面座標(`FTSynthTap` は窓の座標を受ける)
     private func synthTap(_ window: UIWindow, _ point: CGPoint) {
-        FTSynthTap(window, point)
-        notePageTap(window, point)
+        let local = window.convert(point, from: nil as UIWindow?)
+        FTSynthTap(window, local)
+        notePageTap(window, local)
     }
     private func notePageTap(_ window: UIWindow, _ point: CGPoint) {
         guard isOnNativePage(window.hitTest(point, with: nil)) else { return }
@@ -2400,7 +2428,7 @@ final class FTInAppBridge {
         }
         let moveSeconds = req.path?.last?.t ?? duration
         let steps = max(2, Int((moveSeconds / Self.pinchStepInterval).rounded()))
-        try performWithSettle { window in
+        try performWithSettle(blockBudgetMs: Int((press + moveSeconds) * 1000), operation: "the drag") { window in
             // 座標は screen(snapshot と同じ)→ window(handleTap の topmostHitView と同じ変換)
             let points = (0...steps).map { i -> CGPoint in
                 let f = Double(i) / Double(steps)
@@ -2438,7 +2466,7 @@ final class FTInAppBridge {
                                                                cap: BridgeAPI.gestureSecondsCeiling) {
             throw InAppError(400, violation)
         }
-        try performWithSettle { window in
+        try performWithSettle(blockBudgetMs: Int((points.map(\.t).max() ?? 0) * 1000), operation: "the pinch") { window in
             let (a, b, stepDelay) = Self.pinchSteps(fingers[0], fingers[1])
             // 座標は screen → window(handleDrag と同じ)
             let wa = a.map { window.convert($0, from: nil) }, wb = b.map { window.convert($0, from: nil) }
@@ -2870,14 +2898,12 @@ final class FTInAppBridge {
         return keyWindow
     }
 
-    /// main で呼ぶ。DOM の要素(保持ノード無し)を `point`(WebView の載る窓の座標 = `convert(_:to: nil)`)で押す窓 = その要素の WebView が点に出ている窓。手前の窓か**別の WebView** が
+    /// main で呼ぶ。DOM の要素(保持ノード無し)を `point`(画面座標)で押す窓 = その要素の WebView が点に出ている窓。手前の窓か**別の WebView** が
     /// その点のタッチを受けるなら**何も送らずに**断る(木を撮った後に湧いたバナー・同意画面のページ等。撮り直した木ではその要素は落ちている)。
     /// DOM の要素でない・点にページが無ければ nil
     private func pageTapWindow(ref: Int, at point: CGPoint) throws -> UIWindow? {
         guard refElements[ref]?.web == true, let keyWindow = keyWindow() else { return nil }
         let owner = webOwners.object(forKey: NSNumber(value: ref))
-        // 原点が (0,0) でない窓では窓の座標と画面座標がずれる。窓どうしの比較は画面座標で行う
-        let onScreen = owner?.window?.convert(point, to: nil as UIWindow?) ?? point
         func covered(_ cover: String) -> InAppError {
             InAppError(422, "reference [\(ref)] is under another \(cover) at the point to touch"
                 + " \(Self.describe(CGRect(origin: point, size: .zero))); nothing was sent — take a new snapshot",
@@ -2885,7 +2911,7 @@ final class FTInAppBridge {
         }
         var front: UIWindow?
         for window in Self.backToFront(Self.visibleWindows(keyWindow: keyWindow)).reversed() {
-            let local = window.convert(onScreen, from: nil as UIWindow?)
+            let local = window.convert(point, from: nil as UIWindow?)
             guard window.bounds.contains(local), let hit = window.hitTest(local, with: nil) else { continue }
             var view: UIView? = hit
             while let current = view, !(current is WKWebView) { view = current.superview }

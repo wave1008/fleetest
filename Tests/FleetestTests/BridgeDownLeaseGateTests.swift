@@ -158,9 +158,9 @@ final class BridgeDownLeaseGateTests: XCTestCase {
         XCTAssertEqual(body.components(separatedBy: "BridgeDownRefusal.decide(").count - 1, 1,
                        "--all の経路は BridgeDownRefusal.decide を通す"
                        + "(応答しないが udid が読めた台の targets も同じ1回に合流する。B5)")
-        XCTAssertEqual(body.components(separatedBy: "throw ExitCode(1)").count - 1, 7,
+        XCTAssertEqual(body.components(separatedBy: "throw ExitCode(1)").count - 1, 8,
                        "3経路の保持者チェック + iOS の2経路の「応答しないが待受している」チェック"
-                       + " + --port の「応答しないが udid が読めた」チェック(B5) + 止めた後も待受が残るとき")
+                       + " + --port の「応答しないが udid が読めた」チェック(B5) + 止めた後も待受が残るとき + Android の停止の失敗")
         // **応答しないポートを素通しさせない門も本数で固定する** —— `--port` と `--all` の
         // どちらから消えても、もう片方の呼び出しが残って素通りする
         XCTAssertEqual(
@@ -171,5 +171,22 @@ final class BridgeDownLeaseGateTests: XCTestCase {
         XCTAssertEqual(
             body.components(separatedBy: "PortHolder.deviceUDID(fromListenerOn:").count - 1, 2,
             "--port と --all の2経路が listener からの udid 抽出を通す")
+    }
+
+    /// 起動途中のランナー(待ち受け前)は `.pid` のコマンド行の宛先で照合する
+    func testARecordedRunnerCommandNamesItsDestination() {
+        let command = "/usr/bin/xcodebuild test-without-building -xctestrun /w/FleetestRunner-8125.xctestrun"
+            + " -destination platform=iOS Simulator,id=ABCD-1234"
+        XCTAssertEqual(BridgeLauncher.recordedRunnerDestination(command: command, port: 8125), "ABCD-1234")
+        XCTAssertNil(BridgeLauncher.recordedRunnerDestination(command: command, port: 8126))
+    }
+
+    func testBridgeDownGatesLookAtRecordedRunners() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let code = try String(contentsOf: root.appendingPathComponent("Sources/fleetest/BridgeCommand.swift"),
+                              encoding: .utf8)
+        XCTAssertEqual(code.components(separatedBy: "BridgeLauncher.recordedRunnerDestinations(").count - 1, 2,
+                       "--all と --port の両方")
     }
 }

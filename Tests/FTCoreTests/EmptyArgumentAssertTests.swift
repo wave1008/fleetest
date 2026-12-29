@@ -60,7 +60,7 @@ final class EmptyArgumentAssertTests: XCTestCase {
         XCTAssertEqual(FTSelector.validationError(" \t\n "), "the selector is empty")
         XCTAssertTrue(FTSelector.validationError("#a||")?.contains("alternative 2 of 2") ?? false)
         XCTAssertNil(FTSelector.validationError("#a||OK"))
-        XCTAssertNil(FTSelector.validationError("=||"))
+        XCTAssertNotNil(FTSelector.validationError("=||"))
     }
 
     func testOrdinalWithoutTypeIsRefused() {
@@ -173,6 +173,8 @@ final class EmptyArgumentAssertTests: XCTestCase {
         XCTAssertEqual(parsed.primary.label, "^a[(]?b$")
         XCTAssertNil(FTSelector.validationError("#a&&textMatches!=^single=(x|)$"), "否定の完全形の値の括弧を構文として数えた")
         XCTAssertNotNil(FTSelector.validationError("textMatches=^E2E$:rigth(#a)"), "値の後ろの相対指定の綴り誤りが検査をすり抜けた")
+        XCTAssertTrue(FTSelector.validationError("textMatches=.*:Right")?.contains("[:]") == true, "正規表現の中の : の書き方を言う")
+        XCTAssertNil(FTSelector.validationError("textMatches=.*[:]Right"), "案内した書き方が通らない")
         let error = FTSelector.validationError("textMatches=^a$&&textMatches=^b$") ?? ""
         XCTAssertTrue(error.contains("^a$") && error.contains("^b$"), "失敗文が書いた値を引用しない: \(error)")
     }

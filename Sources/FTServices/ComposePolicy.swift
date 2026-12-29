@@ -169,6 +169,10 @@ public enum ComposePolicy {
                 checkHealthcheck(hc, path: base.append(key: "healthcheck"), refusals: &refusals)
             }
 
+            if let period = svc.stopGracePeriod, !isDuration(period) {
+                refusals.append(.invalidValue(path: base.append(key: "stop_grace_period"),
+                                              reason: "expected a duration such as 30s or 1m30s"))
+            }
             if let mem = svc.memLimit, !isByteSize(mem) {
                 refusals.append(.resourceLimitInvalid(path: base.append(key: "mem_limit"),
                                                       reason: "expected a byte size such as 512m or 2g"))
@@ -217,6 +221,11 @@ public enum ComposePolicy {
         refusals: inout [ComposeRefusal], realpaths: inout [String: String]
     ) {
         let ctxPath = path.append(key: "context")
+        // `container build` には網を切るオプションが無い(黙って外へ出られるビルドにしない)
+        if context.runtime == .apple && build.network != nil {
+            refusals.append(.invalidValue(path: path.append(key: "network"),
+                                          reason: "Apple Container cannot turn off the network during a build; remove it"))
+        }
         if context.runtime == .apple && build.context.hasPrefix("/private/") {
             refusals.append(.buildContextUnderPrivate(path: ctxPath))
         }

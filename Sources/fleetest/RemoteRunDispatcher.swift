@@ -117,6 +117,8 @@ struct RemoteRunDispatcher {
         case releasedEarly
         /// 向こうの run が生きているかもしれないので残す(次のディスパッチの自動回収に任せる)
         case kept
+        /// 向こうの run の終わりは確かめたが、ロックは親(複数機械・複数対象の束ね役)のもの = 親が外す
+        case endedUnderParentLock
 
         var releasesAtExit: Bool { self == .undecided }
     }
@@ -137,7 +139,11 @@ struct RemoteRunDispatcher {
                   remoteTimeoutSeconds: Int?, runGroup: String? = nil,
                   variantNames: [String] = [], deviceTraitsJSON: String? = nil) async throws -> Int32 {
         try await Self.refusalAsExit { try await performDispatch(
-            project: project, profile: profile, scenarioCount: scenarios.count, runGroup: runGroup,
+            project: project, profile: profile,
+            scenarioCount: Self.timeoutScenarioCount(project: project, profile: profile, overrides: setOverrides,
+                                                     scenarios: scenarios, folders: folders,
+                                                     variantNames: variantNames),
+            runGroup: runGroup,
             linkedToParent: workQueue || runMemoLink, setOverrides: setOverrides,
             lockSocket: lockSocket, lockControlSocket: lockControlSocket,
             localJUnitPath: localJUnitPath, remoteTimeoutSeconds: remoteTimeoutSeconds
@@ -169,7 +175,11 @@ struct RemoteRunDispatcher {
                      remoteTimeoutSeconds: Int?, runGroup: String? = nil,
                      variantNames: [String] = [], deviceTraitsJSON: String? = nil) async throws -> Int32 {
         try await Self.refusalAsExit { try await performDispatch(
-            project: project, profile: profile, scenarioCount: scenarios.count, runGroup: runGroup,
+            project: project, profile: profile,
+            scenarioCount: Self.timeoutScenarioCount(project: project, profile: profile, overrides: setOverrides,
+                                                     scenarios: scenarios, folders: [],
+                                                     variantNames: variantNames),
+            runGroup: runGroup,
             linkedToParent: workQueue || runMemoLink, setOverrides: setOverrides,
             lockSocket: lockSocket, lockControlSocket: lockControlSocket,
             localJUnitPath: nil, remoteTimeoutSeconds: remoteTimeoutSeconds
@@ -184,6 +194,16 @@ struct RemoteRunDispatcher {
                 reportDir: remoteReportDir, workspace: remoteWorkspace, runGroup: runGroup,
                 variantNames: variantNames, deviceTraitsJSON: deviceTraitsJSON)
         } }
+    }
+
+    /// 自動の打ち切り時間の見積りに使う実行本数。**確定しないときは 0**(`RemoteTimeout.seconds` は上限を掛けない):
+    /// クラス名の指定は何本でも1語 / `--folder` 併用 / バリアントの宣言が読めない
+    static func timeoutScenarioCount(project: TestProject, profile: String, overrides: [String: RunProfileSetValue],
+                                     scenarios: [String], folders: [String], variantNames: [String]) -> Int {
+        guard folders.isEmpty, let plan = try? RunCommonOptions.variantPlan(
+            project: project, profile: profile, overrides: overrides,
+            variantNames: variantNames, selectors: scenarios) else { return 0 }
+        return ApiRun.exactScenarioCount(scenarios, variantCount: max(1, plan.variants.count))
     }
 
     /// 適合チェックの拒否(`.incompatible` = 125)と、確かめられなかった(`.unreachable` = 122)だけを専用の終了コードへ写す。他の失敗は投げ直す(= 従来どおり 1)。
@@ -201,6 +221,13 @@ struct RemoteRunDispatcher {
                 throw error
             }
         }
+    }
+
+    /// 次の割り当てがこの機械へ送る固定費として見込む秒数。他の run を待った時間と、残った後始末の代行は
+    /// その回だけのもの(含めると、一度待った機械が次の配分から外れる)
+    static func dispatchOverheadSeconds(elapsed: TimeInterval, lockWait: TimeInterval,
+                                        hooksReap: TimeInterval) -> TimeInterval {
+        max(0, elapsed - lockWait - hooksReap)
     }
 
     /// dispatch / dispatchApi の共通本体。`buildArgs` の引数は (リモートの reportDir, ミラー後の workspace,
@@ -242,7 +269,9 @@ struct RemoteRunDispatcher {
         defer { lockHeldRelay.stop() }
         // 他の run の待機列で待つ間は「確認中」と言わない(取得後は下の checkingRunner が置き換える。親が握っていれば取得は即座 = 一瞬で置き換わる)
         preparing?.enter(.waitingForRunner)
+        let lockStart = Date()
         let waitedForLock = try acquireDispatchLock(layout: layout, runGroup: runGroup, interruptFlag: interruptFlag)
+        let lockSeconds = Date().timeIntervalSince(lockStart)
         var lockDisposition = LockDisposition.undecided
         defer { if lockDisposition.releasesAtExit { releaseDispatchLock(layout: layout) } }
         // **待った後はランナーのツールを照合し直す**(照合はロックを取る前の1回だけ。待っている間に別の `remote align` が
@@ -256,7 +285,9 @@ struct RemoteRunDispatcher {
         // 同じ判定を通す(bailIfAlreadyInterrupted の呼び出しは他にもある)
         try bailIfAlreadyInterrupted(
             interruptFlag: interruptFlag, layout: layout, lockDisposition: &lockDisposition)
+        let reapStart = Date()
         reapOrphanedHooksAcrossIssuers(layout: layout)
+        let reapSeconds = Date().timeIntervalSince(reapStart)
         try bailIfAlreadyInterrupted(
             interruptFlag: interruptFlag, layout: layout, lockDisposition: &lockDisposition)
 
@@ -281,7 +312,8 @@ struct RemoteRunDispatcher {
         let timeoutSeconds = RemoteTimeout.seconds(
             explicit: remoteTimeoutSeconds, scenarioCount: scenarioCount)
         announceTimeout(timeoutSeconds)
-        let overheadSeconds = Date().timeIntervalSince(setupStart)
+        let overheadSeconds = Self.dispatchOverheadSeconds(
+            elapsed: Date().timeIntervalSince(setupStart), lockWait: lockSeconds, hooksReap: reapSeconds)
         // ssh 起動の直前にもう一度見る(理由は取得直後のガードの宣言参照)
         try bailIfAlreadyInterrupted(
             interruptFlag: interruptFlag, layout: layout, lockDisposition: &lockDisposition)
@@ -319,9 +351,9 @@ struct RemoteRunDispatcher {
 
         // 結果の回収も準備の一部(消すのは関数冒頭の defer)
         preparing?.enter(.collectingResults)
-        let transferredReports = collectReports(project: project, remoteReportDir: remoteReportDir,
+        let reports = collectReports(project: project, remoteReportDir: remoteReportDir,
                                                 interrupted: interruptFlag.interrupted, exitCode: exitCode)
-        relinkCollectedReportTexts(project: project, stamp: stamp, transferred: transferredReports)
+        relinkCollectedReportTexts(project: project, stamp: stamp, transferred: reports.files)
         if let localJUnitPath, let remoteJUnitPath {
             collectJUnit(remotePath: remoteJUnitPath, localPath: localJUnitPath, layout: layout,
                         stamp: stamp, project: project.name, localRoot: Self.packageRoot(of: project).path)
@@ -344,7 +376,12 @@ struct RemoteRunDispatcher {
         // (scenarioID/passed/profile)から直接書く
         writeLastResults(texts: texts, project: project)
         writeBackHealedSelectors(texts: texts, project: project)
-        cleanupDispatchDir(layout: layout, stamp: stamp)
+        if Self.shouldRemoveDispatchDir(reportsComplete: reports.complete, lockDisposition: lockDisposition) {
+            cleanupDispatchDir(layout: layout, stamp: stamp)
+        } else {
+            log("warning: leaving the dispatch directory on \(host.sshTarget) (\(remoteReportDir))"
+                + " — `fleetest remote clean` removes it later")
+        }
 
         log(Self.finishedLine(exitCode: exitCode, interrupted: interruptFlag.interrupted,
                               remoteEndUnconfirmed: lockDisposition == .kept
@@ -636,7 +673,7 @@ struct RemoteRunDispatcher {
     private func transfer(project: TestProject, layout: RemoteLayout) throws {
         log("==> transferring \(project.name) to \(host.sshTarget)")
         let localProjectsDir = project.rootURL.deletingLastPathComponent().path
-        let ignore = RemoteTransferPlan.projectIgnore(project: project.name, localProjectsDir: localProjectsDir)
+        let ignore = try RemoteTransferPlan.projectIgnore(project: project.name, localProjectsDir: localProjectsDir)
         logTransferIgnore(ignore)
         let args = ["rsync"] + RemoteTransferPlan.rsyncArgs(
             project: project.name, localProjectsDir: localProjectsDir,
@@ -743,7 +780,7 @@ struct RemoteRunDispatcher {
             return remotePath
         case .outsideProject:
             log("==> mirroring the workspace to \(host.sshTarget)")
-            let ignore = RemoteTransferPlan.workspaceIgnore(localWorkspaceDir: localWorkspaceURL.path)
+            let ignore = try RemoteTransferPlan.workspaceIgnore(localWorkspaceDir: localWorkspaceURL.path)
             logTransferIgnore(ignore)
             let args = ["rsync"] + RemoteTransferPlan.workspaceRsyncArgs(
                 localWorkspaceDir: localWorkspaceURL.path, project: project.name,

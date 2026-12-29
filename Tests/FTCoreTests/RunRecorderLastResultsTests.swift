@@ -132,4 +132,28 @@ final class RunRecorderLastResultsTests: XCTestCase {
         LastResultsStore.record(stateDir: stateDir, scenarioID: "A.one", passed: true)
         XCTAssertEqual(LastResultsStore.recordedCount(stateDir: stateDir), 1)
     }
+
+    /// 振り直しで捨てた失敗は直近結果からも消す(残すと同じ run の passed で上書きできない)。
+    /// `--broadcast` の別の台の失敗が残るうちは消さない
+    func testDiscardedFailureIsRetractedUnlessAnotherDeviceFailedToo() {
+        for variant in [nil, "dark"] as [String?] {
+            let unit = ScenarioUnitKey(id: "A.\(variant ?? "one")", variant: variant)
+            let recorder = RunRecorder.begin(project: TestProject(name: "P", rootURL: root), profile: "ios", trigger: "test",
+                                             captureHostMetrics: false, lastResultsDir: stateDir,
+                                             declaredVariants: variant.map { [$0] } ?? [])
+            func failed() -> Bool {
+                LastResultsStore.failedIDs(stateDir: stateDir, declaredVariants: variant.map { [$0] } ?? []).contains(unit)
+            }
+            for worker in ["ios:a", "ios:b"] {
+                recorder.recordSkipped(unit: unit, title: nil, platform: "ios", worker: worker, reason: "x")
+            }
+            recorder.discardLast(unit: unit, worker: "ios:a")
+            XCTAssertTrue(failed(), "別の台の失敗が残っている")
+            recorder.discardLast(unit: unit, worker: "ios:b")
+            XCTAssertFalse(failed())
+            LastResultsStore.record(stateDir: stateDir, unit: unit, passed: true, runID: recorder.runID,
+                                    declaredVariants: variant.map { [$0] } ?? [])
+            XCTAssertFalse(failed())
+        }
+    }
 }

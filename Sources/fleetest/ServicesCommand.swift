@@ -421,11 +421,34 @@ struct ServicesCommand: AsyncParsableCommand {
                     }
                 }
             }
-            if owners.isEmpty && reaped == 0 {
-                ConsoleOut.out("→ services: nothing is up for this workspace")
-            } else {
-                ConsoleOut.out("→ services: down (\(owners.count) owner(s) stopped, \(reaped) leftover(s) removed)")
+            let remaining = Self.remainingLeases(
+                ServicesLeaseStore.entries(stateDir: target.stateDir, prefix: target.prefix),
+                isAlive: ServicesProcessIdentity.isAlive)
+            let outcome = Self.outcome(owners: owners.count, reaped: reaped, remaining: remaining)
+            guard !outcome.failed else {
+                ConsoleOut.err(outcome.line)
+                throw ExitCode.failure
             }
+            ConsoleOut.out(outcome.line)
+        }
+
+        /// 片付かずに残った控え(読めないもの・持ち主が居ないのに資源が残ったもの)のファイル名
+        static func remainingLeases(_ entries: [ServicesLeaseEntry],
+                                    isAlive: (Int32, String) -> Bool) -> [String] {
+            entries.filter { entry in
+                guard let lease = entry.lease else { return true }
+                return ServicesLeaseFile.isOrphan(lease, isAlive: isAlive)
+            }.map(\.url.lastPathComponent)
+        }
+
+        /// 結びの1行と合否(拡張は終了コードと最後の行だけを通知する)
+        static func outcome(owners: Int, reaped: Int, remaining: [String]) -> (line: String, failed: Bool) {
+            if !remaining.isEmpty {
+                return ("✗ services: not fully down — \(remaining.count) lease(s) remain (\(remaining.joined(separator: ", ")));"
+                    + " see the warnings above, then run `fleetest services down` or `fleetest services reset --force`", true)
+            }
+            if owners == 0 && reaped == 0 { return ("→ services: nothing is up for this workspace", false) }
+            return ("→ services: down (\(owners) owner(s) stopped, \(reaped) leftover(s) removed)", false)
         }
     }
 

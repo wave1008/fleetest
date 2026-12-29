@@ -64,7 +64,7 @@ public final class RunRecorder: @unchecked Sendable {
     /// 同じ ID を N 台が同時に書くので、「この ID の最新」では別のデバイスの記録を消す
     /// **ガードの計数も持つ** —— discardLast が取り消した記録のぶんを引けるようにするため
     /// (凍結・環境エラーの再実行で同じシナリオが2回書かれる。引かないと二重計上になる)
-    private var liveFiles: [String: [(fileName: String, worker: String?,
+    private var liveFiles: [String: [(fileName: String, worker: String?, passed: Bool,
                                       guarded: Int, guardSkipped: Int, guardStaleFrame: Int)]] = [:]
     /// プロファイルが宣言したバリアント名(宣言の順。無ければ空)。run.json の `variants` と `--failed` の ID の集約の母集団
     public let declaredVariants: [String]
@@ -256,6 +256,11 @@ public final class RunRecorder: @unchecked Sendable {
         guard let data = try? Data(contentsOf: url),
               var record = try? JSONDecoder().decode(ScenarioRunRecord.self, from: data) else { return }
         record.passed = false
+        lock.lock()
+        if let index = liveFiles[baseName]?.firstIndex(where: { $0.fileName == entry.fileName }) {
+            liveFiles[baseName]?[index].passed = false
+        }
+        lock.unlock()
         record.failedSteps = (record.failedSteps ?? []) + [FailedStepRecord(index: 0, description: reason)]
         record.errorLogs = (record.errorLogs ?? []) + [reason]
         RunResultsStore.writeScenario(record, runDir: runDir, fileName: entry.fileName)
@@ -307,6 +312,8 @@ public final class RunRecorder: @unchecked Sendable {
         }
         let removed = entries.remove(at: index)
         liveFiles[baseName] = entries
+        // `--broadcast` の別の台の失敗が残っていれば、直近結果の failed は消さない
+        let retractsFailure = !removed.passed && entries.allSatisfy { $0.passed }
         // 取り消した記録のガード計数を引く(引かないと再実行のぶんと二重に数える)
         guardedTotal -= removed.guarded
         guardSkippedTotal -= removed.guardSkipped
@@ -317,6 +324,10 @@ public final class RunRecorder: @unchecked Sendable {
         }
         lock.unlock()
         RunResultsStore.supersedeScenario(runDir: runDir, fileName: removed.fileName)
+        if retractsFailure, let lastResultsDir {
+            LastResultsStore.retract(stateDir: lastResultsDir, unit: unit, runID: runID,
+                                     declaredVariants: declaredVariants)
+        }
     }
 
     /// - effectiveSettings: その run で実際に効いていた 実効設定(実効値)。**既定値を置かない** ——
@@ -490,7 +501,7 @@ public final class RunRecorder: @unchecked Sendable {
         let guarded = record.steps.guarded ?? 0
         let guardSkipped = record.steps.guardSkipped ?? 0
         let guardStaleFrame = record.steps.guardStaleFrame ?? 0
-        liveFiles[baseName, default: []].append((fileName, record.worker,
+        liveFiles[baseName, default: []].append((fileName, record.worker, record.passed,
                                                  guarded, guardSkipped, guardStaleFrame))
         guardedTotal += guarded
         guardSkippedTotal += guardSkipped

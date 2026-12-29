@@ -70,9 +70,10 @@ final class SwipeFallbackLatchTests: XCTestCase {
         XCTAssertEqual(fallback.plainSwipes, 0, "path 無しを XCUITest の実スワイプへ回した")
     }
 
-    /// アプリが今だけ止めている一覧の断りは、その1回だけ回す(以後の払いまで慣性のある実スワイプにしない)。能力の断りは固定する
+    /// その時の画面だけの断り(アプリが止めている一覧・手前の面に覆われた一覧)は、その1回だけ回す(以後の払いまで慣性のある実スワイプにしない)。能力の断りは固定する
     func testAHeldListDoesNotMoveLaterSwipesToXCUITest() async throws {
-        for (body, later) in [(BridgeAPI.scrollHeldPrefix + " on the scroll view under the finger", 1), ("nothing on this screen scrolls", 0)] {
+        for (body, later) in [(BridgeAPI.scrollHeldPrefix + " on the scroll view under the finger", 1),
+                              (BridgeAPI.scrollCoveredPrefix + " (list)", 1), ("nothing on this screen scrolls", 0)] {
             let primary = SwipeRecordingDriver(rejectsPath: false)
             primary.plainRefusals = [body]
             let fallback = SwipeRecordingDriver(rejectsPath: false)

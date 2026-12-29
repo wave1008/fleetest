@@ -644,6 +644,10 @@ struct MachineFanoutMultiplexer {
     private var assignedUnits: [[ScenarioUnitKey]]
     private var workersByIndex: [[ApiWorkerInfo]]
     private var finishedByIndex: [Set<ScenarioUnitKey>]
+    /// 子ごとに中継した終了の合否(`runFinished` を出さずに終わった子のぶんを合計へ足す)。捨てた結果は数えない
+    private var talliesByIndex: [[ScenarioUnitKey: Tally]]
+    private var reportedIndices: Set<Int> = []
+    private enum Tally { case passed, failed, skipped }
     private(set) var totalPassed = 0
     private(set) var totalFailed = 0
     private(set) var totalSkipped = 0
@@ -682,6 +686,7 @@ struct MachineFanoutMultiplexer {
             : assignedUnits
         self.workersByIndex = Array(repeating: [], count: groupMachines.count)
         self.finishedByIndex = Array(repeating: [], count: groupMachines.count)
+        self.talliesByIndex = Array(repeating: [:], count: groupMachines.count)
     }
 
     /// 子(childIndex)からの1行。バッファせず、relay してよい行をそのまま返す
@@ -694,6 +699,7 @@ struct MachineFanoutMultiplexer {
             totalPassed += passed
             totalFailed += failed
             totalSkipped += skipped
+            reportedIndices.insert(childIndex)
             if runID == nil { runID = childRunID }
             return []
         case .workersReady(let workers):
@@ -711,7 +717,26 @@ struct MachineFanoutMultiplexer {
                 lastScenarioFinish = max(lastScenarioFinish ?? now, now)
             }
             if let scenario = finishedScenario { finishedByIndex[childIndex].insert(scenario) }
+            noteResult(childIndex: childIndex, line: line, kind: kind)
             return [rewritten]
+        }
+    }
+
+    /// 振り直し(`scenarioRequeued`)は終了の取り消し = その子が終えずに死んだら未完了として合成する
+    private mutating func noteResult(childIndex: Int, line: String, kind: String?) {
+        guard kind == "scenarioFinished" || kind == "scenarioRequeued",
+              let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+              let id = obj["scenario"] as? String else { return }
+        let unit = ScenarioUnitKey(id: id, variant: obj["variant"] as? String)
+        if kind == "scenarioRequeued" {
+            finishedByIndex[childIndex].remove(unit)
+            talliesByIndex[childIndex][unit] = nil
+        } else if obj["resultDiscardedReason"] != nil {
+            talliesByIndex[childIndex][unit] = nil
+        } else if obj["notApplicableReason"] != nil {
+            talliesByIndex[childIndex][unit] = .skipped
+        } else if let passed = obj["passed"] as? Bool {
+            talliesByIndex[childIndex][unit] = passed ? .passed : .failed
         }
     }
 
@@ -720,6 +745,16 @@ struct MachineFanoutMultiplexer {
     /// assigned = 動的な割り振りで実際に渡したシナリオ(渡した分だけが「担当」。nil は初期の担当のまま)
     mutating func childExited(_ index: Int, exitCode: Int32, assigned: [ScenarioUnitKey]? = nil) -> [String] {
         let unfinished = noteExit(index, assigned: assigned)
+        if !reportedIndices.contains(index) {
+            for tally in talliesByIndex[index].values {
+                switch tally {
+                case .passed: totalPassed += 1
+                case .failed: totalFailed += 1
+                case .skipped: totalSkipped += 1
+                }
+            }
+            talliesByIndex[index] = [:]
+        }
         guard !unfinished.isEmpty else {
             return relayFinalizingIfAllDone(ScenarioEvent(kind: "recordingFinalizing").encodedLine())
         }

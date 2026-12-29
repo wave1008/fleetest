@@ -19,24 +19,27 @@ extension BridgeProvisioner {
     /// これを見てシミュレータの再起動 → 初期化を試す)
     private func restartRunner(name: String, sim: SimDeviceInfo, port: UInt16,
                                claimed: @escaping @Sendable () async -> Void,
-                               log: @escaping @Sendable (String) -> Void) async throws
+                               log: @escaping @Sendable (String) -> Void,
+                               lockHold: ProvisionLockHold?) async throws
         -> (port: UInt16, helped: Bool, after: RunnerAccessibilityHealth.ProbeOutcome) {
         let launcher = BridgeLauncher(repoRoot: repoRoot, device: sim.udid, port: port,
                                       physical: sim.physical)
-        try? await launcher.stopAndWait()
-        // **シミュレータは SpringBoard を先に起こし直す**: 劣化の物差し(`/systemalert` = SpringBoard への1問)が遅いのは
-        // SpringBoard の側で、ランナーの起動し直しだけでは直らなかった(実測 3.5s のまま)。起こし直すと 0.11〜0.18s。
-        // ランナーと前面のアプリも落ちるが、ランナーはこの直後に作り直し、呼び手はアプリを起動し直す時点でだけ撃つ
-        if !sim.physical {
-            let respring = SimulatorSpringBoard.restart(udid: sim.udid)
-            log(respring.ok ? "→ \(name): restarted SpringBoard before restarting the xcuitest bridge"
-                : "⚠️ \(name): restarting SpringBoard failed (\(respring.detail)) — restarting the xcuitest bridge only")
+        let restarted = try await ProvisionLockHold.duringRestart(lockHold, claimed: claimed, onWait: { log("→ " + $0) }) { held in
+            try? await launcher.stopAndWait()
+            // **シミュレータは SpringBoard を先に起こし直す**: 劣化の物差し(`/systemalert` = SpringBoard への1問)が遅いのは
+            // SpringBoard の側で、ランナーの起動し直しだけでは直らなかった(実測 3.5s のまま)。起こし直すと 0.11〜0.18s。
+            // ランナーと前面のアプリも落ちるが、ランナーはこの直後に作り直し、呼び手はアプリを起動し直す時点でだけ撃つ
+            if !sim.physical {
+                let respring = SimulatorSpringBoard.restart(udid: sim.udid)
+                log(respring.ok ? "→ \(name): restarted SpringBoard before restarting the xcuitest bridge"
+                    : "⚠️ \(name): restarting SpringBoard failed (\(respring.detail)) — restarting the xcuitest bridge only")
+            }
+            return try await executeBridge(
+                bridge: "xcuitest",
+                plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
+                name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, signingAppPath: nil, claimed: held, log: log,
+                escalating: true)
         }
-        let restarted = try await executeBridge(
-            bridge: "xcuitest",
-            plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
-            name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, signingAppPath: nil, claimed: claimed, log: log,
-            escalating: true)
         let after = await RunnerAccessibilityHealth.probe(port: restarted, repoRoot: repoRoot)
         guard !RunnerAccessibilityHealth.restartHelped(after: after) else { return (restarted, true, after) }
         let alreadyTried = RunnerSlownessStore.current(stateDir: fleetestStateDir, key: sim.udid)
@@ -71,11 +74,12 @@ extension BridgeProvisioner {
     /// `supplySlownessAction` が弾く**。最後に答えなかったデバイスは `failIfNotAnswering` で離脱させる
     func escalateStuckRunner(
         block: RunnerAccessibilityHealth.WipeBlock?, name: String, sim: SimDeviceInfo, port: UInt16,
-        claimed: @escaping @Sendable () async -> Void, log: @escaping @Sendable (String) -> Void
+        claimed: @escaping @Sendable () async -> Void, log: @escaping @Sendable (String) -> Void,
+        lockHold: ProvisionLockHold?
     ) async throws -> UInt16 {
         log(RunnerAccessibilityHealth.restartingSimulatorMessage(name: name, port: port))
         let result = try await restartSimulatorAndRunner(name: name, sim: sim, port: port, erase: false,
-                                                         claimed: claimed, log: log)
+                                                         claimed: claimed, log: log, lockHold: lockHold)
         if result.helped {
             RunnerSlownessStore.clear(stateDir: fleetestStateDir, key: sim.udid)
             RunnerRestartFutility.shared.clear(udid: sim.udid)
@@ -90,10 +94,14 @@ extension BridgeProvisioner {
             try failIfNotAnswering(name: name, port: result.port, after: result.after)
             return result.port
         }
+        guard RunnerAccessibilityHealth.mayEraseAfterRestart(result.after) else {
+            recordRecoveryFailure(udid: sim.udid, after: result.after, state: .simulatorRestartDidNotHelp)
+            throw BridgeProvisionerError.runnerNotMeasurable(name: name, port: result.port)
+        }
         log(RunnerAccessibilityHealth.erasingSimulatorMessage(
             name: name, port: result.port, after: result.after))
         let wiped = try await restartSimulatorAndRunner(name: name, sim: sim, port: port, erase: true,
-                                                        claimed: claimed, log: log)
+                                                        claimed: claimed, log: log, lockHold: lockHold)
         if wiped.helped {
             RunnerSlownessStore.clear(stateDir: fleetestStateDir, key: sim.udid)
             RunnerRestartFutility.shared.clear(udid: sim.udid)
@@ -110,7 +118,8 @@ extension BridgeProvisioner {
     /// 起動し直しても 1 問にも答えないデバイスは `failIfNotAnswering` で、この run では使えないものとして離脱させる(遅いだけなら使い続ける)
     func probeAndRestartIfDegraded(name: String, sim: SimDeviceInfo, port: UInt16,
                                            claimed: @escaping @Sendable () async -> Void,
-                                           log: @escaping @Sendable (String) -> Void) async throws -> UInt16? {
+                                           log: @escaping @Sendable (String) -> Void,
+                                           lockHold: ProvisionLockHold?) async throws -> UInt16? {
         let injected = RunnerAccessibilityHealth.injectedSlowPorts().contains(port)
         let probe = injected ? nil : await RunnerAccessibilityHealth.probe(port: port, repoRoot: repoRoot)
         guard injected || RunnerAccessibilityHealth.isDegraded(probe) else {
@@ -132,7 +141,8 @@ extension BridgeProvisioner {
             return nil
         }
         log(RunnerAccessibilityHealth.restartMessage(name: name, port: port, probe: probe, injected: injected))
-        let result = try await restartRunner(name: name, sim: sim, port: port, claimed: claimed, log: log)
+        let result = try await restartRunner(name: name, sim: sim, port: port, claimed: claimed, log: log,
+                                             lockHold: lockHold)
         if result.helped { RunnerSlownessStore.clear(stateDir: fleetestStateDir, key: sim.udid) }
         try failIfNotAnswering(name: name, port: result.port, after: result.after)
         return result.port
@@ -154,22 +164,26 @@ extension BridgeProvisioner {
     /// **リースのあるデバイスはここへ来る前に呼び手(supplySlownessAction)が弾く**
     private func restartSimulatorAndRunner(name: String, sim: SimDeviceInfo, port: UInt16, erase: Bool,
                                            claimed: @escaping @Sendable () async -> Void,
-                                           log: @escaping @Sendable (String) -> Void) async throws
+                                           log: @escaping @Sendable (String) -> Void,
+                                           lockHold: ProvisionLockHold?) async throws
         -> (port: UInt16, helped: Bool, after: RunnerAccessibilityHealth.ProbeOutcome) {
         let launcher = BridgeLauncher(repoRoot: repoRoot, device: sim.udid, port: port,
                                       physical: sim.physical)
-        if erase {
-            try await SimulatorEraseForRecovery.erase(udid: sim.udid, name: name, log: log)
-            erasedSimulators.withLock { _ = $0.insert(sim.udid) }
-        } else {
-            try await rebootSimulator(udid: sim.udid, name: name, log: log)
+        // シミュレータを止めた時点でランナーが落ちうるので、再起動・初期化も含めてロックの中で行う
+        let restarted = try await ProvisionLockHold.duringRestart(lockHold, claimed: claimed, onWait: { log("→ " + $0) }) { held in
+            if erase {
+                try await SimulatorEraseForRecovery.erase(udid: sim.udid, name: name, log: log)
+                self.erasedSimulators.withLock { _ = $0.insert(sim.udid) }
+            } else {
+                try await self.rebootSimulator(udid: sim.udid, name: name, log: log)
+            }
+            try? await launcher.stopAndWait()
+            return try await executeBridge(
+                bridge: "xcuitest",
+                plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
+                name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, signingAppPath: nil, claimed: held, log: log,
+                escalating: true)
         }
-        try? await launcher.stopAndWait()
-        let restarted = try await executeBridge(
-            bridge: "xcuitest",
-            plan: .launch(port: port, needsInstall: false, stopStalePort: nil, reclaimInApp: false),
-            name: name, sim: sim, bundleID: nil, preinstallAppPath: nil, signingAppPath: nil, claimed: claimed, log: log,
-            escalating: true)
         let after = await RunnerAccessibilityHealth.probe(port: restarted, repoRoot: repoRoot)
         return (restarted, RunnerAccessibilityHealth.restartHelped(after: after), after)
     }
@@ -259,7 +273,8 @@ extension BridgeProvisioner {
         log(RunnerAccessibilityHealth.restartMessage(name: name, port: port, probe: probe, injected: injected))
         do {
             let result = try await restartRunner(name: name, sim: sim, port: port,
-                                                 claimed: { await claim.fire() }, log: log)
+                                                 claimed: { await claim.fire() }, log: log,
+                                                 lockHold: nil)
             await claim.fire()
             if result.helped {
                 if case .answered(let seconds) = result.after { return (.restarted(afterSeconds: seconds), probe) }

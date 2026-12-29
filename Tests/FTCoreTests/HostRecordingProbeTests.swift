@@ -85,7 +85,7 @@ final class HostRecordingProbeTests: XCTestCase {
                 let nextTriage = code.range(of: triage, range: triageRange.upperBound..<code.endIndex)
                 XCTAssertTrue(nextTriage.map { callRange.lowerBound < $0.lowerBound } ?? true,
                               "\(file): トリアージと検査の組がずれている")
-                XCTAssertLessThan(code.distance(from: triageRange.lowerBound, to: callRange.lowerBound), 2_500,
+                XCTAssertLessThan(code.distance(from: triageRange.lowerBound, to: callRange.lowerBound), 2_600,
                                   "\(file): 検査がトリアージから離れすぎている(別の供給口に付いている疑い)")
                 searchStart = callRange.upperBound
             }

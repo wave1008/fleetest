@@ -272,6 +272,13 @@ public enum ServicePlanner {
     /// (WorkspaceAppStaging.declaredPathNamespace と同じ長さ)。
     private static let prefixHexDigits = 12
     private static let loopback = "127.0.0.1"
+    /// 計画が `<接頭辞>-<接尾辞>` で使う内部の名前。利用者のサービス名・ネットワーク名は同じ形になるので、
+    /// `ComposeNormalizer` がこの接尾辞を予約名として断る
+    static let relaySuffix = "relay"
+    static let udpCheckSuffix = "udpcheck"
+    static let egressSuffix = "egress"
+    static let reservedServiceNames: Set<String> = [relaySuffix, udpCheckSuffix]
+    static let reservedNetworkNames: Set<String> = [egressSuffix]
     private static let noProxyFixed = ["localhost", "127.0.0.1", "::1"]
 
     public static func prefix(forWorkspace realpath: String) -> String {
@@ -393,7 +400,7 @@ public enum ServicePlanner {
         let containers = order.compactMap { launches[$0] }
 
         var udpCheck: UDPCheckPlan?
-        let echoName = "\(prefix)-udpcheck"
+        let echoName = "\(prefix)-\(udpCheckSuffix)"
         if hasUDP, let cp = options.checkPorts {
             udpCheck = UDPCheckPlan(echoName: echoName, imageID: options.relayImageID, tcpHostPort: cp.tcp,
                                     udpHostPort: cp.udp, hostIP: loopback)
@@ -406,8 +413,8 @@ public enum ServicePlanner {
             }
         }
 
-        let egress = "\(prefix)-egress"
-        let relayName = "\(prefix)-relay"
+        let egress = "\(prefix)-\(egressSuffix)"
+        let relayName = "\(prefix)-\(relaySuffix)"
         // コンテナの無い相手は中継だけ。実機は stub / fake を使えないので LAN へは出さない
         stubForwards += spec.fakes.map {
             StubForward(service: $0.name, listenIP: loopback, listenPort: $0.hostPort, upstreamPort: nil, forwardTo: $0.forwardTo,
@@ -436,7 +443,7 @@ public enum ServicePlanner {
 
     private static func proxyEnvironment(options: PlanOptions, prefix: String, noProxy: [String]) -> [EnvEntry] {
         guard let port = options.proxyPort else { return [] }
-        let host = options.runtime == .docker ? "\(prefix)-relay" : gatewayPlaceholder
+        let host = options.runtime == .docker ? "\(prefix)-\(relaySuffix)" : gatewayPlaceholder
         let url = "http://\(host):\(port)"
         let np = noProxy.joined(separator: ",")
         return [

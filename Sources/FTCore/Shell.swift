@@ -135,7 +135,9 @@ public enum Shell {
     public static func run(_ args: [String], cwd: URL? = nil, timeout: Double? = nil,
                            stdin: Data? = nil, abortable: Bool = false) throws -> Result {
         let (status, data) = try runRaw(args, cwd: cwd, timeout: timeout, stdin: stdin, abortable: abortable)
-        return Result(status: status, output: String(data: data, encoding: .utf8) ?? "")
+        // 壊れたバイトは U+FFFD にして残りを活かす(`String(data:encoding:)` は1バイトで全体が nil = `ps` や logcat が
+        // 「何も無い」に化ける)
+        return Result(status: status, output: String(decoding: data, as: UTF8.self))
     }
 
     /// スクリーンショット等のバイナリ出力用(stdout のみ。stderr は捨てる)

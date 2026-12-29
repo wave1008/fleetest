@@ -91,8 +91,6 @@ extension StepExecutor {
             tapTreeForRescue = nil
             typedSinceTap = false
         }
-        pendingScrollFrameNote = nil
-        spanScale = 1
         // **OS のシステム UI が被さっている間は、どのアクションも撃たない**(SystemUIGate)。
         // ロケータ不要のアクション(swipe / scroll / tap(x:y:) / pressEnter / type(文字列) 等)は
         // 下で早期 return するので、ここで通さないと覆いを素通りする。①(シナリオ自身が
@@ -202,6 +200,8 @@ extension StepExecutor {
         var searchSwiped = false
         // 探索の払い(DR-298)・下の再試行で眠ったか = ツールが時間を使った = 撃つ前のアラートの確かめ(recheckSystemUIAfterToolWait)の契機
         var toolWaitedForTarget = false
+        // 探索が実際に送ったか(見つけただけの回は false)。前のステップの慣性は探索の送りでだけ吸われる
+        var searchSentSwipes = false
         placeholderWaitStoppedAfter = nil
         if step.direction != nil, step.locator != nil {
             let result = try await runScrollSearch(step: step, phase: &phase)
@@ -248,7 +248,8 @@ extension StepExecutor {
                 return StepOutcome(status: result.modalStopped ? failedWithoutKind(message) : failed(.notFound, message))
             }
             searchSwiped = true
-            toolWaitedForTarget = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0
+            searchSentSwipes = result.swipes > 0 || result.hintJumps > 0 || result.reverseSweepDrags > 0
+            toolWaitedForTarget = searchSentSwipes
         }
 
         // ロケータ解決の再試行(ファイル冒頭のセマンティクス参照: 最大3回、計700ms)
@@ -581,11 +582,11 @@ extension StepExecutor {
         // 探索終端と**同じ順序**で肩代わり → 静止 → 掴み直しを行う
         // **直前のステップの swipe が慣性を残したまま、いまそのリストの中の要素を押す**ときも同じ空打ちで吸う。
         // 撃たないと tap が慣性を止めるだけで、`ok` のまま押せていない(CMP の iOS。swipeInertiaPending の doc)。
-        // 探索で撃った場合(ghostSwipes / searchSwiped)は探索側の空打ちが吸っているので重ねない。
+        // 探索で撃った場合(ghostSwipes / searchSentSwipes)は探索側の空打ちが吸っているので重ねない。
         // 木を撮り直して座標を引き直す理由と「待たない」理由は settleAfterFind と同じ(慣性の途中の空打ちが止める役も担う)
         // **容器の外の要素には撃たない**(動いていない物に約 1.3 秒払う)。**Flutter には撃たない** —— 空打ち自身が慣性を作り(FD-2.2)、
         // この経路が無くても DSL の tap は 6/6 正しく押せた(空打ちを切った対照。CMP は 11/16 が押せていない)
-        if inertiaFromPriorStep, uiFramework != .flutter, ghostSwipes == 0, !searchSwiped, !grabsOnly, TouchAction.interactsByTouch(action),
+        if inertiaFromPriorStep, uiFramework != .flutter, ghostSwipes == 0, !searchSentSwipes, !grabsOnly, TouchAction.interactsByTouch(action),
            var target = resolved?.0, shouldEmptyDrag(for: target, renderer: await emptyDragRenderer(for: target)),
            ContainerGeometry.clippingContainer(of: target, in: snapshot.elements,
                                                inferring: step.containerInference ?? true) != nil {
@@ -732,7 +733,7 @@ extension StepExecutor {
             // 撮り直し(straddle 補正)や type/clearInput の読み返しが既定上限へ戻り、この撮り直しで拾えた対象がまた落ちる
             elementLimitCeilingLatchedThisStep = true
             snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: false, phase: &phase)
-            resolved = LocatorResolver.resolve(step: step, in: snapshot)
+            resolved = reresolve(in: snapshot)
         }
 
         var actingDriver: AppDriver = driver
@@ -765,10 +766,11 @@ extension StepExecutor {
                         fsnap = (try? await fb.snapshot()) ?? fsnap
                         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
                         snapshot = (try? await driver.snapshot()) ?? snapshot
-                        resolved = LocatorResolver.resolve(step: step, in: snapshot)
+                        resolved = reresolve(in: snapshot)
                     }
                 }
-                if let r = LocatorResolver.resolveDetailed(step: step, in: fsnap),
+                // 救済の送りの後は替えない(素のセレクタの一致は送りの元にした要素と限らない)
+                if rescuedFrom == nil, let r = LocatorResolver.resolveDetailed(step: step, in: fsnap),
                    resolved == nil || r.quality == .exact {
                     resolved = (r.element, r.usedFallback)
                     snapshot = fsnap
@@ -779,7 +781,7 @@ extension StepExecutor {
             }
         }
         // inapp-boost: in-app の木で解けない対象は、キーボードを閉じる・指紋で直す前に XCUITest の木を1回照会する(DR-202)
-        if resolved == nil, action != "select", let c = await appXCUITestTreeActionTarget(step: step, action: action, page: snapshot, phase: &phase) {
+        if resolved == nil, rescuedFrom == nil, action != "select", let c = await appXCUITestTreeActionTarget(step: step, action: action, page: snapshot, phase: &phase) {
             (resolved, snapshot, actingDriver, switchedToFallbackDriver) = ((c.element, c.usedFallback), c.snapshot, c.driver, true)
             actsOnFallbackTreeThisStep = true
         }
@@ -1517,22 +1519,20 @@ extension StepExecutor {
             } else {
                 startY = startFrame.centerY
             }
-            do {
-                start = clock.now
+            // 座標はブリッジ間で共通 = XCUITest へ回る回も決めた始点・終点のまま送る(要素を引き直さない)
+            start = clock.now
+            if switchedToFallbackDriver {
                 try await actingDriver.drag(fromX: startFrame.centerX, fromY: startY,
                                             toX: endElement.frame.centerX, toY: endElement.frame.centerY,
                                             pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: swipeDuration)
-                phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-            } catch {
-                // in-app の drag は自前描画だけ(それ以外は 501)ため、inapp-boost モードでは typeDriver=XCUITest
-                // で始点・終点を取り直す(ref はブリッジごとに別名前空間)
-                guard DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
-                guard try await dragViaTypeDriver(td, step: step, endStep: endStep,
-                                                  durationSeconds: swipeDuration, phase: &phase) else {
-                    throw error
-                }
-                driverFallback = "fell back to XCUITest"
+                gestureDeliveredThisStep = true
+            } else {
+                try await dragWithFallback(fromX: startFrame.centerX, fromY: startY,
+                                           toX: endElement.frame.centerX, toY: endElement.frame.centerY,
+                                           pressSeconds: FlowStep.defaultDragPressSeconds, durationSeconds: swipeDuration)
+                if dragFallbackLatched { driverFallback = Self.joinNotes(driverFallback, "fell back to XCUITest") }
             }
+            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // 払いの尾(慣性)が止まるまで待つ。swipeBy と同じ整定(待たないと Android では次の tap が慣性を止めるだけで ok のまま押せない)
             let dragSettled = skippingSettle(step) ? true : try await settledSignature(phase: &phase).settled
             if !dragSettled {

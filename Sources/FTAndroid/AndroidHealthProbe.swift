@@ -132,6 +132,29 @@ public enum AndroidHealthProbe {
         return decidePersistentBlank(samples: observed)
     }
 
+    /// 「直った」を言うための3値の確かめ。`isPersistentlyBlank` は撮れない回を「空白でない」に畳むので回復の根拠にしない
+    public enum BlankClearance: Equatable, Sendable { case drawing, stillBlank, unobservable }
+
+    public static func blankClearance(serial: String, samples: Int = 5, intervalMs: UInt64 = 8_000) async -> BlankClearance {
+        await blankClearance(samples: samples,
+                             uniform: { await probeFrame(serial: serial)?.uniform },
+                             pause: { try? await Task.sleep(nanoseconds: intervalMs * 1_000_000) })
+    }
+
+    /// `uniform` の nil = 撮れなかった。一様でない絵を**撮れた**ときだけ drawing。
+    /// 撮れない回は飛ばして残りを見る(1回の撮影の失敗で再起動へ進めない)。1枚も撮れなければ unobservable
+    static func blankClearance(samples: Int, uniform: () async -> Bool?, pause: () async -> Void) async -> BlankClearance {
+        var captured = false
+        for i in 0..<max(samples, 1) {
+            if let blank = await uniform() {
+                captured = true
+                if !blank { return .drawing }
+            }
+            if i < samples - 1 { await pause() }
+        }
+        return captured ? .stillBlank : .unobservable
+    }
+
     /// シナリオ失敗直後の事後判定用: サンプリング窓の中で**一度でも** blank を観測したら true。
     /// isPersistentlyBlank(全サンプル blank で確定・非 blank で即健全)と逆の判定で、白フレームが
     /// 約25秒周期でフラッピングする凍結個体の「回復側の瞬間」を引いて見逃すのを防ぐ。

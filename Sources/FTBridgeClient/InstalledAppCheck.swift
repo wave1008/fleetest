@@ -12,27 +12,41 @@ public enum InstalledAppCheck {
 
     /// インストール済みアプリがインストールファイル(.app)と同一内容か。simctl install はバンドルを
     /// バイト同一でコピーする(実測)ため、ディレクトリの深比較で「更新の有無」を判定できる。
-    /// 深比較は約40MBのバンドルで0.8〜0.9s/ラン掛かるため、検証済みのソース指紋
+    /// 深比較は約40MBのバンドルで0.8〜0.9s/ラン掛かるため、検証済みの指紋
     /// (相対パス+サイズ+mtime のハッシュ)を .fleetest/install-check/ にキャッシュし、
-    /// ①コンテナ実在(erase 検知)+②指紋一致 なら深比較をスキップする(実測 0.86s→0.1s)。
+    /// ①コンテナ実在(erase 検知)+②ソース側と入っている側の両方の指紋一致 なら深比較をスキップする。
+    /// 入っている側も見るのは、控えに触れない経路(ft_install・Xcode・別クローン)の差し替えを拾うため。
     /// 未インストール・比較不能は false(=要インストール)。
     public static func simulatorAppIsCurrent(udid: String, bundleID: String, appPath: String) -> Bool {
+        guard let installedPath = installedAppPath(udid: udid, bundleID: bundleID) else { return false }
+        return isCurrent(appPath: appPath, installedPath: installedPath,
+                         cached: cachedRecord(udid: udid, bundleID: bundleID),
+                         store: { storeRecord($0, udid: udid, bundleID: bundleID) })
+    }
+
+    static func isCurrent(appPath: String, installedPath: String, cached: String?,
+                          store: (String) -> Void) -> Bool {
+        let record = verifiedRecord(appPath: appPath, installedPath: installedPath)
+        if let record, record == cached { return true }
+        let equal = FileManager.default.contentsEqual(atPath: appPath, andPath: installedPath)
+        if equal, let record { store(record) }
+        return equal
+    }
+
+    /// 控えの中身: ソース側の指紋と入っている側の指紋の2行。どちらかが読めなければ nil
+    static func verifiedRecord(appPath: String, installedPath: String) -> String? {
+        guard let source = bundleFingerprint(appPath: appPath),
+              let installed = bundleFingerprint(appPath: installedPath) else { return nil }
+        return source + "\n" + installed
+    }
+
+    private static func installedAppPath(udid: String, bundleID: String) -> String? {
         guard let container = try? Shell.run(
             ["xcrun", "simctl", "get_app_container", udid, bundleID],
             timeout: containerQueryTimeoutSeconds),
-            container.status == 0 else { return false }
-        let installedPath = container.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !installedPath.isEmpty else { return false }
-
-        let fingerprint = sourceFingerprint(appPath: appPath)
-        if let fingerprint, fingerprint == cachedFingerprint(udid: udid, bundleID: bundleID) {
-            return true
-        }
-        let equal = FileManager.default.contentsEqual(atPath: appPath, andPath: installedPath)
-        if equal, let fingerprint {
-            storeFingerprint(fingerprint, udid: udid, bundleID: bundleID)
-        }
-        return equal
+            container.status == 0 else { return nil }
+        let path = container.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty ? nil : path
     }
 
     /// 判定できなかった理由を持つ(**沈黙させないため**。理由が出ないと、ガードが
@@ -169,13 +183,14 @@ public enum InstalledAppCheck {
 
     /// インストール直後に呼ぶと次回以降の深比較をスキップできる(呼ばなくても初回深比較で自己回復)
     public static func recordInstalled(udid: String, bundleID: String, appPath: String) {
-        guard let fingerprint = sourceFingerprint(appPath: appPath) else { return }
-        storeFingerprint(fingerprint, udid: udid, bundleID: bundleID)
+        guard let installedPath = installedAppPath(udid: udid, bundleID: bundleID),
+              let record = verifiedRecord(appPath: appPath, installedPath: installedPath) else { return }
+        storeRecord(record, udid: udid, bundleID: bundleID)
     }
 
-    /// ソース .app の指紋: 全ファイルの(相対パス, サイズ, mtime)を列挙してハッシュ。
+    /// .app の指紋: 全ファイルの(相対パス, サイズ, mtime)を列挙してハッシュ。
     /// バイト読み出しをしないため 40MB バンドルでも数十ms。ビルドし直しは mtime が変わるため検知できる
-    private static func sourceFingerprint(appPath: String) -> String? {
+    private static func bundleFingerprint(appPath: String) -> String? {
         let root = URL(fileURLWithPath: appPath)
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
@@ -199,16 +214,16 @@ public enum InstalledAppCheck {
         return root.appendingPathComponent(".fleetest/install-check/\(udid)-\(bundleID).txt")
     }
 
-    private static func cachedFingerprint(udid: String, bundleID: String) -> String? {
+    private static func cachedRecord(udid: String, bundleID: String) -> String? {
         guard let url = cacheURL(udid: udid, bundleID: bundleID) else { return nil }
         return (try? String(contentsOf: url, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func storeFingerprint(_ fingerprint: String, udid: String, bundleID: String) {
+    private static func storeRecord(_ record: String, udid: String, bundleID: String) {
         guard let url = cacheURL(udid: udid, bundleID: bundleID) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
-        try? fingerprint.write(to: url, atomically: true, encoding: .utf8)
+        try? record.write(to: url, atomically: true, encoding: .utf8)
     }
 }

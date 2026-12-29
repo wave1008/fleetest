@@ -166,4 +166,20 @@ final class WorkerCircuitBreakerTests: XCTestCase {
             XCTAssertTrue(WorkerCircuitBreaker.countsAsLaneFailure(failedStepKinds: [kind.rawValue]), kind.rawValue)
         }
     }
+
+    /// 別の OS の通過は離脱の証拠にならない(仕事の列が OS ごと)
+    func testPassesAreCountedPerPlatform() async {
+        let passes = PlatformPassCounter()
+        var b = WorkerCircuitBreaker(threshold: 3)
+        for _ in 0..<2 {
+            let verdict = b.recordFailure(runPasses: await passes.snapshot("ios"))
+            XCTAssertEqual(verdict, .keep)
+            await passes.increment("android")
+        }
+        let held = b.recordFailure(runPasses: await passes.snapshot("ios"))
+        XCTAssertEqual(held, .held(consecutive: 3, announce: true))
+        await passes.increment("ios")
+        let trip = b.recordFailure(runPasses: await passes.snapshot("ios"))
+        XCTAssertEqual(trip, .trip(consecutive: 4))
+    }
 }

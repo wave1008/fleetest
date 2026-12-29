@@ -33,6 +33,12 @@ final class ShellTimeoutTests: XCTestCase {
     }
 
     /// 非ゼロ exit code も timeout 経路で正しく伝播する(タイムアウトと誤検出しない)。
+    func testInvalidUTF8ByteDoesNotEmptyTheWholeOutput() throws {
+        let result = try Shell.run(["/usr/bin/printf", "first\\n\\343\\nlast\\n"])
+        XCTAssertTrue(result.output.hasPrefix("first\n"), result.output)
+        XCTAssertTrue(result.output.hasSuffix("last\n"), result.output)
+    }
+
     func testNonZeroExitPropagatesWithoutTimeout() throws {
         let result = try Shell.run(["false"], timeout: 10)
         XCTAssertNotEqual(result.status, 0)

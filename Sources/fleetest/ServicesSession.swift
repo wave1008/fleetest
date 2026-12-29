@@ -121,6 +121,17 @@ extension RuntimeCLI {
     }
 }
 
+extension RuntimeCLI {
+    /// run の中の pull / build / 前面実行の口。**中断で止めた子の終了コードを「失敗」と読ませない** ——
+    /// 止めた回は終了コードを見る前に中断として投げる(呼び手は型で 130 を記録する)
+    func runLongStoppingOnInterrupt(_ args: [String], label: String, interrupt: RunInterruptState?, phase: String,
+                                    log: (String) -> Void) throws -> LongResult {
+        let result = runLong(args, label: label, interrupt: interrupt, log: log)
+        if interrupt?.isStopped == true { throw RunInterruptedBeforeStartError(phase: phase) }
+        return result
+    }
+}
+
 /// `ServicesSession.up` の起こし方。run は `forRun` で導く(実機のレーン = LAN 公開・Android 実機 = reverse)。
 /// `fleetest services up` はフラグ(`--physical` / `--serial`)から作る(kind = owner)。
 struct ServicesUpOptions: Equatable {
@@ -426,8 +437,9 @@ final class ServicesSession {
             let context = privateDir.appendingPathComponent("relay-context")
             try FileManager.default.createDirectory(at: context, withIntermediateDirectories: true)
             try ServicesFacts.writePrivateFile(Data(RelayImage.dockerfile.utf8), to: dockerfile)
-            let build = cli.runLong(commands.imageBuild(context: context.path, dockerfile: dockerfile.path, tag: tag),
-                                    label: "the relay image build", interrupt: interrupt, log: log)
+            let build = try cli.runLongStoppingOnInterrupt(
+                commands.imageBuild(context: context.path, dockerfile: dockerfile.path, tag: tag),
+                label: "the relay image build", interrupt: interrupt, phase: "the services startup", log: log)
             guard build.status == 0 else {
                 throw ServicesError(phase: .build, detail: "building the relay image failed (exit \(build.status))",
                                     logTail: build.tail.suffix(10).joined(separator: "\n"))
@@ -604,6 +616,13 @@ final class ServicesSession {
 
     private func checkInterrupted() throws {
         if interrupt?.isStopped == true { throw RunInterruptedBeforeStartError(phase: "the services startup") }
+    }
+
+    /// 初期化サービスの正常終了で満たす待ち。**全部の条件** —— 同じ相手を `service_started` / `service_healthy` でも
+    /// 待つサービスがあると、終了済みのコンテナを「起動前に終了した」と読んで失敗にする(終了 = 失敗はそれ以外のサービスに当てる)
+    static func keysSatisfiedByCompletion(_ service: String) -> Set<String> {
+        Set([Dependency.Condition.serviceStarted, .serviceHealthy, .serviceCompletedSuccessfully]
+            .map { satisfiedKey(service, $0) })
     }
 
     private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
@@ -860,11 +879,14 @@ final class ServicesSession {
         for launch in plan.containers {
             try checkInterrupted()
             if launch.build == nil, let reference = launch.image {
-                guard seen.insert(reference).inserted else { continue }
-                if cli.run(commands.imageInspectID(reference)).succeeded { continue }  // 手元に無いときだけ取る
+                guard seen.insert(Self.imageKey(reference, platform: launch.platform)).inserted else { continue }
+                // 手元に無いときだけ取る
+                if Self.imagePresent(reference, platform: launch.platform, cli: cli) { continue }
                 log("→ services: pulling \(reference)")
                 let began = Self.now()
-                let pulled = cli.runLong(commands.imagePull(reference), label: "the pull of \(reference)", interrupt: interrupt, log: log)
+                let pulled = try cli.runLongStoppingOnInterrupt(
+                    commands.imagePull(reference, platform: launch.platform), label: "the pull of \(reference)",
+                    interrupt: interrupt, phase: "the services startup", log: log)
                 stats.pullSeconds += Self.now() - began
                 guard pulled.status == 0 else {
                     throw ServicesError(phase: .pull, detail: "pulling \(reference) failed (exit \(pulled.status))",
@@ -889,11 +911,11 @@ final class ServicesSession {
                 let (context, dockerfile) = try buildPaths(launch: launch, build: build)
                 log("→ services: building \(launch.service)")
                 let began = Self.now()
-                let built = cli.runLong(
+                let built = try cli.runLongStoppingOnInterrupt(
                     commands.imageBuild(context: context, dockerfile: dockerfile, tag: tag, args: build.args,
                                         target: build.target, platform: launch.platform,
-                                        labels: [Self.buildFingerprintLabel: fingerprint]),
-                    label: "the build of \(launch.service)", interrupt: interrupt, log: log)
+                                        labels: [Self.buildFingerprintLabel: fingerprint], network: build.network),
+                    label: "the build of \(launch.service)", interrupt: interrupt, phase: "the services startup", log: log)
                 stats.buildSeconds += Self.now() - began
                 guard built.status == 0 else {
                     throw ServicesError(phase: .build, detail: "building \(launch.service) failed (exit \(built.status))",
@@ -903,6 +925,21 @@ final class ServicesSession {
             }
         }
         return stats
+    }
+
+    private static func imageKey(_ reference: String, platform: String?) -> String {
+        reference + "\u{0}" + (platform ?? "")
+    }
+
+    /// 手元にあるか。`platform` の宣言があれば版も見る(別の版しか無ければ取る)。版が読めない回は「ある」=
+    /// 取り直しに倒すと、`services load` で読み込んだ閉じたネットワークの機械が run を始められない
+    static func imagePresent(_ reference: String, platform: String?, cli: RuntimeCLI) -> Bool {
+        guard let platform else { return cli.run(cli.commands.imageInspectID(reference)).succeeded }
+        let inspect = cli.run(cli.commands.imageInspectJSON(reference))
+        guard inspect.succeeded else { return false }
+        return RuntimeListing.decodeJSON(inspect.output).flatMap {
+            RuntimeListing.hasPlatform(json: $0, platform: platform)
+        } != false
     }
 
     private static func buildTag(_ launch: ContainerLaunch) -> String { "\(launch.name):build" }
@@ -1068,16 +1105,15 @@ final class ServicesSession {
         try persist()
         log("→ services: running \(launch.service) to completion")
         let began = Self.now()
-        let result = cli.runLong(
+        let result = try cli.runLongStoppingOnInterrupt(
             cli.commands.containerRun(launch: launch, image: image, envFile: envFile.path, hostsFile: hostsFile?.path, detached: false),
-            label: "the init service \(launch.service)", interrupt: interrupt, log: log)
+            label: "the init service \(launch.service)", interrupt: interrupt, phase: "the services startup", log: log)
         readySeconds += Self.now() - began
-        try checkInterrupted()  // 中断で止めた終了コードを「失敗」と言わない
         guard result.status == 0 else {
             throw ServicesError(phase: .wait, detail: "service \(launch.service) exited with code \(result.status)",
                                 logTail: result.tail.suffix(20).joined(separator: "\n"))
         }
-        satisfied.insert(Self.satisfiedKey(launch.service, .serviceCompletedSuccessfully))
+        satisfied.formUnion(Self.keysSatisfiedByCompletion(launch.service))
         log("→ services: \(launch.service) completed")
     }
 
@@ -1260,14 +1296,17 @@ final class ServicesSession {
         var present = 0
         var seen = Set<String>()
         for launch in prepared.plan.containers where launch.build == nil {
-            guard let reference = launch.image, seen.insert(reference).inserted else { continue }
-            if !refresh, cli.run(commands.imageInspectID(reference)).succeeded {
+            guard let reference = launch.image,
+                  seen.insert(imageKey(reference, platform: launch.platform)).inserted else { continue }
+            if !refresh, imagePresent(reference, platform: launch.platform, cli: cli) {
                 present += 1
                 continue
             }
             if interrupt?.isStopped == true { throw RunInterruptedBeforeStartError(phase: "the image pull") }
             log("→ services: pulling \(reference)")
-            let result = cli.runLong(commands.imagePull(reference), label: "the pull of \(reference)", interrupt: interrupt, log: log)
+            let result = try cli.runLongStoppingOnInterrupt(
+                commands.imagePull(reference, platform: launch.platform), label: "the pull of \(reference)",
+                interrupt: interrupt, phase: "the image pull", log: log)
             guard result.status == 0 else {
                 throw ServicesError(phase: .pull, detail: "pulling \(reference) failed (exit \(result.status))",
                                     logTail: result.tail.suffix(10).joined(separator: "\n"))

@@ -482,8 +482,8 @@ extension RemoteCommand {
                 throw RemoteDispatchError.remoteSetupFailed(
                     "cannot reach \(hostSpec.sshTarget) over ssh (status \(homeResult.status))\n\(homeResult.tail)")
             }
-            let home = homeResult.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !home.isEmpty else {
+            // 出力は stderr 混じり(ssh の警告の行がありうる)= $HOME の行だけを採る
+            guard let home = RemoteProbe.homeLine(homeResult.output) else {
                 throw RemoteDispatchError.remoteSetupFailed("could not determine $HOME on \(hostSpec.sshTarget)")
             }
             let layout = RemoteLayout(base: RemoteLayout.resolveBase(resolved.remoteDirRaw, home: home),

@@ -376,6 +376,24 @@ final class ComposePolicyTests: XCTestCase {
         }
     }
 
+    func testStopGracePeriodMustBeADuration() {
+        XCTAssertEqual(refusals(mutated { $0.services[0].stopGracePeriod = "1m30s" }, baseContext()), [])
+        for bad in ["10", "abc", ""] {
+            XCTAssertEqual(refusals(mutated { $0.services[0].stopGracePeriod = bad }, baseContext()),
+                           [.invalidValue(path: ComposePath("services.db.stop_grace_period"),
+                                          reason: "expected a duration such as 30s or 1m30s")], bad)
+        }
+    }
+
+    /// Apple Container はビルド中の網を切れないので、黙って無視せず断る
+    func testBuildNetworkIsRefusedOnApple() {
+        let spec = mutated { $0.services[1].build = BuildDef(context: "./server", network: "none") }
+        XCTAssertEqual(refusals(spec, baseContext(runtime: .docker)), [])
+        XCTAssertEqual(refusals(spec, baseContext(runtime: .apple)),
+                       [.invalidValue(path: ComposePath("services.api.build.network"),
+                                      reason: "Apple Container cannot turn off the network during a build; remove it")])
+    }
+
     // MARK: 7 資源
 
     private func memRefusals(_ mem: String) -> [ComposeRefusal] {

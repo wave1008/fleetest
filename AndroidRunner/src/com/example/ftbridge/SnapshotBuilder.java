@@ -112,7 +112,7 @@ final class SnapshotBuilder {
         String scrollAxis;
         /** expand / collapse / dismiss のうち持つもの(BridgeDTO.ElementInfo.stateActions 参照)。null = 無し */
         List<String> stateActions;
-        /** 根から自分までの描画順の並び(各段は API24+ の getDrawingOrder)。
+        /** 根から自分までの描画順の並び(各段は API24+ の getDrawingOrder と兄弟の添字の組)。
          *  **preorder は描画順ではない** —— ViewGroup は elevation で子を並べ替えるので、
          *  木で後に出る要素が奥にあることがある(実測: Google マップは地図の FAB を
          *  シートより後に出すが、描画はシートが手前)。
@@ -323,7 +323,7 @@ final class SnapshotBuilder {
         // 子孫を判定する preorder 走査)は、ある窓の末尾ノードから次の窓の root(depth=2)を
         // 子と誤認しない(root 自身以外は depth>2 なので、自分の depth が2以下でない限り
         // 次の窓の root へ継続しない。1窓あたり root は1つだけなので安全)
-        collect(root, 2, nodes, false, forceRefresh, new int[]{0}, null);
+        collect(root, 2, nodes, false, forceRefresh, new int[]{0}, 0, null);
         Rect activeWindowBounds = nodes.isEmpty() ? new Rect() : nodes.get(0).bounds;
         for (UINode node : nodes) node.ownerWindowBounds = activeWindowBounds;
 
@@ -339,7 +339,7 @@ final class SnapshotBuilder {
             AccessibilityNodeInfo overlayRoot = overlayWindow.getRoot();
             if (overlayRoot == null) continue;
             int before = nodes.size();
-            collect(overlayRoot, 2, nodes, false, forceRefresh, new int[]{windowRank}, null);
+            collect(overlayRoot, 2, nodes, false, forceRefresh, new int[]{windowRank}, 0, null);
             if (nodes.size() > before) {
                 Rect overlayBounds = nodes.get(before).bounds;
                 for (int i = before; i < nodes.size(); i++) {
@@ -728,7 +728,7 @@ final class SnapshotBuilder {
      *  parentZPath の先頭はウィンドウランク(0=アクティブウィンドウ・1以降=手前のポップアップ。
      *  build 参照)で、再帰全体を通して不変 */
     private static void collect(AccessibilityNodeInfo node, int depth, List<UINode> out,
-                                boolean insideWebView, boolean forceRefresh, int[] parentZPath,
+                                boolean insideWebView, boolean forceRefresh, int[] parentZPath, int siblingIndex,
                                 UINode realAncestor) {
         if (node == null) return;
 
@@ -799,16 +799,18 @@ final class SnapshotBuilder {
             n.renderHostNode = realAncestor;
             n.virtualId = virtualIdOf(node);
         }
-        int[] zPath = new int[parentZPath.length + 1];
+        // 描画順が同じ兄弟(仮想の要素は全部同じ)は木の順で決めるので、兄弟の添字を組で持つ
+        int[] zPath = new int[parentZPath.length + 2];
         System.arraycopy(parentZPath, 0, zPath, 0, parentZPath.length);
         zPath[parentZPath.length] = node.getDrawingOrder();
+        zPath[parentZPath.length + 1] = siblingIndex;
         n.zPath = zPath;
         out.add(n);
 
         UINode childRealAncestor = "view".equals(n.renderer) ? n : realAncestor;
         for (int i = 0; i < node.getChildCount(); i++) {
             collect(node.getChild(i), depth + 1, out, insideWebView || isWebView, forceRefresh,
-                    zPath, childRealAncestor);
+                    zPath, i, childRealAncestor);
         }
     }
 
@@ -956,7 +958,7 @@ final class SnapshotBuilder {
      * **出力の並び(preorder)は変えない** —— `RefGuard.lineage` が preorder+depth で
      * ツリーを復元するので、並べ替えるとそちらが壊れる。順位だけを別フィールドで持つ。
      * 辞書式でよいのは塗り順がまさにそれだから: 親を塗ってから子を描画順に、を再帰する
-     * = 祖先は必ず先、同じ親なら drawingOrder の小さい枝が先。
+     * = 祖先は必ず先、同じ親なら drawingOrder の小さい枝が先(同じ値なら木で前の枝が先)。
      */
     private static void assignPaintOrder(List<UINode> nodes) {
         List<UINode> sorted = new java.util.ArrayList<>(nodes);

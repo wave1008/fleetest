@@ -200,7 +200,8 @@ enum ProfileSupplyLanes {
                     log: log)
                 triage.add(repaired: recovered.repaired, excluded: recovered.excluded,
                            anomalies: WorkerAnomalyRecord.preRunTriage(
-                               excluded: recovered.excludedWorkers, repaired: recovered.repairedWorkers))
+                               excluded: recovered.excludedWorkers, repaired: recovered.repairedWorkers,
+                               excludedCauses: recovered.excludedCauses))
                 ws = recovered.workers
                 PhaseLog.mark("ios-workers-blank-triaged")
                 // 描画の状態(白紙・文字消え)が公表されたまま残る Simulator は、使う前に1回だけ回復する(台帳を通す。

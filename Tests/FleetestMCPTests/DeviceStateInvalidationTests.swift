@@ -134,6 +134,7 @@ final class DeviceStateInvalidationTests: XCTestCase {
         let sessionWide: [String: String] = [
             "explainedNotes": "注記の鍵。説明の中身は接続先に依らないので機ごとに割らない",
             "seenExplicitAndroidSerials": "宛先の延べ集合(値が serial)。キーは sessionKey ではない",
+            "scenarioLeaseKeys": "ft_run_scenario が印を置いたデバイスの鍵(leaseDeviceKey)。セッションを作らない経路の控え",
         ]
         let declarations = try Self.serverDeclarations()
         var parallel: [String] = []
