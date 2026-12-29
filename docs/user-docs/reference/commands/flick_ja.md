@@ -2,17 +2,17 @@
 
 [in English](flick.md)
 
-指を1回速く動かすだけの生ジェスチャです。画面(または `scrollFrame`)基点の8方向があります。
+指を1回速く動かすだけのジェスチャです。画面(または `scrollFrame`)を基準に8つの方向があります。
 
 ## 関数
 
 | 関数 | 説明 |
 |---|---|
-| `flickCenterToTop(scrollFrame:, durationSeconds: 0.25, maxGestureSeconds:, repeat: 1, intervalSeconds: 0.3, settle:)` / `flickCenterToBottom` / `flickCenterToLeft` / `flickCenterToRight` | 画面(または `scrollFrame`)の中央を起点に、その方向の端へフリックします。`durationSeconds` の上限は既定 10 秒で、`maxGestureSeconds:` を渡すとこの1回だけ最大 60 秒まで上げられます。 |
-| `flickLeftToRight(scrollFrame:, startMarginRatio:, durationSeconds: 0.25, maxGestureSeconds:, repeat: 1, intervalSeconds: 0.3, settle:)` / `flickRightToLeft` | 端から端へ横方向にフリックします。`startMarginRatio` は省略時 `scrollRight` 等と同じ既定値(0.2)です。`durationSeconds` の上限は上と同じです。 |
-| `flickBottomToTop(scrollFrame:, startMarginRatio:, durationSeconds: 0.25, maxGestureSeconds:, repeat: 1, intervalSeconds: 0.3, settle:)` / `flickTopToBottom` | 端から端へ縦方向にフリックします。`durationSeconds` の上限は上と同じです。 |
+| `flickCenterToTop(scrollFrame:, durationSeconds: 0.25, maxGestureSeconds:, repeat: 1, intervalSeconds: 0.3, settle:)` / `flickCenterToBottom` / `flickCenterToLeft` / `flickCenterToRight` | 画面(または `scrollFrame`)の中央を起点に、その方向の端へフリックします。`durationSeconds` の上限は既定 10 秒で、`maxGestureSeconds:` を渡すと、その1回だけ最大 60 秒まで延ばせます。 |
+| `flickLeftToRight(scrollFrame:, startMarginRatio:, durationSeconds: 0.25, maxGestureSeconds:, repeat: 1, intervalSeconds: 0.3, settle:)` / `flickRightToLeft` | 端から端へ横方向にフリックします。`startMarginRatio` を省略すると、`scrollRight` などと同じ既定値(0.2)になります。`durationSeconds` の上限は `flickCenterToTop` と同じです。 |
+| `flickBottomToTop(scrollFrame:, startMarginRatio:, durationSeconds: 0.25, maxGestureSeconds:, repeat: 1, intervalSeconds: 0.3, settle:)` / `flickTopToBottom` | 端から端へ縦方向にフリックします。`durationSeconds` の上限は `flickCenterToTop` と同じです。 |
 
-**`settle: false`** を渡すと、このコマンドの操作後の「画面が落ち着くまでの待ち」を省きます(次のステップは動いている最中の画面を見ることがあります)。詳細は [tap](./tap_ja.md) 参照。
+**`settle: false`** を渡すと、このコマンドの操作後の「画面が落ち着くまでの待ち」を省きます(次のステップは動いている最中の画面を見ることがあります)。詳細は [tap](./tap_ja.md) を参照してください。
 
 ## 例
 
@@ -23,12 +23,12 @@ flickCenterToTop(scrollFrame: "#carousel")  // 特定のスクロール可能領
 
 ## 注意点
 
-- `flick` は**コンテンツを見ないジェスチャ**です。要素が見つかるまで探索して止まる
-  `scrollTo` や `scroll:` を取るコマンドと違い、`flick` は単に1回速いストロークを送るだけです。
+- `flick` は**画面の内容を確認しないジェスチャ**です。要素が見つかるまで探して止まる
+  `scrollTo` や、`scroll:` を受け取るコマンドと違い、指を1回速く動かすだけです。
   既定の `durationSeconds`(0.25)は `swipe`(1.5)より短くしてあります。
 - 対象領域は [scroll](./scroll_ja.md) と同じく `scrollFrame:` のセレクタ式で指定します。
-- **`flick` は「端に着いたか」を判定しません。** `scrollToBottom` 等の代わりに flick を
-  何回か並べて速く送っても、到達したかどうかは分かりません —— フリックした後は自分で到達先を
+- **`flick` は「端に着いたか」を判定しません。** `scrollToBottom` などの代わりに `flick` を
+  何回か続けて実行しても、端に着いたかどうかは分かりません。フリックした後に、目的の位置まで移動したことを自分で
   検証してください。
 
 ### Link

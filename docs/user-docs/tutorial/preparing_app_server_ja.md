@@ -3,8 +3,8 @@
 [in English](preparing_app_server.md)
 
 SUT Store のサーバー(API サーバーと PostgreSQL)は、クイックスタートで fleetest に宣言済みです。宣言したサーバーは、
-`fleetest run` のたびに自動で起動し、終わると止まります。run の前から `services up` で起動していた場合は、run が一度止めて
-引き取り、終わった後にまた起動します。仕様の細部は[アプリが依存するサービス](../reference/writing/services_ja.md)です。
+`fleetest run` のたびに自動で起動し、run が終わると止まります。run の前から `services up` で起動していた場合は、run がいったん止めて
+自分で起動し直し、終わった後に元のように起動しておきます。詳しい仕様は[アプリが依存するサービス](../reference/writing/services_ja.md)にあります。
 
 ## 1. 宣言を見る
 
@@ -40,17 +40,17 @@ curl http://127.0.0.1:8090/health     # 印字された公開ポートへ
 </details>
 <br>
 
-- MCPの許可ダイアログが表示された場合は許可してください。
+- MCP の許可ダイアログが表示された場合は許可してください。
 
 期待する結果:
 
-- `/health` が `{"status":"ok"}` を返したこと(公開ポートは 8090)と、`fleetest services down` で止まったことが報告されます。
+- `/health` が `{"status":"ok"}` を返したこと(公開ポートは 8090)と、`fleetest services down` でサーバーが止まったことが報告されます。
 
 関連:
 
 - [アプリが依存するサービス](../reference/writing/services_ja.md)
 - [シナリオから外部へ通信する](../reference/writing/network_access_ja.md)
-- [自分で機能を足す](../reference/writing/extending_ja.md)
+- [自分で機能を追加する](../reference/writing/extending_ja.md)
 
 <br>
 

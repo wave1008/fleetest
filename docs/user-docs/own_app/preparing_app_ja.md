@@ -2,8 +2,8 @@
 
 [in English](preparing_app.md)
 
-自分のアプリを fleetest に登録します。サンプルアプリ(SUT Store)の `project1` とは別の、新しいテストプロジェクトに入れます
-(`project1` に入れると、サンプルの登録が上書きされます)。
+自分のアプリを fleetest に登録します。登録先は、サンプルアプリ(SUT Store)の `project1` とは別の、新しいテストプロジェクトにします
+(`project1` に登録すると、サンプルの登録が上書きされます)。
 
 用意するもの:
 
@@ -27,8 +27,9 @@ fleetest のテストプロジェクト myshop を新しく作り、自分のア
 <details>
 <summary><b>手動で実行する場合(クリックで詳細表示)</b></summary>
 
-アプリをビルドしてから(iOS Simulator 向けなら `xcodebuild -scheme <スキーム> -sdk iphonesimulator -configuration Debug -derivedDataPath build build` で
-`build/Build/Products/Debug-iphonesimulator/<アプリ名>.app` ができます。React Native は `-configuration Release` でビルドすると `Release-iphonesimulator` に出ます。CocoaPods を使う構成なら `-workspace <名>.xcworkspace` を指定します。できた .app のパスを `--app-path` に渡します)、作業フォルダで実行します。
+先にアプリをビルドします。iOS Simulator 向けなら、`xcodebuild -scheme <スキーム> -sdk iphonesimulator -configuration Debug -derivedDataPath build build` を実行すると、
+`build/Build/Products/Debug-iphonesimulator/<アプリ名>.app` ができます。React Native では `-configuration Release` でビルドすると、`Release-iphonesimulator` に出力されます。CocoaPods を使う構成なら `-workspace <名>.xcworkspace` を指定します。
+続いて、作業フォルダで次のコマンドを実行します。`--app-path` には、できた .app のパスを渡します。
 
 ```bash
 ../fleetest/.build/debug/fleetest project create myshop
@@ -43,19 +44,19 @@ Android のシステムイメージが未導入なら、`profile setup` に `--a
 </details>
 <br>
 
-- 表示名は、ホーム画面でアイコンの下に出る名前そのままにします。
+- 表示名には、ホーム画面でアイコンの下に出る名前をそのまま指定します。
 - ビルド済みのアプリがあるなら、ソースの代わりにそのパス(`.app` / `.apk`)を伝えます。
 - 以降の指示にも、テストプロジェクト名(`myshop`)を添えます。
 
 期待する結果:
 
 - AIアシスタントが実行プロファイル名(`ios-run` など)を報告します。
-- VSCode では、コマンドパレットの `fleetest: プロジェクトを選択` で `myshop` に切り替えると、デバイスモニターの「プロファイル」タブに並びます。
+- VSCode では、コマンドパレットの `fleetest: プロジェクトを選択` で `myshop` に切り替えると、デバイスモニターの「プロファイル」タブに実行プロファイルが表示されます。
 
 ## 2. アプリを作り直したとき
 
-アプリを作り直しても、パスが同じなら何もしなくて構いません(実行のたびに、アプリが変わっていれば入れ直します)。
-パスやファイル名が変わったときだけ指示します。
+アプリをビルドし直しても、パスが同じなら何もする必要はありません(テストを実行するたびに確認し、アプリが変わっていればインストールし直します)。
+パスやファイル名が変わったときだけ、次のように指示します。
 
 ### AIへの指示文
 

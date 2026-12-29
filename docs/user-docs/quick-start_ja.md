@@ -2,7 +2,7 @@
 
 [in English](quick-start.md)
 
-fleetest をインストールし、サンプルアプリを対象に、テストシナリオの作成と実行を体験するための最短手順です。
+fleetest をインストールし、サンプルアプリを対象に、テストシナリオの作成と実行を体験するまでの最短の手順です。
 
 ## 1. 環境
 
@@ -10,11 +10,11 @@ fleetest をインストールし、サンプルアプリを対象に、テス�
 
 ## 2. 事前準備
 
-以下をインストールしてください。
+次のものをインストールしてください。
 
 - **Xcode 27.2以降**
   - <https://apps.apple.com/jp/app/xcode/id497799835>
-  - インストールしたら Xcode のアプリを一度起動し、最初に表示される画面で、必要なコンポーネントをインストールしてください。iOS Simulator のランタイムは、後の手順で必要になったときに自動でインストールされます。
+  - インストールしたら Xcode を一度起動し、最初に表示される画面で必要なコンポーネントをインストールしてください。iOS Simulator のランタイムは、後の手順で必要になったときに自動でインストールされます。
 - **Homebrew**
   - <https://brew.sh/ja/>
   - macOS 用のパッケージ管理ツールです。公式サイトにあるコマンドをターミナルで実行してインストールします。
@@ -23,7 +23,7 @@ fleetest をインストールし、サンプルアプリを対象に、テス�
   - シナリオの編集・実行と、AIアシスタントとのやり取りに使います。
 - **Android SDK(adb・Command-line Tools)**(Android をテストする場合)
   - <https://developer.android.com/studio/install?hl=ja>
-  - Android Studio をインストールすると、adb を含む Android SDK と、Emulator を作るのに必要な Java が入ります。Command-line Tools が入っていなければ、後の手順で AIアシスタントがインストールしてよいか確認します(Android Studio の SDK Manager の「SDK Tools」タブで先に追加しておくこともできます)。
+  - Android Studio をインストールすると、adb を含む Android SDK と、Emulator を作るのに必要な Java が入ります。Command-line Tools が入っていない場合は、後の手順で、インストールしてよいかを AIアシスタントが確認します(Android Studio の SDK Manager の「SDK Tools」タブから先に追加しておくこともできます)。
 - **AIアシスタント(Claude Code など)**
   - MCP に対応した AIアシスタントをインストールしてください。Claude Code や Codex の場合は VSCode 拡張からインストールできます。
 
@@ -40,9 +40,9 @@ https://github.com/wave1008/fleetest をこのフォルダの隣にcloneして
 ../fleetest/.claude/skills/fleetest-setup/SKILL.md の手順でセットアップして。
 ```
 
-4. **Claude Code 以外の AIアシスタント**を使う場合は、セットアップの途中で MCP を登録するか聞かれるので、登録してください
+4. **Claude Code 以外の AIアシスタント**を使う場合は、セットアップの途中で MCP を登録するかどうかを聞かれるので、登録してください
 
-5. インストールが完了すると、AIアシスタントが環境の確認結果(`fleetest doctor`)を報告します。エラーが報告されていないことを確認します(FM の行は ❌ でも先へ進めます)
+5. インストールが完了すると、AIアシスタントが環境の確認結果(`fleetest doctor`)を報告します。エラーが報告されていないことを確認します(FM の行は ❌ でも先へ進んで構いません)
 
 6. VSCode を再起動します
 
@@ -54,7 +54,7 @@ https://github.com/wave1008/fleetest をこのフォルダの隣にcloneして
 
 サンプルアプリ
 ([sut-ec-mobile](https://github.com/wave1008/sut-ec-mobile)。Compose Multiplatform の EC 買い物アプリ)を
-セットアップし、そのサーバー(Kotlin(Ktor)+ PostgreSQL)を fleetest に宣言して、アプリをビルドします。
+セットアップし、そのサーバー(Kotlin(Ktor)+ PostgreSQL)を fleetest で起動できるように宣言して、アプリをビルドします。
 
 ### AIへの指示文
 
@@ -80,7 +80,7 @@ bash ../sut-ec-mobile/fleetest/build.sh
 
 テストプロジェクトの名前を変えるときは、`bash ../sut-ec-mobile/fleetest/prepare.sh <名前>` のように渡します。
 
-`build.sh` は Android SDK が無ければ iOS だけをビルドします。片方の OS だけをビルドするときは `ios` か `android` を渡します(例: `bash ../sut-ec-mobile/fleetest/build.sh ios`)。
+Android SDK が無い場合、`build.sh` は iOS だけをビルドします。片方の OS だけをビルドするときは `ios` か `android` を渡します(例: `bash ../sut-ec-mobile/fleetest/build.sh ios`)。
 
 </details>
 <br>
@@ -92,7 +92,7 @@ bash ../sut-ec-mobile/fleetest/build.sh
 - テストプロジェクト `project1` が作成されます。
 - `TestProjects/project1/workspace/scripts/compose.yaml` が作成されます。
 - アプリのビルドに使う JDK 25 がインストールされます。
-- アプリがビルドされます。iOS のランタイムが未導入なら、数 GB の取得で数分〜数十分かかります。
+- アプリがビルドされます。iOS のランタイムが未導入なら、数 GB のダウンロードに数分〜数十分かかります。
 
 ## 5. プロファイルを用意する
 
@@ -119,7 +119,7 @@ Emulator 2台
 <details>
 <summary><b>手動で実行する場合(クリックで詳細表示)</b></summary>
 
-作業フォルダで実行します。プロファイルは、ステップ4で作られたテストプロジェクト project1 に作られます。
+作業フォルダで実行します。プロファイルは、ステップ4で作られたテストプロジェクト project1 の中に作成されます。
 
 ```bash
 # iOS
@@ -131,13 +131,13 @@ Emulator 2台
   --app-path ../sut-ec-mobile/androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
 
-`--app-name` を省略するとプロジェクト名になり、ホーム画面のアイコン名と食い違って実行の開始時に警告が出ます。
+`--app-name` を省略すると、プロジェクト名がアプリの表示名になります。その場合、ホーム画面のアイコン名と一致しないので、実行の開始時に警告が出ます。
 `--app-path` にビルドしたアプリを渡すと、実行時にデバイスへ自動でインストールされます。
-`--auto-device` は、最新の iOS ランタイムと最新の Pixel を使う Simulator/Emulator を自動で選びます
-(足りなければ作成します。iOS のランタイムが未導入のときは数 GB をダウンロードするので数分〜数十分かかります。
-起動していないものは実行時に自動で起動します)。アプリプロファイルの名前は `ios-app`・`android-app`、実行プロファイルの名前は `ios-run`・`android-run` になります。
-`--count 2` は、その実行プロファイルの該当 OS のデバイスを全部で2台にします(同じ内容の既存デバイスは番号の小さい順に再利用し、足りない分を作ります。指示文の「Simulator 2台」「Emulator 2台」と同じです)。あとから VSCode 拡張のデバイスモニターの「プロファイル」タブにある「デバイスを追加」でも足せます。
-Android のシステムイメージが未導入のときは、Android SDK のライセンスに同意する `--accept-licenses` を付けないとコマンドが失敗します(ライセンスの内容は失敗したときの表示で確認してください)。
+`--auto-device` を付けると、最新の iOS ランタイムを使う Simulator と、最新の Pixel を使う Emulator が自動で選ばれます。
+足りなければ作成されます。iOS のランタイムが未導入のときは、数 GB をダウンロードするので数分〜数十分かかります。
+起動していないデバイスは、実行時に自動で起動します。アプリプロファイルの名前は `ios-app`・`android-app`、実行プロファイルの名前は `ios-run`・`android-run` になります。
+`--count 2` は、その実行プロファイルに登録する該当 OS のデバイスを、合計2台にする指定です(指示文の「Simulator 2台」「Emulator 2台」と同じです)。同じ内容の既存デバイスがあれば番号の小さい順に再利用し、足りない分を作成します。デバイスは、VSCode 拡張のデバイスモニターの「プロファイル」タブにある「デバイスを追加」で後から追加することもできます。
+Android のシステムイメージが未導入のときは、Android SDK のライセンスに同意する `--accept-licenses` を付けてください。付けないとコマンドが失敗します(ライセンスの内容は、失敗したときの表示で確認できます)。
 
 </details>
 <br>
@@ -152,7 +152,7 @@ VSCode のデバイスモニターの「プロファイル」タブを開き、�
 
 ## 6. サンプルアプリを起動する
 
-サンプルアプリのサーバーを起動し、デバイスでアプリを起動して、デバイスモニターから自分の手で操作してみましょう。
+サンプルアプリのサーバーを起動し、デバイスでアプリを起動して、デバイスモニターから自分で操作してみましょう。
 
 ### AIへの指示文
 
@@ -171,7 +171,7 @@ iOSのデバイス1台にSUT Storeアプリを入れて起動して。
 ../fleetest/.build/debug/fleetest services down --project project1
 ```
 
-デバイスモニターの操作は[VSCode で見る](tutorial/watching_in_vscode_ja.md)の「自分の手で触る(ライブ操作)」を参照してください。
+デバイスモニターの操作は[VSCode で見る](tutorial/watching_in_vscode_ja.md)の「自分で操作する(ライブ操作)」を参照してください。
 
 </details>
 <br>
@@ -181,15 +181,15 @@ iOSのデバイス1台にSUT Storeアプリを入れて起動して。
 
 続けて、デバイスモニターで操作します。
 
-グリッドビュー(選択したデバイス)に出たアプリの画面を操作できます。いろいろ操作してみてください
+グリッドビューには、選択したデバイスの画面が表示されます。そこに表示されたアプリの画面を、いろいろ操作してみてください
 
 <img src="images/quick_start/ja/live_control.png" width="1200" alt="デバイスモニターのグリッドビューでアプリを操作しているところ">
 
-サーバーは止めるまで動き続け、次のステップのシナリオ作成でもそのまま使います。止めるときは「project1 のサーバーを止めて」と指示します。
+サーバーは止めるまで動き続けます。次のステップのシナリオ作成でもそのまま使います。止めるときは「project1 のサーバーを止めて」と指示します。
 
 ## 7. シナリオを作る
 
-商品を開くまでの基本ルートのテストを作成してみましょう。
+商品を開くまでの基本ルートを確認するテストを作成してみましょう。
 
 ### AIへの指示文
 
@@ -204,7 +204,7 @@ project1で、SUT Storeアプリの「商品詳細を開くテスト」をiOSで
 
 自分で書くときは[テストクラスの作成](reference/testclass/creating_testclass_ja.md)を参照してください。
 
-サーバーを手で起動してからテストを作り、終わったら止めます。
+サーバーを手動で起動してからテストを作り、終わったら止めます。
 
 ```bash
 ../fleetest/.build/debug/fleetest services up
@@ -215,13 +215,13 @@ project1で、SUT Storeアプリの「商品詳細を開くテスト」をiOSで
 <br>
 
 - MCPの許可ダイアログが表示された場合は許可してください。
-- `setUpDevice` は、テストの前にデバイスごとに1回だけ行う準備を書く場所(関数)です。
+- `setUpDevice` は、テストの前にデバイスごとに1回だけ行う準備を書く関数です。
 - Android の場合は「iOS で」を「Android で」に読み替えてください。
-- AIアシスタントはデバイス上でアプリを起動し、画面を操作しながら要素を読み取って、その流れをシナリオに落とします。
+- AIアシスタントはデバイス上でアプリを起動し、画面を操作しながら要素を読み取り、その流れをシナリオとして書き起こします。
 
 期待する結果:
 
-- `scenarios/` にシナリオが1本できます。
+- `scenarios/` にシナリオが1本作成されます。
 
 <img src="images/quick_start/ja/create_scenario.png" width="600" alt="作成されたシナリオ(商品詳細を開く.swift)">
 
@@ -243,24 +243,24 @@ project1のシナリオをios-runプロファイルで実行して。
 ```
 
 `--profile` には、ステップ5で用意した実行プロファイルの名前(`ios-run`。Android なら `android-run`)を渡します。
-アプリ・デバイス・実行時設定はそこから解決されます。
+アプリ・デバイス・実行時設定は、この実行プロファイルの内容で決まります。
 
 VSCode からは **Test Explorer** でシナリオを選び、**実行**をクリックします。
 初めて実行する前に、コマンドパレットの `fleetest: 実行プロファイルを選択` で使う実行プロファイル(例: `ios-run`)を
-選んでおきます。実行プロファイルが1つしか無いときは、選ばずに実行してもそれが自動で選ばれます。
+選んでおきます。実行プロファイルが1つしか無いときは、選ばずに実行しても、その実行プロファイルが自動で使われます。
 
 </details>
 <br>
 
 - MCPの許可ダイアログが表示された場合は許可してください。
 
-※Android で作ったシナリオなら「android-run プロファイルで実行して」と指示します。
+※Android で作ったシナリオの場合は、「android-run プロファイルで実行して」と指示します。
 
 <img src="images/quick_start/ja/run_in_progress.png" width="640" alt="実行が終わったところ(デバイスモニターの実行ログとAIアシスタントの報告)">
 
 期待する結果:
 
-- テストセッションタブに結果が出ます。
+- テストセッションタブに結果が表示されます。
 
 <img src="images/quick_start/ja/test_sessions.png" width="640" alt="テストセッションタブに実行の結果が並んだところ">
 
@@ -270,7 +270,7 @@ VSCode からは **Test Explorer** でシナリオを選び、**実行**をク�
 
 ## 9. 結果を見る
 
-実行ログの report のハイパーリンクをクリックするとレポートが開きます。
+実行ログの report にあるハイパーリンクをクリックすると、レポートが開きます。
 
 <img src="images/quick_start/ja/report.png" width="640" alt="シナリオのレポート">
 
@@ -295,18 +295,18 @@ project1の直近の実行結果を要約して。
 
 期待する結果:
 
-- 実行結果の要約が返ります。
+- 実行結果の要約が表示されます。
 
 <img src="images/quick_start/ja/run_summary.png" width="300" alt="AIアシスタントが返した実行結果の要約">
 
 ## 10. トラブルシュート
 
-問題が起きたら AIアシスタントに相談してください。よくある症状と切り分けは
+問題が起きたら AIアシスタントに相談してください。よくある症状と原因の調べ方は
 [トラブルシューティング](in_action/troubleshooting_ja.md)にまとめてあります。
 
 ### 例: レポートに警告が出ている
 
-先ほどのレポートでは、scene 2 のタップに次の警告が出ています。AIアシスタントに以下のように質問します。
+先ほどのレポートでは、scene 2 のタップに次の警告が出ています。この警告について、AIアシスタントに次のように質問します。
 
 ### AIへの指示文
 

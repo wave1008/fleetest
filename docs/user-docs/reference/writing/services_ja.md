@@ -4,18 +4,18 @@
 
 テスト対象のアプリが DB・API・スタブサーバーなどを必要とするときは、
 `TestProjects/<プロジェクト>/workspace/scripts/compose.yaml`(`run-setup.sh` と同じ `scripts/`)に宣言します。
-fleetest が **run ごとにサービスを起動し、終わったら止めます**。起動の完了(`healthcheck`)を待ってから `run-setup.sh` が走り、
-`run-teardown.sh` の後に止めます。ファイルが無ければ何も起きません。
+fleetest が **run ごとにサービスを起動し、run が終わると停止します**。サービスの起動が完了する(`healthcheck` が成功する)のを待って `run-setup.sh` を実行し、
+`run-teardown.sh` の後にサービスを停止します。ファイルが無ければ何もしません。
 
-動くのは `fleetest run`・VS Code 拡張からの実行・MCP の `ft_start_run` です。`ft_run_scenario`(単発)と `--dry-run`
-では起動しません。探索のためにサービスを上げておくには `fleetest services up` を使います
-([手で起動して止める](#手で起動して止める))。[リモートランナー](../../fleet/remote_runners_ja.md)へ送った run では、
-サービスは**ランナー機の上で**(そのマシンのランタイムと設定で)起動します。
+サービスが起動するのは、`fleetest run`・VS Code 拡張からの実行・MCP の `ft_start_run` のときです。`ft_run_scenario`(シナリオを1本だけ実行)と `--dry-run`
+では起動しません。探索のためにサービスを起動しておくには、`fleetest services up` を使います
+([手動で起動・停止する](#手動で起動停止する))。[リモートランナー](../../fleet/remote_runners_ja.md)へ送った run では、
+サービスは**ランナー機で**、そのマシンのランタイムと設定を使って起動します。
 
 ## ランタイム
 
 Docker(Rancher Desktop・Docker Desktop など。unix ソケット経由)か、Apple Container(`container` コマンド)を使います。
-固定するには、この Mac の `~/.config/fleetest/config.json` に書きます。
+どちらを使うかを固定するには、この Mac の `~/.config/fleetest/config.json` に書きます。
 
 ```json
 {
@@ -24,8 +24,8 @@ Docker(Rancher Desktop・Docker Desktop など。unix ソケット経由)か、A
 ```
 
 `runtime` は `"docker"` か `"apple"` です。未設定なら Docker → Apple Container の順に探し、**使えるものがちょうど1つ**ならそれを
-使います。両方が使える(Docker が動いていて、Apple Container のシステムサービスも起動している)ときは勝手に選ばず、
-`runtime` で指定するよう求めて止まります。Apple のシステムサービスを自動で起動するのは、Docker が使えないときだけです。
+使います。両方が使えるとき(Docker が動いていて、Apple Container のシステムサービスも起動しているとき)は自動では選ばず、
+`runtime` での指定を求めるエラーで止まります。Apple Container のシステムサービスを自動で起動するのは、Docker が使えないときだけです。
 
 ## 例
 
@@ -56,11 +56,11 @@ volumes:
   dbdata:
 ```
 
-アプリとシナリオは `api` に `127.0.0.1:8080` で届きます(Android Emulator の中のアプリからは `10.0.2.2:8080`)。
+アプリとシナリオは、`127.0.0.1:8080` で `api` に接続できます(Android Emulator のアプリからは `10.0.2.2:8080`)。
 
 ## 書けるもの
 
-書き方は compose と同じです。
+書き方は Compose と同じです。
 
 - `services.<name>` の下: `image` または `build`・`command`・`entrypoint`・`environment`・`env_file`・`ports`・`expose`・`volumes`・
   `depends_on`(`condition`: `service_started` / `service_healthy` / `service_completed_successfully`)・`healthcheck`・
@@ -72,46 +72,46 @@ volumes:
   サービスの名前とアドレスを書きます。コンテナは起動せず、fleetest がそのアドレスでリクエストを受け取ります
   ([本物のサーバーが無い場合](../commands/fake_ja.md#本物のサーバーが無い場合))。`{port: "127.0.0.1:9090", forwardTo: "https://staging.example.com"}` のように書くと、
   差し替えていないリクエストを外部のサーバーに送ります([外部のサーバーを使う場合](../commands/stub_ja.md#外部のサーバーを使う場合))。
-- トップレベル: `networks` と `volumes`。`version` と、`x-fleetest-` で始まらない `x-*` は無視します(無視したことを1行知らせます)。`x-fleetest-` で始まるキーは `x-fleetest-fakes` だけを書けます。`x-fleetest-stub` などをトップレベルに書くとエラーになります。
-- **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・ホストの任意パスの bind
-  (bind できるのは `scripts/` と `data/` の下だけ。`scripts/` は読み取り専用)・外部ネットワーク。Apple Container では、追加のネットワーク(`networks`)も書けません。知らないキーや型は、
-  何が駄目かを示して拒否します(run は始まりません)。
+- トップレベル: `networks` と `volumes`。`version` と、`x-fleetest-` で始まらない `x-*` は無視し、無視したことを1行で知らせます。`x-fleetest-` で始まるキーのうち、トップレベルに書けるのは `x-fleetest-fakes` だけです。`x-fleetest-stub` などを書くとエラーになります。
+- **書けないもの**: `restart`・`privileged`・`cap_add`・`network_mode`・`extra_hosts`・外部ネットワークと、ホストの任意のパスの bind マウントです。
+  bind マウントできるのは `scripts/` と `data/` の下だけで、`scripts/` は読み取り専用になります。Apple Container では、追加のネットワーク(`networks`)も書けません。未知のキーや型があると、
+  問題の箇所を示すエラーになり、run は始まりません。
 
 ## 規則
 
-- **コンテナは実行中、外部ネットワークへ出られません。**(`build:` のビルドは別で、外へ出られます。閉域網では事前に
-  ビルドしたイメージを `image:` で指してください。)例外は、この Mac の設定 `sandbox.allowedDomains` に書いたドメインで、
-  fleetest のプロキシ経由で出ます(コンテナには `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` が入ります)。
-  書き方は[シナリオから外部へ通信する](network_access_ja.md)にあります。
-- **公開ポート(`ports`)は `127.0.0.1` だけに束縛します**(実機は下の節)。`"127.0.0.1:8080:8080"` のように `127.0.0.1:` まで書いてください。省くと拒否されます。
-- **イメージは、手元に無いときだけ取得します。** 取得はランタイムが直接行うので、初回は外へのネットワークが必要です。自分で `container build` / `docker build` したイメージも、同じ名前を `image:` に書けばそのまま使います(取得しません)。流れは[アプリが依存するサーバーを用意する](../../own_app/preparing_server_ja.md)にあります。
-- **`build:`** の context は `scripts/` の下か、この Mac の設定 `"services": {"buildSources": ["<dir>", …]}` に書いた
-  場所に置きます(読み取り専用でマウントしてビルドします)。Apple Container では、`/private/` で始まるパスは使えません。ビルドの入力が変わっていなければ再ビルドしません。
-  **Apple Container のビルドは、既定で 2 CPU・メモリ 2 GB のビルダー VM の中で動きます。** Gradle や Maven のビルドは
-  そこでは極端に遅くなったり止まったりします。run の前に一度だけ増やしてください:
-  `container builder stop && container builder start --cpus 6 --memory 8g`(fleetest は変更しません)。
-- **`healthcheck` を書いてください。** 無いと、「起動した」時点で使えるとみなします。
-- **`service_completed_successfully` で待たれる側**(初期化のコンテナ)は前面で実行され、終了コードで決着します。
+- **実行中のコンテナは、外部ネットワークと通信できません。** 例外は、この Mac の設定 `sandbox.allowedDomains` に書いたドメインで、
+  fleetest のプロキシを通して通信できます(コンテナには環境変数 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` が設定されます)。
+  書き方は[シナリオから外部へ通信する](network_access_ja.md)にあります。この制限は `build:` のビルドには適用されず、ビルド中は外部と通信できます。
+  閉域網では、事前にビルドしたイメージを `image:` に指定してください。
+- **公開ポート(`ports`)は、`127.0.0.1` だけで接続を受け付けます**(実機を使う場合は、下の「実機」の節を参照してください)。`"127.0.0.1:8080:8080"` のように `127.0.0.1:` まで書いてください。省略すると拒否されます。
+- **イメージは、手元に無いときだけ取得します。** 取得はランタイムが直接行うので、初回は外部ネットワークへの接続が必要です。自分で `container build` / `docker build` したイメージも、同じ名前を `image:` に書けば、取得せずにそのまま使います。手順は[アプリが依存するサーバーを用意する](../../own_app/preparing_server_ja.md)にあります。
+- **`build:`** の context は、`scripts/` の下か、この Mac の設定 `"services": {"buildSources": ["<dir>", …]}` に書いた
+  場所に置きます(読み取り専用でマウントしてビルドします)。Apple Container では、`/private/` で始まるパスは使えません。ビルドの入力が変わっていなければ、再ビルドしません。
+  **Apple Container のビルドは、既定で 2 CPU・メモリ 2 GB のビルダー VM の中で動きます。** この割り当てでは、Gradle や Maven のビルドが
+  極端に遅くなったり止まったりします。run の前に一度だけ、次のコマンドで増やしてください:
+  `container builder stop && container builder start --cpus 6 --memory 8g`(fleetest はこの割り当てを変更しません)。
+- **`healthcheck` を書いてください。** 書かないと、コンテナが起動した時点で、サービスを使えるとみなします。
+- **`service_completed_successfully` で完了を待つ対象のサービス**(初期化用のコンテナ)はフォアグラウンドで実行され、終了コードで成否を判定します。
   0 以外なら run は始まりません。このサービスに書けるネットワークは1つまでです。
-- **名前付きボリュームは run をまたいで残ります。** 消すのは `fleetest services reset` です。残ったデータに頼らず、テストが自分の範囲のデータを自分で用意します([テストデータの置き方](test_data_placement_ja.md))。
-- **起動や healthcheck に失敗すると、run はシナリオを1本も実行せずに止まり**、失敗したサービスのログの末尾を出します。
-- **`run-setup.sh` が失敗したとき・run が赤で終わったときは、各サービスのログの末尾を保存します**(run の結果の
-  ディレクトリ `results/runs/<月>/<runID>/services/<service>.log`)。
-- **Docker の API を TCP で公開しないでください**(`0.0.0.0:2375` / `2376`)。コンテナがそこへ届くとこの Mac の
-  ファイルをマウントできます。その状態ではサービスの起動は拒否され、`fleetest doctor` が警告します。
+- **名前付きボリュームは run をまたいで残ります。** 削除するには `fleetest services reset` を使います。残ったデータには頼らず、テストごとに、自分が使うデータを用意してください([テストデータの置き方](test_data_placement_ja.md))。
+- **起動や healthcheck に失敗すると、run はシナリオを1本も実行せずに止まり**、失敗したサービスのログの末尾を表示します。
+- **`run-setup.sh` が失敗したときと、run が失敗で終わったときは、各サービスのログの末尾を保存します**(保存先は、run の結果の
+  ディレクトリの `results/runs/<月>/<runID>/services/<service>.log`)。
+- **Docker の API を TCP で公開しないでください**(`0.0.0.0:2375` / `2376`)。コンテナがその API に接続できると、この Mac の
+  ファイルをマウントできてしまいます。公開した状態では、サービスの起動は拒否され、`fleetest doctor` が警告を出します。
 
-## 秘密
+## 秘密情報
 
-秘密は、この Mac の `~/.config/fleetest/secrets/<プロジェクト>.env` に `KEY=value` の行で置き、compose.yaml の
-`environment` の値から `${NAME}` で参照します(参照できるのは `environment` の値だけです)。参照した名前だけが、
-`run-setup.sh` / `run-teardown.sh` の環境変数にも入ります。値は fleetest の出力(コンソール・ログ)で伏せられます。
-シナリオとスクリプトからこのファイルは読めません。
+秘密情報は、この Mac の `~/.config/fleetest/secrets/<プロジェクト>.env` に `KEY=value` の形で1行ずつ書き、compose.yaml の
+`environment` の値から `${NAME}` で参照します(参照できるのは `environment` の値からだけです)。参照した名前の変数だけが、
+`run-setup.sh` / `run-teardown.sh` にも環境変数として渡されます。値は、fleetest の出力(コンソール・ログ)では伏せ字になります。
+シナリオとスクリプトから、このファイルを読むことはできません。
 
-秘密でない変数の置き換えは `scripts/.env` に書きます(同じ `${NAME}` 記法)。
+秘密情報ではない値は、`scripts/.env` に書きます。同じ `${NAME}` の記法で参照できます。
 
 ## 実機
 
-実機(物理端末)のレーンを含む run では、この Mac の設定に次が必須です。
+実機(物理端末)を使う run では、この Mac に次の設定が必要です。
 
 ```json
 {
@@ -119,45 +119,45 @@ volumes:
 }
 ```
 
-無いと run は始まらず、書き方を示すメッセージが出ます。
+この設定が無いと run は始まらず、書き方を示すメッセージが出ます。
 
-- **実機のレーンがある run では、どちらのランタイムも公開ポートを全インターフェース(0.0.0.0)に束縛します。** この Mac の
-  Simulator は `127.0.0.1` で、実機は LAN アドレスで届きます。Apple Container は 1 つのホストポートを 2 つのアドレスへ束縛できず、
-  Docker は 1 つの IP に束縛できないためです。この設定は LAN へ出すことへの同意と、実機が向く先の記録です。実機の無い run は
-  `127.0.0.1` のままです。
-- **Android の実機**: 公開した TCP ポートごとに、fleetest が `adb reverse tcp:<port> tcp:<port>` を張ります。端末の
-  アプリは `127.0.0.1:<port>` でサービスに届きます。端末に同じポートの転送が既にあるときは、宛先が同じ(`tcp:<port>` →
-  `tcp:<port>`)なら触らず(`down` でも外しません)、別の宛先なら run を止めます(アプリがそちらのサーバーへ届き、別のものを
-  検証してしまうためです)。張れなかったときは理由を問わず端末の転送の状態を読み直します。転送が無いと確認できたときだけ
-  警告(その端末のアプリはサービスに届きません)で、状態が読めないとき(端末が見えない・応答しない等)は run を止めます。fleetest が張った転送は終了時に外しますが、外せなかった
-  とき(adb が応答しない等)は端末に残ります。次の run は同じ宛先なら触らず、公開ポートを変えた場合は古い転送について何も
-  言いません。`adb -s <serial> reverse --list` で確認し、`adb -s <serial> reverse --remove tcp:<port>` で外してください。
-- **iOS の実機**: LAN アドレスを焼き込んだビルドを使います([実機を追加する](../../fleet/adding_physical_devices_ja.md))。
-- **露出の注意**: ポートを LAN に公開している間は、同じ LAN の誰でもそのサービスに届きます。サービス側で認証を
-  掛け、公開はその run の間(と `services up --physical` から `down` まで)だけにしてください。
+- **実機を使う run では、どちらのランタイムも、公開ポートへの接続を全インターフェース(0.0.0.0)で受け付けます。** この Mac の
+  Simulator は `127.0.0.1` で、実機は LAN アドレスで接続します。全インターフェースにするのは、Apple Container では 1 つのホストポートを 2 つのアドレスに割り当てられず、
+  Docker では 1 つの IP だけに割り当てられないためです。この設定は、LAN に公開することへの同意と、実機の接続先の指定を兼ねています。実機を使わない run では、
+  `127.0.0.1` だけで接続を受け付けます。
+- **Android の実機**: 公開した TCP ポートごとに、fleetest が `adb reverse tcp:<port> tcp:<port>` で転送を設定します。端末の
+  アプリは `127.0.0.1:<port>` でサービスに接続できます。端末に同じポートの転送が既にある場合、宛先が同じ(`tcp:<port>` →
+  `tcp:<port>`)なら変更せず、`down` でも解除しません。宛先が違うなら run を止めます。アプリが別のサーバーに接続し、意図しないものを
+  検証してしまうためです。転送を設定できなかったときは、理由を問わず、端末の転送の状態を読み直します。転送が無いと確認できたときだけ、
+  警告を出して run を続けます(その端末のアプリはサービスに接続できません)。端末が見えない・応答しないなどで状態を読めないときは、run を止めます。fleetest が設定した転送は終了時に解除しますが、
+  adb が応答しないなどで解除できなかったときは、端末に残ります。残った転送は、宛先が同じなら次の run でも変更しません。公開ポートを変えた場合も、古い転送についての
+  メッセージは出ません。`adb -s <serial> reverse --list` で確認し、`adb -s <serial> reverse --remove tcp:<port>` で解除してください。
+- **iOS の実機**: 接続先として LAN アドレスを埋め込んだビルドを使います([実機を追加する](../../fleet/adding_physical_devices_ja.md))。
+- **公開範囲の注意**: ポートを LAN に公開している間は、同じ LAN の誰でもそのサービスに接続できます。サービス側で認証を
+  設定し、公開するのは run の間(と `services up --physical` から `down` まで)だけにしてください。
 
 ## UDP
 
-`ports` に `/udp` を書くと、起動の後に fleetest が UDP の経路を一度確認します(エコー、1 秒 × 3 回)。届かなければ
-**run はシナリオを 1 本も実行せずに止まり**、理由を言います(UDP が届かないアプリは、アプリの不具合の顔で落ちるだけに
-なるためです)。Rancher Desktop のポート転送方式が SSH のときは UDP が通らず、メッセージにその設定名と切り替え方を
-添えます。run を止めない警告(張れなかった `adb reverse`)は、その run の `run.json` に `servicesWarnings` として
+`ports` に `/udp` を書くと、fleetest は、サービスの起動後に UDP で通信できるかを一度確認します(エコー、1 秒 × 3 回)。届かなければ、
+**run はシナリオを 1 本も実行せずに止まり**、理由を表示します。UDP が届かないまま実行すると、アプリの不具合のように見える失敗になるためです。
+Rancher Desktop のポート転送方式が SSH のときは UDP で通信できないので、その設定名と切り替え方もメッセージに
+表示します。run を止めない警告(`adb reverse` を設定できなかったときの警告)は、その run の `run.json` に `servicesWarnings` として
 記録されます。
 
-## レジストリに届かないマシンでのイメージ
+## レジストリに接続できないマシンでのイメージ
 
-イメージは無いときにランタイムが取得するので、初回の run はレジストリへの通信が必要です。先に用意しておく・届かない
-マシンで使うには次を使います。
+イメージが手元に無いときはランタイムが取得するので、初回の run ではレジストリとの通信が必要です。イメージを先に用意しておくときや、レジストリに
+接続できないマシンで使うときは、次のコマンドを使います。
 
 | コマンド | 内容 |
 |---|---|
-| `fleetest services pull [--project <p>] [--profile <pf>] [--refresh]` | compose.yaml が宣言するイメージを取得します(初回は fleetest の中継のイメージもビルドします)。何も起動しません。`--refresh` は手元にあっても取り直します |
+| `fleetest services pull [--project <p>] [--profile <pf>] [--refresh]` | compose.yaml に宣言したイメージを取得します(初回は fleetest の中継のイメージもビルドします)。サービスは起動しません。`--refresh` を付けると、手元にあっても取得し直します |
 | `fleetest services load <file>` | `docker save` / `container image save` で作った tar アーカイブのイメージを、この Mac のランタイムへ読み込みます |
 
 ## スクリプトからコンテナを操作する
 
-`run-setup.sh` / `run-teardown.sh` からコンテナを操作する手段は、中継コマンド `fleetest-services`(PATH にあります)だけです。
-対象になるのは、宣言したサービスだけです。
+`run-setup.sh` / `run-teardown.sh` からコンテナを操作できるのは、中継コマンド `fleetest-services` だけです(PATH に入っています)。
+操作の対象になるのは、compose.yaml に宣言したサービスだけです。
 
 ```sh
 fleetest-services exec db -- psql -U app < "$FT_WORKSPACE/data/seed.sql"   # 標準入力も渡せる
@@ -169,40 +169,40 @@ fleetest-services port api 8080            # 公開先の host:port を印字(UD
 | コマンド | 内容 |
 |---|---|
 | `fleetest-services exec <service> -- <command…>` | サービスのコンテナの中でコマンドを実行する |
-| `fleetest-services logs <service> [--tail N]` | ログを出す |
-| `fleetest-services status` | サービスの状態を出す |
-| `fleetest-services port <service> <containerPort>[/udp]` | 公開先の `host:port` を出す |
+| `fleetest-services logs <service> [--tail N]` | ログを表示する |
+| `fleetest-services status` | サービスの状態を表示する |
+| `fleetest-services port <service> <containerPort>[/udp]` | 公開先の `host:port` を表示する |
 
-スクリプト自体は自分用のサンドボックスの中で動きます([run の前後で処理を走らせる](extending_ja.md#run-の前後で処理を走らせる))。
+スクリプト自体は、専用のサンドボックスの中で動きます([run の前後で処理を実行する](extending_ja.md#run-の前後で処理を実行する))。
 
-## 手で起動して止める
+## 手動で起動・停止する
 
-探索・ライブ操作・シナリオ作成のために、run の前にサービスを人が起動できます。
+探索・ライブ操作・シナリオ作成のために、run の前にサービスを手動で起動できます。
 
 | コマンド | 内容 |
 |---|---|
-| `fleetest services up [--project <p>] [--profile <pf>] [--physical] [--serial <adb serial>…]` | 起動して**上がるまで待ち**、公開ポートを印字して返ります。サービスはその後も動き続けます(常駐の所有者プロセスが持ちます。ログは `.fleetest/services/<prefix>.log`) |
-| `fleetest services down [--project <p>] [--profile <pf>]` | 止めます |
-| `fleetest services status [--project <p>] [--profile <pf>]` | 控え・ロック・ランタイム上の資源を見ます。名前付きボリュームと、fleetest がビルドしたイメージ(このワークスペースの `build:` と中継のイメージ)は大きさつきで出ます。自動では消さないので、大きくなっていたら `reset` で消します |
-| `fleetest services reset [--project <p>] [--profile <pf>] [--force]` | このワークスペースのコンテナ・ネットワーク・**ボリューム**・控えを全部消します。`up` が握っている間は `--force` が必要です(先にその `up` を止めてから消します)。run が握っている間は `--force` でも消しません(run の終了を待ってください) |
+| `fleetest services up [--project <p>] [--profile <pf>] [--physical] [--serial <adb serial>…]` | サービスを起動し、**使える状態になるまで待って**から、公開ポートを表示して終了します。サービスはその後も動き続けます(常駐プロセスが管理します。ログは `.fleetest/services/<prefix>.log`) |
+| `fleetest services down [--project <p>] [--profile <pf>]` | サービスを停止します |
+| `fleetest services status [--project <p>] [--profile <pf>]` | 起動の記録・ロック・ランタイム上のリソースを表示します。名前付きボリュームと、fleetest がビルドしたイメージ(このワークスペースの `build:` と中継のイメージ)は、サイズも表示します。自動では削除されないので、大きくなったときは `reset` で削除してください |
+| `fleetest services reset [--project <p>] [--profile <pf>] [--force]` | このワークスペースのコンテナ・ネットワーク・**ボリューム**・起動の記録をすべて削除します。`up` で起動したサービスが動いている間は `--force` が必要です(先にその `up` を止めてから削除します)。run が使っている間は、`--force` を付けても削除しません(run の終了を待ってください) |
 
-`--profile` はサービスの置き場(ワークスペース)を探すためだけに使います。`up` / `down` / `status` / `reset` は、すべての実行プロファイルが同じワークスペースを使うなら `--profile` を省略できます(どれを指定しても同じサービスです)。ワークスペースが分かれていると `--profile is required` で止まります。`--project` を省くと `project1` が選ばれます。
+`--profile` は、サービスを宣言したワークスペースを特定するためだけに使います。`up` / `down` / `status` / `reset` では、すべての実行プロファイルが同じワークスペースを使うなら `--profile` を省略できます(どれを指定しても同じサービスになります)。ワークスペースが分かれているときに省略すると、`--profile is required` というエラーで止まります。`--project` を省略すると `project1` が選ばれます。
 
-`up` で起動したサービスは、VSCode 拡張のモニターの run ボードで、そのマシンの行に「サーバー稼働中」と出ます。
+`up` で起動したサービスがあると、VSCode 拡張のモニターの run ボードで、そのマシンの行に「サーバー稼働中」と表示されます。
 
-**本番の run(`fleetest run` / `ft_start_run`)は、`up` で起動したサービスを引き取ります。** 警告を出して止め、自分で
-起動し直して自分で止めます(結果を再現できる形にするためです)。止めた後は、run の前と同じ指定で `services up` を
-起動し直します(サーバーが使える状態に戻るのを run は待ちません。`fleetest services status` で確認してください)。
-中断した run の後は起動し直さないので、`fleetest services up` を入力し直してください。run が握っている間の `services down` は拒否されます。
+**`fleetest run` / `ft_start_run` を実行すると、`up` で起動したサービスは run に引き継がれます。** run は警告を出して既存のサービスを停止し、
+起動し直して使い、終わったら停止します(同じ条件で結果を再現できるようにするためです)。その後、run の前と同じ指定で `services up` を
+実行し直します。run はサーバーが使える状態に戻るまで待たないので、`fleetest services status` で確認してください。
+run を中断した場合は起動し直さないので、`fleetest services up` をもう一度実行してください。run がサービスを使っている間は、`services down` は拒否されます。
 
-MCP では `ft_services` が同じことをします。`action` は `up` / `down` / `status`、`profile` はすべての実行プロファイルが同じワークスペースなら省略でき、
-`project`・`physical`・`androidSerials`(文字列の配列)は任意です。`ft_start_run` と同じく承認を求めます
+MCP では、`ft_services` で同じ操作ができます。`action` には `up` / `down` / `status` を指定します。`profile` は、すべての実行プロファイルが同じワークスペースを使うなら省略できます。
+`project`・`physical`・`androidSerials`(文字列の配列)は任意です。`ft_start_run` と同じように、実行の前に承認を求めます
 ([MCP サーバー](../tools/mcp_server_ja.md#サンドボックスと承認))。
 
-## 途中で死んだら
+## run が途中で異常終了したとき
 
-run が片付けられずに死んだとき(ssh の切断・SIGKILL)は、そのマシンで次に走る run か `fleetest hooks reap` が、控えに
-記録した ID でコンテナとネットワークを消します。ランナー機では `fleetest remote clean` を使います。
+ssh の切断や SIGKILL などで、run が後片付けをできないまま終了することがあります。その場合は、そのマシンで次に実行した run か `fleetest hooks reap` が、
+記録しておいた ID をもとに、コンテナとネットワークを削除します。ランナー機では `fleetest remote clean` を使います。
 
 ### Link
 - [index](../../index_ja.md)

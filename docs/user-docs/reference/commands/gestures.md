@@ -110,12 +110,12 @@ in the default inapp-boost mode, the press always runs through the XCUITest brid
 ## Maps, image viewers, drawing canvases
 
 For a map, image viewer, or drawing surface, operate it with these four commands: `swipeBy` to
-pan (diagonal included), `pinchOut`/`pinchIn` to zoom, `doubleTap` to zoom in. Four things to
-keep in mind:
+pan (diagonal included), `pinchOut`/`pinchIn` to zoom, `doubleTap` to zoom in. Keep the following
+in mind:
 
 - **The fingers of a pinch land at the same spot regardless of mode.** On iOS the two fingers
   sit side by side horizontally (vertically only for a region more than twice as tall as wide),
-  0.8 inside its edges; on Android they sit on a 45-degree diagonal, 90% of the region's short side apart, centred. On an older Xcode a different method is used
+  with their outer positions at 0.8 of the distance from the centre to the edge; on Android they sit on a 45-degree diagonal, 90% of the region's short side apart, centred. On an older Xcode a different method is used
   instead, and a note on the step says so.
 - **On Android the zoom you get can be 10–20% smaller than `scale`.** The finger movement before the OS or the app recognizes a pinch is not
   counted. `scale: 2.0` gave 1.7–1.9×, and a following `scale: 0.5` came back to 0.9–1.0×. The gap is larger when the pinched area is small.

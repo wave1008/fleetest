@@ -1,9 +1,9 @@
-# スモークと回帰を分けて回す
+# スモークと回帰を分けて実行する
 
 [in English](smoke_and_regression.md)
 
-毎回回す短い一式(スモーク)と、全部を回す一式(回帰)に分けます。シナリオの書き換えは必要ありません。
-ここでは、スモークを「商品詳細を開くテスト(クイックスタートで作ったもの)」、回帰を「全部」とします。
+テストを、毎回実行する短い一式(スモーク)と、すべてのテストを実行する一式(回帰)に分けます。シナリオの書き換えは必要ありません。
+ここでは、クイックスタートで作った「商品詳細を開くテスト」をスモーク、すべてのテストを回帰とします。
 
 ## 1. フォルダに分ける
 
@@ -22,7 +22,7 @@ mkdir TestProjects/project1/scenarios/smoke
 mv TestProjects/project1/scenarios/商品詳細を開く.swift TestProjects/project1/scenarios/smoke/
 ```
 
-シナリオの ID(`クラス名.メソッド名`)はフォルダに関係なく変わりません。
+シナリオの ID(`クラス名.メソッド名`)は、フォルダを移しても変わりません。
 
 </details>
 <br>
@@ -32,7 +32,7 @@ mv TestProjects/project1/scenarios/商品詳細を開く.swift TestProjects/proj
 - `scenarios/smoke/` に `商品詳細を開く.swift` が入ります。
 - `カートに追加する.swift` は `scenarios/` 直下に残ります。
 
-## 2. フォルダ単位で回す(スモーク)・全部回す(回帰)
+## 2. フォルダ単位で実行する(スモーク)・すべて実行する(回帰)
 
 ### AIへの指示文
 
@@ -47,8 +47,8 @@ project1 の ios-run プロファイルで、smoke フォルダのシナリオ�
 ../fleetest/.build/debug/fleetest run --project project1 --profile ios-run --folder smoke
 ```
 
-`--folder` には `scenarios/` 直下のサブフォルダの名前を渡します。複数回指定できます。`--scenario`・`--failed` とも併用できます。
-フォルダを指定しなければ、全部を回します。
+`--folder` には `scenarios/` 直下のサブフォルダの名前を渡します。`--folder` は複数回指定でき、`--scenario` や `--failed` とも併用できます。
+フォルダを指定しなければ、すべてのシナリオを実行します。
 
 </details>
 <br>
@@ -57,7 +57,7 @@ project1 の ios-run プロファイルで、smoke フォルダのシナリオ�
 
 - `smoke` の中の1本(商品詳細を開くテスト)だけが実行されます。
 
-続けて、フォルダを指定せずに全部を回して(回帰)、本数の違いを見比べます。
+続けて、フォルダを指定せずにすべてのシナリオを実行し(回帰)、本数の違いを確認します。
 
 ### AIへの指示文
 

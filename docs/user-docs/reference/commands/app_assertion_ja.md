@@ -19,10 +19,10 @@ appIs("com.example.maps")
 
 ## 注意点
 
-- ニックネーム機構は無く、bundle ID / package 名を直接書きます。
-- Android は失敗時に実際のフォアグラウンド package 名をメッセージへ含めます。iOS は前面の
-  bundle ID を取得する手段が無いため、失敗メッセージには含まれません。
-- Android で前面のアプリを読めない間は待ち続け、`waitSeconds` まで読めなければ「読めなかった」という失敗になります。
+- アプリに別名を付ける機能はないので、bundle ID / package 名を直接書きます。
+- Android では、失敗メッセージに、実際にフォアグラウンドにあるアプリの package 名が含まれます。iOS では、前面にあるアプリの
+  bundle ID を取得する手段が無いため、失敗メッセージに含まれません。
+- Android で前面のアプリを取得できない間は、`waitSeconds` まで待ちます。それでも取得できなければ、「読めなかった」という理由で失敗します。
 
 ### Link
 - [index](../../index_ja.md)

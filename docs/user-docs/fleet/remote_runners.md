@@ -123,8 +123,9 @@ runtime and the images (see the requirements table in [Adding a Mac](adding_mac.
 
 ## 4. Sharing one runner between several people
 
-When you send a run to a runner that someone else is using, it waits until the runner is free. The execution log shows your
-position in line.
+When you send a run to a runner that someone else is using, a run from the extension waits for the
+runner to become free, for up to 1 hour by default. The CLI fails right away by default, so give it a waiting time with
+`--wait-lock`. While you wait, the execution log shows your position in line.
 
 ### Prompt for the AI
 

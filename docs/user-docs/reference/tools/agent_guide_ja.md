@@ -168,7 +168,7 @@ class SignInExample {
 `@RunOnSingleMachine` / `@RunOnSingleDevice` / `@RunInOrder`(+ `@Order`)を付ける前に、**テストを独立させられないかを先に考える**
 (テストデータは自分専用のアカウント・一意な名前で、テスト自身の範囲で用意する。[テストデータの置き方](../writing/test_data_placement_ja.md))。
 順番が必要な流れは、まず1つの `@Test` にまとめる。属性は必要な場合だけ付ける
-([クラスのテストを1か所で・順番に流す](../testclass/creating_testclass_ja.md#クラスのテストを1か所で順番に流すrunonsinglemachine--runonsingledevice--runinorder))。
+([クラスのテストを1か所で・順番に流す](../testclass/creating_testclass_ja.md#クラスのテストを1か所でまたは順番に実行するrunonsinglemachine--runonsingledevice--runinorder))。
 
 ## 注意事項の一覧
 

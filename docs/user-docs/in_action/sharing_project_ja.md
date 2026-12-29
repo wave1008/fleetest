@@ -1,9 +1,9 @@
-# テストプロジェクトを共有し、2人目が回すまで
+# テストプロジェクトを共有し、2人目が実行するまで
 
 [in English](sharing_project.md)
 
-作ったシナリオとプロファイルを git で共有し、2人目が自分の Mac で回すまでの手順です。
-[クイックスタート](../quick-start_ja.md)を終えた作業フォルダがあることが前提です。
+作成したシナリオとプロファイルを git で共有し、2人目が自分の Mac でテストを実行できるようになるまでの手順です。
+[クイックスタート](../quick-start_ja.md)を終えた作業フォルダがあることを前提にしています。
 
 ## 1. git に入れるもの・入れないものを確認する
 
@@ -28,7 +28,7 @@ git status --short
 
 期待する結果:
 
-- `fleetest init` が、次の5行を `.gitignore` に足します(インストーラも、作業フォルダが git のリポジトリなら足します)。
+- `.gitignore` に次の5行があります。`fleetest init` が追加したものです(作業フォルダが git のリポジトリなら、インストーラも追加します)。
 
 ```text
 .build/
@@ -38,26 +38,26 @@ TestProjects/*/results/
 TestProjects/*/workspace/apps/
 ```
 
-| git に入れる | git に入れない(最初の5つは `.gitignore` が外す) |
+| git に入れる | git に入れない(最初の5つは `.gitignore` で除外される) |
 |---|---|
 | `Package.swift` | `.build/`(ビルド成果物) |
 | `TestProjects/<プロジェクト>/scenarios/`(シナリオ) | `.fleetest/`(この Mac の状態) |
-| `TestProjects/<プロジェクト>/profiles/`(アプリ・実行プロファイル) | `TestProjects/*/reports/`(Markdown レポート。画面の文字が入る) |
-| `TestProjects/<プロジェクト>/dataset/`(共有してよいテストデータ) | `TestProjects/*/results/`(結果 JSON と録画。録画は画面の文字が写る) |
-| `TestProjects/<プロジェクト>/vision/`(分類器の学習用画像。あれば)<br>`TestProjects/<プロジェクト>/workspace/data/`(`run-setup.sh` が使うシード。秘密を含まないもの)<br>`TestProjects/<プロジェクト>/docs/`(あれば) | `TestProjects/*/workspace/apps/`(run のたびにアプリの束が複製される) |
-| `TestProjects/<プロジェクト>/workspace/scripts/compose.yaml`(サーバーの宣言。[アプリが依存するサービス](../reference/writing/services_ja.md)) | `.mcp.json`(絶対パスを含むので Mac ごとに違う。`.gitignore` には自動では入らないので、`git add` しないか自分で足す) |
-| | `~/.config/fleetest/` の中身(作業フォルダの外にあり、そもそも git に入らない) |
-| `.vscode/settings.json`(中の `fleetest.binaryPath` が相対パスのとき。クローンが作業フォルダの隣か中にあれば、`fleetest init` が相対パスで書く) | `.claude/settings.json` と、`fleetest.binaryPath` が絶対パスの `.vscode/settings.json`(クローンの絶対パスを含む。入れるなら2人目が自分のパスへ書き直す) |
+| `TestProjects/<プロジェクト>/profiles/`(アプリ・実行プロファイル) | `TestProjects/*/reports/`(Markdown レポート。画面の文字が含まれる) |
+| `TestProjects/<プロジェクト>/dataset/`(共有してよいテストデータ) | `TestProjects/*/results/`(結果 JSON と録画。録画には画面の文字が写る) |
+| `TestProjects/<プロジェクト>/vision/`(分類器の学習用画像。ある場合)<br>`TestProjects/<プロジェクト>/workspace/data/`(`run-setup.sh` が使う初期データ。秘密情報を含まないもの)<br>`TestProjects/<プロジェクト>/docs/`(ある場合) | `TestProjects/*/workspace/apps/`(run のたびにアプリ本体がコピーされる) |
+| `TestProjects/<プロジェクト>/workspace/scripts/compose.yaml`(サーバーの宣言。[アプリが依存するサービス](../reference/writing/services_ja.md)) | `.mcp.json`(絶対パスを含むので、Mac ごとに内容が違う。`.gitignore` には自動で追加されないので、`git add` しないように気をつけるか、自分で `.gitignore` に追加する) |
+| | `~/.config/fleetest/` の中身(作業フォルダの外にあるので、もともと git に入らない) |
+| `.vscode/settings.json`(`fleetest.binaryPath` の値が相対パスの場合。クローンが作業フォルダの隣か中にあれば、`fleetest init` が相対パスで書く) | `.claude/settings.json` と、`fleetest.binaryPath` が絶対パスの `.vscode/settings.json`(クローンの絶対パスを含む。git に入れる場合は、2人目が自分のパスに書き直す) |
 
-- `results/` は `.gitignore` が外します。結果 JSON を共有したいときは、同じ `results/runs/<月>/<runID>/` の下に
-  **画面の文字が写る録画**も入ることを知ったうえで、入れるものを選んでください([テスト結果に何が残るかを確認する](../security/test_outputs_ja.md))。
-- シークレットやパスワードは、リポジトリに入れません。後述のステップ 5 を見てください。
+- `results/` は `.gitignore` で除外されます。結果 JSON を共有したいときは、同じ `results/runs/<月>/<runID>/` の下に
+  **画面の文字が写った録画**もあることに注意して、git に入れるものを選んでください([テスト結果に何が残るかを確認する](../security/test_outputs_ja.md))。
+- シークレットやパスワードは、リポジトリに入れないでください。扱い方は後述のステップ 5 にあります。
 
 ## 2. commit して push する
 
-`Package.swift` の `.package(path:)` は、クローンが作業フォルダの隣にあれば `../fleetest` の相対パスで書かれています
-(2人目も隣に clone する前提)。クローンを別の場所に置いた場合は絶対パス(`/Users/<あなた>/...`)なので、commit する前に
-2人目の Mac でも解ける形に直してください。
+`Package.swift` の `.package(path:)` は、クローンが作業フォルダの隣にあれば `../fleetest` という相対パスで書かれています
+(2人目も作業フォルダの隣に clone することを前提にしています)。クローンを別の場所に置いた場合は絶対パス(`/Users/<あなた>/...`)になっているので、commit する前に、
+2人目の Mac でも参照できるパスに直してください。
 
 ### AIへの指示文
 
@@ -83,7 +83,7 @@ git push
 
 ## 3. 2人目が clone してセットアップする
 
-2人目は、自分の Mac でリポジトリを clone し、VSCode で開きます。fleetest のクローンは各自が持つので、
+2人目は、自分の Mac でリポジトリを clone し、VSCode で開きます。fleetest のクローンは各自の Mac に必要なので、
 クイックスタートのステップ 3 と同じ指示文でセットアップします。
 
 ### AIへの指示文
@@ -100,8 +100,8 @@ https://github.com/wave1008/fleetest をこのフォルダの隣に clone して
 ../fleetest/.build/debug/fleetest project list
 ```
 
-`Package.swift` を共有しなかった場合は、先に `project sync` を実行します。`TestProjects/` を走査して `Package.swift` のマーカー区間を作り直します
-(手動コピーや `git pull` の後にも必要です。[テストプロジェクトの作成](../reference/project/creating_project_ja.md)の「プロジェクトの管理」)。
+`Package.swift` を共有しなかった場合は、先に `project sync` を実行します。このコマンドは、`TestProjects/` を走査して `Package.swift` のマーカー区間を作り直します。
+プロジェクトを手動でコピーしたり `git pull` したりした後にも必要です([テストプロジェクトの作成](../reference/project/creating_project_ja.md)の「プロジェクトの管理」)。
 
 ```bash
 ../fleetest/.build/debug/fleetest project sync
@@ -111,29 +111,29 @@ https://github.com/wave1008/fleetest をこのフォルダの隣に clone して
 <br>
 
 セットアップが終わったら、`Package.swift` の `.package(path:)` が自分のクローン(隣に clone したなら `../fleetest`)を
-指しているか確認します。`.vscode/settings.json` も共有されていれば、中の `fleetest.binaryPath` が同じクローン
+指しているか確認します。`.vscode/settings.json` も共有されていれば、`fleetest.binaryPath` が同じクローン
 (そのパス + `/.build/debug/fleetest`)を指しているかも確認します。
 
 期待する結果:
 
-- `project list` に共有されたプロジェクトが実行プロファイル名つきで並びます。
-- `⚠️ not registered in Package.swift` の注記が付いていなければ登録済みです(付いていれば `project sync` がまだです)。
+- `project list` に、共有されたプロジェクトが実行プロファイル名とともに表示されます。
+- `⚠️ not registered in Package.swift` の注記が付いていなければ登録済みです(付いている場合は、`project sync` を実行してください)。
 
 ## 4. 2人目のデバイスを用意する
 
-プロジェクトが複数あるときは、どのコマンドにも `--project` を付けます(省くと `project1` が選ばれます)。
+プロジェクトが複数あるときは、どのコマンドにも `--project` を付けます(省略すると `project1` が選ばれます)。
 
-実行プロファイルの `devices` は、デバイスを**名前**で指します。iOS Simulator は `name`(Simulator 自身の名前)と
-`osVersion` で探し、Android は `avd` で探します([プロファイル](../reference/project/profiles_ja.md)の「デバイス」)。
-`fleetest run` は、見つからないデバイスを**作りません**。2人目の Mac に同じ名前と OS の Simulator が無いと、
-iOS では `simulator not found: <名前>(<OS>)` と、その Mac にある Simulator の名前の一覧つきで止まります。
-Android は、その AVD を起動しようとして 3 回失敗してから(数分かかります)`no running emulator for AVD "<avd>"` と、
-動いている Emulator の一覧つきで止まります(Emulator 自身のログには `Unknown AVD name` と出ます)。
+実行プロファイルの `devices` は、デバイスを**名前**で指定します。iOS Simulator は `name`(Simulator 自身の名前)と
+`osVersion` で、Android は `avd` で探します([プロファイル](../reference/project/profiles_ja.md)の「デバイス」)。
+`fleetest run` は、デバイスが見つからなくても**作成しません**。2人目の Mac に同じ名前と OS の Simulator が無いと、
+iOS では `simulator not found: <名前>(<OS>)` と、その Mac にある Simulator の名前の一覧を表示して止まります。
+Android では、その AVD の起動に 3 回失敗した後(数分かかります)、`no running emulator for AVD "<avd>"` と、
+動いている Emulator の一覧を表示して止まります(Emulator 自身のログには `Unknown AVD name` と出ます)。
 
-直し方は2つあります。
+対処方法は2つあります。
 
 - 同じ名前・同じ OS の Simulator / Emulator を作る。
-- 2人目が**自分用の実行プロファイル**を作る。共有されたプロファイルを書き換えないので、1人目の設定を壊しません。
+- 2人目が**自分用の実行プロファイル**を作る。共有されたプロファイルを書き換えないので、1人目の設定に影響しません。
   アプリプロファイルは共有されたものを使います。
 
 ### AIへの指示文
@@ -152,14 +152,14 @@ Android は、その AVD を起動しようとして 3 回失敗してから(数
 ../fleetest/.build/debug/fleetest profile list
 ```
 
-`--auto-device` は、この Mac に合う Simulator / Emulator を選び、無ければ作ります。
-アプリプロファイルの `appPath` はビルド済みのアプリの場所なので、2人目の Mac でも同じパスで見つかるかを確認します
-(見つからないときは、2人目がアプリをビルドしてパスを合わせます)。
+`--auto-device` を付けると、この Mac に合う Simulator / Emulator が選ばれ、無ければ作成されます。
+アプリプロファイルの `appPath` はビルド済みのアプリの場所です。2人目の Mac でも同じパスにアプリがあるかを確認します
+(無い場合は、2人目がアプリをビルドしてパスを合わせます)。
 
 </details>
 <br>
 
-## 5. 2人目が回す
+## 5. 2人目がテストを実行する
 
 ### AIへの指示文
 
@@ -177,22 +177,22 @@ Android は、その AVD を起動しようとして 3 回失敗してから(数
 </details>
 <br>
 
-次のものは**その Mac のもの**で、共有されません。2人目は自分で用意します。
+次のものは**それぞれの Mac に固有のもの**で、共有されません。2人目は自分で用意します。
 
 - `~/.config/fleetest/dataset/<プロジェクト>/accounts.json` などの `account()` の値
-  ([テストデータ・アカウント](../reference/commands/dataset_ja.md)の「ファイルの置き場と上書き」)。
-  無いとその `account()` を呼んだステップが失敗し、失敗文に探したファイルのパスが出ます。
-- `~/.config/fleetest/secrets/<プロジェクト>.env`(compose.yaml が参照する秘密。
-  [アプリが依存するサービス](../reference/writing/services_ja.md)の「秘密」)。
+  ([テストデータ・アカウント](../reference/commands/dataset_ja.md)の「ファイルの保存場所と上書き」)。
+  値が無いと、その `account()` を呼んだステップが失敗し、探したファイルのパスがエラーメッセージに出ます。
+- `~/.config/fleetest/secrets/<プロジェクト>.env`(compose.yaml が参照する秘密情報。
+  [アプリが依存するサービス](../reference/writing/services_ja.md)の「秘密情報」)。
 - `~/.config/fleetest/config.json`(マシン設定。[マシン設定(config.json)](../reference/project/machine_settings_ja.md))。
-- compose.yaml が `image:` で指す自前ビルドのイメージ(2人目の Mac で同じ名前でビルドし直します。
+- compose.yaml の `image:` で指定している、自分でビルドしたイメージ(2人目の Mac でも同じ名前でビルドします。
   [アプリが依存するサーバーを用意する](../own_app/preparing_server_ja.md)のステップ 1)。
-- コンテナランタイム(Docker か Apple Container。両方あるならマシン設定の `services.runtime`)。
+- コンテナランタイム(Docker か Apple Container。両方ある場合は、どちらを使うかをマシン設定の `services.runtime` に書きます)。
 
 ## 6. 同じランナー機を2人で使う
 
-ランナー機は、**同時に1つの実行しか動きません**。2人が同時に投げると、後の人が待つか、失敗するかを選べます。
-体験してみましょう。2人がそれぞれの AIアシスタントに、ほぼ同時に頼みます(`M1Max` は登録したランナー機の名前)。
+ランナー機では、**同時に1つの run しか動きません**。2人が同時に実行を依頼したとき、後の人は順番を待つか、失敗させるかを選べます。
+実際に試してみましょう。2人がそれぞれの AIアシスタントに、ほぼ同時に指示します(`M1Max` は登録したランナー機の名前です)。
 
 ### AIへの指示文
 
@@ -214,20 +214,20 @@ Android は、その AVD を起動しようとして 3 回失敗してから(数
 
 期待する結果:
 
-- 先に入力したほうが実行を始めます。
-- 後に入力したほうは実行ログに自分の順番を出して待ち、先の実行が終わると始まります。
-- `--wait-lock` を付けないと、後のほうは使用中であることと、誰がいつから使っているかを出して止まります。
+- 先に入力したほうの実行が始まります。
+- 後に入力したほうは、実行ログに自分の順番を表示して待ち、先の実行が終わると始まります。
+- `--wait-lock` を付けないと、後のほうは、ランナー機が使用中であることと、誰がいつから使っているかを表示して止まります。
 
-誰が使っているかは `fleetest remote status --runner M1Max` の LOCK 欄で見られます。自分の名前を表示に出すには、
+誰が使っているかは、`fleetest remote status --runner M1Max` の LOCK 欄で確認できます。ここに自分の名前を表示するには、
 `~/.config/fleetest/config.json` に `issuerId` を書きます。待ち方・ロックの外し方・設定は
 [リモート実行](../fleet/remote_runners_ja.md)の「1台のランナー機を複数人で使うとき」にあります。
-ランナー機の追加は[Mac を追加する](../fleet/adding_mac_ja.md)です。
+ランナー機の追加方法は[Mac を追加する](../fleet/adding_mac_ja.md)にあります。
 
 ## 7. AI が書いたシナリオをレビューする
 
-共有するシナリオは、AI が書いたものも人が目で確認します。見る観点は
-[壊れにくいシナリオの書き方](../reference/writing/writing_robust_scenarios_ja.md)の見出しです。本文はそちらにあります。
-一覧を作るところまでは AI に頼めます。
+共有するシナリオは、AI が書いたものでも人が目で確認します。確認する観点は、
+[壊れにくいシナリオの書き方](../reference/writing/writing_robust_scenarios_ja.md)の各見出しです。詳しい説明もそのページにあります。
+直す候補の一覧を作るところまでは AI に頼めます。
 
 ### AIへの指示文
 
@@ -236,18 +236,21 @@ fleetest のシナリオを、壊れにくいシナリオの書き方の観点�
 ```
 
 - 要素の出現待ちに `wait` を置かない
-- セレクタは記憶ではなく実スクリーンショットから採る
+- セレクタは想像で書かず、実際の画面から取得する
 - 座標タップをシナリオに残さない
-- 出るかどうか決まっていないものは `ifCanSelect` と `irregularHandler` で包む
-- `expectation` に必ずアサーションを置く
-- 失敗はシナリオ全体を中断する(`afterEach` は走る)
-- 両 OS で回すなら `app:` / `platform:` を書かない
+- 表示されるかどうか決まっていないものは `ifCanSelect` と `irregularHandler` で扱う
+- `expectation` に必ずアサーションを書く
+- 失敗するとシナリオ全体が中断される(`afterEach` は実行される)
+- 両方の OS で実行するなら `platform:` を書かない
 - 値を読むときは先に確定させる
+- 覆われた要素を押した後は結果を確認する
 - 不可逆な操作は再試行を書かない
+- シナリオは丸ごと再実行される前提で作る
+- 引数は決まった順に書く
 
 ## 次へ
 
-- [CI で回す](ci_ja.md)
+- [CI で実行する](ci_ja.md)
 - [テスト結果に何が残るかを確認する](../security/test_outputs_ja.md)
 
 ### Link

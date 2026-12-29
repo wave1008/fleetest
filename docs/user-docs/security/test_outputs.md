@@ -175,12 +175,12 @@ Expected result:
 
 - `--dry-run` lists the targets without deleting anything.
 - `clean` sweeps each category that is over 90% of its retention limit back down to 90%, oldest first.
-- If nothing has reached its limit, nothing is deleted.
+- If no category is over 90% of its limit, nothing is deleted.
 - What is never deleted is the record of results (the JSON with pass/fail and durations) ("Keeping disk space free" in [Maintenance for long-term use](../in_action/maintenance.md)).
 
 ## Things to know
 
-- Recordings, reports and execution logs over the limit are deleted automatically in the background each time a test finishes.
+- When recordings, reports or execution logs exceed 90% of their limit, they are swept back down to 90% automatically, oldest first, in the background after a test finishes.
 - To stop recording, set `record` to `false` in the run profile ([Run profile settings](../reference/project/run_profile.md)).
 
 <br>

@@ -8,7 +8,7 @@
 
 | 関数 | 説明 |
 |---|---|
-| `verify(message) { }` | ブロックを実行し、`message` を名前とする1ステップ(check)として記録します。ブロック内で `screenLooksLike` を除くすべての検証コマンド(`exist` / `notExist` / `countIs` / `waitForDisplay`・text・value・id・状態・画像・キーボード・this・app 系)が1つ以上実行され、すべて成功すれば passed になります。 |
+| `verify(message) { }` | ブロックを実行し、`message` を名前とする1ステップ(check)として記録します。ブロックの中で検証コマンド(`exist` / `notExist` / `countIs` / `waitForDisplay`・text・value・id・状態・画像・キーボード・this・app 系)が1つ以上実行され、すべて成功すれば passed になります。`screenLooksLike` は検証コマンドの数に含めません。 |
 
 ## 例
 
@@ -22,8 +22,8 @@ verify("注文情報が正しい") {
 ## 注意点
 
 - **アサーションが0個の場合は passed でも failed でもなく `inconclusive`(結論なし)になります。**
-  検証したつもりで何も検証していないことに気付かせるための仕組みです。`inconclusive` はシナリオを
-  中断せず、レポートとログには ❓ とともに理由が出ます。
+  検証したつもりで何も検証していない場合に気付けるようにするためです。`inconclusive` はシナリオを
+  中断せず、レポートとログには ❓ とともに理由が表示されます。
 - ブロック内のコマンドが失敗した場合は、通常どおりシナリオが中断します。
 
 ### Link

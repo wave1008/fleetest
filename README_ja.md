@@ -7,18 +7,18 @@
 **fleetest**(`wave1008/fleetest`)は、Claude Code などの AIアシスタントから使うことを前提にした、iOS / Android アプリの
 E2E テストツールです。macOS で動きます。
 
-- **fleet** — 手元とリモートの Mac にまたがる Simulator・Emulator・実機のフリートで並列に実行する
-- **fleetest** — ドライバを速さに合わせて調整してあり、1台でも並列でも速い
-- **free** — オープンソースで、自分の Mac だけで完結するのでテストの実行は無料
+- **fleet** — 手元とリモートの Mac にまたがる、Simulator・Emulator・実機のフリートで並列に実行する
+- **fleetest** — 速さを重視してドライバを調整してあり、1台でも並列でも速い
+- **free** — オープンソースで、自分の Mac だけで完結するので、テストの実行に費用がかからない
 
-**AI がテストを作り、コードが決定的に再生する。** AIアシスタントが fleetest の MCP サーバーと CLI で
-アプリを操作し、Swift DSL のテストコードを書きます。テストコードはクラウドの LLM を使わずに実行されるので、速く安定し、
-CI に向きます(一部の検証は Mac 上の Foundation Models を使います。実行プロファイルで切れます)。すべてを手元で動かせるので、クラウドを使えない組織でも選べます。
+**AI がテストを作り、コードが決定的に再生します。** AIアシスタントが fleetest の MCP サーバーと CLI で
+アプリを操作し、Swift DSL のテストコードを書きます。テストコードはクラウドの LLM を使わずに実行されるので、速く安定していて、
+CI に向いています。一部の検証は Mac 上の Foundation Models を使いますが、実行プロファイルで無効にできます。すべてを手元で動かせるので、クラウドを使えない組織でも利用できます。
 
 ## 必要環境
 
 - Apple silicon の Mac、macOS 26+(FM の画像入力とオンデバイス OCR は macOS 27+)
-- Xcode 27.2以降
+- Xcode 27.2 以降
 - Homebrew
 - VSCode
 - Android SDK(Android をテストする場合)
@@ -52,12 +52,12 @@ https://github.com/wave1008/fleetest をこのフォルダの隣に clone して
 |---|---|
 | CLI | テストの実行を操作するコマンド([リファレンス](docs/user-docs/reference/tools/cli_ja.md)) |
 | VSCode 拡張 | シナリオの実行・デバッグ、デバイスモニター、結果ダッシュボード([リファレンス](docs/user-docs/reference/tools/vscode_extension_ja.md)) |
-| MCP サーバー | AIアシスタントがデバイスを操作して、アプリを探索し、テストを書いたり直したりする([リファレンス](docs/user-docs/reference/tools/mcp_server_ja.md)) |
+| MCP サーバー | AIアシスタントによるアプリの探索・デバイスの操作・テストの作成と修正([リファレンス](docs/user-docs/reference/tools/mcp_server_ja.md)) |
 | Swift DSL | テストコードを書くための関数群([リファレンス](docs/user-docs/reference/testclass/testcode_structure_ja.md)) |
 
 ## セキュリティ
 
-脆弱性の報告は [SECURITY.md](SECURITY.md) を見てください(公開の Issue には書かないでください)。
+脆弱性の報告は [SECURITY.md](SECURITY.md) を参照してください(公開の Issue には書かないでください)。
 
 ## ライセンス
 

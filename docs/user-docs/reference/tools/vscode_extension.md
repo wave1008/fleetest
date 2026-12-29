@@ -294,7 +294,7 @@ settings, so they also apply to tests you run directly from a terminal.
 
 - **"Clean up in the background after a test run"** (on by default): cleanup runs in the
   background after each test run. It does not count toward the test run time.
-- **Limits**: only a category whose usage reaches 90% of its limit is trimmed, oldest first, back
+- **Limits**: only a category whose usage exceeds 90% of its limit is trimmed, oldest first, back
   down to 90%. Clearing a field resets just that item to its default (the default is shown faintly
   in the field). A value below the minimum becomes the minimum.
 

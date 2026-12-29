@@ -237,12 +237,15 @@ Review the fleetest scenarios against the guidance for writing robust scenarios 
 - Don't add `wait` for element appearance
 - Take selectors from a real screenshot, not from memory
 - Don't leave coordinate taps in a scenario
-- Wrap anything that may or may not appear in `ifCanSelect` and `irregularHandler`
+- Wrap anything that may or may not appear
 - Always put an assertion in `expectation`
 - Failure aborts the whole scenario — `afterEach` still runs
-- Don't pin `app:` / `platform:` if the scenario should run on both OS
+- Don't pin `platform:` if the scenario should run on both OS
 - Read a value before it can change
+- Check the result after tapping something that may be covered
 - Never retry an irreversible action
+- Write every scenario to survive being re-run from the start
+- Write arguments in their fixed order
 
 ## Next
 

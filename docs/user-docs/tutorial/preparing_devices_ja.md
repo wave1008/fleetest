@@ -19,7 +19,7 @@ project1 の実行プロファイル ios-run に、Simulator をあと1台追加
 
 デバイスモニターの「プロファイル」タブで、実行プロファイルの「デバイスを追加」を押します。
 
-CLI では次のとおりです。`--count` は、実行プロファイルの該当 OS のデバイスを全部で N 台にします(今ある分を含みます)。
+CLI では次のコマンドを実行します。`--count` には、実行プロファイルに登録する該当 OS のデバイスの合計台数を指定します(登録済みのデバイスを含みます)。
 
 ```bash
 ../fleetest/.build/debug/fleetest profile setup --project project1 --platform ios --app-id com.sutec.mobile.ios --auto-device --count 3
@@ -30,7 +30,7 @@ CLI では次のとおりです。`--count` は、実行プロファイルの該
 
 期待する結果:
 
-- Simulatorが1台追加されます（デバイスモニターの「プロファイル」タブで確認します）。
+- Simulator が1台追加されます(デバイスモニターの「プロファイル」タブで確認します)。
 
 <br>
 

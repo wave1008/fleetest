@@ -23,7 +23,7 @@ E2E テストツールです。
 - [テストを作る](tutorial/creating_tests_ja.md)
 - [テストを実行する](tutorial/running_tests_ja.md)
 - [結果を読み、失敗を調べる](tutorial/investigating_failures_ja.md)
-- [スモークと回帰を分けて回す](tutorial/smoke_and_regression_ja.md)
+- [スモークと回帰を分けて実行する](tutorial/smoke_and_regression_ja.md)
 - [VSCode で見る](tutorial/watching_in_vscode_ja.md)
 
 ## 自分のアプリでテストする
@@ -31,13 +31,13 @@ E2E テストツールです。
 - [テスト対象アプリを用意する](own_app/preparing_app_ja.md)
 - [アプリが依存するサーバーを用意する](own_app/preparing_server_ja.md)
 - [ログインが必要なアプリをテストする](own_app/logging_in_ja.md)
-- [テストを作って回す](own_app/creating_and_running_ja.md)
+- [テストを作って実行する](own_app/creating_and_running_ja.md)
 - [アプリの変更にテストを追従させる](own_app/keeping_up_ja.md)
 - [サーバーのエラーや特別な状態を再現する](own_app/simulating_server_ja.md)
 
 ## セキュリティ
 
-- [サンドボックスを確認して、必要な穴をあける](security/sandbox_ja.md)
+- [サンドボックスの動作を確認し、必要なアクセスを許可する](security/sandbox_ja.md)
 - [テスト結果に何が残るかを確認する](security/test_outputs_ja.md)
 - [ネットワークの露出とセキュリティ](security/network_security_ja.md)
 - [注意事項と制限事項](security/limitations_ja.md)
@@ -57,8 +57,8 @@ E2E テストツールです。
 
 - [更新](update_ja.md)
 - [アンインストール](uninstall_ja.md)
-- [CI で回す](in_action/ci_ja.md)
-- [テストプロジェクトを共有し、2人目が回すまで](in_action/sharing_project_ja.md)
+- [CI で実行する](in_action/ci_ja.md)
+- [テストプロジェクトを共有し、2人目が実行するまで](in_action/sharing_project_ja.md)
 - [トラブルシューティング](in_action/troubleshooting_ja.md)
 - [長く使うためのメンテナンス](in_action/maintenance_ja.md)
 
@@ -191,7 +191,7 @@ E2E テストツールです。
 - [アプリが依存するサービス(compose.yaml)](reference/writing/services_ja.md)
 - [テストデータの置き方](reference/writing/test_data_placement_ja.md)
 - [テストコードを書くときの便利機能](reference/writing/helpers_ja.md)
-- [自分で機能を足す](reference/writing/extending_ja.md)
+- [自分で機能を追加する](reference/writing/extending_ja.md)
 
 ### 仕様
 

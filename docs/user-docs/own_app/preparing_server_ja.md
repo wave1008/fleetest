@@ -3,7 +3,7 @@
 [in English](preparing_server.md)
 
 自分のアプリ(例: テストプロジェクト myshop)が使うサーバー・DB・スタブサーバー・フェイクサーバーを、コンテナにして fleetest に宣言します。
-既存のサーバーへそのまま接続するだけなら必要ありません。宣言の読み方と起動の流れは、サンプルアプリでの[チュートリアル](../tutorial/preparing_app_server_ja.md)にあります。
+既存のサーバーへそのまま接続するだけなら、この手順は必要ありません。宣言の確認方法と起動の流れは、サンプルアプリを使った[チュートリアル](../tutorial/preparing_app_server_ja.md)にあります。
 
 ## 1. サーバーを宣言して確認する
 
@@ -21,35 +21,35 @@ fleetest services up --project myshop で起動して、/health が ok を返す
 
 期待する結果:
 
-- `services up` が公開ポートを印字し、`/health` が ok を返します。
-- `services down` の後は、`services status` に `leases: none` と出て、コンテナが並ばなくなります(名前付きボリュームとイメージは残ります。消すのは `services reset`)。
+- `services up` で公開ポートが表示され、`/health` が ok を返します。
+- `services down` の後は、`services status` に `leases: none` と出て、コンテナが表示されなくなります(名前付きボリュームとイメージは残ります。削除するには `services reset` を実行します)。
 
 サーバーのエラーや遅延を再現したいときや、決済サービスのようにテスト環境に本物を用意できないサーバーがあるときは、
 [サーバーのエラーや特別な状態を再現する](simulating_server_ja.md)を参照してください。
 
 ## 2. アプリの接続先を合わせる
 
-iOS Simulator 向けは 127.0.0.1、Android Emulator 向けは 10.0.2.2 を向けます(上の指示文に含めてあります)。
-実機は OS で分かれます。
+アプリの接続先は、iOS Simulator 向けのビルドでは 127.0.0.1、Android Emulator 向けのビルドでは 10.0.2.2 にします(上の指示文に含めてあります)。
+実機の場合は OS によって異なります。
 
-- iOS の実機: この Mac の LAN アドレスを焼き込んだビルドにします(マシン設定 `services.publishForPhysicalDevices` も必要です。
-  [アプリの反応の速さを測る](../response/measuring_app_response_ja.md)のステップ 2〜3 に実例)。
-- Android の実機: マシン設定 `services.publishForPhysicalDevices` が必要です(実機を含む run は、これが無いと始まりません)。`adb reverse` が張られるので、接続先は 127.0.0.1(iOS Simulator 向けと同じアドレス)を焼き込んだ Android のビルドで届きます。Emulator 向けの 10.0.2.2 のビルドでは届きません(LAN アドレスでも可)。
+- iOS の実機: この Mac の LAN アドレスを接続先としてビルドに埋め込みます。マシン設定 `services.publishForPhysicalDevices` も必要です
+  (実例は[アプリの反応の速さを測る](../response/measuring_app_response_ja.md)のステップ 2〜3 にあります)。
+- Android の実機: マシン設定 `services.publishForPhysicalDevices` が必要です(実機を含む run は、この設定が無いと始まりません)。`adb reverse` が設定されるので、127.0.0.1(iOS Simulator 向けと同じアドレス)を接続先として埋め込んだ Android のビルドなら、サーバーに接続できます。LAN アドレスを埋め込んでも構いません。Emulator 向けの 10.0.2.2 のビルドでは接続できません。
 
 ## 3. 自分で書く必要があるもの
 
-AIアシスタントには書かせません。
+次のものは AIアシスタントに書かせず、自分で書きます。
 
-- パスワード・トークンなどの秘密は `~/.config/fleetest/secrets/<プロジェクト>.env` に置きます。
-- コンテナは外部ネットワークへ出られません。出す先のドメインはマシン設定の `sandbox.allowedDomains` に書きます。
+- パスワード・トークンなどの秘密情報は `~/.config/fleetest/secrets/<プロジェクト>.env` に書きます。
+- コンテナは、許可したドメイン以外の外部ネットワークとは通信できません。許可するドメインは、マシン設定の `sandbox.allowedDomains` に書きます。
 
-サーバーを直したら、同じ名前でイメージをビルドし直すよう指示します。
+サーバーのプログラムを直したときは、同じ名前でイメージをビルドし直すよう AIアシスタントに指示します。
 
 関連:
 
 - [アプリが依存するサービス](../reference/writing/services_ja.md)
 - [シナリオから外部へ通信する](../reference/writing/network_access_ja.md)
-- [自分で機能を足す](../reference/writing/extending_ja.md)
+- [自分で機能を追加する](../reference/writing/extending_ja.md)
 
 <br>
 
