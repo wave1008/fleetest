@@ -449,12 +449,48 @@ final class ServerStandInCommandTests: XCTestCase {
 
     func testAScenarioWithoutStandInsLogsNothing() async {
         let core = start()
+        XCTAssertNil(core.stubs.watchRefusedWrites())
+        XCTAssertFalse(core.stubs.isWatching, "外部のサーバーへ流す中継が無ければ、つなぎ続けない")
         core.recordStep(description: "tap", status: .passed, file: "x.swift", line: 1, command: "tap")
         core.reportStubs()
         await core.endServerStandIns(keepsApp: false)
         XCTAssertEqual(sink.logs, [])
         XCTAssertNil(core.stubUsage)
         XCTAssertEqual(driver.terminated.value, [])
+    }
+
+    /// 外部のサーバーへ送らなかった書き込みは、代役を宣言していなくても失敗。代役を使った扱い([STUB] の印・終わりのアプリの停止)にはしない
+    func testAWriteKeptFromTheExternalServerFailsAScenarioWithoutStandIns() async throws {
+        let external = try ExternalUpstream(url: "https://api.example.com", allowedDomains: ["api.example.com"], writes: [])
+        let plain = proxy
+        defer { plain?.stop() }
+        proxy = try StubProxy(listenAddress: "127.0.0.1", listenPort: 0, upstreamPort: nil, external: external, control: control,
+                              findOwner: { _, _ in .device(.simulator(udid: "A"), pid: 1) })
+        let core = start()
+        XCTAssertNil(core.stubs.watchRefusedWrites())
+        core.recordStep(description: "tap", status: .passed, file: "x.swift", line: 1, command: "tap")
+        XCTAssertEqual(send("POST", "/api/orders", "{}").status, 403)
+        core.reportStubs()
+        XCTAssertFalse(core.finalRecord.passed)
+        XCTAssertEqual(failures(core).count, 1)
+        XCTAssertTrue(failures(core).first?.contains("did not send POST /api/orders") ?? false, "\(failures(core))")
+        XCTAssertNil(core.stubUsage)
+        XCTAssertFalse(core.stubs.isWatching)
+        await core.endServerStandIns(keepsApp: false)
+        XCTAssertEqual(driver.terminated.value, [])
+    }
+
+    /// 中継が途中で居なくなっても、それまでの知らせは失敗にし、確認できなかったことを言う
+    func testNoticesReceivedBeforeTheRelayWentAwayStillFailTheScenario() throws {
+        control.noteForwardsOutside()
+        let core = start()
+        XCTAssertNil(core.stubs.watchRefusedWrites())
+        control.reportProblem("the relay did not send POST /x", on: .simulator(udid: "A"))
+        XCTAssertNil(core.stubs.watchRefusedWrites())
+        control.stop()
+        core.reportStubs()
+        XCTAssertEqual(failures(core), ["the relay did not send POST /x"])
+        XCTAssertTrue(sink.logs.contains { $0.contains("cannot tell whether a write was kept") }, "\(sink.logs)")
     }
 
     func testTheAppIsClosedAfterStandInsUnlessTheNextTestContinuesOnTheScreen() async {

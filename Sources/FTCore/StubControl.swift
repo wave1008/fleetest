@@ -83,6 +83,9 @@ public final class StubControl: Sendable {
     }
 
     private let links = LockedValue<[Int: Session]>([:])
+    /// 送らなかった書き込みを知らせる相手(代役を宣言していないシナリオを含む)
+    private let watchers = LockedValue<[ObjectIdentifier: (device: StubDevice, channel: StubLineChannel)]>([:])
+    private let forwardsOutside = LockedValue(false)
 
     public init(emulatorProbe: @escaping EmulatorProbe) { self.emulatorProbe = emulatorProbe }
 
@@ -118,6 +121,14 @@ public final class StubControl: Sendable {
     func record(_ request: StubHTTPRequest, in session: Int) { table.withLock { $0.record(request, in: session) } }
     func note(_ exchange: StubExchange, to session: Int) { link(session)?.channel.send(StubRelayLine.exchange(exchange)) }
     func reportProblem(_ message: String, to session: Int) { link(session)?.channel.send(StubRelayLine.problem(message)) }
+
+    /// 外部のサーバーへ流す中継がある(`StubProxy` が作られるときに呼ぶ)
+    func noteForwardsOutside() { forwardsOutside.value = true }
+    var hasWatchers: Bool { watchers.withLock { !$0.isEmpty } }
+    /// 代役を宣言していないシナリオへ知らせる(宣言しているシナリオには `reportProblem(_:to:)`)
+    func reportProblem(_ message: String, on device: StubDevice) {
+        for watcher in watchers.withLock({ $0.values.filter { $0.device == device } }) { watcher.channel.send(StubRelayLine.problem(message)) }
+    }
 
     private func link(_ session: Int) -> Session? { links.withLock { $0[session] } }
 
@@ -219,6 +230,7 @@ public final class StubControl: Sendable {
         var session: Int?
         defer {
             if let session { closeSession(session) }
+            watchers.withLock { _ = $0.removeValue(forKey: ObjectIdentifier(channel)) }
             channel.invalidate()
         }
         while let line = channel.readLine() {
@@ -272,15 +284,22 @@ public final class StubControl: Sendable {
         var response = StubResponse()
         if case .open(let device) = request {
             if let reason = refusal(device) { response.error = reason } else {
+                if let session { closeSession(session) }  // 前の返事が時間切れになった後の開き直し
                 let id = table.withLock { $0.open(device: device) }
                 links.withLock { $0[id] = Session(channel: channel) }
                 session = id
             }
             return response
         }
+        if case .watch(let device) = request {
+            let isWatching = forwardsOutside.value
+            if isWatching { watchers.withLock { $0[ObjectIdentifier(channel)] = (device, channel) } }
+            response.isWatching = isWatching
+            return response
+        }
         guard let session else { response.error = "no session"; return response }
         switch request {
-        case .open: break
+        case .open, .watch: break
         case .add(let rule): table.withLock { $0.add(rule, to: session) }
         case .addFake(let fake): table.withLock { $0.add(fake, to: session) }
         case .clear: table.withLock { $0.clear(session) }

@@ -40,8 +40,9 @@ extension FTDriveCore {
     /// 前のステップの後に代役が応えた事実を出し、代役の中の誤りをシナリオの失敗にする。`callerHandlesFailure` = そのステップ自身が失敗で、
     /// 呼び手が続けて `handleFailure` を呼ぶ(証跡を2重に採らない)
     public func settleServerStandIns(callerHandlesFailure: Bool = false) {
-        guard stubs.isOpen else { return }
+        guard stubs.isOpen || stubs.isWatching else { return }
         let (exchanges, problems) = stubs.takeEvents()
+        let what = stubs.isOpen ? "answer by stub / fake" : "request to the external server (forwardTo)"
         if !exchanges.isEmpty {
             var counted: [(line: String, count: Int)] = []
             for line in exchanges.map(\.line) {
@@ -55,9 +56,9 @@ extension FTDriveCore {
         let aborted = scenarioAborted
         for problem in problems where reported.insert(problem).inserted {
             // 記録の中からもう1度ここへ来るが、控えは取り出し済み
-            recordStep(description: "answer by stub / fake", status: .failed(problem), file: "", line: 0, command: "serverStandIn")
+            recordStep(description: what, status: .failed(problem), file: "", line: 0, command: "serverStandIn")
         }
-        if let first = problems.first, !callerHandlesFailure, !aborted { handleFailure(stepDescription: "answer by stub / fake", reason: first) }
+        if let first = problems.first, !callerHandlesFailure, !aborted { handleFailure(stepDescription: what, reason: first) }
     }
 
     /// `receivedRequests` の値などを、ブロックの外(シナリオの行)で読んだときの失敗。dry-run は値が無いので黙る
@@ -74,7 +75,7 @@ extension FTDriveCore {
     /// 使われた回数をログに残し、1度も使われなかった宣言を警告する(差し替えたつもりで本物を検証した緑を見えるようにする)。
     /// シナリオ終了時に1回だけ呼ぶ
     public func reportStubs() {
-        guard let outcome = stubs.report() else { return }
+        guard let outcome = stubs.report() else { return settleRefusedWrites() }
         // 中継が送った誤りは、報告の返事より前にもう届いている(1本の接続の順)。ブロックの誤りはこのプロセスの別のスレッドが積むので待つ
         let unfinished = stubs.waitForBlocks()
         settleServerStandIns()
@@ -123,6 +124,18 @@ extension FTDriveCore {
         }
     }
 
+    /// 代役を宣言しなかったシナリオの終わり
+    private func settleRefusedWrites() {
+        guard stubs.isWatching else { return }
+        defer { stubs.close() }  // 合否を決めた後に止めた分は、シナリオの外(中継の警告だけ)
+        let reason = stubs.watchRefusedWrites()
+        settleServerStandIns()
+        if let reason {
+            warnAboutStubs("cannot tell whether a write was kept from the external server (forwardTo): \(reason)",
+                           japanese: ScenarioReportText.refusedWritesUnknown(reason: reason))
+        }
+    }
+
     private func warnAboutStubs(_ message: String, japanese: String) {
         emit(.log("⚠️ " + message))
         addSuggestion(FixSuggestion(isStrong: false, message: message, japanese: japanese), emitEvent: false, file: "", line: 0)
@@ -132,6 +145,7 @@ extension FTDriveCore {
     /// `keepsApp` = 次のテストが画面を引き継ぐ(`@RunInOrder`)。止めるのは `stopAppByName`(iOS のドライバの terminate は
     /// bundle ID を見ず、最後に起動した別のアプリを止める)。nil ならドライバに頼む(Android は名指しで止める)
     public func endServerStandIns(keepsApp: Bool) async {
+        defer { stubs.close() }
         guard stubs.isOpen else { return }
         // launchApp を書かないシナリオでも、前から動いているアプリが通信する = 止めたと分かっているときだけ省く
         if stubUsage != nil, !keepsApp, !stoppedByUser, !deviceFrozen, appUnderTestLife != .stoppedByScenario {
@@ -142,7 +156,6 @@ extension FTDriveCore {
                           + " its late requests may reach the next scenario: \(ErrorText.user(error))"))
             }
         }
-        stubs.close()
     }
 }
 

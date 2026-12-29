@@ -281,6 +281,67 @@ final class ExternalUpstreamTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(state.report()).get().real, 0)
     }
 
+    /// 代役を宣言していないシナリオも知る。宣言した後は二重に知らせない
+    func testAScenarioWithoutStandInsLearnsAboutARefusedWriteOnItsOwnDevice() throws {
+        let bench = try bench(port: 1, trusting: [], writes: [])
+        defer { bench.stop() }
+        let mine = scenario(bench), other = StubScenarioState()
+        other.configure(.socket(path: bench.socketPath, device: .simulator(udid: "another")))
+        for state in [mine, other] {
+            XCTAssertNil(state.watchRefusedWrites())
+            XCTAssertTrue(state.isWatching)
+            XCTAssertFalse(state.isOpen, "代役の記録は始まらない")
+        }
+        XCTAssertEqual(try get(bench, "/orders", body: "x=1").status, 403)
+        XCTAssertNil(mine.watchRefusedWrites(), "もう1往復すると、それまでの知らせが届き終えている")
+        XCTAssertNil(other.watchRefusedWrites())
+        let problems = mine.takeEvents().problems
+        XCTAssertEqual(problems.count, 1)
+        XCTAssertTrue(problems.first?.contains("did not send POST /orders") ?? false, "\(problems)")
+        XCTAssertEqual(other.takeEvents().problems, [], "別のデバイスの分は知らせない")
+
+        XCTAssertNil(mine.startRecording())
+        XCTAssertTrue(mine.isOpen)
+        XCTAssertEqual(try get(bench, "/orders", body: "x=1").status, 403)
+        XCTAssertNil(mine.watchRefusedWrites())
+        XCTAssertEqual(mine.takeEvents().problems.count, 1)
+
+        mine.close()
+        other.close()
+        waitUntil("終わったシナリオは一覧から外れる") { !bench.control.hasWatchers }
+    }
+
+    /// つなぎ直すと、見張れていなかった間に止めた書き込みを確かめられないまま緑になる
+    func testStandInsDoNotStartOnARelayThatReplacedTheWatchedOne() throws {
+        let bench = try bench(port: 1, trusting: [], writes: [])
+        defer { bench.stop() }
+        let state = scenario(bench)
+        XCTAssertNil(state.watchRefusedWrites())
+        bench.control.stop()
+        waitUntil("切れたことに気づく") { state.watchRefusedWrites() != nil }
+        try bench.control.start(path: bench.socketPath, ports: [bench.proxy.listenPort])
+        XCTAssertNotNil(state.startRecording())
+        XCTAssertFalse(state.isOpen)
+        XCTAssertNotNil(state.watchRefusedWrites(), "終わりに、確かめられなかったと言える")
+        state.close()
+    }
+
+    /// 開始の返事が時間切れになった後の開き直しで、前のセッションが残ると、次のシナリオへの知らせがそこへ消える
+    func testOpeningTwiceOnOneConnectionLeavesNoSessionBehind() throws {
+        let bench = try bench(port: 1, trusting: [], writes: [])
+        defer { bench.stop() }
+        let fd = try UnixSocket.connect(path: bench.socketPath, closeOnExec: true)
+        let channel = StubLineChannel(fd)
+        for id in [1, 2] {
+            XCTAssertTrue(channel.send(StubClientLine.request(id: id, .open(device: Self.device))))
+            XCTAssertNotNil(channel.readLine())
+        }
+        XCTAssertTrue(bench.control.hasSessions)
+        channel.invalidate()
+        close(fd)
+        waitUntil("両方とも閉じる") { !bench.control.hasSessions }
+    }
+
     func testAListedPrefixDoesNotAllowAPathThatClimbsOutOfIt() throws {
         let upstream = try ExternalUpstream(url: "https://api.example.com", allowedDomains: ["api.example.com"], writes: ["POST /auth/*"])
         for path in ["/auth/../orders", "/auth/%2e%2E/orders", "/auth/..%2Forders", "/auth/..%5corders", "/auth/..\\orders", "/auth/..;a=1/orders", "/auth/./x", "/auth/.."] {

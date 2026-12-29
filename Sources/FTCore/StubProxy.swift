@@ -53,6 +53,7 @@ public final class StubProxy: @unchecked Sendable {
         self.onUnreachable = onUnreachable
         self.control = control
         self.findOwner = findOwner
+        if external != nil { control.noteForwardsOutside() }
         // 0.0.0.0 の bind は、別のプロセスが 127.0.0.1 の同じポートで待っていても成功し、Simulator の通信はそちらへ行く
         if listenAddress == "0.0.0.0", listenPort != 0, Self.isAnswering(port: listenPort) { throw POSIXError(.EADDRINUSE) }
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -454,6 +455,8 @@ public final class StubProxy: @unchecked Sendable {
         }
         if let external, let head, let reason = external.refusal(method: head.method, target: head.target) {
             if let session { control.reportProblem("the relay \(reason)", to: session) }
+            // 送り主を調べるのは止めたときだけ(流すリクエストの費用は増えない)
+            else if control.hasWatchers, case .device(let device, _) = owner(of: client) { control.reportProblem("the relay \(reason)", on: device) }
             onUnreachable("\(reason); the app got 403")
             Self.write(client, Self.response(status: 403, body: "fleetest: \(reason)", head: head))
             return linger(client)

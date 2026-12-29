@@ -65,6 +65,8 @@ public struct StubExchange: Codable, Sendable, Equatable {
 
 enum StubRequest: Codable, Equatable {
     case open(device: StubDevice)
+    /// 代役を宣言していない間も、`forwardWrites` に無くて送らなかった書き込みを知らせてもらう(`problem` で届く)。何度送ってもよい
+    case watch(device: StubDevice)
     case add(StubRule)
     case addFake(StubFake)
     case clear
@@ -84,6 +86,8 @@ struct StubResponse: Codable, Equatable {
     /// `push` が当たった、つながっている接続の数と、そのうち書けた数
     var open: Int?
     var pushed: Int?
+    /// `watch` への答え。true = 外部のサーバーへ流す中継がある
+    var isWatching: Bool?
 }
 
 /// 中継がシナリオに処理を頼む1回

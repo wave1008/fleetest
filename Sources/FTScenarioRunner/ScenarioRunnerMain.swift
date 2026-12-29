@@ -739,6 +739,10 @@ struct RunScenario: AsyncParsableCommand {
             core.runMemo = deviceSession.runMemo
             core.runSetUpDevice = deviceSession.runSetUpDevice
             core.stubs.configure(deviceSession.stubs)
+            // 片付けだけの子はシナリオの外(残っているアプリの通信で片付けを打ち切らない)
+            if !deviceTeardownOnly, !afterAllOnly, let reason = core.stubs.watchRefusedWrites() {
+                ConsoleOut.err("⚠️ writes kept from the external server (forwardTo) cannot be reported in this scenario: \(reason)")
+            }
             core.fakesEnabled = deviceSession.fakesEnabled
             core.runBeforeAll = deviceSession.runBeforeAll
             core.runLocks.configure(handoff: deviceSession, scenarioID: scenarioID,

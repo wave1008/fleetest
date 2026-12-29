@@ -260,10 +260,9 @@ x-fleetest-fakes:
 ```
 
 In `forwardWrites`, list the requests that may change data on the external server, written as in `stub`. GET, HEAD and OPTIONS
-are sent without being listed. Any other request that is not in `forwardWrites` is not sent: the app gets a 403, and a scenario
-that uses `stub`, `fake` or `recordRequests` fails. This keeps test orders and the like out of a server you share with others.
+are sent without being listed. Any other request that is not in `forwardWrites` is not sent: the app gets a 403 and the scenario
+fails, whether or not it uses `stub` or `fake`. This keeps test orders and the like out of a server you share with others.
 List only what the test needs, such as signing in.
-Requests sent before the scenario's first `stub`, `fake` or `recordRequests` line only get the 403 and a warning; they do not fail the scenario.
 
 Then allow that server in `~/.config/fleetest/config.json` on the Mac that runs the tests. Without it, starting the services
 fails. **Do not write a production server.** Reads you do not replace and the requests listed in
@@ -289,6 +288,10 @@ security configuration, on iOS with `NSAllowsLocalNetworking`). Leave the settin
   certificate authority, add its certificate to the keychain and trust it.
 - `forwardWrites` also applies to `request.forward()` in a `stub` block and to a `stub` with only `delaySeconds`.
   When a block calls `request.forward()` for a request that is not listed, the app gets a 500 and the scenario fails.
+- A write that is not sent fails the scenario running on that device at that moment. If the app sends it late, after its scenario
+  has ended, the next scenario on the device can fail instead. When no scenario is running on the device, or the sender is unknown
+  (a physical device, or an Emulator fleetest cannot tell apart), the app gets the 403 and only a warning
+  is shown, once per request.
 - `forwardWrites` does not look at the request body. For an API that reads with POST, such as GraphQL, listing its path also lets
   writes through. A write whose path has a `.` or `..` segment is not sent even when it matches `forwardWrites`. An API that writes with GET, and WebSocket messages after the connection opens, are not stopped.
 - When the real server cannot be reached or closes the connection without a response, the app gets a 502 and a warning shows the reason. When a `stub` block uses

@@ -294,7 +294,7 @@
 
 ### stub, clearStubs
 - [compose.yaml に書いたサーバーだけが対象](../commands/stub_ja.md#注意点) — 外部のサーバーには `forwardTo` を書き、アプリの接続先を変更します。
-- [forwardTo を書くと、差し替えていない読み取りと forwardWrites のリクエストは外部のサーバーに届く](../commands/stub_ja.md#注意点) — テスト用のサーバーだけを書きます。`fake` に指定したパスも、`fake` の行より前とシナリオの後は同じです。GET・HEAD・OPTIONS 以外で `forwardWrites` に無いリクエストは送られず、403 が返ります(`stub`・`fake`・`recordRequests` を使っているシナリオは失敗します)。
+- [forwardTo を書くと、差し替えていない読み取りと forwardWrites のリクエストは外部のサーバーに届く](../commands/stub_ja.md#注意点) — テスト用のサーバーだけを書きます。`fake` に指定したパスも、`fake` の行より前とシナリオの後は同じです。GET・HEAD・OPTIONS 以外で `forwardWrites` に無いリクエストは送られず、403 が返ってシナリオが失敗します。前のシナリオのアプリが遅れて送った分で、次のシナリオが失敗することがあります。実機や見分けられない Emulator から送られた分は、警告だけです。
 - [本物のサーバーのデータはデバイスごとに分かれない](../commands/stub_ja.md#注意点) — 並列に実行すると互いの注文やカートが混ざります。シナリオごとに新しいアカウントを作るか、`fake` で処理します。
 - [stub は実機で使えない](../commands/stub_ja.md#注意点) — iOS Simulator と Android Emulator だけです。実機を含む run では `@ExcludesDevice(.physical)` を付けます。
 - [stub はリクエストが出る操作より前に書く](../commands/stub_ja.md#注意点) — 後に書くと本物の応答のまま緑になることがあります。使われなかった指定は警告だけです。

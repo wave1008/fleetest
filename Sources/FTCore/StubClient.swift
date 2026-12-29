@@ -1,5 +1,6 @@
 // StubClient.swift
-// シナリオのプロセス側。最初の `stub` / `fake` / `recordRequests` でつなぎ、シナリオの終わりまで1本の接続を持つ(閉じると宣言が消える)。
+// シナリオのプロセス側。シナリオの始め(外部のサーバーへ流す中継があるとき)か、最初の `stub` / `fake` / `recordRequests` でつなぎ、
+// シナリオの終わりまで1本の接続を持つ(閉じると宣言が消える)。
 // 宣言・報告は DSL スレッドから。中継からの問い合わせ(加工のブロック・fake の処理)は、1回ごとに別のスレッドで動かす
 // (1つの処理が待っていても、他のリクエストと DSL スレッドを止めない)。
 
@@ -14,6 +15,8 @@ public final class StubScenarioState: Sendable {
     private struct State {
         var access: StubAccess = .unavailable(reason: StubAccess.notRunning)
         var link: Link?
+        var isOpen = false
+        var isWatching = false
         var handlers: [Int: Handler] = [:]
         var fakes: [StubFake] = []
         var nextHandler = 1
@@ -34,7 +37,28 @@ public final class StubScenarioState: Sendable {
     public func configure(_ access: StubAccess) { state.withLock { $0.access = access } }
 
     /// 記録が始まっているか(`stub` / `fake` / `recordRequests` のどれかを呼んだ)
-    public var isOpen: Bool { state.withLock { $0.link != nil } }
+    public var isOpen: Bool { state.withLock { $0.isOpen } }
+    /// 送らなかった書き込みの知らせを受けているか(`watchRefusedWrites`)
+    public var isWatching: Bool { state.withLock { $0.isWatching } }
+
+    /// 代役を宣言しないシナリオでも、`forwardWrites` に無くて送られなかった書き込みを `takeEvents` の problems で受け取る。
+    /// 外部のサーバーへ流す中継が無い・動いていないなら何もしない。もう受けているときは、それまでの知らせが届き終えたことの確認になる(1本の接続の順)。
+    /// 戻り値 = 受け取れない理由
+    public func watchRefusedWrites() -> String? {
+        guard case .socket(_, let device) = state.withLock({ $0.access }) else { return nil }
+        let wasWatching = isWatching
+        guard connect() == nil else { return nil }
+        switch exchange(.watch(device: device)) {
+        case .success(let response):
+            state.withLock { $0.isWatching = response.isWatching ?? false }
+            if !isWatching, !isOpen { close() }
+            return nil
+        case .failure(let error):
+            // 受けていた後に切れたなら、届いている知らせを呼び手が読む
+            if !isOpen, !wasWatching { close() }
+            return error.message
+        }
+    }
 
     // MARK: 宣言(失敗の理由は英語。nil = 効いた)
 
@@ -118,7 +142,7 @@ public final class StubScenarioState: Sendable {
     /// 中継との接続を終える(宣言が消え、代役が応えている途中の通信は切れる)
     public func close() {
         state.withLock { state in
-            defer { state.link = nil }
+            defer { state.link = nil; state.isOpen = false; state.isWatching = false }
             return state.link
         }?.close()
     }
@@ -167,9 +191,23 @@ public final class StubScenarioState: Sendable {
     }
 
     private func open() -> String? {
+        guard case .socket(_, let device) = state.withLock({ $0.access }) else { return connect() }
+        // 見張っている間に切れた接続はつなぎ直さない(起動し直した中継は、その間に止めた書き込みを知らない = 誤った緑になる)
+        if let reason = connect() { return reason }
+        if case .failure(let error) = exchange(.open(device: device)) {
+            if !isWatching { close() }
+            return error.message
+        }
+        state.withLock { $0.isOpen = true }
+        return nil
+    }
+
+    /// もうつながっていれば何もしない
+    private func connect() -> String? {
+        if state.withLock({ $0.link != nil }) { return nil }
         switch state.withLock({ $0.access }) {
         case .unavailable(let reason): return reason
-        case .socket(let path, let device):
+        case .socket(let path, _):
             guard let fd = try? UnixSocket.connect(path: path, closeOnExec: true) else { return StubAccess.notRunning }
             // 数えるのは受けた時(読むスレッド): 処理のスレッドで数えると、動き出す前に届いた報告の返事が「動いているブロックは無い」と読む
             let link = Link(descriptor: fd, onCallArrived: { [weak self] in
@@ -182,10 +220,6 @@ public final class StubScenarioState: Sendable {
                 self?.state.withLock { $0.exchanges.append(exchange) }
             }, onProblem: { [weak self] message in self?.addProblem(message) })
             state.withLock { $0.link = link }
-            if case .failure(let error) = exchange(.open(device: device)) {
-                close()
-                return error.message
-            }
             return nil
         }
     }
