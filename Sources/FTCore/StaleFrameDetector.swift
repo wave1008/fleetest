@@ -6,14 +6,35 @@
 import Foundation
 
 public enum StaleFrameDetector {
-    /// 1回分の観測(画像ハッシュ×木指紋)。呼び出し側が次回比較用に保持する
+    /// 木をどのブリッジから読んだか。**同じ画面でも出どころが違えば要素数・型・枠が違う**ので、指紋は同じ出どころ同士だけで比べる
+    public enum TreeSource: Hashable, Sendable {
+        /// 主ドライバ(inapp-boost モードなら in-app)
+        case main
+        /// inapp-boost モードが XCUITest へ照会した木
+        case xcuitest
+        /// 主ドライバが WebView の画面を画面ごと XCUITest へ委譲した木。**主ドライバの木に WebView が居て、中身を読めなかった**ことを含意する
+        case delegated
+
+        /// 主ドライバの snapshot の出どころ(WebView の委譲は主ドライバの中で XCUITest の木に替わる)。
+        /// XCUITest へ直接照会した木には使わない(木は自分の出どころを名乗らない。照会した側が `.xcuitest` を渡す)
+        public init(ofMainDriver snapshot: SnapshotResponse) {
+            let delegated = [WebViewPath.delegated, WebViewPath.delegatedEmpty]
+            self = snapshot.webViewPath.map(delegated.contains) == true ? .delegated : .main
+        }
+    }
+
+    /// 1つの絵の観測(画像ハッシュ×出どころごとの木指紋)。呼び出し側が次回比較用に保持する
     public struct Record: Equatable, Sendable {
         public let imageHash: Int
-        public let treeFingerprint: Int
+        /// **この絵と組で観測した**木の指紋だけ(絵が変わったら捨てる = 前の画面の木と比べない)
+        public let treeFingerprints: [TreeSource: Int]
+        /// この絵と組で最後に観測した主ドライバの画面に WebView が居たか(`.main` と `.delegated` は木を比べられないが、これは比べられる)。未観測は nil
+        public let mainShowsWebView: Bool?
 
-        public init(imageHash: Int, treeFingerprint: Int) {
+        public init(imageHash: Int, treeFingerprints: [TreeSource: Int], mainShowsWebView: Bool?) {
             self.imageHash = imageHash
-            self.treeFingerprint = treeFingerprint
+            self.treeFingerprints = treeFingerprints
+            self.mainShowsWebView = mainShowsWebView
         }
     }
 
@@ -48,16 +69,26 @@ public enum StaleFrameDetector {
     }
 
     /// 判定+記録更新を1関数に閉じる。isStale = previous があり、画像がバイト同一なのに
-    /// 木指紋が変化したとき。**呼び出し側は返った record を必ず保存すること** —— ここで指紋を
+    /// **同じ出どころの**木指紋が変化したときか、主ドライバの画面に WebView が現れた・消えたとき(出どころが替わっただけの回は、その出どころの基準を置くだけ)。**呼び出し側は返った record を必ず保存すること** —— ここで指紋を
     /// 新しい木へ更新するため、同じ凍結フレームへの注記は最初の1回だけになる(意図した設計。
     /// 記録を更新しない案は、静止画面の連写で木の自然な揺れを拾い誤検知を積む)
-    public static func judge(png: Data, elements: [ElementInfo],
+    public static func judge(png: Data, elements: [ElementInfo], treeSource: TreeSource,
                              previous: Record?) -> (record: Record, isStale: Bool) {
-        let record = Record(imageHash: hashBytes(png), treeFingerprint: treeFingerprint(of: elements))
-        let isStale = previous.map {
-            $0.imageHash == record.imageHash && $0.treeFingerprint != record.treeFingerprint
-        } ?? false
-        return (record, isStale)
+        let imageHash = hashBytes(png)
+        let fingerprint = treeFingerprint(of: elements)
+        let comparable = previous?.imageHash == imageHash ? previous : nil
+        var fingerprints = comparable?.treeFingerprints ?? [:]
+        let showsWebView: Bool? = switch treeSource {
+        case .main: elements.contains { $0.type == "webView" }
+        case .delegated: true
+        case .xcuitest: nil
+        }
+        let treeChanged = fingerprints[treeSource].map { $0 != fingerprint } ?? false
+        let webViewChanged = showsWebView.flatMap { now in comparable?.mainShowsWebView.map { $0 != now } } ?? false
+        if webViewChanged { fingerprints = [:] }   // どれも前の画面の木
+        fingerprints[treeSource] = fingerprint
+        return (Record(imageHash: imageHash, treeFingerprints: fingerprints,
+                       mainShowsWebView: showsWebView ?? comparable?.mainShowsWebView), treeChanged || webViewChanged)
     }
 
     /// 一度古いと判定した絵(`knownStaleImageHash`)と**バイト同一の絵はまだ古い**。`judge` は記録を新しい木へ

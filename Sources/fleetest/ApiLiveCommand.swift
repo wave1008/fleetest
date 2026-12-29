@@ -1325,7 +1325,7 @@ struct ApiLiveServe: AsyncParsableCommand {
                                identifier: $0.identifier, value: $0.value, frame: $0.frame,
                                marks: SnapshotRenderer.stateMarks($0))
             }
-            let notes = await staleFrameTracker.staleNotes(png: png, elements: snap.elements)
+            let notes = await staleFrameTracker.staleNotes(png: png, elements: snap.elements, treeSource: .init(ofMainDriver: snap))
                 + runnerHealth.takeNotes()
             await screenMemo.note(snap.screen)
             await screenMemo.noteSnapshot(snap)
@@ -1436,8 +1436,8 @@ actor LiveStaleFrameTracker {
 
     /// isStale なら利用者向けの注記を1件だけ返す(無ければ空配列)。呼ぶたびに記録を今回分へ
     /// 更新する(StaleFrameDetector.judge と同じ契約 = 同じ凍結フレームへの注記は最初の1回だけ)
-    func staleNotes(png: Data, elements: [ElementInfo]) -> [String] {
-        let (record, isStale) = StaleFrameDetector.judge(png: png, elements: elements, previous: previous)
+    func staleNotes(png: Data, elements: [ElementInfo], treeSource: StaleFrameDetector.TreeSource) -> [String] {
+        let (record, isStale) = StaleFrameDetector.judge(png: png, elements: elements, treeSource: treeSource, previous: previous)
         previous = record
         guard isStale else { return [] }
         return ["this screenshot may be stale: the element tree changed since the previous"

@@ -120,6 +120,7 @@ enum Tags {
     static let btnOpenJump = "btn_open_jump"
     static let txtJumpSelected = "txt_jump_selected"
     static let listJump = "list_jump"
+    static let btnHoldScroll = "btn_hold_scroll"
     static let jumpRowCount = 12
     static func jrow(_ n: Int) -> String { String(format: "jrow_%02d", n) }
     static func jrowLabel(_ n: Int) -> String { String(format: "跳 %02d", n) }
@@ -148,6 +149,7 @@ enum Tags {
     static let btnOverlayAction = "btn_overlay_action"
     static let btnOverlayClose = "btn_overlay_close"
     static let btnShowBanner = "btn_show_banner"
+    static let btnShowTallBanner = "btn_show_tall_banner"
     static let txtBannerTitle = "txt_banner_title"
     static let btnBannerClose = "btn_banner_close"
     static let txtAutoDialog = "txt_auto_dialog"

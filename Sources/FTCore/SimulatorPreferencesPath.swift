@@ -13,8 +13,9 @@ public enum SimulatorPreferencesPath {
             && !name.unicodeScalars.contains { $0 == "/" || $0.value < 0x20 || $0.value == 0x7f }
     }
 
-    /// 絶対パスで、`.`・`..`・空の要素(`//`)を含まないか。**判定は実体で見るが、撃つのは渡された文字列のまま** —— 正規化は `..` を
-    /// 文字の上で畳んでから実体を見るので、symlink と `..` を組み合わせると判定と実際の行き先が食い違う(仲介をすり抜けてホストの設定に届く)
+    /// 絶対パスで、`.`・`..`・空の要素(`//`)を含まないか。正規化は `..` を
+    /// 文字の上で畳んでから実体を見るので、symlink と `..` を組み合わせると判定と実際の行き先が食い違う(仲介をすり抜けてホストの設定に届く。
+    /// 仲介は置き場を実体へ固定して実行するが、消させるドメインを集める側は渡された文字列のまま使う)
     public static func hasOnlyPlainComponents(_ path: String) -> Bool {
         guard path.hasPrefix("/") else { return false }
         return !path.dropFirst().split(separator: "/", omittingEmptySubsequences: false).contains { $0.isEmpty || $0 == "." || $0 == ".." }

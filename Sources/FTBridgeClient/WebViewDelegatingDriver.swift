@@ -153,7 +153,9 @@ public final class WebViewDelegatingDriver: AppDriver {
         // 378ms になる)。読めないのは JS 無効・評価失敗・未ロード・旧 dylib のとき。
         // **判定は web フラグ**(幾何だと WebView と同じ矩形の interop 容器を中身と誤認する)
         guard inapp.elements.contains(where: { $0.type == Self.webViewType }),
-              !inapp.elements.contains(where: { $0.web == true }) else {
+              !inapp.elements.contains(where: { $0.web == true }),
+              // DOM は読めたが手前の窓に全部覆われて落ちたページがある木は委譲しない(XCUITest の木は覆われた要素を戻す)
+              inapp.coveredWebViews == nil else {
             // WebView 画面を離れた / in-app で読めている。webViewPath がブリッジの自己申告
             // (ホストはフレームワーク固有の知識を持たない) — "dom-interop" なら操作だけ座標で
             // XCUITest へ回すモードに入る。それ以外(nil/"dom")は通常どおり primary 一本

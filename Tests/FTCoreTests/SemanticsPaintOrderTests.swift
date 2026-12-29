@@ -366,7 +366,7 @@ final class SemanticsPaintOrderExecutorTests: XCTestCase {
     }
 
     private func evidence(_ target: ElementInfo, _ elements: [ElementInfo]) -> VisibilityEvidence {
-        VisibilityEvidence(element: target, expectedText: target.label ?? "", elements: elements, screen: screen,
+        VisibilityEvidence(element: target, expectedText: target.label ?? "", elements: elements, treeSource: .main, screen: screen,
                            keyboardShown: false, looseMatch: false, expectedIsUserText: false, perStepGuard: nil, app: nil)
     }
 
@@ -480,7 +480,7 @@ final class SemanticsPaintOrderExecutorTests: XCTestCase {
         driver.semanticsOrderAnswer = SemanticsOrderResponse(dump: nil, nodes: nil, reason: "no-vm-service")
         let executor = StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(), uiFramework: .flutter)
         func evidence(_ elements: [ElementInfo]) -> VisibilityEvidence {
-            VisibilityEvidence(element: row, expectedText: "row", elements: elements, screen: screen, keyboardShown: false,
+            VisibilityEvidence(element: row, expectedText: "row", elements: elements, treeSource: .main, screen: screen, keyboardShown: false,
                                looseMatch: false, expectedIsUserText: false, perStepGuard: nil, app: "com.example.release")
         }
         _ = await executor.coveredInPaintRanks(evidence([row, sheet]))

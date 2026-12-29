@@ -856,7 +856,7 @@ extension StepExecutor {
             return .focusedVisiblePart(element: found, snapshot: current, note: head + " — the tree marks no field as focused, so the bridge"
                 + " taps the target's visible part above the keyboard and confirms focus moved to it before acting")
         }
-        try await tapper.tap(x: visible.centerX, y: visible.centerY)
+        let fellBack = try await tapPoint(x: visible.centerX, y: visible.centerY, via: tapper).map { "; \($0)" } ?? ""
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
         start = clock.now
         let after: SnapshotResponse
@@ -881,7 +881,7 @@ extension StepExecutor {
         if retapsFocusedField, !inAppLeavesFocusedFieldReachable(found, keyboard: keyboard, elements: after.elements) {
             return .refused("\(head) — tapped its visible part above the keyboard and focus moved to it, but the bridge would tap the field again at a point under the keyboard (\(nothing))")
         }
-        return .focusedVisiblePart(element: found, snapshot: after, note: head + " — tapped its visible part above the keyboard and confirmed focus moved to it")
+        return .focusedVisiblePart(element: found, snapshot: after, note: head + " — tapped its visible part above the keyboard and confirmed focus moved to it" + fellBack)
     }
 
     /// **窓がキーボードの上へ縮んで、下の要素が木から消えている**(Android の adjustResize)ときの解決。Android は

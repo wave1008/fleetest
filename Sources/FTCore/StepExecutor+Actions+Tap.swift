@@ -310,24 +310,24 @@ extension StepExecutor {
         if let kbVisible = keyboardVisiblePartTap {
             // キーボードを閉じられず、上端だけが見えている。中心はキーボードの下なので見えている部分を撃つ
             bandAdvisoryIfNotCleared()
-            try await actingDriver.tap(x: kbVisible.centerX, y: kbVisible.centerY)
+            driverFallback = Self.joinNotes(driverFallback, try await tapPoint(x: kbVisible.centerX, y: kbVisible.centerY, via: actingDriver))
         } else if let coverPart = coverVisiblePartTap {
             let band = await bandClearedTap(for: coverPart, snapshot: snapshot)  // 帯の注記は押す枠・送った後で見る
             if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: coverPart, screen: snapshot.screen)) }
-            try await actingDriver.tap(x: coverPart.centerX, y: band?.y ?? coverPart.centerY)
+            driverFallback = Self.joinNotes(driverFallback, try await tapPoint(x: coverPart.centerX, y: band?.y ?? coverPart.centerY, via: actingDriver))
             if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
         } else if let visible = TapTargetGeometry.visibleTapRect(for: element, in: snapshot.elements,
                                             inferring: step.containerInference ?? true,
                                             scale: driver.pointScale) {
             let band = await bandClearedTap(for: visible, snapshot: snapshot)
             if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: visible, screen: snapshot.screen)) }
-            try await actingDriver.tap(x: visible.centerX, y: band?.y ?? visible.centerY)
+            driverFallback = Self.joinNotes(driverFallback, try await tapPoint(x: visible.centerX, y: band?.y ?? visible.centerY, via: actingDriver))
             driverFallback = Self.joinNotes(driverFallback, "tapped the visible part (the reported frame's centre falls outside its container)")
             if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }
         } else if let band = await bandClearedTap(for: element.frame, snapshot: snapshot) {
             // ref で撃つと frame の中心(帯の中)を押すので座標で撃つ
             adviseTarget(await occlusionAdvisoryNoted(for: element, in: snapshot))
-            try await actingDriver.tap(x: element.frame.centerX, y: band.y)
+            driverFallback = Self.joinNotes(driverFallback, try await tapPoint(x: element.frame.centerX, y: band.y, via: actingDriver))
             driverFallback = Self.joinNotes(driverFallback, band.note)
         } else {
             // 寄せずに frame の中心を撃つ = 座標に依るチェーンが言える経路。
@@ -367,7 +367,7 @@ extension StepExecutor {
                 let band = await bandClearedTap(for: clear, snapshot: snapshot)
                 if band == nil { bandAdvisoryIfNotCleared(); adviseTarget(await bottomBandWholeAdvisory(for: clear, screen: snapshot.screen)) }
                 traceTapPointStack(target: element, point: (x: clear.centerX, y: band?.y ?? clear.centerY), in: snapshot)
-                try await actingDriver.tap(x: clear.centerX, y: band?.y ?? clear.centerY)
+                driverFallback = Self.joinNotes(driverFallback, try await tapPoint(x: clear.centerX, y: band?.y ?? clear.centerY, via: actingDriver))
                 driverFallback = Self.joinNotes(driverFallback, "touched the part of the target outside \(name), whose text"
                     + " (\"\(drawnCover.text)\") the screen shows over the target's centre")
                 if let band { driverFallback = Self.joinNotes(driverFallback, band.note) }

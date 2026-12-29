@@ -1854,14 +1854,14 @@ extension StepExecutor {
         var tried: [String] = []
         if let point {
             var start = clock.now
-            try await driver.tap(x: point.x, y: point.y)
+            let fellBack = try await tapPoint(x: point.x, y: point.y, via: driver)
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             let place = "(\(Int(saturating: point.x)), \(Int(saturating: point.y))) above the keyboard"
             let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
             if !KeyboardWait.isShown(after) {
-                var notes = ["closed the keyboard by tapping \(place)"
+                var notes = [fellBack, "closed the keyboard by tapping \(place)"
                     + (unconfirmed ? " (this bridge cannot check for a status bar or another window there; chosen from"
-                        + " the tree only)" : "")]
+                        + " the tree only)" : "")].compactMap { $0 }
                 // 消えた要素の判定は `elementsGoneAfterKeyboardClose` の1か所(入力補助のバー・欄の飾りはキーボードと一緒に消えるのが正当)
                 let vanished = Self.allElementsGoneAfterKeyboardClose(keyboard: keyboard, before: before, after: after)
                 if !vanished.isEmpty {
@@ -1896,13 +1896,13 @@ extension StepExecutor {
         if let done {
             let x = done.frame.centerX, y = done.frame.centerY
             let start = clock.now
-            try await doneDriver.tap(x: x, y: y)
+            let fellBack = try await tapPoint(x: x, y: y, via: doneDriver).map { "; \($0)" } ?? ""
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             let after = try await awaitKeyboardClosed(within: Self.keyboardCloseAfterTapWaitSeconds, phase: &phase)
             if !KeyboardWait.isShown(after) {
                 let why = tried.isEmpty ? lastReason : tried.joined(separator: "; ")
                 return .closed(note: "closed the keyboard by tapping the Done button of its toolbar at (\(Int(saturating: x)), \(Int(saturating: y)))"
-                    + (why.isEmpty ? "" : " (\(why))"), after: after, touchedScreen: true)
+                    + (why.isEmpty ? "" : " (\(why))") + fellBack, after: after, touchedScreen: true)
             }
             tried.append("tapping the Done button of the keyboard's toolbar did not close it")
         }

@@ -770,6 +770,12 @@ public enum DriverError: Error, LocalizedError {
         return status == 501 || (status == 404 && body.hasPrefix("not found:"))
     }
 
+    /// 501 のうち、アプリが今だけスクロールを止めている一覧の断りか(ブリッジの能力ではないので、以後の送りまで XCUITest へ固定しない)
+    static func isScrollHeldByApp(_ error: Error) -> Bool {
+        guard case .badResponse(501, let body)? = error as? DriverError else { return false }
+        return body.hasPrefix(BridgeAPI.scrollHeldPrefix)
+    }
+
     /// ブリッジが「アクティブウィンドウの a11y 根が無い」と申告した応答か。
     /// **status と宣言した本文接頭辞で見る**(自由文の一致ではない。接頭辞は
     /// AndroidRunner/src/com/example/ftbridge/BridgeRouter.java の NO_ACTIVE_WINDOW_ROOT と同期

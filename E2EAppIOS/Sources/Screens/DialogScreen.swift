@@ -37,6 +37,11 @@ struct DialogScreen: View {
                 OverlayWindow.showBanner(after: 1.5)
             }
             TaggedText(tag: Tags.txtOverlayResult, text: "overlay=\(overlayResult)")
+            TaggedButton(tag: Tags.btnShowTallBanner, label: "縦に長いバナー") {
+                Prefs.setString("overlay_result", "none")
+                overlayResult = "none"
+                OverlayWindow.showBanner(after: 1.5, tall: true)
+            }
         }
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             // 別ウィンドウ側の結果を拾う(窓を跨ぐので状態は Prefs 経由)

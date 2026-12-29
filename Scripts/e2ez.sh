@@ -118,6 +118,18 @@ if [ "$SERVE_ONLY" = 1 ]; then
   exit
 fi
 
+# モードの指定は iOS だけを回す(Android にモードの選択肢は無い。理由は Scripts/e2e.sh の同じ箇所)
+if [ "$IOS_MODE_ONLY" = 1 ] && [ "$RUN_IOS" = 0 ]; then
+  echo "❌ --ios-inapp-boost / --ios-xcuitest と --android は併記できません(前者は iOS だけを回します)" >&2
+  exit 2
+fi
+if [ "$IOS_MODE_ONLY" = 1 ]; then
+  RUN_ANDROID=0
+fi
+# shellcheck source=e2e-scope.sh
+. "$ROOT/Scripts/e2e-scope.sh"
+require_runnable_scope
+
 # 抑制は実際にデバイスを回すこの機械で(--on は上で向こうの e2ez.sh へ丸ごと渡しているので、ここは向こうで動く)。
 # HUP = 手元の ssh -tt が切れたとき
 # shellcheck source=crash-dialog.sh
@@ -129,15 +141,6 @@ trap '{ ! command -v sut_build_unlock >/dev/null || sut_build_unlock; }; web_sto
 crash_dialog_suppress
 # 配信を張ったままなら警告だけ出す(止めない。--on なら向こうの機械の配信ヘルパーを見る)
 [ "$BUILD_ONLY" = 1 ] || python3 "$ROOT/Scripts/streaming_check.py"
-
-# モードの指定は iOS だけを回す(Android にモードの選択肢は無い。理由は Scripts/e2e.sh の同じ箇所)
-if [ "$IOS_MODE_ONLY" = 1 ] && [ "$RUN_IOS" = 0 ]; then
-  echo "❌ --ios-inapp-boost / --ios-xcuitest と --android は併記できません(前者は iOS だけを回します)" >&2
-  exit 2
-fi
-if [ "$IOS_MODE_ONLY" = 1 ]; then
-  RUN_ANDROID=0
-fi
 
 # 全部成功した回だけ、そのモードのブリッジ入力の digest を記録する(Scripts/e2e.sh と同じ仕組み。印は
 # `.fleetest/<bridge>-e2ez-verified` で E2E の印とは別。--on で回した回は向こうのクローンに残る)。

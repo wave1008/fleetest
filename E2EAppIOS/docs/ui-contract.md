@@ -120,7 +120,9 @@ xcuitest モードで逆走査を確かめる witness(`TestProjects/E2E-iOS/scen
   (最初の読みから `#jrow_05` が居て前向きで見つかった。2026-12-17 実測)ので、素の `UIScrollView` に行のボタンを並べている
 - **一覧が行のボタンのタッチを奪う**(`touchesShouldCancel(in:)` が true = UITableView と同じ)。素の UIScrollView のままだと、
   押してから動かすドラッグ(逆走査のゆっくりしたドラッグ)がボタンに留まり1pt も動かなかった(2026-12-17 実測)
-- inapp-boost モードの送りは慣性が無く容器の半分ずつ進むので、行を飛ばさない(この画面は xcuitest モード専用の witness)
+- inapp-boost モードの送りは慣性が無く容器の半分ずつ進むので、行を飛ばさない(逆走査の witness としては xcuitest モード専用)
+- **`#btn_hold_scroll` は一覧の `isScrollEnabled` を切る**(iOS だけ)。`setContentOffset` は止めた一覧にも効くので、ブリッジが見落とすと
+  人が届かない行まで送って緑になる(`TestProjects/E2E-iOS/scenarios/36_アプリが止めた一覧.swift`)。画面の下端に重ねて置き、容器の位置は動かさない
 - **`#btn_open_jump` は診断画面の末尾**(`#btn_late_target` の後)。CMP は `#btn_crash` 系より前だが、iOS は既存のボタン(`_disabled/93` が押す `#btn_photos_then_unlock` 等)の位置を動かさないため末尾に足した。到達は `tap("#btn_open_jump", scroll: .down)`
 
 ## ホームの `#nav_heal` / `#nav_diagnostics` は**意図して下部タブに重ねてある**

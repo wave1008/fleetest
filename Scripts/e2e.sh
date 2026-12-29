@@ -125,6 +125,9 @@ if [ "$IOS_MODE_ONLY" = 1 ] && [ "$RUN_IOS" = 0 ]; then
   echo "❌ --ios-inapp-boost / --ios-xcuitest と --android は併記できません(前者は iOS だけを回します)" >&2
   exit 2
 fi
+# shellcheck source=e2e-scope.sh
+. "$ROOT/Scripts/e2e-scope.sh"
+require_runnable_scope
 
 [ -x "$FLEETEST" ] || { echo "❌ $FLEETEST がありません(swift build --product fleetest)" >&2; exit 1; }
 if [ "$RECORD" = 1 ]; then

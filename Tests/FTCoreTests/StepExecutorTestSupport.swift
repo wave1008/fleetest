@@ -323,10 +323,13 @@ final class FakeAppDriver: AppDriver {
         semanticsOrderCalls += 1
         return semanticsOrderQueue.isEmpty ? semanticsOrderAnswer : semanticsOrderQueue.removeFirst()
     }
+    /// 座標タップが先頭から順に投げるエラー(使い切ったら成功する)
+    var coordinateTapErrors: [Error] = []
     /// 座標タップの後に呼ぶ(キーボードが閉じる形を表すのに使う)
     var afterCoordinateTap: (() -> Void)?
     func tap(x: Double, y: Double) async throws {
         coordinateTaps.append((x, y))
+        if !coordinateTapErrors.isEmpty { throw coordinateTapErrors.removeFirst() }
         afterCoordinateTap?()
     }
 

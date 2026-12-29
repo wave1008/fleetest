@@ -54,6 +54,21 @@ final class CoveredWebTextTests: XCTestCase {
         XCTAssertNotNil(cover(covered: [under], note: "1 cross-origin iframe(s)"), "覆いの申告は読めない部分があっても言える")
     }
 
+    /// 名前の無い欄は placeholder で比べる(ラベルだけだと、手前の窓に覆われた欄を XCUITest の答えで押す)
+    func testAnUnnamedFieldIsMatchedByItsPlaceholder() {
+        var field = element(2, "textField", nil, button.frame, depth: 2)
+        field.placeholder = "会員ID"
+        let web = [element(1, "webView", nil, FTRect(x: 0, y: 0, width: 400, height: 800)), field]
+        func cover(_ covered: [ElementInfo]?, shown: [ElementInfo] = []) -> ElementInfo? {
+            WebPageCover.cover(of: field, in: web, page: SnapshotResponse(
+                sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                elements: shown, truncatedCount: 0, coveredWebTexts: covered))
+        }
+        XCTAssertNotNil(cover([element(0, "textField", "会員ID", field.frame, web: true)]))
+        XCTAssertNil(cover([element(0, "staticText", "会員ID", field.frame, web: true)]), "欄の真下に隠れた同じ文字では言わない")
+        XCTAssertNil(cover(nil, shown: [element(0, "staticText", "必須", field.frame, web: true)]), "欄の上の別の文字では言わない")
+    }
+
     func testPartsTheReportDoesNotNameAreStillTaken() {
         XCTAssertNil(cover(covered: nil), "DOM で読めないだけの部品")
         XCTAssertNil(cover(covered: [element(0, "staticText", "支払い方法", button.frame, web: true)]), "別の文字")

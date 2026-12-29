@@ -758,7 +758,7 @@ public enum ScenarioSandbox {
         while true {
             if let resolved = realpath(current.path, nil) {
                 defer { free(resolved) }
-                var result = String(cString: resolved)
+                var result = withoutVolumeAlias(String(cString: resolved))
                 for component in tail.reversed() {
                     result = (result as NSString).appendingPathComponent(component)
                 }
@@ -768,6 +768,33 @@ public enum ScenarioSandbox {
             guard parent.path != current.path else { return path }
             tail.append(current.lastPathComponent)
             current = parent
+        }
+    }
+
+    /// `realpath` は `/System/Volumes/Data/private/…`(Data ボリュームの別名 = firmlink)をそのまま返す。同じフォルダが2つの綴りを持つと
+    /// 「書ける場所か」の前方一致を別名で抜けるので、カーネルが答える1つの綴りへ揃える。**フォルダにだけ聞く** ——
+    /// ハードリンクのあるファイルは別の名前が返りうる。読めなければ元のまま
+    private static func withoutVolumeAlias(_ real: String) -> String {
+        if let full = kernelPath(ofDirectory: real) { return full }
+        let ns = real as NSString
+        guard let parent = kernelPath(ofDirectory: ns.deletingLastPathComponent) else { return real }
+        return (parent as NSString).appendingPathComponent(ns.lastPathComponent)
+    }
+
+    private static func kernelPath(ofDirectory path: String) -> String? {
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        var request = attrlist()
+        request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(ATTR_CMN_FULLPATH)
+        // 応答 = 全長(UInt32)+ attrreference(参照の位置からのずれ Int32・長さ UInt32)+ 文字列
+        var buffer = [UInt8](repeating: 0, count: 12 + Int(MAXPATHLEN))
+        guard getattrlist(path, &request, &buffer, buffer.count, 0) == 0 else { return nil }
+        return buffer.withUnsafeBytes { raw in
+            let start = 4 + Int(raw.loadUnaligned(fromByteOffset: 4, as: Int32.self))
+            guard start >= 12, start < raw.count, let end = raw[start...].firstIndex(of: 0) else { return nil }
+            let full = String(decoding: raw[start..<end], as: UTF8.self)
+            return full.hasPrefix("/") ? full : nil
         }
     }
 

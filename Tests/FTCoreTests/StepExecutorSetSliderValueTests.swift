@@ -71,6 +71,30 @@ extension StepExecutorTests {
         XCTAssertNil(two.lastSliderSet)
     }
 
+    /// 帯の上のタップを in-app が 501 で断ったら(SwiftUI の自前のスライダー)、同じ点を XCUITest で押して合わせる
+    func testTrackTapsRefusedInAppGoToXCUITest() async throws {
+        let log = CallLog()
+        let frame = FTRect(x: 16, y: 459, width: 370, height: 31)
+        func tree(_ value: Int) -> [ElementInfo] {
+            [ElementInfo(ref: 1, type: "other", identifier: "slider_volume", label: nil, value: "\(value)%", placeholder: nil,
+                         enabled: true, frame: frame, depth: 1)]
+        }
+        let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [tree(50)])
+        let xcuitest = FakeAppDriver(name: "xcuitest", log: log, snapshotElements: [tree(50)])
+        primary.sliderError = DriverError.badResponse(status: 501, body: "no slider-type element")
+        xcuitest.sliderError = primary.sliderError
+        primary.coordinateTapErrors = Array(repeating: DriverError.badResponse(status: 501, body: "activate did not fire"), count: 20)
+        xcuitest.afterCoordinateTap = { [unowned primary, unowned xcuitest] in
+            let x = xcuitest.coordinateTaps.last!.x
+            primary.snapshotElements = [tree(min(100, max(0, Int(((x - frame.x) / frame.width * 4).rounded()) * 25)))]
+        }
+        let executor = StepExecutor(driver: primary, typeDriver: xcuitest, isAndroid: false, tunables: RunTunables())
+        let outcome = await executor.execute(FlowStep(action: "setSliderValue", locator: FlowLocator(id: "slider_volume"), text: "75"))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(xcuitest.coordinateTaps.count, primary.coordinateTaps.count)
+        XCTAssertTrue(outcome.driverFallback?.contains("fell back to XCUITest") == true, outcome.driverFallback ?? "nil")
+    }
+
     /// どのブリッジも動かせなければ(501)帯の上のタップで合わせ、そう注記する
     func testIncapableBridgesFallToTappingAlongTheTrack() async throws {
         let log = CallLog()

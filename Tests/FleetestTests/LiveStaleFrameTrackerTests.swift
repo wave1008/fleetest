@@ -20,15 +20,15 @@ final class LiveStaleFrameTrackerTests: XCTestCase {
     /// 初回は比較材料(previous)が無いので、木がどうであれ注記は出ない
     func testFirstObservationNeverProducesANote() async {
         let tracker = LiveStaleFrameTracker()
-        let notes = await tracker.staleNotes(png: pngA, elements: [element(label: "A")])
+        let notes = await tracker.staleNotes(png: pngA, elements: [element(label: "A")], treeSource: .main)
         XCTAssertTrue(notes.isEmpty)
     }
 
     /// 画像はバイト同一なのに木が変わった → stale の注記が1件出る(凍結フレームの証拠)
     func testByteIdenticalImageWithChangedTreeProducesOneNote() async {
         let tracker = LiveStaleFrameTracker()
-        _ = await tracker.staleNotes(png: pngA, elements: [element(label: "A")])
-        let notes = await tracker.staleNotes(png: pngA, elements: [element(label: "B")])
+        _ = await tracker.staleNotes(png: pngA, elements: [element(label: "A")], treeSource: .main)
+        let notes = await tracker.staleNotes(png: pngA, elements: [element(label: "B")], treeSource: .main)
         XCTAssertEqual(notes.count, 1)
         XCTAssertTrue(notes[0].contains("stale"), notes[0])
     }
@@ -36,8 +36,8 @@ final class LiveStaleFrameTrackerTests: XCTestCase {
     /// 画像も変わっていれば通常の画面遷移(木も変わっていて当然)なので注記を出さない
     func testChangedImageIsNeverFlaggedRegardlessOfTree() async {
         let tracker = LiveStaleFrameTracker()
-        _ = await tracker.staleNotes(png: pngA, elements: [element(label: "A")])
-        let notes = await tracker.staleNotes(png: pngB, elements: [element(label: "B")])
+        _ = await tracker.staleNotes(png: pngA, elements: [element(label: "A")], treeSource: .main)
+        let notes = await tracker.staleNotes(png: pngB, elements: [element(label: "B")], treeSource: .main)
         XCTAssertTrue(notes.isEmpty)
     }
 
@@ -46,10 +46,10 @@ final class LiveStaleFrameTrackerTests: XCTestCase {
     /// 静止画面を撮り続けるだけの通常の観測まで毎回 stale と言い続けることになる)
     func testTheSameFrozenFrameIsFlaggedOnlyOnce() async {
         let tracker = LiveStaleFrameTracker()
-        _ = await tracker.staleNotes(png: pngA, elements: [element(label: "A")])
-        let first = await tracker.staleNotes(png: pngA, elements: [element(label: "B")])
+        _ = await tracker.staleNotes(png: pngA, elements: [element(label: "A")], treeSource: .main)
+        let first = await tracker.staleNotes(png: pngA, elements: [element(label: "B")], treeSource: .main)
         XCTAssertFalse(first.isEmpty)
-        let second = await tracker.staleNotes(png: pngA, elements: [element(label: "B")])
+        let second = await tracker.staleNotes(png: pngA, elements: [element(label: "B")], treeSource: .main)
         XCTAssertTrue(second.isEmpty, "同じ木・同じ絵をもう一度渡しても記録は既に更新済み")
     }
 }

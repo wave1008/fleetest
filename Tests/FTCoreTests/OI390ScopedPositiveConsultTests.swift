@@ -127,4 +127,36 @@ final class OI390ScopedPositiveConsultTests: XCTestCase {
         XCTAssertEqual("\(outcome.status)", "\(StepResult.Status.passed)")
         XCTAssertEqual(snapshots, 0)
     }
+
+    /// in-app の木で1回確かめた後、同じ絵のまま XCUITest の木で解いた要素の可視性を確かめる回: 木の出どころが違うだけなので
+    /// 絵が古いとは言わず、描かれていない文字を赤にする(古いと読むと検証を見送って緑になる)
+    func testVisibilityIsStillJudgedWhenOnlyTheTreeSourceChanged() async {
+        // 可視性検証の対象になる要素(文字の型・自然文のラベル)に替える
+        func readable(_ tree: [ElementInfo]) -> [ElementInfo] {
+            tree.map { element in
+                var copy = element
+                if element.type == "button" { copy.type = "staticText"; copy.label = "タブ\(element.identifier?.suffix(1) ?? "")" }
+                return copy
+            }
+        }
+        let inAppDriver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [readable(Self.childlessInApp)])
+        inAppDriver.screenshots = [StepExecutorTests.blankPNG]
+        let xcuitestDriver = FakeAppDriver(name: "xcuitest", log: CallLog(), snapshotElements: [readable(Self.xcuitestTree)])
+        xcuitestDriver.appForeground = true
+        let delegate = FakeVisibilityDelegate(visible: true)
+        let executor = StepExecutor(driver: inAppDriver, typeDriver: xcuitestDriver, delegate: delegate,
+                                    occlusionInkThreshold: 0, occlusionOCRMode: .off, fmVisibilityCheckEnabled: true,
+                                    isAndroid: false, tunables: RunTunables(), uiFramework: .uikit)
+        executor.launchedBundleID = "com.example.cmp"
+        let first = await executor.execute(FlowStep(assert: "exists", locator: FlowLocator(id: "stab_03"), timeout: 0.2,
+                                                    occlusionGuard: true))
+        XCTAssertEqual("\(first.status)", "\(StepResult.Status.passed)")
+        XCTAssertEqual(delegate.visibleCalls, 1)
+
+        delegate.visible = false
+        let second = await executor.execute(FlowStep(assert: "exists", locator: scoped, timeout: 0.2, occlusionGuard: true))
+        XCTAssertTrue(second.notes.contains(.scopeResolvedViaXCUITestTree), "\(second.notes)")
+        XCTAssertFalse(second.notes.contains(.staleScreenshot), "\(second.notes)")
+        guard case .failed = second.status else { return XCTFail("\(second.status) \(second.notes)") }
+    }
 }

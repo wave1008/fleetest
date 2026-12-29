@@ -224,6 +224,42 @@ enum InAppSnapshot {
         return nil
     }
 
+    /// メインで呼ぶ。WebView の載る窓より手前の窓に中心を覆われた DOM の要素を落とす(ネイティブの要素に `collect` が掛けるのと同じ判定)。
+    /// `windows` = 木に載せる窓(`FTInAppBridge.visibleWindows`)。手前の窓が無ければ何もしない
+    static func droppingCovered(_ captured: InAppWebViewDOM.Captured, webView: UIView, windows: [UIWindow])
+        -> (captured: InAppWebViewDOM.Captured, cover: FrontWindowCover?) {
+        let ordered = FTInAppBridge.backToFront(windows)
+        guard let own = webView.window, let index = ordered.firstIndex(where: { $0 === own }) else { return (captured, nil) }
+        let front = Array(ordered[(index + 1)...])
+        guard !front.isEmpty else { return (captured, nil) }
+        let tally = CoverTally()
+        let kept = captured.frames.indices.filter { index in
+            // DOM の枠は載っている窓の座標、`coveringWindow` は画面座標で受ける
+            guard let covering = coveringWindow(own.convert(captured.frames[index], to: nil as UIWindow?), by: front) else { return true }
+            tally.record(covering)
+            return false
+        }
+        guard let cover = tally.result else { return (captured, nil) }
+        var visible = captured
+        visible.elements = kept.map { captured.elements[$0] }
+        visible.frames = kept.map { captured.frames[$0] }
+        visible.parents = BridgeAPI.keptParents(parents: captured.parents, order: kept)
+        // XCUITest は覆われた要素も「押せる」と答える。申告しないと、木に無い対象の照会がそれを採って手前の窓を押す
+        visible.covered += Set(captured.frames.indices).subtracting(kept).sorted().map { index in
+            var hidden = captured.elements[index]
+            hidden.label = hidden.label ?? hidden.placeholder
+            return hidden
+        }
+        return (visible, cover)
+    }
+
+    /// 2つの集計の合算(件数は和・窓の枠は重複を除いて並べる)
+    static func merged(_ a: FrontWindowCover?, _ b: FrontWindowCover?) -> FrontWindowCover? {
+        guard let a, let b else { return a ?? b }
+        return FrontWindowCover(droppedCount: a.droppedCount + b.droppedCount,
+                                frames: a.frames + b.frames.filter { !a.frames.contains($0) })
+    }
+
     /// `clip` = 祖先のスクロール容器の枠の積(容器が無ければ nil)。容器の外に出た行は frame 上は
     /// 画面内でも実際には描かれていない(SwiftUI は行の AX ノードがホスティング view にしか辿れず、
     /// hitTest では見分けられない)ので、見えている範囲を別に運ぶ

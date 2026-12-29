@@ -69,6 +69,18 @@ final class OI390ScopedNegativeConsultTests: XCTestCase {
         XCTAssertGreaterThan(snapshots, 0)
     }
 
+    /// 中身を全部手前の窓に覆われて落とした WebView は「空に見えるだけの容器」ではない。同じ画面のほかの容器には今までどおり照会する
+    func testFullyCoveredWebViewIsNotAnEmptyScope() {
+        func childless(covered: [Int]?) -> Bool {
+            var tree = Self.snapshot([Self.element(1, id: "stab_row", type: "webView", depth: 0, kept: 0)])
+            tree.coveredWebViews = covered
+            return LocatorResolver.scopeContainerIsChildless(step, in: tree)
+        }
+        XCTAssertFalse(childless(covered: [1]))
+        XCTAssertTrue(childless(covered: nil))
+        XCTAssertTrue(childless(covered: [9]), "覆われたのは別の WebView")
+    }
+
     /// 空のスコープ + XCUITest の木にも居ない → 緑(注記で照会の結果を残す)
     func testEmptyScopeAndAbsentInXCUITestTreePasses() async {
         let (outcome, snapshots) = await run(inApp: Self.childlessInApp, xcuitest: Self.xcuitestWithoutTarget)

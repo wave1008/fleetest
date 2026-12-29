@@ -15,26 +15,26 @@ final class StaleFrameDetectorTests: XCTestCase {
 
     /// 画像・木ともに不変 → not stale
     func testUnchangedImageAndTreeIsNotStale() {
-        let baseline = StaleFrameDetector.judge(png: pngA, elements: [element()], previous: nil).record
-        let result = StaleFrameDetector.judge(png: pngA, elements: [element()], previous: baseline)
+        let baseline = StaleFrameDetector.judge(png: pngA, elements: [element()], treeSource: .main, previous: nil).record
+        let result = StaleFrameDetector.judge(png: pngA, elements: [element()], treeSource: .main, previous: baseline)
         XCTAssertFalse(result.isStale)
     }
 
     /// 画像はバイト同一なのに木が変わった → stale(凍結フレームの証拠)
     func testByteIdenticalImageWithChangedTreeIsStale() {
         let baseline = StaleFrameDetector.judge(png: pngA, elements: [element(label: "A")],
-                                                previous: nil).record
+                                                treeSource: .main, previous: nil).record
         let result = StaleFrameDetector.judge(png: pngA, elements: [element(label: "B")],
-                                              previous: baseline)
+                                              treeSource: .main, previous: baseline)
         XCTAssertTrue(result.isStale)
     }
 
     /// 画像が変わっていれば、木も変わっていても stale ではない(通常の画面遷移)
     func testChangedImageIsNeverStaleRegardlessOfTree() {
         let baseline = StaleFrameDetector.judge(png: pngA, elements: [element(label: "A")],
-                                                previous: nil).record
+                                                treeSource: .main, previous: nil).record
         let result = StaleFrameDetector.judge(png: pngB, elements: [element(label: "B")],
-                                              previous: baseline)
+                                              treeSource: .main, previous: baseline)
         XCTAssertFalse(result.isStale)
     }
 
@@ -43,19 +43,74 @@ final class StaleFrameDetectorTests: XCTestCase {
     /// 2回目は「静止画面」と区別できず not stale になる(同じ凍結フレームへの注記は最初の1回だけ)
     func testConsecutiveJudgeAfterStaleDoesNotRepeatTheStaleVerdict() {
         let baseline = StaleFrameDetector.judge(png: pngA, elements: [element(label: "A")],
-                                                previous: nil).record
+                                                treeSource: .main, previous: nil).record
         let first = StaleFrameDetector.judge(png: pngA, elements: [element(label: "B")],
-                                             previous: baseline)
+                                             treeSource: .main, previous: baseline)
         XCTAssertTrue(first.isStale)
 
         let second = StaleFrameDetector.judge(png: pngA, elements: [element(label: "B")],
-                                              previous: first.record)
+                                              treeSource: .main, previous: first.record)
         XCTAssertFalse(second.isStale)
+    }
+
+    /// 木の出どころが替わっただけの回は、中身が違っても古いと言わない。間に別の出どころを挟んでも、
+    /// 同じ出どころ同士の変化は古いと言う
+    func testTreesAreComparedOnlyWithinTheSameSource() {
+        let main = StaleFrameDetector.judge(png: pngA, elements: [element(label: "A")], treeSource: .main, previous: nil).record
+        let consulted = StaleFrameDetector.judge(png: pngA, elements: [element(label: "B")], treeSource: .xcuitest, previous: main)
+        XCTAssertFalse(consulted.isStale)
+
+        let mainAgain = StaleFrameDetector.judge(png: pngA, elements: [element(label: "A")], treeSource: .main,
+                                                 previous: consulted.record)
+        XCTAssertFalse(mainAgain.isStale)
+        XCTAssertTrue(StaleFrameDetector.judge(png: pngA, elements: [element(label: "C")], treeSource: .main,
+                                               previous: mainAgain.record).isStale)
+        XCTAssertTrue(StaleFrameDetector.judge(png: pngA, elements: [element(label: "C")], treeSource: .xcuitest,
+                                               previous: mainAgain.record).isStale)
+    }
+
+    /// 絵が変わったら、今回読まなかった出どころの指紋も捨てる(前の絵の木と比べると、普通の画面遷移を古いと言う)
+    func testAChangedImageDropsTheOtherSourcesBaseline() {
+        let first = StaleFrameDetector.judge(png: pngA, elements: [element(label: "A")], treeSource: .xcuitest, previous: nil).record
+        let moved = StaleFrameDetector.judge(png: pngB, elements: [element(label: "B")], treeSource: .main, previous: first).record
+        XCTAssertFalse(StaleFrameDetector.judge(png: pngB, elements: [element(label: "C")], treeSource: .xcuitest,
+                                                previous: moved).isStale)
+    }
+
+    /// 主ドライバの画面に WebView が現れた・消えたのに絵が同じなら古い(委譲へ替わる遷移は木どうしを比べられない)。
+    /// 同じ WebView の画面が読めたり読めなかったりする間は古いと言わない
+    func testAWebViewAppearingAcrossTheDelegationIsAScreenChange() {
+        func judge(_ type: String, _ source: StaleFrameDetector.TreeSource, _ previous: StaleFrameDetector.Record?)
+            -> (record: StaleFrameDetector.Record, isStale: Bool) {
+            StaleFrameDetector.judge(png: pngA, elements: [ElementInfo(ref: 1, type: type, identifier: nil, label: "A", value: nil,
+                placeholder: nil, enabled: true, frame: FTRect(x: 0, y: 0, width: 9, height: 9), depth: 0)],
+                treeSource: source, previous: previous)
+        }
+        let native = judge("button", .main, nil).record
+        let entered = judge("staticText", .delegated, native)
+        XCTAssertTrue(entered.isStale)
+        // 間に照会(WebView が居るかを言わない)を挟んでも覚えている
+        XCTAssertTrue(judge("staticText", .delegated, judge("button", .xcuitest, native).record).isStale)
+        XCTAssertFalse(judge("webView", .main, entered.record).isStale)
+        XCTAssertFalse(judge("staticText", .delegated, judge("webView", .main, nil).record).isStale)
+        XCTAssertTrue(judge("button", .main, judge("staticText", .delegated, nil).record).isStale)
+    }
+
+    /// WebView を XCUITest へ委譲した主ドライバの snapshot は、主ドライバの木とも照会した木とも別の出どころ
+    func testDelegatedSnapshotsAreTheirOwnSource() {
+        func source(_ path: String?) -> StaleFrameDetector.TreeSource {
+            .init(ofMainDriver: SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 1, height: 1),
+                                                 elements: [], truncatedCount: 0, webViewPath: path))
+        }
+        XCTAssertEqual(source(WebViewPath.delegated), .delegated)
+        XCTAssertEqual(source(WebViewPath.delegatedEmpty), .delegated)
+        XCTAssertEqual(source(WebViewPath.domUnread), .main)
+        XCTAssertEqual(source(nil), .main)
     }
 
     /// previous が nil(初回観測)は判定材料が無いので not stale
     func testNoPreviousRecordIsNeverStale() {
-        let result = StaleFrameDetector.judge(png: pngA, elements: [element()], previous: nil)
+        let result = StaleFrameDetector.judge(png: pngA, elements: [element()], treeSource: .main, previous: nil)
         XCTAssertFalse(result.isStale)
     }
 

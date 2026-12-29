@@ -40,7 +40,7 @@ final class DeviceStateInvalidationTests: XCTestCase {
         server.launchedBundleIDs[key] = "com.example.old"
         server.launchTimestamps[key] = Date()
         server.uiFrameworkHints[key] = UIFrameworkHint(bundleID: "com.example.old", framework: .compose)
-        server.lastScreenshots[key] = StaleFrameDetector.Record(imageHash: 1, treeFingerprint: 2)
+        server.lastScreenshots[key] = StaleFrameDetector.Record(imageHash: 1, treeFingerprints: [.main: 2], mainShowsWebView: nil)
         server.rememberedSnapshotFilters[key] = ["interactiveOnly": true]
         server.sheetRescueFutile[key] = ["fingerprint"]
         server.pendingWarnings[key] = ["stale warning"]

@@ -41,6 +41,8 @@ final class FTInAppBridge {
     /// 直近 snapshot で入力欄だった ref(`TypeReadback.isTextInput`)。frames と同じ時点で差し替える
     private var textInputRefs: Set<Int> = []
     let nodes = NSMapTable<NSNumber, AnyObject>(keyOptions: .strongMemory, valueOptions: .weakMemory)
+    /// DOM 由来の要素の ref → 載っている WKWebView(`pageTapWindow` が別のページと取り違えないため)
+    private let webOwners = NSMapTable<NSNumber, AnyObject>(keyOptions: .strongMemory, valueOptions: .weakMemory)
     // 自分のバンドルをホストと同じ規則(UIFrameworkMarkers = 共有ソース)で読む。値は AppUIFramework の rawValue。
     // 目印の無い大きな UIKit アプリは実行ファイルの全走査に数十 ms かかるので、start() で裏から先に解き
     // 最初の /status(起動直後のホストの待ち)に乗せない。裏の計算と accept ループの読みが同時に来るので、
@@ -374,6 +376,8 @@ final class FTInAppBridge {
             self.textInputRefs = Set(merged.elements.filter(TypeReadback.isTextInput).map(\.ref))
             self.nodes.removeAllObjects()
             for (ref, node) in merged.nodes { self.nodes.setObject(node, forKey: NSNumber(value: ref)) }
+            self.webOwners.removeAllObjects()
+            for (ref, webView) in merged.webOwners { self.webOwners.setObject(webView, forKey: NSNumber(value: ref)) }
         }
         return .json(SnapshotResponse(
             sessionBundleID: Bundle.main.bundleIdentifier,
@@ -392,9 +396,10 @@ final class FTInAppBridge {
             truncatedTiers: merged.truncatedTiers.isEmpty ? nil : merged.truncatedTiers,
             bulkExemptCount: merged.bulkExempt > 0 ? merged.bulkExempt : nil,
             safeAreaTop: safeAreaTop,
-            coveredByFrontWindow: base.frontWindowCover,
+            coveredByFrontWindow: merged.frontWindowCover,
             modalScope: base.modalScope,
-            coveredWebTexts: merged.coveredWebTexts.isEmpty ? nil : merged.coveredWebTexts))
+            coveredWebTexts: merged.coveredWebTexts.isEmpty ? nil : merged.coveredWebTexts,
+            coveredWebViews: merged.coveredWebViews.isEmpty ? nil : merged.coveredWebViews))
     }
 
     /// keyboardWillChangeFrame の最新値(画面座標)。nil = 非表示または不明。
@@ -514,6 +519,12 @@ final class FTInAppBridge {
         var bulkExempt: Int = 0
         /// SnapshotResponse.coveredWebTexts
         var coveredWebTexts: [ElementInfo] = []
+        /// SnapshotResponse.coveredByFrontWindow(ネイティブと DOM の合算)
+        let frontWindowCover: FrontWindowCover?
+        /// SnapshotResponse.coveredWebViews
+        var coveredWebViews: [Int] = []
+        /// DOM 由来の要素の ref → 載っている WKWebView
+        var webOwners: [Int: NSObject] = [:]
     }
 
     /// WebView コンテナの**直後**に DOM 由来の要素を差し込み、ref を採番し直す
@@ -546,11 +557,13 @@ final class FTInAppBridge {
             return MergedSnapshot(elements: base.elements, frames: base.frames,
                                   nodes: base.nodes, clips: base.clips, truncated: base.truncated, note: nil,
                                   webViewPath: nil, truncatedTiers: base.truncatedTiers,
-                                  bulkExempt: base.bulkExempt)
+                                  bulkExempt: base.bulkExempt, frontWindowCover: base.frontWindowCover)
         }
         let screen = CGRect(x: base.screen.x, y: base.screen.y,
                             width: base.screen.width, height: base.screen.height)
         var domByRef: [Int: InAppWebViewDOM.Captured] = [:]
+        var cover = base.frontWindowCover
+        var fullyCovered: Set<Int> = []
         var note: String?
         var anyInterop = false
         // **読めなかった理由を捨てない**。ここで黙ると「中身の無い WebView」と
@@ -566,7 +579,14 @@ final class FTInAppBridge {
                     ancestorClassNames: Self.ancestorClassNames(of: webView)) {
                     anyInterop = true
                 }
-                domByRef[container.ref] = captured
+                // ネイティブの要素と同じく、手前の窓に覆われた要素を落とす(JS の覆いの判定はページの中の物しか見えない)
+                let (visible, covering) = mainSync {
+                    InAppSnapshot.droppingCovered(captured, webView: webView,
+                                                  windows: self.keyWindow().map { Self.visibleWindows(keyWindow: $0) } ?? [])
+                }
+                domByRef[container.ref] = visible
+                cover = InAppSnapshot.merged(cover, covering)
+                if visible.elements.isEmpty, !captured.elements.isEmpty { fullyCovered.insert(container.ref) }
                 if note == nil { note = captured.note }
             }
         }
@@ -581,7 +601,7 @@ final class FTInAppBridge {
                                   note: Self.unreadNote(unread),
                                   webViewPath: unread.isEmpty ? nil : "dom-unread",
                                   truncatedTiers: base.truncatedTiers,
-                                  bulkExempt: base.bulkExempt)
+                                  bulkExempt: base.bulkExempt, frontWindowCover: base.frontWindowCover)
         }
         // 一部だけ読めた場合も黙らない(読めた WebView の申告に読めなかったぶんを足す)
         if let partial = Self.unreadNote(unread) {
@@ -606,6 +626,8 @@ final class FTInAppBridge {
         var frames: [Int: CGRect] = [:]
         var nodes: [Int: NSObject] = [:]
         var clips: [Int: CGRect] = [:]
+        var webOwners: [Int: NSObject] = [:]
+        var coveredWebViews: [Int] = []
         // DOM 由来の要素は z を持たない = 木に UIView でない要素が混じるので全要素 nil(塗り順は全か無か)
         let hasDOMElements = kept.contains { if case .dom = $0 { return true } else { return false } }
         let containerDepths = Dictionary(containers.map { ($0.ref, $0.depth) }, uniquingKeysWith: { first, _ in first })
@@ -637,6 +659,7 @@ final class FTInAppBridge {
             var copy: ElementInfo
             var frame: CGRect?
             var node: NSObject?
+            var owner: NSObject?
             // DOM 由来の要素は持たない(WebView 内のスクロールは AX の容器として見えない)
             var clip: CGRect?
             switch slot {
@@ -648,6 +671,7 @@ final class FTInAppBridge {
             case .dom(let container, let index):
                 copy = domByRef[container]!.elements[index]
                 frame = domByRef[container]!.frames[index]
+                owner = base.nodes[container]
                 // **WebView の子として並べる**(直後に depth + 1。ホストの WebViewDOM.insertingDOM と同じ形)。
                 // depth 0 のままだと window と同じ最上位に並び、`.webView >> …` に中身が入らないうえ、
                 // 後ろのネイティブ要素の祖先の辿りもこの要素で切れる
@@ -659,6 +683,8 @@ final class FTInAppBridge {
             elements.append(copy)
             if let frame { frames[copy.ref] = frame }
             if let node { nodes[copy.ref] = node }
+            if let owner { webOwners[copy.ref] = owner }
+            if case .base(let i) = slot, fullyCovered.contains(base.elements[i].ref) { coveredWebViews.append(copy.ref) }
             if let clip { clips[copy.ref] = clip }
         }
         // JS が上限で打ち切った WebView は1件と数える(取りこぼした数は分からないが、0 のままだと
@@ -668,7 +694,8 @@ final class FTInAppBridge {
                               truncated: base.truncated + dropped + domTruncated, note: note,
                               webViewPath: anyInterop ? "dom-interop" : "dom",
                               truncatedTiers: truncatedTiers, bulkExempt: base.bulkExempt,
-                              coveredWebTexts: containers.flatMap { domByRef[$0.ref]?.covered ?? [] })
+                              coveredWebTexts: containers.flatMap { domByRef[$0.ref]?.covered ?? [] }, frontWindowCover: cover,
+                              coveredWebViews: coveredWebViews, webOwners: webOwners)
     }
 
     /// 直近の ref の tap(叩いた要素の id・叩く直前の受け口)。ref 付きの type / clear が叩き直したとき、
@@ -764,7 +791,13 @@ final class FTInAppBridge {
                     throw InAppError(501, Self.primaryActionMenuMessage)
                 case .listShowsSwipeActions:
                     throw InAppError(501, Self.openSwipeActionsMessage)
-                case .notActivated(let clipped):
+                case .notActivated(let clipped, let refusedNodeIsView):
+                    // ref のタップと同じ断り(tapByRef の activate 不発の枝)。合成タッチを送ると何も起きないまま成功を返す
+                    if let refusedNodeIsView,
+                       AppUIFramework(rawValue: self.uiFramework)?.rejectsSyntheticTap(nodeIsView: refusedNodeIsView) == true {
+                        throw InAppError(501, "activate did not fire on the SwiftUI element at (\(Int(p.x)), \(Int(p.y))) and a synthetic"
+                            + " touch would be silently ignored; nothing was sent. inapp-boost mode hands it to the XCUITest bridge")
+                    }
                     clippedNote.text = clipped.map {
                         "\($0) contains this point but is clipped by its scroll container here (not drawn),"
                             + " so it was not activated; sent a touch to what is on screen at that point"
@@ -787,8 +820,9 @@ final class FTInAppBridge {
         case opensMenuAsPrimaryAction
         /// 要素の入ったリストにスワイプのボタンが開いている(ref のタップと同じ判定)。activate は閉じる横取りを通らないので撃たない
         case listShowsSwipeActions
-        /// clipped = 点を frame に含むが容器で切れていたため候補から外した要素のうち最小のもの(名指し用)
-        case notActivated(clipped: String?)
+        /// clipped = 点を frame に含むが容器で切れていたため候補から外した要素のうち最小のもの(名指し用)。
+        /// refusedNodeIsView = 点に届き activate が false だった(= 何も発火していない)最初の候補が UIView か。そういう候補が無ければ nil
+        case notActivated(clipped: String?, refusedNodeIsView: Bool?)
     }
 
     /// ref 指定タップ。accessibilityActivate(要素のデフォルトアクション=ボタン発火・セル選択等を
@@ -1004,8 +1038,20 @@ final class FTInAppBridge {
             }
             self.captureRenderBefore(keyWindow: keyWindow, selfRendered: selfRendered)
             guard let node = self.nodes.object(forKey: NSNumber(value: ref)) as? NSObject else {
-                // 保持ノードが無い(従来と同じく座標へ)。宛先は**いま指が当たる窓**
-                synthFallback(Self.frontmostTouchableWindow(keyWindow: keyWindow))
+                // 保持ノードが無い(DOM の要素・撮った後の再描画で解放された要素)。座標で押す。宛先は**その点で指が当たる窓**
+                do {
+                    // SwiftUI の a11y ノードには合成タッチが効かない(下の activate 不発の枝と同じ断り。ホストが今の枠を引き直す)
+                    if self.refElements[ref]?.web != true,
+                       AppUIFramework(rawValue: self.uiFramework)?.rejectsSyntheticTap(nodeIsView: false) == true {
+                        throw InAppError(501, "the element for reference [\(ref)] was released after the snapshot and a synthetic touch"
+                            + " would be silently ignored by SwiftUI; nothing was sent. inapp-boost mode hands it to the XCUITest bridge")
+                    }
+                    synthFallback(try self.pageTapWindow(ref: ref, at: self.resolvePoint(ref: ref, x: nil, y: nil))
+                        ?? Self.frontmostTouchableWindow(keyWindow: keyWindow))
+                } catch {
+                    thrown = error
+                    sem.signal()
+                }
                 return
             }
             // **合成タッチは対象が載っている窓へ撃つ**(別 UIWindow のモーダルを閉じられない
@@ -1126,7 +1172,8 @@ final class FTInAppBridge {
             if let id = FTAccessibilityIdentifier(node), !id.isEmpty { return "#\(id)" }
             return node.accessibilityLabel.map { "\"\($0)\"" } ?? "an element"
         }
-        guard let ref = choice.ref else { return .notActivated(clipped: clippedName) }
+        guard let ref = choice.ref else { return .notActivated(clipped: clippedName, refusedNodeIsView: nil) }
+        var refusedNodeIsView: Bool?
         // 同じ枠の候補は activate が false(発火しなかった)ときだけ次へ。true を返した後は撃ち直さない
         for candidate in [ref] + choice.sameAreaFallbacks {
             guard let node = nodes.object(forKey: NSNumber(value: candidate)) as? NSObject,
@@ -1134,8 +1181,9 @@ final class FTInAppBridge {
             if Self.opensMenuAsPrimaryAction(node) { return .opensMenuAsPrimaryAction }
             if Self.listShowsSwipeActions(around: node) { return .listShowsSwipeActions }
             if node.accessibilityActivate() { return .activated }
+            refusedNodeIsView = refusedNodeIsView ?? (node is UIView)
         }
-        return .notActivated(clipped: clippedName)
+        return .notActivated(clipped: clippedName, refusedNodeIsView: refusedNodeIsView)
     }
 
     /// 押すとメニューが出る部品か(`UIControl.showsMenuAsPrimaryAction`)。activate は true を返すのにメニューは出ず、座標の合成タッチでも
@@ -1464,7 +1512,7 @@ final class FTInAppBridge {
                 // 直前の tap が焦点を立てた欄は叩き直さない(CMP は焦点のある欄の2度目のタップで編集メニューを出し、残る)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    self.synthTap(window, point)
+                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? window, point)
                 }
             }
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
@@ -1556,7 +1604,7 @@ final class FTInAppBridge {
                 landedByPriorTap = self.priorTapLanded(ref: ref)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    self.synthTap(window, point)
+                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? window, point)
                 }
                 // 焦点を立てた叩きの直前の受け口(叩き直さなかったなら、焦点を立てた前の tap の記録のもの)
                 focusedFrom = landedByPriorTap ? prior?.before : before
@@ -1735,8 +1783,14 @@ final class FTInAppBridge {
                 }
             }
             var scrolled = false
+            var held: String?
             try performSettlingIfMoved { window -> Bool in
                 if let webScroll = Self.webContentScrollView(in: window, at: req.path, direction: req.direction) {
+                    // ページのスクロールを止めてある(下の UIKit 経路と同じ理由で 501)
+                    if Self.isHeldWithHiddenContent(webScroll, req.direction) {
+                        held = Self.describeScrollView(webScroll, in: window)
+                        return false
+                    }
                     // 端に達しているだけなら no-op で 200(UIKit 経路と同じ理由。501 を返すと
                     // XCUITest の実スワイプへ切り替わり、以降のジェスチャがラッチで全部 XCUITest 化する)。
                     // **動かしていないので整定も待たない**(performWithSettle の Bool 版)
@@ -1750,6 +1804,7 @@ final class FTInAppBridge {
                 scrolled = Self.scrollViaAccessibility(window, finger: req.direction)
                 return scrolled
             }
+            if let held { throw Self.heldScrollError(held) }
             guard scrolled else {
                 // 501 = このブリッジでは未対応(/terminate と同じ慣習)。409(Conflict)はキーウィンドウ
                 // 不在等の一時的競合と同じコードのため、フォールバック判定に使うと取り違える。
@@ -1806,6 +1861,12 @@ final class FTInAppBridge {
                 // 逆の向きなら同じ選び方で動く一覧がある = 端に着いているだけ。無ければ、この経路を取る一覧そのものが無い
                 let ended = Self.target(scrollViews, direction: req.direction.inContentSpace(flipX: true, flipY: true),
                                         path: req.path, centre: centre)
+                // 指の下に、アプリがスクロールを止めた一覧しか無い。本物の指なら何も動かないか、別のジェスチャ(半分開きのシートを
+                // 広げる等)が受ける。どちらかはここでは言えないので「端」とせず XCUITest の本物の払いへ回す
+                if ended == nil, let held = Self.target(scrollViews, direction: req.direction, path: req.path, centre: centre,
+                                                        eligible: Self.isHeldWithHiddenContent) {
+                    throw Self.heldScrollError(Self.describeScrollView(held, in: window))
+                }
                 swipeNote = FTSwipeDirection.inAppSwipeWithoutRoomNote(
                     ended: ended.map { Self.describeScrollView($0, in: window) },
                     candidates: scrollViews.prefix(4).map { Self.describeScrollView($0, in: window) }.joined(separator: ", "))
@@ -2131,7 +2192,7 @@ final class FTInAppBridge {
         guard let page = best, let web = page.superview else { return best }
         var view = web.hitTest(web.convert(center, from: window), with: nil)
         while let current = view, current !== page {
-            if let inner = current as? UIScrollView, inner.isScrollEnabled, hasRoom(inner, direction) { return inner }
+            if let inner = current as? UIScrollView, hasRoom(inner, direction) { return inner }
             view = current.superview
         }
         return page
@@ -2145,11 +2206,12 @@ final class FTInAppBridge {
     /// **画面のどこかの「余地のある最大の容器」へ落とさない** —— 落とすと指定と違う領域が黙って動く:
     /// 領域指定では固定の帯を横に払うとカルーセルが動き(05_スクロール S0090 scene 8)、scrollFrame 無しでも
     /// 画面中央が縦リストなのに画面下のカルーセルが動いた(XCUITest / Android は動かさない。scene 9)
-    private static func target(_ scrollViews: [UIScrollView], direction: FTSwipeDirection,
-                               path: FTSwipePath?, centre: CGPoint) -> UIScrollView? {
+    /// `eligible` = 候補の条件(既定は「動かせる」)
+    private static func target(_ scrollViews: [UIScrollView], direction: FTSwipeDirection, path: FTSwipePath?, centre: CGPoint,
+                               eligible: (UIScrollView, FTSwipeDirection) -> Bool = hasRoom) -> UIScrollView? {
         let point = path.map { CGPoint(x: $0.fromX, y: $0.fromY) } ?? centre
         let containing = scrollViews.filter { sv in
-            guard hasRoom(sv, direction), let window = sv.window else { return false }
+            guard eligible(sv, direction), let window = sv.window else { return false }
             return sv.convert(sv.bounds, to: window).contains(point)
         }
         // **指の点の当たり判定(hitTest)が入るスクロールビューを先に選ぶ**(本物の指が届く先)。面積だけで選ぶと、全面に提示したシートの一覧より
@@ -2173,8 +2235,25 @@ final class FTInAppBridge {
                                     < $1.bounds.width * $1.bounds.height })
     }
 
-    /// 指定方向へまだ動かせるか(1pt でも余地があれば真)。指の向きとスクロール方向は逆。
+    /// 指定方向へ**人の指で**まだ動かせるか。`setContentOffset` は `isScrollEnabled == false` でも効くので、止めてある一覧をここで外す
+    /// (外さないと人が届かない行まで送って緑になる)
     private static func hasRoom(_ sv: UIScrollView, _ finger: FTSwipeDirection) -> Bool {
+        sv.isScrollEnabled && hasHiddenContent(sv, finger)
+    }
+
+    /// アプリがスクロールを止めている(`isScrollEnabled == false`)のに、その向きに隠れた中身がある
+    private static func isHeldWithHiddenContent(_ sv: UIScrollView, _ finger: FTSwipeDirection) -> Bool {
+        !sv.isScrollEnabled && hasHiddenContent(sv, finger)
+    }
+
+    /// ホストは本文の接頭辞で見分ける(`DriverError.isScrollHeldByApp` = この1回だけ XCUITest へ回し、以後の送りは in-app のまま)
+    private static func heldScrollError(_ scrollView: String) -> InAppError {
+        InAppError(501, BridgeAPI.scrollHeldPrefix + " on the scroll view under the finger (\(scrollView)); nothing was moved."
+            + " inapp-boost mode hands it to the XCUITest bridge")
+    }
+
+    /// 指定方向に隠れた中身があるか(1pt でもあれば真。スクロールを止めてあるかは見ない)。指の向きとスクロール方向は逆。
+    private static func hasHiddenContent(_ sv: UIScrollView, _ finger: FTSwipeDirection) -> Bool {
         let flip = axisFlips(sv)
         let direction = finger.inContentSpace(flipX: flip.x, flipY: flip.y)
         let inset = sv.adjustedContentInset
@@ -2789,6 +2868,36 @@ final class FTInAppBridge {
             return window
         }
         return keyWindow
+    }
+
+    /// main で呼ぶ。DOM の要素(保持ノード無し)を `point`(WebView の載る窓の座標 = `convert(_:to: nil)`)で押す窓 = その要素の WebView が点に出ている窓。手前の窓か**別の WebView** が
+    /// その点のタッチを受けるなら**何も送らずに**断る(木を撮った後に湧いたバナー・同意画面のページ等。撮り直した木ではその要素は落ちている)。
+    /// DOM の要素でない・点にページが無ければ nil
+    private func pageTapWindow(ref: Int, at point: CGPoint) throws -> UIWindow? {
+        guard refElements[ref]?.web == true, let keyWindow = keyWindow() else { return nil }
+        let owner = webOwners.object(forKey: NSNumber(value: ref))
+        // 原点が (0,0) でない窓では窓の座標と画面座標がずれる。窓どうしの比較は画面座標で行う
+        let onScreen = owner?.window?.convert(point, to: nil as UIWindow?) ?? point
+        func covered(_ cover: String) -> InAppError {
+            InAppError(422, "reference [\(ref)] is under another \(cover) at the point to touch"
+                + " \(Self.describe(CGRect(origin: point, size: .zero))); nothing was sent — take a new snapshot",
+                reason: BridgeAPI.staleRefReason)
+        }
+        var front: UIWindow?
+        for window in Self.backToFront(Self.visibleWindows(keyWindow: keyWindow)).reversed() {
+            let local = window.convert(onScreen, from: nil as UIWindow?)
+            guard window.bounds.contains(local), let hit = window.hitTest(local, with: nil) else { continue }
+            var view: UIView? = hit
+            while let current = view, !(current is WKWebView) { view = current.superview }
+            if view == nil {
+                front = front ?? window
+                continue
+            }
+            guard let page = view, page === owner else { throw covered("web view") }
+            guard let front else { return window }
+            throw covered("window (\(type(of: front)) \(Self.describe(front.frame)))")
+        }
+        return nil
     }
 
     /// 窓の重なり順(奥 → 手前)。**windowLevel だけで並べない** —— 同じ階層の窓の前後は

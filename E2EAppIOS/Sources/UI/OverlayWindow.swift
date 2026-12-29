@@ -16,15 +16,16 @@ enum OverlayWindow {
 
     /// `after` 秒後に出す(非同期に湧く実物と同じく、操作の途中で現れる形を作る)
     static func show(after seconds: Double) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { present(banner: false) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { present(banner: false, tall: false) }
     }
 
     /// **画面上部だけを覆うバナー**(SDK のもう一つの定番)。
     /// 「手前の窓だけ見せる」方式との判定を分ける witness: この形では**背面は見えていなければ
     /// ならない**(バナーの下のボタンは押せる)。全画面モーダルと同じ扱いにすると、
     /// バナー1枚でアプリ本体が丸ごと木から消える
-    static func showBanner(after seconds: Double) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { present(banner: true) }
+    /// `tall` = 画面の上 4 割を覆う(別の画面の本文の一部だけを覆う形。WebView の中の見出しは覆い、下のボタンと WebView の中心は覆わない)
+    static func showBanner(after seconds: Double, tall: Bool = false) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { present(banner: true, tall: tall) }
     }
 
     static func hide() {
@@ -32,7 +33,7 @@ enum OverlayWindow {
         window = nil
     }
 
-    private static func present(banner: Bool) {
+    private static func present(banner: Bool, tall: Bool) {
         guard window == nil,
               let scene = UIApplication.shared.connectedScenes
                 .compactMap({ $0 as? UIWindowScene }).first else { return }
@@ -48,7 +49,7 @@ enum OverlayWindow {
             let host = UIHostingController(rootView: BannerCard())
             let content = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
             let topInset = scene.windows.first?.safeAreaInsets.top ?? 0
-            overlay.frame = CGRect(x: 0, y: 0, width: width, height: topInset + content)
+            overlay.frame = CGRect(x: 0, y: 0, width: width, height: tall ? scene.screen.bounds.height * 0.4 : topInset + content)
             overlay.rootViewController = host
         } else {
             overlay.rootViewController = UIHostingController(rootView: OverlayCard())

@@ -453,7 +453,7 @@ final class SliderValueTests: XCTestCase {
             driver.snapshotElements = [tree(min(100, max(0, stepped)))]
         }
         let outcome = try await SliderTapPosition.set(driver: driver, frame: frame, area: frame,
-                                                      identifier: "slider_volume", current: "50%", wanted: 75)
+                                                      identifier: "slider_volume", current: "50%", wanted: 75, tap: driver.tap(x:y:))
         XCTAssertEqual(outcome.value, "75%")
         XCTAssertTrue(driver.coordinateTaps.allSatisfy { $0.x > frame.x && $0.x < frame.x + frame.width && $0.y == frame.centerY },
                       "\(driver.coordinateTaps)")
@@ -467,7 +467,7 @@ final class SliderValueTests: XCTestCase {
                                  enabled: true, frame: frame, depth: 1)]
         let driver = FakeAppDriver(name: "d", log: log, snapshotElements: [still])
         do {
-            _ = try await SliderTapPosition.set(driver: driver, frame: frame, area: frame, identifier: "s", current: "50%", wanted: 75)
+            _ = try await SliderTapPosition.set(driver: driver, frame: frame, area: frame, identifier: "s", current: "50%", wanted: 75, tap: driver.tap(x:y:))
             XCTFail("通った")
         } catch let failure as SliderValueLoop.Failure {
             XCTAssertTrue(failure.description.contains("left the value at '50%', so it does not move this way"), failure.description)
@@ -482,7 +482,7 @@ final class SliderValueTests: XCTestCase {
         let driver = FakeAppDriver(name: "d", log: log, snapshotElements: [])
         do {
             _ = try await SliderTapPosition.set(driver: driver, frame: frame, area: frame, identifier: "slider_volume",
-                                                current: nil, wanted: 75)
+                                                current: nil, wanted: 75, tap: driver.tap(x:y:))
             XCTFail("通った")
         } catch let failure as SliderValueLoop.Failure {
             XCTAssertTrue(failure.description.contains("nothing was tapped"), failure.description)

@@ -235,16 +235,16 @@ extension StepExecutor {
         }
         // 絵が木に追いついていなければ照合しない(可視性検証と同じ判定・同じ控えを共有する)。控えが無ければ判定しない
         // = 前に検証が1度も走っていない場面(起動 → 遷移 → すぐ照合)は拾えない
-        let frame = StaleFrameDetector.judge(png: png, elements: snapshot.elements, previous: lastGuardFrameRecord)
+        let treeSource = StaleFrameDetector.TreeSource(ofMainDriver: snapshot)
+        let frame = StaleFrameDetector.judge(png: png, elements: snapshot.elements, treeSource: treeSource,
+                                             previous: lastGuardFrameRecord)
         if judgeStale, frame.isStale || StaleFrameDetector.isKnownStale(png: png, knownStaleImageHash: knownStaleGuardImageHash) {
             knownStaleGuardImageHash = frame.record.imageHash
             trace(.staleFrame, facts: ["at": "find-image", "baseline": lastGuardFrameSource].merging(
-                StaleFrameDetector.treeDiffFacts(before: lastGuardFrameElements, after: snapshot.elements)) { a, _ in a })
+                StaleFrameDetector.treeDiffFacts(before: lastGuardFrameElements[treeSource] ?? [], after: snapshot.elements)) { a, _ in a })
             throw FindImage.MatchError.staleScreenshot
         }
-        lastGuardFrameRecord = frame.record
-        lastGuardFrameSource = "find-image"
-        lastGuardFrameElements = snapshot.elements
+        storeGuardFrame(frame.record, elements: snapshot.elements, treeSource: treeSource, label: "find-image")
         knownStaleGuardImageHash = nil
         let matchStart = clock.now
         defer { phase.actionMs += DurationConversion.milliseconds(clock.now - matchStart) }

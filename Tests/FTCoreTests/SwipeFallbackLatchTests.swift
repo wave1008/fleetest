@@ -10,6 +10,8 @@ import XCTest
 private final class SwipeRecordingDriver: AppDriver {
     private(set) var plainSwipes = 0
     private(set) var pathSwipes = 0
+    /// path 無しの swipe が先頭から順に投げる 501 の本文
+    var plainRefusals: [String] = []
     let rejectsPath: Bool
 
     init(rejectsPath: Bool) { self.rejectsPath = rejectsPath }
@@ -19,6 +21,7 @@ private final class SwipeRecordingDriver: AppDriver {
             if rejectsPath { throw DriverError.badResponse(status: 501, body: "path swipe is not supported") }
             pathSwipes += 1
         } else {
+            if !plainRefusals.isEmpty { throw DriverError.badResponse(status: 501, body: plainRefusals.removeFirst()) }
             plainSwipes += 1
         }
     }
@@ -65,6 +68,21 @@ final class SwipeFallbackLatchTests: XCTestCase {
         XCTAssertEqual(fallback.pathSwipes, 1, "path 付きは XCUITest へ落ちる")
         XCTAssertEqual(primary.plainSwipes, 1, "path 無しは in-app のまま")
         XCTAssertEqual(fallback.plainSwipes, 0, "path 無しを XCUITest の実スワイプへ回した")
+    }
+
+    /// アプリが今だけ止めている一覧の断りは、その1回だけ回す(以後の払いまで慣性のある実スワイプにしない)。能力の断りは固定する
+    func testAHeldListDoesNotMoveLaterSwipesToXCUITest() async throws {
+        for (body, later) in [(BridgeAPI.scrollHeldPrefix + " on the scroll view under the finger", 1), ("nothing on this screen scrolls", 0)] {
+            let primary = SwipeRecordingDriver(rejectsPath: false)
+            primary.plainRefusals = [body]
+            let fallback = SwipeRecordingDriver(rejectsPath: false)
+            let executor = StepExecutor(driver: primary, typeDriver: fallback, isAndroid: false, tunables: RunTunables())
+            var phase = StepExecutor.PhaseAccumulator()
+            _ = try await executor.swipeWithFallback(.up, phase: &phase)
+            _ = try await executor.swipeWithFallback(.up, phase: &phase)
+            XCTAssertEqual(primary.plainSwipes, later, body)
+            XCTAssertEqual(fallback.plainSwipes, 2 - later, body)
+        }
     }
 
     /// path 付きどうしでは、2回目から in-app を経由せず直接 XCUITest へ

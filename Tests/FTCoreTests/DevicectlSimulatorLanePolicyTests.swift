@@ -91,11 +91,11 @@ final class DevicectlSimulatorLanePolicyTests: XCTestCase {
         var env = allowedEnvironment
         env["DYLD_INSERT_LIBRARIES"] = base.appendingPathComponent("link").path + "/lib.dylib"
         let argv = launch(json(env))
-        let pinned = BrokerPolicy.pinned(argv, outputDirectory: "/out", physical: false).argv
+        let pinned = BrokerPolicy.pinnedPaths(argv, physical: false)
         let rewritten = try XCTUnwrap(DevicectlPolicy.launchEnvironmentObject(pinned[pinned.count - 3]))
         XCTAssertEqual(rewritten["DYLD_INSERT_LIBRARIES"], ScenarioSandbox.canonicalPath(realDir) + "/lib.dylib")
         XCTAssertEqual(rewritten[ProcessEnvironmentKey.port], "8123")
         // 実機のレーンは触らない
-        XCTAssertEqual(BrokerPolicy.pinned(argv, outputDirectory: "/out", physical: true).argv, argv)
+        XCTAssertEqual(BrokerPolicy.pinnedPaths(argv, physical: true), argv)
     }
 }

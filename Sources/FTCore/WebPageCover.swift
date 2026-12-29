@@ -12,21 +12,24 @@ enum WebPageCover {
     static func cover(of element: ElementInfo, in tree: [ElementInfo], page: SnapshotResponse, usesReport: Bool = true) -> ElementInfo? {
         guard TapTargetGeometry.ancestors(of: element, in: tree).contains(where: { $0.type.lowercased() == "webview" }) else { return nil }
         let own = text(element)
-        guard !own.isEmpty else { return nil }
+        // 名前の無い欄は placeholder で、欄の申告(手前の窓に覆われた欄 = `InAppSnapshot.droppingCovered`)とだけ比べる。ページの中の覆いの申告は常に staticText
+        let reported = own.isEmpty ? (element.placeholder ?? "").filter { !$0.isWhitespace } : own
+        guard !reported.isEmpty else { return nil }
         let centre = (x: element.frame.centerX, y: element.frame.centerY)
         let under = !usesReport ? nil : (page.coveredWebTexts ?? []).first { other in
             let hidden = text(other)
-            return other.frame.containsClosed(x: centre.x, y: centre.y) && !hidden.isEmpty && (hidden.contains(own) || own.contains(hidden))
+            guard !own.isEmpty || other.type.lowercased() != "statictext" else { return false }
+            return other.frame.containsClosed(x: centre.x, y: centre.y) && !hidden.isEmpty && (hidden.contains(reported) || reported.contains(hidden))
         }
         // 同じ場所に同じ文字が見えてもいる(手前の面にも同じ文字がある)なら、対象はそちら
         if let under, !page.elements.contains(where: { other in
             let shown = text(other)
             return other.web == true && other.frame.containsClosed(x: centre.x, y: centre.y)
-                && !shown.isEmpty && (shown.contains(own) || own.contains(shown))
+                && !shown.isEmpty && (shown.contains(reported) || reported.contains(shown))
         }) {
             return under
         }
-        guard page.note == nil else { return nil }
+        guard page.note == nil, !own.isEmpty else { return nil }
         return page.elements.first { other in
             guard other.web == true, ["statictext", "button", "link"].contains(other.type.lowercased()), other.frame.containsClosed(x: element.frame.centerX, y: element.frame.centerY) else { return false }
             let shown = text(other)

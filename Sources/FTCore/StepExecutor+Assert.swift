@@ -127,6 +127,7 @@ extension StepExecutor {
     /// 「どの1つか」を書き手が決めているので見ない。代わりを探すのは主のロケータだけ(フォールバックは見ない)。
     /// `expectedText` = その要素で検証する文字(nil = その要素は検証の答えに合わないので見ない。文字の検証は実際の値の一致を先に見る)
     func visibleOtherMatch(of step: FlowStep, besides element: ElementInfo, in snapshot: SnapshotResponse,
+                           treeSource: StaleFrameDetector.TreeSource,
                            expectedText: (ElementInfo) -> String?,
                            phase: inout PhaseAccumulator) async throws -> ElementInfo? {
         guard let locator = step.locator, locator.index == nil, locator.relative?.isEmpty ?? true,
@@ -139,7 +140,7 @@ extension StepExecutor {
             guard let text = expectedText(other) else { continue }
             let flip = try await occlusionFlip(
                 element: other, expectedText: text,
-                elements: snapshot.elements, screen: snapshot.screen,
+                elements: snapshot.elements, treeSource: treeSource, screen: snapshot.screen,
                 keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
                 looseMatch: LocatorResolver.quality(of: other, for: locator) == .substring,
                 perStepGuard: step.occlusionGuard,
@@ -682,8 +683,10 @@ extension StepExecutor {
                 snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
                 resolvedDetail = LocatorResolver.resolveDetailed(step: step, in: snapshot, strictForAssert: true)
             }
+            var treeSource = StaleFrameDetector.TreeSource(ofMainDriver: snapshot)
             if resolvedDetail == nil {
                 resolvedDetail = await resolveScopedViaXCUITestTree(step: step, snapshot: &snapshot, phase: &phase)
+                if resolvedDetail != nil { treeSource = .xcuitest }
             }
             lastSnapshot = snapshot
             // アサーションでは type+index のみのフォールバックを使わない。
@@ -694,7 +697,7 @@ extension StepExecutor {
                 let guardStart = clock.now
                 if let flip = try await occlusionFlip(
                     element: d.element, expectedText: d.element.label ?? step.locator?.label ?? "",
-                    elements: snapshot.elements, screen: snapshot.screen,
+                    elements: snapshot.elements, treeSource: treeSource, screen: snapshot.screen,
                     keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
                     looseMatch: d.quality == .substring, perStepGuard: step.occlusionGuard,
                     // #4: label セレクタ一致はユーザー期待値。結合ラベル `, ` 規則を当てず
@@ -705,7 +708,7 @@ extension StepExecutor {
                                          judgedPicture: visibilityFailureThisStep != nil)
                     // 同じセレクタの別の一致の文字が見えていれば緑(画像の説明ラベルが文字の型で木に出て、木の順で先に掴まれる形)。
                     // 別の一致も同じ検証を通すので、見えていない文字の緑は増えない
-                    if let other = try await visibleOtherMatch(of: step, besides: d.element, in: snapshot,
+                    if let other = try await visibleOtherMatch(of: step, besides: d.element, in: snapshot, treeSource: treeSource,
                                                                expectedText: { $0.label ?? step.locator?.label ?? "" },
                                                                phase: &phase) {
                         resolvedElementThisStep = other
@@ -887,8 +890,10 @@ extension StepExecutor {
                 snapshot = try await retakenAtElementLimitCeiling(snapshot, bypassingCache: freshRetry.lastReadBypassed, phase: &phase)
             }
             var candidate = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true)
+            var treeSource = StaleFrameDetector.TreeSource(ofMainDriver: snapshot)
             if candidate == nil, let scoped = await resolveScopedViaXCUITestTree(step: step, snapshot: &snapshot, phase: &phase) {
                 candidate = (scoped.element, scoped.usedFallback)
+                treeSource = .xcuitest
             }
             lastSnapshot = snapshot
             var fromFallbackDriver = false
@@ -944,7 +949,7 @@ extension StepExecutor {
                     let guardStart = clock.now
                     if let flip = try await occlusionFlip(
                         element: element, expectedText: expectedForGuard,
-                        elements: snapshot.elements, screen: snapshot.screen,
+                        elements: snapshot.elements, treeSource: treeSource, screen: snapshot.screen,
                         keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
                         looseMatch: loose, perStepGuard: step.occlusionGuard,
                         expectedIsUserText: true, app: snapshot.sessionBundleID, phase: &phase) {
@@ -953,7 +958,7 @@ extension StepExecutor {
                                              judgedPicture: visibilityFailureThisStep != nil)
                         // 同じセレクタの別の一致で、値が同じ答えに合い文字が見えていれば緑(exist の `visibleOtherMatch` と同じ)
                         if let other = try await visibleOtherMatch(
-                            of: step, besides: element, in: snapshot,
+                            of: step, besides: element, in: snapshot, treeSource: treeSource,
                             expectedText: { other in
                                 let value = assert == "idEquals" ? other.identifier
                                     : (assert.hasPrefix("value") ? TypeReadback.assertedValue(of: other, in: snapshot.elements) : other.label)

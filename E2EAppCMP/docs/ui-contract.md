@@ -373,6 +373,7 @@ iOS では XCUITest の2タッチを間欠的に取りこぼす(2026-09-24 実�
 | `#txt_jump_selected` | Text | `jumped=<v>` 初期 `jumped=-` | 固定ヘッダ(スクロールしない) |
 | `#list_jump` | (容器) | (ラベルなし) | 行を包むスクロール容器。**高さ 160dp 固定** |
 | `#jrow_01` … `#jrow_12` | Button | `跳 01` … `跳 12` | **高さ 56dp**(契約の下限)・ゼロ詰め・`#list_jump` の子孫 |
+| `#btn_hold_scroll` | Button | `スクロールを止める` ⇄ `スクロールを戻す` | **E2EAppIOS だけ**。一覧の `isScrollEnabled` を切り替える(中身は枠より大きいまま) |
 
 行タップで `jumped=jrow_NN`。
 
@@ -431,6 +432,7 @@ iOS では XCUITest の2タッチを間欠的に取りこぼす(2026-09-24 実�
 | `#btn_overlay_action` | Button | `詳細を見る` | モーダル内。押すと `overlay=action` |
 | `#btn_overlay_close` | Button | `閉じる` | モーダル内。押すと `overlay=closed` |
 | `#btn_show_banner` | Button | `上部バナー` | 押すと **1.5 秒後**に画面上部だけを覆うバナー窓が湧く |
+| `#btn_show_tall_banner` | Button | `縦に長いバナー` | 押すと **1.5 秒後**に画面の上 4 割を覆うバナー窓が湧く(中身は上部バナーと同じ)。WebView の中の見出しを覆う形 |
 | `#txt_banner_title` | Text | `お知らせバナー` | バナー内 |
 | `#btn_banner_close` | Button | `バナーを閉じる` | バナー内。押すと `overlay=banner_closed` |
 

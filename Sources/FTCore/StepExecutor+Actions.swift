@@ -792,11 +792,13 @@ extension StepExecutor {
         }
 
         // select は掴むだけ(撃たない)ので、スコープの容器が in-app の木で空の形だけ XCUITest の木の要素を掴む(DR-199。ref は撃たないので使わない)
+        var selectTreeSource: StaleFrameDetector.TreeSource?   // nil = `snapshot` は主ドライバの木のまま
         if resolved == nil, action == "select",
            let tree = await scopedPresenceTree(step: step, snapshot: snapshot, phase: &phase),
            let found = LocatorResolver.resolve(step: step, in: tree) {
             resolved = found
             snapshot = tree
+            selectTreeSource = .xcuitest
             noteCodesThisStep.insert(.scopeResolvedViaXCUITestTree)
         }
 
@@ -1138,7 +1140,8 @@ extension StepExecutor {
         switch action {
         case "select":
             // 掴むだけでデバイス操作はしない。可視性で採る一致の決め方は `chooseSelectTarget`(StepExecutor+VisibilitySelection.swift)
-            switch try await chooseSelectTarget(step: step, element: element, snapshot: snapshot, phase: &phase) {
+            switch try await chooseSelectTarget(step: step, element: element, snapshot: snapshot,
+                                                    treeSource: selectTreeSource ?? .init(ofMainDriver: snapshot), phase: &phase) {
             case .use(let chosen, let chosenSnapshot):
                 (element, snapshot) = (chosen, chosenSnapshot)
                 resolvedElementThisStep = chosen
@@ -1427,10 +1430,14 @@ extension StepExecutor {
                 return StepOutcome(status: .failed("setSliderValue \(wantedText) failed: \(body)"))
             } catch where DriverError.isBridgeIncapable(error) {
                 // どのブリッジもアクセシビリティ・XCTest の操作で動かせなかった = 帯の上のタップで合わせる(MCP と共有)
+                var fellBack: String?
                 do {
                     moved = try await SliderTapPosition.set(driver: driver, frame: target.frame, area: element.frame,
                                                             identifier: target.identifier ?? element.identifier,
-                                                            current: current, wanted: wanted)
+                                                            current: current, wanted: wanted) { x, y in
+                        if let note = try await self.tapPoint(x: x, y: y, via: self.driver) { fellBack = note }
+                    }
+                    driverFallback = Self.joinNotes(driverFallback, fellBack)
                     tappedAlong = (target.frame, element.frame, target.identifier ?? element.identifier)
                     driverFallback = Self.joinNotes(driverFallback, "set by tapping along the slider")
                 } catch let failure as SliderValueLoop.Failure {

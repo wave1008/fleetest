@@ -1538,7 +1538,7 @@ extension MCPServer {
         if let after = try? await freshSnapshot(screenshotDriver, args: args) {
             let key = Self.sessionKey(args)
             let (record, isStale) = StaleFrameDetector.judge(
-                png: png, elements: after.elements, previous: lastScreenshots[key])
+                png: png, elements: after.elements, treeSource: .init(ofMainDriver: after), previous: lastScreenshots[key])
             if isStale {
                 staleNote = [["type": "text", "text":
                     "note: the element tree has changed since the previous ft_screenshot, but"

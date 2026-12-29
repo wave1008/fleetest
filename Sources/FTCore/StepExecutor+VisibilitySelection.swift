@@ -70,6 +70,7 @@ extension StepExecutor {
     /// 起動画面は門ではなく `screenUndrawn`(画面全体が描かれていない)で除く: 門は V12・V16 の緑では消費されず長く開くので、
     /// 門の白紙の観測(要素の切り抜きが無地)で除くと、描かれていない文字(背景が無地)の `.hidden` が起動後ずっと通らない
     func visibilityVerdict(of element: ElementInfo, locator: FlowLocator?, in snapshot: SnapshotResponse,
+                           treeSource: StaleFrameDetector.TreeSource,
                            phase: inout PhaseAccumulator) async throws -> VisibilityVerdict {
         let gateWasPending = firstFrameGatePending
         let blankBefore = firstFrameBlankObserved
@@ -77,7 +78,7 @@ extension StepExecutor {
         defer { firstFrameGatePending = gateWasPending; firstFrameBlankObserved = blankBefore; visibilityEvalFacts.wanted = false }
         let flip = try await occlusionFlip(
             element: element, expectedText: element.label ?? locator?.label ?? "",
-            elements: snapshot.elements, screen: snapshot.screen,
+            elements: snapshot.elements, treeSource: treeSource, screen: snapshot.screen,
             keyboardShown: KeyboardWait.isShown(snapshot), keyboard: snapshot.keyboardFrame,
             looseMatch: locator.map { LocatorResolver.quality(of: element, for: $0) == .substring } ?? false,
             perStepGuard: true, expectedIsUserText: locator?.label != nil, app: snapshot.sessionBundleID, phase: &phase)
@@ -105,7 +106,7 @@ extension StepExecutor {
         var undeterminedCount = 0
     }
 
-    func observeHidden(_ step: FlowStep, in snapshot: SnapshotResponse,
+    func observeHidden(_ step: FlowStep, in snapshot: SnapshotResponse, treeSource: StaleFrameDetector.TreeSource,
                        phase: inout PhaseAccumulator) async throws -> HiddenObservation {
         var observation = HiddenObservation()
         let matches = visibilityCandidates(step, in: snapshot)
@@ -113,7 +114,7 @@ extension StepExecutor {
         for (index, match) in matches.enumerated() {
             // 採らなかった一致の注記(覆い 等)を、採った一致のステップに残さない。FM・OCR が答えなかった事実はステップの事実なので残す
             let notesBefore = noteCodesThisStep
-            let verdict = try await visibilityVerdict(of: match, locator: step.locator, in: snapshot, phase: &phase)
+            let verdict = try await visibilityVerdict(of: match, locator: step.locator, in: snapshot, treeSource: treeSource, phase: &phase)
             switch verdict {
             case .notDrawn:
                 observation.hidden = match
@@ -135,7 +136,7 @@ extension StepExecutor {
         guard let firstHidden = first.hidden else { return nil }
         invalidateScreenshotCache()
         let retaken = try await freshSnapshot(.afterOwnMove)
-        let again = try await observeHidden(step, in: retaken, phase: &phase)
+        let again = try await observeHidden(step, in: retaken, treeSource: .init(ofMainDriver: retaken), phase: &phase)
         guard let hidden = again.hidden, again.hiddenIndex == first.hiddenIndex,
               hidden.identifier == firstHidden.identifier, ElementCorrespondence.sameStateForRetake(firstHidden, hidden) else { return nil }
         return (hidden, retaken)
@@ -159,7 +160,7 @@ extension StepExecutor {
             var snapshot = try await assertionSnapshot(&freshRetry)
             phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
             try await dismissInterruption(in: &snapshot, phase: &phase)
-            last = try await observeHidden(step, in: snapshot, phase: &phase)
+            last = try await observeHidden(step, in: snapshot, treeSource: .init(ofMainDriver: snapshot), phase: &phase)
             lastWasUnconfirmed = false
             if last.hidden != nil {
                 if let confirmed = try await confirmedHidden(step, first: last, phase: &phase) {
@@ -197,9 +198,9 @@ extension StepExecutor {
 
     /// `select(…, visibility: .hidden)`: 描かれていないと(2回続けて)確かめられた最初の一致。無ければ nil(呼び手が空の要素を返す)
     /// 戻りの `reason` は空の要素を返すときの事実(`driverFallback` に載せる)
-    func selectHidden(_ step: FlowStep, in snapshot: SnapshotResponse,
+    func selectHidden(_ step: FlowStep, in snapshot: SnapshotResponse, treeSource: StaleFrameDetector.TreeSource,
                       phase: inout PhaseAccumulator) async throws -> (chosen: (element: ElementInfo, snapshot: SnapshotResponse)?, reason: String) {
-        let first = try await observeHidden(step, in: snapshot, phase: &phase)
+        let first = try await observeHidden(step, in: snapshot, treeSource: treeSource, phase: &phase)
         defer { visibilityFailureThisStep = nil }
         guard first.hidden != nil else {
             return (nil, "no match was read as undrawn (visibility: .hidden; \(first.matchCount) match(es): \(first.drawnCount) drawn,"
@@ -220,40 +221,42 @@ extension StepExecutor {
     /// `select` の可視性の扱い(exist と同じ規律: 覆われた要素を掴んで値を読むと、画面に見えていない値でテストが通る)。
     /// `.any` は occlusionFlip の入口で素通り。`.hidden` は `selectHidden`
     func chooseSelectTarget(step: FlowStep, element: ElementInfo, snapshot: SnapshotResponse,
+                            treeSource: StaleFrameDetector.TreeSource,
                             phase: inout PhaseAccumulator) async throws -> SelectChoice {
         if step.requiresHidden == true {
             // 探索は画面内へ送ってから「描かれていない」を求める = ほぼ必ず空(exist の .hidden と同じく断る)
             if step.direction != nil {
                 return .empty(StepOutcome(status: .failed("select(visibility: .hidden) does not take scroll: — scroll first, then select")))
             }
-            let hidden = try await selectHidden(step, in: snapshot, phase: &phase)
+            let hidden = try await selectHidden(step, in: snapshot, treeSource: treeSource, phase: &phase)
             if let chosen = hidden.chosen { return .use(chosen.element, chosen.snapshot) }
             resolvedElementThisStep = nil
             return .empty(StepOutcome(status: .passed, driverFallback: hidden.reason + ": returned an empty element"))
         }
-        func flips(_ target: ElementInfo, _ tree: SnapshotResponse, phase: inout PhaseAccumulator) async throws -> Bool {
+        func flips(_ target: ElementInfo, _ tree: SnapshotResponse, _ treeSource: StaleFrameDetector.TreeSource, phase: inout PhaseAccumulator) async throws -> Bool {
             try await occlusionFlip(
                 element: target, expectedText: target.label ?? step.locator?.label ?? "",
-                elements: tree.elements, screen: tree.screen,
+                elements: tree.elements, treeSource: treeSource, screen: tree.screen,
                 keyboardShown: KeyboardWait.isShown(tree), keyboard: tree.keyboardFrame,
                 looseMatch: false, perStepGuard: step.occlusionGuard,
                 expectedIsUserText: step.locator?.label != nil, app: tree.sessionBundleID, phase: &phase) != nil
         }
-        guard try await flips(element, snapshot, phase: &phase) else { return .use(element, snapshot) }
+        guard try await flips(element, snapshot, treeSource, phase: &phase) else { return .use(element, snapshot) }
         // **「見えない」と出た回だけ、木と絵を1回撮り直してから決める**(遷移の途中の1枚で決めていた = 速く返った tap の
         // 直後の select が固定領域のラベルを空にした・手元 4/16)。待ちの秒数は置かない(FM の応答を待つ間に遷移は終わっている)。
         // 撮り直しは1回だけ = 本当に見えない要素の select を締切まで待たせない。絵の控えも捨てる(捨てないと同じ1枚で同じ判定を繰り返す)
         invalidateScreenshotCache()
         if let retaken = try? await freshSnapshot(.afterOwnMove) {
+            let retakenSource = StaleFrameDetector.TreeSource(ofMainDriver: retaken)
             let again = LocatorResolver.resolve(step: step, in: retaken)?.0
             // 撮り直しは「同じ状態の見え方」を確かめ直すだけ。状態(押せるか・ラベル・値・チェック)が変わっていたら画面が先へ
             // 進んだ = 後の状態を掴まない(骨組みの間に掴んだ行を、読み込みの終わった押せる行にすり替えて enabledIsFalse が赤だった =
             // E2EY-Android の 53 S0020・98b9e8314 の退行)
             if let again, ElementCorrespondence.sameStateForRetake(element, again) {
-                if try await !flips(again, retaken, phase: &phase) { return .use(again, retaken) }
+                if try await !flips(again, retaken, retakenSource, phase: &phase) { return .use(again, retaken) }
                 // 同じ状態の先頭の一致が2回続けて描かれていなかった(揺れではない)→ 同じセレクタの後ろの一致で描かれているもの
                 // (exist と同じ `visibleOtherMatch`)。状態が変わった・先頭を引けない回は置き換えない(先へ進んだ画面の別の行を掴む)
-                if let other = try await visibleOtherMatch(of: step, besides: again, in: retaken,
+                if let other = try await visibleOtherMatch(of: step, besides: again, in: retaken, treeSource: retakenSource,
                                                            expectedText: { $0.label ?? step.locator?.label ?? "" }, phase: &phase) {
                     return .use(other, retaken)
                 }

@@ -21,7 +21,7 @@ final class ApiLiveStaleFrameWiringTests: XCTestCase {
         }
         let body = String(code[start.upperBound..<end.lowerBound])
         XCTAssertTrue(
-            body.contains("staleFrameTracker.staleNotes(png: png, elements: snap.elements)"),
+            body.contains("staleFrameTracker.staleNotes(png: png, elements: snap.elements, treeSource: .init(ofMainDriver: snap))"),
             "emitObservation は撮影した生 PNG とその直後の木を LiveStaleFrameTracker へ渡すこと"
             + "(縮小後の JPEG や古い木を渡すと画像ハッシュ・木指紋の比較が壊れる)")
         XCTAssertTrue(body.contains("notes: notes"),

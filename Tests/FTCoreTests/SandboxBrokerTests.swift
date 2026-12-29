@@ -36,6 +36,47 @@ final class SimctlPolicyTests: XCTestCase {
 
     private func simctl(_ arguments: String...) -> [String] { ["xcrun", "simctl"] + arguments }
 
+    /// 同じ場所の別の綴り(Data ボリュームの別名・`/.nofollow`)と、まだ無いパスでは、書ける場所からの install を通せない
+    func testAliasesAndMissingPathsCannotInstallFromAWritablePlace() throws {
+        let fm = FileManager.default
+        let evil = ScenarioSandbox.canonicalPath(path("writable")) + "/Evil.app"
+        try fm.createDirectory(atPath: evil, withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: path("apps/Good.app"), withIntermediateDirectories: true)
+        func resolved(_ app: String) throws -> String? {
+            try BrokerPolicy.resolvedForExecution(simctl("install", "UDID-1", app), context: context).get().last
+        }
+        XCTAssertEqual(try resolved(path("apps/Good.app")), ScenarioSandbox.canonicalPath(path("apps/Good.app")))
+        for alias in ["/System/Volumes/Data" + evil, "/.nofollow" + evil, "/.resolve/0" + evil] {
+            XCTAssertThrowsError(try resolved(alias), alias)
+        }
+        // 書けない場所の symlink の先(子が書ける場所)がまだ無い = 後から作れる
+        try fm.createSymbolicLink(atPath: path("apps/later"), withDestinationPath: ScenarioSandbox.canonicalPath(path("writable")) + "/x")
+        XCTAssertThrowsError(try resolved(path("apps/later/App.app")))
+    }
+
+    /// 固定した引数列にも方針を掛け直す(書けない場所でも、認めた置き場の外のライブラリは注入しない)
+    func testThePinnedArgumentsAreCheckedAgainstThePolicyAgain() throws {
+        let launch = simctl("launch", "UDID-1", "com.example.app")
+        let argv = ["SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=" + path("tool/InAppBridge/build/libFTInAppBridge.dylib")] + launch
+        XCTAssertNoThrow(try BrokerPolicy.resolvedForExecution(argv, context: context).get())
+        XCTAssertThrowsError(try BrokerPolicy.resolvedForExecution(argv, context: context) { _, _ in
+            ["SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=/bin/ls"] + launch
+        }.get())
+    }
+
+    /// 固定した後の再検査は容器を文字列のまま比べる(実体へ辿ると、向きを変えられる symlink が通る)
+    func testTheLiteralDomainCheckDoesNotFollowLinks() throws {
+        let home = ScenarioSandbox.canonicalPath(root.path) + "/home"
+        let container = home + "/Library/Developer/CoreSimulator/Devices/UDID-1/data/Containers/Data/Application/ABC-1"
+        try FileManager.default.createDirectory(atPath: container + "/Library/Preferences", withIntermediateDirectories: true)
+        let link = path("writable/link")
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: container)
+        let domain = "/Library/Preferences/com.example.app"
+        XCTAssertNil(SimctlPolicy.preferencesDomain(link + domain, context: context, home: home))
+        XCTAssertNotNil(SimctlPolicy.preferencesDomain(link + domain, context: context, literally: true, home: home))
+        XCTAssertNil(SimctlPolicy.preferencesDomain(container + domain, context: context, literally: true, home: home))
+    }
+
     /// **レーンの UDID が分からなければ、デバイスを名指しする simctl は断る**(素通しすると別のレーンの Simulator へ
     /// install / uninstall / terminate を撃てた)。デバイスを名指ししない list は従来どおり通す
     func testDeviceTargetedCommandsAreRefusedWhenTheLanesUDIDIsUnknown() {
@@ -241,7 +282,7 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
         try fm.createSymbolicLink(at: base.appendingPathComponent("link"), withDestinationURL: base.appendingPathComponent("real"))
         let link = base.appendingPathComponent("link").path
         let real = ScenarioSandbox.canonicalPath(base.appendingPathComponent("real").path)
-        func pinned(_ argv: [String]) -> [String] { BrokerPolicy.pinned(argv, outputDirectory: "/out", physical: false).argv }
+        func pinned(_ argv: [String]) -> [String] { BrokerPolicy.pinnedPaths(argv, physical: false) }
 
         XCTAssertEqual(pinned(["xcrun", "simctl", "install", "UDID-1", link + "/App.app"]).last, real + "/App.app")
         XCTAssertEqual(pinned(["SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=" + link + "/lib.dylib", "xcrun", "simctl", "launch",
@@ -249,18 +290,78 @@ final class SandboxBrokerRoundTripTests: XCTestCase {
                        "SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=" + real + "/lib.dylib")
         XCTAssertEqual(pinned(["xcrun", "devicectl", "device", "install", "app", "--device", "P-1", link + "/App.app"]).last,
                        real + "/App.app")
-        let copyTo = BrokerPolicy.pinned(
+        let copyTo = BrokerPolicy.pinnedPaths(
             ["xcrun", "devicectl", "device", "copy", "to", "--device", "P-1", "--source", link + "/lib.dylib",
              "--destination", "tmp/libFTInAppBridge.dylib", "--domain-type", "appDataContainer",
-             "--domain-identifier", "com.example.app", "--json-output", "-", "-q"],
-            outputDirectory: "/out", physical: true).argv
+             "--domain-identifier", "com.example.app", "--json-output", "-", "-q"], physical: true)
         XCTAssertEqual(copyTo[copyTo.firstIndex(of: "--source")! + 1], real + "/lib.dylib")
         XCTAssertEqual(pinned(["/sdk/adb", "-s", "emulator-5554", "install", "-r", link + "/x.apk"]).last, real + "/x.apk")
+        XCTAssertEqual(pinned(["xcrun", "simctl", "spawn", "UDID-1", "defaults", "delete", link + "/com.example.app"]).last,
+                       real + "/com.example.app")
         XCTAssertTrue(pinned(["bundletool", "install-apks", "--apks=" + link + "/x.apks", "--adb=/a"])
             .contains("--apks=" + real + "/x.apks"))
         // パス以外は変えない
         let terminate = ["xcrun", "simctl", "terminate", "UDID-1", "com.example.app"]
         XCTAssertEqual(pinned(terminate), terminate)
+    }
+
+    /// 子が書ける場所の symlink を行き来させる間に検査と固定が別の答えを得ても、実行してよい引数列にならない
+    func testAPathThatChangesBetweenTheCheckAndThePinIsRefused() throws {
+        let fm = FileManager.default
+        let base = URL(fileURLWithPath: ScenarioSandbox.canonicalPath(fm.temporaryDirectory.path))
+            .appendingPathComponent("ftb-race-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        for sub in ["safe/App.app", "writable/evil/App.app"] {
+            try fm.createDirectory(at: base.appendingPathComponent(sub), withIntermediateDirectories: true)
+        }
+        let link = base.appendingPathComponent("writable/link")
+        let safe = base.appendingPathComponent("safe"), evil = base.appendingPathComponent("writable/evil")
+        func point(_ link: URL, to target: URL) throws {
+            try? fm.removeItem(at: link)
+            try fm.createSymbolicLink(at: link, withDestinationURL: target)
+        }
+        let context = SimctlPolicy.Context(udid: "UDID-1", deviceName: nil, physical: false, toolRoots: [],
+                                           childWritableRoots: [base.appendingPathComponent("writable").path])
+        let argv = ["xcrun", "simctl", "install", "UDID-1", link.path + "/App.app"]
+        // 向きが変わらなければ、安全な実体へ固定した引数列になる
+        try point(link, to: safe)
+        XCTAssertEqual(try BrokerPolicy.resolvedForExecution(argv, context: context).get().last, safe.path + "/App.app")
+        // 検査の後・固定の前に子の作ったアプリへ向けた
+        try point(link, to: safe)
+        XCTAssertThrowsError(try BrokerPolicy.resolvedForExecution(argv, context: context) { fixed, physical in
+            try? point(link, to: evil)
+            return BrokerPolicy.pinnedPaths(fixed, physical: physical)
+        }.get())
+        // さらに固定の後・再検査の前に、固定した先(子が書ける場所)を安全な場所への symlink に替えた
+        try point(link, to: safe)
+        XCTAssertThrowsError(try BrokerPolicy.resolvedForExecution(argv, context: context) { fixed, physical in
+            try? point(link, to: evil)
+            let pinned = BrokerPolicy.pinnedPaths(fixed, physical: physical)
+            try? point(evil, to: safe)
+            return pinned
+        }.get())
+    }
+
+    /// 容器の外の symlink を先頭に持つ設定のドメインは、実体の置き場へ固定されて実行される(固定を外した形は断る)。
+    /// 子は検査の後に向きを変えられるので、送られた文字列のまま実行するとホストの設定を消させられる
+    func testDefaultsDeleteRunsOnTheRealContainerPath() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("ftb-defaults-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        try fm.createDirectory(at: base, withIntermediateDirectories: true)
+        let udid = "FT-NONEXISTENT-UDID"
+        let application = ScenarioSandbox.canonicalPath(
+            ScenarioSandbox.realHome() + "/Library/Developer/CoreSimulator/Devices/\(udid)/data/Containers/Data/Application/ABC-1")
+        let link = base.appendingPathComponent("container")
+        try fm.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: application))
+        let context = SimctlPolicy.Context(udid: udid, deviceName: nil, physical: false, toolRoots: [], childWritableRoots: [])
+        let direct = ["xcrun", "simctl", "spawn", udid, "defaults", "delete", application + "/Library/Preferences/com.example.app"]
+        XCTAssertEqual(try BrokerPolicy.resolvedForExecution(direct, context: context).get(), direct)
+        let viaLink = Array(direct.dropLast()) + [link.path + "/Library/Preferences/com.example.app"]
+        // 実体が無いので realpath は link の先を辿れず、容器の外のままになる = 断る。固定を飛ばしても通らない
+        XCTAssertThrowsError(try BrokerPolicy.resolvedForExecution(viaLink, context: context).get())
+        XCTAssertNotNil(SimctlPolicy.preferencesDomain(viaLink.last!, context: context, literally: true))
+        XCTAssertThrowsError(try BrokerPolicy.resolvedForExecution(direct, context: context) { _, _ in viaLink }.get())
     }
 
     /// devicectl の出力ファイルは親が子の書ける場所へ書かない(symlink を辿らされる)。親だけの一時ファイルに書かせ、

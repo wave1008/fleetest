@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 427
+    public static let bridgeProtocolVersion = 432
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -70,6 +70,10 @@ public enum BridgeAPI {
     public static let clippedOutReason = "clipped-out"
     /// `TypeRequest.clearFirst` を XCUITest ランナーが引き受けられず、**何も送らずに**断った。`BridgeClient.type` が `ClearFirstRefused` を投げる
     public static let clearFirstRefusedReason = "clear-first-refused"
+
+    /// in-app の `/swipe` の 501 の本文の接頭辞: 指の下に、アプリがスクロールを止めた(`isScrollEnabled == false`)一覧しか無い。
+    /// 同期相手: InAppBridge.swift(`heldScrollError`)・`DriverError.isScrollHeldByApp`
+    public static let scrollHeldPrefix = "the app has disabled scrolling"
 
     /// `ErrorResponse.reason` の値: システムアラートが前面にあって、**撃たずに断った / XCTest が合成せずに諦めた**(422)。
     /// 付くのは届いていないと確定できる要求だけ(XCUITest ランナーの `/tap`。`InterruptionGuard.notDeliveredReason`)——
@@ -1037,9 +1041,14 @@ public struct SnapshotResponse: Codable, Sendable {
     /// 0,0 0x0 で来て、大きさの門で木から消えていた(画面には描かれている)
     public var framelessTexts: [FramelessText]?
 
-    /// **WebView の中で、上に塗る物(暗幕・固定の帯)が乗っているので `elements` に載せなかった文字**。**in-app だけが申告する**(無ければ nil)。
+    /// **WebView の中で、上に塗る物(暗幕・固定の帯)か手前の窓が乗っているので `elements` に載せなかった文字**。**in-app だけが申告する**(無ければ nil)。
     /// 読み手は XCUITest の木の一致を採らない判定(`WebPageCover`)だけ。**要素解決には使わない**。ref は全て 0
     public var coveredWebTexts: [ElementInfo]?
+
+    /// **中身のある DOM を読めたうえで、その全要素を手前の窓に覆われて落とした WebView** の ref。in-app だけが申告する(無ければ nil)。
+    /// `coveredByFrontWindow` はネイティブの要素も数えるので代わりにならない。読み手は `WebViewDelegatingDriver`(読めなかったのではないので委譲しない)と
+    /// `LocatorResolver.scopeContainerIsChildless`(空の容器に数えない)
+    public var coveredWebViews: [Int]?
 
     /// `truncatedTiers` を出すときの並びと表示名。**ホストの表示順を固定する**ため、
     /// 辞書の列挙順に頼らない
@@ -1061,7 +1070,8 @@ public struct SnapshotResponse: Codable, Sendable {
                 modalScope: ModalScopeCover? = nil,
                 activeWindowFrame: FTRect? = nil,
                 framelessTexts: [FramelessText]? = nil, systemWindows: SystemWindowReport? = nil,
-                coveredWebTexts: [ElementInfo]? = nil) {
+                coveredWebTexts: [ElementInfo]? = nil, coveredWebViews: [Int]? = nil) {
+        self.coveredWebViews = coveredWebViews
         self.coveredWebTexts = coveredWebTexts
         self.systemWindows = systemWindows
         self.framelessTexts = framelessTexts

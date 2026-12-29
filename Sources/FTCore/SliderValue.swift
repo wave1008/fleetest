@@ -432,8 +432,9 @@ public enum SliderTarget {
 public enum SliderTapPosition {
     /// `current` = 撃つ前に木で読めた値。**読めなければ1回も撃たずに断る**(タップの結果を確かめられない。iOS の XCUITest の木の
     /// Flutter のスライダーは値を出さず、確かめる前に端を叩いて 0 へ動かした = 実測)
+    /// `tap` = 座標のタップの送り方(既定値を置かない: DSL は in-app の断りを XCUITest へ回す = `StepExecutor.tapPoint`)
     public static func set(driver: AppDriver, frame: FTRect, area: FTRect, identifier: String?, current: String?,
-                           wanted: Double) async throws -> SliderValueOutcome {
+                           wanted: Double, tap: (_ x: Double, _ y: Double) async throws -> Void) async throws -> SliderValueOutcome {
         guard let current, SliderValueMatch.number(current) != nil else {
             throw SliderValueLoop.Failure.stopped(lastValue: current, wanted: wanted,
                                                   reason: "the slider's value is not in the tree, so tapping along it could not be"
@@ -448,7 +449,7 @@ public enum SliderTapPosition {
         let y = frame.y + frame.height / 2
         return try await SliderValueLoop.byPosition(start: nil, wanted: wanted, resolution: 1 / frame.width) { position in
             let x = min(max(frame.x + position * frame.width, frame.x + inset), frame.x + frame.width - inset)
-            try await driver.tap(x: x, y: y)
+            try await tap(x, y)
             let tree = driver.supportsCacheBypass ? try await driver.snapshot(bypassingCache: true) : try await driver.snapshot()
             return readValue(identifier: identifier, area: area, in: tree.elements)
         }

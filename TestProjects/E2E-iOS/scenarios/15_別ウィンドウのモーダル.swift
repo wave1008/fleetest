@@ -63,6 +63,37 @@ class 別ウィンドウのモーダルが木に載ること {
         }
     }
 
+    // XCUITest の木は覆われたページの要素を残すので、xcuitest モードでは対象外
+    @RequiresDevice(.iosMode(.inappBoost))
+    @Test("上部バナーに覆われた WebView の中の要素は木に載らない")
+    func S0060() {
+        scenario {
+            scene(1, "バナーの下の見出しは居ない・バナーの外のボタンは居る") {
+                condition {
+                    launchApp()
+                    tap("#nav_dialog")
+                    tap("#btn_show_tall_banner", scroll: .down)
+                    exist("#btn_banner_close", waitSeconds: 5, scroll: .noScroll)
+                }.action {
+                    // 戻るボタンはバナーの下なのでタブで戻る
+                    tap("#tab_home")
+                    tap("#nav_webview", scroll: .down)
+                    exist("送信", waitSeconds: 20, scroll: .noScroll)
+                }.expectation {
+                    // ページの中の物だけを見る判定では、別ウィンドウの下の見出しが残る(押すとバナーを素通りしてページに当たる)
+                    notExist("WebView 見出し")
+                }
+            }
+            scene(2, "バナーを閉じると見出しが居る") {
+                action {
+                    tap("#btn_banner_close")
+                }.expectation {
+                    exist("WebView 見出し", scroll: .noScroll)
+                }
+            }
+        }
+    }
+
     @Test("別ウィンドウのモーダルは irregularHandler が自動で閉じる")
     func S0020() {
         scenario {

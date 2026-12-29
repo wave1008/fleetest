@@ -1,6 +1,19 @@
 import Foundation
 
 extension StepExecutor {
+    /// 座標のタップ。in-app が何も送らずに 501 で断った点(SwiftUI の activate 不発・キーボードの上・メニューを開く部品 等)は、
+    /// **同じ点へ** XCUITest の本物のタッチで送る(要素で引き直すと、呼び手が避けた覆い・容器の外に戻る)。戻り値は回したときの注記。
+    func tapPoint(x: Double, y: Double, via acting: AppDriver) async throws -> String? {
+        do {
+            try await acting.tap(x: x, y: y)
+            return nil
+        } catch {
+            guard DriverError.isBridgeIncapable(error), let td = typeDriver, (td as AnyObject) !== (acting as AnyObject) else { throw error }
+            try await td.tap(x: x, y: y)
+            return Self.joinNotes("fell back to XCUITest", td.lastActionNote)
+        }
+    }
+
     /// in-app が ref の tap を何も撃たずに断ったときの XCUITest への回し先。撃ち直しではない(501・断りはどれも in-app が何も撃たずに返した場合だけ)。
     /// 戻り値は送らずに止めた赤。送ったら nil で、注記は driverFallback へ足す。回せない error はそのまま投げる
     func tapAfterInAppRefusal(_ error: Error, element: ElementInfo, step: FlowStep, snapshot: SnapshotResponse,

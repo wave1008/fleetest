@@ -80,6 +80,8 @@ struct VisibilityEvidence {
     var element: ElementInfo
     let expectedText: String
     let elements: [ElementInfo]
+    /// `elements` をどのブリッジから読んだか(古い絵の判定は同じ出どころの木とだけ比べる)
+    let treeSource: StaleFrameDetector.TreeSource
     let screen: FTRect
     let keyboardShown: Bool
     let looseMatch: Bool
@@ -109,12 +111,14 @@ struct VisibilityEvidence {
     /// V3 がこの読みで覆いを見た(注記はステップ単位で前の読みの覆いも残るので、1行目の帰属はこちらで決める)
     var coveredThisRead = false
 
-    init(element: ElementInfo, expectedText: String, elements: [ElementInfo], screen: FTRect,
+    init(element: ElementInfo, expectedText: String, elements: [ElementInfo],
+         treeSource: StaleFrameDetector.TreeSource, screen: FTRect,
          keyboardShown: Bool, looseMatch: Bool, expectedIsUserText: Bool, perStepGuard: Bool?, app: String?) {
         self.app = app
         self.element = element
         self.expectedText = expectedText
         self.elements = elements
+        self.treeSource = treeSource
         self.screen = screen
         self.keyboardShown = keyboardShown
         self.looseMatch = looseMatch
@@ -152,7 +156,9 @@ extension StepExecutor {
     /// 呼び出し側(exists/textEquals)は不可視を即失敗にせず timeout まで可視化を待つ(poll-until-visible)。
     /// keyboardShown: 判定に使った木の `KeyboardWait.isShown`(絵を XCUITest で撮るかの材料。`JudgmentCapture`)
     /// keyboard: 同じ木の `keyboardFrame`(既定値を置かない = 渡し忘れると V12 のキーボードの扱いと注記 `under-soft-keyboard-not-checked` が黙って効かない)
+    /// treeSource: `elements` の出どころ(既定値を置かない = 渡し忘れると、出どころが替わった回を「絵が古い」と読んで素通りする)
     func occlusionFlip(element: ElementInfo, expectedText: String, elements: [ElementInfo],
+                              treeSource: StaleFrameDetector.TreeSource,
                               screen: FTRect, keyboardShown: Bool, keyboard: FTRect?,
                               looseMatch: Bool, perStepGuard: Bool?,
                               expectedIsUserText: Bool = false, app: String?,
@@ -162,7 +168,7 @@ extension StepExecutor {
         visibilityEvalFacts = VisibilityEvalFacts(wanted: visibilityEvalFacts.wanted)
         guardKeyboardFrame = keyboard
         var evidence = VisibilityEvidence(
-            element: element, expectedText: expectedText, elements: elements, screen: screen,
+            element: element, expectedText: expectedText, elements: elements, treeSource: treeSource, screen: screen,
             keyboardShown: keyboardShown, looseMatch: looseMatch, expectedIsUserText: expectedIsUserText,
             perStepGuard: perStepGuard, app: app)
         for stage in VisibilityStage.allCases {
@@ -558,19 +564,16 @@ extension StepExecutor {
             let baseline = lastGuardFrameRecord
             let baselineSource = lastGuardFrameSource
             let firstShotSource = lastGuardShotSource
-            let baselineElements = lastGuardFrameElements
+            let baselineElements = lastGuardFrameElements[e.treeSource] ?? []
             let (record, isStale) = StaleFrameDetector.judge(
-                png: screenshot, elements: elements, previous: baseline)
-            lastGuardFrameRecord = record
-            lastGuardFrameSource = "visibility " + lastGuardShotSource
-            lastGuardFrameElements = elements
+                png: screenshot, elements: elements, treeSource: e.treeSource, previous: baseline)
+            storeGuardFrame(record, elements: elements, treeSource: e.treeSource, label: "visibility " + lastGuardShotSource)
             if isStale {
                 invalidateScreenshotCache()
                 let retaken = try await guardScreenshot(keyboardShown: keyboardShown, phase: &phase)
                 let (record2, stillStale) = StaleFrameDetector.judge(
-                    png: retaken.data, elements: elements, previous: baseline)
-                lastGuardFrameRecord = record2
-                lastGuardFrameSource = "visibility " + lastGuardShotSource
+                    png: retaken.data, elements: elements, treeSource: e.treeSource, previous: baseline)
+                storeGuardFrame(record2, elements: elements, treeSource: e.treeSource, label: "visibility " + lastGuardShotSource)
                 // 対象と関係の無い要素が足された・消えただけなら、撮り直しても同じ絵で判定へ進む。`visibility:` の選び分けは進まない
                 // (木が先・絵が後のまま「描かれていない」と読むと、`.hidden` が画面に出ている物で緑になる)
                 if stillStale, visibilityEvalFacts.wanted
@@ -622,9 +625,8 @@ extension StepExecutor {
                 return .pass(.keep)
             }
             screenshot = retaken.data
-            lastGuardFrameRecord = StaleFrameDetector.judge(png: screenshot, elements: elements, previous: nil).record
-            lastGuardFrameSource = "visibility " + lastGuardShotSource
-            lastGuardFrameElements = elements
+            storeGuardFrame(StaleFrameDetector.judge(png: screenshot, elements: elements, treeSource: e.treeSource, previous: nil).record,
+                            elements: elements, treeSource: e.treeSource, label: "visibility " + lastGuardShotSource)
         }
         knownStaleGuardImageHash = nil
         e.screenshot = screenshot

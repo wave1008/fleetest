@@ -13,16 +13,22 @@ private let jumpContainerHeight: CGFloat = 160
 
 struct JumpScreen: View {
     @State private var selected = "-"
+    @State private var held = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TaggedText(tag: Tags.txtJumpSelected, text: "jumped=\(selected)")
             Spacer(minLength: 0)
-            JumpScrollView(selected: $selected)
+            JumpScrollView(selected: $selected, held: held)
                 .frame(height: jumpContainerHeight)
             Spacer(minLength: 0)
         }
         .padding(16)
+        // 重ねて置く = 容器の位置(画面の中央)を動かさない
+        .overlay(alignment: .bottom) {
+            TaggedButton(tag: Tags.btnHoldScroll, label: held ? "スクロールを戻す" : "スクロールを止める") { held.toggle() }
+                .padding(16)
+        }
     }
 }
 
@@ -34,6 +40,8 @@ private final class RowScrollView: UIScrollView {
 
 private struct JumpScrollView: UIViewRepresentable {
     @Binding var selected: String
+    /// 読み込み中・会員限定などでアプリが一覧を止めた形(`isScrollEnabled = false`。中身は枠より大きいまま)
+    let held: Bool
 
     func makeUIView(context: Context) -> UIScrollView {
         let scroll = RowScrollView()
@@ -57,6 +65,7 @@ private struct JumpScrollView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIScrollView, context: Context) {
         context.coordinator.selected = $selected
+        uiView.isScrollEnabled = !held
         // 幅は SwiftUI が決めた後に分かる = ここで並べ直す(行高 56pt・縦に詰める)
         DispatchQueue.main.async { context.coordinator.layout(uiView) }
     }

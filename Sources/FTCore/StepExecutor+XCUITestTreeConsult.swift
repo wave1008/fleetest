@@ -47,7 +47,7 @@ extension StepExecutor {
         defer { visibilityFailureThisStep = cropBefore }
         let flip = try await occlusionFlip(
             element: element, expectedText: textToVerify,
-            elements: tree.elements, screen: tree.screen,
+            elements: tree.elements, treeSource: .xcuitest, screen: tree.screen,
             keyboardShown: KeyboardWait.isShown(tree), keyboard: tree.keyboardFrame,
             looseMatch: false, perStepGuard: step.occlusionGuard, app: tree.sessionBundleID, phase: &phase)
         // 素通りの段(対象外の型・段が未設定・絵が古い 等)は文字を読まずに nil を返すので、画素に文字を読めた回だけ採る
@@ -156,7 +156,7 @@ extension StepExecutor {
     func scopedAbsenceConsult(step: FlowStep, snapshot: SnapshotResponse,
                               phase: inout PhaseAccumulator) async -> ScopedAbsenceVerdict {
         guard !isAndroid, let xcuitest = typeDriver,
-              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements),
+              LocatorResolver.scopeContainerIsChildless(step, in: snapshot),
               let bundleID = consultBundleID() else { return .notApplicable }
         guard let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase) else { return .unanswered }
         guard !KeypadPopover.hidesApp(tree) else { return .hiddenByKeypad }
@@ -175,7 +175,7 @@ extension StepExecutor {
     func scopedPresenceTree(step: FlowStep, snapshot: SnapshotResponse, phase: inout PhaseAccumulator) async -> SnapshotResponse? {
         keypadPopoverTreeThisStep = nil
         guard !isAndroid, let xcuitest = typeDriver,
-              LocatorResolver.scopeContainerIsChildless(step, in: snapshot.elements),
+              LocatorResolver.scopeContainerIsChildless(step, in: snapshot),
               let bundleID = consultBundleID() else { return nil }
         let tree = await readAppXCUITestTree(xcuitest: xcuitest, bundleID: bundleID, phase: &phase)
         keypadPopoverTreeThisStep = tree.flatMap { KeypadPopover.hidesApp($0) ? $0 : nil }
@@ -183,7 +183,8 @@ extension StepExecutor {
     }
 
     /// 肯定形の検証(exist・テキスト比較・enabled・checked)の各周で in-app の木では解けなかったとき、`scopedPresenceTree` の条件の形だけ
-    /// XCUITest の木で解く。解けたら `snapshot` をその木に差し替える(以後の読み・遮蔽の検証・失敗時の木はその木 = 要素と同じ木)
+    /// XCUITest の木で解く。解けたら `snapshot` をその木に差し替える(以後の読み・遮蔽の検証・失敗時の木はその木 = 要素と同じ木)。
+    /// 可視性検証を掛ける呼び手は、解けた回の `treeSource` を `.xcuitest` にする
     func resolveScopedViaXCUITestTree(step: FlowStep, snapshot: inout SnapshotResponse, phase: inout PhaseAccumulator) async
         -> (element: ElementInfo, usedFallback: FlowLocator?, quality: LocatorResolver.MatchQuality)? {
         guard let tree = await scopedPresenceTree(step: step, snapshot: snapshot, phase: &phase),

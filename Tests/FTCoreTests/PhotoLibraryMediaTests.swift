@@ -111,8 +111,21 @@ final class PhotoLibraryMediaTests: XCTestCase {
 
     func testSimctlAddMediaIsPinnedToTheCheckedRealPath() {
         let link = project + "/dataset/inner.png"
-        let pinned = BrokerPolicy.pinned(["xcrun", "simctl", "addmedia", "UDID-1", link], outputDirectory: NSTemporaryDirectory(), physical: false)
-        XCTAssertEqual(pinned.argv.last, ScenarioSandbox.canonicalPath(project + "/dataset/img/a.png"))
+        let pinned = BrokerPolicy.pinnedPaths(["xcrun", "simctl", "addmedia", "UDID-1", link], physical: false)
+        XCTAssertEqual(pinned.last, ScenarioSandbox.canonicalPath(project + "/dataset/img/a.png"))
+    }
+
+    /// 固定した後にデータセットの外の実体へ替わっていたら断る
+    func testMediaSwappedForAFileOutsideTheDatasetIsRefused() throws {
+        let inside = project + "/dataset/img/a.png"
+        for argv in [["xcrun", "simctl", "addmedia", "UDID-1", inside],
+                     ["/any/adb", "-s", "emulator-5554", "push", inside, "/sdcard/Pictures/a.png"]] {
+            XCTAssertNoThrow(try BrokerPolicy.resolvedForExecution(argv, context: context).get())
+            // 一時領域は /var(/private/var への symlink)の綴り = 検査は通るが、実体の綴りではない
+            XCTAssertNotEqual(ScenarioSandbox.canonicalPath(inside), inside)
+            XCTAssertThrowsError(try BrokerPolicy.resolvedForExecution(argv, context: context) { _, _ in argv }.get(),
+                                 "実体へ揃っていない綴りは、検査を通っても実行しない")
+        }
     }
 
     // MARK: adb push / 再スキャン / 登録確認
@@ -177,10 +190,9 @@ final class PhotoLibraryMediaTests: XCTestCase {
 
     func testAdbPushIsPinnedToTheCheckedRealPath() {
         let link = project + "/dataset/inner.png"
-        let pinned = BrokerPolicy.pinned(["/any/adb", "-s", "emulator-5554", "push", link, "/sdcard/Pictures/inner.png"],
-                                         outputDirectory: NSTemporaryDirectory(), physical: false)
-        XCTAssertEqual(pinned.argv[4], ScenarioSandbox.canonicalPath(project + "/dataset/img/a.png"))
-        XCTAssertEqual(pinned.argv[5], "/sdcard/Pictures/inner.png")
+        let pinned = BrokerPolicy.pinnedPaths(["/any/adb", "-s", "emulator-5554", "push", link, "/sdcard/Pictures/inner.png"], physical: false)
+        XCTAssertEqual(pinned[4], ScenarioSandbox.canonicalPath(project + "/dataset/img/a.png"))
+        XCTAssertEqual(pinned[5], "/sdcard/Pictures/inner.png")
     }
 
     func testBrokerContextCarriesTheDatasetRoots() {

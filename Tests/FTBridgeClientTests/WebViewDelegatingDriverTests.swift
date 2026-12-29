@@ -132,6 +132,20 @@ final class WebViewDelegatingDriverTests: XCTestCase {
         XCTAssertEqual(primary.calls, ["snapshot", "tap(1)"])
     }
 
+    /// DOM は読めたが手前の窓に全部覆われた画面は委譲しない(XCUITest の木は覆われた要素を戻す)。DOM が空の画面は、窓がネイティブの要素だけを覆っていても委譲する
+    func testAPageFullyCoveredByAWindowStaysOnPrimary() async throws {
+        for covered in [true, false] {
+            var tree = snapshot([element(1, "webView")], webViewPath: WebViewPath.dom)
+            tree.coveredByFrontWindow = FrontWindowCover(droppedCount: 2, frames: [])
+            if covered { tree.coveredWebViews = [1] }
+            let primary = FakeDriver(snapshots: [tree])
+            let delegated = FakeDriver(snapshots: [snapshot([element(1, "webView"), element(2, "staticText")])])
+            let result = try await WebViewDelegatingDriver(primary: primary, delegated: delegated).snapshot()
+            XCTAssertEqual(delegated.calls.isEmpty, covered)
+            XCTAssertEqual(result.elements.count, covered ? 1 : 2)
+        }
+    }
+
     /// WebView 画面: snapshot は XCUITest のものを返し、ref を使う操作も XCUITest へ行く。
     /// **返す snapshot と ref の宛先が一致していること**が不変条件(混ざると別要素を叩く)
     func testWebViewScreenDelegatesSnapshotAndTap() async throws {

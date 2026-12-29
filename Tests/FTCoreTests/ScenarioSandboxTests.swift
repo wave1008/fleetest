@@ -650,6 +650,18 @@ final class ScenarioSandboxTests: XCTestCase {
         ["/usr/bin/nc", "-v", "-z", "-G", "1", host, String(port)]
     }
 
+    /// Data ボリュームの別名(`/System/Volumes/Data/…`)は、同じ場所の普通の綴りに揃う(揃わないと「書ける場所か」の前方一致を抜ける)
+    func testCanonicalPathRemovesTheDataVolumeAlias() throws {
+        let real = ScenarioSandbox.canonicalPath(root.path)
+        let alias = "/System/Volumes/Data" + real
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: alias), "一時領域が Data ボリュームの別名で見えない")
+        let file = root.appendingPathComponent("outside/alias.txt")
+        try Data().write(to: file)
+        XCTAssertEqual(ScenarioSandbox.canonicalPath(alias), real)
+        XCTAssertEqual(ScenarioSandbox.canonicalPath(alias + "/outside/alias.txt"), real + "/outside/alias.txt")
+        XCTAssertEqual(ScenarioSandbox.canonicalPath(alias + "/not/yet"), real + "/not/yet")
+    }
+
     func testCanonicalPathResolvesSymlinksForPathsThatDoNotExistYet() throws {
         let link = root.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(

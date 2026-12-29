@@ -51,6 +51,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$SUTS" ] || SUTS="ios-native android-native cmp flutter rn"
+# shellcheck source=e2e-scope.sh
+. "$ROOT/Scripts/e2e-scope.sh"
+require_runnable_scope
 
 [ -x "$FLEETEST" ] || { echo "❌ $FLEETEST がありません(swift build --product fleetest)" >&2; exit 1; }
 

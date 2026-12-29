@@ -49,7 +49,8 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
         XCTAssertTrue(snap.contains("tally.record(covering)"))
         XCTAssertTrue(snap.contains("frontWindowCover: tally.result"))
         let bridge = try source("InAppBridge/Sources/InAppBridge.swift")
-        XCTAssertTrue(bridge.contains("coveredByFrontWindow: base.frontWindowCover"))
+        XCTAssertTrue(bridge.contains("var cover = base.frontWindowCover"))   // ネイティブの集計に DOM の分を足す
+        XCTAssertTrue(bridge.contains("coveredByFrontWindow: merged.frontWindowCover"))
         XCTAssertFalse(bridge.contains("overlayWindowFrames:"), "in-app は overlayWindowFrames(タップが吸われる帯)を申告しない")
     }
 

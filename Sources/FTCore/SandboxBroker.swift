@@ -151,7 +151,10 @@ public enum SimctlPolicy {
 
     /// `defaults delete` してよいドメインのパス = レーンの Simulator の `data/Containers/Data/Application/<容器>/Library/Preferences[/ByHost]/<ドメイン>`。
     /// 別の Simulator・容器の外・ホストの設定は断る(容器の中の symlink で外へ出る形は `SimulatorPreferencesPath.isDomain` が断る)
-    static func preferencesDomain(_ path: String, context: Context) -> Refusal? {
+    /// `literally` = 実体へ固定した後の再検査(容器を文字列のまま比べる。`BrokerPolicy.resolvedForExecution`)
+    /// `home` は差し替え口(テスト用)
+    static func preferencesDomain(_ path: String, context: Context, literally: Bool = false,
+                                  home: String = ScenarioSandbox.realHome()) -> Refusal? {
         let refusal = Refusal(reason: "simctl spawn defaults delete is only allowed for a preferences domain inside"
             + " this lane's app containers: \(path)")
         // 容器 = パスの中の最後の `/Library/Preferences/` より手前(ByHost の分は1段深い。ドメインの名前は `/` を含まない)
@@ -160,8 +163,8 @@ public enum SimctlPolicy {
         }
         let container = String(path[..<marker.lowerBound])
         // ホームは子の枠と同じ取り方(パスワードの台帳。HOME を見ない = `ScenarioSandbox.realHome`)
-        let root = ScenarioSandbox.realHome() + "/Library/Developer/CoreSimulator/Devices/\(udid)/data/Containers"
-        let realContainer = ScenarioSandbox.canonicalPath(container)
+        let root = home + "/Library/Developer/CoreSimulator/Devices/\(udid)/data/Containers"
+        let realContainer = literally ? container : ScenarioSandbox.canonicalPath(container)
         let realRoot = ScenarioSandbox.canonicalPath(root)
         // アプリのデータの容器だけ(group の容器は子が書けず、子から消させる経路も無い = 開けない。消すのは親の AppleSimulatorWipe)
         let kind = "/Data/Application/"
@@ -219,7 +222,11 @@ public enum SimctlPolicy {
     }
 
     static func isChildWritable(_ path: String, context: Context) -> Bool {
-        let real = ScenarioSandbox.canonicalPath(path)
+        isLiterallyChildWritable(ScenarioSandbox.canonicalPath(path), context: context)
+    }
+
+    /// symlink を辿らず、渡された文字列のまま比べる(`real` = 実体パス)
+    static func isLiterallyChildWritable(_ real: String, context: Context) -> Bool {
         if context.childWritableRoots.contains(where: { real == $0 || real.hasPrefix($0 + "/") }) {
             return true
         }
@@ -424,63 +431,129 @@ public enum BrokerPolicy {
         return result
     }
 
-    /// 検めた後・実行する直前の形(`check` を通った引数列に掛ける)。**検めたパスを実体パスに固定する** ——
-    /// 子が送ったパスの文字列のまま実行すると、途中に子が書ける場所の symlink を挟んで「子が書けない場所」として検めさせ、
-    /// 実行の直前に向きを変えて子が作ったアプリ・ライブラリを入れさせられる(判定と実行の間の差し替え)。実体パスの祖先は
-    /// 子が書けない場所なので、固定した後は差し替えようがない。対象は install の元(simctl / devicectl / adb)・実機へ送る dylib(devicectl copy to の `--source`)・
-    /// 注入するライブラリ(`SIMCTL_CHILD_DYLD_INSERT_LIBRARIES` と、Simulator のレーンの devicectl launch の JSON 内の `DYLD_INSERT_LIBRARIES`)・bundletool の `--apks=`。
-    /// devicectl の `--json-output <子のパス>` は親だけの一時ファイル(`outputDirectory` の下)へ差し替え、元のパスを
-    /// `childOutput` で返す —— **親は子の書ける場所へ書かない**(書くと symlink を辿らされる)。中身は応答で子へ返し、子が枠の中で書く
-    public static func pinned(_ argv: [String], outputDirectory: String, physical: Bool)
-        -> (argv: [String], childOutput: String?, parentOutput: String?) {
-        guard let (_, tool, original) = split(argv) else { return (argv, nil, nil) }
-        let real = { (path: String) in ScenarioSandbox.canonicalPath(path) }
+    /// 引数列の中で親が Mac のファイルとして開く(消す)パスの種類
+    enum HostPath {
+        /// 入れる・注入する実行物(simctl / devicectl / adb の install・devicectl copy to の `--source`・注入するライブラリ・bundletool の `--apks=`)
+        case binary
+        /// 写真ライブラリへ送る元(simctl addmedia・adb push)
+        case media
+        /// `simctl spawn … defaults delete` のドメイン
+        case preferences
+    }
+
+    /// 引数列の中の `HostPath` を全部 `transform` に掛けた引数列。**パスを受け取る形を方針に足したらここにも足す**
+    /// (実体へ固定する・固定後に検める、の両方がこの1箇所で引数列の中のパスを見つける)
+    static func mappingHostPaths(_ argv: [String], physical: Bool, _ transform: (HostPath, String) -> String) -> [String] {
+        guard let (_, tool, original) = split(argv) else { return argv }
         let head = argv.count - original.count
         var prefix = Array(argv[..<head])
         let dyld = "SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="
         for (i, token) in prefix.enumerated() where token.hasPrefix(dyld) {
-            prefix[i] = dyld + real(String(token.dropFirst(dyld.count)))
+            prefix[i] = dyld + transform(.binary, String(token.dropFirst(dyld.count)))
         }
         var args = original
-        var childOutput: String?
-        var parentOutput: String?
         switch tool {
         case "simctl":
-            if args.count == 3, args[0] == "install" || args[0] == "addmedia" { args[2] = real(args[2]) }
+            if args.count == 3, args[0] == "install" { args[2] = transform(.binary, args[2]) }
+            if args.count == 3, args[0] == "addmedia" { args[2] = transform(.media, args[2]) }
+            if args.count == 5, args[0] == "spawn", args[2] == "defaults", args[3] == "delete" {
+                args[4] = transform(.preferences, args[4])
+            }
         case "devicectl":
-            if args.count == 6, Array(args[0..<4]) == ["device", "install", "app", "--device"] { args[5] = real(args[5]) }
+            if args.count == 6, Array(args[0..<4]) == ["device", "install", "app", "--device"] { args[5] = transform(.binary, args[5]) }
             // 実機へ送る dylib の元(検めた `--source`)。実機の launch は env を検めないので、ここが送り込みの唯一の砦
             if args.count == 16, Array(args[0..<4]) == ["device", "copy", "to", "--device"], args[5] == "--source" {
-                args[6] = real(args[6])
+                args[6] = transform(.binary, args[6])
             }
-            // 注入するライブラリ(Simulator のレーン)。検めたパスを実体へ固定して JSON を作り直す。
+            // 注入するライブラリ(Simulator のレーン)。JSON を作り直す。
             // 実機のレーンはデバイスの中のパスで Mac の実体パスではないので触らない
             if !physical, args.count == 10, Array(args[0..<4]) == ["device", "process", "launch", "--device"],
                args[6] == "--environment-variables", let env = DevicectlPolicy.launchEnvironmentObject(args[7]),
                let dylib = env["DYLD_INSERT_LIBRARIES"],
-               let data = try? JSONSerialization.data(withJSONObject: env.merging(["DYLD_INSERT_LIBRARIES": real(dylib)]) { $1 },
-                                                      options: [.sortedKeys]),
+               let data = try? JSONSerialization.data(
+                   withJSONObject: env.merging(["DYLD_INSERT_LIBRARIES": transform(.binary, dylib)]) { $1 }, options: [.sortedKeys]),
                let json = String(data: data, encoding: .utf8) {
                 args[7] = json
             }
-            if let i = args.firstIndex(of: "--json-output"), i + 1 < args.count, args[i + 1] != "-" {
-                childOutput = args[i + 1]
-                let path = (outputDirectory as NSString).appendingPathComponent("ftb-out-\(UUID().uuidString).json")
-                parentOutput = path
-                args[i + 1] = path
-            }
         case "adb":
             if let i = args.firstIndex(of: "install"), args.count - 1 > i, let last = args.last, last.hasSuffix(".apk") {
-                args[args.count - 1] = real(last)
+                args[args.count - 1] = transform(.binary, last)
             }
-            // push の元(検めた実体パスへ固定する。判定と実行の間の差し替えを許さない)
-            if let i = args.firstIndex(of: "push"), args.count == i + 3 { args[i + 1] = real(args[i + 1]) }
+            if let i = args.firstIndex(of: "push"), args.count == i + 3 { args[i + 1] = transform(.media, args[i + 1]) }
         case "bundletool":
-            args = args.map { $0.hasPrefix("--apks=") ? "--apks=" + real(String($0.dropFirst("--apks=".count))) : $0 }
+            let apks = "--apks="
+            args = args.map { $0.hasPrefix(apks) ? apks + transform(.binary, String($0.dropFirst(apks.count))) : $0 }
         default:
             break
         }
-        return (prefix + args, childOutput, parentOutput)
+        return prefix + args
+    }
+
+    /// 引数列の中のパスを実体パスに固定する。設定のドメインは置き場(親フォルダ)だけを固定する ——
+    /// ドメインの名前まで辿ると、名前が symlink のものを断る検査(`SimulatorPreferencesPath.isDomain`)が先の実体を見てしまう
+    static func pinnedPaths(_ argv: [String], physical: Bool) -> [String] {
+        mappingHostPaths(argv, physical: physical) { kind, path in
+            guard kind == .preferences else { return ScenarioSandbox.canonicalPath(path) }
+            let ns = path as NSString
+            return ScenarioSandbox.canonicalPath(ns.deletingLastPathComponent) + "/" + ns.lastPathComponent
+        }
+    }
+
+    /// 子の要求を検め、**実体パスへ固定した引数列をもう一度検めて**返す。実行してよいのはこの戻り値だけ。
+    /// 子は途中の symlink の向きを変え続けられるので、検査・固定・実行が別々にパスを解決すると、検査では安全な場所・
+    /// 実行では子が作ったアプリを指させられる。固定後の検査は**文字列のまま**も見る(`literalRefusal`)——
+    /// 実在するパスの文字列が子の書ける場所の外なら、途中のどの段も子には差し替えられず、以後の解決は毎回同じ答えになる
+    static func resolvedForExecution(_ argv: [String], context: SimctlPolicy.Context,
+                                     pin: ([String], Bool) -> [String] = { pinnedPaths($0, physical: $1) })
+        -> Result<[String], SimctlPolicy.Refusal> {
+        if let refusal = check(argv, context: context) { return .failure(refusal) }
+        let fixed = pin(addressingByUDID(argv, context: context), context.physical)
+        if let refusal = check(fixed, context: context) ?? literalRefusal(fixed, context: context) { return .failure(refusal) }
+        return .success(fixed)
+    }
+
+    private static func literalRefusal(_ argv: [String], context: SimctlPolicy.Context) -> SimctlPolicy.Refusal? {
+        var refusal: SimctlPolicy.Refusal?
+        _ = mappingHostPaths(argv, physical: context.physical) { kind, path in
+            // 実体が無いパスは途中の symlink が残りうる(先を後から作れる)。`/.` で始まるのは `/.vol`・`/.nofollow` 等のカーネルの別名で、
+            // 同じ物が別の綴りになる。どちらも「文字列が子の書ける場所の外」が安全を意味しない
+            if kind != .preferences, path.hasPrefix("/.") {
+                refusal = SimctlPolicy.Refusal(reason: "a path through a file-system alias: \(path)")
+                return path
+            }
+            if kind != .preferences, !FileManager.default.fileExists(atPath: path) {
+                refusal = SimctlPolicy.Refusal(reason: "a path that does not exist: \(path)")
+                return path
+            }
+            switch kind {
+            case .binary:
+                if SimctlPolicy.isLiterallyChildWritable(path, context: context) {
+                    refusal = SimctlPolicy.Refusal(reason: "a path that resolves into a location the sandboxed scenario can write: \(path)")
+                }
+            case .media:
+                if !context.datasetRoots.contains(where: { path.hasPrefix(ScenarioSandbox.canonicalPath($0) + "/") }) {
+                    refusal = SimctlPolicy.Refusal(reason: "a path that resolves outside the dataset folder: \(path)")
+                }
+            case .preferences:
+                refusal = SimctlPolicy.preferencesDomain(path, context: context, literally: true) ?? refusal
+            }
+            return path
+        }
+        return refusal
+    }
+
+    /// 実行する直前の形(`resolvedForExecution` の戻り値に掛ける)。
+    /// devicectl の `--json-output <子のパス>` は親だけの一時ファイル(`outputDirectory` の下)へ差し替え、元のパスを
+    /// `childOutput` で返す —— **親は子の書ける場所へ書かない**(書くと symlink を辿らされる)。中身は応答で子へ返し、子が枠の中で書く
+    static func redirectingOutput(_ argv: [String], outputDirectory: String)
+        -> (argv: [String], childOutput: String?, parentOutput: String?) {
+        guard let (_, tool, original) = split(argv), tool == "devicectl",
+              let i = argv.lastIndex(of: "--json-output"), i >= argv.count - original.count,
+              i + 1 < argv.count, argv[i + 1] != "-" else { return (argv, nil, nil) }
+        var result = argv
+        let path = (outputDirectory as NSString).appendingPathComponent("ftb-out-\(UUID().uuidString).json")
+        result[i + 1] = path
+        return (result, argv[i + 1], path)
     }
 
     public static func check(_ argv: [String], context: SimctlPolicy.Context) -> SimctlPolicy.Refusal? {
@@ -572,7 +645,11 @@ public final class SandboxBroker: @unchecked Sendable {
             UnixSocket.writeLine(client, ["refused": "malformed request"])
             return
         }
-        if let refusal = BrokerPolicy.check(argv, context: context) {
+        let resolved: [String]
+        switch BrokerPolicy.resolvedForExecution(argv, context: context) {
+        case .success(let fixed):
+            resolved = fixed
+        case .failure(let refusal):
             // 親のログにも残す: 子のドライバには失敗を捨てる呼び出し(`try?`)があり、子へ返すだけでは
             // 方針の足し忘れが黙った縮退になる
             let shown = argv.map { ($0 as NSString).lastPathComponent == "adb" ? "adb" : $0 }.joined(separator: " ")
@@ -580,8 +657,7 @@ public final class SandboxBroker: @unchecked Sendable {
             UnixSocket.writeLine(client, ["refused": refusal.reason])
             return
         }
-        let pinned = BrokerPolicy.pinned(BrokerPolicy.addressingByUDID(argv, context: context),
-                                         outputDirectory: NSTemporaryDirectory(), physical: context.physical)
+        let pinned = BrokerPolicy.redirectingOutput(resolved, outputDirectory: NSTemporaryDirectory())
         guard let executable = BrokerPolicy.executableArgv(pinned.argv, context: context) else {
             UnixSocket.writeLine(client, ["refused": "cannot resolve the command to run"])
             return

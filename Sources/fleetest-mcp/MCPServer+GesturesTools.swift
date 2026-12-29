@@ -830,7 +830,9 @@ extension MCPServer {
                 outcome = try await sendingStep("set slider value \(wantedText) on \(sentTargetName(ref: element.ref, args: args))", args: args) {
                     try await SliderTapPosition.set(driver: sliderDriver, frame: target.frame, area: element.frame,
                                                     identifier: target.identifier ?? element.identifier,
-                                                    current: SliderTarget.currentValue(target), wanted: wanted)
+                                                    current: SliderTarget.currentValue(target), wanted: wanted) { x, y in
+                        try await sliderDriver.tap(x: x, y: y)
+                    }
                 }
                 tappedAlong = (target.identifier ?? element.identifier, element.frame)
             } catch let failure as SliderValueLoop.Failure {

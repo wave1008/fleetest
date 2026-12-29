@@ -195,10 +195,9 @@ public final class StepExecutor {
         guard isAndroid, occlusionGuardEnabled else { return }
         guard let shot = try? await driver.screenshot(),
               let tree = try? await driver.snapshot() else { return }
-        lastGuardFrameRecord = StaleFrameDetector.judge(png: shot, elements: tree.elements,
-                                                        previous: nil).record
-        lastGuardFrameSource = "pre-launch main"
-        lastGuardFrameElements = tree.elements
+        let source = StaleFrameDetector.TreeSource(ofMainDriver: tree)
+        storeGuardFrame(StaleFrameDetector.judge(png: shot, elements: tree.elements, treeSource: source, previous: nil).record,
+                        elements: tree.elements, treeSource: source, label: "pre-launch main")
     }
 
     /// このステップで照会が落ちた理由(ステップの入口で nil に戻す)。失敗の文言に添える
@@ -299,14 +298,23 @@ public final class StepExecutor {
     private var cachedShotAt: ContinuousClock.Instant?
     /// cachedScreenshot が画面全体の絵(fallbackDriver)か。撮り分けが変わったら使い回さない
     private var cachedShotWholeScreen = false
-    /// [occlusion-guard] StaleFrameDetector の前回観測(凍結フレーム検知用)。cachedScreenshot と
-    /// 同じくブリッジ1本につき1系列(StepExecutor はブリッジごとに1インスタンス)。
+    /// [occlusion-guard] StaleFrameDetector の前回観測(凍結フレーム検知用)。絵は cachedScreenshot と同じ1系列、
+    /// 木の指紋は出どころごと(1つの executor が in-app の木と XCUITest へ照会した木の両方を可視性検証へ渡す)。
+    /// 更新は `storeGuardFrame` だけ(木と段の控えを必ず揃える)。
     /// **cache 供給(同一 Data 使い回し)のときは更新しない** —— guardScreenshot 参照
     var lastGuardFrameRecord: StaleFrameDetector.Record?
-    /// 控え(`lastGuardFrameRecord`)を置いた段と絵の出どころ(足跡 `stale-frame` の材料。測る口: OI-552)。控えを置く箇所で必ず一緒に書く
+    /// 控え(`lastGuardFrameRecord`)を置いた段と絵の出どころ(足跡 `stale-frame` の材料。測る口: OI-552)
     var lastGuardFrameSource = "none"
-    /// 控えの指紋を作った木(足跡 `stale-frame` の差の材料 = `StaleFrameDetector.treeDiffFacts`。測る口: OI-552)。控えを置く箇所で必ず一緒に書く
-    var lastGuardFrameElements: [ElementInfo] = []
+    /// 控えの指紋を作った木(出どころごと。足跡 `stale-frame` の差の材料 = `StaleFrameDetector.treeDiffFacts`。測る口: OI-552)
+    var lastGuardFrameElements: [StaleFrameDetector.TreeSource: [ElementInfo]] = [:]
+
+    func storeGuardFrame(_ record: StaleFrameDetector.Record, elements: [ElementInfo],
+                         treeSource: StaleFrameDetector.TreeSource, label: String) {
+        lastGuardFrameRecord = record
+        lastGuardFrameSource = label
+        lastGuardFrameElements = lastGuardFrameElements.filter { record.treeFingerprints[$0.key] != nil }
+        lastGuardFrameElements[treeSource] = elements
+    }
     /// `guardScreenshot` が最後に返した絵の出どころ(main = 主ドライバ / xcuitest = 画面全体を XCUITest で / cached- = 200ms 以内の使い回し)
     var lastGuardShotSource = "none"
     /// occlusion-guard が古いと判定した絵のハッシュ(同じ絵のままなら次のステップでも判定しない。
@@ -1234,8 +1242,8 @@ public final class StepExecutor {
     /// **座標で撃つので ref の鮮度の断り(stale-ref)は効かない**(容器の推測で見えている部分を押す分岐と同じ)・呼び手は tap(ref:) の後の値(`lastTapDelivery` 等)を読まない
     func tapDeclaredVisiblePart(_ part: FTRect, snapshot: SnapshotResponse, driver acting: AppDriver) async throws -> String? {
         let band = await bandClearedTap(for: part, snapshot: snapshot)
-        try await acting.tap(x: part.centerX, y: band?.y ?? part.centerY)
-        return Self.joinNotes(Self.declaredVisiblePartNote, band?.note)
+        let fellBack = try await tapPoint(x: part.centerX, y: band?.y ?? part.centerY, via: acting)
+        return Self.joinNotes(Self.declaredVisiblePartNote, band?.note, fellBack)
     }
 
     /// 見えている部分が床に届かず撃たなかったときの失敗文。数値は木の単位(iOS=pt / Android=px)

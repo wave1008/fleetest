@@ -155,7 +155,7 @@ final class BlankScreenshotJudgementTests: XCTestCase {
         let previousTree = [ElementInfo(ref: 9, type: "button", identifier: "nav_noid", label: nil, value: nil,
                                         placeholder: nil, enabled: true,
                                         frame: FTRect(x: 0, y: 0, width: 300, height: 50), depth: 1)]
-        executor.lastGuardFrameRecord = StaleFrameDetector.judge(png: before, elements: previousTree, previous: nil).record
+        executor.lastGuardFrameRecord = StaleFrameDetector.judge(png: before, elements: previousTree, treeSource: .main, previous: nil).record
 
         let outcome = await findCircle(executor)
 
@@ -178,7 +178,7 @@ final class BlankScreenshotJudgementTests: XCTestCase {
         let previousTree = [ElementInfo(ref: 9, type: "button", identifier: "nav_noid", label: nil, value: nil,
                                         placeholder: nil, enabled: true,
                                         frame: FTRect(x: 0, y: 0, width: 300, height: 50), depth: 1)]
-        executor.lastGuardFrameRecord = StaleFrameDetector.judge(png: before, elements: previousTree, previous: nil).record
+        executor.lastGuardFrameRecord = StaleFrameDetector.judge(png: before, elements: previousTree, treeSource: .main, previous: nil).record
 
         let outcome = await findCircle(executor)
 
