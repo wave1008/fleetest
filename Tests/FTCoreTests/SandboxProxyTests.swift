@@ -60,6 +60,18 @@ final class SandboxDomainPolicyTests: XCTestCase {
         }
     }
 
+    /// 数値アドレスの後ろに `%` で許可の接尾辞を付けても、ワイルドカードの行に当てない
+    func testHostsWithCharactersOutsideAHostNameNeverMatch() {
+        let patterns = ["*.example.com"]
+        for bad in ["::ffff:1.2.3.4%.example.com", "2606:4700::1111%.example.com", "1.2.3.4%25.example.com",
+                    "1.2.3.4/.example.com", "a b.example.com", "a\0.example.com", "a@b.example.com", "é.example.com"] {
+            XCTAssertFalse(SandboxDomainPolicy.allows(host: bad, port: 443, patterns: patterns), bad)
+        }
+        for good in ["a.example.com", "a_b.example.com", "a-1.b.example.com"] {
+            XCTAssertTrue(SandboxDomainPolicy.allows(host: good, port: 443, patterns: patterns), good)
+        }
+    }
+
     func testRequestLineParsing() throws {
         let connect = try XCTUnwrap(SandboxDomainPolicy.target(requestLine: "CONNECT example.com:8443 HTTP/1.1"))
         XCTAssertEqual(connect.host, "example.com")
@@ -70,6 +82,7 @@ final class SandboxDomainPolicyTests: XCTestCase {
         XCTAssertEqual(plain.port, 80)
         XCTAssertFalse(plain.isConnect)
         XCTAssertEqual(SandboxDomainPolicy.target(requestLine: "CONNECT [::1]:443 HTTP/1.1")?.host, "::1")
+        XCTAssertEqual(SandboxDomainPolicy.target(requestLine: "GET http://[::1]:8080/ HTTP/1.1")?.host, "::1")
         // 相対 URI(プロキシ宛でない要求)・https の平文・壊れた形は受けない
         XCTAssertNil(SandboxDomainPolicy.target(requestLine: "GET /path HTTP/1.1"))
         XCTAssertNil(SandboxDomainPolicy.target(requestLine: "GET https://example.com/ HTTP/1.1"))
@@ -168,6 +181,31 @@ final class SandboxProxyTests: XCTestCase {
         XCTAssertTrue(refused.hasPrefix("HTTP/1.1 403"), refused)
         XCTAssertTrue(refused.contains("does not proxy"), refused)
         XCTAssertFalse(refused.contains("echo:"), refused)
+    }
+
+    /// 許可の接尾辞を `%` でつないだ数値アドレスで、許可していない宛先へつながらない(CONNECT と平文の両方)
+    func testNumericAddressDisguisedAsAnAllowedSubdomainIsForbidden() throws {
+        let upstream = try EchoServer()
+        defer { upstream.stop() }
+        let proxy = try SandboxProxy(allowedDomains: ["*.example.com"], destinationPolicy: .permissive)
+        defer { proxy.stop() }
+        for line in ["CONNECT [::ffff:127.0.0.1%.example.com]:\(upstream.port) HTTP/1.1",
+                     "GET http://[::ffff:127.0.0.1%25.example.com]:\(upstream.port)/ HTTP/1.1"] {
+            let refused = try exchange(port: proxy.port, request: line + "\r\n\r\n")
+            XCTAssertTrue(refused.hasPrefix("HTTP/1.1 40"), "\(line): \(refused)")
+            XCTAssertFalse(refused.contains("echo:"), refused)
+        }
+    }
+
+    /// 平文 HTTP の IPv6 の直書き(URL では角括弧つき)が、許可の行に当たる
+    func testPlainHTTPToAnAllowedIPv6LiteralIsForwarded() throws {
+        let upstream = try EchoServer()
+        defer { upstream.stop() }
+        let proxy = try SandboxProxy(allowedDomains: ["[::ffff:127.0.0.1]:\(upstream.port)"], destinationPolicy: .permissive)
+        defer { proxy.stop() }
+        let reply = try exchange(
+            port: proxy.port, request: "GET http://[::ffff:127.0.0.1]:\(upstream.port)/ HTTP/1.1\r\n\r\n")
+        XCTAssertTrue(reply.hasPrefix("echo:GET "), reply)
     }
 
     func testExplicitBindAddressWorksAndAppearsInEnvironment() throws {

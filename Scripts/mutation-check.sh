@@ -118,6 +118,15 @@ def main_ignored():
         _main_ignored = ignored_paths(repo)
     return _main_ignored
 
+def remote_purge_script(path):
+    """リモートで撃つ掃除のスクリプト(消す相対パスを stdin で1行ずつ受ける)。**消す対象は作業場からの絶対パスだけで書く**
+    (cd と `.` に頼ると、作業場へ入れなかったときに $HOME の中身を消す)。find -H = 作業場が symlink でも中を見る"""
+    ws = f"~/{path}"
+    return (f"mkdir -p {ws} || exit 1; "
+            f"while IFS= read -r p; do [ -n \"$p\" ] && rm -rf -- {ws}/\"$p\"; done; "
+            f"find -H {ws} -path {ws}/.build -prune -o \\( -name results -o -name reports -o -name node_modules -o -name .fleetest \\)"
+            " -prune -exec rm -rf {} +")
+
 def remote_purge(host, path):
     """リモートの作業場の無視物を消す(`.build` は残す)。消す対象は手元の本線の無視物の一覧(固定のパス。ssh にグロブを渡さない)+
     除外した名前(results / reports / node_modules / .fleetest)の find。作業場が無ければ作る。エラー文 or None"""
@@ -127,11 +136,7 @@ def remote_purge(host, path):
         if rel == ".build" or rel.startswith("/") or ".." in rel.split("/") or "\n" in rel:
             continue
         rels.append(rel)
-    script = (f"mkdir -p ~/{path} && cd ~/{path} && "
-              "while IFS= read -r p; do [ -n \"$p\" ] && rm -rf -- \"$p\"; done; "
-              "find . -path ./.build -prune -o \\( -name results -o -name reports -o -name node_modules -o -name .fleetest \\)"
-              " -prune -exec rm -rf {} +")
-    r = subprocess.run(ssh_cmd(host, script), input="\n".join(rels) + "\n", capture_output=True, text=True)
+    r = subprocess.run(ssh_cmd(host, remote_purge_script(path)), input="\n".join(rels) + "\n", capture_output=True, text=True)
     return None if r.returncode == 0 else f"remote purge failed on {host}: {(r.stderr or r.stdout).strip()[:200]}"
 
 # ---- リモートの登録簿・作業場の選別 ----

@@ -138,6 +138,41 @@ enum VirtualDeviceFactory {
             + " otherwise choose another name (an unused serial number)"
     }
 
+    /// 上書きで消す AVD(論理名が同じものだけ)と、新しい AVD の ID。ID は名前を畳んで作るので、別の名前の AVD と
+    /// 衝突しうる(「検証機」も「本番機」も `avd`)—— **ID が同じだけの AVD は消さず**、_2, _3... を足して避ける
+    static func avdPlan(name: String, installed: [(id: String, displayName: String?)]) -> (sameName: [String], avdID: String) {
+        let sameName = installed.filter { ($0.displayName ?? $0.id) == name }.map(\.id)
+        let kept = Set(installed.map(\.id)).subtracting(sameName)
+        let baseID = RunProfileDeviceEditor.sanitizedAVDID(from: name)
+        var avdID = baseID
+        var suffix = 2
+        while kept.contains(avdID) {
+            avdID = "\(baseID)_\(suffix)"
+            suffix += 1
+        }
+        return (sameName, avdID)
+    }
+
+    /// 判定は削除コマンドと同じ FTCore.DeviceDeletion。ここで別の規則を書くと
+    /// 「delete-device では拒否されるのに create --overwrite では消える」が起きる。
+    /// **1台も消さないうちに全部を見る**(途中で拒否すると、先の AVD だけ消えて新しい AVD は作られない)
+    /// 動いているか決められない AVD も消さない(adb が読めないのを「止まっている」と読まない)
+    static func overwriteRefusal(avdIDs: [String], verdict: (String) -> AndroidDataWiper.RunningVerdict) -> String? {
+        for id in avdIDs {
+            let isRunning: Bool
+            switch verdict(id) {
+            case .notRunning: isRunning = false
+            case .running: isRunning = true
+            case .unknown(let reason):
+                return "cannot overwrite \(id): could not confirm that it is not running (\(reason)) — nothing was deleted"
+            }
+            if let reason = DeviceDeletion.refusalReason(isRunning: isRunning, exists: true, then: "create it again") {
+                return "cannot overwrite \(id): \(reason)"
+            }
+        }
+        return nil
+    }
+
     /// 作った AVD の ID を返す。ID は名前から機械的に生成する(avdmanager -n の制約に合わせて英数字・._- のみ)。
     /// 同じ論理名(表示名)の AVD が既にあれば、overwrite なら全部消して作り直し、でなければ作らず失敗する。
     /// 論理名は違うが ID だけ衝突したときは _2, _3... を足す
@@ -148,28 +183,25 @@ enum VirtualDeviceFactory {
                 + AndroidSDKLocator.avdManagerInstallHint)
         }
         let installed = AndroidDeviceCatalog.installedAVDs()
-        let installedIDs = Set(installed.map(\.id))
-        let baseID = RunProfileDeviceEditor.sanitizedAVDID(from: name)
-        var avdID = baseID
-        let sameName = installed.filter { ($0.displayName ?? $0.id) == name }.map(\.id)
+        let (sameName, avdID) = avdPlan(name: name, installed: installed)
         if !overwrite, let message = sameNameRefusal(
             platform: "android", name: name, existing: sameName.map { "AVD id \($0)" }) {
             throw Failure(message)
         }
-        if overwrite, !(sameName.isEmpty && !installedIDs.contains(baseID)) {
-            var doomed = sameName
-            if installedIDs.contains(baseID), !doomed.contains(baseID) { doomed.append(baseID) }
-            for id in doomed {
-                try deleteExistingAVD(id, avdmanagerPath: avdmanagerURL.path, log: log)
+        if !sameName.isEmpty {
+            if let message = overwriteRefusal(
+                avdIDs: sameName, verdict: { AndroidDataWiper.currentRunningVerdict(avdID: $0) }) {
+                throw Failure(message)
             }
-        } else {
-            var suffix = 2
-            while installedIDs.contains(avdID) {
-                avdID = "\(baseID)_\(suffix)"
-                suffix += 1
+            for id in sameName {
+                try deleteExistingAVD(id, avdmanagerPath: avdmanagerURL.path, log: log)
             }
         }
 
+        let baseID = RunProfileDeviceEditor.sanitizedAVDID(from: name)
+        if avdID != baseID {
+            log("The AVD id \(baseID) belongs to an AVD with another name, which is kept; using \(avdID)")
+        }
         log("Creating the AVD: \(avdID) (\(deviceID) / \(package))...")
         try runAVDManagerCreate(
             avdmanagerPath: avdmanagerURL.path, avdID: avdID, package: package, deviceID: deviceID)
@@ -179,15 +211,9 @@ enum VirtualDeviceFactory {
         return avdID
     }
 
-    /// 判定は削除コマンドと同じ FTCore.DeviceDeletion。ここで別の規則を書くと
-    /// 「delete-device では拒否されるのに create --overwrite では消える」が起きる
+    /// 消してよいかは呼び手が `overwriteRefusal` で確かめてある
     private static func deleteExistingAVD(_ avdID: String, avdmanagerPath: String,
                                           log: (String) -> Void) throws {
-        let running = (try? AndroidDeviceCatalog.runningAVDs()) ?? [:]
-        if let reason = DeviceDeletion.refusalReason(
-            isRunning: running.values.contains(avdID), exists: true, then: "create it again") {
-            throw Failure("cannot overwrite \(avdID): \(reason)")
-        }
         log("Deleting the existing AVD before recreating it: \(avdID)...")
         let result = try Shell.run(AndroidSDKLocator.avdManagerCommand(
             URL(fileURLWithPath: avdmanagerPath), Array(DeviceDeletion.androidCommand(avd: avdID).dropFirst())))

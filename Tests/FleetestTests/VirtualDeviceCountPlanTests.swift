@@ -2,6 +2,7 @@
 // create-device の同名拒否文。simctl / avdmanager は呼ばない純粋部分だけ。
 
 import XCTest
+import FTAndroid
 @testable import fleetest
 @testable import FTCore
 
@@ -78,6 +79,43 @@ final class VirtualDeviceCountPlanTests: XCTestCase {
         let android = try XCTUnwrap(VirtualDeviceFactory.sameNameRefusal(
             platform: "android", name: "P-02", existing: ["AVD id P_02"]))
         XCTAssertTrue(android.contains("AVD id P_02") && android.contains("--avd") && android.contains("--overwrite"))
+    }
+
+    // MARK: - AVD の上書き
+
+    /// ASCII 以外を畳むと別の名前が同じ ID になる。消すのは名前が同じ AVD だけ
+    func testOverwritePlanNeverTouchesAnAVDThatOnlySharesTheID() {
+        let installed: [(id: String, displayName: String?)] = [("avd", "検証機"), ("avd_2", "本番機")]
+        let plan = VirtualDeviceFactory.avdPlan(name: "本番機", installed: installed)
+        XCTAssertEqual(plan.sameName, ["avd_2"])
+        XCTAssertEqual(plan.avdID, "avd_2")
+
+        // 名前が実行プロファイルにだけ残っている(実体が無い)形
+        let absent = VirtualDeviceFactory.avdPlan(name: "予備機", installed: installed)
+        XCTAssertEqual(absent.sameName, [])
+        XCTAssertEqual(absent.avdID, "avd_3")
+    }
+
+    func testOverwritePlanTakesEverySameNameAVDAndReusesTheID() {
+        let plan = VirtualDeviceFactory.avdPlan(
+            name: "P-02", installed: [("P-02", nil), ("P-02_2", "P-02"), ("other", "Other")])
+        XCTAssertEqual(plan.sameName, ["P-02", "P-02_2"])
+        XCTAssertEqual(plan.avdID, "P-02")
+        let fresh = VirtualDeviceFactory.avdPlan(name: "New", installed: [("other", "Other")])
+        XCTAssertEqual(fresh.sameName, [])
+        XCTAssertEqual(fresh.avdID, "New")
+    }
+
+    /// 後ろの1台が起動中でも、消し始める前に拒否する
+    func testOverwriteIsRefusedWhenAnyOfTheAVDsIsRunning() throws {
+        XCTAssertNil(VirtualDeviceFactory.overwriteRefusal(avdIDs: ["a", "b"], verdict: { _ in .notRunning }))
+        let message = try XCTUnwrap(VirtualDeviceFactory.overwriteRefusal(
+            avdIDs: ["a", "b"], verdict: { $0 == "b" ? .running(serial: "emulator-5554") : .notRunning }))
+        XCTAssertTrue(message.contains("cannot overwrite b") && message.contains("create it again"), message)
+        // 動いているか決められないときも消さない
+        let unknown = try XCTUnwrap(VirtualDeviceFactory.overwriteRefusal(
+            avdIDs: ["a", "b"], verdict: { $0 == "b" ? .unknown(reason: "adb down") : .notRunning }))
+        XCTAssertTrue(unknown.contains("cannot overwrite b") && unknown.contains("adb down"), unknown)
     }
 
     func testLocalDeviceNamesByPlatform() throws {

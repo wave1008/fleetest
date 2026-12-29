@@ -27,9 +27,9 @@ fleetest のクローン内で作業している場合は `swift run fleetest` �
 | コマンド | 説明 | 主なオプション | 詳細 |
 |---|---|---|---|
 | `init` | 利用者のパッケージ(SPM で fleetest に依存する `Package.swift` と最初のテストプロジェクト)を作る | `--no-project`・`--name` | [クイックスタート](../../quick-start_ja.md) |
-| `doctor` | Foundation Models・Xcode・Simulator の状態を事前に確認する。確実に古いと分かるブリッジは停止する | `--fm-only`・`--roots-only`・`--bundle <パス>` | [トラブルシューティング](../../in_action/troubleshooting_ja.md) |
+| `doctor` | Foundation Models・Xcode・Simulator の状態を事前に確認する。確実に古いと分かるブリッジは停止する | `--fm-only`・`--roots-only`・`--bundle <zip ファイル>` | [トラブルシューティング](../../in_action/troubleshooting_ja.md) |
 
-`doctor --bundle <パス>` は、問題を報告するときに添付する診断ログの zip を書き出します(zip はどこにも送信されません)。
+`doctor --bundle <zip ファイル>` は、問題を報告するときに添付する診断ログの zip を書き出します(zip はどこにも送信されません)。`fleetest-diag.zip` のように、ファイル名まで指定してください。既存のフォルダを指定するとエラーになります。同じ名前のファイルがあれば置き換えます。
 
 ## プロジェクトとプロファイル
 

@@ -18,7 +18,7 @@ public enum SandboxDomainPolicy {
     /// IP アドレスの直書きも文字列として同じ規則で照合する
     public static func allows(host: String, port: UInt16, patterns: [String]) -> Bool {
         let name = normalized(host)
-        guard !name.isEmpty else { return false }
+        guard !name.isEmpty, name.allSatisfy(isHostCharacter) else { return false }
         return patterns.contains { pattern in
             guard let (rule, rulePort) = split(pattern) else { return false }
             if let rulePort, rulePort != port { return false }
@@ -28,6 +28,13 @@ public enum SandboxDomainPolicy {
             }
             return name == rule
         }
+    }
+
+    /// 要求のホストに使える文字。`%` を通さない —— `::ffff:1.2.3.4%.example.com` は `*.example.com` に当たるのに、
+    /// 数値アドレスの読み取りは `%` 以降を捨てるので、許可していない 1.2.3.4 へつながる。
+    /// `_` は許可の行には書けないが、ワイルドカードの下の実在の名前(`a_b.example.com`)にある
+    private static func isHostCharacter(_ character: Character) -> Bool {
+        character.isASCII && (character.isLetter || character.isNumber || "-._:".contains(character))
     }
 
     static func normalized(_ host: String) -> String {
@@ -84,7 +91,9 @@ public enum SandboxDomainPolicy {
             return (host, port, true)
         }
         guard let components = URLComponents(string: parts[1]), components.scheme?.lowercased() == "http",
-              let host = components.host, !host.isEmpty else { return nil }
+              var host = components.host, !host.isEmpty else { return nil }
+        // IPv6 は角括弧つきで返る。許可の行との照合は括弧なしで行う
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
         // `URLComponents.port` は 65536 以上も Int で返す → 範囲を検めてから変換(trap は親 = run を落とす)
         guard let port = UInt16(exactly: components.port ?? 80), port > 0 else { return nil }
         return (host, port, false)
@@ -214,7 +223,7 @@ public final class SandboxProxy: @unchecked Sendable {
         guard let port = NWEndpoint.Port(rawValue: target.port) else {
             return refuse(client, status: "400 Bad Request", message: "bad port")
         }
-        let host = target.host.hasPrefix("[") ? String(target.host.dropFirst().dropLast()) : target.host
+        let host = target.host
         if ProxyDestinationPolicy.parseAddress(host) != nil {
             return connect(client, target: target, resolved: [host], port: port, raw: raw, bodyStart: bodyStart)
         }

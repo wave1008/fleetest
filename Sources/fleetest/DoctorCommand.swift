@@ -70,8 +70,8 @@ struct Doctor: AsyncParsableCommand {
     // 障害報告用。散らばった診断ログを1つの zip にまとめるだけ(送信はしない)。
     // 収集・zip 化の実体は DoctorBundle
     @Option(name: .long, help: ArgumentHelp("Write a zip of diagnostic logs (bridge logs, cleanup/install logs, "
-        + "emulator logs, recent run results, and tool/OS versions) to this path, for you to attach when "
-        + "reporting a problem. Also includes the output of --roots-only and --fm-only "
+        + "emulator logs, recent run results, and tool/OS versions) to this file (e.g. fleetest-diag.zip; an "
+        + "existing file is replaced, a folder is refused), for you to attach when reporting a problem. Also includes the output of --roots-only and --fm-only "
         + "(the checks that do not stop bridges). "
         + "Nothing is sent anywhere by this command"))
     var bundle: String?

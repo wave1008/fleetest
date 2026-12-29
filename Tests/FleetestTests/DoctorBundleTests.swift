@@ -1,6 +1,6 @@
 // `fleetest doctor --bundle` が集める診断ログの選定(DoctorBundle の純粋関数)。
-// zip 化・doctor 本体の再実行・バージョン照会(git/sw_vers/xcodebuild/adb)は外部コマンドを撃つので
-// ここでは検証しない(選定ロジックだけを一時フォルダの偽ファイルで固定する)。
+// doctor 本体の再実行・バージョン照会(git/sw_vers/xcodebuild/adb)は外部コマンドを撃つので
+// ここでは検証しない(選定と zip の書き出しを一時フォルダの偽ファイルで固定する)。
 
 import FTCore
 import XCTest
@@ -177,5 +177,55 @@ final class DoctorBundleTests: XCTestCase {
         XCTAssertTrue(lines[0].hasPrefix("logs/present.log\t"))
         XCTAssertTrue(lines[0].contains("bytes"))
         XCTAssertEqual(lines[1], "logs/missing.log\t\(missingURL.path)\tmissing")
+    }
+
+    // MARK: - 書き出し
+
+    private func names(in dir: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+    }
+
+    /// 保存先のフォルダだけを渡しても、中身を消さずにエラーにする(フォルダを指す symlink も同じ)
+    func testAFolderAsTheOutputIsRefusedAndKeepsItsContents() throws {
+        let folder = root.appendingPathComponent("work", isDirectory: true)
+        try write("nested/precious.txt", in: folder, contents: "keep")
+        let link = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        let staging = root.appendingPathComponent("staging", isDirectory: true)
+        try write("versions.txt", in: staging)
+
+        for output in [folder, link] {
+            for attempt in [{ _ = try DoctorBundle.build(outputPath: output, runCount: 1, projectName: nil) },
+                            { try DoctorBundle.writeZip(stagingRoot: staging, outputPath: output) }] {
+                XCTAssertThrowsError(try attempt()) { error in
+                    XCTAssertTrue(error.localizedDescription.contains("is a folder"), error.localizedDescription)
+                    XCTAssertTrue(error.localizedDescription.contains("fleetest-diag.zip"), error.localizedDescription)
+                }
+            }
+        }
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("nested/precious.txt"), encoding: .utf8), "keep")
+        XCTAssertEqual(try names(in: root), ["link", "staging", "work"])
+    }
+
+    func testWriteZipReplacesAnExistingFileAndLeavesNoTemporaryFile() throws {
+        let staging = root.appendingPathComponent("staging", isDirectory: true)
+        try write("versions.txt", in: staging)
+        let out = root.appendingPathComponent("made/here", isDirectory: true)
+        let zip = out.appendingPathComponent("diag.zip")
+        try write("diag.zip", in: out, contents: "old")
+        try DoctorBundle.writeZip(stagingRoot: staging, outputPath: zip)
+        XCTAssertEqual(try Data(contentsOf: zip).prefix(2), Data("PK".utf8))
+        XCTAssertEqual(try names(in: out), ["diag.zip"])
+    }
+
+    /// zip を作れなかったときは前の zip が残る
+    func testAFailedZipKeepsThePreviousFile() throws {
+        let out = root.appendingPathComponent("out", isDirectory: true)
+        try write("diag.zip", in: out, contents: "old")
+        let zip = out.appendingPathComponent("diag.zip")
+        XCTAssertThrowsError(try DoctorBundle.writeZip(
+            stagingRoot: root.appendingPathComponent("does-not-exist"), outputPath: zip))
+        XCTAssertEqual(try String(contentsOf: zip, encoding: .utf8), "old")
+        XCTAssertEqual(try names(in: out), ["diag.zip"])
     }
 }

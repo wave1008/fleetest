@@ -32,10 +32,17 @@ enum DoctorBundle {
 
     enum BundleError: Error, LocalizedError {
         case zipFailed(status: Int32, detail: String)
+        case outputIsDirectory(String)
+        case replaceFailed(path: String, detail: String)
         var errorDescription: String? {
             switch self {
             case .zipFailed(let status, let detail):
                 return "ditto exited \(status): \(detail)"
+            case .outputIsDirectory(let path):
+                return "\(path) is a folder. Pass the zip file to write, e.g. "
+                    + "\((path as NSString).appendingPathComponent("fleetest-diag.zip")) (nothing was changed)"
+            case .replaceFailed(let path, let detail):
+                return "could not write \(path): \(detail)"
             }
         }
     }
@@ -226,7 +233,36 @@ enum DoctorBundle {
 
     // MARK: - 組み立て
 
+    /// フォルダ(フォルダを指す symlink も)は出力先にしない。利用者の中身を消さないため
+    static func refuseDirectory(_ outputPath: URL) throws {
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: outputPath.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            throw BundleError.outputIsDirectory(outputPath.path)
+        }
+    }
+
+    /// `stagingRoot` を zip にして `outputPath` に置く。隣の一時名へ書き、成功してから rename(2) で置き換える ——
+    /// 失敗しても前の zip が残り、rename はフォルダを置き換えない(先に消す形に戻さない)
+    static func writeZip(stagingRoot: URL, outputPath: URL) throws {
+        try refuseDirectory(outputPath)
+        let parent = outputPath.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let partial = parent.appendingPathComponent(".fleetest-diag-\(UUID().uuidString).partial")
+        defer { try? FileManager.default.removeItem(at: partial) }
+        // 拡張属性・リソースフォークを入れない(入れると受け手の展開先に `._*` が1ファイルごとに並ぶ)
+        let zipResult = try Shell.run(["/usr/bin/ditto", "-c", "-k", "--keepParent",
+                                       "--norsrc", "--noextattr", "--noacl",
+                                       stagingRoot.path, partial.path])
+        guard zipResult.status == 0 else {
+            throw BundleError.zipFailed(status: zipResult.status, detail: zipResult.tail)
+        }
+        guard rename(partial.path, outputPath.path) == 0 else {
+            throw BundleError.replaceFailed(path: outputPath.path, detail: String(cString: strerror(errno)))
+        }
+    }
+
     static func build(outputPath: URL, runCount: Int, projectName: String?) throws -> BuildResult {
+        try refuseDirectory(outputPath)  // 集める前(doctor の再実行に時間が掛かる)に言う
         let roots = try RetentionSweeper.Roots.resolve()
         let toolStateDir = roots.tool.appendingPathComponent(".fleetest")
         let packageStateDir = roots.package.appendingPathComponent(".fleetest")
@@ -275,18 +311,7 @@ enum DoctorBundle {
         try (manifest.joined(separator: "\n") + "\n").write(
             to: stagingRoot.appendingPathComponent("manifest.txt"), atomically: true, encoding: .utf8)
 
-        if FileManager.default.fileExists(atPath: outputPath.path) {
-            try FileManager.default.removeItem(at: outputPath)
-        }
-        try FileManager.default.createDirectory(
-            at: outputPath.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // 拡張属性・リソースフォークを入れない(入れると受け手の展開先に `._*` が1ファイルごとに並ぶ)
-        let zipResult = try Shell.run(["/usr/bin/ditto", "-c", "-k", "--keepParent",
-                                       "--norsrc", "--noextattr", "--noacl",
-                                       stagingRoot.path, outputPath.path])
-        guard zipResult.status == 0 else {
-            throw BundleError.zipFailed(status: zipResult.status, detail: zipResult.tail)
-        }
+        try writeZip(stagingRoot: stagingRoot, outputPath: outputPath)
 
         let attrs = try? FileManager.default.attributesOfItem(atPath: outputPath.path)
         let size = Int64((attrs?[.size] as? Int) ?? 0)

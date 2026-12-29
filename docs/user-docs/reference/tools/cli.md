@@ -27,9 +27,9 @@ child commands. `fleetest --version` shows `<short git revision> (protocol <vers
 | Command | Description | Main options | Details |
 |---|---|---|---|
 | `init` | Create your package (a `Package.swift` that depends on fleetest via SPM, plus a first test project) | `--no-project`, `--name` | [Quick start](../../quick-start.md) |
-| `doctor` | Preflight checks for Foundation Models, Xcode and Simulators. It also stops bridges that are certainly stale | `--fm-only`, `--roots-only`, `--bundle <path>` | [Troubleshooting](../../in_action/troubleshooting.md) |
+| `doctor` | Preflight checks for Foundation Models, Xcode and Simulators. It also stops bridges that are certainly stale | `--fm-only`, `--roots-only`, `--bundle <zip file>` | [Troubleshooting](../../in_action/troubleshooting.md) |
 
-`doctor --bundle <path>` writes a zip of diagnostic logs to attach when reporting a problem (nothing is sent anywhere).
+`doctor --bundle <zip file>` writes a zip of diagnostic logs to attach when reporting a problem (nothing is sent anywhere). Include the file name, as in `fleetest-diag.zip`; passing an existing folder is an error. An existing file is replaced.
 
 ## Projects and profiles
 
