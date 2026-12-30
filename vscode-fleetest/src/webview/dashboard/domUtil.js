@@ -9,6 +9,17 @@ export function stopReason(run) {
   return run.abortReason || (run.interrupted ? t('wvDashboard.render.stopInterrupted') : null);
 }
 
+/** 途中で止まった実行の結果セルに付ける印(理由はツールチップ)。止まっていなければ null。 */
+export function stoppedMark(runs) {
+  const reasons = [...new Set(runs.map(stopReason).filter(Boolean))];
+  if (reasons.length === 0) return null;
+  const mark = document.createElement('span');
+  mark.className = 'anomaly-warn run-stopped';
+  mark.textContent = ' ' + t('wvDashboard.render.stoppedMark');
+  mark.title = t('wvDashboard.render.stopReason', { reason: reasons.join(' / ') });
+  return mark;
+}
+
 export function clearChildren(el) {
   while (el.firstChild) {
     el.removeChild(el.firstChild);

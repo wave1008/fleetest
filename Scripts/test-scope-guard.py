@@ -9,7 +9,8 @@
 #     その filter のテストファイルで新しく足したテスト関数の数を超える(新しいテストが無ければ 1 件まで)
 #   - デバイス実行(E2E)の全体(ユーザー方針 2026-10-13「全実施を指示されたとき以外は範囲を絞る」):
 #     `fleetest run` / `fleetest api run` に --scenario / --folder / --failed のどれも無い(--dry-run・--help は通す)/
-#     `Scripts/e2e.sh` `e2ex.sh` `e2ey.sh` `e2ez.sh`(シナリオを絞る引数を持たない = 常に全体)/ `--scenario` の無い `e2e-devices.sh` /
+#     `Scripts/e2e.sh` `e2ex.sh` `e2ey.sh` `e2ez.sh`(シナリオを絞る引数を持たない = 常に全体。何も回さない `--build-only` と
+#     e2ez.sh の `--serve` は通す = `runs_no_suite`)/ `--scenario` の無い `e2e-devices.sh` /
 #     `Scripts/e2e-negative.sh` に --project が無い / `Scripts/regress.py`(--dry-run を除く)/
 #     `Scripts/unit-tests.py`(単体テストの全体ランナー。常に全体)
 #   - **起動するスクリプトファイルの中身も同じ規則で見る**(`bash <file>`・`bash -c "<file> …"`・`nohup <file>`・実行権限の直接起動。
@@ -339,6 +340,57 @@ NARROWING = ("--scenario", "--folder", "--failed")
 FULL_SUITE_SCRIPTS = ("e2e.sh", "e2ex.sh", "e2ey.sh", "e2ez.sh", "e2e-devices.sh")
 SHELLS = ("bash", "sh", "zsh")
 MAX_DEPTH = 3
+# --build-only / --serve と並べてよい引数(対象の絞り込みと作り直しだけ)。載せないもの: --align・--performance・--negative 等(ほかの仕事を起こす)
+NO_SUITE_COMPANIONS = ("--build-only", "--rebuild", "--ios", "--android", "--ios-inapp-boost", "--ios-xcuitest",
+                       "--cmp", "--flutter", "--rn", "--android-native", "--ios-native")
+
+
+def drop_redirections(words):
+    """`> log` / `2>` / `</dev/null` を行き先ごと外す。行き先の `--build-only` を引数と数えないため。(残り, 読めたか)"""
+    # ヒア文字列・ヒアドキュメント・読み書き両用は行き先の取り方が違う = 読めない側に倒す。
+    # `&>`・`>&`・`>|` は segments が & と | で切るので、行き先は同じ並びに来ない(指定を数え落とす = 断る側)
+    if any("<<" in w or "<>" in w for w in words):
+        return words, False
+    out, i = [], 0
+    while i < len(words):
+        m = re.fullmatch(r"\d*(?:>>?|<)(.*)", words[i], re.S)
+        if not m:
+            out.append(words[i])
+            i += 1
+            continue
+        i += 1
+        target = m.group(1)
+        if not target and i < len(words):
+            target = words[i]
+            i += 1
+        if re.search(r"[()`]", target):  # コマンド置換・プロセス置換
+            return out, False
+    return out, True
+
+
+def runs_no_suite(raw_words, env, cwd):
+    """e2e*.sh がスイートを回さない指定か(SUT のビルドだけ・サーバーだけ)。
+    引数は**書かれた文字のまま**で見る(変数の展開は同じコマンドの最後の代入を拾うので、撃つ時点の値と食い違いうる)。
+    知らない引数が1つでもあれば回す側に倒す"""
+    words = strip_prefixes(raw_words)[0]
+    words = script_words(words)
+    if not words:
+        return False
+    path = expand(words[0], env)
+    full = path if os.path.isabs(path) else os.path.join(cwd, path)
+    # 同じ名前の別のスクリプトは中身を検査していない = 通さない(作業ツリーごとの Scripts/ は通す)
+    if not os.path.isfile(full) or not os.path.isfile(os.path.join(os.path.dirname(full), "test-scope-guard.py")):
+        return False
+    name = os.path.basename(path)
+    args, readable = drop_redirections(words[1:])
+    if not readable:
+        return False
+    if name != "e2e.sh" and args[:1] == ["--on"]:
+        if len(args) < 2 or not re.fullmatch(r"\w[\w.-]*", args[1]):
+            return False
+        args = args[2:]
+    allowed = NO_SUITE_COMPANIONS + {"e2e.sh": ("--local",), "e2ez.sh": ("--serve",)}.get(name, ())
+    return all(a in allowed for a in args) and ("--build-only" in args or (name == "e2ez.sh" and "--serve" in args))
 
 
 def has_flag(words, names):
@@ -443,9 +495,10 @@ def file_problems(path_word, env, full_ok, depth, cwd):
     return script_text_problems(text, env, full_ok, depth + 1, cwd)
 
 
-def device_run_problems(words, env, full_ok, depth, cwd):
+def device_run_problems(words, env, full_ok, depth, cwd, has_args=True):
     """E2E の全体と、起動するスクリプトの中身"""
     reasons = []
+    raw_words = words
     words = strip_prefixes([expand(w, env) for w in words])[0]
     if not words:
         return reasons
@@ -459,8 +512,9 @@ def device_run_problems(words, env, full_ok, depth, cwd):
         elif os.path.basename(words[0]) in SHELLS:
             shell_script = script[0]
     head = os.path.basename(words[0])
-    # `$@` / `$*` で引数を受け渡すだけの行は判定しない(包む関数の呼び出し行で見る = script_text_problems)
-    passes_args = any(w in ("$@", "$*") for w in words)
+    # `$@` / `$*` で引数を受け渡すだけの行は判定しない(包む関数の呼び出し行で見る = script_text_problems)。
+    # 受け渡す引数が無い所(打ったコマンドの一番外)では空に展開されるだけなので、書いてあっても判定する
+    passes_args = has_args and any(w in ("$@", "$*") for w in words)
     if not full_ok and not passes_args and not has_flag(words, ("--help", "-h")):
         if head == "fleetest":
             rest = words[1:]
@@ -473,7 +527,7 @@ def device_run_problems(words, env, full_ok, depth, cwd):
         if head == "e2e-devices.sh" and not has_flag(words, ("--scenario",)):
             reasons.append("e2e-devices.sh に --scenario が無い(実機の全シナリオ)。全実施を指示されたとき以外は"
                            " --scenario で絞る(全実施を頼まれたときだけ FT_FULL_TEST=1 を書く)")
-        elif head in FULL_SUITE_SCRIPTS and head != "e2e-devices.sh":
+        elif head in FULL_SUITE_SCRIPTS and head != "e2e-devices.sh" and not runs_no_suite(raw_words, env, cwd):
             reasons.append(f"{head} はシナリオを絞る引数を持たない(常にスイート全体)。全実施を指示されたとき以外は"
                            " fleetest run --scenario で絞る(全実施を頼まれたときだけ FT_FULL_TEST=1 を書く)")
         # 回帰の包み(Scripts/regress.py。python3 経由でも)は常に全体。--dry-run は対象と撃つコマンドを出すだけ。
@@ -535,7 +589,12 @@ def pkill_problems(text):
     return reasons
 
 
-def check(command, env=None, full_ok=None, depth=0, cwd=None):
+def takes_args(command):
+    """打ったコマンドの中に `$@` へ値が入る形(関数の定義・`set -- …`)があるか"""
+    return re.search(r"\w\s*\(\)\s*[{(]|\bfunction\s+\w|\bset\s+--\s", command) is not None
+
+
+def check(command, env=None, full_ok=None, depth=0, cwd=None, has_args=False):
     """断る理由の一覧(空 = 通す)。cwd = コマンドを撃つ場所(フックの入力の cwd)。`cd <dir>` を追ってテストクラスを集める作業ツリーを決める"""
     outer = strip_heredocs(command)
     raws = segments(outer)
@@ -562,8 +621,10 @@ def check(command, env=None, full_ok=None, depth=0, cwd=None):
         # **`bash -c '<コマンド>'` の中も検査する**(引用の中は1つの語に見えるので、そのままだと素通りする)
         for i, tok in enumerate(words[:-1]):
             if os.path.basename(tok) in SHELLS and re.fullmatch(r"-[a-z]*c", words[i + 1]) and i + 2 < len(words):
-                reasons.extend(check(words[i + 2], env, full_ok, depth, cwd))  # 中身は打ったコマンドそのもの = 同じ深さ
-        reasons.extend(device_run_problems(tokens, env, full_ok, depth, cwd))
+                # 中身は打ったコマンドそのもの = 同じ深さ。`bash -c '…' 名前 引数…` の引数は中の `$@` へ入る
+                reasons.extend(check(words[i + 2], env, full_ok, depth, cwd, has_args=len(words) > i + 4))
+        reasons.extend(device_run_problems(tokens, env, full_ok, depth, cwd,
+                                           has_args or depth > 0 or takes_args(outer)))
         if len(words) >= 2 and os.path.basename(words[0]) == "swift" and words[1] == "test":
             if "--help" in words or "-h" in words:
                 continue

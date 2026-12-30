@@ -316,6 +316,9 @@ export interface PerfRunRow {
   readonly laneCount: number;
   /** レーン稼働率(%)。キー省略あり。 */
   readonly avgLaneUtilisationPct?: number | null;
+  /** 途中で止まった実行(RunMetaRecord の同名の欄と同じ意味)。止まっていなければキー省略。 */
+  readonly interrupted?: boolean | null;
+  readonly abortReason?: string | null;
 }
 
 /** 選んだ2件のシナリオ単位の所要突き合わせ(`fleetest api results-compare` の comparison[])。悪化が正、降順。 */
@@ -808,7 +811,9 @@ function isPerfRunRow(value: unknown): value is PerfRunRow {
     isOptNumber(value.maxScenarioMs) &&
     isOptString(value.maxScenarioID) &&
     typeof value.laneCount === "number" &&
-    isOptNumber(value.avgLaneUtilisationPct)
+    isOptNumber(value.avgLaneUtilisationPct) &&
+    isOptBoolean(value.interrupted) &&
+    isOptString(value.abortReason)
   );
 }
 

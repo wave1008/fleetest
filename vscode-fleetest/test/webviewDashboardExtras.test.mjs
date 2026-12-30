@@ -996,6 +996,26 @@ test("直近の実行: パフォーマンス計測のみは performance.runs を
   assert.equal(doc.querySelectorAll("#perf-summary .perf-summary-note").length, 0);
 });
 
+test("直近の実行: パフォーマンス計測のみでも、途中で止まった実行に印と理由が付く", (t) => {
+  const { window, sendToWebview } = createWebview();
+  t.after(() => window.close());
+  const performance = {
+    runs: [
+      { ...PERF_ROW, interrupted: true },
+      { ...PERF_ROW, runID: "p2", runIDs: ["p2"], abortReason: "no device joined" },
+      { ...PERF_ROW, runID: "p3", runIDs: ["p3"] },
+    ], invalidCount: 0,
+  };
+  sendToWebview({ type: "dashboard", message: { type: "data", payload: basePayload({ performance }) } });
+  window.document.querySelectorAll("#runs-filter button")[1].click();
+  const marks = [...window.document.querySelectorAll("#table-runs-body tr")]
+    .map((tr) => tr.children[4].querySelector(".run-stopped")?.title ?? null);
+  assert.equal(marks.length, 3);
+  assert.ok(marks[0], "中断の信号で止まった");
+  assert.match(marks[1], /no device joined/);
+  assert.equal(marks[2], null, "最後まで走った実行には付けない");
+});
+
 test("直近の実行: パフォーマンス計測のみで計測が0件なら表を隠して空の案内を出し、再描画しても選択は保つ", (t) => {
   const { window, sendToWebview } = createWebview();
   t.after(() => window.close());

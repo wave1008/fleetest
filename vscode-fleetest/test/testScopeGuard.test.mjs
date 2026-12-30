@@ -89,3 +89,77 @@ test('cd の後の相対パスと、heredoc で書くスクリプトの中身を
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('e2e*.sh は、スイートを回さない指定だけのときに通す', () => {
+  for (const command of [
+    'Scripts/e2ez.sh --serve',
+    'nohup Scripts/e2ez.sh --serve > /tmp/web.log 2>&1 &',
+    'bash Scripts/e2e.sh --build-only --local --cmp',
+    'Scripts/e2ex.sh --build-only --ios',
+    'Scripts/e2ey.sh --rebuild --build-only 2>&1 | tail -5',
+    `${ROOT}/Scripts/e2ex.sh --on M1Ultra --build-only`,
+  ]) {
+    assert.deepEqual(check(command), [], command)
+  }
+})
+
+test('`$@` に値が入る形(関数・set --・bash -c の引数・スクリプトの中)では、受け渡すだけの行を断らない', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ft-guard-')))
+  try {
+    const body = 'r() {\n  fleetest run --project P "$@"\n}\nr --scenario A\n'
+    writeFileSync(join(dir, 'wrap.sh'), body)
+    for (const command of [
+      body,
+      'set -- --scenario A; fleetest run --project P "$@"',
+      `bash -c 'fleetest run --project P "$@"' _ --scenario A`,
+      `bash ${dir}/wrap.sh`,
+    ]) {
+      assert.deepEqual(check(command), [], command)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('スイートを回さない指定に見せかけた e2e*.sh は断る', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ft-guard-')))
+  try {
+    writeFileSync(join(dir, 'e2e.sh'), 'fleetest run --project P --profile android\n')
+    for (const command of [
+      'Scripts/e2ez.sh',
+      'Scripts/e2e.sh --serve',
+      'Scripts/e2ez.sh --serve; Scripts/e2ez.sh',
+      'Scripts/e2ez.sh --serve && Scripts/e2e.sh --ios',
+      'Scripts/e2e.sh --ios > --build-only',
+      'Scripts/e2e.sh --ios 2> --build-only',
+      'Scripts/e2e.sh --ios # --build-only',
+      'Scripts/e2e.sh --ios <<< --build-only',
+      'Scripts/e2ez.sh <<< --serve',
+      'Scripts/e2e.sh --ios <> --build-only',
+      'Scripts/e2e.sh --ios 3<> --build-only',
+      'Scripts/e2e.sh --ios &> --build-only',
+      'Scripts/e2e.sh --ios >& --build-only',
+      'Scripts/e2e.sh --ios >| --build-only',
+      'Scripts/e2e.sh $@ --ios',
+      'Scripts/e2e.sh "$@"',
+      'fleetest run --project P --profile ios "$@"',
+      "bash -c 'Scripts/e2e.sh \"$@\"'",
+      'Scripts/e2e.sh --build-only=0',
+      'Scripts/e2e.sh --build-only --negative',
+      'Scripts/e2e.sh --build-only --align',
+      "Scripts/e2ex.sh --on 'M1; Scripts/e2ex.sh' --build-only",
+      "Scripts/e2ex.sh --on M1 --build-only '; Scripts/e2ex.sh'",
+      'Scripts/e2ex.sh --on --build-only',
+      'A=--ios; Scripts/e2e.sh $A; A=--build-only',
+      'Scripts/e2e.sh --build-only $(Scripts/e2e.sh)',
+      'Scripts/e2e.sh --build-only > $(Scripts/e2e.sh)',
+      'bash -c "Scripts/e2e.sh" --build-only',
+      `${dir}/e2e.sh --build-only`,
+      'Scripts/e2e-devices.sh --build-only',
+    ]) {
+      assert.notDeepEqual(check(command), [], command)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

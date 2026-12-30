@@ -7,7 +7,7 @@
 // 計測無効の除外(Swift 側 performanceReport)も再実装になる。フィルターの状態はこのモジュールだけが書く。
 
 import { t } from '../i18n.js';
-import { clearChildren, td, tdNum } from './domUtil.js';
+import { clearChildren, stoppedMark, td, tdNum } from './domUtil.js';
 import { syncChildren } from '../monitor/rowSync.js';
 import { machineLabels } from './machineNames.js';
 import { renderRunsTable } from './render.js';
@@ -38,11 +38,13 @@ for (const button of filterButtons) {
   });
 }
 
-function perfRunResultText(row) {
-  if (typeof row.passed === 'number' && typeof row.failed === 'number') {
-    return row.passed + ' / ' + row.failed;
-  }
-  return t('wvDashboard.render.runCountsIncomplete');
+function perfRunResultCell(row) {
+  const cell = td(typeof row.passed === 'number' && typeof row.failed === 'number'
+    ? row.passed + ' / ' + row.failed
+    : t('wvDashboard.render.runCountsIncomplete'));
+  const stopped = stoppedMark([row]);
+  if (stopped) cell.appendChild(stopped);
+  return cell;
 }
 
 function maxScenarioCell(row) {
@@ -87,7 +89,7 @@ function renderPerfRunsTable(runs) {
       td(formatLocalDateTime(row.startedAt)),
       td(rowMachinesText(row)),
       td(row.profile || '–'),
-      td(perfRunResultText(row)),
+      perfRunResultCell(row),
       tdNum(formatDurationHuman(row.wallClockMs)),
       tdNum(formatDurationHuman(row.testTimeMs)),
       tdNum(formatDurationHuman(row.scenarioTotalMs)),
