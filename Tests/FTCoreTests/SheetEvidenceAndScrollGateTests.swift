@@ -415,10 +415,10 @@ final class SheetEvidenceAndScrollGateTests: XCTestCase {
             executor.liftedModalFramesThisStep = lifted
             var phase = StepExecutor.PhaseAccumulator()
             let slow = await executor.slowDrag(jump: 200, container: whole, screen: screen, phase: &phase)
-            let hint = await executor.hintDrag(jump: 200, container: whole, viewport: whole, screen: screen, phase: &phase)
+            let hint = await executor.hintDrag(jump: 200, container: whole, viewport: whole, screen: screen, stopsAtTarget: true, phase: &phase)
             await executor.emptyDrag(x: 200, y: 300, toX: 200, toY: 290)
             XCTAssertEqual(slow, lifted == nil, "slowDrag \(String(describing: lifted))")
-            XCTAssertEqual(hint, lifted == nil, "hintDrag \(String(describing: lifted))")
+            XCTAssertEqual(hint != nil, lifted == nil, "hintDrag \(String(describing: lifted))")
             XCTAssertEqual(driver.dragCalls.count, lifted == nil ? 3 : 0)
             _ = await executor.execute(FlowStep(action: "hideKeyboard"))
             XCTAssertNil(executor.liftedModalFramesThisStep, "次のステップの始めに消える")

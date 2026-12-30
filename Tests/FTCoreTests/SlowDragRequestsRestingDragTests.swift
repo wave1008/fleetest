@@ -1,5 +1,5 @@
-// 慣性を出さないドラッグ(`slowDrag`)だけが止めて終える形を頼む(`RestingDrag.requested`)。破ると: Android の寄せ・逆走査が一定の遅さの
-// 3 秒へ戻る(頼み忘れ)か、ヒントの跳躍など他のドラッグまで減速の形になって距離・速さが変わる(頼みすぎ)
+// 慣性を出さないドラッグ(`slowDrag` と、近い対象への `hintDrag` = HintJumpOvershootTests)だけが止めて終える形を頼む(`RestingDrag.requested`)。破ると: Android の寄せ・逆走査が一定の遅さの
+// 3 秒へ戻る(頼み忘れ)か、端への跳躍など他のドラッグまで減速の形になって距離・速さが変わる(頼みすぎ)
 import XCTest
 @testable import FTCore
 
@@ -41,12 +41,12 @@ final class SlowDragRequestsRestingDragTests: XCTestCase {
         XCTAssertFalse(RestingDrag.requested)   // 頼みはそのドラッグの間だけ
     }
 
-    func testHintDragDoesNotRequestIt() async {
+    func testAJumpToTheEdgeDoesNotRequestIt() async {
         let driver = RestingRecordingDriver()
         let sut = StepExecutor(driver: driver, typeDriver: nil, isAndroid: false, tunables: RunTunables())
         var phase = StepExecutor.PhaseAccumulator()
-        let sent = await sut.hintDrag(jump: 200, container: list, viewport: list, screen: screen, phase: &phase)
-        XCTAssertTrue(sent)
+        let sent = await sut.hintDrag(jump: 200, container: list, viewport: list, screen: screen, stopsAtTarget: false, phase: &phase)
+        XCTAssertEqual(sent, StepExecutor.HintDragSent(coasts: true, drags: 1))
         XCTAssertEqual(driver.requested, [false])
     }
 }

@@ -575,7 +575,7 @@ extension StepExecutor {
                                                         keyboard: KeyboardOcclusion.swipeBlockedFrame(in: settled.snapshot)),
                await hintDrag(jump: jump, container: container,
                               viewport: visibleScreen,
-                              screen: settled.snapshot.screen, phase: &phase) {
+                              screen: settled.snapshot.screen, stopsAtTarget: false, phase: &phase) != nil {
                 hintJumps += 1
                 sentSwipes += 1
                 continue

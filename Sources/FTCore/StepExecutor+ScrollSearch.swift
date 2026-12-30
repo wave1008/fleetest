@@ -170,6 +170,8 @@ extension StepExecutor {
         var truncatedDuringSearch = 0
         // スクロールした容器(中身が入れ替わった領域)。逆走査の刻みの基準
         var scrolledContainer: FTRect?
+        // 跳躍で掴んだ枠(iOS)。跳躍が前後に共通の行を残さないと動いた容器を測れない = 他に逆走査の相手が採れないときだけ使う
+        var hintDraggedArea: FTRect?
         // 横の探索の前に外側の縦の容器を送った回数(上限 2。送るたびに枠の位置が変わるので毎周測り直す)
         var bringIntoViewDrags = 0
         var bringIntoViewSentHeight: Double?  // 直前の寄せを撃ったときの枠の高さ(`ScrollGeometry.bringIntoView`)
@@ -1586,8 +1588,8 @@ extension StepExecutor {
                               // 半開きシートで呼び手が展開・再試行するなら、逆走査はそちらの
                               // 再試行(全画面高)に譲る(defersPartialSheetRecovery の宣言参照)
                               !(defersPartialSheetRecovery && containerIsPartialHeight),
-                              let container = ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer,
-                                  explicit: SearchContentRegion.explicitScrollFrameRegion(searchStep, in: snapshot, vertical: vertical), in: snapshot, isAndroid: isAndroid)
+                              let container = (ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer,
+                                  explicit: SearchContentRegion.explicitScrollFrameRegion(searchStep, in: snapshot, vertical: vertical), in: snapshot, isAndroid: isAndroid) ?? hintDraggedArea)
                                   .flatMap({ ScrollGeometry.intersection(sweepAreaKeepingWebPage($0, searching: direction, step: WebPageLane.unframed(searchStep, base: searchStepBeforeAreaFrames, in: snapshot), in: snapshot), snapshot.screen) }),
                               !noteSweepWithheld(&result)
                         else { return result }
@@ -1667,15 +1669,16 @@ extension StepExecutor {
                    let container = hintDragArea(step: searchStep, in: snapshot, inner: hintArea),
                    // **キーボードを避けて掴む**(置き場が無ければ撃たない。キーボードが無ければ screen のまま)
                    let visibleScreen = keyboardFreeDragArea(snapshot.screen, screen: snapshot.screen, keyboard: dragBlocked),
-                   await hintDrag(jump: jump, container: container,
-                                  viewport: visibleScreen,
-                                  screen: snapshot.screen,
-                                  phase: &phase) {
-                    hintJumps += 1
+                   let jumped = await hintDrag(jump: jump, container: container,
+                                               viewport: visibleScreen,
+                                               screen: snapshot.screen,
+                                               stopsAtTarget: true, phase: &phase) {
+                    hintJumps += jumped.drags
                     innerListUntried = false
                     sentPageArea = hintArea.map { ($0, webPage.aside != nil) }
-                    leftInertia = true
-                    swipes += 1
+                    leftInertia = jumped.coasts || restingDragMayLoseNextTouch
+                    if !isAndroid { hintDraggedArea = container }
+                    swipes += jumped.drags
                     scrollTraceLastSend = "hint-drag"
                     previousSnapshot = snapshot
                     sentPlainSwipe = true
@@ -1785,7 +1788,8 @@ extension StepExecutor {
         var reverseSweepStartReached = false
         // **「動いた」の根拠が木全体の署名だけのときは撃たない**: 領域が採れない画面(`SearchContentRegion.region` が nil)で、位置の動いた/
         // 入れ替わった容器(scrolledContainer)を1度も観測していないなら、動いたのは容器の外の動き続ける表示(時計・ティッカー)かもしれず、
-        // 動いていない一覧を先頭側へ引き戻す(順方向で動かなかった探索は逆走査しない、という決定の裏口になる)
+        // 動いていない一覧を先頭側へ引き戻す(順方向で動かなかった探索は逆走査しない、という決定の裏口になる)。
+        // 例外は跳躍で掴んだ枠(`hintDraggedArea`): 動かした枠が分かっている。相手はその枠だけ(形から推定した別の容器を払わない)
         let movedByEvidence = contentEverMoved
             && (scrolledContainer != nil || previousSnapshot.flatMap { SearchContentRegion.region(searchStep, in: $0) } != nil)
         // 順方向で1度も動かなかったら撃たない(端で打ち切った側の guard と同じ理由)
@@ -1800,10 +1804,10 @@ extension StepExecutor {
         var exhausted = ScrollSearchResult(found: false, fallback: nil, viaXCUITest: viaXCUITest,
                                            hintJumps: hintJumps, swipes: swipes,
                                            maxTruncatedDuringSearch: truncatedDuringSearch)
-        if startedOnOther == nil, movedByEvidence, !frameOtherAxis, recoverOnMiss, step.containerInference ?? true,
+        if startedOnOther == nil, movedByEvidence || (contentEverMoved && hintDraggedArea != nil), !frameOtherAxis, recoverOnMiss, step.containerInference ?? true,
            let latest = previousSnapshot,
-           let container = ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer,
-               explicit: SearchContentRegion.explicitScrollFrameRegion(searchStep, in: latest, vertical: direction == .up || direction == .down), in: latest, isAndroid: isAndroid)
+           let container = ((movedByEvidence ? ContainerGeometry.reverseSweepArea(scrolled: scrolledContainer,
+               explicit: SearchContentRegion.explicitScrollFrameRegion(searchStep, in: latest, vertical: direction == .up || direction == .down), in: latest, isAndroid: isAndroid) : nil) ?? hintDraggedArea)
                .flatMap({ ScrollGeometry.intersection(sweepAreaKeepingWebPage($0, searching: direction, step: WebPageLane.unframed(searchStep, base: searchStepBeforeAreaFrames, in: latest), in: latest), latest.screen) }),
            !noteSweepWithheld(&exhausted) {
             let recoveredBySweep = try await reverseSweep(step: step, container: container,

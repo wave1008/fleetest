@@ -1,4 +1,4 @@
-/// 慣性を残さずに終えるドラッグ(`StepExecutor.slowDrag` = 探索の寄せ・逆走査など)をドライバ層へ運ぶ TaskLocal と、その経路の計画。
+/// 慣性を残さずに終えるドラッグ(`StepExecutor.slowDrag` = 探索の寄せ・逆走査など、`hintDrag` = iOS の近い対象への跳躍)をドライバ層へ運ぶ TaskLocal と、その経路の計画。
 /// AppDriver の `drag` のシグネチャ(包むドライバが10個以上)を変えないための経路(`SettleOverride` と同じ形)。
 /// **読むのは AndroidDriver.drag と iOS の `BridgeClient.drag` / `systemUIDrag`**(iOS は経路を `DragRequest.path` で両ブリッジへ渡す)。
 /// 単位は木の座標(Android px / iOS pt)。iOS も同じ数字のまま pt で SwiftUI・RN・Compose・Flutter の一覧に慣性が出なかった。

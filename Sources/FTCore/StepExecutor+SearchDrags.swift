@@ -43,30 +43,53 @@ extension StepExecutor {
         return scrollContainer(step: step, in: snapshot, vertical: true).flatMap { ScrollGeometry.intersection(page, $0) }
     }
 
+    /// 送れたヒント跳躍。`coasts` = 慣性を残した / `drags` = 撃った本数
+    struct HintDragSent: Equatable { var coasts: Bool, drags: Int }
+
     /// ヒント跳躍のドラッグ実行。ゆっくり終える(pressSeconds でフリングを抑えつつ、
-    /// 距離に応じた duration)。失敗したら false(呼び手は通常のスワイプへ落ちる)
+    /// 距離に応じた duration)。1本も送れなければ nil(呼び手は通常のスワイプへ落ちる)
+    /// `stopsAtTarget` = 対象の手前で止めたい跳躍(探索)。通り過ぎうる距離(`ScrollHintJump.mayOvershoot`)なら止めて離す形で撃つ。
+    /// 端への跳躍は false(行き過ぎても端で止まる)。**止める形は着地目標まで続けて撃つ**: 1本ごとに読むと、対象が画面の下端に
+    /// 掛かった所で「見つかった」になり、ネイティブのタブバーの下に隠れたまま終わる(E2E-CMP の WebView・xcuitest)
     /// `screen` = 木の画面の枠(Android の下端のジェスチャ帯の基準。`clearingBottomGestureBand`)
     func hintDrag(jump: Double, container rawContainer: FTRect, viewport rawViewport: FTRect, screen: FTRect,
-                          phase: inout PhaseAccumulator) async -> Bool {
+                  stopsAtTarget: Bool, phase: inout PhaseAccumulator) async -> HintDragSent? {
         guard let raw = ScrollGeometry.dragGesture(jump: jump, container: rawContainer, viewport: rawViewport),
               let clipped = await areasAboveBottomGestureBand([rawContainer, rawViewport], startY: raw.fromY, screen: screen),
-              let g = ScrollGeometry.dragGesture(jump: jump, container: clipped[0], viewport: clipped[1]) else { return false }
-        let container = clipped[0]
+              var g = ScrollGeometry.dragGesture(jump: jump, container: clipped[0], viewport: clipped[1]) else { return nil }
+        // 掴む枠が画面の下のほうにあると、画面の 40% は枠の上に出る = 着地目標を枠の中へ下げる(指を上へ動かす側だけ)
+        let area = ScrollGeometry.intersection(clipped[0], clipped[1]) ?? clipped[0]
+        var remaining = jump > 0 ? jump - ScrollHintJump.landingShift(area: area, screen: screen) : jump
+        let rests = stopsAtTarget && ScrollHintJump.mayOvershoot(jump: remaining, dragDistance: abs(g.toY - g.fromY), isAndroid: isAndroid)
+        if rests { g = ScrollGeometry.dragGesture(jump: remaining, container: clipped[0], viewport: clipped[1]) ?? g }
+        var sent = HintDragSent(coasts: !rests, drags: 0)
         let clock = ContinuousClock()
         let start = clock.now
-        do {
-            let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
-                                                        frame: container, screen: screen)
-            let duration = min(max(abs(p.toY - p.fromY) / 2500, 0.3), 0.7)
-            // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
-            try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
-                                       pressSeconds: 0.08, durationSeconds: duration)
-            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-            return true
-        } catch {
-            phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-            return false   // drag 未対応ドライバ等 → このヒントは諦めて通常スワイプ
-        }
+        defer { phase.actionMs += DurationConversion.milliseconds(clock.now - start) }
+        repeat {
+            do {
+                let p = try await clearingBottomGestureBand(FTSwipePath(fromX: g.fromX, fromY: g.fromY, toX: g.toX, toY: g.toY),
+                                                            frame: clipped[0], screen: screen)
+                let distance = abs(p.toY - p.fromY)
+                // 止める形に短くできない短いドラッグは、この所要の一定の遅さで動く(`slowDrag` と同じ)
+                let duration = rests ? min(max(distance / Self.reverseSweepDragSpeed, 0.6), 3.0) : min(max(distance / 2500, 0.3), 0.7)
+                // **driver.drag を直に呼ばない**(in-app は 501。StepExecutor+Settle の dragWithFallback)
+                try await RestingDrag.$requested.withValue(rests) {
+                    try await dragWithFallback(fromX: p.fromX, fromY: p.fromY, toX: p.toX, toY: p.toY,
+                                               pressSeconds: rests ? 0.15 : 0.08, durationSeconds: duration)
+                }
+                sent.drags += 1
+                tagLastSearchGesture("hint-drag")   // 続けて撃つ分も1本ずつ種類を付ける(呼び手が付けるのは最後の1本だけ)
+                remaining += p.toY - p.fromY   // 指を上へ(負)動かした分だけ、正の残りが減る
+            } catch {
+                break   // drag 未対応ドライバ等。1本も送れていなければ通常スワイプ、2本目以降なら送れた分で読み直す
+            }
+            // 指を下へ動かす跳躍(jump < 0)は続けない: 読まずに撃つ2本目は、先頭に着いたページを引っ張って再読み込みさせうる
+            guard rests, jump > 0, sent.drags < ScrollHintJump.maxRestingDrags, remaining > area.height * ScrollHintJump.landingTolerance,
+                  let next = ScrollGeometry.dragGesture(jump: remaining, container: clipped[0], viewport: clipped[1]) else { break }
+            g = next
+        } while true
+        return sent.drags > 0 ? sent : nil
     }
 
     /// **フリングを出さないドラッグ**。逆走査専用。hintDrag(0.3〜0.7s)は Android では

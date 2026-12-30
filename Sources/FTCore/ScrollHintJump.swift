@@ -29,6 +29,27 @@ enum ScrollHintJump {
         return nil
     }
 
+    /// iOS の跳躍のドラッグ(0.3 秒以上)が中身を運びうる距離の、指の距離に対する上限の比。WKWebView の慣性は離した速さ × 約 0.5 秒
+    /// (減速率 0.998/ms)なので最大 1 + 0.5 / 0.3 ≒ 2.7。実測 2.35(502pt のドラッグで 1178pt・iPhone 18 Pro iOS 27.3)
+    static let iosFlingTravelBound = 3.0
+
+    /// 止める形で続けて撃つ本数の上限。`mayOvershoot` が真になる距離は指の距離の `iosFlingTravelBound` 倍までなので、この本数で足りる
+    static let maxRestingDrags = 3
+    /// 着地目標との差をこの割合(掴む枠の高さ)まで許す。残っても対象は枠の半分より上
+    static let landingTolerance = 0.1
+
+    /// 着地目標(画面の 40%)を、枠の上から 20% より上に出ないように下げる量(画面いっぱいの枠では 0)
+    static func landingShift(area: FTRect, screen: FTRect) -> Double {
+        max(0, (area.y + area.height * 0.2) - (screen.y + screen.height * 0.4))
+    }
+
+    /// 対象を通り過ぎうる跳躍か = 慣性を残さずに終える形(`RestingDrag`)で撃つ。通り過ぎた行は木に1度も載らず、前後の読みに共通の行も
+    /// 残らない。遠い対象は false = 慣性ごと使う(全部を止める形にすると、長いページで送りの上限に届かない)。
+    /// Android は見ない(慣性の比を測っていない。跳躍の速さは Android の px で実測した値)
+    static func mayOvershoot(jump: Double, dragDistance: Double, isAndroid: Bool) -> Bool {
+        !isAndroid && abs(jump) < dragDistance * iosFlingTravelBound
+    }
+
     /// 画面外のヒントのうち、対象に当たる物。無ければ nil
     static func offscreenTarget(step: FlowStep, in snapshot: SnapshotResponse) -> ElementInfo? {
         guard let hints = snapshot.offscreen, !hints.isEmpty else { return nil }
