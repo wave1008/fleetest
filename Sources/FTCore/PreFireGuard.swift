@@ -35,6 +35,18 @@ public enum PreFireGuard {
         return TapTargetGeometry.isCollapsedFrame(element) ? .collapsed : nil
     }
 
+    /// キーボードで縮んだ容器(一覧・Web ページ)の下の外に居る対象の容器。上がったバーとキーボードのすき間に中心が来ると、覆うバーが無いので
+    /// `keyboardCover` に当たらない(実機 iPhone 13・CMP の WebView: ページの枠の下端 400・タブ列 400-448・入力補助バー 458 から・
+    /// ボタンの中心 455.5)。中心がキーボードの下なら `KeyboardOcclusion` の側。
+    /// **これだけで閉じない・断らない**: 容器の外へ描く物(候補の吹き出し)も同じ申告になる。呼び手が当たり判定の false と合わせる
+    public static func belowShrunkContainer(_ element: ElementInfo, in snapshot: SnapshotResponse, keyboard: FTRect?) -> ElementInfo? {
+        guard KeyboardWait.isShown(snapshot), let keyboard, DeclaredVisibleFrame.isEmptyDeclared(element), element.frame.centerY < keyboard.y,
+              let container = TapTargetGeometry.ancestors(of: element, in: snapshot.elements)
+                .first(where: { $0.scrollable == true || $0.type == "webView" }),
+              element.frame.y >= container.frame.y + container.frame.height else { return nil }
+        return container
+    }
+
     /// **キーボードが出ている間の最初のタップが、スクロールの中身では「キーボードを閉じるだけ」になる構成か**。
     /// React Native の既定(`keyboardShouldPersistTaps="never"`)は ScrollView / FlatList の中のタップをキーボードを閉じるのに使い、
     /// 中の部品へ届けない(人は2回押す)。ScrollView の外(入力バーの送信ボタン等)は影響しない。

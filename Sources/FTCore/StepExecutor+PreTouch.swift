@@ -40,9 +40,10 @@ extension StepExecutor {
             onlyDismissesKeyboard = PreFireGuard.tapOnlyDismissesKeyboard(element, in: snapshot, framework: uiFramework)
         }
         var keyboardCloseOutcome: KeyboardClose?
-        if case .primary = snapshotSource,
-           PreFireGuard.keyboardCover(of: element, in: snapshot, keyboard: keyboard) != nil || onlyDismissesKeyboard {
-            keyboardCloseOutcome = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase)
+        if case .primary = snapshotSource {
+            var closes = PreFireGuard.keyboardCover(of: element, in: snapshot, keyboard: keyboard) != nil || onlyDismissesKeyboard
+            if !closes { closes = await pushedOutByKeyboard(element, in: snapshot, keyboard: keyboard) }
+            if closes { keyboardCloseOutcome = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) }
         }
         // 閉じられなかった(叩ける空きが無い・閉じなかった)まま撃つ形を黙って ok にしない(反転チャットは行が画面を埋めて空きが無く、
         // RN の iOS は最初のタップが閉じるだけで行へ届かなかった)。撃つ判断は変えず、事実を注記に残す
@@ -62,7 +63,7 @@ extension StepExecutor {
             snapshot = after
             element = reached
             keyboardClosed = true
-            notes.append(closedNote + " — the target was collapsed or covered by a bar raised above the keyboard while it was up")
+            notes.append(closedNote + " — the target was collapsed, covered by a bar raised above the keyboard, or below its scroll view while it was up")
         }
         switch try await reachPastKeyboard(element, in: snapshot, step: step, action: "tap", allowsVisiblePart: false,
                                            priorTap: nil, retapsFocusedField: driver.retapsFocusedFieldWithoutPriorTap,
@@ -425,6 +426,12 @@ extension StepExecutor {
     func reportedNotDrawn(_ element: ElementInfo) async -> Bool {
         guard !isAndroid, DeclaredVisibleFrame.isEmptyDeclared(element) else { return false }
         return await driver.hitTest(query: HitTestQuery(element)) == .hittable(false)
+    }
+
+    /// キーボードで縮んだ容器の下の外へ出て、押しても届かない対象か(閉じれば戻る)
+    func pushedOutByKeyboard(_ element: ElementInfo, in snapshot: SnapshotResponse, keyboard: KeyboardOcclusion) async -> Bool {
+        guard PreFireGuard.belowShrunkContainer(element, in: snapshot, keyboard: keyboard.frame) != nil else { return false }
+        return await reportedNotDrawn(element)
     }
 
     /// 見つかったにしてよいか: 描かれていない申告で退けるのは触る操作のときだけ。検証・`select`・`scrollTo` は触らない ——

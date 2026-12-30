@@ -755,14 +755,24 @@ extension ContainerGeometry {
     /// 「見切れ」と読んで逆へ送り戻し、バーごと FAB が隠れるのを繰り返した(E2EY-RN の iOS・既定の8本で not found、送り1本なら押せた)
     /// **タップの経路(`isOutsideContainer`)と同じ順**: 推定した枠と対象が重ならないときだけ浮く物かを見る(重なる・見切れた本物の中身・
     /// 推定が無い(nil = 画面全体)は従来どおり)。枠に使う容器は浮く物の判定が比べた容器と同じ(申告の祖先、無ければ中心を含む最小の申告容器)
+    /// **載っているページ(webView)の下端より下に出た Web の要素は浮く物にしない**: ページの外は描かれない。仲間の行が画面の中に並ばない末尾の文字を
+    /// 浮く物と読み、画面全体の容器で「見つかった」にした(実機 iPhone 13・CMP の xcuitest: ページの下端 762・文字 794 = タブ列の裏)。
+    /// 上へ出た物は従来どおり(先頭のページで寄せると、引っ張って再読み込みになる)
     static func searchClipContainer(of element: ElementInfo, in elements: [ElementInfo], inferring: Bool) -> FTRect? {
         guard let inferred = ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferring),
               ScrollGeometry.intersection(inferred, element.frame) == nil,
+              !isBelowItsWebPage(element, page: inferred, in: elements),
               ContainerGeometry.isFloatingOverDeclaredScroller(element, in: elements),
               let index = elements.firstIndex(where: { $0.ref == element.ref }),
               let holder = ContainerGeometry.nearestScrollableAncestor(of: element, at: index, in: elements)
                 ?? ContainerGeometry.smallestDeclaredScroller(containingCentreOf: element, in: elements)
         else { return ContainerGeometry.clippingContainer(of: element, in: elements, inferring: inferring) }
         return holder.frame
+    }
+
+    private static func isBelowItsWebPage(_ element: ElementInfo, page: FTRect, in elements: [ElementInfo]) -> Bool {
+        element.frame.y >= page.y + page.height && TapTargetGeometry.ancestors(of: element, in: elements).contains {
+            $0.type == "webView" && $0.frame == page && TapTargetGeometry.isKeptDescendant(element, of: $0, in: elements)
+        }
     }
 }

@@ -37,6 +37,27 @@ final class PreFireGuardTests: XCTestCase {
         }
     }
 
+    /// 上がったタブ列(400-448)とキーボード(500)のすき間に、縮んだ Web ページの外のボタンが来た形
+    func testATargetPushedBelowItsShrunkPageIsNamedOnlyInTheGapAboveTheKeyboard() {
+        func cover(y: Double = 433, visible: FTRect? = FTRect(x: 0, y: 0, width: 0, height: 0), type: String = "webView", scrollable: Bool? = nil,
+                   shown: Bool = true) -> ElementInfo? {
+            let page = ElementInfo(ref: 1, type: type, identifier: "page", label: nil, value: nil, placeholder: nil, enabled: true,
+                                   frame: FTRect(x: 0, y: 127, width: 360, height: 273), depth: 1, scrollable: scrollable)
+            var button = e(2, "btn", FTRect(x: 76, y: y, width: 98, height: 45))
+            button.visibleFrame = visible
+            let snapshot = tree([page, button], keyboardShown: shown)
+            return PreFireGuard.belowShrunkContainer(button, in: snapshot, keyboard: KeyboardOcclusion.resolve(
+                reported: snapshot.keyboardFrame, in: snapshot.elements, screen: screen).frame)
+        }
+        XCTAssertEqual(cover()?.identifier, "page")
+        XCTAssertNil(cover(visible: nil), "描かれていないと言われていない")
+        XCTAssertNil(cover(y: 380), "ページに一部が入っている")
+        XCTAssertNil(cover(y: 520), "キーボードの下は別の判定")
+        XCTAssertNil(cover(type: "other"), "スクロールする容器でない")
+        XCTAssertEqual(cover(type: "other", scrollable: true)?.identifier, "page", "ネイティブの一覧")
+        XCTAssertNil(cover(shown: false))
+    }
+
     func testRefLessInputIsOnlyTheLocatorlessInputSteps() {
         XCTAssertEqual(PreFireGuard.refLessInput(FlowStep(action: "type")), .typing)
         XCTAssertEqual(PreFireGuard.refLessInput(FlowStep(action: "clearInput")), .clearing)

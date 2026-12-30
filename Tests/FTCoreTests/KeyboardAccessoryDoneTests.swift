@@ -126,4 +126,29 @@ final class KeyboardAccessoryDoneTests: XCTestCase {
         XCTAssertTrue(primary.coordinateTaps.isEmpty, "主ドライバで撃っている: \(primary.coordinateTaps)")
         XCTAssertFalse(log.entries.contains { $0.contains("pressEnter") }, "Enter を送っている: \(log.entries)")
     }
+
+    /// 縮んだページの下の外(上がったタブ列とバーのすき間)に出たボタン: 押しても届かないときだけ、閉じてから押す
+    func testATapOnAButtonPushedBelowThePageClosesTheKeyboardFirst() async {
+        // tap と、別の入口(`reachBeforeTouch`)を通る操作
+        for (action, answer, closes) in [("tap", HitTestAnswer.hittable(false), true), ("tap", .hittable(true), false),
+                                         ("doubleTap", .hittable(false), true), ("doubleTap", .hittable(true), false)] {
+            let page = element(1, "webView", depth: 1, 0, 127, 402, 273)
+            var button = element(2, "button", id: "btn", label: "変形ボタン", depth: 2, 76, 433, 98, 45)
+            button.visibleFrame = FTRect(x: 0, y: 0, width: 0, height: 0)
+            let shown = element(2, "button", id: "btn", label: "変形ボタン", depth: 2, 76, 300, 98, 45)
+            let primary = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[page, button] + osToolbar()])
+            primary.keyboardFrame = keyboard
+            primary.hitTestQueryAnswer = answer
+            primary.afterCoordinateTap = {
+                primary.keyboardFrame = nil
+                primary.keyboardShownFrames = [false]
+                primary.hitTestQueryAnswer = .hittable(true)
+                primary.snapshotElements = [[page, shown]]
+            }
+            let executor = StepExecutor(driver: primary, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.5))
+            let outcome = await executor.execute(FlowStep(action: action, locator: FlowLocator(id: "btn")))
+            XCTAssertTrue(outcome.status.isSuccess, "\(outcome.status)")
+            XCTAssertEqual(outcome.driverFallback?.contains("below its scroll view") == true, closes, outcome.driverFallback ?? "nil")
+        }
+    }
 }

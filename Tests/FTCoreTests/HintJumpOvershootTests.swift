@@ -12,6 +12,12 @@ private final class CoastingPageDriver: AppDriver {
     let coast: Double, rest: Double
     private(set) var offset = 0.0
     private(set) var requested: [Bool] = []
+    /// 先頭を越えて引いた量の最大(実物のページは再読み込みになる)
+    private(set) var pulled = 0.0
+    /// 横の棚の中に隠れた行(縦に送っても画面に入らない)
+    var hiddenAside: Int?
+    /// 画面からこの距離より離れた行を木から外す(仮想化した一覧)
+    var dropsRowsBeyond = Double.infinity
     let page: FTRect
     /// この本数を送った後のドラッグは失敗する
     let failsAfter: Int
@@ -23,7 +29,7 @@ private final class CoastingPageDriver: AppDriver {
     }
 
     private var end: Double { max(Double(rows) * Self.rowHeight - page.height, 0) }
-    private func move(_ distance: Double) { offset = min(max(offset + distance, 0), end) }
+    private func move(_ distance: Double) { pulled = max(pulled, -(offset + distance)); offset = min(max(offset + distance, 0), end) }
     func drag(fromX: Double, fromY: Double, toX: Double, toY: Double, pressSeconds: Double, durationSeconds: Double) async throws {
         if requested.count >= failsAfter { throw DriverError.badResponse(status: 501, body: "drag refused") }
         requested.append(RestingDrag.requested)
@@ -47,8 +53,9 @@ private final class CoastingPageDriver: AppDriver {
         for row in 0..<rows {
             let y = page.y + Double(row) * Self.rowHeight - offset
             let text = ElementInfo(ref: 10 + row, type: "staticText", identifier: nil, label: "宿\(row)", value: nil, placeholder: nil,
-                                   enabled: true, frame: FTRect(x: 32, y: y, width: 114, height: 22), depth: 2)
-            if y >= page.y, y + 22 <= page.y + page.height { shown.append(text) } else { outside.append(text) }
+                                   enabled: true, frame: FTRect(x: row == hiddenAside ? 1800 : 32, y: y, width: 114, height: 22), depth: 2)
+            if y < page.y - dropsRowsBeyond || y > page.y + page.height + dropsRowsBeyond { continue }
+            if row != hiddenAside, y >= page.y, y + 22 <= page.y + page.height { shown.append(text) } else { outside.append(text) }
         }
         return SnapshotResponse(sessionBundleID: nil, screen: Self.screen, elements: shown, truncatedCount: 0, offscreen: outside)
     }
@@ -116,6 +123,70 @@ final class HintJumpOvershootTests: XCTestCase {
         let driver = CoastingPageDriver(rows: 40, rest: 2.6)
         let text = await search(driver, "宿3", maxSwipes: 2)
         XCTAssertEqual(text, "")
+    }
+
+    /// 見つからない対象の逆走査は、先頭に着いたページを引っ張らない(実物は再読み込みになり、入力が消える)。先頭までは戻る
+    func testTheSweepDoesNotPullThePageAtItsTop() async {
+        let driver = CoastingPageDriver(rows: 8)
+        driver.hiddenAside = 4
+        let text = await search(driver, "宿4")
+        XCTAssertTrue(text.contains("not found"), text)
+        XCTAssertLessThan(driver.offset, 60, "先頭まで戻っていない")
+        XCTAssertLessThanOrEqual(driver.pulled, 0)
+        XCTAssertTrue(text.contains("back to where the search started"), text)
+    }
+
+    /// 離れた行を木から外す一覧: 先読みの行をページの先頭と読んで、途中で戻るのをやめない
+    func testTheSweepKeepsGoingWhereThePageDropsDistantRows() async {
+        let driver = CoastingPageDriver(rows: 12, rest: 2.6)
+        driver.dropsRowsBeyond = 300
+        let text = await search(driver, "宿3")
+        XCTAssertEqual(text, "")
+    }
+
+    func testTheRoomAboveIsReadOnlyWhereTheTreeTellsIt() {
+        let page = FTRect(x: 0, y: 100, width: 400, height: 700), screen = FTRect(x: 0, y: 0, width: 400, height: 874)
+        func item(_ x: Double, _ y: Double, type: String = "staticText", depth: Int = 2) -> ElementInfo {
+            ElementInfo(ref: 1, type: type, identifier: nil, label: "a", value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: y, width: 50, height: 20), depth: depth)
+        }
+        func room(_ shown: [ElementInfo], _ hints: [ElementInfo]?, container: FTRect? = nil, page: FTRect = page) -> Double? {
+            let web = ElementInfo(ref: 1, type: "webView", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true, frame: page, depth: 1)
+            return ScrollHintJump.roomAbove(container: container ?? page, in: SnapshotResponse(
+                sessionBundleID: nil, screen: screen, elements: [item(0, 20, depth: 1), web] + shown, truncatedCount: 0, offscreen: hints))
+        }
+        XCTAssertEqual(room([item(0, 120)], [item(0, 900)]), 0, "ページの外のツールバーは数えない")
+        XCTAssertEqual(room([item(0, 120)], [item(0, -300)]), 400)
+        XCTAssertEqual(room([item(0, 40)], [item(0, 900)]), 60, "ツールバーの裏の行")
+        XCTAssertEqual(room([item(0, 120)], [item(-9999, -9999), item(0, 900)]), 0, "画面の左の遠くに置いた文字")
+        XCTAssertNil(room([item(0, 120)], nil))
+        let scrolledOut = FTRect(x: 0, y: -200, width: 400, height: 1200)
+        XCTAssertNil(room([item(0, 120)], [item(0, 900)], container: screen, page: scrolledOut), "ネイティブの一覧に埋めた webView")
+        XCTAssertNil(room([item(0, 120)], [item(0, 900)], container: FTRect(x: 0, y: 300, width: 400, height: 300)))
+    }
+
+    /// 固定の見出し・行ごとに繰り返す文字は、行が木から外れても残る = 数えない
+    func testOnlyRowsThatMovedTellWhetherThePageKeepsDistantRows() {
+        func tree(_ shown: [(String, Double)], hints: [(String, Double)] = []) -> SnapshotResponse {
+            func item(_ label: String, _ y: Double) -> ElementInfo {
+                ElementInfo(ref: 1, type: "staticText", identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                            frame: FTRect(x: 0, y: y, width: 50, height: 20), depth: 2)
+            }
+            let web = ElementInfo(ref: 1, type: "webView", identifier: nil, label: nil, value: nil, placeholder: nil, enabled: true,
+                                  frame: CoastingPageDriver.fullPage, depth: 1)
+            return SnapshotResponse(sessionBundleID: nil, screen: CoastingPageDriver.screen, elements: [web] + shown.map { item($0.0, $0.1) },
+                                    truncatedCount: 0, offscreen: hints.map { item($0.0, $0.1) })
+        }
+        let start = tree([("検索", 120), ("予約", 800), ("宿0", 200), ("詳細", 230), ("宿1", 300), ("詳細", 330)])
+        func keeps(_ moved: SnapshotResponse) -> Bool { ScrollHintJump.keepsDistantContent(start: start, moved: moved) }
+        XCTAssertTrue(keeps(tree([("検索", 120), ("予約", 800), ("宿8", 200)], hints: [("宿0", -600), ("宿1", -500)])))
+        XCTAssertTrue(keeps(tree([("検索", 120), ("予約", 800), ("宿8", 200)], hints: [("宿1", -500)])), "半分残っている")
+        XCTAssertFalse(keeps(tree([("検索", 120), ("予約", 800), ("宿8", 200), ("詳細", 230)], hints: [("宿7", 60)])), "固定と繰り返しだけが残る")
+        XCTAssertFalse(keeps(start), "動いた物が無い")
+        XCTAssertFalse(ScrollHintJump.keepsDistantContent(start: tree([("検索", 120), ("詳細", 230), ("詳細", 330)]), moved: tree([("検索", 120), ("宿8", 200)])),
+                       "始めの画面が固定と繰り返しだけ")
+        XCTAssertFalse(ScrollHintJump.keepsDistantContent(start: nil, moved: start))
+        XCTAssertFalse(ScrollHintJump.keepsDistantContent(start: tree([]), moved: start))
     }
 
     /// 相手は跳躍で掴んだ枠だけ。画面の中央に無い棚を木の形から容器と読んで、そこを払わない

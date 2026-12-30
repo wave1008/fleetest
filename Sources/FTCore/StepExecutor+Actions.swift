@@ -1047,12 +1047,11 @@ extension StepExecutor {
         let onlyDismissesKeyboard = action == "tap" && !switchedToFallbackDriver
             && PreFireGuard.tapOnlyDismissesKeyboard(element, in: snapshot, framework: uiFramework)
         var keyboardCloseOutcome: KeyboardClose?
-        if action == "tap", !switchedToFallbackDriver,
-           PreFireGuard.keyboardCover(
-               of: element, in: snapshot,
-               keyboard: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
-                                                   screen: snapshot.screen)) != nil || onlyDismissesKeyboard {
-            keyboardCloseOutcome = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase)
+        if action == "tap", !switchedToFallbackDriver {
+            let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
+            var closes = PreFireGuard.keyboardCover(of: element, in: snapshot, keyboard: keyboard) != nil || onlyDismissesKeyboard
+            if !closes { closes = await pushedOutByKeyboard(element, in: snapshot, keyboard: keyboard) }
+            if closes { keyboardCloseOutcome = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) }
         }
         // 閉じられないまま撃つ形を黙って ok にしない(PreTouch 側と同じ注記)
         if onlyDismissesKeyboard, case .notClosed(let why)? = keyboardCloseOutcome {
@@ -1073,7 +1072,7 @@ extension StepExecutor {
             resolvedElementThisStep = element
             keyboardClosedThisStep = true
             driverFallback = Self.joinNotes(driverFallback,
-                closedNote + " — the target was collapsed, covered by a bar raised above the keyboard, or inside a scroll view that only dismisses the keyboard on the first tap, while it was up")
+                closedNote + " — the target was collapsed, covered by a bar raised above the keyboard, below its scroll view, or inside a scroll view that only dismisses the keyboard on the first tap, while it was up")
         }
 
         // **無効な対象は操作可能になるまで待ってから撃つ**(ユーザー決定。出た直後の画面は要素が木に居てもまだ触れない = 受け手の

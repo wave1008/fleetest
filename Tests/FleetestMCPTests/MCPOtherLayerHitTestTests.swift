@@ -80,6 +80,24 @@ final class MCPOtherLayerHitTestTests: XCTestCase {
         }
     }
 
+    /// キーボードで縮んだ容器の下の外なら、先にキーボードを閉じるよう言う(当たり判定が true なら従来どおり押す)
+    func testATargetPushedBelowItsContainerSaysToCloseTheKeyboard() async throws {
+        for (answer, fires) in [(HitTestAnswer.hittable(false), false), (.hittable(true), true)] {
+            let (server, fake) = make(sameList: true, answer: answer)
+            var row = element(2, "button", "queue_row_03", FTRect(x: 40, y: 430, width: 98, height: 40), depth: 3)
+            row.visibleFrame = FTRect(x: 0, y: 0, width: 0, height: 0)
+            fake.snapshotResponse.elements = [element(1, "webView", "page", FTRect(x: 0, y: 127, width: 390, height: 273), depth: 2), row]
+            fake.snapshotResponse.keyboardFrame = FTRect(x: 0, y: 500, width: 390, height: 344)
+            do {
+                _ = try await tap(server)
+                XCTAssertTrue(fires, "押さずに断る")
+            } catch {
+                XCTAssertFalse(fires, "\(error)")
+                XCTAssertTrue("\(error)".contains("close the keyboard (ft_hide_keyboard) first"), "\(error)")
+            }
+        }
+    }
+
     /// CMP の木: 送れる容器が画面全体の1つだけで、シートの一覧は送れると申告されない(DSL と同じ `sharedFullScreenScrollerOverlapProbe`)
     func testSheetRowSharingTheFullScreenScrollerRefusesOnlyOnFalse() async throws {
         for (answer, fires) in [(HitTestAnswer.hittable(false), false), (.hittable(true), true)] {

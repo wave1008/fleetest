@@ -51,11 +51,13 @@ final class BridgeRouter {
     /// 上端の帯の高さ(SpringBoard のステータスバーの枠の下端)を画面の大きさごとに控える(`SnapshotResponse.safeAreaTop`)。
     /// 照会は1回約 90ms(2026-11-25 実測)なので向き・大きさが変わったときだけ聞き直す
     var statusBarBottomByScreen: [String: SafeAreaTop] = [:]
-    /// 直近の GET /snapshot で焦点を持っていた ref(キーボードが画面に出ていたときだけ)。**次の POST の1回だけ使える**
+    /// 直近の GET /snapshot で焦点を持っていた ref(キーボードが画面に出ていたときと、直前に /clear した欄だけ)。**次の POST の1回だけ使える**
     /// (`handle` が POST の入口で `focusedRefForThisRequest` へ移して捨てる = 撮った後に操作が挟まった焦点は信じない)。
     /// /type・/clear が「焦点が既にある欄を押し直さない」ために読む(押し直すと短い間隔の2回押しになり iOS の編集メニューが出て残る)
     var lastReadFocusedRef: Int?
     var focusedRefForThisRequest: Int?
+    /// 直前の POST が /clear で、焦点を移して空にした欄。次の POST の入口で捨てる(`TypeReadback.carriesFocusToTheNextType`)
+    var clearedFieldWithFocus: ElementInfo?
     /// 直前の /clear が「空にできない」で断ったときに欄が持っていた値。値が入力を映さない欄(固定の案内文)かもしれないので、
     /// 続く /type は値が動かなくても追送しない(届いていれば二重に入る)。捨てるのは次の /clear・実際に打った /type・launch()
     /// (Simulator の起動は simctl + attach なので捨てられない)
@@ -169,6 +171,7 @@ final class BridgeRouter {
         if request.method == "POST" {
             focusedRefForThisRequest = lastReadFocusedRef
             lastReadFocusedRef = nil
+            clearedFieldWithFocus = nil
         }
         // 処理中は観測の読み(ResponseMeasurement のタイマー)を撃たせない: XCTest の待ちは main の RunLoop を入れ子で回すので、
         // タイマーが操作の途中に割り込みうる
@@ -425,7 +428,9 @@ final class BridgeRouter {
         refElements = Dictionary(uniqueKeysWithValues: zip(flagged.map(\.ref), flagged))
         // 隠れたキーボードは画面の外の矩形で来る(KeyboardWait.onScreen と同じ判定)
         let keyboardOnScreen = cap.keyboardFrame.map { $0.minY < cap.screen.maxY } ?? false
-        lastReadFocusedRef = keyboardOnScreen ? flagged.first { $0.focused == true }?.ref : nil
+        lastReadFocusedRef = flagged.first { $0.focused == true }.flatMap {
+            TypeReadback.carriesFocusToTheNextType(focused: $0, keyboardOnScreen: keyboardOnScreen, cleared: clearedFieldWithFocus) ? $0.ref : nil
+        }
         let response = snapshotResponse(cap, elements: flagged)
         // レスポンス計測の観測中なら、この木も読みとして残す(計測していなければ何もしない)
         ResponseMeasurement.recordHostRead(response, startMs: readStarted, endMs: ResponseMeasurement.nowMs())

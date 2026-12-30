@@ -76,6 +76,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/TreeCoverage.swift": "木の被覆",
         "fleetest-mcp/MCPServer+GesturesTools.swift": "ft_double_tap",
         "fleetest-mcp/MCPServer+Hints.swift": "MCP のヒント",
+        "fleetest-mcp/MCPServer+ScreenTools.swift": "描かれていない対象の断り文に、キーボードを閉じる案内を足すか(PreFireGuard.belowShrunkContainer)",
         "fleetest-mcp/MCPServer+ScrollTools.swift": "ft_scroll の着地",
         "fleetest-mcp/MCPServer+Snapshot.swift": "ft_tap",
     ]

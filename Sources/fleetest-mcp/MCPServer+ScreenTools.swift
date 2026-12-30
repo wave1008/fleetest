@@ -442,8 +442,11 @@ extension MCPServer {
         }
         guard let cover else {
             if outside == nil {
+                let pushedOut = PreFireGuard.belowShrunkContainer(element, in: snapshot, keyboard: KeyboardOcclusion.resolve(
+                    reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen).frame)
                 return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position, and"
                     + " its visible area is reported as empty, so it may not be drawn there. Nothing was sent."
+                    + (pushedOut == nil ? "" : " The on-screen keyboard is up and it is below its scroll view: close the keyboard (ft_hide_keyboard) first.")
                     + " Bring it into view (scroll the list, or open the sheet further), then take a fresh ft_snapshot"
             }
             return "refusing \(operation) [\(ref)]: the platform reports \(RefGuard.describe(element)) cannot be hit at its position"

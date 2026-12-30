@@ -138,12 +138,23 @@ extension StepExecutor {
             ScrollMotionEvidence.heldStill(before: before, after: after, area: container, pointScale: driver.pointScale)
                 || DeclaredEndStill.onlyTextChanged(before, after, step: sweptStep, finger: back, isAndroid: isAndroid)
         }
+        let readsRoomAbove = back == .down && !isAndroid && ScrollHintJump.keepsDistantContent(start: start, moved: sweepStart)
         for _ in 0..<maxDrags {
             if back == .down, await reverseDragPullsPage(step: step, container: touchable, in: previousRead) {
                 reverseSweepReachedStart = reverseSweepDragsSent > 0
                 return nil
             }
-            guard await slowDrag(jump: jump, container: touchable, screen: sweepStart.screen, vertical: vertical,
+            var distance = jump
+            if readsRoomAbove, let room = ScrollHintJump.roomAbove(container: touchable, in: previousRead) {
+                // 残りより長く引くとページを引っ張る。撃てる長さが残っていなければ先頭に着いている
+                guard room * ScrollGeometry.dragGestureTravelRatio > ScrollGeometry.minimumDragDistance else {
+                    logSearchNote("reverse drag not sent: the web page has \(StepTraceFormat.number(room.rounded())) pt left above")
+                    reverseSweepReachedStart = reverseSweepDragsSent > 0
+                    return nil
+                }
+                distance = max(jump, -room)
+            }
+            guard await slowDrag(jump: distance, container: touchable, screen: sweepStart.screen, vertical: vertical,
                                  avoidingPickerWheelsIn: previousRead.elements, phase: &phase) else {
                 // 撃てなかった・投げた理由は slowDrag が畳む。アプリが居なければ「見つからない」でなく不在を言う(撃ち直さない)
                 if let gone = await appGoneAfterFailedReverseDrag() { reverseSweepStop = .appGone(gone) }

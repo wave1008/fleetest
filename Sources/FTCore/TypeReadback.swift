@@ -430,6 +430,13 @@ public enum TypeReadback {
         return element.frame == target.frame && (!isTextInput(target) || isTextInput(element))
     }
 
+    /// GET /snapshot で焦点を持っていた欄を、次の /type が押し直さずに打てる欄として渡すか。
+    /// キーボードがまだ画面に無い回は、直前の /clear が押して焦点を移した欄(`cleared`)だけ渡す = キーボードが出るのが遅い端末で、
+    /// 出る前の木を読むたびに押し直して編集メニューを出していた(実機 iPhone 13・CMP・かなのキーボードで毎回)
+    public static func carriesFocusToTheNextType(focused: ElementInfo, keyboardOnScreen: Bool, cleared: ElementInfo?) -> Bool {
+        keyboardOnScreen || cleared.map { $0.type == focused.type && sameField($0, focused) } == true
+    }
+
     /// `leftTheTree` のときの注記(ランナーの応答と StepNote が共有)
     public static let targetLeftTreeNote = "the target is no longer in the screen tree after typing (it may have moved out of view,"
         + " e.g. pushed up by the keyboard), so whether the text went in was not read back\n"

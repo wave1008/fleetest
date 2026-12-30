@@ -10,6 +10,40 @@ final class SearchClipContainerTests: XCTestCase {
                     frame: r, depth: depth, scrollable: scrollable)
     }
 
+    /// 実機 iPhone 13・CMP の xcuitest の木(ページの末尾の文字 y=794.6 がタブ列の裏)
+    func testTheLastTextBehindTheTabBarIsClippedByThePage() {
+        var ref = 0
+        func e(_ type: String, _ label: String?, _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ depth: Int, scrollable: Bool? = nil) -> ElementInfo {
+            ref += 1
+            return ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+                               frame: FTRect(x: x, y: y, width: w, height: h), depth: depth, scrollable: scrollable)
+        }
+        var tree = [e("scrollView", nil, 0, 0, 390, 844, 7, scrollable: true), e("button", "戻る", 16, 63, 74, 48, 10),
+                    e("staticText", "WebView", 90, 75, 283, 24, 10), e("other", nil, 0, 127, 390, 635, 10), e("webView", nil, 0, 127, 390, 635, 13)]
+        for (i, y) in [-18.0, 54, 127, 201, 274, 347, 420, 493, 566, 639, 712].enumerated() { tree.append(e("staticText", "行\(20 + i)", 16, y, 116, 23, 19)) }
+        let last = e("staticText", "画面外テキスト", 16, 794.6, 187, 23, 19)
+        tree += [last, e("button", "固定ボタン", 284, 712, 99, 44, 18), e("button", "ホーム", 0, 762, 130, 48, 10), e("staticText", "ホーム", 45, 776, 39, 20, 11)]
+        let page = FTRect(x: 0, y: 127, width: 390, height: 635)
+        XCTAssertEqual(ContainerGeometry.clippingContainer(of: last, in: tree, inferring: true), page, "前提: 推定はページ")
+        XCTAssertEqual(ContainerGeometry.searchClipContainer(of: last, in: tree, inferring: true), page)
+        // 上へ出た物は寄せない(先頭のページを引っ張る)
+        let above = tree.map { element -> ElementInfo in
+            var moved = element
+            if element.ref == last.ref { moved.frame.y = 90 }
+            return moved
+        }
+        XCTAssertEqual(ContainerGeometry.clippingContainer(of: above.first { $0.ref == last.ref }!, in: above, inferring: true), page, "前提")
+        XCTAssertNotEqual(ContainerGeometry.searchClipContainer(of: above.first { $0.ref == last.ref }!, in: above, inferring: true), page)
+        // 木の本物の親子でなければ(ページの直後に並ぶネイティブの部品)従来どおり
+        let outside = tree.map { element -> ElementInfo in
+            var kept = element
+            kept.keptDepth = element.ref == last.ref || element.type != "staticText" ? 1 : 2
+            return kept
+        }
+        let native = outside.first { $0.ref == last.ref }!
+        XCTAssertNotEqual(ContainerGeometry.searchClipContainer(of: native, in: outside, inferring: true), page)
+    }
+
     /// RN の隠れるバーの画面: FAB が上のバーの子に並ぶ(バーの枠と重ならない)。中心は申告した一覧の中
     func testFloatingButtonUsesTheDeclaredListInsteadOfTheBar() {
         let list = el(1, "other", id: nil, FTRect(x: 0, y: 168, width: 402, height: 706), depth: 1, scrollable: true)

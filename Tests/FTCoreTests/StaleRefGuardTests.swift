@@ -380,6 +380,10 @@ final class StaleRefRunnerWiringTests: XCTestCase {
     func testClearHandsTheFocusedFieldToTheNextPost() throws {
         let clear = try body(of: "private func clearFocusedInput(", in: try runnerSource("BridgeRouter+TextInput.swift"))
         XCTAssertTrue(clear.contains("lastReadFocusedRef = ref"), "clear の後の /type が消した欄を押し直す")
+        // 間に挟まる GET /snapshot がキーボードの出る前でも引き継ぐ
+        XCTAssertTrue(clear.contains("clearedFieldWithFocus = refElements[ref]"))
+        let snapshot = try body(of: "private func handleSnapshot(", in: try runnerSource("BridgeRouter.swift"))
+        XCTAssertTrue(snapshot.contains("keyboardOnScreen: keyboardOnScreen, cleared: clearedFieldWithFocus)"))
     }
 
     /// ② 消去の右端の押下は2周目の1回だけ(1周目で空にならなかった = カーソルが末尾に無かったときだけ)。この要求で中心を
@@ -400,6 +404,7 @@ final class StaleRefRunnerWiringTests: XCTestCase {
         let handle = try body(of: "func handle(_ request: BridgeHTTPServer.Request)", in: try runnerSource("BridgeRouter.swift"))
         XCTAssertTrue(handle.contains("focusedRefForThisRequest = lastReadFocusedRef"))
         XCTAssertTrue(handle.contains("lastReadFocusedRef = nil"), "焦点の控えを POST の後も使い回している")
+        XCTAssertTrue(handle.contains("clearedFieldWithFocus = nil"), "消した欄の控えを次の POST の後も使い回している")
     }
 
     /// 測定用のプローブ: /tap は probeStaleRef のときだけ、整定の待ちの後・撃つ前に確かめ、**断らず**全部の返し口で結果を返す

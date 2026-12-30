@@ -959,6 +959,7 @@ extension BridgeRouter {
             refElements[ref]?.value = nil
             // 消した欄は焦点を持ったまま = 撮り直さずに続く /type(MCP の replace)が押し直さないよう、次の POST へ渡す
             lastReadFocusedRef = ref
+            clearedFieldWithFocus = refElements[ref]
         }
     }
 
@@ -985,7 +986,7 @@ extension BridgeRouter {
               Date().timeIntervalSince(start))
     }
 
-    /// 直前の読み(GET /snapshot)で ref の入力欄が焦点を持ち、キーボードが出ていて(`focusedRefForThisRequest`)、
+    /// 直前の読み(GET /snapshot)で ref の入力欄が焦点を持ち(`focusedRefForThisRequest` = キーボードが出ているか、直前に /clear した欄)、
     /// **今もライブの焦点の欄が ref の欄(枠が ref の中心を含む)**なら、その焦点の要素を返す。
     /// **そのときは打つ前・消す前に欄を押さない** —— 押し直すと短い間隔の2回押しになり、iOS の編集メニューが出て残る。
     /// ライブの確認を省かない: 撮った後に焦点が移っていると、読み返しの無い欄(伏せ字・改行入り)では別の欄へ打って 200 になる

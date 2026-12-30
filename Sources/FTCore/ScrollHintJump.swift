@@ -82,6 +82,48 @@ enum ScrollHintJump {
         }
     }
 
+    /// ページを先頭側へあと何 pt 戻せるか = ページの上端より上にある中身の高さ(iOS の逆走査が、先頭に着いたページを引っ張って
+    /// 再読み込みさせないため)。上に何も無ければ 0。画面外の要素が木に載っていない(`offscreen` が無い)・`container` がページの上端から
+    /// 始まらない(ページの中の一覧 = ページの上端と比べても一覧の残りは分からない)なら nil。
+    /// 横に重ならない要素は数えない(読み上げ用に画面の左の遠くへ置いた文字が、いつも上に在ることになる)。
+    /// **木の一番上がページの先頭と言えるのは、離れた行を木に残すページだけ**: 離れた行を外す一覧(仮想化)では先読みの行が一番上になり、
+    /// 途中で「先頭」と読む(呼び手が `keepsDistantContent` を先に確かめる)。
+    /// 上端が画面の外へ出た webView も nil(ネイティブの一覧に埋めた物 = 自分ではスクロールしない)
+    static func roomAbove(container: FTRect, in snapshot: SnapshotResponse) -> Double? {
+        guard let hints = snapshot.offscreen, !hints.isEmpty,
+              let page = snapshot.elements.first(where: { $0.type == "webView" })?.frame,
+              page.y >= snapshot.screen.y, abs(container.y - page.y) < 1, TapTargetGeometry.frameContains(page, container) else { return nil }
+        let tops = (shownInWebView(snapshot) + hints).map(\.frame)
+            .filter { $0.x < page.x + page.width && $0.x + $0.width > page.x }.map(\.y)
+        return tops.min().map { max(container.y - $0, 0) }
+    }
+
+    /// 画面から離れた行を木に残すページか: 探索の始め(`start`)に見えていた文字のうち、送った後も同じ所に居る物(固定の見出し・下部ナビ)と
+    /// どちらかの木に2つ以上ある物(行ごとの「詳細を見る」)を除いた半分以上が、送った後の木(`moved`)にも在る。
+    /// 除くのは、行が木から外れても残り続けて多数決を埋めるため。除いて何も残らなければ言えない = 偽
+    static func keepsDistantContent(start: SnapshotResponse?, moved: SnapshotResponse) -> Bool {
+        guard let start else { return false }
+        func byLabel(_ elements: [ElementInfo]) -> [String: [FTRect]] {
+            Dictionary(grouping: elements.filter { $0.label?.isEmpty == false }, by: { $0.label ?? "" }).mapValues { $0.map(\.frame) }
+        }
+        let before = byLabel(shownInWebView(start)), after = byLabel(shownInWebView(moved) + (moved.offscreen ?? []))
+        guard !before.isEmpty else { return false }
+        let telling = before.filter { label, frames in
+            // リンク・ボタンは同じ枠に同じ文字の子を持つので、枠の違う物だけを2つと数える
+            func isSingle(_ frames: [FTRect]) -> Bool { frames.allSatisfy { abs($0.y - frames[0].y) < 1 } }
+            guard isSingle(frames) else { return false }
+            guard let now = after[label] else { return true }
+            return isSingle(now) && abs(now[0].y - frames[0].y) >= 1
+        }
+        return !telling.isEmpty && telling.keys.filter { after[$0] != nil }.count * 2 >= telling.count
+    }
+
+    /// 最初の webView の中身のうち、画面に掛かっている要素
+    private static func shownInWebView(_ snapshot: SnapshotResponse) -> [ElementInfo] {
+        guard let index = snapshot.elements.firstIndex(where: { $0.type == "webView" }) else { return [] }
+        return Array(snapshot.elements[(index + 1)...].prefix { $0.depth > snapshot.elements[index].depth })
+    }
+
     /// スナップショット中の webView コンテナ(ヒントのドラッグ領域)。無ければ nil
     static func webViewContainer(in snapshot: SnapshotResponse) -> FTRect? {
         snapshot.elements.first(where: { $0.type == "webView" })?.frame
