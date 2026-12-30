@@ -26,9 +26,12 @@ private final class DOMPrimaryDriver: AppDriver, @unchecked Sendable {
     /// 押す前の問い(点つき)と押した後の問い(点なし)の答え。押した後は順に使い、尽きたら最後を繰り返す
     var markAnswer: PageFocusAnswer? = .marked
     var focusAnswers: [PageFocusAnswer?] = [.moved]
+    /// 押した後の問いごとの `cursorToEnd`
+    private(set) var cursorToEnd: [Bool?] = []
     func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? {
         guard request.x == nil else { log.entries.append("primary.mark(\(request.x!),\(request.y ?? -1))"); return markAnswer }
         log.entries.append("primary.focusMoved")
+        cursorToEnd.append(request.cursorToEnd)
         return focusAnswers.count > 1 ? focusAnswers.removeFirst() : focusAnswers[0]
     }
 
@@ -238,6 +241,22 @@ final class WebViewTypeReadbackTests: XCTestCase {
         XCTAssertEqual(refused?.status, 409)
         XCTAssertEqual(log.entries.filter { $0.hasPrefix("delegated.tap") }.count, 2)
         XCTAssertFalse(log.entries.contains("delegated.type(ab)"))
+    }
+
+    /// 押した点は値の途中になりうる。打つ前にページのカーソルを末尾へ寄せさせる(押し直した回も)。消すときは頼まない
+    func testAsksForTheCursorAtTheEndBeforeTyping() async throws {
+        let (driver, primary, log) = try await make("abc", after: "abcde")
+        try await driver.type(ref: 1, text: "de")
+        XCTAssertEqual(primary.cursorToEnd, [true])
+        let asked = try XCTUnwrap(log.entries.firstIndex(of: "primary.focusMoved"))
+        let typed = try XCTUnwrap(log.entries.firstIndex(of: "delegated.type(de)"))
+        XCTAssertLessThan(asked, typed)
+        try await driver.clearInput(ref: 1)
+        XCTAssertEqual(primary.cursorToEnd, [true, nil])
+
+        let (again, retapped, _) = try await make("abc")
+        try await again.type(ref: 1, text: "de")
+        XCTAssertEqual(retapped.cursorToEnd, [true, true])
     }
 
     func testTheLostFirstTapIsStillRescued() async throws {

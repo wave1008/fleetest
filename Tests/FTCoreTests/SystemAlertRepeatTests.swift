@@ -254,6 +254,58 @@ final class SystemAlertRepeatTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(10))
     }
 
+    /// 横向きで出たアラートを縦へ戻した後の形(枠は実機 iPhone SE3 の実測): ボタンの上の 22pt だけがアラートの中に見えている
+    private func hanging(_ button: FTRect = FTRect(x: 43, y: 499, width: 288, height: 48), buttonDepth: Int = 3) -> [ElementInfo] {
+        func el(_ ref: Int, _ type: String, _ label: String, _ frame: FTRect, depth: Int) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true, frame: frame, depth: depth)
+        }
+        return [el(1, "alert", title, FTRect(x: 27, y: 146, width: 320, height: 375), depth: 1), el(9, "button", "許可しない", button, depth: buttonDepth)]
+    }
+    private let portrait = FTRect(x: 0, y: 0, width: 375, height: 667), landscape = FTRect(x: 0, y: 0, width: 667, height: 667)
+
+    /// 見えている部分があれば押す候補に入る。横向き・薄すぎる・重ならない・アラートの子孫でないものは入らない
+    func testAButtonHangingOutOfItsAlertIsChosenOnlyWhenItsVisiblePartCanBePressed() {
+        let rules = [SystemAlertRule(alert: "*位置情報*", button: "許可しない")]
+        func chosen(_ tree: [ElementInfo], _ screen: FTRect?) -> Int? {
+            SystemAlertDismissal.ruleToApply(in: tree, rules: rules, screen: screen)?.button.ref
+        }
+        XCTAssertEqual(chosen(hanging(), portrait), 9)
+        XCTAssertNil(chosen(hanging(), landscape))
+        XCTAssertNil(chosen(hanging(), nil))
+        XCTAssertNil(chosen(hanging(FTRect(x: 43, y: 514, width: 288, height: 48)), portrait), "7pt しか見えていない")
+        XCTAssertNil(chosen(hanging(FTRect(x: 43, y: 560, width: 288, height: 48)), portrait), "重ならない")
+        XCTAssertNil(chosen(hanging(buttonDepth: 1), portrait), "アラートの子孫でない")
+        let tree = hanging()
+        let part = SystemAlertDismissal.pressableFrame(of: tree[1], inAlert: tree[0], isDescendant: true, screen: portrait)
+        XCTAssertEqual(part, FTRect(x: 43, y: 499, width: 288, height: 22))
+    }
+
+    /// 実行器はランナーが直した枠を持つ ref で押す(座標へ直すと二重になる)。押せない形は、向きに合った事実を言う
+    func testTheExecutorPressesAHangingButtonByRefAndExplainsTheOnesItCannotPress() async {
+        func press(_ tree: [ElementInfo], _ screen: FTRect) async -> (label: String?, taps: [String], reason: String?) {
+            let log = CallLog()
+            let fallback = FakeAppDriver(name: "fallback", log: log, snapshotElements: [tree])
+            fallback.screenOverride = screen
+            let primary = FakeAppDriver(name: "primary", log: log, snapshotElements: [[]])
+            let executor = StepExecutor(driver: primary, fallbackDriver: fallback, isAndroid: false, tunables: RunTunables())
+            executor.systemAlertWatchlist.register(SystemAlertRule(alert: "*位置情報*", button: "許可しない"))
+            let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: tree, truncatedCount: 0)
+            let label = await executor.dismissSystemAlert(in: snapshot, via: fallback)
+            return (label, log.entries.filter { $0.contains(".tap") }, executor.lastAlertPressFailure?.reason)
+        }
+        let pressed = await press(hanging(), portrait)
+        XCTAssertEqual(pressed.label, "許可しない")
+        XCTAssertEqual(pressed.taps, ["fallback.tap(ref:9)"])
+        XCTAssertNil(pressed.reason)
+
+        let thin = await press(hanging(FTRect(x: 43, y: 514, width: 288, height: 48)), portrait)
+        XCTAssertEqual(thin.taps, [])
+        XCTAssertTrue(thin.reason?.contains("too little of it is visible") == true, thin.reason ?? "nil")
+        let sideways = await press(hanging(), landscape)
+        XCTAssertEqual(sideways.taps, [])
+        XCTAssertTrue(sideways.reason?.contains("extends beyond the alert's frame, so it was not tapped") == true, sideways.reason ?? "nil")
+    }
+
     /// 登録が当たるのは、出ているアラートの題名とボタンの両方が一致したときだけ
     func testARuleAppliesOnlyWhenBothTheTitleAndAButtonMatch() {
         let rule = SystemAlertRule(alert: "*位置情報*", button: "許可しない")

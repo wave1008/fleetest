@@ -64,6 +64,7 @@ final class KeyboardOcclusionWiringTests: XCTestCase {
         "FTCore/StepExecutor+Assert.swift": "assert の可視性",
         "FTCore/StepExecutor+DirectActions.swift": "直接操作(入力・Enter)",
         "FTCore/StepExecutor+Hold.swift": "hold",
+        "FTCore/StepExecutor+InterruptionPress.swift": "割り込みの閉じるボタンの押す点(キーボードの下の部分を避ける。tap と同じ covers / visibleAboveKeyboard)",
         "FTCore/StepExecutor+KeyboardCover.swift": "liftCoveredTarget(覆いの下から送り出す)",
         "FTCore/StepExecutor+PreTouch.swift": "撃つ前の確かめ",
         "FTCore/KeyboardOcclusion.swift": "swipeBlockedFrame(スクロール枠の払いが通る入口 = +ScrollFrame.swift・ScrollFrameNoRoom.swift)",

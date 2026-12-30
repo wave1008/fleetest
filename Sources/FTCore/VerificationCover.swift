@@ -7,6 +7,17 @@ enum VerificationCover {
         return nil
     }
 
+    /// 候補の枠を読んだ結果から、候補が対象より手前に描かれていると言えるか。条件は2つ:
+    /// - 読めた行がどれも候補の文字を含む(対象の文字・化けた行が混じる回は決めない)
+    /// - その文字の中心が対象の枠の中(対象が手前で塗られていれば、そこにある文字は隠れて全文は読めない)。対象の外で読めた文字は、
+    ///   裏にある部品のはみ出した部分でも読めるので根拠にしない
+    static func isDrawnInFront(coverText: String, cover: FTRect, target: FTRect, lines: [String],
+                               textCentre: (x: Double, y: Double)?) -> Bool {
+        guard let textCentre, !lines.isEmpty, let overlap = ScrollGeometry.intersection(cover, target),
+              overlap.containsClosed(x: textCentre.x, y: textCentre.y) else { return false }
+        return lines.allSatisfy { RegionText.readable(expected: coverText, lines: [$0]) }
+    }
+
     /// 検証でだけ足す覆いの候補: 足切り(V9)が文字を読まずに通す押せる行・ボタンの枠の**中**に中心がある、木の上で親子でない要素。
     /// 中心の一致だけでは、見出し・下部バーの文字が行の中心を外れる形(実測: Flutter の貼り付く見出しは文字だけの 250px の枠・下部バーは
     /// 左右のボタンだけがラベルを持つ)を拾えない。枠の包含では親子と見分けられないので木の親子で除く。

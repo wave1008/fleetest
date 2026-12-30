@@ -10,6 +10,7 @@
 //
 // **ロック判定に使ってよい信号は topResumedActivity の有無だけ**(Pixel 4a/Android 13 実測)。Android 11 にはこの行が無く、
 // 代わりに `mResumedActivity:` を見る(Pixel 3/Android 11 の Emulator で実測: 点灯・解除済みで出て、消灯中は消える。点灯+ロック中は未測定)。
+// **アプリの切り替え中も一瞬消える**ので、点灯中の「行が無い」を1回の読みでロックと断定しない(`confirmedAwakeAndUnlocked`)。
 // **先頭の m が無い `ResumedActivity:` は使わない** —— 消灯中も残る(Android 11・17 とも)。
 // `isKeyguardShowing` と `mCurrentFocus` は、実際には解除されランチャーが見えている状態でも
 // 古い値(true / NotificationShade)を返し続けた。この2つを信じると解除済みを失敗と誤報する。
@@ -119,7 +120,7 @@ public enum AndroidPhysicalDevice {
     /// 実機・エミュレータ共通(ScenarioRunnerMain / MCP が serial の種別を問わず呼ぶ)。
     /// 起こすのが run 開始時の1回だけだと、途中で1回消えた後の全シナリオが「アプリが前面に来ない」
     /// (launch の 500)で落ち、消灯に一言も触れなかった(Pixel 4a 実測: 1回の消灯で 22/24 赤)。
-    /// 確認は1往復(端末側で grep。Pixel 4a / 3a で 0.07〜0.15 秒)なので、シナリオごと・MCP の呼び出しごとに払う
+    /// 確認はふつう1往復(端末側で grep。Pixel 4a / 3a で 0.07〜0.15 秒)なので、シナリオごと・MCP の呼び出しごとに払う
     ///
     /// `retriesAfterGivingUp: false`(MCP): 一度解除を待ち切れた端末(PIN・パターン)は、間隔が過ぎても二度と待たない。
     /// MCP は対話の呼び出しごとに撃たれ、間隔ごとに 20 秒の空回りを払うと全ての道具が遅くなる。手で解除されれば
@@ -146,13 +147,33 @@ public enum AndroidPhysicalDevice {
         return true
     }
 
-    /// 画面が点いていてロックも外れているか(1往復・端末側で grep)。取れなければ nil
+    /// 画面が点いていてロックも外れているか(ふつうは1往復・端末側で grep)。取れなければ nil。
+    /// 点いているのに resume 済みの行が無い回だけ読み直す(`confirmedAwakeAndUnlocked`)。解除を待ち切れたと分かっている端末は
+    /// ロック中が普通なので読み直さない(MCP の呼び出しごとに上限まで待つことになる)
     public static func screenAwakeAndUnlocked(serial: String) -> Bool? {
-        guard let adb = try? AndroidDriver.findADB(),
-              let output = try? Shell.run(
-                [adb, "-s", serial, "shell", screenCheckCommand],
-                timeout: 15).outputIfSucceeded else { return nil }
-        return awakeAndUnlocked(checkOutput: output)
+        guard let adb = try? AndroidDriver.findADB() else { return nil }
+        return confirmedAwakeAndUnlocked(
+            confirmSeconds: unlockGaveUpAt(serial: serial) == nil ? noResumedActivityConfirmSeconds : 0,
+            pause: { Thread.sleep(forTimeInterval: 0.1) },
+            read: { try? Shell.run([adb, "-s", serial, "shell", screenCheckCommand], timeout: 15).outputIfSucceeded })
+    }
+
+    /// 点いた画面で resume 済みのアクティビティの行が無いままなら、ロック中と読むまでの秒数。前面のアプリが切り替わる間も
+    /// この行は一瞬消える(実測: Pixel 10 Pro の Emulator で 0.2 秒と 0.5 秒 = その3倍)。使い切ったらロック中として扱う
+    /// (呼び手が起こす・「off or locked」と言う)
+    static let noResumedActivityConfirmSeconds: TimeInterval = 1.5
+
+    /// `read` の1枚で決まらない形(点灯 + resume 済みの行なし = ロック中か、アプリの切り替え中)だけ `confirmSeconds` まで読み直す。
+    /// 消灯・解除済みは1枚で答える。途中で読めなくなったら nil
+    static func confirmedAwakeAndUnlocked(confirmSeconds: TimeInterval, now: () -> Date = { Date() }, pause: () -> Void,
+                                          read: () -> String?) -> Bool? {
+        let deadline = now().addingTimeInterval(confirmSeconds)
+        while true {
+            guard let output = read() else { return nil }
+            let undecided = output.contains("mWakefulness=Awake") && !showsResumedActivity(output)
+            guard undecided, now() < deadline else { return awakeAndUnlocked(checkOutput: output) }
+            pause()
+        }
     }
 
     /// **末尾の `; true` を外さない** —— ロック中は topResumedActivity の行が無く、最後の grep が 1 で

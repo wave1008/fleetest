@@ -160,4 +160,21 @@ final class WebPageLaneTests: XCTestCase {
         XCTAssertEqual(shape([0, 1, 2, 3]), ["0<-", "2<0", "3<1", "1<-"])
         XCTAssertEqual(shape([1, 2, 3]), ["1<-", "2<-", "3<1"])   // 載らなかった枠の中身は枠の外として残す
     }
+
+    /// 枠の中身の下に描かれた固定の物(`under`)は枠の前。属する外側の枠の中には留まる。印の無い固定の帯(反例)は中身の後ろのまま
+    func testNestingPutsWhatIsDrawnUnderTheContentsBeforeTheirArea() throws {
+        func shape(_ under: String, kept: [Int] = [0, 1, 2, 3]) throws -> [String] {
+            let json = """
+            {"readyState":"complete","nodes":[
+              {"role":"scroller","x":0,"y":0,"width":10,"height":10},
+              {"role":"scroller","x":0,"y":0,"width":10,"height":10,"within":0},
+              {"role":"image","label":"背景","x":0,"y":0,"width":10,"height":10,"within":0\(under)},
+              {"role":"button","label":"行","x":0,"y":0,"width":10,"height":10,"within":1}]}
+            """
+            return WebViewDOM.nesting(try XCTUnwrap(WebViewDOM.decode(json).nodes), kept: kept).map { "\($0.node)<\($0.parent.map(String.init) ?? "-")" }
+        }
+        XCTAssertEqual(try shape(",\"under\":1"), ["0<-", "2<0", "1<0", "3<2"])
+        XCTAssertEqual(try shape(""), ["0<-", "1<0", "3<1", "2<0"])
+        XCTAssertEqual(try shape(",\"under\":1", kept: [0, 2, 3]).count, 3, "枠が載らない回も落とさない")
+    }
 }

@@ -81,6 +81,9 @@ NSString *_Nullable FTFocusedKeyboardFact(void);
 /// type 失敗(409)時の診断: first responder の実クラスと入力プロトコル対応状況
 NSString *FTFirstResponderDiagnostics(void);
 
+/// 焦点の欄(`FTClearTextInFirstResponder` が消す相手)の今の中身。伏せ字の欄・中身を読めない受け口(Flutter・Web 等)・焦点なしは nil
+NSString *_Nullable FTFocusedInputText(void);
+
 /// 現在の first responder のテキストを空にする。クリアできたら YES。first responder が
 /// 無い/どの入力プロトコルにも該当しない場合は NO(呼び出し側は 409 で xcuitest フォールバックへ)。
 BOOL FTClearTextInFirstResponder(void);

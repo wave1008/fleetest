@@ -698,6 +698,15 @@ final class BridgeRouter {
         settlePending = false
         lastTreeScreen = cap.screen
         systemRefFrames = cap.frames
+        // アラートの子孫(木の順で、アラートより深い続きの要素)だけ。押す点(枠の中心)をアラートの中へ収める
+        var alert: ElementInfo?
+        for element in cap.elements {
+            if let open = alert, element.depth <= open.depth { alert = nil }
+            if alert == nil, element.type == "alert" { alert = element; continue }
+            guard let alert else { continue }
+            let frame = BridgeAPI.pressableSystemFrame(element.frame, inAlert: alert.frame)
+            systemRefFrames[element.ref] = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+        }
         return .json(SnapshotResponse(
             sessionBundleID: "com.apple.springboard",
             screen: FTRect(x: cap.screen.origin.x, y: cap.screen.origin.y,

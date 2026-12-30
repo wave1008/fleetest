@@ -95,8 +95,8 @@ public struct AppRequest: Sendable {
         if raw.bodyOmitted { ServerStandInProblem.report("the body of \(method) \(path) was not kept (over the size limit, or broken chunked encoding)") }
         return raw.body
     }
-    /// 本文を UTF-8 として読んだもの(読めなければ "")
-    public var text: String { String(data: body, encoding: .utf8) ?? "" }
+    /// 本文を UTF-8 として読んだもの。読めないバイトは U+FFFD(`HTTPResponse.text` と同じ)
+    public var text: String { HTTPBodyText.read(body) }
     /// 本文の JSON。JSON でなければ、中身を読んだときにシナリオの失敗になる
     public var json: JSONValue { ServerJSON.read(body, of: "the body of \(method) \(path)") }
 }
@@ -139,7 +139,8 @@ public struct ServerResponse: Sendable {
     public var status: Int { get { raw.status } set { raw.status = newValue } }
     public var headers: HTTPHeaders { get { HTTPHeaders(raw: raw.headers) } set { raw.headers = newValue.raw } }
     public var body: Data { get { raw.body } set { raw.body = newValue } }
-    public var text: String { get { String(data: raw.body, encoding: .utf8) ?? "" } set { raw.body = Data(newValue.utf8) } }
+    /// 読めないバイトは U+FFFD(`HTTPResponse.text` と同じ)
+    public var text: String { get { HTTPBodyText.read(raw.body) } set { raw.body = Data(newValue.utf8) } }
     public var json: JSONValue {
         get { ServerJSON.read(raw.body, of: "the response (\(raw.status))") }
         set {
@@ -182,8 +183,8 @@ public struct AppMessage: Sendable {
         case .opened: return Data()
         }
     }
-    /// UTF-8 として読んだもの(読めなければ "")
-    public var text: String { String(data: data, encoding: .utf8) ?? "" }
+    /// UTF-8 として読んだもの。読めないバイトは U+FFFD(`HTTPResponse.text` と同じ)
+    public var text: String { HTTPBodyText.read(data) }
     /// JSON でなければ、中身を読んだときにシナリオの失敗になる
     public var json: JSONValue { ServerJSON.read(data, of: "the message sent to \(request.path)") }
 }

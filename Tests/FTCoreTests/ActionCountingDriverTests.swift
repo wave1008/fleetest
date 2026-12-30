@@ -143,6 +143,7 @@ final class ActionCountingDriverTests: XCTestCase {
         _ = await driver.tapProbe(x: 0, y: 0)
         _ = await driver.touchLands(x: 0, y: 0, refs: [1])
         _ = await driver.pageFocus(PageFocusRequest())
+        _ = await driver.webPageEdge(toward: .down, motionSeconds: 0)
         _ = try await driver.screenshot()
         _ = try await driver.isAppForeground(bundleID: "a")
         _ = await driver.foregroundAppID()

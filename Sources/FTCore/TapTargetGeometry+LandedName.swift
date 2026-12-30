@@ -16,4 +16,14 @@ extension TapTargetGeometry {
             return centre.x >= r.x && centre.x < r.x + r.width && centre.y >= r.y && centre.y < r.y + r.height
         } ?? decided
     }
+
+    /// 本物のタッチが対象に届かず、**枠が触れる点を含む**別の要素に届いたとき、その要素(`touchLandsOnUnrelatedElement` が断らない側)。
+    /// 不透明な固定バーの裏の行と、対象と同じ枠の透明なボタンの兄弟は、枠でも答えでも見分けられない(固定バー自身が押せるボタンのことも、行を
+    /// 丸ごと含むこともある)= 断る材料にはしない。in-app の直押しは人が押せない行のアクションまで走らせるので、本物のタッチへ回す(DR-306 と同じ扱い。
+    /// ブリッジの `hitAreaMiss` は、バーを直に描く SwiftUI の土台の view が行の祖先になるので名指さない)
+    public static func touchLandsOnElementAtCentre(_ answer: TouchLandsResponse?, target: Int, centre: (x: Double, y: Double),
+                                                   asked: [ElementInfo]) -> ElementInfo? {
+        guard let answer, !answer.unresolved.contains(target), !answer.lands.contains(target) else { return nil }
+        return asked.first { answer.lands.contains($0.ref) && $0.frame.containsClosed(x: centre.x, y: centre.y) }
+    }
 }

@@ -85,9 +85,18 @@ extension AndroidDriver {
             + FailureTextLayout.remedyLine(OtherAppInFront.closeShadeAdvice))
     }
 
-    /// 欄ではなく前面が原因のフォーカス不在(type / clearInput 共通)。前面からは言えないとき nil
+    /// 離れた側の控えが**ランチャー**なら離れたアプリとして名指さない(ホーム画面からアイコンで入った先が、今操作しているアプリ。
+    /// 途中で別のアプリを起動すると appUnderTest がそちらへ替わり、`treeForegroundUpdate` だけではランチャーが残る)。
+    /// `home` は控えが今の木と食い違うときだけ呼ぶ(adb 1回)
+    static func departedForAdvice(_ departed: String?, last: String?, home: () -> String?) -> String? {
+        guard let departed, departed != last else { return departed }
+        return departed == home() ? nil : departed
+    }
+
+    /// 欄ではなく前面が原因のフォーカス不在(type / clearInput 共通)。前面からは言えないとき nil。
+    /// 422 はブリッジが欄を読んで断った(伏せ字の欄への打ち足し)= 欄は前に在るので、前面の話を足さない
     static func noFocusFrontAdvice(after error: DriverError, front: String?, lastTreePackage: String?) -> DriverError? {
-        guard case .badResponse(let status, let body) = error else { return nil }
+        guard case .badResponse(let status, let body) = error, status != 422 else { return nil }
         if front == "com.android.systemui" {
             return DriverError.badResponse(status: status, body: FailureTextLayout.addingToFact(
                 " — com.android.systemui (the notification shade, quick settings, the lock screen or an assistant) is"

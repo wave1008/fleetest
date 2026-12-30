@@ -24,19 +24,21 @@ extension StepExecutor {
         return area
     }
 
-    /// 見切れの寄せを当てる領域。直前の寄せが何も動かさなかった次の1本は、始点を `area` の中ほどへ移す(始点の下に
+    /// 見切れの寄せを当てる領域。寄せが何も動かさなかった次の1本(中ほどから動いた探索では以後の全部)は、始点を `area` の中ほどへ移す(始点の下に
     /// 払いを受けない面があると同じ始点では動かない。木に面が無いことがある)。半分がドラッグを撃てない小ささなら `area` のまま
     func clipRecoveryDragArea(_ whole: FTRect, in snapshot: SnapshotResponse, jump: Double, vertical: Bool, unmovedRounds: Int) -> FTRect {
         let area = (vertical ? WebPageLane.margin(of: whole, in: snapshot, pointScale: driver.pointScale, right: unmovedRounds > 0) : nil) ?? whole
         guard unmovedRounds > 0,
               let middle = ScrollRecoveryGeometry.middleStartArea(area, jump: jump, vertical: vertical) else { return area }
-        noteSearchTrace(" the last clip recovery moved nothing, so this drag starts near the middle (inside \(StepTraceFormat.rect(middle)))")
+        noteSearchTrace(" a clip recovery from the edge moved nothing, so this drag starts near the middle (inside \(StepTraceFormat.rect(middle)))")
         return middle
     }
 
     /// ヒント跳躍で掴む領域: WebView 全体。名指しの枠があれば枠の中だけ(枠の外の始点はページの再読み込みになる)。解決できなければ nil = 跳ばない
-    func hintDragArea(step: FlowStep, in snapshot: SnapshotResponse) -> FTRect? {
+    /// `inner` = 枠なしの探索で、対象を運ぶと分かったページの中の一覧(一覧の外から掴むと一覧は動かず、在る行が「端に着いた」になる)
+    func hintDragArea(step: FlowStep, in snapshot: SnapshotResponse, inner: FTRect? = nil) -> FTRect? {
         guard let page = ScrollHintJump.webViewContainer(in: snapshot) else { return nil }
+        if let inner { return ScrollGeometry.intersection(page, inner) }
         guard step.scrollFrame != nil || step.scrollFrameRect != nil else { return page }
         return scrollContainer(step: step, in: snapshot, vertical: true).flatMap { ScrollGeometry.intersection(page, $0) }
     }

@@ -262,16 +262,27 @@ extension StepExecutor {
                 systemBottomBand: DragStartFrontLayer.bottomSystemBand(
                     of: viewport, screen: screen, isAndroid: isAndroid, pointScale: driver.pointScale))
         } ?? viewport
-        var path = ScrollGeometry.path(
-            container: container,
-            viewport: reach,
-            direction: direction,
-            startMarginRatio: margins.start,
-            endMarginRatio: margins.end)
+        // 画面の縁に届かない枠の縁を覆う層(横向きで枠の上端に重なる隠れるバー)は、上の画面の窓からは外れない = 指を置く側だけ枠の中で外す。
+        // 外すと軌跡を作れない回は従来の窓で作る
+        let startReach = DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: vertical).flatMap { element in
+            DragStartFrontLayer.startSideReach(reach, container: container, target: element, in: snapshot.elements,
+                                               finger: finger, paintOrderIsReal: paintOrderIsReal(snapshot.elements))
+        }
+        func framed(_ window: FTRect) -> FTSwipePath? {
+            ScrollGeometry.path(container: container, viewport: window, direction: direction,
+                                startMarginRatio: margins.start, endMarginRatio: margins.end)
+        }
+        var path = startReach.flatMap(framed) ?? framed(reach)
         // Android は指がタッチの遊びを越えるまで中身が動かない = 刻みから遊びの分が欠ける。終点を延ばして刻みどおり動かす
         if isAndroid, let base = path {
             path = ScrollGeometry.compensatingTouchSlop(
                 base, slop: ScrollGeometry.androidTouchSlopDp * driver.pointScale, viewport: reach)
+        }
+        // iOS の短い軌跡も同じ(薄く見えている枠の 14pt は 4pt しか動かない)。終点は枠の見えている部分に留める。飛び越して縮めた刻みには足さない
+        if !isAndroid, spanScale >= 1, let base = path, !flutterReadsAsTap(base),
+           base.distance < ScrollGeometry.iosSlopShareLimit * ScrollGeometry.iosTouchSlopPt {
+            path = ScrollGeometry.compensatingTouchSlop(base, slop: ScrollGeometry.iosTouchSlopPt,
+                                                        viewport: ScrollGeometry.intersection(container, reach) ?? reach)
         }
         // 名指しの枠の軌跡がキーボードに乗る回(横向きで帯が中心線をまたぎ、窓が画面全体のまま)は、**枠の**見えている部分で作り直す
         // (払いの出口 `keyboardSafePath` に任せると別の容器の軌跡に替わる)。作れなければ下で余地無し = 閉じる側へ
@@ -371,13 +382,13 @@ extension StepExecutor {
         let startsOrEndsOnBar = step.scrollFrame == nil && step.scrollFrameRect == nil && path.map { path in
             bars.contains { $0.frame.containsClosed(x: path.fromX, y: path.fromY) || $0.frame.containsClosed(x: path.toX, y: path.toY) }
         } == true
-        if let path,
-           !keyboard.containsClosed(x: path.fromX, y: path.fromY),
-           !keyboard.containsClosed(x: path.toX, y: path.toY), !startsOrEndsOnBar { return path }
         let screen = snapshot.screen
         let band = keyboardFreeSwipeBand(keyboard, in: snapshot)
         let scrollDirection = FTScrollDirection.allCases.first { $0.swipe == direction } ?? .down
         let vertical = scrollDirection == .up || scrollDirection == .down
+        if let path,
+           !keyboard.containsClosed(x: path.fromX, y: path.fromY),
+           !keyboard.containsClosed(x: path.toX, y: path.toY), !startsOrEndsOnBar { return path }
         let container = band.flatMap { band in
             KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: vertical)
                 .flatMap { ScrollGeometry.intersection($0.frame, band) } ?? band
@@ -404,6 +415,55 @@ extension StepExecutor {
             scrollSearchTrace.append("keyboard on screen and no swipe path fits above it: could not close it, swiped anyway")
         }
         return path
+    }
+
+    /// **XCUITest の指で送る払い**の始点が、キーボードの上に押し上がったタブ等の中なら、帯をその上で終えた軌跡(横向き: 始点 437,147・タブ
+    /// 312,93 250x62 でタブが替わった)。in-app の送りは始点の下の物を押さないので掛けない(短くすると本数だけ増える)= 送り先を決めた後に
+    /// `swipeWithFallback` が呼ぶ。書き手が名指した容器の払いは付け替えない。短すぎて送れない帯(遊びの数倍に足りない)なら元の軌跡のまま
+    func clearingRestingBar(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse?, step: FlowStep?) -> FTSwipePath? {
+        guard let shorter = restingBarCleared(path, direction: direction, in: snapshot, step: step)?.path else { return path }
+        scrollSearchTrace.append("a bar rests on the keyboard: swipe kept above it (from y \(Int(saturating: shorter.fromY.rounded())))")
+        return shorter
+    }
+
+    /// 押し上がったバーの上に払う余地が無い(`Cleared.leavesNoRoom`)とき、副作用の無い手段でキーボードを閉じる。閉じたら true
+    /// (`keyboardClosedBeforeSwipe` に閉じた後の木)。閉じられなければ呼び手が軌跡を縮めて送る
+    func closedKeyboardUnderRestingBar(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse?, step: FlowStep?,
+                                       phase: inout PhaseAccumulator) async throws -> Bool {
+        guard let step, let cleared = restingBarCleared(path, direction: direction, in: snapshot, step: step), cleared.leavesNoRoom,
+              case .closed(let closedNote, _, _) = try await closeKeyboardWithoutSideEffects(step: step, phase: &phase) else { return false }
+        scrollSearchTrace.append("a bar rests on the keyboard and leaves no room to swipe above it: closed the keyboard before swiping")
+        keyboardClosedBeforeSwipe = try await settledSignature(phase: &phase).snapshot
+        if pendingScrollFrameNote == nil {
+            pendingScrollFrameNote = "a bar rested on the soft keyboard with no room to swipe above it, so the search \(closedNote) before swiping"
+        }
+        return true
+    }
+
+    /// 指で送る直前の軌跡: バーの上に余地が無ければキーボードを閉じて元の軌跡(`requested` = キーボードを避けて作り直す前)、あれば縮めた軌跡
+    func fingerPathOffRestingBar(_ path: FTSwipePath?, requested: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse?,
+                                 step: FlowStep?, phase: inout PhaseAccumulator) async throws -> (path: FTSwipePath?, closedKeyboard: Bool) {
+        if try await closedKeyboardUnderRestingBar(path, direction: direction, in: snapshot, step: step, phase: &phase) { return (requested, true) }
+        return (clearingRestingBar(path, direction: direction, in: snapshot, step: step), false)
+    }
+
+    /// 始点がバーの中でなければ nil
+    private func restingBarCleared(_ path: FTSwipePath?, direction: FTSwipeDirection, in snapshot: SnapshotResponse?,
+                                   step: FlowStep?) -> KeyboardRestingBar.Cleared? {
+        guard let path, let snapshot, let step, !isAndroid, step.scrollFrame == nil, step.scrollFrameRect == nil,
+              KeyboardWait.isShown(snapshot), !paintOrderIsReal(snapshot.elements),
+              let keyboard = KeyboardOcclusion.swipeBlockedFrame(in: snapshot),
+              let band = keyboardFreeSwipeBand(keyboard, in: snapshot) else { return nil }
+        let scrollDirection = FTScrollDirection.allCases.first { $0.swipe == direction } ?? .down
+        let held = KeyboardGeometry.keyboardScrollContainer(in: snapshot, vertical: scrollDirection == .up || scrollDirection == .down)
+        guard let (above, barHeight) = KeyboardRestingBar.bandAbove(startX: path.fromX, startY: path.fromY, band: band, container: held,
+                                                                    keyboardTop: keyboard.y, in: snapshot) else { return nil }
+        guard var shorter = keyboardBandPath(in: held.flatMap { ScrollGeometry.intersection($0.frame, above) } ?? above, band: above,
+                                             direction: scrollDirection),
+              shorter.distance >= Self.keyboardBandMinSlops * ScrollGeometry.iosTouchSlopPt else { return .init(path: nil, barHeight: barHeight) }
+        shorter.region = path.region
+        shorter.onlyAvoidsKeyboard = path.onlyAvoidsKeyboard
+        return .init(path: shorter, barHeight: barHeight)
     }
 
     /// 画面と交わるナビゲーションバー(iOS だけ。帯をその下から始める理由は `keyboardSafePath` の中)
@@ -624,7 +684,7 @@ extension StepExecutor {
 
     /// 寄せのドラッグの領域を、開いた面の側へ狭めたもの(面が無い・重ならないなら `area` のまま)。始点が外の幕に乗ると面が閉じる
     func insideOpenPanel(_ area: FTRect, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> FTRect {
-        guard !isAndroid, let region = SheetScrim.panelRegion(in: snapshot, finger: finger) else { return area }
+        guard !isAndroid, let region = SheetScrim.panelRegion(in: snapshot, finger: finger, knownScrim: scrimAtSearchStart) else { return area }
         let panel = finger == .down ? SheetScrim.belowPanelHeader(region, screen: snapshot.screen) : region
         return ScrollGeometry.intersection(area, panel) ?? area
     }

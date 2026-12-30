@@ -35,7 +35,16 @@ final class InAppSwipeTargetSourceTests: XCTestCase {
             of: "if scrollView.contentOffset == offsetBefore, Self.scrollGeometry(in: window) == geometryBefore {",
             range: write.upperBound..<src.endIndex), "戻された書き込みの確かめが無い、または他の動きを見ていない")
         XCTAssertTrue(src[check.upperBound...].prefix(120).contains("throw InAppError(501"))
-        XCTAssertFalse(src[noTarget.upperBound..<write.lowerBound].components(separatedBy: "let offsetBefore")[0]
-            .contains("InAppError"), "余地の無い払い(端)を断っている")
+        // 余地の無い払いの枝(guard の else)だけを見る。枝の後の 501 は、余地のある払いを動かす前に指へ回すもの
+        let edge = try XCTUnwrap(src.range(of: "\n                return false\n            }\n", range: noTarget.upperBound..<write.lowerBound))
+        let branch = src[noTarget.upperBound..<edge.lowerBound]
+        XCTAssertFalse(branch.contains("InAppError"), "余地の無い払い(端)を断っている")
+        XCTAssertTrue(branch.contains("atEdge = req.edge == true"))
+        // 逆の向きに動く一覧がある(= 端に着いている)回は、どの理由でも断らない
+        XCTAssertEqual(branch.components(separatedBy: "throw ").count, branch.components(separatedBy: "if ended == nil, let ").count,
+                       "端に着いているだけの払いを断っている")
+        let finger = try XCTUnwrap(src.range(of: "if SwiftUIScrollFinger.isRequired(", range: noTarget.upperBound..<src.endIndex))
+        XCTAssertGreaterThan(finger.lowerBound, edge.lowerBound, "余地を見る前に指へ回している")
+        XCTAssertLessThan(finger.lowerBound, write.lowerBound, "動かした後に指へ回している")
     }
 }

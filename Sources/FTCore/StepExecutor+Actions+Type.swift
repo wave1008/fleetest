@@ -242,6 +242,11 @@ extension StepExecutor {
                     relocatedSnapshot = try await readActing(actingDriver, bypassingCache: actingDriver.supportsCacheBypass, phase: &phase)
                     relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: relocatedSnapshot, before: snapshot.elements)
                 }
+                if relocated == nil, let uncovered = try await treeAfterClosingInterruptionOverClearedField(
+                    relocatedSnapshot, actingDriver: actingDriver, actingIsPrimary: !switchedToFallbackDriver, phase: &phase) {
+                    relocatedSnapshot = uncovered
+                    relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: uncovered, before: snapshot.elements)
+                }
                 let current = relocatedSnapshot
                 // 閉じる手の失敗は握る: 投げると「消した・打っていない」の失敗文(clearLostTargetMessage)が生のエラーに化ける。
                 // **中断だけは投げ直す**(run の停止を「欄が見つからない」に化けさせない)
@@ -273,6 +278,11 @@ extension StepExecutor {
                     if relocated != nil {
                         replaceFallbackNote = Self.joinNotes(replaceFallbackNote,
                             "closed the keyboard — the field was not on the screen while it was up")
+                    } else if let uncovered = try await treeAfterClosingInterruptionOverClearedField(
+                        reread, actingDriver: actingDriver, actingIsPrimary: !switchedToFallbackDriver, phase: &phase) {
+                        // 閉じるボタンがキーボードの下で押せなかった・キーボードを閉じる間に湧いた形
+                        relocatedSnapshot = uncovered
+                        relocated = ClearedFieldRelocation.relocateAfterClear(element, step: step, in: uncovered, before: snapshot.elements)
                     }
                 }
                 if relocated == nil, !keyboardClosed, KeyboardWait.isShown(current),

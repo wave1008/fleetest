@@ -100,6 +100,31 @@ final class RunExitGuardTests: XCTestCase {
         XCTAssertEqual(logged, [])
     }
 
+    /// 開始前の中断は 130 で終わる。`exit(withError:)` へ渡すと 1(シナリオの失敗と同じ)になるので、`main` が先に受ける
+    func testAnInterruptionBeforeTheStartExitsWith130() throws {
+        XCTAssertEqual(RunInterruptedBeforeStartError.exitCode, 130)
+        XCTAssertEqual(Fleetest.exitCode(for: RunInterruptedBeforeStartError(phase: "the test")), .failure,
+                       "ArgumentParser が 130 を返すようになったら main の受け口は要らない")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent("Sources/fleetest/Fleetest.swift"), encoding: .utf8)
+        let caught = try XCTUnwrap(text.range(of: "} catch let error as RunInterruptedBeforeStartError {"))
+        let exit = try XCTUnwrap(text.range(of: "Foundation.exit(RunInterruptedBeforeStartError.exitCode)"))
+        let fallback = try XCTUnwrap(text.range(of: "exit(withError: error)", options: .backwards))
+        XCTAssertLessThan(caught.lowerBound, exit.lowerBound)
+        XCTAssertLessThan(exit.lowerBound, fallback.lowerBound)
+    }
+
+    /// ランナー機のロックの待ち・ランナー機の準備の中断も同じ型で投げる(別の型なら 1 になる)
+    func testRemoteDispatchInterruptionsUseTheSameError() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for (path, phase) in [("Sources/fleetest/RemoteRunDispatcher+DispatchLock.swift", "the wait in the queue for the dispatch lock on"),
+                              ("Sources/fleetest/RemoteRunDispatcher.swift", "the preparation on")] {
+            let lines = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n")
+            let at = try XCTUnwrap(lines.firstIndex { $0.contains("phase: \"\(phase)") }, path)
+            XCTAssertTrue(lines[at - 1].contains("throw RunInterruptedBeforeStartError("), path)
+        }
+    }
+
     func testShouldStopSeesTheInterruptionAndTheAbandonment() {
         let abandon = SupplyAbandon()
         let check = abandon.shouldStop(RunInterruptState(recorder: nil))

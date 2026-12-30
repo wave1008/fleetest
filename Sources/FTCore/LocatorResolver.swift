@@ -151,7 +151,7 @@ public enum LocatorResolver {
             }
         }
         let ordered = RelativeUnits.arranged(
-            directionalCandidates(union, anchor: anchor, direction: direction), anchor: anchor, in: pool, screen: screen)
+            directionalCandidates(union, anchor: anchor, direction: direction), anchor: anchor, direction: direction, in: pool, screen: screen)
         return (ordered, clauses)
     }
 

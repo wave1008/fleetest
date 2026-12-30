@@ -29,6 +29,8 @@ enum InAppSnapshot {
         var rescales: [ObjectIdentifier: AXFrameRescale] = [:]
         /// 手前の窓に覆われて木から落とした要素の申告(SnapshotResponse.coveredByFrontWindow)。落とした物が無ければ nil
         var frontWindowCover: FrontWindowCover?
+        /// 手前の窓に中心を覆われて木から落とした WebView(中身を読んで `coveredWebTexts` に申告する = `InAppBridge.textsBehindFrontWindows`)
+        var coveredWebViews: [UIView] = []
         /// `accessibilityViewIsModal` の view の外として木から外した兄弟の申告(SnapshotResponse.modalScope)。外した物が無ければ nil
         var modalScope: ModalScopeCover?
         /// elements の添字 → 木に出した直近の祖先の elements の添字(`BridgeAPI.keptParents`)。DOM マージが間引き直した後に
@@ -39,6 +41,8 @@ enum InAppSnapshot {
     /// 手前の窓に覆われて落とした要素の集計(collect が書く。1スナップショットにつき1つ・メインスレッドだけ)
     private final class CoverTally {
         var dropped = 0
+        var elements: [FrontWindowCover.Element] = []
+        var webViews: [UIView] = []
         var windows: [ObjectIdentifier: UIWindow] = [:]
         var order: [ObjectIdentifier] = []
         var modalDropped = 0
@@ -66,8 +70,12 @@ enum InAppSnapshot {
             return ModalScopeCover(droppedCount: 1, frames: rect, droppedSamples: [
                 "Compose scene behind a popup layer (its accessibility tree is empty while the layer is open)"])
         }
-        func record(_ window: UIWindow) {
+        func record(_ window: UIWindow, element: ElementInfo? = nil) {
             dropped += 1
+            if let element {
+                elements.append(FrontWindowCover.Element(type: element.type, identifier: element.identifier,
+                                                         label: element.label, frame: element.frame))
+            }
             let id = ObjectIdentifier(window)
             if windows[id] == nil { windows[id] = window; order.append(id) }
         }
@@ -76,7 +84,7 @@ enum InAppSnapshot {
             return FrontWindowCover(droppedCount: dropped, frames: order.compactMap { windows[$0] }.map {
                 let f = $0.convert($0.bounds, to: nil)
                 return FTRect(x: f.origin.x, y: f.origin.y, width: f.width, height: f.height)
-            })
+            }, elements: elements)
         }
     }
 
@@ -191,7 +199,7 @@ enum InAppSnapshot {
             elements: elements, frames: frames, nodes: nodes, clips: clips,
             truncated: gathered.count - keptIndices.count,
             truncatedTiers: truncatedTiers, bulkExempt: bulkExempt, rescales: rescales,
-            frontWindowCover: tally.result, modalScope: tally.modalResult, keptParents: keptParents)
+            frontWindowCover: tally.result, coveredWebViews: tally.webViews, modalScope: tally.modalResult, keptParents: keptParents)
     }
 
     /// UIView → 塗り順の通し番号。窓を渡された順(奥 → 手前)に、各窓のビュー階層を前順(親 → 子)で辿り、
@@ -256,7 +264,7 @@ enum InAppSnapshot {
     static func merged(_ a: FrontWindowCover?, _ b: FrontWindowCover?) -> FrontWindowCover? {
         guard let a, let b else { return a ?? b }
         return FrontWindowCover(droppedCount: a.droppedCount + b.droppedCount,
-                                frames: a.frames + b.frames.filter { !a.frames.contains($0) })
+                                frames: a.frames + b.frames.filter { !a.frames.contains($0) }, elements: a.elements + b.elements)
     }
 
     /// `clip` = 祖先のスクロール容器の枠の積(容器が無ければ nil)。容器の外に出た行は frame 上は
@@ -303,7 +311,8 @@ enum InAppSnapshot {
                 }
             }
             if let covering = coveringWindow(info.frame, by: front) {
-                tally.record(covering)
+                tally.record(covering, element: makeInfo(node, type: type, ref: 0, depth: depth, frame: info.frame))
+                if type == .webView, let page = node as? UIView { tally.webViews.append(page) }
             } else {
                 included = true
                 if tally.layerNesting > 0, !(info.frame.width >= screen.width - 1 && info.frame.height >= screen.height - 1) {

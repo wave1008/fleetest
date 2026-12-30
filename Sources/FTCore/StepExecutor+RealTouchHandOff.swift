@@ -44,6 +44,7 @@ extension StepExecutor {
         // 押す点は撮った時の枠でなく**今の枠**(in-app は撃つ前に枠を取り直す = 撮った後に動きうる。`frameForRealTouch`)
         var phaseStart = clock.now
         let xcTree = try await td.snapshot()
+        try yieldToDeclaredInterruption(in: xcTree)
         let current = try await frameForRealTouch(element, step: step, snapshot: snapshot, xcTree: xcTree, via: td)
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - phaseStart)
         guard let (pressFrame, stillMoving) = current else {
@@ -61,6 +62,11 @@ extension StepExecutor {
                 + " lands on another view, and the centre is under \(what), so nothing was sent"
                 + FailureTextLayout.remedyLine(cover == .keyboard ? "Close the keyboard first (hideKeyboard()), then tap again"
                                                                  : "Dismiss it first, then tap again")))
+        }
+        guard TapTargetGeometry.isPointOnScreen(x: pressFrame.centerX, y: pressFrame.centerY, screen: xcTree.screen) else {
+            return StepOutcome(status: failedWithoutKind("cannot tap \(TapTargetGeometry.describe(element)): a real touch at its centre"
+                + " lands on another view, and when the screen was read again its centre was outside the screen, so nothing was sent"
+                + FailureTextLayout.remedyLine("Bring it into view first (scroll: / scrollTo), then tap again")))
         }
         phaseStart = clock.now
         try await td.tap(x: pressFrame.centerX, y: pressFrame.centerY)

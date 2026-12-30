@@ -132,7 +132,17 @@ extension StepExecutor {
         let jump = (back == .up || back == .left ? 1.0 : -1.0)
             * ScrollRecoveryGeometry.reverseSweepJump(extent: vertical ? touchable.height : touchable.width)
         var previousRead = sweepStart
+        var sweptStep = reverseStep
+        if sweptStep.scrollFrame == nil, sweptStep.scrollFrameRect == nil { sweptStep.scrollFrameRect = container }
+        func stayed(_ before: SnapshotResponse, _ after: SnapshotResponse) -> Bool {
+            ScrollMotionEvidence.heldStill(before: before, after: after, area: container, pointScale: driver.pointScale)
+                || DeclaredEndStill.onlyTextChanged(before, after, step: sweptStep, finger: back, isAndroid: isAndroid)
+        }
         for _ in 0..<maxDrags {
+            if back == .down, await reverseDragPullsPage(step: step, container: touchable, in: previousRead) {
+                reverseSweepReachedStart = reverseSweepDragsSent > 0
+                return nil
+            }
             guard await slowDrag(jump: jump, container: touchable, screen: sweepStart.screen, vertical: vertical,
                                  avoidingPickerWheelsIn: previousRead.elements, phase: &phase) else {
                 // 撃てなかった・投げた理由は slowDrag が畳む。アプリが居なければ「見つからない」でなく不在を言う(撃ち直さない)
@@ -144,7 +154,7 @@ extension StepExecutor {
             let snapshot = try await freshSnapshot(.afterOwnMove)
             logSearchRead("read back\(reverseSweepDragsSent)", snapshot, container: container)
             // 「戻した」の材料なので止まる間際の揺れは数えない(`ScrollMotionEvidence`)
-            if !ScrollMotionEvidence.heldStill(before: sweepStart, after: snapshot, area: container, pointScale: driver.pointScale) {
+            if !stayed(sweepStart, snapshot) {
                 reverseSweepMovedContent = true
             }
             // 本番の払いと同じ確かめ: このドラッグが一覧でなく前面の覆い(シート・ダイアログ)を閉じたら、続けず止める
@@ -161,7 +171,7 @@ extension StepExecutor {
             }
             // 2本目から: このドラッグが払った領域の中を動かさなかった(1本目だけで決めない = 飲まれた1本で諦めない)
             let heldStill = reverseSweepDragsSent > 1
-                && ScrollMotionEvidence.heldStill(before: previousRead, after: snapshot, area: container, pointScale: driver.pointScale)
+                && stayed(previousRead, snapshot)
             let readBeforeDrag = previousRead
             previousRead = snapshot
             let crossed = start.map { ScrollRecoveryGeometry.reverseSweepCrossing(start: $0.elements, now: snapshot.elements,
@@ -507,7 +517,10 @@ extension StepExecutor {
     ///
     /// **縦の送り(`vertical`)では、容器の外の文字表示と固有の id を持つ文字表示の x も比べない**: 中央寄せの回数の表示は、数が変わると
     /// 文字の幅と一緒に x が 1pt 未満動く(E2EX-Flutter の引っ張って更新で 20 本払い、更新が 9 回走った)。横の送りでは x が動きの証拠なので比べる
-    static func edgeSignature(_ snapshot: SnapshotResponse, contentRegion: FTRect?, vertical: Bool) -> String {
+    ///
+    /// `positionsOnly` = ラベルを比べない(id は比べる)・縦の送りでは x も比べない。払っていない間に中身が動いたかだけを見る(`EdgeGrace.restarts`)
+    static func edgeSignature(_ snapshot: SnapshotResponse, contentRegion: FTRect?, vertical: Bool,
+                              positionsOnly: Bool = false) -> String {
         let stacked = OcclusionGeometry.stackedRefs(snapshot.elements)
         var idCounts: [String: Int] = [:]
         for element in snapshot.elements { if let id = element.identifier { idCounts[id, default: 0] += 1 } }
@@ -519,6 +532,7 @@ extension StepExecutor {
             }
             .map { element -> String in
                 let base = "\(element.type)|\(element.frame.x),\(element.frame.y)"
+                if positionsOnly { return (vertical ? "\(element.type)|\(element.frame.y)" : base) + "|\(element.identifier ?? "")" }
                 let isText = ElementInfo.normalizedType(element.type) == "staticText"
                 let textBase = vertical ? "\(element.type)|\(element.frame.y)" : base
                 if let region = contentRegion,
@@ -748,7 +762,15 @@ extension StepExecutor {
         if let keyboardSnapshot { (path, pickerNote) = avoidingPickerWheelStart(path, direction: direction, intent: intent, in: keyboardSnapshot) }
         // allowsFallback: false の呼び手は in-app の払いだけを求めている(ラッチは別の容器・古い枠の 501 でも立つ)
         let latched = allowsFallback && (path == nil ? swipeFallbackLatched : pathSwipeFallbackLatched)
-        if typeDriverGestures.contains("swipe") || latched, let td = typeDriver {
+        let sendsToTypeDriver = typeDriver != nil && (typeDriverGestures.contains("swipe") || latched)
+        // 指で送る回だけ、押し上がったタブを避ける(in-app が 501 で断って回す回は下の catch で)
+        if sendsToTypeDriver || !primaryCaptureOmitsSystemUI {
+            let clear = try await fingerPathOffRestingBar(path, requested: requestedPath, direction: direction, in: keyboardSnapshot,
+                                                          step: keyboardStep, phase: &phase)
+            if clear.closedKeyboard, holdingAfterKeyboardClose { return false }
+            path = clear.path
+        }
+        if sendsToTypeDriver, let td = typeDriver {
             let start = clock.now
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true
@@ -779,6 +801,10 @@ extension StepExecutor {
             // **座標つきの swipe は in-app が 501 を返す**(in-app の swipe は座標を撃たず AX の scroll / contentOffset で
             // 動かす = 領域の枠が無いと絞れない)ので、scrollFrame 指定時の inapp-boost モードはここで XCUITest へ落ちる
             guard allowsFallback, DriverError.isBridgeIncapable(error), let td = typeDriver else { throw error }
+            let clear = try await fingerPathOffRestingBar(path, requested: requestedPath, direction: direction, in: keyboardSnapshot,
+                                                          step: keyboardStep, phase: &phase)
+            if clear.closedKeyboard, holdingAfterKeyboardClose { return false }  // 断られた送りは届いていない
+            path = clear.path
             let start = clock.now
             try await td.swipe(direction, intent: intent, path: path)
             gestureDeliveredThisStep = true

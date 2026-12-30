@@ -130,8 +130,8 @@ final class NoFocusLastTreeOrderTests: XCTestCase {
             try String(contentsOf: root.appendingPathComponent("Sources/FTAndroid/\($0).swift"), encoding: .utf8)
         }.joined(separator: "\n")
         XCTAssertFalse(src.contains("currentPackage ?? lastTreeForegroundPackage"), "帳簿を木より先に使っている")
-        XCTAssertEqual(src.components(separatedBy: "lastTreeForegroundPackage ?? currentPackage").count - 1, 2,
-                       "焦点なしの文の名指し(noFocusTreePackage)と WebView の端送り")
+        XCTAssertEqual(src.components(separatedBy: "lastTreeForegroundPackage ?? currentPackage").count - 1, 3,
+                       "焦点なしの文の名指し(noFocusTreePackage)・WebView の端送り・ページの端の問い合わせ")
         XCTAssertTrue(src.contains("var noFocusTreePackage: String? { departedTreePackage ?? lastTreeForegroundPackage ?? currentPackage }"))
         XCTAssertEqual(src.components(separatedBy: "lastTreePackage: noFocusTreePackage").count
                        + src.components(separatedBy: "let lastTree = noFocusTreePackage").count - 2, 2, "type・clearInput")

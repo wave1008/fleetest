@@ -245,8 +245,17 @@ extension FTDriveCore {
         let clock = ContinuousClock()
         let start = clock.now
         let result = FTSync.runThrowing { () async throws -> Data in
-            if let wholeScreen, let shot = try? await wholeScreen.screenshot() { return shot }
-            return try await driver.screenshot()
+            func capture() async throws -> Data {
+                if let wholeScreen, let shot = try? await wholeScreen.screenshot() { return shot }
+                return try await driver.screenshot()
+            }
+            do {
+                return try await capture()
+            } catch is UnreadableScreenshot {
+                // 撮影は画面を変えない読みなので撮り直してよい。撮り直しても読めなければ、ほかの撮影失敗と同じく赤
+                try await Task.sleep(for: Self.unreadableScreenshotRetryDelay)
+                return try await capture()
+            }
         }
         let elapsedMs = DurationConversion.milliseconds(clock.now - start)
         switch result {
@@ -270,6 +279,10 @@ extension FTDriveCore {
             return status
         }
     }
+
+    /// 空・途中で切れた絵が返ったとき、`screenshot()` が1回だけ撮り直す前の待ち。直後だと同じ瞬間の絵をまた求めるので間を置くだけの値
+    /// (戻るまでの時間の実測は無い)。撮り直しも読めなければ失敗文がその理由を言う
+    static let unreadableScreenshotRetryDelay: Duration = .milliseconds(500)
 
     private static func screenshotLabel(filename: String?, index: Int) -> String {
         let base = filename ?? "\(index)"

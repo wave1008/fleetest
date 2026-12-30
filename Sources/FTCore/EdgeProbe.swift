@@ -34,6 +34,24 @@ public enum EdgeProbe {
         return moved
     }
 
+    /// 送りの前に `region` の中にあった要素が全部、軸の向きの同じ位置に残っているか。`contentDisplacement` の 0 と違い、`#id` の無い要素も
+    /// ラベルで突き合わせる(固定の見出しだけが `#id` を持つ一覧を「動いていない」と言わない)。1つでも居なくなった(行が流れ出た)・
+    /// 突き合わせる要素が無いなら false。増えた要素(更新の表示)は見ない
+    public static func nothingMoved(before: [ElementInfo], after: [ElementInfo], region: FTRect?, vertical: Bool) -> Bool {
+        func keyed(_ elements: [ElementInfo]) -> [String: [Double]] {
+            var out: [String: [Double]] = [:]
+            for element in elements {
+                let name = [element.identifier, element.label].compactMap { $0 }.first { !$0.isEmpty }
+                guard let name else { continue }
+                if let region, !region.containsClosed(x: element.frame.centerX, y: element.frame.centerY) { continue }
+                out["\(element.type)|\(name)", default: []].append(vertical ? element.frame.y : element.frame.x)
+            }
+            return out
+        }
+        let old = keyed(before), new = keyed(after)
+        return !old.isEmpty && old.allSatisfy { new[$0.key] == $0.value }
+    }
+
     /// 送りの後、動いた中身の先頭(指の向きの側の縁)が**動かなかった枠の縁にぴったり揃った**か = 端に着いた印。
     /// 最初の1本で端に着いた送り(短い一覧)は比べる基準が無いので、こちらで読む(E2EX-CMP の引っ張って更新:
     /// `#row_refresh_00` の上端 = 動かない `#box_refresh` の上端)。動かなかった枠 = 前後で同じ位置の `#id` の要素で、

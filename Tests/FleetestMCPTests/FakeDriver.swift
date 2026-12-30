@@ -429,10 +429,12 @@ final class FakeDriver: AppDriver, @unchecked Sendable {
         try record("gesture(fingers:\(request.fingers.count))", "gesture")
     }
 
+    var onRotate: (() -> Void)?
     /// **既定実装(AppDriver extension)は 501 を投げる**ので、上書きしないと ft_rotate の
     /// 整定ループが一切テストできない。要求された向きをそのまま「一致した」と返す
     func rotate(to orientation: FTOrientation) async throws -> FTOrientation {
         try record("rotate(\(orientation.rawValue))", "rotate")
+        onRotate?()
         return orientation
     }
 

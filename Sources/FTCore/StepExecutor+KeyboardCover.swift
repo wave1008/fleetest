@@ -265,6 +265,20 @@ extension StepExecutor {
                 coverRect = FTRect(x: container.x, y: container.y, width: container.width,
                                    height: max(0, current.frame.y + current.frame.height - container.y))
             }
+            // 下端版。送れると申告された枠の中だけ(推定の容器は送っても動かないことがある)。焦点が既にその欄にあれば中心を叩かずに打つので送らない。
+            // 容器がキーボードの下まで伸びていれば送らない: 指を当てる領域がキーボードを避けておらず、キーの上から始めうる
+            if jump == nil, takesFocus, ownContainer != nil,
+               keyboardBand.map({ container.y + container.height <= $0.y + 1 }) ?? true,
+               TapTargetGeometry.isDeclaredScrollerFrame(container, in: currentSnapshot.elements),
+               !fieldFocusedWithKeyboardShown(current, in: currentSnapshot),
+               let lift = TapTargetGeometry.bottomEdgeCentreLift(current, container: container) {
+                jump = lift
+                coverName = coverName ?? "the bottom edge of its scroll container"
+                coverKind = "bottom-edge-centre"
+                coverElement = nil  // 前の段で見た覆いを持ち越さない(足跡が別の覆いを名指す)
+                coverRect = FTRect(x: container.x, y: current.frame.y, width: container.width,
+                                   height: max(0, container.y + container.height - current.frame.y))
+            }
             // 増やした本数はキーボードの覆いにだけ使う
             if lifts >= maxLifts, !coverIsKeyboard { break }
             // **指を当てるのは覆いを避けた領域**(理由は uncoverDragArea)
@@ -336,6 +350,7 @@ extension StepExecutor {
                        moved, in: after.elements, screen: after.screen, paintOrderIsReal: true) != nil)
                 || TapTargetGeometry.bottomEdgeClipLift(moved, in: after.elements) != nil
                 || (takesFocus && ownContainer != nil && TapTargetGeometry.topEdgeCentreLift(moved, container: container) != nil)
+                || (coverKind == "bottom-edge-centre" && TapTargetGeometry.bottomEdgeCentreLift(moved, container: container) != nil)
                 || ((paintOrderIsReal(after.elements) || coverKind == "pinned-band-drawn")
                     && TapTargetGeometry.pinnedBandCovering(moved, in: after.elements, container: container) != nil)
             trace(.keyboardCoverLift, facts: coverFacts(stillCovered ? "retaken-still-covered" : "retaken-clear", extra: [

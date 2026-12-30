@@ -351,6 +351,28 @@ final class SheetScrimTests: XCTestCase {
         XCTAssertTrue(driver.dragCalls.allSatisfy { $0.fromY > 525 }, "見出し(501〜525)の上から始めると一覧でなくシートが動いて閉じる \(driver.dragCalls)")
     }
 
+    /// 送った後の木で形だけの判定が崩れても、探索の始めに控えた暗幕と同じ要素が残っていれば、戻し・寄せのドラッグを面の側から始める
+    func testDragsStayOffTheScrimRecordedAtTheSearchStartWhenItsShapeNoLongerMatches() {
+        let start = el(30, "button", "シートを閉じる", FTRect(x: 0, y: 0, width: 402, height: 437))
+        let still = el(31, "button", "シートを閉じる", FTRect(x: 0, y: 0, width: 402, height: 437))
+        let cut = el(8, "button", "row_sheet_08", FTRect(x: 16, y: 314, width: 370, height: 56))  // 下へ続く並びが途切れた行
+        let rows = [cut, el(12, "button", "row_sheet_12", FTRect(x: 16, y: 514, width: 370, height: 56)),
+                    el(13, "button", "row_sheet_13", FTRect(x: 16, y: 570, width: 370, height: 304))]
+        let tree = snap([page] + rows + [still], portrait)
+        XCTAssertNil(SheetScrim.panelRegion(in: tree, finger: .down), "前提: 形だけでは暗幕と言えない")
+        let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[page]])
+        let executor = StepExecutor(driver: driver, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .compose)
+        executor.recordSheetScrimAtSearchStart(snap([page] + sheetRows + [start], portrait))
+        XCTAssertGreaterThan(executor.insideOpenPanel(portrait, in: tree, finger: .down).y, 437)
+        XCTAssertEqual(executor.insideOpenPanel(portrait, in: tree, finger: .up).y, 437)
+        // 反例: 閉じた後の木・名前の違う上端の絵・全面の幕では狭めない
+        XCTAssertEqual(executor.insideOpenPanel(portrait, in: snap([page] + rows, portrait), finger: .down), portrait, "暗幕が残っていない")
+        let picture = el(31, "button", "hero", still.frame)
+        XCTAssertEqual(executor.insideOpenPanel(portrait, in: snap([page] + rows + [picture], portrait), finger: .down), portrait, "別の要素")
+        let full = el(31, "button", "シートを閉じる", portrait)
+        XCTAssertNil(SheetScrim.panelRegion(in: snap([page, full] + rows, portrait), finger: .down, knownScrim: start), "全面の幕は面の側を言えない")
+    }
+
     /// 配線: 見つけた後の戻しのドラッグも同じ領域を通る(DSL の1回の探索では流れの再現が要るのでソースで見る)
     func testTheSettleBackDragUsesThePanel() throws {
         var url = URL(fileURLWithPath: #filePath)

@@ -73,7 +73,7 @@ extension StepExecutor {
             case .alertOnly: return nil
             // 登録が閉じるアラートは登録どおりに閉じ(②)、直前に押したアラートは閉じ終わるのを待って(③)からアプリの側を撃つ
             case .buttonOverTwin(_, let title):
-                let ruleCloses = !handlersSuppressed && uncertainAlertPress == nil && systemAlertWatchlist.buttonToTap(in: fsnap.elements) != nil
+                let ruleCloses = !handlersSuppressed && uncertainAlertPress == nil && systemAlertWatchlist.buttonToTap(in: fsnap.elements, screen: fsnap.screen) != nil
                 if !ruleCloses, title == nil || pressedAlertStillClosing?.title != title { return nil }
                 frontAlertTarget = .none
             case .none: break
@@ -154,7 +154,7 @@ extension StepExecutor {
                                    via fallback: AppDriver, until deadline: ContinuousClock.Instant? = nil) async -> String? {
         // 抑止中(suppressHandler / disableHandler)は押さない。覆われている事実は変わらないので門の判断は呼び手に残す
         guard !handlersSuppressed else {
-            if systemAlertWatchlist.buttonToTap(in: snapshot.elements) != nil { suppressedInterruptionSeenThisStep = true }
+            if systemAlertWatchlist.buttonToTap(in: snapshot.elements, screen: snapshot.screen) != nil { suppressedInterruptionSeenThisStep = true }
             lastAlertPressFailure = nil
             return nil
         }
@@ -169,13 +169,13 @@ extension StepExecutor {
             lastAlertPressFailure = nil
             return nil
         }
-        guard let (button, index, alert) = systemAlertWatchlist.buttonToTap(in: snapshot.elements),
+        guard let (button, index, alert) = systemAlertWatchlist.buttonToTap(in: snapshot.elements, screen: snapshot.screen),
               let label = button.label else {
-            // 一致しない回は前のアラートの「押せなかった」を引きずらない。ただし題名もラベルも一致して枠だけがアラートの外へ
-            // はみ出す形(横向き)は「一致しない」でなく、押さなかった事実として控える(押しに行かない = 横向きは押せない)
-            lastAlertPressFailure = systemAlertWatchlist.matchedButtonOutsideFrame(in: snapshot.elements)
+            // 一致しない回は前のアラートの「押せなかった」を引きずらない。ただし題名もラベルも一致して枠がアラートの外へ
+            // はみ出して押せない形(横向き・見えている部分が薄い)は「一致しない」でなく、押さなかった事実として控える
+            lastAlertPressFailure = systemAlertWatchlist.matchedButtonOutsideFrame(in: snapshot.elements, screen: snapshot.screen)
                 .flatMap { hit in hit.label.map {
-                    SystemUIGate.PressFailure(label: $0, reason: "the button's frame lies outside the alert's frame, so it was not tapped", mayHaveLanded: false)
+                    SystemUIGate.PressFailure(label: $0, reason: Self.alertButtonOutsideReason(screen: snapshot.screen), mayHaveLanded: false)
                 } }
             return nil
         }
@@ -197,6 +197,11 @@ extension StepExecutor {
         onSystemAlertDismissed?(
             SystemAlertDismissal.actionDescription(pressed: button, on: alert))
         return label
+    }
+
+    static func alertButtonOutsideReason(screen: FTRect) -> String {
+        "the button's frame extends beyond the alert's frame"
+            + (screen.height > screen.width ? " and too little of it is visible inside" : "") + ", so it was not tapped"
     }
 
     /// 届いたか分からない押しの相手が閉じたと、照会の答えで言えたら印を外す。**前面が別の題名なだけでは外さない** ——
@@ -257,12 +262,12 @@ extension StepExecutor {
         guard let pressed = lastPressedAlert else { return snapshot }
         var tree = snapshot
         var backoff = PollBackoff()
-        while let hit = systemAlertWatchlist.buttonToTap(in: tree.elements), hit.alert.label == pressed.title,
+        while let hit = systemAlertWatchlist.buttonToTap(in: tree.elements, screen: tree.screen), hit.alert.label == pressed.title,
               ContinuousClock.now - pressed.at < alertClosingWindow {
             guard deadline.map({ ContinuousClock.now < $0 }) ?? true,
                   (try? await Task.sleep(for: backoff.nextDelay())) != nil,
                   let fresh = try? await fallback.snapshot(),
-                  systemAlertWatchlist.buttonToTap(in: fresh.elements)?.alert.label == pressed.title else { return nil }
+                  systemAlertWatchlist.buttonToTap(in: fresh.elements, screen: fresh.screen)?.alert.label == pressed.title else { return nil }
             tree = fresh
         }
         return tree

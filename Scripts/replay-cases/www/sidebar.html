@@ -1,0 +1,4 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>sidebar</title>
+<style>html,body{margin:0;height:100%;font-size:16px}#app{display:flex;height:100%;flex-direction:column}#hd{height:50px;background:#cde}#row{flex:1;display:flex;min-height:0}#side{width:32%;overflow:auto;background:#eee}#main{flex:1;overflow:auto}.row{height:60px;box-sizing:border-box;border-bottom:1px solid #ccc}</style></head>
+<body><div id="app"><div id="hd"><span id="out">out=-</span><button id="open" onclick="out.textContent='out=open'">開く</button></div><div id="row"><div id="side"></div><div id="main"></div></div></div>
+<script>const f=(p)=>Array.from({length:40},(_,i)=>'<div class="row">'+p+String(i+1).padStart(2,'0')+'</div>').join('');side.innerHTML=f('章');main.innerHTML=f('本文')</script></body></html>

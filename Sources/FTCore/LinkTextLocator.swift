@@ -138,6 +138,21 @@ public enum LinkTextLocator {
         return uncoveredPoint(of: child, paragraph: paragraph, in: elements, scale: scale)
     }
 
+    /// 直接押すリンクが折り返していて、枠の中心が同じ段落の別の文字の上に落ちる形(Android の Flutter)なら、その段落。
+    /// 判定は `linkText:` が押す点を直せる形(`androidWrappedPoint`)に限る = 案内した書き方で必ず別の点になる。
+    /// 撃ち方は変えない(注記だけ)。DSL と MCP が共有し、文言は呼び手が書く
+    public static func androidParagraphOfMissedLink(_ link: ElementInfo, in elements: [ElementInfo], scale: Double) -> ElementInfo? {
+        guard link.type == "button" || link.type == "link", !(link.label ?? "").isEmpty,
+              let paragraph = LocatorResolver.keptAncestors(of: link, in: elements)?.first,
+              androidWrappedPoint(of: link, paragraph: paragraph, in: elements, scale: scale) != nil else { return nil }
+        let inside = Set(LocatorResolver.scopeDescendants(of: link, in: elements).map(\.ref) + [link.ref])
+        let covered = LocatorResolver.scopeDescendants(of: paragraph, in: elements).contains {
+            !inside.contains($0.ref) && !($0.label ?? "").isEmpty && !TapTargetGeometry.contains($0.frame, link.frame)
+                && $0.frame.containsClosed(x: link.frame.centerX, y: link.frame.centerY)
+        }
+        return covered ? paragraph : nil
+    }
+
     /// `text` の中で `linkText` が最初に現れる範囲。OCR の候補文字列の添字を返すので、**正規化した文字列では
     /// なく原文で探す**(`boundingBox(for:)` は候補の添字を要る)。大小・全半角の違いは吸う
     public static func range(of linkText: String, in text: String) -> Range<String.Index>? {

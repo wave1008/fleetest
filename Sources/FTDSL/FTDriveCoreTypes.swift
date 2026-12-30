@@ -22,8 +22,8 @@ extension FTDriveCore {
     /// 「本当に無い」のか「覆われていた」のかを読み手が区別できない
     struct CanSelectOutcome {
         let found: Bool
-        /// 判定中に閉じた割り込み(検出セレクタの要約と回数)。閉じていなければ nil
-        let dismissed: (key: String, count: Int)?
+        /// 判定中に閉じた割り込みの文言(`interruptClosedSummary`)。閉じていなければ nil
+        let dismissed: String?
         /// **画面を読めなかった**ときの事実(`found == false` と同時にだけ立つ)。読めなかったことを
         /// 「無い」と言わない —— クラッシュ・接続断・固まりの後に不成立で緑へ抜ける
         var unread: SnapshotReadFailure? = nil

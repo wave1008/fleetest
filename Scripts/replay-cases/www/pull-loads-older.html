@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pull loads older</title>
+<style>html{overscroll-behavior-y:contain}body{margin:0;font-size:18px}#out{position:sticky;top:0;margin:0;height:30px;background:#fff}button{display:block;width:96%;height:50px;margin:4px}</style>
+<p id="out">out=-</p><div id="list"></div>
+<script>
+// 先頭で 80px 引くと、前の10件を足す
+let first = 30, startY = null, done = false;
+function add(i, front) {
+  const b = document.createElement('button');
+  b.textContent = 'post ' + String(i).padStart(2, '0');
+  b.onclick = () => { out.textContent = 'out=' + b.textContent; };
+  if (front) list.prepend(b); else list.append(b);
+}
+for (let i = first; i < 60; i++) add(i, false);
+document.addEventListener('touchstart', e => { startY = scrollY <= 0 ? e.touches[0].clientY : null; done = false; }, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (startY === null) return;
+  const pulled = e.touches[0].clientY - startY;
+  if (pulled <= 0) return;
+  if (e.cancelable) e.preventDefault();
+  if (pulled > 80 && !done && first > 0) { done = true; for (let k = 0; k < 10; k++) add(--first, true); }
+}, { passive: false });
+</script>

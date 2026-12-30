@@ -38,7 +38,7 @@ enum VisibilityVerdict: Equatable {
 extension VisibilityVerdict {
     /// 一致ごとではなくステップの事実の注記(FM・OCR の無回答・待ち)。`observeHidden` が採らなかった一致の注記を戻すときも残す
     static let stepWideNotes: Set<StepNote> = [.visibilityGuardSkipped, .ocrBudgetExhausted, .ocrShortcutNotReady,
-                                               .ocrCompileWaited, .ocrCompileCapped, .judgmentCaptureFellBack]
+                                               .ocrCompileWaited, .ocrCompileCapped, .judgmentCaptureFellBack, .screenshotUnreadable]
 }
 
 /// 直近の `occlusionFlip` の出口の事実。occlusionFlip の入口で毎回戻す(`visibilityVerdict` だけが読む)
@@ -248,17 +248,26 @@ extension StepExecutor {
         invalidateScreenshotCache()
         if let retaken = try? await freshSnapshot(.afterOwnMove) {
             let retakenSource = StaleFrameDetector.TreeSource(ofMainDriver: retaken)
-            let again = LocatorResolver.resolve(step: step, in: retaken)?.0
+            // 触れない先頭の一致を替えて掴んだ回(`touchableSwap`)は、撮り直した木でも同じ替え方で引く。飛ばした一致は代わりにも採らない
+            let resolvedAgain = LocatorResolver.resolve(step: step, in: retaken)
+            let swap = touchableSwap(of: resolvedAgain, step: step, in: retaken)
+            let again = swap?.match ?? resolvedAgain?.0
             // 撮り直しは「同じ状態の見え方」を確かめ直すだけ。状態(押せるか・ラベル・値・チェック)が変わっていたら画面が先へ
             // 進んだ = 後の状態を掴まない(骨組みの間に掴んだ行を、読み込みの終わった押せる行にすり替えて enabledIsFalse が赤だった =
             // E2EY-Android の 53 S0020・98b9e8314 の退行)
-            if let again, ElementCorrespondence.sameStateForRetake(element, again) {
-                if try await !flips(again, retaken, retakenSource, phase: &phase) { return .use(again, retaken) }
+            // 撮り直しの間に一覧が流れて最初に掴んだ一致が触れない側へ移り、替え先が隣の行へずれた回は、掴んだ一致の状態で「先へ進んでいない」を確かめる
+            let slidAway = swap.map { listSlidUnderRetake(element, skipped: $0.skipped, in: retaken) } ?? false
+            if let again, slidAway || ElementCorrespondence.sameStateForRetake(element, again) {
+                if try await !flips(again, retaken, retakenSource, phase: &phase) {
+                    if slidAway { noteCodesThisStep.insert(.visibleOtherMatchSelected) }
+                    return .use(again, retaken)
+                }
                 // 同じ状態の先頭の一致が2回続けて描かれていなかった(揺れではない)→ 同じセレクタの後ろの一致で描かれているもの
                 // (exist と同じ `visibleOtherMatch`)。状態が変わった・先頭を引けない回は置き換えない(先へ進んだ画面の別の行を掴む)
                 if let other = try await visibleOtherMatch(of: step, besides: again, in: retaken, treeSource: retakenSource,
                                                            expectedIsUserText: step.locator?.label != nil,
-                                                           expectedText: { $0.label ?? step.locator?.label ?? "" }, phase: &phase) {
+                                                           expectedText: { swap?.skipped.contains($0.ref) == true ? nil : $0.label ?? step.locator?.label ?? "" },
+                                                           phase: &phase) {
                     return .use(other, retaken)
                 }
             }
@@ -268,5 +277,14 @@ extension StepExecutor {
         resolvedElementThisStep = nil
         notVisibleSelectionThisStep = element
         return .empty(StepOutcome(status: .passed, driverFallback: "not visible: returned an empty element"))
+    }
+
+    /// 最初に掴んだ一致が、撮り直した木でも同じ状態のまま、飛ばされた(触れない)側に居るか = 画面は先へ進まず、一覧が流れただけ。
+    /// Compose は枠の外へ出た行の文字を消すので、枠の外に居て文字だけが消えた行は同じ状態と数える
+    func listSlidUnderRetake(_ element: ElementInfo, skipped: Set<Int>, in retaken: SnapshotResponse) -> Bool {
+        guard let now = ElementCorrespondence.sameElementMoved(element, in: retaken.elements), skipped.contains(now.ref) else { return false }
+        if ElementCorrespondence.sameStateForRetake(element, now) { return true }
+        return (now.label ?? "").isEmpty && now.enabled == element.enabled && now.checked == element.checked
+            && ContainerGeometry.isOutsideContainer(now, in: retaken.elements, screen: retaken.screen)
     }
 }

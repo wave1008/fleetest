@@ -68,7 +68,8 @@ final class InAppSyntheticInputScopeTests: XCTestCase {
         XCTAssertTrue(code.contains("coveredByFrontWindow: merged.frontWindowCover,"))
         XCTAssertTrue(code.contains("if visible.elements.isEmpty, !captured.elements.isEmpty { fullyCovered.insert(container.ref) }"))
         XCTAssertTrue(code.contains("fullyCovered.contains(base.elements[i].ref) { coveredWebViews.append(copy.ref) }"))
-        XCTAssertEqual(code.components(separatedBy: "try self.pageTapWindow(ref: ref, at:").count - 1, 3, "tap・type・clear")
+        XCTAssertEqual(code.components(separatedBy: "try self.pageTapWindow(ref: ref, at:").count - 1, 1, "tap")
+        XCTAssertTrue(code.contains("if let window = try pageTapWindow(ref: ref, at: point) { return window }"), "type・clear(focusTapWindow)")
         let page = try Self.slice(code, from: "private func pageTapWindow(", to: "static func backToFront(")
         XCTAssertTrue(page.contains("page === owner else { throw covered(\"web view\") }"), "手前の別のページを押さない")
         XCTAssertTrue(page.contains("window.convert(point, from: nil as UIWindow?)"), "原点のずれた窓")
@@ -76,6 +77,36 @@ final class InAppSyntheticInputScopeTests: XCTestCase {
         XCTAssertTrue(drop.contains("coveringWindow(captured.frames[index], by: front)"))
         XCTAssertTrue(drop.contains("BridgeAPI.keptParents(parents: captured.parents, order: kept)"))
         XCTAssertTrue(drop.contains("visible.covered += Set(captured.frames.indices).subtracting(kept)"), "XCUITest の木の照会が覆われた要素を採らない")
+    }
+
+    /// 中心を覆われた WebView は木から落ちる。中の覆われた要素を申告しないと、XCUITest の木の照会が採って手前の窓を押す
+    func testPagesDroppedBehindAFrontWindowReportTheirCoveredTexts() throws {
+        let collect = try Self.bridgeSource("InAppSnapshot.swift")
+        XCTAssertTrue(collect.contains("if type == .webView, let page = node as? UIView { tally.webViews.append(page) }"))
+        XCTAssertTrue(collect.contains("coveredWebViews: tally.webViews,"))
+        let code = try Self.bridgeSource("InAppBridge.swift")
+        XCTAssertTrue(code.contains("let coveredTexts = merged.coveredWebTexts + textsBehindFrontWindows(base)"))
+        XCTAssertTrue(code.contains("coveredWebTexts: coveredTexts.isEmpty ? nil : coveredTexts,"))
+        let read = try Self.slice(code, from: "private func textsBehindFrontWindows(", to: "private var lastRefTap")
+        XCTAssertTrue(read.contains("InAppSnapshot.droppingCovered(captured, webView: webView,"), "カードの脇の見えている要素は申告しない")
+    }
+
+    /// 答えの返らないページが覆われている間、スナップショットのたびに待ち上限まで待たない。印は答えが返った時に外れる
+    func testCoveredPageThatDidNotAnswerIsNotWaitedForAgain() throws {
+        let read = try Self.slice(try Self.bridgeSource("InAppBridge.swift"),
+                                  from: "private func textsBehindFrontWindows(", to: "private var lastRefTap")
+        let gate = try XCTUnwrap(read.range(of: "!InAppWebViewDOM.isUnanswered(webView)"))
+        let capture = try XCTUnwrap(read.range(of: "InAppWebViewDOM.capture("))
+        XCTAssertLessThan(gate.lowerBound, capture.lowerBound)
+
+        let dom = try Self.bridgeSource("InAppWebViewDOM.swift")
+        let once = try Self.slice(dom, from: "private static func captureOnce(", to: "private static func build(")
+        XCTAssertTrue(once.contains("box.giveUp(on: webView)\n            return .failure(.evaluationTimedOut)"))
+        let clears = try Self.slice(dom, from: "func set(_ v: Result<Captured, Unread>, of webView", to: "func get()")
+        XCTAssertTrue(clears.contains("answered = true"))
+        XCTAssertTrue(clears.contains("objc_setAssociatedObject(webView, &unansweredKey, nil,"), "答えが返っても読み直さなくなる")
+        let marks = try Self.slice(dom, from: "func giveUp(on webView", to: "static func isUnanswered(")
+        XCTAssertTrue(marks.contains("guard !answered else { return }"), "先に返った答えの後に印を付けると、外す者が居ない")
     }
 
     func testNotifiesAppDelegates() {

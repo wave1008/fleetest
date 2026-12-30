@@ -52,10 +52,18 @@ public final class AndroidDriver: AppDriver {
     private var webViewEdgeJumpUnavailableFor: String?
     /// 直近の木に `webView` ノードがあったか(端送りの CDP の門。木を見ずに撃つと、WebView を保持したまま
     /// 別の画面に居るとき裏のページを動かしてネイティブのリストが送られない)。snapshot 前は false
-    private var lastTreeHasWebView = false
+    private(set) var lastTreeHasWebView = false
+    /// 直近の木(webView のある画面だけ)と、ページを送った後にまだ位置を確かめていないか・食い違いを最初に見た時刻(AndroidPagePositionCheck)
+    private(set) var lastPageElements: [ElementInfo] = []
+    func forgetPageElements() { lastPageElements = [] }
+    /// 直近のブリッジの木の、web の数値の欄の ref(ブリッジの番号)と、値でなく名前だと分かった文字(AndroidWebNumberField)
+    var webNumberRefs: Set<Int> = []
+    var webNumberNames: Set<AndroidWebNumberField.Name> = []
+    var pagePositionUnconfirmed = false
+    var pagePositionDisputedSince: ContinuousClock.Instant?
     private var lastTreeWebViewFrame: FTRect?
     /// 直近の木のアドレス欄の値(端送りの CDP が表のタブを先に試すため)
-    private var lastURLBarValue: String?
+    private(set) var lastURLBarValue: String?
     /// 直近の木の前面パッケージ(`sessionBundleID ?? currentPackage`。帳簿が nil の MCP でも撃てるように)
     var lastTreeForegroundPackage: String?
     /// 木の前面が別のパッケージへ移ったとき、離れた側(離れた先の木を読んでも残る = 焦点なしの文が名指す「撃った相手」)。
@@ -212,7 +220,17 @@ public final class AndroidDriver: AppDriver {
     func adbProbe(_ args: [String], timeout: Double) throws -> Shell.Result {
         var full = [adbPath]
         if let serial { full += ["-s", serial] }
-        return try Shell.run(full + args, timeout: timeout)
+        let start = Date()
+        let result = try Shell.run(full + args, timeout: timeout)
+        // サンドボックスの中の時間切れは、投げずに代行の終了コードで返る。端末のシェルの 127(コマンドが無い)は即座に返るので、かかった時間で分ける
+        if Self.brokerCutItOff(status: result.status, elapsed: Date().timeIntervalSince(start), timeout: timeout) {
+            throw ShellError.timedOut(args: full + args, seconds: timeout)
+        }
+        return result
+    }
+
+    static func brokerCutItOff(status: Int32, elapsed: Double, timeout: Double) -> Bool {
+        status == SandboxBroker.didNotCompleteStatus && elapsed >= timeout
     }
 
     /// WebView DOM / CDP 用の期限つき adb(出力だけ返す)。**forward は終了コード 0 でなければ投げる**
@@ -467,6 +485,7 @@ public final class AndroidDriver: AppDriver {
         // 対応表は snapshot ごとに作り直す(前の画面のものを持ち越すと別の欄へ注入する)
         domBridgeRefs = [:]
         browserPage = nil
+        webNumberRefs = Set(snapshot.elements.filter { $0.webNumber == true }.map(\.ref))
         // ブラウザの DOM を差し込めた回(`webView` ノードを出さない Chrome でも、Web の頁が前面にある)
         var readBrowserDOM = false
         // **web コンテンツを DOM で置き換える**。対象はブラウザ本体と
@@ -561,6 +580,11 @@ public final class AndroidDriver: AppDriver {
         lastTreeHasWebView = readBrowserDOM || WebViewDOM.webViewElement(in: snapshot.elements) != nil
         lastTreeWebViewFrame = WebViewDOM.webViewFrame(in: snapshot.elements)
         lastURLBarValue = AndroidWebViewDOM.urlBarValue(in: snapshot.elements)
+        if !webNumberRefs.isEmpty, let package = snapshot.sessionBundleID ?? currentPackage,
+           AndroidWebViewDOM.browserSocketName(packageID: package) != nil {
+            snapshot.elements = snapshot.elements.map { AndroidWebNumberField.withoutNameAsValue($0, known: webNumberNames) }
+        }
+        lastPageElements = lastTreeHasWebView ? snapshot.elements : []
         syncLocalState(from: snapshot)
         // IME は別プロセスの window でアプリの a11y ツリーに出ないため、オンデバイスのブリッジでは
         // 判定できずホスト側で dumpsys を引いて補う(AndroidForegroundWindows.keyboardVisible)。
@@ -597,6 +621,7 @@ public final class AndroidDriver: AppDriver {
             throw DriverError.staleRef(detail: "unknown reference number [\(ref)]; nothing was sent — take a snapshot first")
         }
         try refuseIfStepExpectationContradicts(ref)
+        try await refuseIfThePageMovedTheTarget(lastPageElements.first { $0.ref == ref }, x: center.x, y: center.y)
         typedSinceLastTap = false
         try await guardedTouch { try await $0.tap(x: center.0, y: center.1, guardRef: ref) }
         departedTreePackage = nil
@@ -627,8 +652,9 @@ public final class AndroidDriver: AppDriver {
     }
 
     public func tap(x: Double, y: Double) async throws {
-        typedSinceLastTap = false
         beginAction()
+        try await refuseIfThePageMovedTheTarget(AndroidPagePositionCheck.element(at: x, y, in: lastPageElements), x: x, y: y)
+        typedSinceLastTap = false
         try await withBridge { try await $0.tap(x: x, y: y) }
         // 離れた先で操作を届けた = 利用者がそのアプリで続けている(リンクで開いたブラウザ・ランチャーから別のアプリ)。
         // 残すと、そこで焦点なしに落ちた文が「離れた側が前面に居ない・落ちたかも」と事実と逆を言う
@@ -637,6 +663,7 @@ public final class AndroidDriver: AppDriver {
 
     public func swipe(_ direction: FTSwipeDirection) async throws {
         beginAction()
+        notePageMayMove()
         try await withBridge { try await $0.swipe(direction) }
     }
 
@@ -651,6 +678,7 @@ public final class AndroidDriver: AppDriver {
     public func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent,
                       path: FTSwipePath?) async throws {
         beginAction()
+        notePageMayMove()
         atEdgeOnLastSwipe = nil
         if intent == .edge, await webViewJumpToEdge(direction, path: path) { return }
         // **ドラッグより先に a11y のスクロール操作で送る**: ドラッグは端を越えた余りが入れ子の親
@@ -742,6 +770,16 @@ public final class AndroidDriver: AppDriver {
         }
     }
 
+    /// 前面のブラウザのページに、払って動く物があるか(`AppDriver.webPageEdge`)。自作アプリの WebView は申告を DOM から作り直すので聞かない
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? {
+        guard lastTreeHasWebView, let package = lastTreeForegroundPackage ?? currentPackage,
+              let route = AndroidWebViewDOM.edgeJumpRoute(package: package, path: nil, webViewFrame: lastTreeWebViewFrame,
+                                                          browserDOMEnabled: AndroidWebViewDOM.isBrowserDOMEnabled,
+                                                          appWebViewDOMEnabled: false) else { return nil }
+        return await AndroidWebViewDOM.pageEdge(serial: serial ?? "", packageID: package, route: route, finger: finger, motionSeconds: motionSeconds,
+                                                urlBarValue: lastURLBarValue, adb: { try self.adbForDOM($0) })
+    }
+
     private func warnMultipleWebViewsOnce(package: String) {
         guard !warnedMultipleWebViews else { return }
         warnedMultipleWebViews = true
@@ -751,7 +789,7 @@ public final class AndroidDriver: AppDriver {
     /// 直前の端送りで「もう端」と分かったか(`AppDriver.reachedEdgeOnLastSwipe`)
     public private(set) var atEdgeOnLastSwipe: Bool?
     /// 次の snapshot を1回だけキャッシュ迂回にする(a11y のスクロール操作の直後 = swipe の端送り参照・キーの操作の直後 = sendKeyevent 参照)
-    private(set) var nextSnapshotBypassesCache = false
+    var nextSnapshotBypassesCache = false
     /// 読み直しの後の素取得を確かめる控え(A11yCacheStalenessGuard)
     private var cacheStalenessGuard = A11yCacheStalenessGuard()
     public var reachedEdgeOnLastSwipe: Bool? { atEdgeOnLastSwipe }
@@ -762,6 +800,7 @@ public final class AndroidDriver: AppDriver {
     /// 多点の同期が要るので、実装を2本持つと差が出るところでもある
     public func doubleTap(x: Double, y: Double) async throws {
         beginAction()
+        try await refuseIfThePageMovedTheTarget(AndroidPagePositionCheck.element(at: x, y, in: lastPageElements), x: x, y: y)
         guard let ref = DoubleTapTargetScope.ref, let center = refCenters[ref],
               abs(center.x - x) <= 1, abs(center.y - y) <= 1 else {
             return try await withBridge { try await $0.doubleTap(x: x, y: y) }
@@ -882,6 +921,7 @@ public final class AndroidDriver: AppDriver {
     /// gesture も apk 経由だけ(doubleTap/pinch と同じ理由。多点の同期が要る)
     public func gesture(_ request: GestureRequest) async throws {
         beginAction()
+        notePageMayMove()
         try await withBridge { try await $0.gesture(request) }
     }
 
@@ -933,6 +973,7 @@ public final class AndroidDriver: AppDriver {
     public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
                      pressSeconds: Double, durationSeconds: Double) async throws {
         beginAction()
+        notePageMayMove()
         let durationMs = min(max(Int((durationSeconds * 1000).rounded()), 50),
                              Int(BridgeAPI.gestureSecondsCeiling * 1000))
         let fromXi = try Self.checkedInt32(fromX, field: "fromX")
@@ -1000,6 +1041,7 @@ public final class AndroidDriver: AppDriver {
         // tap(ref:) と同じくホスト側で座標解決してブリッジへは x/y で送る(ブリッジ再起動で
         // ブリッジ側 ref 表だけが消えてもずれない。注入経路は InputInjector.press のまま)。
         // ブリッジ v8 以降が前提(v7 は /press が ref 必須。probe の版照合で自動更新される)
+        try await refuseIfThePageMovedTheTarget(lastPageElements.first { $0.ref == ref }, x: center.x, y: center.y)
         try await guardedTouch { try await $0.press(x: center.x, y: center.y, duration: duration, guardRef: ref) }
     }
 
@@ -1007,6 +1049,7 @@ public final class AndroidDriver: AppDriver {
     /// クランプは `drag` と同じ 60000ms(絶対上限)が最後の砦
     public func press(x: Double, y: Double, duration: Double) async throws {
         beginAction()
+        try await refuseIfThePageMovedTheTarget(AndroidPagePositionCheck.element(at: x, y, in: lastPageElements), x: x, y: y)
         let durationMs = min(max(Int((duration * 1000).rounded()), 300),
                              Int(BridgeAPI.gestureSecondsCeiling * 1000))
         let xi = try Self.checkedInt32(x, field: "x")

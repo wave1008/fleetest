@@ -4,6 +4,12 @@
 import Foundation
 
 extension StepExecutor {
+    /// 「無い」を待つ検証が、まだ在ると読んだ周に一致した候補を控える(`StepOutcome.absenceMatchedLocators`)
+    func noteAbsenceMatch(_ locator: FlowLocator?) {
+        guard let locator, !absenceMatchedLocatorsThisStep.contains(locator) else { return }
+        absenceMatchedLocatorsThisStep.append(locator)
+    }
+
 
     /// アプリの木に対象が無いと分かった後にだけ呼ぶ(1回 = `fallbackDriver.snapshot()` 1枚。セッションと ref は触らない =
     /// `SystemUIDriver` の doc)。見るだけで閉じない。nil = 無い・見る先が無い(Android)。

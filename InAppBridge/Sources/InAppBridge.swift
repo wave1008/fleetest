@@ -119,13 +119,16 @@ final class FTInAppBridge {
     /// 応答を作る。整定が打ち切られていたら note に足す(ホストは driverFallback として記録する)。
     /// 打ち切りは失敗ではないので status は 200 のまま
     private func ok(_ note: String? = nil, atEdge: Bool? = nil,
-                    hitAreaMiss: TapHitAreaMiss? = nil, tapDelivery: TapDelivery? = nil) -> InAppHTTPServer.Response {
+                    hitAreaMiss: TapHitAreaMiss? = nil, tapDelivery: TapDelivery? = nil,
+                    clearedField: ClearedFieldReport? = nil, tapReceipt: TapReceipt? = nil) -> InAppHTTPServer.Response {
         guard lastSettleCapped else {
-            return .json(OKResponse(note: note, atEdge: atEdge, hitAreaMiss: hitAreaMiss, tapDelivery: tapDelivery))
+            return .json(OKResponse(note: note, atEdge: atEdge, hitAreaMiss: hitAreaMiss, tapDelivery: tapDelivery,
+                                    clearedField: clearedField, tapReceipt: tapReceipt))
         }
         let capped = "settle capped (screen kept animating)"
         return .json(OKResponse(note: note.map { "\($0) / \(capped)" } ?? capped, atEdge: atEdge,
-                                hitAreaMiss: hitAreaMiss, tapDelivery: tapDelivery))
+                                hitAreaMiss: hitAreaMiss, tapDelivery: tapDelivery,
+                                clearedField: clearedField, tapReceipt: tapReceipt))
     }
 
     private func handle(_ req: InAppHTTPServer.Request) -> InAppHTTPServer.Response {
@@ -364,6 +367,7 @@ final class FTInAppBridge {
         // **mainSync の外で行う**: WKWebView の DOM 読みは evaluateJavaScript の完了を待つが、
         // その完了はメインキューへ配送されるため、メインを保持したまま待つとデッドロックする
         let merged = mergeWebViewDOM(into: base, max: limit)
+        let coveredTexts = merged.coveredWebTexts + textsBehindFrontWindows(base)
 
         let treePrint = InAppRenderCatchUp.treePrint(base.elements)
         mainSync {
@@ -398,7 +402,7 @@ final class FTInAppBridge {
             safeAreaTop: safeAreaTop,
             coveredByFrontWindow: merged.frontWindowCover,
             modalScope: base.modalScope,
-            coveredWebTexts: merged.coveredWebTexts.isEmpty ? nil : merged.coveredWebTexts,
+            coveredWebTexts: coveredTexts.isEmpty ? nil : coveredTexts,
             coveredWebViews: merged.coveredWebViews.isEmpty ? nil : merged.coveredWebViews))
     }
 
@@ -432,13 +436,14 @@ final class FTInAppBridge {
         }
     }
 
-    /// ソフトキーボードが表示中か。**通知由来の状態(`observedKeyboardShown`)で決め**、通知の枠が付属のバーだけのときは出ていないと言う。
+    /// ソフトキーボードが表示中か。**通知由来の状態(`observedKeyboardShown`)で決め**、通知の枠が付属のバーだけのときは出ていないと言う
+    /// (通知が「出ていない」と言う間だけ `keysUnderWebBar` も見る)。
     /// 通知の受け口は dylib の構成子(boot.m)がアプリの UI より先に張るので、通知を1度も受けていない =
     /// キーボードは一度も出ていない(false)。**UITextEffectsWindow の可視性で縮退しない** —— CMP 1.12 は
     /// キーボードが無くてもこの窓を可視のまま作り、true を返して scrollToTop が画面全体を容器に取り、
     /// 始点が一覧の上の外から始まって1ミリも動かないまま端と誤認した(E2EX-CMP のグリッド等)
     private static func keyboardIsVisible() -> Bool {
-        guard observedKeyboardShown == true else { return false }
+        guard observedKeyboardShown == true else { return keysUnderWebBar() != nil }
         guard let observed = observedKeyboardFrame, observed.height >= 1 else { return true }
         return excludingInputAccessory(observed) != nil
     }
@@ -449,9 +454,22 @@ final class FTInAppBridge {
     /// 配下の UIInputSetHostView をクラス名で探す案も iOS 27 で不発を実測)。
     /// 通知値が無ければ frame は申告しない(誤検知側に倒さない。keyboardShown だけ true になる)
     static func keyboardFrameIfVisible() -> CGRect? {
-        guard observedKeyboardShown == true, let observed = observedKeyboardFrame,
-              observed.height >= 1 else { return nil }
+        guard observedKeyboardShown == true else { return keysUnderWebBar() }
+        guard let observed = observedKeyboardFrame, observed.height >= 1 else { return nil }
         return excludingInputAccessory(observed)
+    }
+
+    /// 通知が「出ていない」でも、焦点の Web の欄の OS の入力補助バーが画面の下端から離れて表示されていれば、その下にキーがある。
+    /// Web の欄を手放して閉じた直後に焦点を取り直すと、キーボードは出ているのに控えが「出ていない」のまま残った(実測 iPhone SE3・横向き)。
+    /// 焦点を手放した後・バーが窓に無い間は nil。バーだけの表示との見分けは `KeyboardAccessoryFrame.keysUnderBar`
+    private static func keysUnderWebBar() -> CGRect? {
+        guard let bar = (FTCurrentFirstResponderObject() as? UIResponder)?.inputAccessoryView, isWebKitFormAccessory(bar),
+              let window = bar.window, !window.isHidden, !bar.isHidden, bar.alpha > 0.01 else { return nil }
+        let r = InAppSnapshot.screenRect(bar)
+        return KeyboardAccessoryFrame.keysUnderBar(FTRect(x: r.minX, y: r.minY, width: r.width, height: r.height),
+                                                   screenBottom: sceneBounds().maxY,
+                                                   safeAreaBottom: Double(keyboardAccessoryWindow()?.safeAreaInsets.bottom ?? 0))
+            .map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
     }
 
     /// 通知の枠から、キーボードに載って表示されている inputAccessoryView(チャットの入力バー等)の分を除き、キーの部分だけにする。
@@ -698,6 +716,21 @@ final class FTInAppBridge {
                               coveredWebViews: coveredWebViews, webOwners: webOwners)
     }
 
+    /// 中心を手前の窓に覆われて木に載らない WebView の中で、手前の窓の下にある要素(`SnapshotResponse.coveredWebTexts`)。XCUITest は
+    /// 覆われた要素も「押せる」と答えるので、申告しないと木に無い対象の照会がそれを採って手前の窓を押す。
+    /// 覆われていない要素(素通しの窓に載るカードの脇)は申告しない = 照会で採れる。読めなかったページは申告できない。mainSync の外で呼ぶ
+    private func textsBehindFrontWindows(_ base: InAppSnapshot.Result) -> [ElementInfo] {
+        let screen = CGRect(x: base.screen.x, y: base.screen.y, width: base.screen.width, height: base.screen.height)
+        return base.coveredWebViews.flatMap { view -> [ElementInfo] in
+            guard let webView = view as? WKWebView, !InAppWebViewDOM.isUnanswered(webView),
+                  case .success(let captured) = InAppWebViewDOM.capture(webView: webView, screen: screen) else { return [] }
+            return mainSync {
+                InAppSnapshot.droppingCovered(captured, webView: webView,
+                                              windows: self.keyWindow().map { Self.visibleWindows(keyWindow: $0) } ?? [])
+            }.captured.covered
+        }
+    }
+
     /// 直近の ref の tap(叩いた要素の id・叩く直前の受け口)。ref 付きの type / clear が叩き直したとき、
     /// 受け口が動かない理由が「直前の tap で既に焦点が立った」ことかを `FocusLanding.priorTapLanded` で判定する材料。
     /// ref の tap 以外(座標 tap)は捨てる。リクエストは1本ずつ処理されるので錠は要らない
@@ -791,7 +824,9 @@ final class FTInAppBridge {
             let hit = Self.topmostHitView(at: p)
             if let hit {
                 switch self.activateSnapshotNode(containing: p, ifReachableFrom: hit.view) {
-                case .activated: return
+                case .activated:
+                    clippedNote.receipt = Self.tapReceipt(hit: hit, fallback: window, delivery: .activate)
+                    return
                 case .opensMenuAsPrimaryAction:
                     throw InAppError(501, Self.primaryActionMenuMessage)
                 case .listShowsSwipeActions:
@@ -811,13 +846,17 @@ final class FTInAppBridge {
             }
             // 見えている実体(キーボード・別窓・容器の外側)へ撃つ。frontmostTouchableWindow は
             // keyWindow の中心基準の粗い選択なので、hitTest が実際に見つけた窓があればそちらを使う
+            clippedNote.receipt = Self.tapReceipt(hit: hit, fallback: window, delivery: .syntheticTouch)
             self.synthTap(hit?.window ?? window, p)
         }
-        return ok(clippedNote.text)
+        return ok(clippedNote.text, tapReceipt: clippedNote.receipt)
     }
 
-    /// escaping な block から注記を持ち出すための箱
-    private final class NoteBox { var text: String? }
+    /// escaping な block から注記と届き先を持ち出すための箱
+    private final class NoteBox {
+        var text: String?
+        var receipt: TapReceipt?
+    }
 
     private enum CoordinateActivation {
         case activated
@@ -1416,14 +1455,7 @@ final class FTInAppBridge {
     /// 欄を指定しない打鍵・消去の前: 受け口が Web(ページ全体に1つ)なら、ページに焦点があることを聞く。無ければ `insertText:` は
     /// どこにも入らないのに成功する。待つのは焦点が無いと答えた間だけ・答えないページは通す
     private func requireFocusOnPage(action: String) throws {
-        let web: WKWebView? = mainSync {
-            guard let receiver = FTCurrentTextReceiver() as? UIView,
-                  let content = NSClassFromString("WKContentView"), receiver.isKind(of: content) else { return nil }
-            var view: UIView? = receiver
-            while let current = view, !(current is WKWebView) { view = current.superview }
-            return view as? WKWebView
-        }
-        guard let web else { return }
+        guard let web = focusedPage() else { return }
         let deadline = Date().addingTimeInterval(FocusWait.waitSeconds)
         while InAppWebViewDOM.hasFocus(webView: web, by: deadline) == false {
             guard Date() < deadline else {
@@ -1497,6 +1529,17 @@ final class FTInAppBridge {
 
     private static func describe(_ point: CGPoint) -> String { String(format: "(%.0f, %.0f)", point.x, point.y) }
 
+    /// main で呼ぶ。Compose で、焦点のある欄と同じ行に同じ大きさの別の欄が並ぶときの、その欄の ref(それ以外は nil)
+    private func focusedComposeRowField() -> Int? {
+        guard AppUIFramework(rawValue: uiFramework) == .compose, let receiver = Self.receiverMark()?.rect else { return nil }
+        var fields: [Int: CGRect] = [:]
+        for ref in textInputRefs {
+            let live = liveFrame(ref: ref).flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+            fields[ref] = live ?? frames[ref]
+        }
+        return FocusLanding.focusedRowField(receiver: receiver, fields: fields)
+    }
+
     private func handleType(_ body: Data) throws -> InAppHTTPServer.Response {
         let req = try decode(TypeRequest.self, body)
         // 焦点を取り戻した secure 欄は、本物の最初の打鍵で全消しされてから入る。insertText: はその経路を通らず
@@ -1520,7 +1563,7 @@ final class FTInAppBridge {
                 // 直前の tap が焦点を立てた欄は叩き直さない(CMP は焦点のある欄の2度目のタップで編集メニューを出し、残る)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? self.nodeWindow(ref: ref) ?? window, point)
+                    self.synthTap(try self.focusTapWindow(ref: ref, at: point, fallback: window, action: "type"), point)
                 }
             }
             try requireFocusMoved(ref: ref, tapped: point, before: before, landedByPriorTap: landedByPriorTap,
@@ -1545,7 +1588,40 @@ final class FTInAppBridge {
         var enterFired = true
         var noReturnKey = false
         var offPadNote: String?
-        try performWithSettle(operation: "the text input") { _ in
+        var returnWatch = hasTrailingNewline ? watchReturn() : nil
+        var returnSkippedNote: String?
+        // 改行を含む本文は分けない(改行1つの挿入は、1行の欄ではフォームの送信になる)
+        let typingPage = main.contains(where: \.isNewline) ? nil : focusedPage()
+        // Web の欄は FTMoveCursorToEndInFirstResponder では動かない
+        if tappedField || followsFieldTap, let page = focusedPage() { InAppWebViewDOM.moveCursorToEnd(webView: page) }
+        // Compose の1桁ずつの欄: アプリは文字を受けた後で焦点を次の欄へ移すので、まとめて入れると全部が最初の欄に入る。先頭の
+        // 1文字を入れて整定を待ち、受け口が隣の欄へ移った間だけ1文字ずつ続ける(移らなければ残りをまとめる = 並んだ普通の欄は1回待つだけ)
+        var rowField = main.count > 1 && typingPage == nil && !main.contains(where: \.isNewline) && !skipSettle
+            ? mainSync { self.focusedComposeRowField() } : nil
+        let pageBefore = typingPage.map { page in mainSync { page.scrollView.contentOffset } }
+        var piece = rowField == nil ? nextPiece(of: main, on: typingPage, starts: true) ?? main : String(main.prefix(1))
+        var rest = String(main.dropFirst(piece.count))
+        let wasSplit = !rest.isEmpty
+        // 最後の1片の後に WebKit がページを先頭へ動かしうる(`mayJumpToTop`)。Enter は位置を戻してから送る
+        var mayJump = false
+        func partlyTyped(missing: Int) -> InAppError {
+            // 409 にしない(下の Return の 422 と同じ理由 = もう入っている文字ごと撃ち直される)
+            InAppError(422, "typed only the first part of the text: the \(typingPage == nil ? "" : "web page's ")field lost the focus before the last"
+                + " \(missing) character(s); not re-sent so the field does not receive the text twice")
+        }
+        /// main で、挿入の直後か、位置を戻した後に呼ぶ。戻り値 = 整定を待つ
+        func pressReturn() -> Bool {
+            // Return の無いキーボードの欄には Enter を合成しない(人が押せない。pressEnter と同じ判定)
+            noReturnKey = FTFocusedKeyboardHasNoReturnKey()
+            enterFired = noReturnKey ? false : FTPressEnterOnComposeFirstResponder()
+            return !(enterFired && returnWatch?.isReadable == true)
+        }
+        /// main で、挿入の直後に呼ぶ。戻り値 = 整定を待つ(続きがある・ページに改行の扱いを聞く間は待たない。後者は `finishReturn` が待つ)
+        func finishTyping() -> Bool {
+            guard inserted, rest.isEmpty else { return !inserted || rowField != nil }
+            return hasTrailingNewline && !mayJump ? pressReturn() : true
+        }
+        try performSettlingIfMoved(operation: "the text input") { _ in
             // 挿入の前に読む(受け取る欄 = 今の焦点。Return や自動送りで焦点が次の欄へ移った後に読むと別の欄のキーボードになる)
             let digitPad = FTFocusedKeyboardIsDigitPad()
             if replacesSecureText { _ = FTClearTextInFirstResponder() }
@@ -1553,18 +1629,52 @@ final class FTInAppBridge {
             // 2連タップ = ダブルタップで語/全文が選択され、insertText が選択範囲を置換した。xcuitest の追記と揃える)
             // 直前の tap で欄を叩いた欄指定なしの打鍵も同じ(replace: false は内容の後ろへ足す)
             if tappedField || followsFieldTap { FTMoveCursorToEndInFirstResponder() }
-            if hasTrailingNewline {
-                inserted = FTInsertTextIntoFirstResponder(main)
-                // Return の無いキーボードの欄には Enter を合成しない(人が押せない。pressEnter と同じ判定)
-                noReturnKey = FTFocusedKeyboardHasNoReturnKey()
-                enterFired = noReturnKey ? false : FTPressEnterOnComposeFirstResponder()
-            } else {
-                inserted = FTInsertTextIntoFirstResponder(req.text)
-            }
+            inserted = FTInsertTextIntoFirstResponder(piece)
             // 注記だけ(合否は変えない)。数字パッドに無い文字は人が画面のキーボードで打てない
             if inserted, digitPad {
                 let off = TypeReadback.charactersOffDigitPad(main)
                 if !off.isEmpty { offPadNote = Self.offDigitPadNote(off) }
+            }
+            return finishTyping()
+        }
+        while inserted, !rest.isEmpty {
+            if let field = rowField { rowField = mainSync { self.focusedComposeRowField() }.flatMap { $0 == field ? nil : $0 } }
+            guard let next = rowField == nil ? nextPiece(of: rest, on: typingPage, starts: false) : String(rest.prefix(1)) else {
+                throw partlyTyped(missing: rest.count)
+            }
+            piece = next
+            rest = String(rest.dropFirst(piece.count))
+            if rest.isEmpty, let typingPage, let pageBefore { mayJump = InAppWebViewDOM.mayJumpToTop(webView: typingPage, from: pageBefore) }
+            do {
+                try performSettlingIfMoved(operation: "the text input", continues: true) { _ in
+                    inserted = FTInsertTextIntoFirstResponder(piece)
+                    return finishTyping()
+                }
+            } catch let error as InAppError where error.status == 409 {
+                inserted = false
+            } catch let error as InAppError where error.status == 504 {
+                let withReturn = hasTrailingNewline && rest.isEmpty && !mayJump
+                throw Self.busyAfterTyping(main.count - piece.count - rest.count, of: main.count,
+                                           pending: "the next \(piece.count)" + (withReturn ? " and the Return key" : ""),
+                                           unsent: rest.count, returnUnsent: hasTrailingNewline && !withReturn)
+            }
+            guard inserted else { throw partlyTyped(missing: piece.count + rest.count) }
+        }
+        if mayJump, let typingPage, let pageBefore {
+            InAppWebViewDOM.keepTypedFieldOnScreen(webView: typingPage, from: pageBefore)
+            // 位置を戻す間に自動送信で画面が進むと、Return は移った先の欄・ボタンへ届く
+            if hasTrailingNewline, focusedPage() !== typingPage || !InAppWebViewDOM.isFocusOnLastTypedField(webView: typingPage) {
+                InAppWebViewDOM.stopWatchingReturn(webView: typingPage)
+                returnWatch = nil
+                returnSkippedNote = "the focus was no longer known to be in the typed fields, so the Return key was not sent"
+            } else if hasTrailingNewline {
+                do {
+                    try performSettlingIfMoved(operation: "the Return key", continues: true) { _ in pressReturn() }
+                } catch let error as InAppError where error.status == 409 {
+                    enterFired = false
+                } catch let error as InAppError where error.status == 504 {
+                    throw Self.busyAfterTyping(main.count, of: main.count, pending: "the Return key", unsent: 0, returnUnsent: false)
+                }
             }
         }
         guard inserted else {
@@ -1583,13 +1693,31 @@ final class FTInAppBridge {
         // ここはテキストは既に入っている(=一時的競合ではない)ので、撃ち直すと同じ文字列が
         // 二重に入る。422 は同ルートで他の意味を持たない(clearInput の 422 は XCUITest 側の
         // 話で /type には来ない)ので、ここでだけ使ってよい
-        guard hasTrailingNewline, !enterFired else { return ok(offPadNote) }
+        guard hasTrailingNewline, !enterFired else {
+            let returnNote = try finishReturn(returnWatch, settle: settleAfterReturn(textTyped: !main.isEmpty), insertLine: insertLineBreak(on: returnWatch, textTyped: !main.isEmpty))
+            if wasSplit, let typingPage, InAppWebViewDOM.droppedText(webView: typingPage, typed: main) {
+                throw InAppError(422, "the web page moved the focus on while typing, and its fields kept only part of the text"
+                    + " (more characters than they accept); not re-sent so the fields do not receive it twice")
+            }
+            let notes = [offPadNote, returnSkippedNote, returnNote].compactMap { $0 }
+            return ok(notes.isEmpty ? nil : notes.joined(separator: "; "))
+        }
         if noReturnKey { throw InAppError(422, Self.noReturnKeyMessage(typed: true)) }
         throw InAppError(422, "typed the text but could not fire the Return key on this field"
             + " (the input is not UIKit- or Compose-backed, or its return key is not wired to an"
             + " action) — the text is already in the field: call pressEnter() separately, or set"
             + " a returnKeyType/TextInputAction that fires an action on this field."
             + " Diagnostics: \(FTFirstResponderDiagnostics())")
+    }
+
+    /// 本文の一部が入った後の 504。`performSettlingIfMoved` の文(まだ何もしていない)は当たらない
+    private static func busyAfterTyping(_ typed: Int, of total: Int, pending: String, unsent: Int,
+                                         returnUnsent: Bool) -> InAppError {
+        InAppError(504, "the app's main thread was busy or blocked while the text was being typed: the first \(typed) of \(total)"
+            + " character(s) are already in the field, and \(pending) may have gone in too or may still go in once the main thread frees up"
+            + (unsent > 0 ? "; the last \(unsent) character(s) were not sent" : "")
+            + (returnUnsent ? "; the Return key was not sent" : "")
+            + ". Not re-sent so the field does not receive the text twice — check the screen before typing again")
     }
 
     private func handleClear(_ body: Data) throws -> InAppHTTPServer.Response {
@@ -1612,7 +1740,7 @@ final class FTInAppBridge {
                 landedByPriorTap = self.priorTapLanded(ref: ref)
                 if !FocusLanding.skipsRetapBeforeText(priorTapLanded: landedByPriorTap, receiverPresent: before != nil) {
                     point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)
-                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? self.nodeWindow(ref: ref) ?? window, point)
+                    self.synthTap(try self.focusTapWindow(ref: ref, at: point, fallback: window, action: "clear"), point)
                 }
                 // 焦点を立てた叩きの直前の受け口(叩き直さなかったなら、焦点を立てた前の tap の記録のもの)
                 focusedFrom = landedByPriorTap ? prior?.before : before
@@ -1626,7 +1754,11 @@ final class FTInAppBridge {
             try requireFocusOnPage(action: "clear")
         }
         var cleared = false
-        try performWithSettle { _ in cleared = FTClearTextInFirstResponder() }
+        var clearedField: ClearedFieldReport?
+        try performWithSettle { _ in
+            clearedField = Self.clearedFieldReport()
+            cleared = FTClearTextInFirstResponder()
+        }
         // 空にした欄は焦点を持ったまま。続く /type(replace の打鍵)がこの欄を叩き直さないよう、焦点を立てた記録を残す
         // (`priorTapLanded` は読むと記録を捨てるので、ここで作り直さないと /type が焦点のある欄を2度目に叩き、
         // CMP が編集メニュー Select All を出して残す)
@@ -1640,7 +1772,7 @@ final class FTInAppBridge {
                 + " (no accessibilityIdentifier/testTag), add a testTag in the app."
                 + " Diagnostics: \(FTFirstResponderDiagnostics())")
         }
-        return ok()
+        return ok(clearedField: clearedField)
     }
 
     /// 末尾の改行1つだけを分離する(text 全体が "\n" のときは分離しない。AndroidDriver の
@@ -1683,7 +1815,11 @@ final class FTInAppBridge {
         // 測る口: 撃つ前の焦点の受け口と keyboardType(成功の応答の注記へ。判定には使わない)
         let focusFact = mainSync({ FTFocusedKeyboardFact() })
         var inserted = false
-        try performWithSettle { _ in inserted = FTPressEnterOnComposeFirstResponder() }
+        let returnWatch = watchReturn()
+        try performSettlingIfMoved { _ in
+            inserted = FTPressEnterOnComposeFirstResponder()
+            return !(inserted && returnWatch?.isReadable == true)
+        }
         guard inserted else {
             // 受け口ごとに機構が違い、吸収は FTPressEnterOnComposeFirstResponder の1箇所にある
             // (Compose = insertText("\n") / UITextField = Return の再現 / Flutter = engine への
@@ -1700,7 +1836,36 @@ final class FTInAppBridge {
                 + " unsupported here: run with an iosMode: \"xcuitest\" run profile."
                 + " Diagnostics: \(FTFirstResponderDiagnostics())")
         }
-        return ok(focusFact)
+        return ok(try finishReturn(returnWatch, settle: settleAfterReturn(textTyped: false), insertLine: insertLineBreak(on: returnWatch, textTyped: false)) ?? focusFact)
+    }
+
+    /// `finishReturn` が使う、改行を入れない回の整定
+    private func settleAfterReturn(textTyped: Bool) -> () throws -> Void {
+        return { try self.performAfterReturn(textTyped: textTyped, lineBreakPending: false) { true } }
+    }
+
+    /// `finishReturn` が使う改行の挿入。受け口が見張ったページでなくなっていたら入れない
+    private func insertLineBreak(on watch: ReturnWatch?, textTyped: Bool) -> () throws -> Void {
+        return {
+            try self.performAfterReturn(textTyped: textTyped, lineBreakPending: true) {
+                guard let page = watch?.page, let receiver = FTCurrentTextReceiver() as? UIView,
+                      receiver.isDescendant(of: page) else { return true }
+                _ = FTInsertTextIntoFirstResponder("\n")
+                return true
+            }
+        }
+    }
+
+    /// Return を送った後の main の仕事。時間切れの文は「まだ何もしていない」にしない。キーウィンドウが無い回の 409 も外へ出さない
+    /// (ホストは 409 を「打っていない」と読み、全文を XCUITest で打ち直す)。改行が入らなかった回は `finishReturn` がページに聞いて言う
+    private func performAfterReturn(textTyped: Bool, lineBreakPending: Bool, _ block: @escaping () -> Bool) throws {
+        do {
+            try performSettlingIfMoved(continues: true) { _ in block() }
+        } catch let error as InAppError where error.status == 409 {
+            return
+        } catch let error as InAppError where error.status == 504 {
+            throw InAppError(504, TypeReadback.busyAfterReturnMessage(textTyped: textTyped, lineBreakPending: lineBreakPending))
+        }
     }
 
     /// React Native(Fabric)・Flutter・WebView の入力欄だけ resignFirstResponder でキーボードを閉じる(RN は実測 4/4 で閉じた。Enter を送らないので
@@ -1782,8 +1947,9 @@ final class FTInAppBridge {
                 case .refused:
                     // 一致した容器そのものが断った = **その向きの端**(対象が1つに決まっているので
                     // 「スクロールできない画面」と区別できる。Flutter は端で false を返す)。
-                    // 端送りならその事実を返す(ホストが署名の2回不変を待たずに切り上げられる)
-                    return ok(atEdge: req.edge == true)
+                    // 端送りはその事実で署名の2回不変を待たずに切り上げる。探索はこれを「断られた」と読み、端と言う前に
+                    // 本物の指で確かめる(途中でも断る容器がある)= 探索の送りでも true で返す
+                    return ok(atEdge: true)
                 case .noMatch:
                     throw InAppError(501, "no scrollable element on this screen has the frame of the"
                         + " requested region on \(uiFramework) (the in-app bridge only scrolls a region"
@@ -1885,6 +2051,13 @@ final class FTInAppBridge {
                     ended: ended.map { Self.describeScrollView($0, in: window) },
                     candidates: scrollViews.prefix(4).map { Self.describeScrollView($0, in: window) }.joined(separator: ", "))
                 return false
+            }
+            // 動かす前に決める(動かしてから回すと二重に送る)。余地が無い回はここへ来ない = 端は in-app が答える
+            if SwiftUIScrollFinger.isRequired(scrollViewClassName: NSStringFromClass(type(of: scrollView)),
+                                              isPagingEnabled: scrollView.isPagingEnabled) {
+                throw InAppError(501, BridgeAPI.scrollNeedsFingerPrefix + " (\(Self.describeScrollView(scrollView, in: window)));"
+                    + " writing its contentOffset moves the content but can leave the app's scroll position state behind; nothing was moved."
+                    + " inapp-boost mode hands it to the XCUITest bridge")
             }
             let offsetBefore = scrollView.contentOffset
             window.layoutIfNeeded()
@@ -2702,8 +2875,10 @@ final class FTInAppBridge {
     /// 端送りは「動かす1回 + 端を確認する数回」なので、確認のぶんがそのまま所要になる
     /// (受け手の実アプリで `scrollToBottom`/`scrollToTop` が距離にも画面にも依存せず
     /// 8.0s 固定になっていた。2026-08-20 報告)。
+    ///
+    /// continues = 同じ要求の続きの操作(操作前の絵の控えは最初の操作のものを残す)
     private func performSettlingIfMoved(capMs: Int = 2500, blockBudgetMs: Int = 0,
-                                        operation: String = "the requested action",
+                                        operation: String = "the requested action", continues: Bool = false,
                                         _ block: @escaping (UIWindow) throws -> Bool) throws {
         let sem = DispatchSemaphore(value: 0)
         var thrown: Error?
@@ -2722,7 +2897,7 @@ final class FTInAppBridge {
             // **操作の宛先は「いま指が当たる窓」**。keyWindow 固定だと、
             // 別 UIWindow のモーダルが出ている間にスクロールや座標タップが**背面へ抜ける**
             let window = Self.frontmostTouchableWindow(keyWindow: key)
-            self.captureRenderBefore(keyWindow: key, selfRendered: selfRendered)
+            if !continues { self.captureRenderBefore(keyWindow: key, selfRendered: selfRendered) }
             let moved: Bool
             do {
                 moved = try block(window)
@@ -2775,7 +2950,11 @@ final class FTInAppBridge {
         guard let stored = frames[ref] else { return centre }
         let field = stored.offsetBy(dx: centre.x - stored.midX, dy: centre.y - stored.midY)
         let keyboard = Self.keyboardFrameIfVisible()
-        if let point = FocusLanding.focusTapPoint(centre: centre, field: field, keyboard: keyboard) { return point }
+        if let point = webOwner(ref: ref).map({ owner in
+            let shown = InAppSnapshot.screenRect(owner)
+            return FocusLanding.focusTapPoint(centre: centre, field: field, page: Self.drawnClip(of: owner).map(shown.intersection) ?? shown,
+                                              keyboard: keyboard)
+        }) ?? FocusLanding.focusTapPoint(centre: centre, field: field, keyboard: keyboard) { return point }
         throw InAppError(422, "reference [\(ref)] is now entirely under the software keyboard (field \(Self.describe(field)),"
             + " keyboard \(keyboard.map(Self.describe) ?? "-")); nothing was sent — take a new snapshot and bring the field"
             + " out from under the keyboard first", reason: BridgeAPI.staleRefReason)
@@ -2924,6 +3103,23 @@ final class FTInAppBridge {
             throw covered("window (\(type(of: front)) \(Self.describe(front.frame)))")
         }
         return nil
+    }
+
+    /// main で呼ぶ。DOM の要素の載っているページ(DOM の要素でなければ nil)
+    private func webOwner(ref: Int) -> UIView? {
+        refElements[ref]?.web == true ? webOwners.object(forKey: NSNumber(value: ref)) as? UIView : nil
+    }
+
+    /// main で呼ぶ。type / clear の焦点のタップを送る窓。Web の欄なのに点がページに当たらない(欄がページの縁の外・アプリの部品の下)なら
+    /// **何も送らずに**断る: 受け口(WKContentView)はページ全体に1つで残り、`markPageFocus` もページの外の点では聞けないので、
+    /// 焦点の無いページへの挿入が成功を返す。ホストは 409 で XCUITest へ回す。自前描画の中のページは指の当たりが別なので対象外
+    private func focusTapWindow(ref: Int, at point: CGPoint, fallback: UIWindow, action: String) throws -> UIWindow {
+        if let window = try pageTapWindow(ref: ref, at: point) { return window }
+        if let owner = webOwner(ref: ref), isOnNativePage(owner) {
+            throw InAppError(409, "a touch at \(Self.describe(point)) would not land on the web page that holds the field, so \(action)"
+                + " could not give it keyboard focus; nothing was sent")
+        }
+        return nodeWindow(ref: ref) ?? fallback
     }
 
     /// 窓の重なり順(奥 → 手前)。**windowLevel だけで並べない** —— 同じ階層の窓の前後は

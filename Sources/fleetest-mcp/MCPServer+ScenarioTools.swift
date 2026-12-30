@@ -685,6 +685,10 @@ extension MCPServer {
             } else if !notes.isEmpty {
                 content.append(["type": "text", "text": notes.joined(separator: "\n")])
             }
+            if scene.screenshotFile == nil, let reason = scene.screenshotMissing {
+                content.append(["type": "text", "text":
+                    "Screenshot at failure — scene \(scene.number): none was saved (\(reason))"])
+            }
             guard let file = scene.screenshotFile, let png = loadImage(file) else { continue }
             if scene.screenshotBlank {
                 content.append(["type": "text", "text":

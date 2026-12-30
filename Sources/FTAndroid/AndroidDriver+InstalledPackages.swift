@@ -17,7 +17,7 @@ extension AndroidDriver {
         }
         // md5sum は APK の大きさで所要が変わる = 入口で1回だけ応答を確かめる(答えなければ「要インストール」= install の門が名指しで断る)
         guard (try? requireDeviceAnswers()) != nil,
-              let pathResult = try? adb(["shell", "pm", "path", packageID]),
+              let pathResult = try? adbAnswering(["shell", "pm", "path", packageID]),
               pathResult.status == 0 else { return false }
         guard let remote = pathResult.output.split(separator: "\n")
             .first(where: { $0.hasPrefix("package:") })

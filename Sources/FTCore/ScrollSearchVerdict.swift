@@ -251,6 +251,8 @@ enum ScrollSearchVerdict {
         case otherScrollAreas
         /// 枠なしの払いが一覧の外から始まり、その向きへまだ送れると申告した一覧が一度も送られなかった(シートを畳んで背面だけを送った等)
         case listNeverScrolled
+        /// 文字で探す探索が、木に居たのに文字を一度も読めなかった行を通り過ぎた(その行が対象かもしれない。`PassedTextlessRows`)
+        case textlessRowsPassed([String])
     }
 
     /// 緑のまま警告の注記を添える終わり方(新しい検知はまず警告から。量れない材料で赤にしない)
@@ -275,6 +277,8 @@ enum ScrollSearchVerdict {
         if result.screenResized { return .screenResized }
         // 何か別の物が動いた回だけ(何も動かなかった回は下の `neverMoved` の注記)
         if !hasScrollFrame, result.contentEverMoved, !result.listsNeverScrolled.isEmpty { return .listNeverScrolled }
+        // 読み飛ばしの疑い(`contentSkipped`)だけなら注記のまま。読めていない行を名指せる回だけ赤
+        if !result.passedTextlessRows.isEmpty { return .textlessRowsPassed(result.passedTextlessRows) }
         // 本数を使い切った回(`!stoppedUnmoving`)は端に着いていないだけ = 赤にしない(`absenceCaveats`)
         guard result.stoppedUnmoving else { return nil }
         // 1度も動かなかった回は赤にしない(`AbsenceCaveat.neverMoved`)
@@ -537,7 +541,7 @@ extension ScrollSearchVerdict {
     static func searchStoppedWithoutLooking(_ result: ScrollSearchResult) -> Bool {
         result.appGone != nil || result.appLeftForeground != nil || result.modalStopped || result.keyboardCloseChangedScreen
             || result.swipeClosedCover || result.stoppedBehindSheet || result.refusedOtherAxis || result.clipRecoveryChangedScreen
-            || result.swipeChangedScreen || result.staleDeclaredTop
+            || result.swipeChangedScreen || result.staleDeclaredTop || result.pageAreasHeld
     }
 
     /// 覆い(キーボードを含む)の下のまま見つかった対象は、向き・払う上限・待ちでは出せない = その向きの案内を重ねない

@@ -15,7 +15,7 @@ extension AndroidDriver {
     /// デバイス側の listen ポート(全デバイス共通。デバイス毎に独立 loopback なので衝突しない)
     static let bridgeDevicePort: UInt16 = 8123
     /// AndroidRunner/build.sh の VERSION_CODE と同期(不一致なら自動で再インストール)
-    public static let expectedBridgeVersionCode = 188
+    public static let expectedBridgeVersionCode = 192
     /// am instrument の起動コマンド自身の stdout/stderr の逃がし先(デバイス側。shell が書ける
     /// /data/local/tmp)。起動失敗時と次の起動の前にホストへ pull する(persistInstrumentLog)
     static let instrumentDeviceLogPath = "/data/local/tmp/ftbridge-instrument.log"
@@ -391,12 +391,23 @@ extension AndroidDriver {
         // 止める前に読む: 下の起動が端末側のログを作り直すので、自分で落ちた回の記録はここでしか残せない
         // (シナリオの子はサンドボックスが .fleetest への書き込みを断るので残らない)
         _ = persistInstrumentLog(repoRoot: repoRoot)
-        _ = try? adb(["shell", "am", "force-stop", Self.bridgePackage])
+        do {
+            let stopped = try adbAnswering(["shell", "am", "force-stop", Self.bridgePackage])
+            // サンドボックスの中の期限切れは、投げずに代行の終了コードで来る
+            if stopped.status == SandboxBroker.didNotCompleteStatus {
+                throw noAnswerError(consequence: "stopping the previous bridge did not complete, so a new one was not started")
+            }
+        } catch let noAnswer as DriverError {
+            // 期限で切れた停止は後から届きうる = 続けて起こす instrumentation を止めてしまう。起こさずに断る
+            throw noAnswer
+        } catch {
+            // adb 自体の失敗は、続く起動が理由を言う
+        }
         cancelTouchLeftDownByThePreviousBridge()
         // -w 必須(UiAutomationConnection は am プロセス側に生成される)。
         // デバイス内でバックグラウンド化するので adb 切断後も常駐する
         let ttl = BridgeAPI.resolvedBridgeTTLSeconds(ProcessInfo.processInfo.environment[ProcessEnvironmentKey.bridgeTTL])
-        _ = try adb(["shell", Self.instrumentCommand(ttl: ttl, ownerPath: repoRoot?.path, timing: timingRequested)])
+        _ = try adbAnswering(["shell", Self.instrumentCommand(ttl: ttl, ownerPath: repoRoot?.path, timing: timingRequested)])
 
         // ready 待ち(200ms 間隔・最大 10 秒)。起動直後は導入したての APK なので版照合は不要
         for _ in 0..<50 {
@@ -416,7 +427,7 @@ extension AndroidDriver {
     private func cancelTouchLeftDownByThePreviousBridge() {
         guard let read = try? adbProbe(Self.inputStateCommand, timeout: Self.deviceAnswerTimeoutSeconds),
               let state = read.outputIfSucceeded, Self.injectedTouchIsDown(dumpsysInput: state) else { return }
-        _ = try? adb(Self.cancelInjectedTouchCommand)
+        _ = try? adbAnswering(Self.cancelInjectedTouchCommand)
         ConsoleOut.err("ℹ️ \(serial ?? "device"): cancelled a touch left down by the previous bridge (it was stopped mid-gesture);"
             + " while it stays down, every injection by the new bridge is refused")
     }
@@ -438,7 +449,7 @@ extension AndroidDriver {
         // **終了コードで見る**(`cat` が対象無しで失敗した回の stderr を診断として書かない。
         // Shell.run は非ゼロで投げないので outputIfSucceeded で弾く)
         guard let repoRoot,
-              let deviceLog = (try? adb(["shell", "cat", Self.instrumentDeviceLogPath]))?.outputIfSucceeded,
+              let deviceLog = (try? adbAnswering(["shell", "cat", Self.instrumentDeviceLogPath]))?.outputIfSucceeded,
               !deviceLog.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
         let stateDir = repoRoot.appendingPathComponent(".fleetest")
         let safeSerial = String((serial ?? "default").map { ch in
@@ -480,7 +491,7 @@ extension AndroidDriver {
     private func disableAnimations() {
         let enabled = AnimationPolicy.animationsEnabled()
         let failed = AndroidAnimationSettings.apply(animationsEnabled: enabled) {
-            (try? adb(["shell"] + $0))?.status == 0
+            (try? adbAnswering(["shell"] + $0))?.status == 0
         }
         guard !failed.isEmpty else { return }
         let action = enabled ? "restore" : "disable"
@@ -498,7 +509,7 @@ extension AndroidDriver {
     /// A/B 実測(Pixel 9 / Android 15): `am crash` 後の window に
     /// エラーダイアログが 0 のとき 3 行 → 1 のとき 0 行。失敗は非致命
     private func hideErrorDialogs() {
-        guard (try? adb(["shell", "settings", "put", "global",
+        guard (try? adbAnswering(["shell", "settings", "put", "global",
                          "hide_error_dialogs", "1"]))?.status == 0 else {
             ConsoleOut.err("⚠️ Failed to set hide_error_dialogs"
                 + " (crash/ANR dialogs may linger and swallow taps in later scenarios)")
@@ -513,7 +524,7 @@ extension AndroidDriver {
     /// (05_テキスト入力 の間欠失敗として実際に踏んだ。失敗時スクショで確定)。
     /// 失敗は非致命(disableAnimations と同方針)
     private func disableStylusHandwriting() {
-        guard (try? adb(["shell", "settings", "put", "secure",
+        guard (try? adbAnswering(["shell", "settings", "put", "secure",
                          "stylus_handwriting_enabled", "0"]))?.status == 0 else {
             ConsoleOut.err("⚠️ Failed to disable stylus_handwriting_enabled"
                 + " (the IME stylus hint can cover the app and make taps miss)")
@@ -524,7 +535,7 @@ extension AndroidDriver {
     /// ブリッジの /locale(BridgeRouter.java handleLocale)が使う隠し API 反射の許可。
     /// 未設定だとロケール変更だけが 500 になる。失敗は非致命(disableAnimations と同方針)
     private func allowHiddenAPIReflection() {
-        guard (try? adb(["shell", "settings", "put", "global", "hidden_api_policy", "1"]))?.status == 0
+        guard (try? adbAnswering(["shell", "settings", "put", "global", "hidden_api_policy", "1"]))?.status == 0
         else {
             ConsoleOut.err("⚠️ Failed to set hidden_api_policy (the /locale locale change is unavailable)")
             return
@@ -543,7 +554,7 @@ extension AndroidDriver {
 
     private func ensureForward() throws -> UInt16 {
         if let existing = findExistingForward() { return existing }
-        let created = try adb(["forward", "tcp:0", "tcp:\(Self.bridgeDevicePort)"])
+        let created = try adbAnswering(["forward", "tcp:0", "tcp:\(Self.bridgeDevicePort)"])
         guard let hostPort = UInt16(created.output.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             // forward を張る段は操作を送る前 = 何も送っていない
             throw DriverError.notDelivered(context: androidContext(), detail: "adb forward failed: \(created.tail)")
@@ -552,7 +563,7 @@ extension AndroidDriver {
     }
 
     private func findExistingForward() -> UInt16? {
-        guard let list = try? adb(["forward", "--list"]) else { return nil }
+        guard let list = try? adbAnswering(["forward", "--list"]) else { return nil }
         var unscopedMatches: [UInt16] = []
         for line in list.output.split(separator: "\n") {
             // 形式: "<serial> tcp:<hostPort> tcp:<devicePort>"
@@ -793,7 +804,7 @@ extension AndroidDriver {
     }
 
     func installBridgeIfNeeded() throws {
-        var installed = installedBridgeVersionCode()
+        var installed = try installedBridgeVersionCode()
         // **版が合っていても code path の実在まで見る** —— `pm list packages -u` と
         // `dumpsys package` にはレコードが残るのに `pm path` が空、という中途半端な install が
         // あり、この形だと `am instrument` が黙って失敗して「cannot connect」がレーン復帰でも
@@ -825,7 +836,7 @@ extension AndroidDriver {
         guard Self.adbSucceeded(result) else {
             // チェックとインストールの間に別ホストが新版を入れたレース。読み直せなければ通常のメッセージ
             if result.output.contains("INSTALL_FAILED_VERSION_DOWNGRADE"),
-               let refusal = Self.downgradeRefusal(installed: installedBridgeVersionCode(),
+               let refusal = Self.downgradeRefusal(installed: (try? installedBridgeVersionCode()) ?? nil,
                                                     expected: Self.expectedBridgeVersionCode,
                                                     serial: serial, addendum: newerBridgeRefusalAddendum) {
                 throw DriverError.badResponse(status: Int(result.status), body: refusal)
@@ -847,7 +858,7 @@ extension AndroidDriver {
     /// `pm path` は未インストールでも非0で終わるため、**終端マーカーを必ず出す形**で撃ち、
     /// マーカーが返ったときだけ判定を下す(非0 = adb 不調、と読み違えない)
     func bridgeCodePathPresent() -> Bool? {
-        guard let result = try? adb(
+        guard let result = try? adbAnswering(
             ["shell", "pm path \(Self.bridgePackage) 2>/dev/null; echo \(Self.pmPathMarker)"])
         else { return nil }
         return Self.codePathVerdict(output: result.output, status: result.status)
@@ -879,11 +890,19 @@ extension AndroidDriver {
         ConsoleOut.err("\(serial.map { "\($0): " } ?? "")\(message)")
     }
 
-    public func installedBridgeVersionCode() -> Int? {
-        guard let dump = try? adb(["shell", "dumpsys", "package", Self.bridgePackage]),
-              let range = dump.output.range(of: #"versionCode=(\d+)"#, options: .regularExpression)
-        else { return nil }
-        return Int(dump.output[range].dropFirst("versionCode=".count))
+    /// 読めなければ nil。**端末が期限内に答えなかったときは投げる** —— nil に畳むと「入っていない」と見て、答えない端末へ
+    /// install(上限 10 分)を撃つ
+    func installedBridgeVersionCode() throws -> Int? {
+        let dump: Shell.Result?
+        do {
+            dump = try adbAnswering(["shell", "dumpsys", "package", Self.bridgePackage])
+        } catch let error as DriverError {
+            throw error
+        } catch {
+            dump = nil
+        }
+        guard case .installed(let code) = Self.installedVersionReading(dump) else { return nil }
+        return code
     }
 
     /// 探索順: 環境変数 → リポジトリの prebuilt → ~/.fleetest キャッシュ

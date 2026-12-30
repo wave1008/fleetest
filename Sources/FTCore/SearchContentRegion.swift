@@ -38,11 +38,31 @@ public enum SearchContentRegion {
     }
 
     /// 「動いたか」を比べる要素。中心が `region` の中の要素。**中身(枠を丸ごと含む容器以外)が1つも無ければ、枠と重なる要素**。
-    /// 画面の縁に細くかかっただけの棚はカードの中心が枠の外になり、枠だけの比較では中身が動いても「動かなかった」になる
+    /// 画面の縁に細くかかっただけの棚はカードの中心が枠の外になり、枠だけの比較では中身が動いても「動かなかった」になる。
+    /// 中身があっても薄い枠では、はみ出した行も足す(`rowsPokingOutOfAThinFrame`)
     static func contentElements(_ region: FTRect?, _ elements: [ElementInfo]) -> [ElementInfo] {
         let inside = elementsInside(region, elements)
-        guard let region, inside.allSatisfy({ TapTargetGeometry.frameContains($0.frame, region) }) else { return inside }
-        return elementsOverlapping(region, elements)
+        guard let region else { return inside }
+        if inside.allSatisfy({ TapTargetGeometry.frameContains($0.frame, region) }) { return elementsOverlapping(region, elements) }
+        let poking = rowsPokingOutOfAThinFrame(region, elements)
+        guard !poking.isEmpty else { return inside }
+        let refs = Set(inside.map(\.ref)).union(poking)
+        return elements.filter { refs.contains($0.ref) }
+    }
+
+    /// 薄く見えている枠(要素の高さ2つ分に満たない)で、上下にはみ出して中心が枠の外にある、**その枠の容器の子孫**の ref。
+    /// 貼り付いて動かない見出しが枠に収まっていると中心が中の要素はそれだけになり、下で行が動いても「動かなかった」になる
+    /// (E2EZ の五十音の一覧: 枠 32,793 288x47・見出しの中心 809・動いた行の中心 845)。容器の外の表示(ティッカー)は枠に掛かっていても
+    /// 数えない。枠と同じ矩形の要素が木に無ければ、どれが中身か言えないので空
+    private static func rowsPokingOutOfAThinFrame(_ region: FTRect, _ elements: [ElementInfo]) -> Set<Int> {
+        guard let container = elements.first(where: {
+            TapTargetGeometry.contains($0.frame, region) && TapTargetGeometry.contains(region, $0.frame)
+        }) else { return [] }
+        return Set(LocatorResolver.scopeDescendants(of: container, in: elements).filter { element in
+            let f = element.frame
+            return region.height < 2 * f.height && (f.centerY < region.y || f.centerY > region.y + region.height)
+                && ScrollGeometry.intersection(f, region) != nil
+        }.map(\.ref))
     }
 
     /// 枠と重なる(面積のある交わりを持つ)要素

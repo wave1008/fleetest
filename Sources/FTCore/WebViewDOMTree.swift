@@ -93,15 +93,20 @@ public extension WebViewDOM {
     }
 
     /// 属する枠の直後にその中身を文書の順で並べ、深さを付ける。文書の順のままだと、枠の中に書かれていて枠に属さない要素
-    /// (position: fixed 等)の後ろの中身が、その要素の子に読まれる。枠に属さない要素は抜けた枠の中身の直後に来る
+    /// (position: fixed 等)の後ろの中身が、その要素の子に読まれる。枠に属さない要素は抜けた枠の中身の直後に来る。
+    /// 枠の中身の下に描かれていると JS が答えた要素(`Node.under`)だけは枠の前に置く = 塗り順の無い要素は木の並び(後 = 手前)で比べられる
     private static func nested(_ drawn: [Drawn]) -> [(Drawn, Int)] {
         let shown = Set(drawn.compactMap(\.area))
         // 載らなかった枠の中身は枠の外として扱う(落とさない)
-        var inside: [Int: [Drawn]] = [:]
-        for item in drawn { inside[item.node.within.flatMap { shown.contains($0) ? $0 : nil } ?? -1, default: []].append(item) }
+        var inside: [Int: [Drawn]] = [:], beneath: [Int: [Drawn]] = [:]
+        for item in drawn {
+            if let area = item.node.under, item.area == nil, shown.contains(area) { beneath[area, default: []].append(item); continue }
+            inside[item.node.within.flatMap { shown.contains($0) ? $0 : nil } ?? -1, default: []].append(item)
+        }
         var out: [(Drawn, Int)] = []
         func place(_ area: Int, depth: Int) {
             for item in inside[area] ?? [] {
+                for under in item.area.flatMap({ beneath[$0] }) ?? [] { out.append((under, depth + item.hostDepth)) }
                 out.append((item, depth + item.hostDepth))
                 if let own = item.area { place(own, depth: depth + item.hostDepth + 1) }
             }

@@ -15,7 +15,7 @@ extension StepExecutor {
         guard let container = VerticalListOverflow.hintScrollContainer(in: snapshot),
               VerticalListOverflow.contentOverflows(container, in: snapshot.elements) else { return "" }
         let why = "If it is off the screen or was hidden by scrolling (for example a bar that hides while the list scrolls),"
-        if StepActionTraits.coveredTouchAcceptsScroll(step.action) {
+        if StepActionTraits.acceptsScrollArgument(step.action) {
             return FailureTextLayout.remedyLine(why + " add scroll: to this step (for example scroll: .down, or .up if it is above) so the list is scrolled until it appears")
         }
         // setSliderValue / setPickerValue は scroll: を持たない(待ちの範囲 = `TouchAction.interactsByTouch` = DR-44 は広げない。案内だけ足す)

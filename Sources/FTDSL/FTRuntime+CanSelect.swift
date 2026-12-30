@@ -26,7 +26,7 @@ extension FTDriveCore {
         }
         // 判定1回 = 1ステップとして数え直す(直前のステップの回数を引き継がない)
         executor.beginInterruptionScope()
-        var dismissed: (key: String, count: Int)?
+        var dismissed: String?
         // 直近の主ドライバの読みが失敗していればその事実。読めれば nil に戻る
         // (途中の一過性の失敗は、後の読みが成功すれば不成立の根拠に影響しない)
         var unread: SnapshotReadFailure?
@@ -37,6 +37,13 @@ extension FTDriveCore {
         // アプリのプロセスが居ないのに読んだ木が別のアプリのもの(Android のクラッシュ・外からの停止): その木で分岐を決めない
         // (検証・操作と同じ AppProcessGone。ランチャーの文字で成立・`#id` が不成立で「セレクタが古い」の集計に数えられた = DR-317)
         var appGone = false
+        // 成立は「一度も解決しなかった id」の台帳にも解決として残す(perform を通らないので、残さないと前後の notExist に綴りの提案が付く)
+        func matches(_ snapshot: SnapshotResponse) -> Bool {
+            guard let (_, usedFallback) = LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) else { return false }
+            trackIDResolution(step: step, status: usedFallback.map { StepResult.Status.passedViaFallback($0) } ?? .passed,
+                              description: selector.text, behindModal: false)
+            return true
+        }
         func readPrimary() -> SnapshotResponse? {
             unreadError = nil
             switch FTSync.runThrowing({ try await executor.conditionSnapshot(for: step) }) {  // 画面を動かした直後の1読みは迂回
@@ -105,7 +112,7 @@ extension FTDriveCore {
                 let snapshot = readPrimary()
                 if appGone { return false }  // 待っても戻らない(起こし直すのはシナリオ)
                 if let snapshot,
-                   LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil {
+                   matches(snapshot) {
                     return true
                 }
                 // **宣言された割り込みが覆っていたら閉じて見直す**(受け手報告)。
@@ -114,10 +121,9 @@ extension FTDriveCore {
                 // **撮り足さない**: いま撮った木で照合するだけなので、宣言が無ければコストゼロ
                 if let snapshot,
                    let closed = FTSync.run({ await executor.dismissDeclaredInterruption(in: snapshot) }) ?? nil {
-                    if closed.count > 0 { dismissed = (closed.key, closed.count) }  // 0 = 押す前に自分で消えた
+                    if closed.count > 0 { dismissed = closed.summary }  // 0 = 押す前に自分で消えた
                     lastPrimary = closed.snapshot  // 「無い」の読み(branchAbsenceReading)は閉じた直後の木で判定する(閉じる前の木は覆いが残っている)
-                    if LocatorResolver.resolve(step: step, in: closed.snapshot,
-                                            strictForAssert: true) != nil {
+                    if matches(closed.snapshot) {
                         return true
                     }
                 }
@@ -151,7 +157,7 @@ extension FTDriveCore {
                 Thread.sleep(forTimeInterval: min(max(0, emptyDeadline.timeIntervalSinceNow), 0.25))
             }
             if let snapshot = lastPrimary, unread == nil,
-               LocatorResolver.resolve(step: step, in: snapshot, strictForAssert: true) != nil { return result(true) }
+               matches(snapshot) { return result(true) }
         }
         // **「無い」を確定する側で fallbackDriver を1回だけ照会する**。
         // inapp-boost モードでは SpringBoard のダイアログ(位置情報・通知の許可)が primary の snapshot に
@@ -162,7 +168,7 @@ extension FTDriveCore {
         // springboard 再session の数百 ms が待ちを支配する)
         guard let fb = executor.fallbackDriver,
               let fsnap = FTSync.run({ try? await fb.snapshot() }) ?? nil else { return result(false) }
-        if LocatorResolver.resolve(step: step, in: fsnap, strictForAssert: true) != nil {
+        if matches(fsnap) {
             return result(true)
         }
         // **どちらにも無いなら、システム許可アラートが被さっていないかを見る**。
@@ -175,7 +181,7 @@ extension FTDriveCore {
         let wasClosing = executor.pressedAlertStillClosing != nil
         var pressed = FTSync.run({ await executor.dismissSystemAlert(in: fsnap, via: fb) }) ?? nil
         if pressed == nil, wasClosing, let again = FTSync.run({ try? await fb.snapshot() }) ?? nil {
-            if LocatorResolver.resolve(step: step, in: again, strictForAssert: true) != nil { return result(true) }
+            if matches(again) { return result(true) }
             pressed = FTSync.run({ await executor.dismissSystemAlert(in: again, via: fb) }) ?? nil
         }
         // 押した手が届いたか分からない(押し直さない)。閉じたと言えなければ「無い」と言わない(割り込みの interruptDismissUncertain と同じ)
@@ -183,7 +189,7 @@ extension FTDriveCore {
         let stillInFront = pressUncertain ? FTSync.run({ await executor.uncertainAlertStillInFront(via: fb) }) ?? nil : nil
         guard pressed != nil || wasClosing || pressUncertain else { return result(false) }
         guard let after = readPrimary() else { return result(false) }
-        if LocatorResolver.resolve(step: step, in: after, strictForAssert: true) != nil { return result(true) }
+        if matches(after) { return result(true) }
         guard let stillInFront else { return result(false) }
         return CanSelectOutcome(found: false, dismissed: dismissed, unread: SnapshotReadFailure(
             reason: stillInFront + ", so whether the selector is absent cannot be decided", kind: nil, isDecision: true))

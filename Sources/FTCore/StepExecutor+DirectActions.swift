@@ -222,7 +222,7 @@ extension StepExecutor {
                     typeAdvice: Self.scrollFrameTypeAdvice(step, in: latest)))
             }
             keyboardClosedBeforeSwipe = nil
-            let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) ?? unframedSwipeInsideOpenPanel(step: step, intent: .search, in: $0) }
+            let path = latest.flatMap { scrollPath(step: step, intent: .search, in: $0) ?? unframedSwipeInsideOpenPanel(step: step, intent: .search, in: $0) ?? unframedSwipeStartingInsidePage(step: step, intent: .search, in: $0) }
             if let latest { noteScrimStart(path: path, step: step, in: latest, finger: direction, intent: .search) }
             if try await swipeWithFallback(direction, intent: .search, path: path,
                                            guardingKeyboardIn: latest, step: step,
@@ -347,7 +347,7 @@ extension StepExecutor {
         // 開いた直後の骨組み・再試行直後の「読み込み中」の末尾は、払っても動かないまま端と確定して ✅ になり、本物の行が足されても
         // 末尾へ行かなかった(DR-321)。本当に端に居る送りは最大 `edgeClaimGraceAfterMove` ぶん余計に待つ(その間に木が変われば続けて払う)
         let clock = ContinuousClock()
-        var lastChangeAt: ContinuousClock.Instant? = clock.now
+        var lastChangeAt: ContinuousClock.Instant? = clock.now, lastEdgeRead: (sent: Int, tree: SnapshotResponse)?
         var retryAfterGrace = false
         var frameReopened = false
         // 申告の近道で猶予を待ち、払わずに読み直した周の数。**周回の上限(`maxSwipes:`)に数えない**: 起点がステップの開始なので、
@@ -380,7 +380,7 @@ extension StepExecutor {
         var lastWasProbe = false
         var probes = 0
         var probeEvidence: (moved: Double, travel: Double)?
-        var probeFlush = false
+        var probeFlush = false, probeUnmoved = false
         // 既定の払いが何も動かさなかったので、唯一の scroll 容器の中で払い直した(`ContainerRedirect`。一覧の外に落ちる既定の始点の救済)。
         // 払い直しで中身が動いたら注記を残す(`redirectNoted`)
         var redirectedTo: ElementInfo?
@@ -466,14 +466,14 @@ extension StepExecutor {
             let revisited = previous != nil && contentSignature != previous
                 && seenSignatures.contains(contentSignature)
             unchanged = (contentSignature == previous || revisited) ? unchanged + 1 : 0
-            if let previous, contentSignature != previous, !revisited { lastChangeAt = clock.now }
+            if let previous, contentSignature != previous, !revisited, EdgeGrace.restarts(since: lastEdgeRead, sent: sentSwipes, tree: settled.snapshot, positions: { Self.edgeSignature($0, contentRegion: region, vertical: vertical, positionsOnly: true) }) { lastChangeAt = clock.now }
             if let previous, contentSignature != previous { contentEverMoved = true; movedSinceRedirect = redirectedTo != nil }
             if redirectedTo != nil, movedSinceRedirect, !redirectNoted {
                 redirectNoted = true
                 noteCodesThisStep.insert(.scrollRedirectedToContainer)
                 if pendingScrollFrameNote == nil { pendingScrollFrameNote = ContainerRedirect.note(vertical: vertical) }
             }
-            seenSignatures.insert(contentSignature)
+            seenSignatures.insert(contentSignature); lastEdgeRead = (sentSwipes, settled.snapshot)
             // 周ごとの記録: 署名の変化(first / same / changed / revisited)・不変の連続数・端の申告・比べた範囲と、申告された容器
             logSearchNote("e\(rounds) signature=\(previous == nil ? "first" : contentSignature == previous ? "same" : revisited ? "revisited" : "changed")"
                 + " unchanged=\(unchanged) declaredAtEdge=\(StepTraceFormat.bool(DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction)))"
@@ -485,21 +485,22 @@ extension StepExecutor {
                                                           region: region, vertical: vertical)
                 if let moved, let reference = last.travel ?? lastFullMoved,
                    EdgeProbe.stoppedShort(displacement: moved, fingerTravel: reference) {
-                    probeNext = true
-                    probeEvidence = (moved, reference)
+                    probeNext = true; probeEvidence = (moved, reference)
                 // 「揃った」は中身が動いた回だけ読む。nil(共通の行が残らないほど動いた = 窓の狭い一覧)も動いた側に数える
                 } else if moved != 0,
                           EdgeProbe.flushAgainstStaticFrame(before: last.before.elements, after: settled.snapshot.elements,
                                                             region: region, finger: direction) {
-                    probeNext = true
-                    probeFlush = true
+                    probeNext = true; probeFlush = true
+                // 署名は変わったのに中身は1つも動いていない = 送りの副作用(引っ張って更新の一時的な表示)で変わっただけ
+                } else if let previous, contentSignature != previous,
+                          EdgeProbe.nothingMoved(before: last.before.elements, after: settled.snapshot.elements, region: region, vertical: vertical) {
+                    probeNext = true; probeUnmoved = true
                 }
                 if probeNext {
                     probeAnchorIDs = EdgeProbe.movedIDs(before: last.before.elements, after: settled.snapshot.elements,
                                                         region: region, vertical: vertical)
                 }
-                lastFullMoved = moved
-                lastFullSwipe = nil
+                lastFullMoved = moved; lastFullSwipe = nil
             }
             // 短いドラッグで中身が動いた = 端ではなかった → 全力の送りへ戻る
             if lastWasProbe, unchanged == 0 { probeNext = false }
@@ -553,13 +554,12 @@ extension StepExecutor {
                     typeAdvice: Self.scrollFrameTypeAdvice(step, in: settled.snapshot)))
             }
             previous = contentSignature
-            // **Android の AX 申告で「もう動かせない」と分かるなら、確かめの1本を送らずに端と確定する**
-            // (driver.reachedEdgeOnLastSwipe は撃った後にしか分からない。PullToRefreshBox の先頭で
-            // 確認の1本を送ると引っ張り更新に化ける実測があるため、送る前に分かるものは送らない)。
-            // 容器を一意に決められない・申告が無い(iOS・旧ブリッジ)ときは nil のままなので
-            // 今までどおり撃って確かめる
+            // **Android の AX 申告で「もう動かせない」と分かるなら、確かめの1本を送らずに端と確定する**(先頭で確かめの1本を送ると引っ張り更新に化ける)。
+            // 申告が無い(iOS・旧ブリッジ)なら撃って確かめる。Chrome のページの申告は内側の一覧を含まず古いこともある = ページに聞き「動く」なら送る
             let scrollingElement = DeclaredScrollEdge.scrollContainerElement(step: step, in: settled.snapshot, vertical: vertical)
-            if DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction) {
+            let declared = DeclaredScrollEdge.declaredAtEdge(step: step, in: settled.snapshot, finger: direction)
+            let page = await webPageEdgeBeforeClaim(step: step, finger: direction, in: settled.snapshot, declared: declared, stuck: unchanged > 0)
+            if page == .atEdge || (declared && page == nil) {
                 // 申告で確定する近道も、最後に動いてから `edgeClaimGraceAfterMove` 経つまでは端と言わない(末尾で足す無限スクロールは
                 // 足す前の「余地が無い」を申告する = 束の切れ目で止まって ✅ にした)。待ったら読み直す
                 if try await waitedForGrace() { graceRounds = min(graceRounds + 1, limit); retryAfterGrace = true; continue }
@@ -567,7 +567,7 @@ extension StepExecutor {
                 edgeByDeclaration = true
                 edgeReportStale = sentSwipes == 0 && declaredEdgeDeparture.contradicts(step: step, in: settled.snapshot, finger: direction)
                 // 払った後の周で申告が端になったのは「申告だけで決めた」ではない(注記の「no swipe was sent」が事実に反する)
-                edgeFromDeclarationOnly = sentSwipes == 0
+                edgeFromDeclarationOnly = sentSwipes == 0 && page == nil
                 break
             }
             if let jump, let container = hintDragArea(step: step, in: settled.snapshot),
@@ -599,9 +599,9 @@ extension StepExecutor {
             noteScrimStart(path: path, step: step, in: settled.snapshot, finger: direction, intent: .edge)
             // **行が逆順の容器(RN の反転一覧)へは Android の a11y の scroll 操作を使わず、容器の中のストロークで払う**:
             // 端送りの Android は a11y の操作で先に送るが、反転一覧はその向きも鏡映で、最新の端から scrollToTop が
-            // 居る側へ送って「動かない = 端」と ✅ にした(60周目 amax F2)。指の払いは見た目どおりに効く(scrollUp は 4/4 で動いた)
+            // 居る側へ送って「動かない = 端」と ✅ にした(60周目 amax F2)。指の払いは見た目どおりに効く(scrollUp は 4/4 で動いた)。名指した Web の一覧の申告が誤りと分かった回も、同じ申告で断る a11y の操作を使わない
             if isAndroid, let element = scrollingElement,
-               DeclaredScrollEdge.rowsRunAgainstAxis(of: element, in: settled.snapshot, vertical: vertical),
+               (page == .canMoveInside && (declared || unchanged > 0)) || DeclaredScrollEdge.rowsRunAgainstAxis(of: element, in: settled.snapshot, vertical: vertical),
                let stroke = try await reversedListStroke(path, element: element, direction: direction, in: settled.snapshot, step: step, phase: &phase) {
                 if let closed = keyboardClosedBeforeSwipe {
                     if redirectedTo == nil { step = NamedScrollFrame.reframed(step, before: settled.snapshot, after: closed) }
@@ -754,7 +754,8 @@ extension StepExecutor {
             noteCodesThisStep.insert(.edgeProbedGently)
             let why = probeFlush ? "the content came to rest flush with the edge of its frame"
                 : probeEvidence.map { "the last swipe moved the content \(Int(saturating: $0.moved.rounded()))pt,"
-                    + " short of \(Int(saturating: $0.travel.rounded()))pt" } ?? "the last swipe stopped short"
+                    + " short of \(Int(saturating: $0.travel.rounded()))pt" }
+                    ?? (probeUnmoved ? "the last swipe changed the screen without moving the content" : "the last swipe stopped short")
             notes.append("confirmed the edge with \(probes) short drag(s) instead of full swipes (\(why))")
         }
         if sawUnsettled { note(.settleCapped, into: &notes) }
@@ -1214,8 +1215,8 @@ extension StepExecutor {
                 return answer
             }
             do {
-                clearOutcome = try await performClearInputFocused(phase: &phase, skipsWhenEmpty: skipsWhenEmpty, joinsClear: joins,
-                                                                  onTarget: { clearTarget = $0; self.typedTextMemory.clearedField = $0 })
+                clearOutcome = try await adoptingClearedField { try await performClearInputFocused(
+                    phase: &phase, skipsWhenEmpty: skipsWhenEmpty, joinsClear: joins, onTarget: { clearTarget = $0; self.typedTextMemory.clearedField = $0 }) }
             } catch where UnemptiedFieldAppend.isEmptyRefusal(error) {
                 emptyRefusal = error
                 clearOutcome = .unemptied("\(error)")
@@ -1956,7 +1957,7 @@ extension StepExecutor {
         await noteRefLessInputOnOtherApp()
         switch try await performClearInputFocused(phase: &phase) {
         case .cleared(let fallback, _):
-            return StepOutcome(status: .passed, driverFallback: fallback)
+            return StepOutcome(status: .passed, driverFallback: Self.joinNotes(fallback, isAndroid ? driver.lastActionNote : nil))
         case .failed(let message), .unemptied(let message):
             return StepOutcome(status: .failed(message))
         }

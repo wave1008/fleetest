@@ -12,13 +12,25 @@ import FTCore
 /// `URLSession`。プロキシが無い Mac では普通の設定。シナリオから自前で通信するときはこれを使う
 public let fleetestURLSession: URLSession = URLSessionProxy.makeSession()
 
+/// HTTP の本文・メッセージを文字列として読む唯一の口。読めないバイトは U+FFFD にして残りを活かす。
+/// 先頭の BOM は落とす(`String(decoding:)` は残すので、BOM 付きの本文の `== "OK"` / `hasPrefix` が外れる)
+enum HTTPBodyText {
+    private static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+
+    static func read(_ data: Data) -> String {
+        String(data: data, encoding: .utf8)
+            ?? String(decoding: data.starts(with: byteOrderMark) ? data.dropFirst(byteOrderMark.count) : data, as: UTF8.self)
+    }
+}
+
 public struct HTTPResponse: Sendable {
     public let status: Int
     /// ヘッダ名は**小文字**(HTTP のヘッダ名は大文字小文字を区別しない。同名が複数あれば CFNetwork が `, ` で連結したもの)
     public let headers: [String: String]
     public let data: Data
-    /// 本文を UTF-8 として読んだもの(読めなければ "")
-    public var text: String { String(data: data, encoding: .utf8) ?? "" }
+    /// 本文を UTF-8 として読んだもの。読めないバイトは U+FFFD にして残りを活かす(全体を "" にすると、
+    /// 「この文字を含まない」「空である」の検証が本文を読まずに通る)
+    public var text: String { HTTPBodyText.read(data) }
     /// 本文を JSON として読んだもの(`JSONSerialization`。読めなければ nil。`Any` を持つので保持せず都度読む)
     public var json: Any? { try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) }
 

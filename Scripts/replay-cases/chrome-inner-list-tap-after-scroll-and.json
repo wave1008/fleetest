@@ -1,0 +1,160 @@
+{
+ "id": "chrome-inner-list-tap-after-scroll-and",
+ "finding": "Android の Chrome で、ページの中の一覧を送って見つけた行を押すと、要素一覧の位置が 0.1〜0.3 秒古いまま隣の行を押す",
+ "platform": "android",
+ "serveWeb": true,
+ "setup": [],
+ "reset": [],
+ "rounds": 5,
+ "redConfirmed": true,
+ "forms": [
+  {
+   "name": "一覧を送って見つけた行を押す",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/inner-list-names.html",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "alpha",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_batch",
+     {
+      "steps": "scrollTo 'romeo' direction: .down; tap 'romeo'"
+     }
+    ]
+   ],
+   "expect": [
+    "out=romeo"
+   ]
+  },
+  {
+   "name": "tap の scroll 指定",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/inner-list-names.html",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "alpha",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_batch",
+     {
+      "steps": "tap 'juliett' scroll: .down"
+     }
+    ]
+   ],
+   "expect": [
+    "out=juliett"
+   ]
+  },
+  {
+   "name": "反例: 名前の中の数字が動き続ける行も押せる",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/inner-list-names.html?ticking",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "alpha*",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_batch",
+     {
+      "steps": "scrollTo 'romeo *' direction: .down; tap 'romeo *'"
+     }
+    ]
+   ],
+   "expect": [
+    "out=romeo"
+   ]
+  },
+  {
+   "name": "反例: ページ自身を送る",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/inner-list-names.html?flat",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "alpha",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_batch",
+     {
+      "steps": "scrollTo 'romeo' direction: .down; tap 'romeo'"
+     }
+    ]
+   ],
+   "expect": [
+    "out=romeo"
+   ]
+  },
+  {
+   "name": "各行に同じ名前の部品が並ぶ一覧",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/inner-list-names.html?parts",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "alpha",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_batch",
+     {
+      "steps": "scrollTo 'romeo' direction: .down; tap 'romeo:rightButton'"
+     }
+    ]
+   ],
+   "expect": [
+    "out=add romeo"
+   ]
+  },
+  {
+   "name": "送って見つけた欄へ入力する(隣の行の add を押さない)",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/inner-list-names.html?parts",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "alpha",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_batch",
+     {
+      "steps": "type '#qty_romeo' '2' scroll: .down"
+     }
+    ],
+    [
+     "ft_hide_keyboard",
+     {}
+    ]
+   ],
+   "expect": [
+    "out=- qty romeo=2"
+   ]
+  }
+ ]
+}

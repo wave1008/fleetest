@@ -37,6 +37,8 @@ enum AndroidPageInput {
         case unavailable
         /// 打つ手は送ったが、ブラウザが答えない
         case noAnswer
+        /// 消す手は送ったが、ページの値が空にならない
+        case stillFilled
     }
 
     /// ページ側の関数。`target` を渡した回は「押す前」の控えを取り、渡さない回は焦点を答える。
@@ -159,7 +161,7 @@ extension AndroidWebViewDOM {
         }
     }
 
-    private static func send(_ text: String?, tab: String) async -> AndroidPageInput.Outcome {
+    static func send(_ text: String?, tab: String) async -> AndroidPageInput.Outcome {
         let selectAll = text == nil || TypeClearFirstScope.replacesLateContent
         guard let content = await evaluate(webSocket: tab, javaScript: AndroidPageInput.caretJavaScript(selectAll: selectAll)),
               content != "none" else { return .notFocused }
@@ -202,14 +204,20 @@ extension AndroidDriver {
         let outcome = try await AndroidWebViewDOM.input(
             text, serial: serial ?? "", page: page, at: center.map { page.pagePoint(x: $0.x, y: $0.y) }, adb: { try self.adbForDOM($0) },
             tap: { if let center { try await self.withBridge { try await $0.tap(x: center.x, y: center.y) } } })
+        return try finishedPageInput(outcome, hadRef: ref != nil)
+    }
+
+    func finishedPageInput(_ outcome: AndroidPageInput.Outcome, hadRef: Bool) throws -> Bool {
         switch outcome {
         case .sent(let note):
             pendingTypeNote = note
             return true
         case .unavailable:
             return false
+        case .stillFilled:
+            throw DriverError.badResponse(status: 409, body: "the clear was sent to the page's field, but its value is still there")
         case .notFocused:
-            guard ref != nil else { return false }
+            guard hadRef else { return false }
             throw DriverError.badResponse(status: 409, body: "\(Self.noInputFocusMarker): the page's field was tapped but no input field took"
                 + " focus within \(FocusWait.waitSeconds)s; no text was sent")
         case .noAnswer:

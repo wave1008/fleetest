@@ -1,0 +1,97 @@
+{
+  "id": "oi1040-cmp-sheet-scrim-row-inside-ios",
+  "finding": "OI-1040: xcuitest・CMP のシートで一覧を途中まで送ると、上へ流れた行が暗幕の枠に丸ごと入って暗幕を見つけられず、裏の対象を scroll: .up で探す払いがシートを閉じて裏を押し ✅",
+  "platform": "ios",
+  "setup": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ]
+  ],
+  "reset": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ]
+  ],
+  "resetSeconds": 0.5,
+  "rounds": 5,
+  "forms": [
+    {
+      "name": "行13 まで送ってから、裏の「シートを開く」を上向きに探す(暗幕が消えたら止める)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex",
+            "steps": "tap '#nav_sheet' waitSeconds: 5; tap '#btn_open_sheet'"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#row_sheet_13'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#btn_open_sheet' scroll: .up maxSwipes: 3"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "sheet=dismissed"
+      ],
+      "reject": [
+        "シートの見出し"
+      ]
+    },
+    {
+      "name": "反例: 同じ位置から、シートの中の行を探して押す(暗幕は残るので止めない)",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "launch": "com.ftester.e2ex",
+            "steps": "tap '#nav_sheet' waitSeconds: 5; tap '#btn_open_sheet'"
+          }
+        ],
+        [
+          "$wait",
+          {
+            "seconds": 1
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#row_sheet_13'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#row_sheet_25' scroll: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "sheet=row25"
+      ]
+    }
+  ],
+  "redConfirmed": false,
+  "redNote": "直しを外した版での赤は未確認(DSL の exist / notExist では 3 回中 1〜2 回 ✅ になった記録がある)。確かめるときは SheetScrim の「下へ続く行の並びを除く」を外した MCP で1つ目の形を回し、シートが開き直ること(見出しが在る)まで見る"
+}

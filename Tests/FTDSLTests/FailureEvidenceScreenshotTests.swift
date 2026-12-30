@@ -46,6 +46,11 @@ final class FailureEvidenceScreenshotTests: XCTestCase {
 
     private func failureScreenshot(fallback: AppDriver?, primary: AppDriver? = nil,
                                    physical: Bool = true) -> Data? {
+        failedScene(fallback: fallback, primary: primary, physical: physical)?.failureScreenshot
+    }
+
+    private func failedScene(fallback: AppDriver?, primary: AppDriver? = nil,
+                             physical: Bool = true) -> SceneRecordData? {
         let core = FTDriveCore(driver: primary ?? ShotDriver(shot: inApp), platform: "ios",
                                app: "com.example.app", scenarioID: "T.S0010", scenarioTitle: "t",
                                delegate: nil, healingEnabled: false, tunables: RunTunables(),
@@ -57,7 +62,7 @@ final class FailureEvidenceScreenshotTests: XCTestCase {
                 action { exist("#missing", visibility: .any, waitSeconds: 0) }
             }
         }
-        return core.finalRecord.scenes.first?.failureScreenshot
+        return core.finalRecord.scenes.first
     }
 
     func testUsesTheXCUITestScreenshotWhenAFallbackDriverExists() {
@@ -66,6 +71,15 @@ final class FailureEvidenceScreenshotTests: XCTestCase {
 
     func testFallsBackToThePrimaryWhenTheXCUITestScreenshotFails() {
         XCTAssertEqual(failureScreenshot(fallback: ShotDriver(shot: nil)), inApp)
+    }
+
+    /// どちらでも撮れなければ、絵が無いことと理由を記録に残す。撮れた回には理由を残さない
+    func testRecordsWhyThereIsNoScreenshot() throws {
+        let missing = try XCTUnwrap(failedScene(fallback: ShotDriver(shot: nil), primary: ShotDriver(shot: nil)))
+        XCTAssertNil(missing.failureScreenshot)
+        XCTAssertFalse((missing.failureScreenshotMissing ?? "").isEmpty)
+        let taken = try XCTUnwrap(failedScene(fallback: ShotDriver(shot: nil)))
+        XCTAssertNil(taken.failureScreenshotMissing)
     }
 
     func testUsesThePrimaryWithoutAFallbackDriver() {

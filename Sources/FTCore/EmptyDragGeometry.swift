@@ -89,7 +89,32 @@ extension EmptyDragGeometry {
     /// 横に引くと値が変わる部品の型。ここから横の空打ちを始めると、探しただけで値が切り替わる
     static let horizontalDragValueTypes: Set<String> = ["switch", "toggle", "slider"]
 
-    /// 空打ちの始点と終点。普段は (x,y) から `emptyDragEnd` へ。**横の空打ちの始点が値の部品の上なら、部品の外へ始点を移す**
+    /// 横の抜きがこの距離(pt)以上なら、始点を抜ける側の縁へ寄せて `sidewaysShortTravelPt` にする。始点が行の中心のままだと行の幅の半分を
+    /// 横へ引くことになり、縦の一覧を載せた横のページャがページを替える(E2EY-CMP の画面・iOS の横向き・幅 750pt の行 = 379pt)。
+    /// 木に横のページャは出ないので、有無では分けられない。同じ画面で離す位置を変えて測った値: 8pt は行が押された・12 / 26pt はページも
+    /// 行も動かない・46pt はページが動き始めた
+    static let sidewaysTravelThatTurnsPagesPt: Double = 46
+    static let sidewaysShortTravelPt: Double = 26
+
+    /// 横に抜く空打ちの始点(`sidewaysTravelThatTurnsPagesPt` の doc)。寄せた先が値の部品・手前の要素の上、または両端が別の押せる要素に
+    /// 収まるなら元の始点のまま
+    private static func nearExitStart(of element: ElementInfo, x: Double, y: Double, end: (x: Double, y: Double),
+                                      in elements: [ElementInfo], screen: FTRect) -> (x: Double, y: Double) {
+        guard abs(end.x - x) >= sidewaysTravelThatTurnsPagesPt else { return (x, y) }
+        let start = (x: end.x + (end.x > x ? -1 : 1) * sidewaysShortTravelPt, y: y)
+        let onValueControl = elements.contains {
+            horizontalDragValueTypes.contains($0.type) && $0.frame.containsClosed(x: start.x, y: y)
+        }
+        guard !onValueControl, element.frame.containsClosed(x: start.x, y: y),
+              emptyDragIsSafe(x: start.x, y: y, of: element, in: elements, screen: screen),
+              !endsInSamePressable(from: start, to: end, of: element, vertical: true,
+                                   alongAxisMinTravel: emptyDragMinAlongAxisTravelPt, in: elements, screen: screen)
+        else { return (x, y) }
+        return start
+    }
+
+    /// 空打ちの始点と終点。普段は (x,y) から `emptyDragEnd` へ(長い横の抜きは始点を縁へ寄せる = `nearExitStart`)。
+    /// **横の空打ちの始点が値の部品の上なら、部品の外へ始点を移す**
     /// (右 → 左の順。抜く距離は同じ。始点の安全は `emptyDragIsSafe`。両端が同じ押せる要素の中に入る形 = 部品を囲む押せる行は除く)。
     /// 移せなければ探索の指の向きの縦に抜く
     /// (縦は横向きの部品の値を変えず、遊びを超えるのでクリックにもならない)。撃てる形が無ければ nil
@@ -101,7 +126,8 @@ extension EmptyDragGeometry {
             elements.filter { horizontalDragValueTypes.contains($0.type) && $0.frame.containsClosed(x: px, y: py) }
         }
         let under = controls(at: x, y)
-        guard end.y == y, !under.isEmpty else { return ((x, y), end) }
+        if end.y == y, under.isEmpty { return (nearExitStart(of: element, x: x, y: y, end: end, in: elements, screen: screen), end) }
+        guard end.y == y else { return ((x, y), end) }
         let travel = abs(end.x - x)
         let right = (under.map { $0.frame.x + $0.frame.width }.max() ?? x) + 4
         let left = (under.map(\.frame.x).min() ?? x) - 4

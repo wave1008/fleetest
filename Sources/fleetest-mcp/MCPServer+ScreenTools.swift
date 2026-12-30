@@ -318,7 +318,8 @@ extension MCPServer {
         case .visiblePart(let rect, let over)?:
             return .part(x: rect.centerX, y: rect.centerY,
                          note: " Its centre is covered by \(TapTargetGeometry.describe(over)), so the part not covered by anything in"
-                            + " front was used at (\(Int(saturating: rect.centerX.rounded())), \(Int(saturating: rect.centerY.rounded()))) — the ref is unchanged.")
+                            + " front was used at (\(Int(saturating: rect.centerX.rounded())), \(Int(saturating: rect.centerY.rounded()))) — the ref is unchanged."
+                            + " Warnings about the frame's centre do not describe this point.")
         case .tooThin(let visible, let floor, let over)?:
             func n(_ v: Double) -> String { String(format: "%g", (v * 10).rounded() / 10) }
             let name = TapTargetGeometry.describe(over)
@@ -360,6 +361,11 @@ extension MCPServer {
                 + " edge of the screen in the tree, so it may be cut off on screen by an area the tree does not show; scroll that list"
                 + " until the field is shown (ft_scroll_to), then take a fresh ft_snapshot" + note)
         }
+        guard TapTargetGeometry.isPointOnScreen(x: point.x, y: point.y, screen: snapshot.screen) else {
+            throw MCPError("refusing \(operation) [\(ref)]: the point XCUITest reports as touchable for \(RefGuard.describe(element))"
+                + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) is outside the screen. Nothing was sent."
+                + " Bring it into view first (ft_scroll_to), then take a fresh ft_snapshot" + note)
+        }
         return (point.x, point.y, " Its centre may be cut off on screen by an area that is not in the tree, so the point XCUITest reports"
             + " as touchable was used at (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged.")
     }
@@ -400,7 +406,8 @@ extension MCPServer {
         guard !covers.isEmpty else { return nil }
         let detail = await refHitTestDetail(element, args: args, driver: driver)
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: covers.map(\.frame),
-                                                                   in: snapshot.elements) else { return nil }
+                                                                   in: snapshot.elements),
+              TapTargetGeometry.isPointOnScreen(x: point.x, y: point.y, screen: snapshot.screen) else { return nil }
         let names = covers.map { RefGuard.describe($0) }.joined(separator: ", ")
         return (point.x, point.y, " Its centre is under \(names), so a point XCUITest chose away from it was used at"
             + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) — the ref is unchanged."
@@ -1034,6 +1041,8 @@ extension MCPServer {
                 }
             }
             var bridgeReadTheFieldBack = false
+            // 残りが続く欄へ移ったとランナーが確かめた回。欄1つの値と打った全文を比べる下の照合は、入った文字を「入っていない」と言う
+            var carriedOn = false
             SlowCallWatchdog.mark(Self.sendingTextPhase)
             do {
                 do {
@@ -1063,6 +1072,7 @@ extension MCPServer {
                 // XCUITest ランナーが打ち直した事実(OKResponse.note)を返答に載せる
                 let bridgeTypeNote = Self.driverFallbackNote(typeDriver)
                 note += bridgeTypeNote
+                carriedOn = typeDriver.lastActionNote?.contains(TypeReadback.carriedOnNote) == true
                 // Android の改行を含まない type の注記は、注入器が焦点の欄を読み返せた後にだけ付く(`InputInjector` の `truncationNote` / `noKeyboardInputNote` / `offKeyboardNote`)= 焦点の欄を掴めている
                 // (改行を含むと `AndroidDriver.innerNewlineNote` も来る)
                 bridgeReadTheFieldBack = !bridgeTypeNote.isEmpty && Self.platformName(args) == "android" && !content.contains("\n")
@@ -1135,7 +1145,7 @@ extension MCPServer {
                     bypassingCache: typeDriver.supportsCacheBypass)
                 verificationCache = .some(rawAfterType)
                 // 注入器が欄を読み返せたなら、木に焦点が無くても「どこにも行っていないかも」とは言わない(41周目 phys F1。DSL と同じ)
-                if !(bridgeReadTheFieldBack && rawAfterType.map { $0.elements.contains { $0.focused == true } } == false) {
+                if !carriedOn, !(bridgeReadTheFieldBack && rawAfterType.map { $0.elements.contains { $0.focused == true } } == false) {
                     note += await Self.typedIntoNote(driver: typeDriver, expected: content,
                                                      snapshot: rawAfterType)
                 }
@@ -1253,11 +1263,11 @@ extension MCPServer {
                 // ref なしで焦点の欄が木に無いときの「どこへも入っていないかも」は typedIntoNote(F1 の抑制つき)が言い済み
                 // = ここで二重に、しかも抑制を外して言わない。焦点の欄が読めたときだけ、置き換わったか(旧値の連結)を見る
                 let fresh = await cachedVerification()
-                if unemptied == nil,
+                if unemptied == nil, !carriedOn,
                    targetRef != nil || rescuedField != nil || fresh?.elements.contains(where: { $0.focused == true }) == true {
                     note += Self.replaceVerificationNote(target: rescuedField ?? wrappedField ?? priorElement, expected: content, fresh: fresh)
                 }
-            } else if let prior = priorValue, !prior.isEmpty {
+            } else if !carriedOn, let prior = priorValue, !prior.isEmpty {
                 // **予告ではなく観測**(appendVerificationNote の doc に witness)
                 note += Self.appendVerificationNote(target: wrappedField ?? priorElement, typed: content,
                                                     prior: prior,

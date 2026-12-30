@@ -32,6 +32,22 @@ public enum DragStartFrontLayer {
         return FTRect(x: viewport.x, y: top, width: viewport.width, height: bottom - top)
     }
 
+    /// 縦の払いの指を置く側(指が下 = 枠の上側・指が上 = 下側)で、枠の縁に接して覆う手前の層を `reach` から外した窓。
+    /// 外す物が無い・横の払い・塗り順の無い木は nil。反対側は `reach` のまま(指は押した要素に届き続けるので終点は覆われてよい)
+    static func startSideReach(_ reach: FTRect, container: FTRect, target: ElementInfo, in elements: [ElementInfo],
+                               finger: FTSwipeDirection, paintOrderIsReal: Bool) -> FTRect? {
+        guard paintOrderIsReal, finger == .up || finger == .down,
+              let area = ScrollGeometry.intersection(container, reach) else { return nil }
+        let clear = visibleViewport(area, target: target, in: elements, paintOrderIsReal: true)
+        let reachBottom = reach.y + reach.height, clearBottom = clear.y + clear.height
+        if finger == .down {
+            guard clear.y > area.y else { return nil }
+            return FTRect(x: reach.x, y: clear.y, width: reach.width, height: reachBottom - clear.y)
+        }
+        guard clearBottom < area.y + area.height else { return nil }
+        return FTRect(x: reach.x, y: reach.y, width: reach.width, height: clearBottom - reach.y)
+    }
+
     /// `viewport` の下端に重なる Android の下端のシステムバー(ナビゲーションバー・ジェスチャ帯)の高さの上限。iOS・viewport の下端が
     /// バーより上(容器で切られた窓・キーボードの上)は 0。実際の帯の高さは driver への問い合わせ(async)なので、同期の判定には
     /// 帯の高さの上限の見積り(`BottomGestureBandTap.maxBandHeightPx`。ジェスチャナビの帯も 3 ボタンのバーもこれ以下)を使う

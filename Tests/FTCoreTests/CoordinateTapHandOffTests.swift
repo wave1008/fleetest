@@ -59,6 +59,7 @@ final class CoordinateTapHandOffTests: XCTestCase {
         }
         XCTAssertEqual(direct, [
             "StepExecutor+DirectActions.swift: driver",        // 座標のステップ。501 は executeCoordinateTouch が回す
+            "StepExecutor+InterruptionPress.swift: driver",    // 断りは同じ関数が受けて XCUITest で押す
             "StepExecutor+KeypadPopover.swift: driver",        // typeDriver が無いとき(xcuitest モード)だけ
             "StepExecutor+RealTouchHandOff.swift: acting",     // tapPoint 自身
         ])

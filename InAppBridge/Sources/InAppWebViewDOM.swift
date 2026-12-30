@@ -62,8 +62,30 @@ enum InAppWebViewDOM {
     private final class Box {
         private let lock = NSLock()
         private var value: Result<Captured, Unread> = .failure(.notReadable)
-        func set(_ v: Result<Captured, Unread>) { lock.lock(); value = v; lock.unlock() }
+        private var answered = false
+        /// 答えを書く。待つ側が先に諦めていたら「答え待ち」の印も外す
+        func set(_ v: Result<Captured, Unread>, of webView: WKWebView) {
+            lock.lock(); defer { lock.unlock() }
+            value = v
+            answered = true
+            objc_setAssociatedObject(webView, &unansweredKey, nil, .OBJC_ASSOCIATION_RETAIN)
+        }
         func get() -> Result<Captured, Unread> { lock.lock(); defer { lock.unlock() }; return value }
+        /// 諦める。印を付けるのと `set` が外すのを同じ錠の中で行う(後から付けると、もう来ない答えを待つ印が残る)
+        func giveUp(on webView: WKWebView) {
+            lock.lock(); defer { lock.unlock() }
+            guard !answered else { return }
+            objc_setAssociatedObject(webView, &unansweredKey, NSNumber(value: true), .OBJC_ASSOCIATION_RETAIN)
+        }
+    }
+
+    /// 錠は `Box` ごと・関連オブジェクトの読み書きは atomic(RETAIN)。使うのはアドレスだけ
+    nonisolated(unsafe) private static var unansweredKey: UInt8 = 0
+
+    /// 待ち上限で諦めた読みの答えがまだ返っていないページか(alert の表示中・固まった JS)。答えが返れば自分で外れるので、
+    /// 読み直しは答えが返り始めてから。読めなくてもよい読み(覆われたページの申告)が、毎回待ち上限まで待たないための印
+    static func isUnanswered(_ webView: WKWebView) -> Bool {
+        objc_getAssociatedObject(webView, &unansweredKey) != nil
     }
 
     /// JS 1往復の待ち上限。超えたら DOM 経路をあきらめる(呼び出し側は従来どおり
@@ -157,12 +179,83 @@ enum InAppWebViewDOM {
         }
     }
 
+    /// 次に挿入してよい長さ(`WebViewDOM.typingRoomJavaScript`)。答えが無い・読めない WebView は 0 = 残り全部。main から呼ばない
+    static func typingRoom(webView: WKWebView, starts: Bool) -> Int {
+        guard !disabled else { return 0 }
+        return awaitAnswer { answer in
+            webView.callAsyncJavaScript(WebViewDOM.typingRoomJavaScript, arguments: ["starts": starts], in: nil, in: .defaultClient,
+                                        completionHandler: answer)
+        }.flatMap(Int.init) ?? 0
+    }
+
+    /// 続きの入力で WebKit がページを先頭へ動かしうるか = 送ってあるページで、焦点が欄から欄へ移った。最後の1片を入れる前に呼ぶ。
+    /// 焦点が移り終えた後の挿入で次の欄へ進むと、WebKit がページを先頭へ動かす(人の打鍵と XCUITest では動かない。間の JS の有無・
+    /// 待ちの長さによらず、焦点が移る前に続けて入れたときだけ起きない = iOS 27.3 で実測)
+    static func mayJumpToTop(webView: WKWebView, from before: CGPoint) -> Bool {
+        guard !disabled else { return false }
+        let top = DispatchQueue.main.sync { -webView.scrollView.adjustedContentInset.top }
+        return WebViewDOM.jumpedToTop(from: before.y, to: top, top: top) && evaluate(webView, { WebViewDOM.typedAcrossFieldsJavaScript }) == "yes"
+    }
+
+    /// `mayJumpToTop` の入力の後、ページが先頭へ動いて焦点の欄が見えなくなっていれば、入れる前の位置へ戻す。
+    /// 先頭でない位置はページが自分で送った先(結果・エラーの見出し)なので触らない
+    static func keepTypedFieldOnScreen(webView: WKWebView, from before: CGPoint) {
+        let jumped = DispatchQueue.main.sync {
+            let scroller = webView.scrollView
+            return WebViewDOM.jumpedToTop(from: before.y, to: scroller.contentOffset.y, top: -scroller.adjustedContentInset.top)
+        }
+        guard !disabled, jumped, evaluate(webView, { WebViewDOM.focusedFieldShownJavaScript }) == "hidden" else { return }
+        DispatchQueue.main.sync { webView.scrollView.setContentOffset(before, animated: false) }
+        // ページが新しい位置を知るまで(次の読みが前の位置で答えない)。上限 = 60fps の約12枚
+        for _ in 0..<12 where evaluate(webView, { WebViewDOM.focusedFieldShownJavaScript }) == "hidden" { Thread.sleep(forTimeInterval: 1.0 / 60) }
+    }
+
+    /// 焦点が打った欄か、その続きの欄に残っているか。答えが無いとき(ページが替わった・塞がっている)は false
+    static func isFocusOnLastTypedField(webView: WKWebView) -> Bool {
+        !disabled && evaluate(webView, { WebViewDOM.focusOnLastTypedFieldJavaScript }) == "yes"
+    }
+
+    /// 焦点の欄のカーソルを末尾へ寄せる。寄せ終わるまで待つ(挿入より後に届くと、続きの文字の位置まで動かす)
+    static func moveCursorToEnd(webView: WKWebView) {
+        if !disabled { _ = evaluate(webView, { WebViewDOM.moveCursorToEndJavaScript }) }
+    }
+
+    /// 分かれた欄へ入れた文字の一部をページが捨てたか(`WebViewDOM.droppedText`)。答えが無いときは false
+    static func droppedText(webView: WKWebView, typed: String) -> Bool {
+        guard !disabled, let fields = evaluate(webView, { WebViewDOM.typedFieldsJavaScript }) else { return false }
+        return WebViewDOM.droppedText(typed: typed, heldIn: fields)
+    }
+
+    /// 改行キーの耳を外す。答えは待たない(ページは頼んだ順に処理する)
+    static func stopWatchingReturn(webView: WKWebView) {
+        DispatchQueue.main.async {
+            webView.evaluateJavaScript(WebViewDOM.stopWatchingReturnJavaScript, in: nil, in: .defaultClient, completionHandler: nil)
+        }
+    }
+
+    /// 改行キーの扱いを見る耳を付けられたか
+    static func watchReturn(webView: WKWebView) -> Bool {
+        !disabled && evaluate(webView, { WebViewDOM.watchReturnJavaScript }) == "watching"
+    }
+
+    /// 改行キーの後の答え(`WebViewDOM.returnOutcomeJavaScript`)。nil = 答えが返らない(alert の表示中など)
+    static func returnOutcome(webView: WKWebView, by deadline: Date) -> String? {
+        evaluate(webView, by: min(.now() + evaluationTimeout, .now() + max(0.1, deadline.timeIntervalSinceNow)), { WebViewDOM.returnOutcomeJavaScript })
+    }
+
     /// 1往復で文字列を受け取る(スレッド契約は capture と同じ)
     private static func evaluate(_ webView: WKWebView, by limit: DispatchTime? = nil, _ script: @escaping () -> String) -> String? {
+        awaitAnswer(by: limit) { answer in
+            webView.evaluateJavaScript(script(), in: nil, in: WKContentWorld.defaultClient, completionHandler: answer)
+        }
+    }
+
+    private static func awaitAnswer(by limit: DispatchTime? = nil,
+                                    _ ask: @escaping @MainActor (@escaping (Result<Any, Error>) -> Void) -> Void) -> String? {
         precondition(!Thread.isMainThread, "must not be called on main (deadlocks waiting for evaluateJavaScript)")
         let semaphore = DispatchSemaphore(value: 0), box = AnswerBox()
         DispatchQueue.main.async {
-            webView.evaluateJavaScript(script(), in: nil, in: WKContentWorld.defaultClient) { result in
+            ask { result in
                 if case .success(let value) = result { box.set(value as? String) }
                 semaphore.signal()
             }
@@ -192,7 +285,7 @@ enum InAppWebViewDOM {
             // readyState だけ complete を返すため、ここで弾かないと「中身ゼロの WebView」を
             // 読めたことにしてしまう(ホストは委譲もリトライもしなくなる。2026-07-29 実測)
             guard !webView.isLoading else {
-                box.set(.failure(.loading))
+                box.set(.failure(.loading), of: webView)
                 semaphore.signal()
                 return
             }
@@ -208,15 +301,16 @@ enum InAppWebViewDOM {
                       // ネイティブ側の isLoading と両方見ないと空の DOM を「読めた」と誤判定する
                       payload.readyState == "complete"
                 else {
-                    box.set(.failure(.notReadable))
+                    box.set(.failure(.notReadable), of: webView)
                     return
                 }
                 box.set(.success(build(payload: payload, viewport: viewport,
-                                       webView: webView, screen: screen)))
+                                       webView: webView, screen: screen)), of: webView)
             }
         }
 
         guard semaphore.wait(timeout: .now() + evaluationTimeout) == .success else {
+            box.giveUp(on: webView)
             return .failure(.evaluationTimedOut)
         }
         return box.get()

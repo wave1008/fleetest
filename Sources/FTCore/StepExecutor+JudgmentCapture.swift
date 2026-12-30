@@ -8,6 +8,13 @@ import Foundation
 
 extension StepExecutor {
 
+    /// 判定の絵が撮れていないか。撮れていなければ注記を残す = 呼び手は判定せずに抜ける(赤の根拠にも緑の根拠にもしない)
+    func shotIsMissing(_ shot: Data) -> Bool {
+        guard shot.isEmpty else { return false }
+        noteCodesThisStep.insert(.screenshotUnreadable)
+        return true
+    }
+
     /// 画像判定の絵。keyboardShown は判定に使う木の `KeyboardWait.isShown`。
     /// 呼び手が撮影を計時するなら、照会の時間を二重に数えないよう `judgmentUsesWholeScreen` → `judgmentCapture` に分けて呼ぶ
     func judgmentScreenshot(keyboardShown: Bool, alwaysWholeScreen: Bool = false,
@@ -57,7 +64,15 @@ extension StepExecutor {
             // 合否は変えない。in-app の絵にはキーボード・システムアラートが写らない事実だけ残す
             noteCodesThisStep.insert(.judgmentCaptureFellBack)
         }
-        let raw = try await driver.screenshot()
+        let raw: Data
+        do {
+            raw = try await driver.screenshot()
+        } catch is UnreadableScreenshot {
+            // 絵が無いことは赤の根拠にも緑の根拠にもならない = 空のまま返し、各判定の「読めない」の扱いに任せる(注記を残す)
+            noteCodesThisStep.insert(.screenshotUnreadable)
+            lastJudgmentCapture = nil
+            return (Data(), false)
+        }
         let shot = ImageDownscale.displayOrientedPNG(png: raw) ?? raw
         lastJudgmentCapture = (shot, !primaryCaptureOmitsSystemUI)
         return (shot, false)

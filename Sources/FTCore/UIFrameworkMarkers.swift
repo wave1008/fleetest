@@ -77,6 +77,24 @@ public enum ScrollDelegateNotification {
     }
 }
 
+/// in-app の contentOffset 経路で送らず、XCUITest の本物の指へ回す SwiftUI の `ScrollView` か。
+/// SwiftUI は指の払いで `scrollPosition(id:)` 等の状態を更新し、contentOffset を書いただけでは画面だけが進んでアプリの状態が前のまま残る
+/// (内部 delegate への通知は合成しない = `ScrollDelegateNotification`)。
+/// **`isPagingEnabled` だけ**(縦横とも): 吸着の作りのうち `.paging` は isPagingEnabled に出るが、`.viewAligned`・独自の
+/// ScrollTargetBehavior・普通の横の列は UIScrollView から見分けられない。全部を指へ回すと、慣性で1本の量が見える幅を超え、
+/// 所要も数倍になる(1ページで止まるページャではどちらも起きない)。回さない形は状態が残りうる(user-docs は flick を案内する)。
+/// `TabView(.page)`・`List` は別のクラスで、対象にしない
+public enum SwiftUIScrollFinger {
+    static let scrollViewClassSuffix = "HostingScrollView"
+    static let kvoPrefix = "NSKVONotifying_"
+
+    public static func isRequired(scrollViewClassName: String, isPagingEnabled: Bool) -> Bool {
+        let name = scrollViewClassName.hasPrefix(kvoPrefix) ? String(scrollViewClassName.dropFirst(kvoPrefix.count)) : scrollViewClassName
+        return isPagingEnabled && name.hasSuffix(scrollViewClassSuffix)
+            && ScrollDelegateNotification.swiftUIClassPrefixes.contains(where: name.hasPrefix)
+    }
+}
+
 public enum UIFrameworkMarkers {
     /// 規則の版。**目印・順序を変えたら上げる**(台帳の控えは版が違えば使わない = 古い規則の答えを返さない)
     public static let rulesVersion = 2

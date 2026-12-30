@@ -38,6 +38,19 @@ final class SetTextRefusedHintJavaSyncTests: XCTestCase {
                 + " whether the text reached the field is unknown"), "")
     }
 
+    /// 欄が書き込みを受け付けていない失敗には「ref なしで打ち直せ」を付けない(ref なしにも同じ門がある)。ほかの拒否には付ける
+    func testNoRetryAdviceWhenTheFieldOffersNoWrite() throws {
+        let java = try String(contentsOf: repoRoot.appendingPathComponent(
+            "AndroidRunner/src/com/example/ftbridge/UnofferedSetText.java"), encoding: .utf8)
+        XCTAssertTrue(java.contains(MCPServer.setTextNotOfferedMarker))
+        let head = MCPServer.setTextRefusalMarker
+        XCTAssertEqual(MCPServer.setTextRefusedHint(
+            tool: "ft_type", args: ["ref": 16],
+            message: "\(head) (the app offers no way to set this field's text right now \(MCPServer.setTextNotOfferedMarker))"), "")
+        XCTAssertTrue(MCPServer.setTextRefusedHint(
+            tool: "ft_type", args: ["ref": 16], message: "\(head) (ACTION_SET_TEXT refused)").contains("WITHOUT ref"))
+    }
+
     func testMaskedShortfallWarning() {
         XCTAssertNotNil(MCPServer.maskedShortfallWarning(held: 4, atLeast: 6))
         XCTAssertNil(MCPServer.maskedShortfallWarning(held: 6, atLeast: 6))

@@ -1558,6 +1558,14 @@ final class RemoteDispatchTests: XCTestCase {
             "failed [crop: /L/TestProjects/P/reports/occlusion/o.png] end")
     }
 
+    /// JSON の中の改行(`\\n` の2文字)の直後のパスは、直前の語と改行を残して置き換える。相対の記録も回収先へ向ける
+    func testCollectedReportTextKeepsTheWordBeforeAnEscapedNewline() {
+        let stamp = "20261118-111112-22108", tail = ".fleetest/dispatch/20261118-111112-22108/reports/a.md"
+        for (text, expected) in [(#"{"error":"see\n/r/\#(tail)"}"#, #"{"error":"see\n/L/reports/a.md"}"#), ("\"\(tail)\"", "\"/L/reports/a.md\"")] {
+            XCTAssertEqual(RemoteReportLink.rewriteCollectedReportText(text, stamp: stamp, localReportsDir: "/L/reports"), expected)
+        }
+    }
+
     func testCollectedReportTextOfAnotherStampIsLeftAlone() {
         let text = "[crop: /r/.fleetest/dispatch/20261118-999999-1/reports/occlusion/o.png]"
         XCTAssertEqual(

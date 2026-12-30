@@ -57,6 +57,12 @@ public enum FrontModalWatch {
         return Cover(kind: .surface(type: ElementInfo.normalizedType(surface.type), frame: surface.frame))
     }
 
+    /// 前後の木の両方で前面に覆いがあれば、前の木の覆いを返す(`after` = nil は撃たなかった回 = 前の木だけで言う)
+    public static func stillInFront(before: SnapshotResponse, after: SnapshotResponse?, isAndroid: Bool) -> Cover? {
+        if let after, cover(before: after, isAndroid: isAndroid) == nil { return nil }
+        return cover(before: before, isAndroid: isAndroid)
+    }
+
     /// 前面の覆い(`cover`)が送った後の木(`after`)で閉じたと言えるか。前後でアプリが替わった(`sessionBundleID` が両方あって違う)・
     /// 後の木が空のときは言わない。**閉じたと言うのは、覆いの裏の要素が木に戻ったときだけ**(申告のある形の証拠は `modalGone`)
     public static func gone(_ cover: Cover, before: SnapshotResponse, after: SnapshotResponse) -> Bool {

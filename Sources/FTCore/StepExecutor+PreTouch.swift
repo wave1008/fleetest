@@ -168,8 +168,17 @@ extension StepExecutor {
     /// 渡さない・言えない形は向きを言わない)
     /// 戻り値は「事実の文(あれば。先頭に空白・末尾に句点)+ 対処の行(`FailureTextLayout.remedyLine`)」。呼び手は1行目の事実の後ろへ
     /// そのまま連結し、これを**最後**に置く(この後ろへ事実を足すなら `FailureTextLayout.addingToFact`)
-    static func uncoverRemedy(cover: String, step: FlowStep?, searchMovedContent: Bool = true,
+    /// `coverType` = 覆いの型。画面に据え付けのバーは閉じられず、`scroll:` も効かない(探索は木に居る対象をその場で「見つかった」にする)ので、
+    /// 前の手で送る案内だけにする
+    static func uncoverRemedy(cover: String, coverType: String? = nil, step: FlowStep?, searchMovedContent: Bool = true,
                               placement: (target: FTRect, cover: FTRect, screen: FTRect)? = nil) -> String {
+        if let coverType, let scroll = Self.scrollClearOfFixedBar[coverType] {
+            let fact = step?.direction == nil ? "" : searchMovedContent
+                ? " Scrolling in the step's scroll: direction did not bring the target out."
+                : " The search never moved the content, so the target is where it was."
+            return fact + FailureTextLayout.remedyLine("\(cover) is a fixed bar, so scroll the list before this step (\(scroll)) until"
+                + " the target is clear of it; if the soft keyboard is up, close it first (hideKeyboard()) to leave room for the target")
+        }
         let close = "If \(cover) is part of a sheet or panel, close or collapse it first"
         func layout(_ fact: String, _ remedy: String) -> String {
             (fact.isEmpty ? "" : " " + fact) + FailureTextLayout.remedyLine(remedy)
@@ -197,9 +206,14 @@ extension StepExecutor {
             }
         }
         if StepActionTraits.coveredTouchAcceptsScroll(step.action) { return layout("", close + "; otherwise add scroll: so the target is scrolled clear of it") }
+        // type・clearInput は `scroll:` を受けるが、その探索はシート・パネルの覆いの下で見つかったにして止まる(`searchTouchBlock`)= 足せとは言わない
         return layout("", close + "; otherwise scroll the list before this step (scrollUp() / scrollDown()) until the target is clear of it"
-            + " — this command has no scroll: argument")
+            + (StepActionTraits.acceptsScrollArgument(step.action) ? "" : " — this command has no scroll: argument"))
     }
+
+    /// 据え付けのバーの型と、中身をその外へ出す手(ナビゲーションバーの下に入った中身は下へ、タブバーの下なら上へ動かす)。
+    /// `toolbar` は上端にも下端にも置かれるので両方を言う
+    static let scrollClearOfFixedBar = ["navigationBar": "scrollUp()", "tabBar": "scrollDown()", "toolbar": "scrollUp() / scrollDown()"]
 
     func buriedOutsideContainerRefusal(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) -> String? {
         // 判定は探索の「見つかった」・最初に掴む一致と同じ `TapTargetGeometry.touchBlock`(1か所)。撃つ前に断る形:
@@ -216,8 +230,9 @@ extension StepExecutor {
             return head + " Scrolling in the written direction did not bring it out."
                 + FailureTextLayout.remedyLine("Scroll the other way, or point at an element that is not hidden")
         }
-        // `scroll:` を受けるのは tap と hold だけ(doubleTap・ドラッグ・swipeElementToElement 等は引数が無い = 先に送る手を案内する)
-        if StepActionTraits.coveredTouchAcceptsScroll(step.action) {
+        // `scroll:` を受ける操作だけ(doubleTap・ドラッグ・swipeElementToElement 等は引数が無い = 先に送る手を案内する)。
+        // この覆い(`touchBlock`)は探索がどの操作でも避けるので、type・clearInput にも足せと言える
+        if StepActionTraits.acceptsScrollArgument(step.action) {
             return head + FailureTextLayout.remedyLine("Add scroll: \(block.scroll) so the list is scrolled until the target comes out")
         }
         let call = [".up": "scrollUp()", ".down": "scrollDown()", ".left": "scrollLeft()", ".right": "scrollRight()"][block.scroll]
@@ -245,6 +260,11 @@ extension StepExecutor {
             return .refuse(Self.clippedOffTreeRefusal(step, verb: "touch"))
         }
         guard let point = TapTargetGeometry.hitPointAwayFromCentre(detail, target: element, in: snapshot.elements) else { return nil }
+        guard TapTargetGeometry.isPointOnScreen(x: point.x, y: point.y, screen: snapshot.screen) else {
+            return .refuse("did not touch \(step.locatorSummary): the point XCUITest reports as touchable"
+                + " (\(Int(saturating: point.x.rounded())), \(Int(saturating: point.y.rounded()))) is outside the screen (nothing was touched)."
+                + FailureTextLayout.remedyLine("Bring it into view first (scroll: / scrollTo)"))
+        }
         return .part(FTRect(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1),
                      note: "touched the part of the target that XCUITest reports as touchable (its centre may be cut off"
                         + " on screen by an area that is not in the tree)")
@@ -264,7 +284,8 @@ extension StepExecutor {
         let detail: HitTestDetail
         if let known { detail = known } else { detail = await driver.hitTestWithPoint(query: HitTestQuery(element)) }
         guard let point = TapTargetGeometry.hitPointClearOfCovers(detail, target: element, covers: avoid.map(\.frame),
-                                                                   in: snapshot.elements) else { return nil }
+                                                                   in: snapshot.elements),
+              TapTargetGeometry.isPointOnScreen(x: point.x, y: point.y, screen: snapshot.screen) else { return nil }
         // 聞くのは主が in-app で主の木で解決した回だけ(XCUITest の木の ref を in-app の答えで引かない。xcuitest モードは答えない)。
         // ref は `snapshot`(直前に撮った木)の番号 = 間に木を撮らないこと。答えが揃っていて対象に届かないなら点を使わない
         var facts = ["point": "\(point.x),\(point.y)", "target": "\(element.ref)",
@@ -346,7 +367,7 @@ extension StepExecutor {
     /// 見つけうる = 「逆へ送れ」とは言わない)
     static func clippedOffTreeRefusal(_ step: FlowStep, verb: String) -> String {
         let scroll: String
-        if step.direction == nil, StepActionTraits.coveredTouchAcceptsScroll(step.action) {
+        if step.direction == nil, StepActionTraits.acceptsScrollArgument(step.action) {
             scroll = "add scroll: in the direction the list continues (for example scroll: .down)"
         } else {
             scroll = "scroll that list before this step (for example scrollDown()) until the target is shown"
@@ -447,6 +468,7 @@ extension StepExecutor {
     }
 
     func coveredTouchPlan(_ element: ElementInfo, in snapshot: SnapshotResponse, step: FlowStep) async -> CoveredTouchPlan {
+        realTouchElsewhereThisStep = nil
         if let message = buriedOutsideContainerRefusal(element, in: snapshot, step: step) {
             await traceOuterClipReread(element, in: snapshot, step: step)
             return .refuse(message)
@@ -488,7 +510,7 @@ extension StepExecutor {
                 let name = TapTargetGeometry.describe(over)
                 return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name), which the app reports is drawn"
                     + " in front of it, so a touch would land on \(name) (nothing was touched)."
-                    + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                    + Self.uncoverRemedy(cover: name, coverType: over.type, step: step, searchMovedContent: searchMovedContentThisStep,
                                          placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen)))
             }
             if case .overlayCovering(let over)? = kindResult.kind {
@@ -519,7 +541,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched)."
-                            + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                            + Self.uncoverRemedy(cover: name, coverType: landed.type, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                 }
                 if hit == .hittable(false) {
@@ -533,7 +555,7 @@ extension StepExecutor {
                             + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)
                             // scroll: は勧めない: 塗り順の無い木の探索は当たり判定を見ないので、足しても同じ断りになる
                             // (例外は画面の端を越えた対象 = 探索の見切れの寄せで画面へ出る。`screenEdgeOverrunSentence`)
-                            + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                            + Self.uncoverRemedy(cover: name, coverType: cover.type, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
@@ -575,7 +597,7 @@ extension StepExecutor {
                         return .refuse("did not touch \(step.locatorSummary): the platform reports it cannot be hit at its position, where"
                             + " \(name) overlaps its centre — it is covered, or not drawn there at all (nothing was touched)."
                             + Self.screenEdgeOverrunSentence(element, screen: snapshot.screen, step: step)
-                            + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                            + Self.uncoverRemedy(cover: name, coverType: overlapping.type, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                     noteCodesThisStep.insert(.touchReachesTargetDespiteHitTest)
                 }
@@ -629,11 +651,12 @@ extension StepExecutor {
                                                            refs: [element.ref] + asked.map(\.ref))
                 if let landed = TapTargetGeometry.touchLandsOnUnrelatedElement(
                     lands, target: element.ref, centre: (x: element.frame.centerX, y: element.frame.centerY), asked: asked) {
-                    let name = TapTargetGeometry.describe(TapTargetGeometry.landedNameTarget(
-                        lands, asked: asked, centre: (x: element.frame.centerX, y: element.frame.centerY), decided: landed))
+                    let named = TapTargetGeometry.landedNameTarget(
+                        lands, asked: asked, centre: (x: element.frame.centerX, y: element.frame.centerY), decided: landed)
+                    let name = TapTargetGeometry.describe(named)
                     return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                         + " \(name), not on the target, so a touch would press that instead (nothing was touched)."
-                        + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                        + Self.uncoverRemedy(cover: name, coverType: named.type, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                 }
                 // 聞いた相手に届かず AX の当たり判定が別の枝の要素を答えたら、その要素だけを1回聞き直し、届くと言えれば断る(畳んだシートのグラバー)
                 if let other = TapTargetGeometry.axHitToConfirm(lands, target: element, in: snapshot.elements) {
@@ -641,12 +664,17 @@ extension StepExecutor {
                                                         refs: [element.ref, other.ref])
                     if let landed = TapTargetGeometry.touchLandsOnUnrelatedElement(
                         again, target: element.ref, centre: (x: element.frame.centerX, y: element.frame.centerY), asked: [other]) {
-                        let name = TapTargetGeometry.describe(TapTargetGeometry.landedNameTarget(
-                            again, asked: [other], centre: (x: element.frame.centerX, y: element.frame.centerY), decided: landed))
+                        let named = TapTargetGeometry.landedNameTarget(
+                            again, asked: [other], centre: (x: element.frame.centerX, y: element.frame.centerY), decided: landed)
+                        let name = TapTargetGeometry.describe(named)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at its position lands on"
                             + " \(name), not on the target, so a touch would press that instead (nothing was touched)."
-                            + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                            + Self.uncoverRemedy(cover: name, coverType: named.type, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
+                }
+                if let landed = TapTargetGeometry.touchLandsOnElementAtCentre(
+                    lands, target: element.ref, centre: (x: element.frame.centerX, y: element.frame.centerY), asked: asked) {
+                    realTouchElsewhereThisStep = (element.ref, TapTargetGeometry.describe(landed))
                 }
                 if suspect == nil,
                    let other = TapTargetGeometry.axHitElsewhere(target: element, in: snapshot.elements, axHit: lands?.axHit),
@@ -675,7 +703,7 @@ extension StepExecutor {
                         let name = TapTargetGeometry.describe(landed)
                         return .refuse("did not touch \(step.locatorSummary): the app's hit test says a touch at the part of it not covered by"
                             + " \(TapTargetGeometry.describe(over)) lands on \(name), not on the target, so a touch would press that instead"
-                            + " (nothing was touched)." + Self.uncoverRemedy(cover: name, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
+                            + " (nothing was touched)." + Self.uncoverRemedy(cover: name, coverType: landed.type, step: StepActionTraits.hitTestRemedyStep(step), searchMovedContent: searchMovedContentThisStep))
                     }
                 }
             }
@@ -687,7 +715,7 @@ extension StepExecutor {
             return .refuse("did not touch \(step.locatorSummary): its centre is covered by \(name),"
                 + " and only \(n(visible)) of the target is left uncovered by what is in front of it"
                 + " (the minimum is \(n(floor)), in the snapshot's units), so a touch would land on \(name)"
-                + " (nothing was touched)." + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                + " (nothing was touched)." + Self.uncoverRemedy(cover: name, coverType: over.type, step: step, searchMovedContent: searchMovedContentThisStep,
                                                                    placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen)))
         }
     }
@@ -715,7 +743,7 @@ extension StepExecutor {
             let name = TapTargetGeometry.describe(over)
             return "did not \(verb) \(step.locatorSummary): its centre is covered by \(name), which the app reports is drawn in"
                 + " front of it, and the field is operated through its centre, so the touch would land on \(name) (nothing was \(verb == "clear" ? "cleared" : "typed"))."
-                + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                + Self.uncoverRemedy(cover: name, coverType: over.type, step: step, searchMovedContent: searchMovedContentThisStep,
                                      placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen))
         case .refuse(let message): return message
         case .part:
@@ -725,7 +753,7 @@ extension StepExecutor {
             let name = TapTargetGeometry.describe(over)
             return "did not \(verb) \(step.locatorSummary): its centre is covered by \(name), and the field is operated through"
                 + " its centre, so the touch would land on \(name) (nothing was \(verb == "clear" ? "cleared" : "typed"))."
-                + Self.uncoverRemedy(cover: name, step: step, searchMovedContent: searchMovedContentThisStep,
+                + Self.uncoverRemedy(cover: name, coverType: over.type, step: step, searchMovedContent: searchMovedContentThisStep,
                                      placement: (element.frame, CoverClearAdvice.coveringFrame(of: over, target: element, in: snapshot.elements), snapshot.screen))
         }
     }
@@ -844,8 +872,14 @@ extension StepExecutor {
     }
 
     /// doubleTap の撃つ前の注記(tap と同じ内容。MCP の ft_double_tap も同じ。片方だけ黙ると判断が食い違う)
-    func doubleTapAdvisoryResult(_ element: ElementInfo, in snapshot: SnapshotResponse) async -> TapTargetGeometry.OcclusionAdvisory {
-        await resolvingPaintOrder(snapshot, fetch: true, { naming in TapTargetGeometry.advisoryResult(
+    /// `centreTouched` = 枠の中心を叩くか。覆われていない部分を叩く回は、中心の覆いの注記(「覆いに当たったかもしれない」)を言わない
+    func doubleTapAdvisoryResult(_ element: ElementInfo, in snapshot: SnapshotResponse, centreTouched: Bool) async -> TapTargetGeometry.OcclusionAdvisory {
+        guard centreTouched else {
+            let keyboard = KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen)
+            return .init(text: keyboard.advisory(for: element) ?? OverlayWindowOcclusion.forNote(snapshot).advisory(for: element)
+                            ?? TapTargetGeometry.disabledAdvisory(for: element), namingSuppressed: false)
+        }
+        return await resolvingPaintOrder(snapshot, fetch: true, { naming in TapTargetGeometry.advisoryResult(
             for: element, in: snapshot.elements, screen: snapshot.screen,
             keyboardOcclusion: KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements, screen: snapshot.screen),
             overlayWindows: OverlayWindowOcclusion.forNote(snapshot),

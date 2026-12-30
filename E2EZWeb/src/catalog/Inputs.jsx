@@ -208,6 +208,26 @@ function Codes({ report }) {
   );
 }
 
+// 1けた打つと 0.3 秒後に次の欄へ進む(それまで満杯の欄に焦点が残る)
+function LateCodes({ report }) {
+  const boxes = useRef([]);
+  return (
+    <Section title="遅れて進む番号">
+      <p className="in-name">受付番号(4けた)</p>
+      <div className="in-code">
+        {[0, 1, 2, 3].map((i) => (
+          <input key={i} id={`in_slow_${i + 1}`} ref={(el) => { boxes.current[i] = el; }} type="text" inputMode="numeric" autoComplete="off" maxLength="1"
+            onChange={(e) => {
+              if (e.target.value && i < 3) setTimeout(() => boxes.current[i + 1]?.focus(), 300);
+              report(`slow:${boxes.current.map((el) => el.value).join("")}`);
+            }}
+            {...(PLAIN ? {} : { "aria-label": `受付番号の${i + 1}けた目` })} />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 const half = (v) => v.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 function Format({ report }) {
   const [card, setCard] = useState("");
@@ -342,7 +362,7 @@ function Files({ report }) {
 export function Inputs({ report }) {
   return (
     <div className="in-page">
-      {[Basic, Search, Password, Text, Floating, Units, Codes, Format, Suggest, States, Coupon, Files, Late].map((Part, i) => <Part key={i} report={report} />)}
+      {[Basic, Search, Password, Text, Floating, Units, Codes, Format, Suggest, States, Coupon, Files, Late, LateCodes].map((Part, i) => <Part key={i} report={report} />)}
     </div>
   );
 }

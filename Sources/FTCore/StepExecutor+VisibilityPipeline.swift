@@ -230,7 +230,7 @@ extension StepExecutor {
     private func applyFirstFrameGate(_ gate: FirstFrameGateUse, _ evidence: VisibilityEvidence) {
         guard case .consume(let visible, let sd) = gate else { return }
         consumeFirstFrameGate(visible: visible, sd: sd, screenshot: evidence.screenshot,
-                              element: evidence.element, screen: evidence.screen)
+                              element: evidence.element, elements: evidence.elements, screen: evidence.screen)
     }
 
     /// 注記は最後の判定に合わせる(待ちの途中で一度だけ読めなかった回が、後で読めて緑になったら外す)。V4 を通った出口だけ
@@ -442,6 +442,7 @@ extension StepExecutor {
                     }
             }
             guard unexplained.isEmpty else {
+                if !forVerification, let cover = await coverReadInItsOwnFrame(candidates, target: target, shot: shot, screen: screen) { return cover }
                 trace(.coverDrawnCheck, ["reason": "unexplained-line", "lines": reading.lines.joined(separator: " | "),
                                          "target": StepTraceFormat.rect(target.frame),
                                          "window": window.map(StepTraceFormat.rect) ?? "none"])
@@ -453,10 +454,40 @@ extension StepExecutor {
                 trace(.coverDrawnCheck, ["reason": "cover-text-readable", "lines": reading.lines.joined(separator: " | "),
                                          "target": StepTraceFormat.rect(target.frame), "cover": StepTraceFormat.rect(drawn.element.frame)])
             } else {
+                if !forVerification, let cover = await coverReadInItsOwnFrame(candidates, target: target, shot: shot, screen: screen) { return cover }
                 trace(.coverDrawnCheck, ["reason": "no-cover-text-readable"])
             }
             return drawn
         }
+    }
+
+    /// 対象の枠の読みでは決まらなかった回だけ、同じ絵で候補の枠を読み直す(大きい文字で、覆いの文字が対象の枠から下へはみ出して切れる形)。
+    /// 手前と言う条件は `VerificationCover.isDrawnInFront`。検証(V3)では読まない = 待ちの周ごとに読みが増える
+    private func coverReadInItsOwnFrame(_ candidates: [(element: ElementInfo, text: String)], target: ElementInfo, shot: Data,
+                                        screen: FTRect) async -> (element: ElementInfo, text: String)? {
+        let covers = candidates.map { (text: $0.text, frame: $0.element.frame) }
+        let targetFrame = target.frame
+        let budget = RegionText.occlusionBudget, deadline = ContinuousClock().now + budget
+        let outcome = await RegionText.countingAbandoned(budget: budget) { () async -> (index: Int, lines: [String])? in
+            for (index, cover) in covers.enumerated() {
+                // 諦められた後に残りの候補まで読み続けない
+                guard ContinuousClock().now < deadline else { return nil }
+                guard let located = await RegionText.locateLink(linkText: cover.text, pngData: shot, frame: cover.frame, screen: screen,
+                                                                elementTexts: [cover.text]),
+                      VerificationCover.isDrawnInFront(coverText: cover.text, cover: cover.frame, target: targetFrame,
+                                                       lines: located.lines, textCentre: located.point) else { continue }
+                return (index, located.lines)
+            }
+            return nil
+        }
+        guard case .value(let found) = outcome else {
+            noteCodesThisStep.insert(.coverReadBudgetExhausted)
+            return nil
+        }
+        guard let found else { return nil }
+        trace(.coverDrawnCheck, ["reason": "cover-text-readable-in-cover-frame", "lines": found.lines.joined(separator: " | "),
+                                 "target": StepTraceFormat.rect(targetFrame), "cover": StepTraceFormat.rect(covers[found.index].frame)])
+        return candidates[found.index]
     }
 
     /// V4 文字の子を持たない行(iOS の in-app の木のセル)は、その枠で読ませて見えていなければ赤(`OcclusionEligibility.isLabelledRowWithoutText`)。
@@ -560,6 +591,8 @@ extension StepExecutor {
         let expectedText = e.expectedText
         let keyboardShown = e.keyboardShown
         let captured = try await guardScreenshot(keyboardShown: keyboardShown, phase: &phase)
+        // 撮れなかった絵は判定も基準の記録もしない(空どうしは「同じ絵」なので、木が動くと古い絵に見える)
+        if shotIsMissing(captured.data) { return .pass(.keep) }
         var screenshot = captured.data
         if captured.freshlyCaptured {
             // **両方の判定を同じ元の baseline に対して行う**(2回目の判定を1回目の record に対して
@@ -575,6 +608,7 @@ extension StepExecutor {
             if isStale {
                 invalidateScreenshotCache()
                 let retaken = try await guardScreenshot(keyboardShown: keyboardShown, phase: &phase)
+                if shotIsMissing(retaken.data) { return .pass(.keep) }
                 let (record2, stillStale) = StaleFrameDetector.judge(
                     png: retaken.data, elements: elements, treeSource: e.treeSource, previous: baseline)
                 storeGuardFrame(record2, elements: elements, treeSource: e.treeSource, label: "visibility " + lastGuardShotSource)
@@ -615,6 +649,7 @@ extension StepExecutor {
         if StaleFrameDetector.isKnownStale(png: screenshot, knownStaleImageHash: knownStaleGuardImageHash) {
             invalidateScreenshotCache()
             let retaken = try await guardScreenshot(keyboardShown: e.keyboardShown, phase: &phase)
+            if shotIsMissing(retaken.data) { return .pass(.keep) }
             if StaleFrameDetector.isKnownStale(png: retaken.data, knownStaleImageHash: knownStaleGuardImageHash) {
                 let rescue = await staleFrameShowsExpectedText(retaken.data, expectedText: expectedText,
                                                                element: element, screen: screen, phase: &phase)
@@ -1273,15 +1308,19 @@ extension StepExecutor {
     }
 
     /// launch 直後の一度きりの門(DS-24.4)。**呼ぶのは `applyFirstFrameGate` だけ**。FM の判定と OCR だけの判定の両方が
-    /// 判定を出した回に消費する —— 片方だけにすると、FM が答えない run で launch storyboard を覆いと読む
+    /// 判定を出した回に消費する —— 片方だけにすると、FM が答えない run で launch storyboard を覆いと読む。
+    /// 切り抜きが無地でも、画面のほかの文字が描けていれば起動画面と数えない(門は V12・V16 の緑では閉じず、起動のずっと後まで開いている)。
+    /// 描けているか言えない画面(文字の要素が少ない)は起動画面の側に倒す = 猶予を残す
     private func consumeFirstFrameGate(visible: Bool, sd: Double?, screenshot: Data,
-                                       element: ElementInfo, screen: FTRect) {
+                                       element: ElementInfo, elements: [ElementInfo], screen: FTRect) {
         guard firstFrameGatePending else { return }
         firstFrameGatePending = false
         if !visible,
            let blank = sd ?? RegionInk.luminanceStdDev(pngData: screenshot,
                                                         frame: element.frame, screen: screen),
-           blank < Self.firstFrameBlankStdDevCeiling {
+           blank < Self.firstFrameBlankStdDevCeiling,
+           RenderCollapse.mostTextIsDrawn(pngData: screenshot, elements: elements, screen: screen, keyboard: guardKeyboardFrame,
+                                          inkThreshold: occlusionInkThreshold, minimum: RenderCollapse.minimumTextElements) != true {
             firstFrameBlankObserved = true
         }
     }

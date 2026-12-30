@@ -10,8 +10,15 @@ struct TypedTextMemory {
     /// 直前の type が入れた欄(分かったときだけ)
     private var previousField: ElementInfo?
     private var fieldAtStart: ElementInfo?
-    /// このステップの replace の消去が相手にした焦点の欄(消す直前の読み)
+    /// このステップの replace の消去が相手にした焦点の欄(消す直前の読み。木が焦点を出さない構成ではブリッジの申告)
     var clearedField: ElementInfo?
+
+    /// 木から焦点の欄が分からなかった回だけ、ブリッジの申告で埋める(枠は受け口のもの)
+    mutating func adopt(_ report: ClearedFieldReport?) {
+        guard clearedField == nil, let report else { return }
+        clearedField = ElementInfo(ref: 0, type: "textField", identifier: nil, label: nil, value: report.text, placeholder: nil,
+                                   enabled: true, frame: report.frame, depth: 0, focused: true)
+    }
 
     /// hideKeyboard は焦点を動かさない・掴むだけの手は画面に触らない = 捨てない(`lastTypedField` と同じ規則)
     mutating func beginStep(action: String, grabsOnly: Bool) {
@@ -41,7 +48,26 @@ struct TypedTextMemory {
     }
 }
 
+/// 消去の応答の申告(`OKResponse.clearedField`)を、包むドライバを通さずに呼び手へ渡す口。束ねていない呼び手では何もしない。
+/// 1手で2回消した回は最初の申告を残す(2回目は空になった欄)
+public enum ClearedFieldScope {
+    @TaskLocal static var current: LockedValue<ClearedFieldReport?>?
+
+    public static func report(_ field: ClearedFieldReport?) {
+        guard let field else { return }
+        current?.withLock { if $0 == nil { $0 = field } }
+    }
+}
+
 extension StepExecutor {
+    /// replace の消去を、ブリッジの申告を受ける箱で包む(消去が通った回だけ採る)
+    func adoptingClearedField(_ clear: () async throws -> ClearOutcome) async throws -> ClearOutcome {
+        let reported = LockedValue<ClearedFieldReport?>(nil)
+        let outcome = try await ClearedFieldScope.$current.withValue(reported) { try await clear() }
+        typedTextMemory.adopt(reported.value)
+        return outcome
+    }
+
     /// セレクタなしの type の成功に、直前の type の文字を置き換えた事実を足す(合否は変えない)
     func notingTypedOverPreviousType(_ outcome: StepOutcome, step: FlowStep) -> StepOutcome {
         guard case .passed = outcome.status else { return outcome }

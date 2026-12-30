@@ -105,4 +105,21 @@ final class ReverseSweepOvershootGateTests: XCTestCase {
         XCTAssertEqual(ScrollTravel.movedRowsWindow(before: before, after: left, vertical: true),
                        FTRect(x: 0, y: 200, width: 400, height: 600), "払いで容器の外へ出た行は出る前の位置で窓を決める")
     }
+
+    /// 低い一覧を画面全体の払いで送ると、共通の行は一覧の一方の外から反対の外へ飛び越した行だけになる(E2EY-CMP の横向き: 中心 419 → 129)。
+    /// 同じ側の外から外へ動いた行だけでは窓と言わない。中心の入った容器があればそちら
+    func testMovedRowsWindowTakesAContainerWhollyJumpedOver() {
+        let container = FTRect(x: 0, y: 200, width: 400, height: 100)
+        func window(_ from: [Double], _ to: [Double]) -> FTRect? {
+            func rows(_ ys: [Double]) -> [ElementInfo] { ys.enumerated().map { row("r\($0.offset)", $0.element) } }
+            return ScrollTravel.movedRowsWindow(before: tree(rows(from), container: container), after: tree(rows(to), container: container),
+                                                vertical: true)
+        }
+        XCTAssertEqual(window([360], [80]), container)
+        XCTAssertEqual(window([80], [360]), container, "逆向き")
+        XCTAssertNil(window([700], [420]), "下の外から下の外")
+        XCTAssertNil(window([120], [20]), "上の外から上の外")
+        XCTAssertFalse(ScrollTravel.crossesWindow(FTRect(x: 500, y: 360, width: 100, height: 40), FTRect(x: 500, y: 80, width: 100, height: 40),
+                                                  window: container, vertical: true), "直交する向きに外れた別の列")
+    }
 }

@@ -118,11 +118,11 @@ final class MCPClippedFieldRefusalTests: XCTestCase {
                                enabled: true, frame: FTRect(x: 15, y: 512, width: 250, height: 42), depth: 1)
         let link = ElementInfo(ref: 3, type: "link", identifier: nil, label: "こちら", value: nil, placeholder: nil,
                                enabled: true, frame: FTRect(x: 30, y: 514, width: 40, height: 10), depth: 2)
-        func ask(_ target: ElementInfo, _ elements: [ElementInfo], field: Bool) async -> (point: (x: Double, y: Double, note: String)?, error: String?) {
+        func ask(_ target: ElementInfo, _ elements: [ElementInfo], field: Bool, point: (Double, Double) = (41, 516.5)) async -> (point: (x: Double, y: Double, note: String)?, error: String?) {
             let snapshot = SnapshotResponse(sessionBundleID: nil, screen: screen, elements: elements, truncatedCount: 0)
             let driver = FakeDriver()
             driver.hitTestQueryAnswer = .hittable(true)
-            driver.hitTestQueryPoint = (41, 516.5)
+            driver.hitTestQueryPoint = (x: point.0, y: point.1)
             let server = MCPServer(write: { _ in }, makeDriver: { _ in driver }, recordSnapshot: { _, _, _ in })
             do {
                 return (try await server.clippedRefTouchRefusal(target, in: snapshot, ref: 2, operation: "tap", driver: driver,
@@ -137,5 +137,11 @@ final class MCPClippedFieldRefusalTests: XCTestCase {
         let onChild = await ask(item, [list, item, link], field: false)
         XCTAssertNil(onChild.point.map { [$0.x, $0.y] }, "押せる子の上の点を使った")
         XCTAssertNil(onChild.error)
+        // 画面の外の点は送らない(上の外はステータスバーのタップになる)
+        let cut = ElementInfo(ref: 2, type: "button", identifier: nil, label: "項目 11", value: nil, placeholder: nil,
+                              enabled: true, frame: FTRect(x: 15, y: -20, width: 250, height: 60), depth: 1)
+        let outside = await ask(cut, [list, cut], field: false, point: (41, -4))
+        XCTAssertNil(outside.point.map { [$0.x, $0.y] })
+        XCTAssertTrue(outside.error?.contains("(41, -4) is outside the screen") == true, outside.error ?? "nil")
     }
 }

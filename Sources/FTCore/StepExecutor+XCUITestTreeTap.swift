@@ -16,7 +16,7 @@ extension StepExecutor {
 
     /// 呼び手は送りの探索が見つけられなかった tap の失敗の直前だけ(送りごとには呼ばない)。
     /// **XCUITest の木はモーダルの裏の要素も残す**ので、一致だけで押さない = 一意・中心が画面の中・XCUITest が押せる(`isHittable`)と答える・
-    /// in-app の木で中心がキーボード・オーバーレイの下でない、の全部を満たしたときだけ中心を押す。**撃ち直さない**(DR-136)
+    /// in-app の木で中心がキーボード・手前の別ウィンドウ・ページの別の部品の下でない、の全部を満たしたときだけ中心を押す。**撃ち直さない**(DR-136)
     func tapViaXCUITestTreeAfterSearchMiss(step: FlowStep, notes: String?, phase: inout PhaseAccumulator) async -> XCUITestTreeTapResult {
         guard !isAndroid, step.action == "tap", step.linkText == nil, let locator = step.locator,
               let xcuitest = typeDriver else { return .notApplicable }
@@ -49,6 +49,12 @@ extension StepExecutor {
         let hit = await Self.linkHitPoint(child: element, in: tree.elements, via: xcuitest)
         let px = hit?.x ?? f.centerX, py = hit?.y ?? f.centerY
         let pressedAt = "(\(Int(saturating: px.rounded())), \(Int(saturating: py.rounded())))"
+        // 中心が画面の中でも、一覧の縁で切れた要素の押す点は画面の外に出る(実測: 横向きで上へ送り過ぎたチェックボックスの点が y=-4 =
+        // ステータスバーのタップになり一覧が先頭へ戻った)。中心へ戻さない(中心は切り取られている)
+        guard TapTargetGeometry.isPointOnScreen(x: px, y: py, screen: s) else {
+            return .refused("\(head), but the point XCTest presses \(pressedAt) is outside the screen, so it was not pressed"
+                            + " (scroll: \(TapTargetGeometry.scrollTowardPoint(x: px, y: py, screen: s)) searches toward it)")
+        }
         // 手前の覆いは in-app の木で見る(判定は DR-253 の文中リンクと同じ)。読めなければ押さない
         guard let inApp = try? await driver.snapshot() else {
             return .refused("\(head), but the in-app tree could not be read to check what covers it, so it was not pressed")
@@ -66,6 +72,28 @@ extension StepExecutor {
         if let cover = PointCover.at(x: px, y: py, in: inApp) {
             let what = cover == .keyboard ? "the software keyboard" : "an overlay window drawn above the app"
             return .refused("\(head), but the point to press \(pressedAt) is under \(what) in the in-app tree, so it was not pressed")
+        }
+        // in-app は手前の別ウィンドウを overlayWindowFrames で申告しない(上の PointCover では分からない)ので、落とした要素の申告で見る
+        let driver = self.driver
+        let underFrontWindow = if let hit {
+            await FrontWindowCoverMatch.pointIsCovered(element, point: hit, page: inApp) { await driver.touchLands(x: $0, y: $1, refs: $2) }
+        } else { FrontWindowCoverMatch.isCovered(element, page: inApp) }
+        if underFrontWindow {
+            return .refused("\(head), but a window in front of the app covers it, so it was not pressed")
+        }
+        switch await ScrollContainerTouch.miss(element, point: (px, py), in: tree.elements, page: inApp, ask: { await driver.touchLands(x: $0, y: $1, refs: $2) }) {
+        case .outside(let container):
+            return .refused("\(head), but the point to press \(pressedAt) is outside its scroll container \(StepTraceFormat.rect(container)), so it was not pressed"
+                            + " (scroll: \(TapTargetGeometry.scrollTowardPoint(x: px, y: py, screen: container)) searches toward it)")
+        case .takenByAnother(let container, let receiver):
+            return .refused("\(head), but the app's own hit test gives a touch at \(pressedAt) to \(receiver), outside its scroll container"
+                            + " \(StepTraceFormat.rect(container)), so it was not pressed")
+        case nil:
+            break
+        }
+        // ページの覆いは中心の場所で決める判定なので、中心を押す回だけ(折り返した文の中心には隣の文字がありうる)
+        if hit == nil, let cover = WebPageCover.cover(of: element, in: tree.elements, page: inApp) {
+            return .refused("\(head), but \(TapTargetGeometry.describe(cover)) is what the page shows there, so it was not pressed")
         }
         // モーダル(in-app の申告)の枠の外の点は押さない: Compose のポップアップの層は外の触れで閉じ、裏の物を押して緑になる(探索のモーダルの門と同じ判定 = `ScrollSearchVerdict`)
         if let scope = inApp.modalScope, ScrollSearchVerdict.startsOutsideModalScope(scope, at: (x: px, y: py)) {

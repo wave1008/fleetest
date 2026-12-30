@@ -774,7 +774,8 @@ struct ApiRunCommand: AsyncParsableCommand {
                     project: testProject, selected: selected, debugOptions: debugOptions,
                     recorder: recorder, interruptState: interruptState)
             }
-        } catch {
+        } catch let thrown {
+            let error = RunInterruptedBeforeStartError.mappingSupplyError(thrown, interrupted: interruptState.isStopped) { logStderr($0) }
             // 供給段(ワーカー構築・performanceMode のレーン不足等)の例外は run.json を
             // 完了させずに投げていた(finishedAt 無し = results insights が「クラッシュ/強制終了」
             // に誤分類し、割り当て分の記録も0件になっていた)。

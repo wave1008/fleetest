@@ -1207,11 +1207,23 @@ extension StepExecutor {
             }
             // **探索が「見ていない」と言える形は「無い」を結論にしない**(枠なしの払いが同じ軸の容器を動かせない・別の容器だけを送り切った・
             // 画面の大きさが変わった)。事実は文に書く(「環境のせい」等の帰属は置かない)。払いの上限・読み飛ばしの疑いは赤にせず注記だけ足す(量れない材料で赤にしない)
-            if let unverified = ScrollSearchVerdict.absenceUnverified(
-                result, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil) {
-                return failedWithoutKind(await absenceUnverifiedMessage(step, result, unverified))
+            let hasScrollFrame = step.scrollFrame != nil || step.scrollFrameRect != nil
+            var judged = result
+            if case .textlessRowsPassed(let rows)? = ScrollSearchVerdict.absenceUnverified(judged, hasScrollFrame: hasScrollFrame) {
+                let message = await absenceUnverifiedMessage(step, result, .textlessRowsPassed(rows))
+                guard let reread = try await rereadPassedRows(step: step, result: result, rows: rows, phase: &phase) else {
+                    return failedWithoutKind(message)
+                }
+                if reread.found { return .failed(Self.scrollFoundMessage(step)) }
+                // 読み直せたのは飛び越しだけ。上限切れ・別の容器・一覧を送れなかった形は、前向きの結果のまま下で見る
+                judged.passedTextlessRows = []; judged.contentSkipped = false
+                scrollSearchNote = [scrollSearchNote, reread.note].compactMap { $0 }.joined(separator: " / ")
             }
-            if let caveat = Self.absenceCaveatNote(ScrollSearchVerdict.absenceCaveats(result, hasScrollFrame: step.scrollFrame != nil || step.scrollFrameRect != nil)) {
+            if let unverified = ScrollSearchVerdict.absenceUnverified(judged, hasScrollFrame: hasScrollFrame) {
+                return failedWithoutKind(await absenceUnverifiedMessage(step, judged, unverified))
+            }
+            if let caveat = Self.absenceCaveatNote(ScrollSearchVerdict.absenceCaveats(judged, hasScrollFrame: hasScrollFrame),
+                                                   remedy: ScrollFrameRemedy(searching: step)) {
                 scrollSearchNote = [scrollSearchNote, caveat].compactMap { $0 }.joined(separator: " / ")
             }
         }
@@ -1252,6 +1264,7 @@ extension StepExecutor {
             }
             lastElements = snapshot.elements
             lastResolved = resolved?.0
+            if let resolved { noteAbsenceMatch(resolved.1 ?? step.locator) }
             lastScreen = snapshot.screen
             if resolved == nil, EmptyTreeAbsence.isEmpty(snapshot) {
                 if Date() >= deadline {
@@ -1295,7 +1308,8 @@ extension StepExecutor {
                 // primary で不在 = pass だが、inapp-boost モードではシステム UI(別プロセスのダイアログ)が
                 // primary の snapshot に映らない。不在を確定する側でだけ fallbackDriver を1回照会する
                 // (pass 経路の固定費 1 回のみ。miss 毎に払う exists 側の間引きとは事情が逆)
-                if try await systemUIMatch(step: step, typeOnlyInAlertsOnly: false, phase: &phase) != nil {
+                if let inSystemUI = try await systemUIMatch(step: step, typeOnlyInAlertsOnly: false, phase: &phase) {
+                    noteAbsenceMatch(inSystemUI.usedFallback ?? step.locator)
                     if Date() >= deadline {
                         return .failed("element still exists (system UI): \(step.locatorSummary)")
                     }

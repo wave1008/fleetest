@@ -105,6 +105,24 @@ final class ScrollBundleB3Tests: XCTestCase {
         XCTAssertTrue(across?.contains("across the search direction") == true, across ?? "nil")
     }
 
+    /// 断りの例は、対象の居る側へ送る1つだけ(逆向きの例を書くと、従った人が遠ざかる)
+    func testLeftoverRefusalNamesTheBlockTowardTheTarget() {
+        let window = FTRect(x: 100, y: 200, width: 300, height: 400)
+        func el(_ x: Double, _ y: Double) -> ElementInfo {
+            ElementInfo(ref: 1, type: "other", identifier: "card", label: nil, value: nil, placeholder: nil, enabled: true,
+                        frame: FTRect(x: x, y: y, width: 80, height: 60), depth: 1)
+        }
+        let step = FlowStep(action: "tap", locator: FlowLocator(id: "card"))
+        let blocks = ["withScrollDown", "withScrollUp", "withScrollRight", "withScrollLeft"]
+        for (target, expected) in [(el(200, 700), "withScrollDown"), (el(200, 100), "withScrollUp"),
+                                   (el(420, 300), "withScrollRight"), (el(0, 300), "withScrollLeft"), (el(400, 300), "withScrollRight")] {
+            for text in [StepExecutor.alongAxisLeftoverRefusal(step, target: target, container: window, trace: []),
+                         StepExecutor.acrossAxisLeftoverRefusal(step, target: target, container: window, trace: [])] {
+                XCTAssertEqual(blocks.filter(text.contains), [expected], text)
+            }
+        }
+    }
+
     /// 配線: 断りは中心の判定と交わりの判定の両方を通る
     func testAcrossAxisRefusalIsWiredToTheVisibleWidth() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

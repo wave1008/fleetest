@@ -29,6 +29,7 @@ final class ApiRunNDJSONPathParityTests: XCTestCase {
         "readyUpdate",   // responseReady の欄(step には載らない)
         "actions",       // 子 → 親の操作数の増分。親が RunProgressRecord.actions に累計し、拡張は monitorRuns だけを読む
         "orientationRestoreFailure",  // scenarioFinished の欄(シナリオの記録 ScenarioRunRecord.orientationRestoreFailure へ畳む。step には載らない)
+        "orientationRestoreFacts",  // scenarioFinished の欄(ScenarioRunRecord.orientationRestoreFacts へ畳む。step には載らない)
         "appLossNotices",  // scenarioFinished の欄(ScenarioRunRecord.appLossNotices へ畳む。step には載らない)
         "directSelector",  // 親が記録(ScenarioRunRecord.directSelectors)と書き戻しに使う。拡張は読まないので並列経路の NDJSON には運ばない
         "stubUsage",     // scenarioFinished の欄(ScenarioRunRecord.stubUsage へ畳み、実行ログの印に使う。step には載らない)

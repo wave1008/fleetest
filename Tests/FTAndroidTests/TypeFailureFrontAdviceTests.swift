@@ -19,6 +19,25 @@ final class TypeFailureFrontAdviceTests: XCTestCase {
         XCTAssertNil(AndroidDriver.noFocusFrontAdvice(after: error, front: "com.app", lastTreePackage: "com.app"))
     }
 
+    /// 422 = ブリッジが欄を読んで断った(伏せ字の欄への打ち足し)。欄は前に在るので「アプリが前に居ない」「覆い」を足さない
+    func testReasonedFieldRefusalGetsNoFrontAdvice() {
+        let refused = DriverError.badResponse(status: 422, body: "cannot append to a password field")
+        XCTAssertNil(AndroidDriver.noFocusFrontAdvice(after: refused, front: "com.app", lastTreePackage: "com.launcher"))
+        XCTAssertNil(AndroidDriver.noFocusFrontAdvice(after: refused, front: "com.android.systemui", lastTreePackage: "com.app"))
+    }
+
+    /// home → 別アプリの起動 → home → アイコンで戻る: 残ったランチャーを「落ちたか離れたアプリ」と名指さない
+    func testTheLauncherIsNotADepartedApp() {
+        var s = AndroidDriver.treeForegroundUpdate(previous: nil, departed: nil, new: "com.launcher", appUnderTest: "com.settings")
+        s = AndroidDriver.treeForegroundUpdate(previous: s.last, departed: nil, new: "com.app", appUnderTest: "com.settings")
+        XCTAssertEqual(s.departed, "com.launcher")
+        XCTAssertNil(AndroidDriver.departedForAdvice(s.departed, last: s.last) { "com.launcher" })
+        // 本当に離れたアプリは残す・ランチャーが読めない回は従来どおり・控えが無ければ照会しない
+        XCTAssertEqual(AndroidDriver.departedForAdvice("com.app", last: "com.launcher") { "com.launcher" }, "com.app")
+        XCTAssertEqual(AndroidDriver.departedForAdvice("com.launcher", last: "com.app") { nil }, "com.launcher")
+        XCTAssertNil(AndroidDriver.departedForAdvice(nil, last: "com.app") { XCTFail("照会した"); return nil })
+    }
+
     func testAdbExit255IsDeliveryUnknownOthersStayFailures() {
         let context = DriverErrorContext(bridge: .android, physicalDevice: false)
         let cut = AndroidDriver.shellInputCutOff(Shell.Result(status: 255, output: "closed"), verb: "long-press", context: context)

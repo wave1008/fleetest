@@ -10,6 +10,15 @@ import FTCore
 @testable import FTAndroid
 
 final class DeviceWiperTests: XCTestCase {
+    /// 起動中・停止中の途中で消した台を「動いていなかった」と言わない
+    func testTheLineForADeviceLeftShutDownNamesTheStateItWasIn() {
+        let transitioning = DeviceWiper.notRebootedLine(name: "a", simulator: "iPhone 17", transitioning: true)
+        XCTAssertTrue(transitioning.contains("starting or shutting down"), transitioning)
+        XCTAssertFalse(transitioning.contains("not running"), transitioning)
+        let stopped = DeviceWiper.notRebootedLine(name: "a", simulator: "iPhone 17", transitioning: false)
+        XCTAssertTrue(stopped.contains("not running, so no reboot"), stopped)
+    }
+
 
     func testIOSSimulatorGoesToTheErasePath() throws {
         let spec = DeviceSpec(name: "シミュ1", udid: "UDID-1")

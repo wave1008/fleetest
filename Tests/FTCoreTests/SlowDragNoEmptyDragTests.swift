@@ -1,5 +1,5 @@
 // ゆっくりのドラッグ(見切れ寄せ・先頭の寄せ・画面内への引き込み)は止まってから離す = 慣性を残さないので、見つけた後の空打ちを撃たない
-// (`leftInertia = false`。DR-347)。破ると: 慣性の無い所へ空打ちが飛び、Flutter では空打ち自身が慣性を作って次の操作を塞ぐ。
+// (`leftInertia = false`。DR-347。例外は xcuitest モードの Compose = `restingDragMayLoseNextTouch`)。破ると: 慣性の無い所へ空打ちが飛び、Flutter では空打ち自身が慣性を作って次の操作を塞ぐ。
 // 対照は普通の探索のスワイプ(空打ちが撃たれる)。これが無いと「空打ちがこの装置では元々出ない」緑と区別できない
 // 先頭の寄せ・画面内への引き込みは専用の木が要るので、ここでは見切れ寄せだけを固定する
 // inapp-boost の Compose の送りも空打ちを撃たない・送りが一覧の枠ごと動かした回だけ撃つ(DR-349)
@@ -72,14 +72,26 @@ final class SlowDragNoEmptyDragTests: XCTestCase {
         return (driver, outcome)
     }
 
-    /// 見切れ寄せのドラッグが最後の送りで見つかった回は、空打ちを撃たない
+    /// 見切れ寄せのドラッグが最後の送りで見つかった回は、空打ちを撃たない(xcuitest モードの Compose 以外)
     func testClipRecoveryDragIsNotFollowedByAnEmptyDrag() async {
+        for (inApp, framework) in [(true, AppUIFramework.compose), (false, .flutter), (true, .flutter)] {
+            let (driver, outcome) = await run(clippedTarget: true, inApp: inApp, framework: framework)
+            guard case .passed = outcome.status else { return XCTFail("寄せた後に見つかるはず: \(outcome.status)") }
+            XCTAssertEqual(driver.swipeCount, 0, "寄せはスワイプでなくドラッグのはず(この経路を通っていない)")
+            XCTAssertFalse(driver.dragDurations.isEmpty, "寄せのドラッグが撃たれていない")
+            XCTAssertFalse(driver.dragDurations.contains(StepExecutor.emptyDragSeconds),
+                           "inApp=\(inApp) \(framework): ゆっくりのドラッグの後に空打ちが撃たれた: \(driver.dragDurations)")
+        }
+    }
+
+    /// 例外: xcuitest モードの Compose は、寄せの直後のタップが容器に吸われる(E2EX-CMP の伸縮するヘッダ)ので空打ちを1本撃つ
+    func testClipRecoveryDragOfComposeOverXCUITestIsFollowedByAnEmptyDrag() async {
         let (driver, outcome) = await run(clippedTarget: true)
         guard case .passed = outcome.status else { return XCTFail("寄せた後に見つかるはず: \(outcome.status)") }
         XCTAssertEqual(driver.swipeCount, 0, "寄せはスワイプでなくドラッグのはず(この経路を通っていない)")
-        XCTAssertFalse(driver.dragDurations.isEmpty, "寄せのドラッグが撃たれていない")
-        XCTAssertFalse(driver.dragDurations.contains(StepExecutor.emptyDragSeconds),
-                       "ゆっくりのドラッグの後に空打ちが撃たれた: \(driver.dragDurations)")
+        XCTAssertEqual(driver.dragDurations.filter { $0 == StepExecutor.emptyDragSeconds }.count, 1,
+                       "寄せの後に空打ちが1本撃たれるはず: \(driver.dragDurations)")
+        XCTAssertNotEqual(driver.dragDurations.first, StepExecutor.emptyDragSeconds, "先に撃つのは寄せのドラッグ")
     }
 
     /// 対照: 普通の探索のスワイプで見つかった回は空打ちを撃つ(同じ画面・同じ設定)

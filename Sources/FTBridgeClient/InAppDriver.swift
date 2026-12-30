@@ -403,6 +403,7 @@ public final class InAppDriver: AppDriver {
         await client.touchLands(x: x, y: y, refs: refs)
     }
     public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await client.pageFocus(request) }
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? { await client.webPageEdge(toward: finger, motionSeconds: motionSeconds) }
     public func inAppApplicationState() async -> String? {
         try? await client.status(timeout: Self.leaveProbeTimeout).applicationState
     }

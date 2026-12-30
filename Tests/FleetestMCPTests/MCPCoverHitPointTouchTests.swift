@@ -39,6 +39,13 @@ final class MCPCoverHitPointTouchTests: XCTestCase {
         XCTAssertTrue(hit?.note.contains("may have landed on the cover") == true, hit?.note ?? "nil")
         let (inside, _) = await touch(sheetTree(), target: 2, point: (200, 420))
         XCTAssertNil(inside, "覆いの中の点は使わない")
+        let edge = [e(1, "other", "list_main", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 1, scrollable: true),
+                    e(2, "button", "row_main_00", FTRect(x: 0, y: -20, width: 402, height: 60), depth: 2),
+                    e(3, "other", "list_queue", FTRect(x: 0, y: 0, width: 402, height: 874), depth: 1, scrollable: true),
+                    e(4, "button", "queue_row_00", FTRect(x: 0, y: 5, width: 402, height: 60), depth: 2)]
+        let (outside, asked) = await touch(edge, target: 2, point: (200, -4))
+        XCTAssertNil(outside, "画面の外の点は使わない")
+        XCTAssertEqual(asked.hitTestQueries.count, 1, "この経路を通っていない")
     }
 
     /// 実測の A13: 同じ層の押せる兄弟が最前面の覆い(DSL と同じ入口)

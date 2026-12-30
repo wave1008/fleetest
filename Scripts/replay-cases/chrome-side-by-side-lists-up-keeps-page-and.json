@@ -1,0 +1,203 @@
+{
+  "id": "chrome-side-by-side-lists-up-keeps-page-and",
+  "finding": "横に並んだ一覧・サイドバーのうち、中央の縦線に掛からず最大でもない枠だけが途中に居るとき、枠なしの上向きの探索がページを引っ張って再読み込みさせ、押した結果が消えたまま成功する。その枠を名指しした上向きの探索は「先頭に居る」と断り、scrollToTop は動かさずに成功する",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 12,
+  "forms": [
+    {
+      "name": "右の一覧だけ途中: 枠なしで上へ探す",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/two-lists.html?a",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "甲01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '開く'; scrollTo '乙20' scrollFrame: '#otsu'; scrollTo '乙03' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open",
+        "\"乙03\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "両方途中: 枠なしで無い行を上へ探す(どちらか決められない)",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/two-lists.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "甲01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '開く'; scrollTo '甲20' scrollFrame: '#kou'; scrollTo '乙20' scrollFrame: '#otsu'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '丙01' direction: .up"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "out=open"
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "サイドバーは途中・本文を上へ探して無い行まで",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/sidebar.html?a",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "章01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '開く'; scrollTo '章30' scrollFrame: '#side'; scrollTo '本文30' scrollFrame: '#main'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '本文02' direction: .up"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '無い行' direction: .up"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "out=open",
+        "\"本文02\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "途中のサイドバーを名指しして上へ探す",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/sidebar.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "章01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '章30' scrollFrame: '#side'; scrollTo '章03' scrollFrame: '#side' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "\"章03\""
+      ],
+      "reject": []
+    },
+    {
+      "name": "途中のサイドバーを名指しして先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/sidebar.html?c",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "章01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '開く'; scrollTo '章30' scrollFrame: '#side'; scrollToTop scrollFrame: '#side'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open",
+        "\"章01\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "反例: どちらも先頭なら上へ探しても払わない",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/two-lists.html?c",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "甲01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '開く'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '丙01' direction: .up"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "out=open",
+        "\"甲01\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    }
+  ],
+  "redConfirmed": true
+}

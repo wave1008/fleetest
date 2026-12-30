@@ -113,11 +113,11 @@ extension BridgeRouter {
            TypeReadback.isTextInput(target), !TypeReadback.isMaskedInput(target) {
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: Array(refElements.values),
                                                replacesContent: req.clearFirst == true, nodeLink: req.ref.flatMap { refNodeLinks[$0] },
-                                               cursorSentToEnd: cursorSentToEnd)
+                                               cursorSentToEnd: cursorSentToEnd, tapped: tapped != nil)
             // 本文を入れ切ってから発火する(app 全体へ送るのは従来どおり。要素への typeText は
             // ランナーごと落ちうる)。前の中身を消せずに残した回は送らない(焦点が離れた・欄が動いた後の Return は、別の欄か残った値を送信する。
             // ホストが `OKResponse.leftoverNotCleared` で失敗にする)
-            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); try Self.requireSent("Enter") { app.typeText("\n") } }
+            if hasTrailingNewline, !typeLeftLeftover { return try sendReturn(app, after: note) }
             return note
         }
         // **この分岐だけ焦点の有無を確かめる**(ライブクエリ = 上のコメントで避けている
@@ -149,8 +149,8 @@ extension BridgeRouter {
             // 基準はタップの後の木(撃つ前の木だと、タップで変わった焦点の表示を「アプリの反応」と読む)
             let note = try performTypeReadback(app, target: target, main: main, elementsBeforeTyping: captured.elements,
                                                replacesContent: req.clearFirst == true, nodeLink: captured.nodeLinks[target.ref],
-                                               cursorSentToEnd: cursorSentToEnd)
-            if hasTrailingNewline, !typeLeftLeftover { ResponseMeasurement.noteInjection(); try Self.requireSent("Enter") { app.typeText("\n") } }
+                                               cursorSentToEnd: cursorSentToEnd, tapped: tapped != nil)
+            if hasTrailingNewline, !typeLeftLeftover { return try sendReturn(app, after: note) }
             return note
         }
         // 伏せ字の欄は読み返さずに撃つので、打鍵がどこへ行ったかを後から分けられない。打鍵の前後の欄の文字数と焦点の識別だけ注記に残す
@@ -169,8 +169,8 @@ extension BridgeRouter {
         // 値のある複数行の欄へ打ち足した回だけは位置を見る(末尾へ送るキーが届かないと途中の行へ入る)。揃ったら「確かめていない」とは言わない
         if cursorSentToEnd, main.contains("\n"), let field = req.ref.flatMap({ refElements[$0] }), !TypeReadback.isMaskedInput(field) {
             let prior = TypeReadback.normalizedValue(of: field)
-            let actual = try awaitCommit(app, target: field, expected: prior + req.text,
-                                         deadline: Date().addingTimeInterval(Self.typeBudgetSeconds))
+            let actual = try awaitCommit(app, target: field, expected: prior + req.text, typed: req.text, before: [],
+                                         deadline: Date().addingTimeInterval(Self.typeBudgetSeconds))?.value
             if actual == prior + req.text { return nil }
             // この経路は打ち直す `plan` を通らないので、先頭へ入った形も断る
             if let actual, TypeReadback.landedBeforeEnd(prior: prior, typed: req.text, actual: actual,
@@ -185,6 +185,22 @@ extension BridgeRouter {
     /// 打鍵の間に XCTest が失敗を言ったら成功を返さない。途中まで入ったかは言えないので、届いていないとは申告しない(`reason` を付けない)
     static func requireSent(_ what: String, _ send: () -> Void) throws {
         if let failure = UnrecordedIssues.during(send) { throw notSent(what, failure) }
+    }
+
+    /// 本文を入れ切った後の Enter。戻り値 = 応答の注記。欄から欄へ移りながら入れた後に、アプリがどこからも焦点を外した回だけは失敗にせず
+    /// 注記で言う(in-app の `/type` の `returnSkippedNote` と合否を揃える)。焦点を聞くのは XCTest が失敗を言った後だけ
+    private func sendReturn(_ app: XCUIApplication, after note: String?) throws -> String? {
+        ResponseMeasurement.noteInjection()
+        do {
+            try Self.requireSent("Enter") { app.typeText("\n") }
+            return note
+        } catch {
+            // 前面かは焦点を聞いた後に見る(聞く間に落ちた回も「焦点が無い」と読める)
+            guard let note, note.contains(TypeReadback.carriedOnNote), app.state == .runningForeground,
+                  TypeReadback.excusesUnsentReturn(note: note, focusIsAbsent: Self.focusIsAbsent(app),
+                                                   appIsInFront: app.state == .runningForeground) else { throw error }
+            return note + "; nothing had keyboard focus after the last character, and XCTest could not type the Return key"
+        }
     }
 
     private static func notSent(_ what: String, _ failure: String) -> BridgeError {
@@ -235,7 +251,8 @@ extension BridgeRouter {
     /// 末尾の改行は呼び手が本体の読み返し成立後に別送する(呼び手側のコメント参照)
     private func performTypeReadback(_ app: XCUIApplication, target initialTarget: ElementInfo, main: String,
                                      elementsBeforeTyping initialElements: [ElementInfo],
-                                     replacesContent: Bool, nodeLink: NodeLink?, cursorSentToEnd: Bool) throws -> String? {
+                                     replacesContent: Bool, nodeLink: NodeLink?, cursorSentToEnd: Bool,
+                                     tapped: Bool) throws -> String? {
         var target = initialTarget
         var elementsBeforeTyping = initialElements
         var relocatedByFocus = false
@@ -257,6 +274,7 @@ extension BridgeRouter {
         var beforeRetype: String?
         var retypeAbandoned = false
         var consumedByApp = false
+        var carriedOn = false
         var whitespaceAltered = false
         var targetLeftTree = false
         var valueCutAtLimit = false
@@ -283,8 +301,8 @@ extension BridgeRouter {
             }
             rounds += 1
             // 読めない・曖昧 = 検証不能なので受理する(TypeReadback.value 参照)
-            guard let actual = try awaitCommit(app, target: target,
-                                               expected: expected, deadline: deadline) else {
+            guard let (actual, carried) = try awaitCommit(app, target: target, expected: expected, typed: main,
+                                                          before: elementsBeforeTyping, deadline: deadline) else {
                 if let sendFailure { throw Self.notSent("the text", sendFailure) }
                 let after = try captureOnce(app).elements
                 targetLeftTree = TypeReadback.leftTheTree(target, in: after)
@@ -324,6 +342,14 @@ extension BridgeRouter {
             let priorCount = expected.count - main.count
             if cursorSentToEnd, retypes == 0,
                TypeReadback.landedBeforeEnd(prior: String(expected.prefix(priorCount)), typed: main, actual: actual, headIsRetyped: true) { throw Self.landedMidway }
+            if tapped, retypes == 0, valueAtLastResend == nil,
+               TypeReadback.landedInsideLine(prior: String(expected.prefix(priorCount)), typed: main, actual: actual) {
+                throw BridgeError(422, TypeReadback.landedInsideLineMessage)
+            }
+            if tapped, retypes == 0, valueAtLastResend == nil,
+               TypeReadback.replacedInsideLine(prior: String(expected.prefix(priorCount)), typed: main, actual: actual) {
+                throw BridgeError(422, TypeReadback.replacedInsideLineMessage)
+            }
             let readbackTarget = TypeReadback.readbackTarget(expected: expected, typedOnly: main, actual: actual,
                                                              protectedPrefixCount: priorCount)
             let plan = TypeReadback.plan(expected: readbackTarget, actual: actual,
@@ -347,6 +373,12 @@ extension BridgeRouter {
             }
             if relocatedByFocus, plan != .done, plan != .whitespaceAltered {
                 movedAndUnread = true
+                break loop
+            }
+            // 残りが続く欄へ移った回は追送しない(1文字ごとに焦点が進む確認コード。追送は打ち終えた欄を壊す)
+            if case .resend = plan, valueAtLastResend == nil, retypes == 0, let carried {
+                if case .partly(let last) = carried { throw BridgeError(422, TypeReadback.carriedPartlyMessage(last)) }
+                carriedOn = true
                 break loop
             }
             switch plan {
@@ -399,8 +431,8 @@ extension BridgeRouter {
                 // **追送しても値が動かなければ2回目は撃たない**(撃つたびにアプリへ同じ入力が届きうる)
                 throw BridgeError(422, "the field did not change after re-sending the missing text"
                     + " (\(rounds) round(s) of keystrokes left \(actual.count) character(s)"
-                    + " against the expected \(expected.count)); not re-sent again so the app does not"
-                    + " receive the same input twice")
+                    + " against the expected \(expected.count)). The missing text was sent twice in all and was not sent again;"
+                    + " if the app keeps it somewhere else (e.g. in another field), it is there twice")
             case .resend(let missing):
                 // **全文が欠けた**(欄が打つ前の値のまま)ときは、欄の外の画面がアプリの反応で変わったかを見る。
                 // 変わっていれば届いて消費された(TypeReadback.screenChangedOutsideField)= 追送しない
@@ -464,6 +496,7 @@ extension BridgeRouter {
                 + " that much was read back and matched, the rest could not be read and was not re-sent"
                 + " — check the whole value with the app's own display if it matters"
         }
+        if carriedOn { return TypeReadback.carriedOnNote }
         if consumedByApp {
             return "when read back right after typing, the field did not show the typed text, while the screen outside it changed —"
                 + " taken as the app consuming the input (e.g. submitting a complete code or starting a search); not re-sent."
@@ -519,18 +552,24 @@ extension BridgeRouter {
     /// 抜ける条件は3つ: **期待値に一致** / **値が typeStableSeconds のあいだ変わらない** / deadline。
     /// 「変わらなくなるまで待つ」のが肝 —— 打鍵はキーボード(別プロセス)経由で非同期に届くので、
     /// まだ届いていない欄へ追送すると二重入力になる。
-    /// 一致していれば最初の1取得で返るので、happy path に待ちは乗らない
-    private func awaitCommit(_ app: XCUIApplication, target: ElementInfo,
-                             expected: String, deadline: Date) throws -> String? {
-        var lastValue = TypeReadback.value(of: target, in: try captureOnce(app).elements)
+    /// 一致していれば最初の1取得で返るので、happy path に待ちは乗らない。
+    /// `carried` = 返す値と同じ木で、残りが続く欄へ移っていたか(全部移っていれば待たずに返る。`before` = 打つ前の木)
+    private func awaitCommit(_ app: XCUIApplication, target: ElementInfo, expected: String, typed: String,
+                             before: [ElementInfo], deadline: Date) throws -> (value: String, carried: TypeReadback.CarriedText?)? {
+        var elements = try captureOnce(app).elements
+        var lastValue = TypeReadback.value(of: target, in: elements)
         var lastChange = Date()
         while true {
             guard let value = lastValue else { return nil }
-            if value == expected { return value }
-            if Date() >= deadline { return value }
-            if Date().timeIntervalSince(lastChange) >= Self.typeStableSeconds { return value }
+            if value == expected { return (value, nil) }
+            let carried = TypeReadback.carriedIntoFollowingFields(target, expected: expected, typed: typed,
+                                                                  before: before, after: elements)
+            if case .whole? = carried { return (value, carried) }
+            if Date() >= deadline { return (value, carried) }
+            if Date().timeIntervalSince(lastChange) >= Self.typeStableSeconds { return (value, carried) }
             Thread.sleep(forTimeInterval: Self.typePollSeconds)
-            let current = TypeReadback.value(of: target, in: try captureOnce(app).elements)
+            elements = try captureOnce(app).elements
+            let current = TypeReadback.value(of: target, in: elements)
             if current != lastValue {
                 lastChange = Date()
                 lastValue = current
@@ -622,6 +661,15 @@ extension BridgeRouter {
             .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         guard focused.exists, let snap = try? focused.snapshot() else { return nil }
         return FocusMark(identifier: snap.identifier, type: snap.elementType, frame: snap.frame)
+    }
+
+    /// 焦点がどこにも無いと**読めた**か。`focusMark` の nil は、聞けなかった回・要素はあるのに読めなかった回も含む
+    private static func focusIsAbsent(_ app: XCUIApplication) -> Bool {
+        var found = true
+        let failure = UnrecordedIssues.during {
+            found = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
+        }
+        return failure == nil && !found
     }
 
     /// **入力欄でない ref への type / clear は、タップで焦点が動いたことを確かめる**。確かめないと、

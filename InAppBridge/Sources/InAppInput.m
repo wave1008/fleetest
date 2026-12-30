@@ -392,6 +392,21 @@ static id _Nullable ftClearTarget(void) {
     return ftCurrentFirstResponder();
 }
 
+NSString *_Nullable FTFocusedInputText(void) {
+    id responder = ftClearTarget();
+    if (!responder || ftIsFlutterApp() || ftIsWebContent(responder)) return nil;
+    if ([responder respondsToSelector:@selector(isSecureTextEntry)]
+        && ((BOOL (*)(id, SEL))objc_msgSend)(responder, @selector(isSecureTextEntry))) return nil;
+    if ([responder isKindOfClass:[UITextField class]]) return ((UITextField *)responder).text;
+    if ([responder isKindOfClass:[UITextView class]]) return ((UITextView *)responder).text;
+    if (![responder conformsToProtocol:@protocol(UITextInput)]) return nil;
+    id<UITextInput> ti = (id<UITextInput>)responder;
+    UITextPosition *begin = ti.beginningOfDocument;
+    UITextPosition *end = ti.endOfDocument;
+    UITextRange *range = (begin && end) ? [ti textRangeFromPosition:begin toPosition:end] : nil;
+    return range ? [ti textInRange:range] : nil;
+}
+
 id _Nullable FTCurrentTextReceiver(void) {
     return ftClearTarget();
 }
@@ -522,7 +537,8 @@ static BOOL ftFlutterPerformInputAction(UIView *v) {
 
 /// WebView の欄へ、キーボードの Return と同じキー操作を送る(WebKit の私有 API。欠けていれば NO = 呼び手が改行の挿入へ落ちる)。
 /// 改行の挿入だけだとフォームの送信は走るが、ページの keydown の処理(Enter で検索する欄)が動かない。
-/// ページが引き取らなかった改行は WebKit が自分で入れる = 続けて insertText: を呼ぶと2回になる
+/// **複数行の欄の改行はこれだけでは入らない**(本物のキーボードは、ページが断らなかったキーの後に自分で insertText: する)。
+/// 入れるかはページの答えで決める(FTInAppBridge.finishReturn)= ここで続けて insertText: を呼ばない
 static BOOL ftWebPressReturn(UIView *v) {
     Class event = NSClassFromString(@"WebEvent");
     SEL make = NSSelectorFromString(@"initWithKeyEventType:timeStamp:characters:charactersIgnoringModifiers:modifiers:isRepeating:withFlags:withInputManagerHint:keyCode:isTabKey:");

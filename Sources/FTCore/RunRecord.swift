@@ -751,7 +751,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         case passed, timedOut, startedAt, durationMs, scenes, steps, reportPath, failedSteps
         case fixSuggestions, errorLogs, fm, timeline, skipKind, skipReason, interrupted, appCrash, mode
         case humanOperations, lockWaitMs, displaySettings, variant, orientationRestoreFailure, hostNotices, appLossNotices
-        case directSelectors, stubUsage
+        case directSelectors, stubUsage, orientationRestoreFacts
     }
 
     public init(from decoder: Decoder) throws {
@@ -786,6 +786,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         lockWaitMs = try c.decodeIfPresent(Int.self, forKey: .lockWaitMs)
         displaySettings = try c.decodeIfPresent(DisplaySettingsRecord.self, forKey: .displaySettings)
         orientationRestoreFailure = try c.decodeIfPresent(String.self, forKey: .orientationRestoreFailure)
+        orientationRestoreFacts = try c.decodeIfPresent([String].self, forKey: .orientationRestoreFacts)
         hostNotices = try c.decodeIfPresent([String].self, forKey: .hostNotices)
         appLossNotices = try c.decodeIfPresent([String].self, forKey: .appLossNotices)
         directSelectors = try c.decodeIfPresent([DirectSelectorRecord].self, forKey: .directSelectors)
@@ -824,6 +825,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         try c.encodeIfPresent(lockWaitMs, forKey: .lockWaitMs)
         try c.encodeIfPresent(displaySettings, forKey: .displaySettings)
         try c.encodeIfPresent(orientationRestoreFailure, forKey: .orientationRestoreFailure)
+        try c.encodeIfPresent(orientationRestoreFacts, forKey: .orientationRestoreFacts)
         try c.encodeIfPresent(hostNotices, forKey: .hostNotices)
         try c.encodeIfPresent(appLossNotices, forKey: .appLossNotices)
         try c.encodeIfPresent(directSelectors, forKey: .directSelectors)
@@ -902,6 +904,9 @@ public struct ScenarioRunRecord: Codable, Sendable {
     /// シナリオの終端で向きを元へ戻せなかったときの失敗の文言(事実だけ。合否は変えない)。**戻せなかったときだけ書く**
     /// (欄が無い = 戻せた・回していない・測っていない。古い記録も同じ = DR-75)。次のシナリオの前にホストが戻す(`OrientationRestoreRequests`)
     public var orientationRestoreFailure: String?
+    /// 終端の復元で実際に撃った戻しの事実(どのブリッジへ・控えていた向き・答えた向き)。iOS で回したシナリオだけ書く
+    /// (欄が無い = 回していない・測っていない・古い記録 = DR-75)。戻せたと答えたのに端末が横のまま残る形を切り分ける口で、判定に使わない
+    public var orientationRestoreFacts: [String]?
     /// 親がそのシナリオの開始前にしたことの1行ずつ(前のシナリオが残したシステムアラートを閉じた = アプリの権限を拒否に変えた 等。事実の文だけ)。
     /// **あったときだけ書く**(欄が無い = 何もしなかった・古い記録・合成レコード = DR-75)。同じ行は実行ログ(events/)とレポート(.md)にも残る
     public var hostNotices: [String]?
@@ -935,6 +940,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
                 lockWaitMs: Int? = nil,
                 displaySettings: DisplaySettingsRecord? = nil,
                 orientationRestoreFailure: String? = nil,
+                orientationRestoreFacts: [String]? = nil,
                 hostNotices: [String]? = nil,
                 appLossNotices: [String]? = nil,
                 directSelectors: [DirectSelectorRecord]? = nil,
@@ -942,6 +948,7 @@ public struct ScenarioRunRecord: Codable, Sendable {
         self.directSelectors = directSelectors
         self.stubUsage = stubUsage
         self.orientationRestoreFailure = orientationRestoreFailure
+        self.orientationRestoreFacts = orientationRestoreFacts
         self.hostNotices = hostNotices
         self.appLossNotices = appLossNotices
         self.lockWaitMs = lockWaitMs
@@ -1000,6 +1007,7 @@ public struct ScenarioRecordBuilder {
     private var notApplicableReason: String?
     private var lockWaitMs: Int?
     private var orientationRestoreFailure: String?
+    private var orientationRestoreFacts: [String]?
     private var appLossNotices: [String]?
     private var stubUsage: StubUsage?
     private var directSelectors: [DirectSelectorRecord] = []
@@ -1056,6 +1064,7 @@ public struct ScenarioRecordBuilder {
             notApplicableReason = event.notApplicableReason
             lockWaitMs = event.lockWaitMs
             orientationRestoreFailure = event.orientationRestoreFailure
+            orientationRestoreFacts = event.orientationRestoreFacts
             appLossNotices = event.appLossNotices
             stubUsage = event.stubUsage
         case "log":
@@ -1188,6 +1197,7 @@ public struct ScenarioRecordBuilder {
             lockWaitMs: lockWaitMs,
             displaySettings: displaySettings,
             orientationRestoreFailure: orientationRestoreFailure,
+            orientationRestoreFacts: orientationRestoreFacts,
             hostNotices: hostNotices.isEmpty ? nil : hostNotices,
             appLossNotices: appLossNotices,
             directSelectors: directSelectors.isEmpty ? nil : directSelectors,

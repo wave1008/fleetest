@@ -103,9 +103,8 @@ struct RemoteRunDispatcher {
         guard interruptFlag.interrupted else { return }
         releaseDispatchLock(layout: layout)
         lockDisposition = .releasedEarly
-        throw RemoteDispatchError.remoteSetupFailed(
-            "interrupted before dispatching to \(host.sshTarget) — stopping without starting"
-            + " a remote run")
+        throw RunInterruptedBeforeStartError(
+            phase: "the preparation on \(host.sshTarget); no remote run was started")
     }
 
     /// `performDispatch` の終わりでディスパッチのロックをどうするか。**1つの Bool で「外した」と「残す」を
@@ -358,7 +357,7 @@ struct RemoteRunDispatcher {
             collectJUnit(remotePath: remoteJUnitPath, localPath: localJUnitPath, layout: layout,
                         stamp: stamp, project: project.name, localRoot: Self.packageRoot(of: project).path)
         }
-        let (transferredScenarioPaths, transferredRunJSONPaths, transferredSupersededPaths) =
+        let (transferredScenarioPaths, transferredRunJSONPaths, transferredSupersededPaths, transferredEventLogPaths) =
             collectArtifacts(project: project, layout: layout, stamp: stamp)
         // 今回の回収で転送された scenario JSON だけを読む。**読んだ結果は1回だけ作り**、
         // saveHostFacts/relinkCollectedReports/writeLastResults の3箇所へ共有する
@@ -370,7 +369,7 @@ struct RemoteRunDispatcher {
         relinkCollectedReports(
             project: project, stamp: stamp,
             texts: texts + collectedScenarioTexts(project: project, transferredScenarioPaths: transferredSupersededPaths),
-            runJSONPaths: transferredRunJSONPaths)
+            runJSONPaths: transferredRunJSONPaths, eventLogPaths: transferredEventLogPaths)
         // リモートで走った分の `--failed` 記録を手元へ書く。リモート側の
         // ScenarioHost.run() は手元の LastResultsStore を書けないので、回収した scenario JSON
         // (scenarioID/passed/profile)から直接書く

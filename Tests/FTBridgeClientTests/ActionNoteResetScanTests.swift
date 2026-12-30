@@ -95,7 +95,7 @@ final class ActionNoteResetScanTests: XCTestCase {
         "screenshot", "acknowledgeOpenURLConsentIfPresent", "isAppForeground", "foregroundAppID", "systemAlert",
         "systemUITree", "systemUICovering", "captureKeyboardStateOnNextSnapshot", "tapProbe", "touchLands", "pageFocus",
         "semanticsOrder", "inAppApplicationState", "inAppDisplayReport", "inAppBackGesture", "waitForSettle",
-        "appProcessRunning", "settleAfterRotation",
+        "webPageEdge", "appProcessRunning", "settleAfterRotation",
     ]
 
     func testHybridOperationsSetWhoseNoteIsRead() throws {

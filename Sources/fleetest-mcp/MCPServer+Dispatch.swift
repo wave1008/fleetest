@@ -962,7 +962,9 @@ extension MCPServer {
         // 「ref なしで撃ち直せ」は同じ本文で矛盾し、従うと二重に入る
         guard tool == "ft_type", args["ref"] != nil,
               message.contains(setTextRefusalMarker),
-              !message.contains(setTextDeliveryUnknownMarker) else { return "" }
+              !message.contains(setTextDeliveryUnknownMarker),
+              // 欄が書き込みを受け付けていない: ref なしの経路にも同じ門があり、同じ理由で落ちる
+              !message.contains(setTextNotOfferedMarker) else { return "" }
         return " This call already tapped the field before typing into it — that tap may have"
             + " switched focus to a different field (a search box that hands off to a real input,"
             + " common in browsers). Do not re-tap the ref you passed (it is likely no longer in"
@@ -978,6 +980,9 @@ extension MCPServer {
 
     /// InputInjector.deliveryUnknownNote の文言(`SetTextRefusedHintJavaSyncTests` が実在を確認)
     static let setTextDeliveryUnknownMarker = "whether the text reached the field is unknown"
+
+    /// UnofferedSetText.NOT_OFFERED(UnofferedSetText.java)の文言(`SetTextRefusedHintJavaSyncTests` が実在を確認)
+    static let setTextNotOfferedMarker = "(no ACTION_SET_TEXT), so nothing was written"
 
     /// Android の a11y 根が一時的に読めない(422・DriverError.isNoReadableWindow)ときの対処。
     /// **判定(status + 本文接頭辞)は FTCore が持つ・文言はここだけ**(共有するのは判定であって

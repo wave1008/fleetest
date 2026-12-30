@@ -81,13 +81,14 @@ final class ScrollReverseSweepEdgeStartTests: XCTestCase {
         let message = StepExecutor.scrollNotFoundMessage(step, result, defaultMaxSwipes: 8)
         XCTAssertTrue(message.contains("nothing moved at all"), message)
         XCTAssertTrue(message.contains("the opposite direction was not searched"), message)
-        // 指の向き up = スクロールの向き down で探した → 反対のスクロールの向きは .up
-        XCTAssertTrue(message.contains("search with direction: .up"), message)
+        // 1本も動いていない回は、対象がどちら側に居るかの材料が無い = 逆の向きを探せと言わない
+        XCTAssertFalse(message.contains("search with direction:"), message)
         // tap / exist の引数名は scroll:(direction: ではない)
         var tapStep = step
         tapStep.action = "tap"
         let tapMessage = StepExecutor.scrollNotFoundMessage(tapStep, result, defaultMaxSwipes: 8)
-        XCTAssertTrue(tapMessage.contains("search with scroll: .up"), tapMessage)
+        XCTAssertFalse(tapMessage.contains("search with scroll:"), tapMessage)
+        XCTAssertTrue(tapMessage.contains("starts on a row"), tapMessage)
         XCTAssertFalse(message.contains("reverse sweep"), message)
     }
 

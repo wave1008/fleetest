@@ -305,7 +305,7 @@ public final class WebViewDelegatingDriver: AppDriver {
         let before = domValues[ref]
         let frameBefore = domFrames[ref]
         await pingDelegatedBeforeEvent()
-        let moved = try await tapField(ref: ref, at: point, action: "typing")
+        let moved = try await tapField(ref: ref, at: point, action: "typing", cursorToEnd: true)
         if moved { try await delegated.type(ref: nil, text: text) }
         // **値を報告する要素だけ**読み返す(報告しない要素は検証不能 = 撃ちっぱなしのまま。
         // ここを空文字で代用すると、value を持たない要素で毎回二重入力になる)
@@ -323,7 +323,7 @@ public final class WebViewDelegatingDriver: AppDriver {
         operationNote = moved ? "the typed text did not reach the WebView field; tapped and typed again"
             : "the first tap did not move the page's focus to the WebView field; tapped again before typing"
         var refocused = false
-        do { refocused = try await tapField(ref: ref, at: point, action: "typing") }
+        do { refocused = try await tapField(ref: ref, at: point, action: "typing", cursorToEnd: true) }
         catch where moved && DriverError.isTextInputFallback(error) {}
         guard refocused else {
             // 409 を返すと「何も打っていない」と読まれて XCUITest がもう一度打つ。1回目を打った後は届いたか分からない
@@ -340,8 +340,8 @@ public final class WebViewDelegatingDriver: AppDriver {
 
     /// 欄を座標で押し、ページの焦点がその欄へ移るのを in-app に確かめる(押してから遅れて焦点を移すページでは、直後に打つと文字が失われる)。
     /// false = 上限まで待っても移らなかった(呼び手は打たない)。true には「確かめる相手が無い」(入力欄でない・押す点に要素が無い)と
-    /// 「聞けなかった」を含み、聞けなかった回は注記に残す
-    private func tapField(ref: Int, at point: (x: Double, y: Double), action: String) async throws -> Bool {
+    /// 「聞けなかった」を含み、聞けなかった回は注記に残す。`cursorToEnd` = 移った欄のカーソルを末尾へ寄せる(XCUITest の打鍵は今の位置へ入る)
+    private func tapField(ref: Int, at point: (x: Double, y: Double), action: String, cursorToEnd: Bool) async throws -> Bool {
         guard domInputs.contains(ref) else { try await delegated.tap(x: point.x, y: point.y); return true }
         let marked = await primary.pageFocus(PageFocusRequest(x: point.x, y: point.y))
         if marked == .noAnswer {
@@ -349,7 +349,7 @@ public final class WebViewDelegatingDriver: AppDriver {
         }
         try await delegated.tap(x: point.x, y: point.y)
         if marked == .noTarget { return true }
-        if marked == .marked, let answer = await primary.pageFocus(PageFocusRequest()) { return answer == .moved }
+        if marked == .marked, let answer = await primary.pageFocus(PageFocusRequest(cursorToEnd: cursorToEnd ? true : nil)) { return answer == .moved }
         operationNote = [operationNote, "could not ask the web page whether its focus moved to the tapped field"].compactMap { $0 }.joined(separator: " / ")
         return true
     }
@@ -369,7 +369,7 @@ public final class WebViewDelegatingDriver: AppDriver {
         if let ref {
             let p = try domInteropPoint(ref: ref)
             await pingDelegatedBeforeEvent()
-            guard try await tapField(ref: ref, at: p, action: "clearing") else { throw Self.focusDidNotMove("clearing") }
+            guard try await tapField(ref: ref, at: p, action: "clearing", cursorToEnd: false) else { throw Self.focusDidNotMove("clearing") }
         }
         try await delegated.clearInput(ref: nil)
     }
@@ -612,6 +612,7 @@ public final class WebViewDelegatingDriver: AppDriver {
     }
     // ページに聞けるのは in-app だけ(押すのが XCUITest でも primary へ)
     public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await primary.pageFocus(request) }
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? { await screenDriver.webPageEdge(toward: finger, motionSeconds: motionSeconds) }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await screenDriver.semanticsOrder() }
     // in-app の状態は primary(in-app)だけが答える(XCUITest 側は nil)
     public func inAppApplicationState() async -> String? { await primary.inAppApplicationState() }

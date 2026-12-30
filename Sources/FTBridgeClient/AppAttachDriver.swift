@@ -550,6 +550,7 @@ public final class AppAttachDriver: AppDriver {
         await client.touchLands(x: x, y: y, refs: refs)
     }
     public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await client.pageFocus(request) }
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? { await client.webPageEdge(toward: finger, motionSeconds: motionSeconds) }
     public func backGestureEdgeWidths() async -> (left: Double, right: Double, bottom: Double)? {
         await client.backGestureEdgeWidths()
     }

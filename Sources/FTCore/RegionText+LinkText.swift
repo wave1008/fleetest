@@ -4,6 +4,18 @@ import ImageIO
 import Vision
 
 extension RegionText {
+    /// 覆いの確かめの追加の読みを予算つきで走らせ、諦めた読みを `abandonedInFlight` に数える(戻ったら引く)。数えないと、裏で走り続ける
+    /// 読みの後ろへ次のステップの読みを積む(`shouldTakeShortcut`)
+    static func countingAbandoned<T: Sendable>(budget: Duration = RegionText.occlusionBudget,
+                                               _ work: @escaping @Sendable () async -> T) async -> Budgeted<T> {
+        let outcome = await TaskBudget.run(budget, onLateFinish: { (_: T, _: Duration) in
+            noteAbandoned(-1)
+            lateFinishObserverForTesting?()
+        }, work)
+        if case .exhausted = outcome { noteAbandoned(+1) }
+        return outcome
+    }
+
     public struct LinkLocation: Sendable {
         /// 見つかった位置(画面座標)。nil = どの段でも見つからなかった
         public let point: (x: Double, y: Double)?

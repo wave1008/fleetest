@@ -106,20 +106,28 @@ extension MCPServer {
         // **アラートの中の button だけ**を見る(ホーム画面にも同じ文字のアイコンがありうる)
         let inAlert = Self.systemAlertButtons(in: board)
         let named = inAlert.filter { Self.alertButtonMatches($0.button.label, label) }
-        guard let button = named.first(where: { SystemAlertDismissal.isWithinAlert($0.button, alert: $0.alert) })?.button else {
+        func pressable(_ hit: (alert: ElementInfo, button: ElementInfo)) -> FTRect? {
+            SystemAlertDismissal.pressableFrame(of: hit.button, inAlert: hit.alert, isDescendant: true, screen: board.screen)
+        }
+        guard let button = named.first(where: { pressable($0) != nil }), let frame = pressable(button) else {
             await reattachOnFailure()
             if let outside = named.first {
-                throw MCPError("alertButton: the button \"\(label)\" of the alert \(title) lies outside the alert's frame"
-                    + " (button \(Self.frameText(outside.button.frame)), alert \(Self.frameText(outside.alert.frame)) — typically the device"
-                    + " is in landscape and SpringBoard reports portrait coordinates), so a tap would miss — nothing was tapped."
-                    + " Rotate to portrait (ft_rotate) and retry")
+                throw MCPError("alertButton: the button \"\(label)\" of the alert \(title) extends beyond the alert's frame"
+                    + " (button \(Self.frameText(outside.button.frame)), alert \(Self.frameText(outside.alert.frame))"
+                    + (board.screen.height > board.screen.width
+                        ? ") and too little of it is visible inside to press — nothing was tapped"
+                        : " — typically the device is in landscape and SpringBoard reports portrait coordinates), so a tap would miss"
+                            + " — nothing was tapped. Rotate to portrait (ft_rotate) and retry"))
             }
             throw MCPError("alertButton: the alert \(title) listed \"\(label)\" but SpringBoard's tree has"
                 + " no such button inside an alert (it may have just closed) — nothing was tapped")
         }
         SlowCallWatchdog.mark(Self.tappingAlertButtonPhase)
         do {
-            try await sendingStep("tap system alert button \"\(label)\"", args: args, keepsTapMemory: true) { try await d.tap(ref: button.ref) }
+            try await sendingStep("tap system alert button \"\(label)\"", args: args, keepsTapMemory: true) {
+                // はみ出すボタンは見えている部分の中心を押す。`/tap` の ref は枠全体の中心を押す(直すのは `/systemui/tap` だけ)
+                if frame == button.button.frame { try await d.tap(ref: button.button.ref) } else { try await d.tap(x: frame.centerX, y: frame.centerY) }
+            }
         } catch { await reattachOnFailure(); throw error }
         expectMoreSystemAlerts(args: args)
         recordAction(InteractionLog.Entry(
@@ -231,7 +239,7 @@ extension MCPServer {
         + " app; ft_tap / ft_type / ft_batch also take alertButton with their target to press it and then act, in one call)"
 
     /// SpringBoard の木のうち、alert の部分木にある button を、属する alert と対で返す(preorder + depth で alert の子孫を取る)。
-    /// 枠が alert に収まるかは呼び手が `SystemAlertDismissal.isWithinAlert` で見る
+    /// 押せるかは呼び手が `SystemAlertDismissal.pressableFrame` で見る
     static func systemAlertButtons(in board: SnapshotResponse) -> [(alert: ElementInfo, button: ElementInfo)] {
         var result: [(alert: ElementInfo, button: ElementInfo)] = []
         var current: (depth: Int, alert: ElementInfo)?

@@ -814,6 +814,10 @@ public enum RunResultsQuery {
         /// フリート計測で 16.7% に見えた。どちらも実データ)。
         /// 単機グループでは (laneCount × testTimeMs) と同値。分母が 0 なら nil
         public let avgLaneUtilisationPct: Double?
+        /// 構成 run のどれかが中断の信号で止まった(無ければ欄ごと省く。`RunMetaRecord.interrupted` と同じ意味)
+        public var interrupted: Bool? = nil
+        /// 構成 run をツールが止めた理由(重複を除いて ` / ` でつなぐ。無ければ欄ごと省く)
+        public var abortReason: String? = nil
     }
 
     public struct PerfScenarioDelta: Codable, Sendable, Equatable {
@@ -887,6 +891,7 @@ public enum RunResultsQuery {
         // 合算(どれか1つでも未完了なら「まだ言えない」= nil)
         let passed = members.reduce(Optional(0)) { acc, m in acc.flatMap { a in m.passed.map { a + $0 } } }
         let failed = members.reduce(Optional(0)) { acc, m in acc.flatMap { a in m.failed.map { a + $0 } } }
+        let abortReasons = members.compactMap(\.abortReason).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return PerfRunRow(
             runID: key, runIDs: members.map(\.runID),
             startedAt: startedAt, profile: members.first?.profile,
@@ -895,7 +900,9 @@ public enum RunResultsQuery {
             scenarioTotalMs: scenarioTotalMs, scenarioCount: scoped.count,
             passed: passed, failed: failed,
             maxScenarioMs: longest?.ms, maxScenarioID: longest?.id,
-            laneCount: laneCount, avgLaneUtilisationPct: utilisation)
+            laneCount: laneCount, avgLaneUtilisationPct: utilisation,
+            interrupted: members.contains { $0.interrupted == true } ? true : nil,
+            abortReason: abortReasons.isEmpty ? nil : abortReasons.joined(separator: " / "))
     }
 
     /// グループ最初の開始〜最後の完了(ms)。1つでも finishedAt が欠落(未完了)なら nil

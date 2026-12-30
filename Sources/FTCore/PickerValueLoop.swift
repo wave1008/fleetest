@@ -1,6 +1,8 @@
 // Android の NumberPicker を値で合わせるホスト側のループ(ブリッジは1段ずつ送って値を読み返すだけ)。
 // 止める条件は観測できる事象だけ(回数の定数を置かない): 一致した / 送れなかった・値が読めなかった /
-// 値が動かなかった(端) / 既出の値に戻った(一周)。値の集合は有限なので必ず終わる。
+// 値が動かなかった(端) / 既出の移り(前の値 → 次の値)に戻った(一周)。値の集合は有限なので必ず終わる。
+// **一周を既出の値だけで決めない**: 日の輪は月をまたぐと行の範囲が変わる(4/30 → 5/1 … 5/30 → 5/31)。30 をもう一度見た所で止めると
+// 次の 31 に届かない。30 の次が前と同じ 1 なら一周、違えば範囲が変わっただけ = 続ける。
 // 1回撃つごとに読む(届いたか分からない送りを重ねない)。
 
 import Foundation
@@ -21,6 +23,8 @@ public struct PickerValueOutcome: Sendable, Equatable {
     public var value: String
     public var steps: Int
     public var tappedWheelChanges: [PickerValueMatch.WheelChange]
+    /// Android で送った途中に、合わせた輪が端から反対の端へ回った(= この輪が隣を繰り上げえた。`PickerCarryRepair` が読む)
+    public var crossedEnd = false
     public init(value: String, steps: Int, tappedWheelChanges: [PickerValueMatch.WheelChange] = []) {
         self.value = value
         self.steps = steps
@@ -75,6 +79,16 @@ public enum PickerValueLoop {
             return Outcome(value: now, steps: 0)
         }
         var steps = 0
+        var crossedEnd = false
+        func reached(_ value: String) -> Outcome {
+            var outcome = Outcome(value: value, steps: steps)
+            outcome.crossedEnd = crossedEnd
+            return outcome
+        }
+        func noteCrossing(from: String?, to: String, sent: PickerValueMatch.Step) {
+            guard let was = from.flatMap(PickerValueMatch.leadingInteger), let now = PickerValueMatch.leadingInteger(to) else { return }
+            if sent == .forward ? now < was : now > was { crossedEnd = true }
+        }
         // **一周する作りのホイールは逆向きが近いことがある**(分の 53 → 00 は前へ 7 段・後ろへ 53 段)。一周するかは端にいるとき
         // しか木から読めない(隣の行の文字は前後の値だけ)ので、数値の向きの段数 d の半分までは逆向きを試し、値が端から
         // 反対の端へ飛んだ(一周した)のが見えたら進み続ける。見えなければ戻って数値の向きで合わせる。
@@ -99,13 +113,14 @@ public enum PickerValueLoop {
                         throw Failure.stopped(lastValue: nil, wanted: wanted,
                                               reason: "the value could not be read after scrolling \(probe.rawValue)")
                     }
+                    noteCrossing(from: current, to: value, sent: probe)
                     guard value != current, let number = PickerValueMatch.leadingInteger(value) else {
                         current = value
                         break probing
                     }
                     current = value
                     if PickerValueMatch.matches(current: value, wanted: wanted) {
-                        return Outcome(value: value, steps: steps)
+                        return reached(value)
                     }
                     if !wrapped, probe == .forward ? number < last : number > last { wrapped = true }
                     // 一周した後に目当てを通り過ぎた(刻みが合わない等)= 数値の向きで合わせ直す
@@ -118,7 +133,7 @@ public enum PickerValueLoop {
         var direction = current.flatMap { PickerValueMatch.androidDirection(current: $0, wanted: wanted) }
         var guessed = direction == nil
         var stepDirection = direction ?? .forward
-        var visited: Set<String> = current.map { [$0] } ?? []
+        var moves: Set<[String]> = []
         while true {
             let result = try await step(stepDirection)
             steps += 1
@@ -128,7 +143,7 @@ public enum PickerValueLoop {
                 if guessed {
                     guessed = false
                     stepDirection = stepDirection == .forward ? .backward : .forward
-                    if let value = result.value ?? current { visited = [value]; current = value }
+                    if let value = result.value ?? current { moves = []; current = value }
                     continue
                 }
                 throw Failure.stopped(lastValue: result.value ?? current, wanted: wanted,
@@ -138,15 +153,17 @@ public enum PickerValueLoop {
                 throw Failure.stopped(lastValue: nil, wanted: wanted,
                                       reason: "the value could not be read after scrolling \(stepDirection.rawValue)")
             }
+            noteCrossing(from: current, to: value, sent: stepDirection)
             if PickerValueMatch.matches(current: value, wanted: wanted) {
-                return Outcome(value: value, steps: steps)
+                return reached(value)
             }
             let unchanged = value == current
-            if unchanged || visited.contains(value) {
+            let repeated = current.map { !moves.insert([$0, value]).inserted } ?? false
+            if unchanged || repeated {
                 if unchanged && guessed {
                     guessed = false
                     stepDirection = stepDirection == .forward ? .backward : .forward
-                    visited = [value]
+                    moves = []
                     current = value
                     continue
                 }
@@ -154,7 +171,6 @@ public enum PickerValueLoop {
                                       reason: unchanged ? "the value did not change (end of the list?)"
                                                         : "the picker went all the way round without reaching it")
             }
-            visited.insert(value)
             current = value
         }
     }

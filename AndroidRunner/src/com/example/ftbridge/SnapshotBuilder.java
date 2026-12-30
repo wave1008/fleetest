@@ -367,10 +367,17 @@ final class SnapshotBuilder {
             int descendantDescIndex = -1;
             java.util.Set<String> keptDescs = new java.util.HashSet<>();   // 木に残る子孫が自分で出す名前(借りると2つになる)
             int skipBelow = Integer.MAX_VALUE;   // 押せる子孫の部分木の深さ(その中の名前は別の操作のものなので借りない)
+            int partsHost = hostOfSeveralClickables(nodes, i);   // 押せる部品を2つ以上持つ入れ物(無ければ -1)
+            int partBelow = Integer.MAX_VALUE;   // その部品の部分木の深さ
             for (int j = i + 1; j < nodes.size() && nodes.get(j).depth > node.depth; j++) {
                 UINode d = nodes.get(j);
                 if (d.depth <= skipBelow) skipBelow = Integer.MAX_VALUE;
-                if (!d.text.isEmpty()) {
+                // 押せる部品が2つ以上ある入れ物は、その1つの文字を名乗らない(電話のキーパッド全体が「1」になり、tap("1") が中心の「8」を押した)。
+                // 1つだけなら借りる = 押せる枠が押せる中身を包むだけの形(マップの絞り込みのチップ)の名前を消さない
+                if (d.depth <= partBelow) partBelow = Integer.MAX_VALUE;
+                if (partsHost >= 0 && j > partsHost && d.clickable && partBelow == Integer.MAX_VALUE) partBelow = d.depth;
+                boolean ownedByAnotherPart = partBelow != Integer.MAX_VALUE;
+                if (!d.text.isEmpty() && !ownedByAnotherPart) {
                     // 落ちる入れ物の説明がこの文字を部分木に持ち、文字を含む(説明 ⊇ 文字)なら説明を名前にする。文字だけだと
                     // 中身の一部しか言わない(Google マップの移動手段のタブ: 入れ物「運転モード: 1 時間」の下の文字「1 時間」が勝ち、
                     // 乗り物の種類が消えて2つのタブが同じ名前になった = uiautomator dump で実測)。比べるのは素の文字列(空白を揃えると
@@ -1144,6 +1151,25 @@ final class SnapshotBuilder {
         }
     }
 
+    /** nodes[index] の中で押せる要素が2つ以上並ぶ入れ物。1つだけの間は、その中へ降りて数える(押せる枠が何枚か重なる形)。無ければ -1。
+     *  押せる要素の中の押せる要素は数えない・描かれていない物は数えない */
+    static int hostOfSeveralClickables(List<UINode> nodes, int index) {
+        for (int host = index, sole; ; host = sole) {
+            sole = -1;
+            int insideDepth = Integer.MAX_VALUE;
+            for (int k = host + 1; k < nodes.size() && nodes.get(k).depth > nodes.get(host).depth; k++) {
+                UINode d = nodes.get(k);
+                if (d.depth <= insideDepth) insideDepth = Integer.MAX_VALUE;
+                if (insideDepth != Integer.MAX_VALUE || !d.clickable) continue;
+                insideDepth = d.depth;
+                if (d.offscreen || d.bounds.width() < 2 || d.bounds.height() < 2) continue;
+                if (sole >= 0) return host;
+                sole = k;
+            }
+            if (sole < 0) return -1;
+        }
+    }
+
     /** nodes[index] が nodes[ancestor] の部分木の中か(nodes は前順・depth 付き) */
     static boolean isWithinSubtree(List<UINode> nodes, int ancestor, int index) {
         if (ancestor < 0 || index <= ancestor) return false;
@@ -1232,6 +1258,8 @@ final class SnapshotBuilder {
                 && ("view".equals(node.renderer) || "compose".equals(node.renderer))) {
             info.put("inputEmpty", true);
         }
+        // webNumber: web ページの中の数値の欄(text が値の根拠にならない。BridgeDTO.ElementInfo.webNumber 参照)
+        if (isInput && WebNumberField.matches(node.source)) info.put("webNumber", true);
         // scrollActions は scrollable な容器だけ(端で撃つ空振りの回避に使う。BridgeDTO.ElementInfo 参照)
         if (node.scrollActions != null) {
             JSONArray actions = new JSONArray();

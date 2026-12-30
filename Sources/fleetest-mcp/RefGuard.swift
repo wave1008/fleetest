@@ -354,6 +354,14 @@ enum RefGuard {
             + " not what you see. Bring it into view with ft_scroll_to and re-snapshot)"
     }
 
+    /// 折り返した文中リンクを ref / ラベルで直に押すときの案内(判定は DSL と共有 = `LinkTextLocator.androidParagraphOfMissedLink`)
+    static func wrappedLinkWarning(_ element: ElementInfo, in elements: [ElementInfo], isAndroid: Bool, scale: Double, operation: String) -> String {
+        guard isAndroid, operation == "tap", let label = element.label,
+              let paragraph = LinkTextLocator.androidParagraphOfMissedLink(element, in: elements, scale: scale) else { return "" }
+        return " (warning: \(describe(element)) is a link that wraps onto another line, so its centre falls on other text of the same"
+            + " paragraph — use ft_tap on \(describe(paragraph)) with linkText: \"\(label)\" instead)"
+    }
+
     /// **判定は `TapTargetGeometry.advisoryKind` の1箇所だけ**(DSL の `occlusionAdvisory` と共有)。
     /// ここは kind を MCP の文言(要素を名指しし、ft_screenshot / ft_scroll_to という MCP の
     /// ツール名で逃げ道を書く)へ写すだけ —— 順序・当たり判定を書き直さない

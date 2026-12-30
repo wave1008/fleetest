@@ -1,5 +1,19 @@
 import Foundation
 
+/// シナリオの終端の向きの復元で、実際に撃った戻しの事実を集める箱(結果 JSON の `orientationRestoreFacts`)。包むドライバを通さずに運ぶ。
+/// 束ねていない呼び手では何もしない
+public enum OrientationRestoreFacts {
+    @TaskLocal public static var current: LockedValue<[String]>?
+
+    /// `original` = 最初の回転の前に控えた向き(= 戻す先)・`answered` = ブリッジが答えた向き(nil = 失敗した)
+    public static func record(port: UInt16, original: FTOrientation, answered: FTOrientation?) {
+        current?.withLock {
+            $0.append("bridge port \(port): asked for \(original.rawValue) (the orientation read before the first rotation), "
+                + (answered.map { "answered \($0.rawValue)" } ?? "failed"))
+        }
+    }
+}
+
 /// シナリオの終端で向きを戻せなかった iOS デバイスの、次のシナリオの前に縦へ戻す要求(udid 単位)。
 /// 入れるのは `ScenarioHost`(子の `scenarioFinished.orientationRestoreFailure` を見た所)・取り出すのは
 /// `ProfileWorkerFactory.restoreOrientationBeforeScenario`(次のシナリオの前)と `restoreOrientationAtRunEnd`(ワーカーが

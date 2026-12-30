@@ -116,7 +116,7 @@ final class CursorAtEndAfterRefocusTests: XCTestCase {
     func testRunnerChecksThePositionOnlyAfterMovingTheCursor() throws {
         let source = try runnerSource()
         XCTAssertTrue(source.contains("cursorSentToEnd = moveCursorToEndAfterRefocus(app, ref: ref)"))
-        XCTAssertEqual(source.components(separatedBy: "cursorSentToEnd: cursorSentToEnd)").count - 1, 2)
+        XCTAssertEqual(source.components(separatedBy: "cursorSentToEnd: cursorSentToEnd, tapped: tapped != nil)").count - 1, 2)
         XCTAssertTrue(source.contains("if cursorSentToEnd, main.contains(\"\\n\"),"))
         let check = try XCTUnwrap(source.range(of: "if cursorSentToEnd, retypes == 0,"))
         let act = try XCTUnwrap(source.range(of: "switch plan {"))

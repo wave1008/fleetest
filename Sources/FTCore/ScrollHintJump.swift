@@ -18,13 +18,7 @@ enum ScrollHintJump {
     /// 毎回測り直す自己補正で収束する。較正は持たない)
     static func offscreenJump(step: FlowStep, snapshot: SnapshotResponse,
                               finger: FTSwipeDirection) -> Double? {
-        guard finger == .up || finger == .down,
-              let hints = snapshot.offscreen, !hints.isEmpty else { return nil }
-        let pseudo = SnapshotResponse(sessionBundleID: nil, screen: snapshot.screen,
-                                      elements: hints, truncatedCount: 0)
-        guard let (hint, _) = LocatorResolver.resolve(step: step, in: pseudo, strictForAssert: true) else {
-            return nil
-        }
+        guard finger == .up || finger == .down, let hint = offscreenTarget(step: step, in: snapshot) else { return nil }
         let screen = snapshot.screen
         // 着地目標: 要素の上端を画面の 40% 位置へ(中央より上 = 下端の固定要素・タブに重ねない)
         let jump = hint.frame.y - (screen.y + screen.height * 0.4)
@@ -33,6 +27,13 @@ enum ScrollHintJump {
         if finger == .up, jump > screen.height * 0.3 { return jump }
         if finger == .down, jump < -screen.height * 0.3 { return jump }
         return nil
+    }
+
+    /// 画面外のヒントのうち、対象に当たる物。無ければ nil
+    static func offscreenTarget(step: FlowStep, in snapshot: SnapshotResponse) -> ElementInfo? {
+        guard let hints = snapshot.offscreen, !hints.isEmpty else { return nil }
+        let pseudo = SnapshotResponse(sessionBundleID: nil, screen: snapshot.screen, elements: hints, truncatedCount: 0)
+        return LocatorResolver.resolve(step: step, in: pseudo, strictForAssert: true)?.0
     }
 
     /// スクロールヒントの端(その方向にまだ続く実座標の限界)までの距離。scrollToEdge 用。

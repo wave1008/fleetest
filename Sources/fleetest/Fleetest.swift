@@ -80,6 +80,9 @@ struct Fleetest: AsyncParsableCommand {
             ConsoleOut.err("  See 'fleetest \(commandPath(of: type(of: command)) ?? "") --help'"
                 + " for more information.")
             Foundation.exit(ExitCode.validationFailure.rawValue)
+        } catch let error as RunInterruptedBeforeStartError {
+            ConsoleOut.err("Error: \(error.localizedDescription)")
+            Foundation.exit(RunInterruptedBeforeStartError.exitCode)
         } catch {
             exit(withError: error)
         }
@@ -747,7 +750,8 @@ struct RunScenarios: AsyncParsableCommand {
                     runExit.settle = { await supply.settle() }
                     runExit.close = { supply.close() }
                 }
-            } catch {
+            } catch let thrown {
+                let error = RunInterruptedBeforeStartError.mappingSupplyError(thrown, interrupted: interruptState.isStopped) { ConsoleOut.out($0) }
                 if !(error is RunInterruptedBeforeStartError) {
                     writeJUnitForEarlyFailure(project: testProject, phase: "device supply", error: error)
                 }
@@ -981,7 +985,8 @@ struct RunScenarios: AsyncParsableCommand {
                     supplyProgress: supplyProgress,
                     interruptState: interruptState,
                     early: earlySupply, injectedDeviceTraits: injectedDeviceTraits, runExit: runExit)
-            } catch {
+            } catch let thrown {
+                let error = RunInterruptedBeforeStartError.mappingSupplyError(thrown, interrupted: interruptState.isStopped) { ConsoleOut.out($0) }
                 // 供給段(ワーカー構築等)の例外は run.json を完了させずに投げていた
                 // (finishedAt 無し = results insights が「クラッシュ/強制終了」に誤分類する)。
                 // ここへ来るのは常にシナリオ実行が

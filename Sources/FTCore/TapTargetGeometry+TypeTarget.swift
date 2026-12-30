@@ -179,8 +179,13 @@ extension TapTargetGeometry {
         let high = fingerUp ? area.y + area.height - dragStartEdgeClearance : area.y + area.height - distance
         guard low <= high else { return nil }
         // 候補は欄の上下の縁のすぐ外側(欄と欄の隙間・文字の行に当たる)
-        let candidates = inputs.flatMap { [$0.y - dragStartEdgeClearance, $0.y + $0.height + dragStartEdgeClearance] }
-            .filter { $0 >= low && $0 <= high && !onInput($0) }
+        // 1つの式に戻さない: 型検査が時間切れになる(Build failed)
+        let beside: [Double] = inputs.flatMap { (input: FTRect) -> [Double] in
+            [input.y - dragStartEdgeClearance, input.y + input.height + dragStartEdgeClearance]
+        }
+        let candidates = beside
+            // 0.01 = 浮動小数の誤差: `area` の下端が欄の上端(覆いの上端)のとき、欄のすぐ上の候補は計算上ちょうど high になる
+            .filter { $0 >= low - 0.01 && $0 <= high + 0.01 && !onInput($0) }
         return candidates.min { abs($0 - fromY) < abs($1 - fromY) }
     }
     /// `advisoryKind` が `.overlayCovering` を選んだときの覆いだけを返す薄い口。

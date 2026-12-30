@@ -11,7 +11,7 @@ extension StepExecutor {
     /// 登録が一致して押したが失敗した回の横向きの対処。登録は済んでいるので勧めない
     static let registeredLandscapeAlertRemedy = rotateThenPress + SystemUIGate.raiseInPortrait
 
-    private static let rotateThenPress = "Call \(SystemUIGate.rotateToPortraitCall) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, so they still cannot be pressed: "
+    private static let rotateThenPress = "Call \(SystemUIGate.rotateToPortraitCall) first, then press the button (and rotate back if the scenario needs landscape). An alert raised in landscape can keep its buttons outside its frame after rotating back, where a tap on their centre misses the alert: "
 
     /// 縦向きなのに、ステップが名指したアラートのボタンを押せなかったときの対処(横向きで出たアラートは縦へ戻してもボタンが枠の外に残ることがある)
     static let keptButtonsAlertRemedy = "If the alert was raised in landscape, its buttons can stay outside its frame after rotating back: " + SystemUIGate.registerOrRaiseInPortrait

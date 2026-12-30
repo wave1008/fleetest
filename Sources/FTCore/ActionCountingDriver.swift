@@ -178,6 +178,9 @@ public final class ActionCountingDriver: AppDriver {
     public func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? {
         await timedProbe("touchLands") { await base.touchLands(x: x, y: y, refs: refs) }
     }
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? {
+        await timedProbe("webPageEdge") { await base.webPageEdge(toward: finger, motionSeconds: motionSeconds) }
+    }
     public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? {
         await timedProbe("pageFocus") { await base.pageFocus(request) }
     }

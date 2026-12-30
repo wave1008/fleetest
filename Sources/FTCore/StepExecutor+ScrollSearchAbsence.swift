@@ -76,15 +76,51 @@ extension StepExecutor {
         switch kind {
         case .screenResized, .otherScrollAreas, .listNeverScrolled:
             message = FailureTextLayout.addingToFact(lead, to: message)
+        case .textlessRowsPassed(let ids):
+            let names = ids.prefix(3).map { "#\($0)" }.joined(separator: ", ") + (ids.count > 3 ? ", …" : "")
+            message = FailureTextLayout.addingToFact(lead + " (a swipe passed \(ids.count) row(s) that were in the tree only without"
+                + " their text: \(names))", to: message)
+                + FailureTextLayout.remedyLine("Check by #id instead of the text, or"
+                    + " \(ScrollFrameRemedy(searching: step).naming("the list")) so that each swipe stays within it.")
         }
         return message
+    }
+
+    /// 文字を読めないまま通り過ぎた行(`textlessRowsPassed`)を、一覧の枠の中の払いで逆向きに読み直す。
+    /// nil = 結論できない(枠が決まらない・この読みも飛び越した・端に着かない・通り過ぎた行を全部は読めない・通り過ぎた行でない物が当たった)= 呼び手は「確かめていない」の赤のまま。
+    /// 通り過ぎた行以外の当たりを「在る」にしない: 逆向きは探索を始めた位置より手前まで読むので、`scroll:` の範囲の外の物に当たりうる
+    func rereadPassedRows(step: FlowStep, result forward: ScrollSearchResult, rows: [String],
+                          phase: inout PhaseAccumulator) async throws -> (found: Bool, note: String?)? {
+        guard step.scrollFrame == nil, step.scrollFrameRect == nil, let area = forward.passedRowsArea else { return nil }
+        let finger = FTSwipeDirection(rawValue: step.direction ?? "") ?? .up
+        var back = step
+        back.direction = finger.inContentSpace(flipX: true, flipY: true).rawValue
+        back.scrollFrameRect = area.frame
+        // 枠の中の1本は画面全体の1本より短い = 飛び越しのあった逆走査と同じ本数を使う
+        back.maxSwipes = ScrollRecoveryGeometry.reverseSweepBudget(forwardSwipes: forward.swipes, contentSkipped: true)
+        // 失敗文の経過と結果の本数は前向きの探索のもの(探索は始めに両方を捨てる)
+        let forwardTrace = scrollSearchTrace, forwardSent = scrollSwipesThisStep ?? 0
+        scrollSwipesThisStep = 0
+        defer { scrollSearchTrace = forwardTrace; scrollSwipesThisStep = forwardSent + (scrollSwipesThisStep ?? 0) }
+        let result = try await runScrollSearch(step: back, recoverOnMiss: false, readingBackIn: area, phase: &phase)
+        if result.found {
+            guard let id = result.element?.identifier, rows.contains(id) else { return nil }
+            return (true, nil)
+        }
+        // 動かなくなっただけでは端と言えない(戻る途中で開いたヘッダに始点が乗っても動かない)= 通り過ぎた行を全部読めた回だけ結論する
+        guard rows.allSatisfy(result.readRowIDs.contains), result.passedRowsArea != nil,
+              !ScrollSearchVerdict.searchStoppedWithoutLooking(result), result.immediateRefusal == nil, !result.scrollFrameMissing,
+              result.maxTruncatedDuringSearch == 0, result.stoppedUnmoving, result.contentEverMoved, !result.contentSkipped,
+              ScrollSearchVerdict.absenceUnverified(result, hasScrollFrame: true) == nil else { return nil }
+        return (false, "a swipe passed \(rows.count) row(s) before their text was in the tree, so the list was read again in the other direction"
+            + " with swipes that stay within it (\(result.swipes) more scroll(s)); the list is no longer where the search ended")
     }
 
     static let declaredTopAbsenceFact = "absence was taken from the scroll declaration alone: no swipe was sent because the scroll area reports it is at its top"
         + " (a header that collapses as the list scrolls is not part of that report — if the element is in one, scrollUp() first to reopen it)"
 
     /// notExist(scroll:) が緑で終わるが「払った範囲だけで確かめた」と言う注記(`ScrollSearchVerdict.absenceCaveats`)。事実だけを言う
-    static func absenceCaveatNote(_ caveats: [ScrollSearchVerdict.AbsenceCaveat]) -> String? {
+    static func absenceCaveatNote(_ caveats: [ScrollSearchVerdict.AbsenceCaveat], remedy: ScrollFrameRemedy) -> String? {
         guard !caveats.isEmpty else { return nil }
         // 申告の上端で止めた回は払っていない = 「払った範囲」「maxSwipes を上げろ」と言わない(上げても払わない)。他の印と並ばない(`absenceCaveats`)
         if caveats.contains(.declaredTop) { return Self.declaredTopAbsenceFact }
@@ -92,7 +128,7 @@ extension StepExecutor {
             switch caveat {
             case .swipeLimit: return "the search used up its swipe limit without reaching the end of the scroll area"
             case .contentSkipped:
-                return "the content was replaced between some reads with no element in common, so part of it may have been scrolled past without being read"
+                return "a swipe moved the content past everything that was read before it (between some reads), so part of it may have been scrolled past without being read"
             case .neverMoved:
                 return "no swipe moved anything although the tree reports a scroll area on this axis (the content may fit,"
                     + " or the swipes may have missed a pager or carousel)"
@@ -100,7 +136,7 @@ extension StepExecutor {
             }
         }
         return "absence was verified only over the part that was swiped: " + facts.joined(separator: "; ")
-            + " — to verify up to the end, raise maxSwipes or name the scroll area with scrollFrame:"
+            + " — to verify up to the end, raise maxSwipes or \(remedy.naming("the scroll area"))"
     }
 
     /// 枠なしの探索の終わりに、同じ軸に動かせる容器の数・送った容器・候補を結果へ載せる(`ScrollSearchVerdict.sameAxisAreaCount`)。
@@ -177,7 +213,7 @@ extension StepExecutor {
         // **覆いの下のままだった対象も「見つからない」と言わない**(木に居て覆いの下 = 見つかっている)
         let underKeyboard = scrollSearchBuriedCover == nil && scrollSearchUnderKeyboard
         let headline = headlineOverride ?? (scrollSearchTargetStayedCovered ? "element stayed covered"
-            : offscreen == nil ? ScrollSearchVerdict.notFoundHeadline : ScrollSearchVerdict.offscreenHeadline)
+            : offscreen == nil && result.targetLeftOutsideArea == nil ? ScrollSearchVerdict.notFoundHeadline : ScrollSearchVerdict.offscreenHeadline)
         // 自分のダイアログは文が使う分岐でだけ引く(`scrollNotFoundMessage` の autoclosure)。同期の版(DSL)が空で、その分岐を通ったときだけ
         // 協調プールの外の版(MCP の構成。DSL では何も撃たずに nil)を引いて組み直す = 分岐の条件をここに写さない
         var wantsOwnDialog = false

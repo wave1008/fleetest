@@ -766,7 +766,7 @@ public enum WebViewDOM {
           if (label && covered.length < MAX_NODES && isPaintedOver(el, (box.left + box.right) / 2, (box.top + box.bottom) / 2))
             covered.push({ label: label, x: box.left, y: box.top, width: box.width, height: box.height });
         }
-        var nodes = [];
+        var nodes = [], drawnBy = new Map();
         var MAX_NODES = 400;   // ホスト側の上限(120)より多めに採り、絞り込みはホストへ任せる
         var stopped = false;
         // 1件載せて番号を返す(載せなければ -1)。host = 全体・ボタン・リンクなど、この要素を中に含む載せた物の番号
@@ -792,6 +792,7 @@ public enum WebViewDOM {
           fit(node, rect, seen);
           // 送れる枠を跨ぐ親子は作らない(木は枠ごとに並べる)
           if (host >= 0 && nodes[host].within === node.within) node.host = host;
+          drawnBy.set(node, el);
           nodes.push(node);
           return nodes.length - 1;
         }
@@ -1151,6 +1152,7 @@ public enum WebViewDOM {
             delete node.host;
             if (parent !== undefined && parent >= 0) node.host = parent;
             if (node.within === undefined) delete node.within;
+            if (node.under !== undefined) node.under += base;
             moved[i] = nodes.length;
             nodes.push(node);
           });
@@ -1166,6 +1168,34 @@ public enum WebViewDOM {
         pressTexts.forEach(function(t) {
           if (nodes.some(function(n) { return n.label === t.label && /^(textField|secureTextField|textView|picker|slider|checkBox|switch)$/.test(n.role); })) t.role = "button";
         });
+
+        // 枠の中に書かれているが枠に属さない物(位置を固定した背景の絵)が、枠の中身の下に描かれているなら、その枠の番号を付ける。
+        // 描画の順は当たりの重なりで見る(位置指定・z-index からは決めない)。中身の1つでも上に描かれていれば付けない = 先に書いた固定の帯
+        function areasOf(node) {
+          var out = [];
+          for (var w = node.within; w !== undefined; w = areas[w].within) out.push(w);
+          return out;
+        }
+        function markUnder(node, index) {
+          var el = drawnBy.get(node);
+          if (!el || node.host !== undefined || nodes.some(function(n) { return n.host === index; })) return;
+          var own = areasOf(node);
+          var left = scrollers.findIndex(function(s, i) { return !!s && s !== el && own.indexOf(i) < 0 && holds(s, el); });   // 出てきた順 = 外側が先
+          if (left < 0) return;
+          var above = 0, below = 0;
+          nodes.slice(index + 1).forEach(function(other) {
+            var part = drawnBy.get(other);
+            if (!part || areasOf(other).indexOf(left) < 0 || holds(part, el) || holds(el, part)) return;
+            var o = overlap({ left: node.x, top: node.y, right: node.x + node.width, bottom: node.y + node.height },
+                            { left: other.x, top: other.y, right: other.x + other.width, bottom: other.y + other.height });
+            if (o.width < 2 || o.height < 2) return;
+            var stack = stackAt(document, (o.left + o.right) / 2, (o.top + o.bottom) / 2);
+            var mine = stack.findIndex(function(e) { return holds(el, e); }), theirs = stack.findIndex(function(e) { return holds(part, e); });
+            if (mine >= 0 && theirs >= 0) { if (theirs < mine) above++; else below++; }
+          });
+          if (above > 0 && below === 0) node.under = left;
+        }
+        if (scrollers.length > 0) { try { nodes.forEach(markUnder); } catch (e) {} }
 
         // 文字を持つ部品が、終わりのある動きの途中なら、いちばん長い残り時間 [ms]。繰り返す動き(回る印等)と色だけの動きは数えない
         function movingFor() {
@@ -1352,6 +1382,190 @@ public enum WebViewDOM {
     /// (別オリジンの iframe・閉じた shadow root)は要素そのものが残るので 'some'
     public static let focusPresenceJavaScript = "(\(deepActiveElement)) ? 'some' : 'none'"
 
+    /// 次に挿入してよい長さ(UTF-16 の数。"0" = 上限なし = 残り全部・"-1" = `fullRoom`・"-2" = `noFocusRoom`)を答える。`callAsyncJavaScript` の本体(引数 `starts` = 本文の最初)。
+    /// **先頭の1文字だけを入れて、焦点が次の欄へ進んだかを見る**(1桁ずつ分かれた確認コード)。進まない欄には残りをまとめて入れる =
+    /// 打つたびに非同期で値を書き戻す欄へ1文字ずつ入れると、前の文字までの書き戻しが後の文字を消す。
+    /// 答える前にページのタイマーを1周待つ(挿入の中で積まれた setTimeout(0) の焦点の移動・書き戻しが先に済む)。
+    /// 続きで焦点がどこにも無い間は maxlength によらず "-2"(欄を作り直す・焦点を外してから遅れて移すページ)
+    public static let typingRoomJavaScript = """
+        if (!starts) await new Promise(function (next) { setTimeout(next, 0); });
+        var a = \(deepActiveElement), last = starts ? null : window.__fleetestTyping, stays = !!last && a === last;
+        if (!starts && !a) return '-2';
+        if (stays && last.maxLength > 0 && last.value.length >= last.maxLength) return '-1';
+        window.__fleetestTyping = a;
+        var typed = window.__fleetestTyped = starts ? [] : window.__fleetestTyped || [];
+        if (typed[typed.length - 1] !== a) typed.push(a);
+        if (!a || a.tagName !== 'INPUT') return '0';
+        return stays ? String(a.maxLength > 0 ? a.maxLength - a.value.length : 0) : '1';
+        """
+
+    /// `typingRoomJavaScript` の答え: いま入れた欄が maxlength まで埋まり、焦点がまだ次へ移っていない。
+    /// 呼び手は焦点が移るのを `FocusWait.waitSeconds` まで待って聞き直し、移らなければ残り全部を入れる
+    public static let fullRoom = -1
+
+    /// `typingRoomJavaScript` の答え: 続きを入れる焦点がどこにも無い。呼び手は `fullRoom` と同じだけ待ち、戻らなければ**入れない**
+    /// (どこにも入らないのに挿入は成功する)
+    public static let noFocusRoom = -2
+
+    /// 文字を受けた欄(`typingRoomJavaScript` が覚えたもの)が2つ以上か。'yes' / ''
+    public static let typedAcrossFieldsJavaScript = """
+        (window.__fleetestTyped || []).filter(function (el, i, all) {
+          return el && el.tagName === 'INPUT' && all.indexOf(el) === i;
+        }).length > 1 ? 'yes' : ''
+        """
+
+    /// 焦点が、最後の1片を入れた欄(`typingRoomJavaScript` が覚えたもの)か、同じまとまり(form・無ければ入れた欄どうしの共通の親)の
+    /// まだ入れていない欄(桁の足りない確認コード)にあるか。'yes' / ''
+    public static let focusOnLastTypedFieldJavaScript = """
+        (function () {
+          var typed = window.__fleetestTyped || [], last = typed[typed.length - 1];
+          var a = \(deepActiveElement), box = typed[0];
+          if (!a || !last || !last.isConnected) return '';
+          if (a === last) return 'yes';
+          if (a.tagName !== 'INPUT' || typed.indexOf(a) >= 0) return '';
+          if (a.form || last.form) return a.form === last.form ? 'yes' : '';
+          while (box && !typed.every(function (el) { return box.contains(el); })) box = box.parentElement;
+          return box && box !== document.body && box.contains(a) ? 'yes' : '';
+        })()
+        """
+
+    /// 送ってあったページ(縦の contentOffset = `before`)が先頭(`top` = -adjustedContentInset.top)へ動いたか。1pt は丸めの誤差
+    public static func jumpedToTop(from before: Double, to now: Double, top: Double) -> Bool {
+        now - top <= 1 && before - now > 1
+    }
+
+    /// 焦点が欄から欄へ移りながら文字を受けた欄(`typingRoomJavaScript` が覚えたもの)の値を、受けた順に改行でつないで答える。
+    /// '' = 言えない(1つの欄だけ・作り直された・同じ欄へ戻った・中を読めない)。**値は伏せ字の欄の中身も含む = 注記・失敗文へ出さない**
+    public static let typedFieldsJavaScript = """
+        (function () {
+          var fields = window.__fleetestTyped || [];
+          var known = fields.length > 1 && fields.every(function (el, i) {
+            return el && el.tagName === 'INPUT' && el.isConnected && fields.indexOf(el) === i;
+          });
+          return known ? fields.map(function (el) { return el.value; }).join('\\n') : '';
+        })()
+        """
+
+    /// 分かれた欄へ順に入れた本文の一部を、ページが捨てたか(欄の数を超えた桁)。`fields` = `typedFieldsJavaScript` の答え。
+    /// 言うのは、どの欄にも英数字が残り、つなぐと打った英数字の並びから文字が抜けた形のときだけ ——
+    /// そろった後に空にするページ・伏せ字や前の値を残す欄・書式の記号を捨てる欄は同じ形にならない。
+    /// 抜けたのが欄の先頭の 0 だけなら言わない(月・日の "01" を "1" に整えるページ)。ただし1文字ずつの欄で最後の欄だけから
+    /// 抜けた形は、欄の数を超えた桁と見分けられないので言う
+    public static func droppedText(typed: String, heldIn fields: String) -> Bool {
+        func plain(_ text: some StringProtocol) -> String {
+            text.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil).filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        }
+        let sent = plain(typed), held = fields.split(separator: "\n", omittingEmptySubsequences: false).map(plain)
+        // かな・漢字は変換で文字数が変わる
+        guard held.count > 1, held.allSatisfy({ !$0.isEmpty }),
+              typed.folding(options: .widthInsensitive, locale: nil).allSatisfy(\.isASCII) else { return false }
+        let kept = held.joined()
+        // 0 で始まる2文字以上の値は、先頭の 0 を落とす欄のものではない
+        let trimmed = "^" + held.map { $0.count > 1 && $0.hasPrefix("0") ? $0 : "0*" + $0 }.joined() + "$"
+        let overflows = held.allSatisfy { $0.count == 1 } && sent.hasPrefix(held.dropLast().joined())
+        if !overflows, sent.range(of: trimmed, options: .regularExpression) != nil { return false }
+        var rest = sent[...]
+        return kept.count < sent.count && kept.allSatisfy { character in
+            guard let at = rest.firstIndex(of: character) else { return false }
+            rest = rest[rest.index(after: at)...]
+            return true
+        }
+    }
+
+    /// 焦点の欄がページの見えている範囲に掛かっているか。'shown' / 'hidden' / ''(1行の欄でない・枠の中の欄)
+    public static let focusedFieldShownJavaScript = """
+        (function () {
+          var a = \(deepActiveElement);
+          if (!a || a.tagName !== 'INPUT' || a.ownerDocument !== document) return '';
+          var r = a.getBoundingClientRect();
+          return r.bottom > 0 && r.top < innerHeight ? 'shown' : 'hidden';
+        })()
+        """
+
+    /// 焦点の欄のカーソルを末尾へ寄せる(叩いた点 = 値の途中に立つ)。UIKit の側からは寄せられない(WKContentView は文書の範囲を返さない)。
+    /// email / number は setSelectionRange が例外になるので選択の移動で送る。どちらもページへ input を出さない
+    public static let moveCursorToEndJavaScript = """
+        (function () {
+          var a = \(deepActiveElement);
+          if (!a || a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA') return '';
+          try { a.setSelectionRange(a.value.length, a.value.length); }
+          catch (e) { a.ownerDocument.defaultView.getSelection().modify('move', 'forward', 'documentboundary'); }
+          return 'moved';
+        })()
+        """
+
+    /// `typingRoomJavaScript` の答えで本文の先頭を切り出す(0 と `fullRoom` は残り全部・`noFocusRoom` は nil)。1文字は分けない
+    public static func nextPiece(of text: String, room: Int) -> String? {
+        guard room != noFocusRoom else { return nil }
+        guard room > 0 else { return text }
+        var units = 0
+        let piece = text.prefix { units += $0.utf16.count; return units <= room }
+        return String(piece.isEmpty ? text.prefix(1) : piece)
+    }
+
+    /// 改行キーを送る前に、ページがそのキーと改行の書き込みをどう扱ったかを見る耳を付ける。'watching' / 'unreadable'(中を読めない焦点)。
+    /// 答えは後の `returnOutcomeJavaScript` が使う
+    public static let watchReturnJavaScript = """
+        (function () {
+          var a = \(deepActiveElement), old = window.__fleetestReturn;
+          if (old) old.stop();
+          window.__fleetestReturn = null;
+          if (!a || a.tagName === 'IFRAME') return 'unreadable';
+          var page = a.ownerDocument.defaultView, m = { key: null, press: null, target: null, before: null, wrote: false, armed: false };
+          // 属性は比べない(焦点・装飾の class の付け替えは書き込みではない)
+          m.read = function () {
+            var t = m.target;
+            return t.tagName === 'TEXTAREA' ? t.value : t.getElementsByTagName('*').length + ':' + t.textContent;
+          };
+          var ears = {
+            keydown: function (e) { if (!m.key) { m.key = e; m.target = e.composedPath()[0]; m.before = m.read(); } },
+            keypress: function (e) { if (m.key && !m.press) m.press = e; },
+            // キーより前に送った本文の書き込みと、ページが自分で起こした input は数えない
+            beforeinput: function (e) {
+              if (!m.key || !e.isTrusted) return;
+              // 'line' と答えてから改行が届くまでの間にページが自分で書いた。ここで止めないと改行が二重になる
+              if (m.armed && (e.data === '\\n' || /^insert(LineBreak|Paragraph)$/.test(e.inputType)) && m.read() !== m.before) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+              }
+              m.wrote = true;
+            },
+            input: function (e) { if (m.key && e.isTrusted) m.wrote = true; }
+          };
+          Object.keys(ears).forEach(function (kind) { page.addEventListener(kind, ears[kind], true); });
+          m.stop = function () { Object.keys(ears).forEach(function (kind) { page.removeEventListener(kind, ears[kind], true); }); };
+          window.__fleetestReturn = m;
+          return 'watching';
+        })()
+        """
+
+    /// 改行キーの後: 'waiting'(まだ届いていない)/ 'line'(改行の入る欄で、ページは断らず、改行もまだ書かれていない = 入れるのは呼び手)/
+    /// 'done'(入れなくてよい: 1行の欄・ページが引き取った・もう書かれた・焦点が移った・読み取り専用)/ 'gone'(ページが変わった)/
+    /// 'changed'(ページがキーの後に中身を自分で変えた = Enter を断らずに自分で段落を足す・送信して空にする欄。入れると二重になる)/
+    /// 'unreadable'(編集できる要素に見えない = 閉じた shadow root)。
+    /// 'line' と答えたら、呼び手の改行が届く時にも中身を見直す(`watchReturnJavaScript` の beforeinput)
+    /// **断ったかは届いた後のイベントで見る**(送信に使うチャットの欄は改行させない。そこへ改行を足すと人の操作と違う)
+    public static let returnOutcomeJavaScript = """
+        (function () {
+          var m = window.__fleetestReturn;
+          if (!m) return 'gone';
+          if (!m.key) return 'waiting';
+          var t = m.target, a = \(deepActiveElement);
+          if (m.wrote || m.key.defaultPrevented || m.press && m.press.defaultPrevented || t.tagName === 'INPUT') return 'done';
+          if (t.tagName !== 'TEXTAREA' && !t.isContentEditable) return 'unreadable';
+          if (t.readOnly || t.disabled || a !== t && t !== t.ownerDocument.body) return 'done';
+          if (m.read() !== m.before) return 'changed';
+          m.armed = true;
+          return 'line';
+        })()
+        """
+
+    /// 耳を外す。残すと、後の打鍵の改行まで止めうる
+    public static let stopWatchingReturnJavaScript = """
+        (function () { var m = window.__fleetestReturn; if (m) m.stop(); window.__fleetestReturn = null; return ''; })()
+        """
+
     /// 人に見えない欄か(大きさが無い・透明・ページの左の外へ追い出してある)。上の外は見ない(枠の中で上へ送られた普通の欄と区別できない)
     private static let unseen = """
         (function (el) {
@@ -1404,6 +1618,8 @@ public enum WebViewDOM {
         public var scroll: [String]?
         /// 属するいちばん内側の "scroller" の、"scroller" の中での番号(出てきた順・0 始まり)。無ければ枠の外
         public var within: Int?
+        /// この枠(`within` と同じ番号)の中に書かれているが属さず、枠の中身の下に描かれている(固定の背景の絵)。ホストの木は枠の前へ並べる
+        public var under: Int?
         /// この要素を中に含む載せた要素(文の全体・ボタン・リンク)の、`nodes` の中での番号。必ず自分より前。無ければ nil
         public var host: Int?
         /// 中心が枠に隠れて、枠を見えている部分へ詰めた要素の、詰める前の枠(`ElementInfo.untrimmedFrame`)。詰めていなければ nil
@@ -1493,11 +1709,18 @@ public enum WebViewDOM {
         let area = { (index: Int) -> Int? in
             nodes[index].within.flatMap { areas.indices.contains($0) ? areas[$0] : nil }.flatMap { shown.contains($0) ? $0 : nil }
         }
-        var inside: [Int: [Int]] = [:]
-        for index in kept { inside[area(index) ?? -1, default: []].append(index) }
+        var inside: [Int: [Int]] = [:], beneath: [Int: [Int]] = [:]
+        for index in kept {
+            // 枠の中身の下に描かれた物は枠の前(`Node.under`。`WebViewDOM.elements` と同じ並び)
+            if nodes[index].role != "scroller", let under = nodes[index].under, areas.indices.contains(under), shown.contains(areas[under]) {
+                beneath[areas[under], default: []].append(index); continue
+            }
+            inside[area(index) ?? -1, default: []].append(index)
+        }
         var order: [Int] = []
         func place(_ key: Int) {
             for index in inside[key] ?? [] {
+                order += beneath[index] ?? []
                 order.append(index)
                 if nodes[index].role == "scroller" { place(index) }
             }

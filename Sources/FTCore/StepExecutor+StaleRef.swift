@@ -6,6 +6,13 @@ import Foundation
 
 extension StepExecutor {
 
+    /// in-app が何も送らずに断った手を XCUITest で送る直前に呼ぶ(`tree` = 送るために読んだ木)。宣言された割り込みが写っていて閉じられるなら
+    /// 投げる = 送らずに、手を最初からやり直して入口で閉じる(覆いの上を押さない)。**何かを送った後では呼ばない**(DR-136)
+    func yieldToDeclaredInterruption(in tree: SnapshotResponse) throws {
+        guard mayResendAfterInterruption, canCloseDeclaredInterruption(in: tree) else { return }
+        throw DeclaredInterruptionBeforeSend()
+    }
+
     /// 操作の実行を足跡の箱で包む(ブリッジのクライアントが残す `touch-settle-wait` を受け取る)。投げた回の分も残す
     func executeActionCollectingTrace(_ action: String, step: FlowStep, fingerprint: LocatorFingerprint?,
                                       phase: inout PhaseAccumulator) async throws -> StepOutcome {
@@ -92,7 +99,11 @@ extension StepExecutor {
         // 上限: 2回目以降の断りは最初の断りから waitSeconds までしか撃ち直さない(各試行の有効待ちも waitSeconds で打ち切られる)
         var firstRefusalAt: ContinuousClock.Instant?
         var backoff = PollBackoff()
-        defer { clearsBeforeTyping = false }
+        mayResendAfterInterruption = true
+        defer {
+            clearsBeforeTyping = false
+            mayResendAfterInterruption = false
+        }
         while true {
             let savedLast = lastInteraction
             let savedAwaiting = tapAwaitingNextTree
@@ -123,6 +134,17 @@ extension StepExecutor {
             } catch is ClearFirstRefused where !clearsBeforeTyping {
                 // まとめた type の断り。待っても変わる物は無い = 予算(waitSeconds: 0 を含む)に関係なくすぐ1回やり直す
                 clearsBeforeTyping = true
+                lastInteraction = savedLast
+                tapAwaitingNextTree = savedAwaiting
+                previousTapTree = savedPrevious
+                unchangedEarlierTaps = savedUnchanged
+                lastTapTarget = savedTapTarget
+                lastFieldTouchTarget = savedFieldTouch
+                typedTextMemory = savedTypedText
+            } catch is DeclaredInterruptionBeforeSend {
+                // やり直しの入口が割り込みを閉じる。待つ物は無い = 予算に関係なくすぐ1回(2回目は元の経路のまま送るか断る)
+                mayResendAfterInterruption = false
+                trace(.undeliveredRetry, ["reason": "declared-interruption", "detail": "seen before anything was sent"])
                 lastInteraction = savedLast
                 tapAwaitingNextTree = savedAwaiting
                 previousTapTree = savedPrevious

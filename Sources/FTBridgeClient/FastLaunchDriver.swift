@@ -261,6 +261,7 @@ public final class FastLaunchDriver: AppDriver {
         await base.touchLands(x: x, y: y, refs: refs)
     }
     public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await base.pageFocus(request) }
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? { await base.webPageEdge(toward: finger, motionSeconds: motionSeconds) }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await base.semanticsOrder() }
     public func inAppApplicationState() async -> String? { await base.inAppApplicationState() }
     public func inAppBackGesture() async -> BackGestureFactsResponse? { await base.inAppBackGesture() }

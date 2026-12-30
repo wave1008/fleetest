@@ -147,7 +147,7 @@ final class KeyboardDismissEdgeSlopTests: XCTestCase {
                         disabled,
                         el(5, "button", "zero", FTRect(x: 0, y: 0, width: 0, height: 0), depth: 1),
                         el(6, "button", "back", FTRect(x: 16, y: 48, width: 56, height: 62), depth: 1)]
-        XCTAssertEqual(KeyboardDismissPoint.controlSlopRects(elements, screen: screen).map(\.x), [0])
+        XCTAssertEqual(KeyboardDismissPoint.controlSlopRects(elements, slop: 16).map(\.x), [0])
     }
 
     /// 既定値はリテラルで固定する(iPad の実測: 押し上がったタブは 25pt 上(Pro)・24pt 上(Air)で反応・28pt 上(Pro)・26pt 上(Air)で反応しない)
@@ -156,14 +156,53 @@ final class KeyboardDismissEdgeSlopTests: XCTestCase {
         XCTAssertEqual(KeyboardDismissPoint.largeScreenMinSide, 744)
     }
 
-    /// iPad の大きさだけ大きい余白を使う。iPhone・閉じた/開いた iPhone Duo は 16pt のまま(測っていない文脈へ流用しない)
+    /// 実測の画面(iPhone 18 Pro 横向き・E2E-iOS の WebView・xcuitest): 補助バーの上へ押し上がったタブ(上端 y=93)の 21pt 上 (746, 72) を選んで
+    /// 「情報」へ移った。タブの反応しなかった距離(33pt 上 = y 60)より下を先に選ばない
+    private func landscapeWebForm(extra: [ElementInfo] = []) -> [ElementInfo] {
+        [el(44, "button", "btn_back", FTRect(x: 78, y: 15, width: 56, height: 62), depth: 1),
+         el(45, "staticText", "txt_screen_title", FTRect(x: 142, y: 35, width: 73, height: 20), depth: 1),
+         el(47, "link", nil, FTRect(x: 78, y: 26, width: 163, height: 28), depth: 1),
+         el(49, "textField", nil, FTRect(x: 78, y: 70, width: 647, height: 45), depth: 1),
+         el(55, "button", "tab_home", FTRect(x: 62, y: 93, width: 250, height: 62), depth: 1),
+         el(56, "button", "tab_controls", FTRect(x: 312, y: 93, width: 250, height: 62), depth: 1),
+         el(57, "button", "tab_about", FTRect(x: 562, y: 93, width: 250, height: 62), depth: 1)] + extra
+    }
+    private let landscape = FTRect(x: 0, y: 0, width: 874, height: 402)
+    /// 補助バー(0,164 874x44)を含めた実効矩形
+    private let landscapeKeyboard = FTRect(x: 0, y: 164, width: 874, height: 238)
+
+    func testLandscapeTabPushedUpByTheAccessoryBarKeepsItsLargerSlop() throws {
+        let found = KeyboardDismissPoint.candidates(elements: landscapeWebForm(), screen: landscape, keyboard: landscapeKeyboard, overlays: [])
+        let first = try XCTUnwrap(found.first)
+        XCTAssertLessThan(first.y, 60, "タブが反応した距離の中を選んだ: (\(first.x), \(first.y))")
+        XCTAssertGreaterThan(first.y, 15, "木の最上段より上しか残っていない")
+    }
+
+    /// 広い余白の外に空きが無ければ候補は空(呼び手が先に Done を押す)。Done も無いときの控えは、16pt の外の空きを余白の中より先に出す
+    func testLandscapeFallsBackToTheNarrowerSlopOnlyAfterDone() throws {
+        let header = el(90, "cell", "header", FTRect(x: 0, y: 0, width: 874, height: 60), depth: 1)
+        let bar = el(91, "button", "bar", FTRect(x: 0, y: 93, width: 874, height: 62), depth: 1)  // 左右の端の列も塞ぐ
+        let elements = landscapeWebForm(extra: [header, bar])
+        XCTAssertTrue(KeyboardDismissPoint.candidates(elements: elements, screen: landscape, keyboard: landscapeKeyboard,
+                                                      overlays: []).isEmpty)
+        let fallback = KeyboardDismissPoint.candidatesIgnoringControlSlop(elements: elements, screen: landscape,
+                                                                          keyboard: landscapeKeyboard, overlays: [])
+        XCTAssertFalse(fallback.isEmpty)
+        XCTAssertTrue(fallback.allSatisfy { $0.y < 93 - 16 }, "\(fallback)")
+    }
+
+    func testLandscapeControlHitSlopIsPinned() {
+        XCTAssertEqual(KeyboardDismissPoint.landscapeControlHitSlop, 33)
+    }
+
+    /// iPad の大きさだけ iPad の余白を使う。iPhone・iPhone Duo は縦向き 16pt・横向き(幅 > 高さ)は部品の周りだけ 33pt。縁の帯は 16pt のまま
     func testOnlyIPadSizedScreensUseTheLargerSlop() {
         for (w, h) in [(834.0, 1210.0), (1210, 834), (820, 1180), (744, 1133)] {
             XCTAssertEqual(KeyboardDismissPoint.controlSlop(screen: FTRect(x: 0, y: 0, width: w, height: h)), 28, "\(w)x\(h)")
             XCTAssertEqual(KeyboardDismissPoint.edgeSlop(screen: FTRect(x: 0, y: 0, width: w, height: h)), 28, "\(w)x\(h)")
         }
         for (w, h) in [(402.0, 874.0), (874, 402), (466, 678), (951, 669)] {
-            XCTAssertEqual(KeyboardDismissPoint.controlSlop(screen: FTRect(x: 0, y: 0, width: w, height: h)), 16, "\(w)x\(h)")
+            XCTAssertEqual(KeyboardDismissPoint.controlSlop(screen: FTRect(x: 0, y: 0, width: w, height: h)), w > h ? 33 : 16, "\(w)x\(h)")
             XCTAssertEqual(KeyboardDismissPoint.edgeSlop(screen: FTRect(x: 0, y: 0, width: w, height: h)), 16, "\(w)x\(h)")
         }
     }

@@ -248,6 +248,16 @@ final class OtherLayerOcclusionTests: XCTestCase {
                      "枠が中心を含む要素に届いただけでは断らない")
         XCTAssertEqual(TapTargetGeometry.touchLandsOnUnrelatedElement(lands([3, 4]), target: 2, centre: centre, asked: asked)?.ref, 4,
                        "中心を含まない要素にも届けば、その要素で断る")
+        // 断らない側は、本物のタッチへ回す材料として名指す
+        func atCentre(_ answer: TouchLandsResponse?) -> Int? {
+            TapTargetGeometry.touchLandsOnElementAtCentre(answer, target: 2, centre: centre, asked: asked)?.ref
+        }
+        XCTAssertEqual(atCentre(lands([3])), 3)
+        XCTAssertNil(atCentre(lands([2, 3])), "対象にも届く")
+        XCTAssertNil(atCentre(lands([4])), "枠が中心を含まない要素は断る側")
+        XCTAssertNil(atCentre(lands([3], unresolved: [2])), "対象の view を引けない")
+        XCTAssertNil(atCentre(lands([])))
+        XCTAssertNil(atCentre(nil))
     }
 
     /// 実物の形(E2EY-iOS の畳んだシート・inapp-boost の木): グラバーは中心を含む要素(ミニプレーヤー)の子でなく木の別の枝(浅い深さ)にある =

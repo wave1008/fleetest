@@ -1,5 +1,5 @@
 // Android の NumberPicker を合わせるホスト側のループ(`PickerValueLoop`)。ブリッジは偽(値の並びを循環/端つきで持つ)。
-// 止める条件は観測できる事象だけ: 一致 / 送れなかった / 値が動かない(端) / 既出の値に戻った(一周)。
+// 止める条件は観測できる事象だけ: 一致 / 送れなかった / 値が動かない(端) / 既出の移りに戻った(一周)。
 
 import XCTest
 @testable import FTCore
@@ -159,9 +159,9 @@ final class PickerValueLoopTests: XCTestCase {
             XCTFail("一周で止まるはず")
         } catch let failure as PickerValueLoop.Failure {
             guard case let .stopped(last, _, reason) = failure else { return XCTFail() }
-            XCTAssertEqual(last, "23", "逆向きで一周(03 → 23)を見た後、そこから一周して戻る")
+            XCTAssertEqual(last, "00", "逆向きで一周(03 → 23)を見た後、そこから一周し、23 の次がまた 00 なのを見て止まる")
             XCTAssertTrue(reason.contains("all the way round"), reason)
-            XCTAssertEqual(wheel.sent.count, 4 + 24, "逆向きの4段 + 一周 = 値の数だけ送って戻る")
+            XCTAssertEqual(wheel.sent.count, 4 + 24 + 1, "逆向きの4段 + 一周 + 同じ移りを確かめる1段")
         }
     }
 
@@ -206,9 +206,58 @@ final class PickerValueLoopTests: XCTestCase {
         XCTAssertLessThanOrEqual(wheel.sent.count, 40 * 2)
     }
 
+    /// 送った途中で端を越えたかを持ち帰る(`PickerCarryRepair` の材料)
+    func testTheOutcomeSaysWhetherTheWheelCrossedItsEnd() async throws {
+        let around = try await run(FakeWheel(hours, at: 22), wanted: "03")
+        XCTAssertTrue(around.crossedEnd)
+        let one = try await run(FakeWheel(hours, at: 23), wanted: "22")
+        XCTAssertFalse(one.crossedEnd)
+        let year = try await run(FakeWheel((2020...2030).map(String.init), at: 8, wraps: false), wanted: "2027")
+        XCTAssertFalse(year.crossedEnd)
+    }
+
     func testUnknownStartStillFindsTheValue() async throws {
         let wheel = FakeWheel(hours, at: 5)
         let outcome = try await PickerValueLoop.run(start: nil, wanted: "07") { wheel.step($0) }
         XCTAssertEqual(outcome.value, "07")
+    }
+
+    /// 日の輪は端を越えると月が変わり、行の範囲も変わる(OS の DatePicker)。1日から打った 31 は「1日の1つ前」と受け取られて前の月の
+    /// 末日へ動くので、そこから送って目当ての月へ戻り、31 まで進む(既出の 30・28 で止まらない)
+    func testReachesThe31stFromTheFirstWhenThePreviousMonthIsShorter() async throws {
+        for (month, previousLast) in [(3, 28), (5, 30), (12, 30)] {
+            let days = DayWheel(month: month, day: 1)
+            let outcome = try await PickerValueLoop.typingFirst(start: "1", wanted: "31", type: { _ in
+                (true, days.step(.backward).value)
+            }, step: { days.step($0) })
+            XCTAssertEqual(outcome.value, "31")
+            XCTAssertEqual(days.month, month, "目当ての月のまま 31 日になる")
+            XCTAssertEqual(outcome.steps, 1 + 1 + 30, "打った1回・\(previousLast) → 1・1 → 31")
+        }
+    }
+
+    /// どの月にも無い日は、範囲が変わっても必ず止まる
+    func testADayThatNoMonthHasStillStops() async throws {
+        let days = DayWheel(month: 4, day: 30)
+        do {
+            _ = try await PickerValueLoop.run(start: "30", wanted: "40") { days.step($0) }
+            XCTFail("止まるはず")
+        } catch let failure as PickerValueLoop.Failure {
+            XCTAssertTrue(failure.description.contains("all the way round"), failure.description)
+        }
+    }
+
+    /// 端を越えると月を繰る日の輪(平年)
+    private final class DayWheel: @unchecked Sendable {
+        private let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        private(set) var month: Int
+        private var day: Int
+        init(month: Int, day: Int) { self.month = month; self.day = day }
+        func step(_ direction: PickerValueMatch.Step) -> PickerStepResult {
+            day += direction == .forward ? 1 : -1
+            if day > lengths[month - 1] { month = month % 12 + 1; day = 1 }
+            if day < 1 { month = (month + 10) % 12 + 1; day = lengths[month - 1] }
+            return PickerStepResult(performed: true, value: String(day))
+        }
     }
 }

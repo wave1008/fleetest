@@ -34,6 +34,14 @@ extension BridgeClient {
         StepTraceSink.record(.touchSettleWait, ["ms": String(ms)])
     }
 
+    /// 入力の要求を断られたら、本文を足跡へ残して投げ直す(呼び手は断りをもう一方のブリッジへ回し、DSL の文言には本文を載せない)
+    static func recordingRefusal<T>(_ route: String, _ send: () async throws -> T) async throws -> T {
+        do { return try await send() } catch {
+            if let facts = InputRefusalTrace.facts(route: route, error: error) { StepTraceSink.record(.inputRefused, facts) }
+            throw error
+        }
+    }
+
     public func tap(ref: Int) async throws {
         beginAction()
         try refuseIfStepExpectationContradicts(ref)
@@ -86,6 +94,11 @@ extension BridgeClient {
                                              timeout: interactionTimeout)
         lastActionNote = res.note
         Self.recordSettleWait(res)
+        if let receipt = res.tapReceipt {
+            StepTraceSink.record(.coordinateTapReceipt, [
+                "point": "\(StepTraceFormat.number(x)),\(StepTraceFormat.number(y))", "window": receipt.window,
+                "receiver": receipt.receiver ?? "none", "delivery": receipt.delivery.rawValue])
+        }
     }
 
     /// 入力の要求に載せるランナーの ref。DOM の欄(`browserDOMCenters`)はランナーが知らないので、置き換えた a11y の欄があればその ref、
@@ -120,7 +133,9 @@ extension BridgeClient {
                                       focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil,
                                       replaceLateContent: TypeClearFirstScope.replacesLateContent ? true : nil)
             return try await FocusedInputProbe.track(.text, ref: ref) {
-                try await post("/type", body: request, timeout: timeout(forTypedText: text))
+                try await Self.recordingRefusal("/type") {
+                    try await post("/type", body: request, timeout: timeout(forTypedText: text))
+                }
             }
         }
         let clearFirst = TypeClearFirstScope.isOn
@@ -142,7 +157,9 @@ extension BridgeClient {
         beginAction()
         // XCUITest ランナーは静止の待ちが上限で切れたことを note で返す(in-app は返さない)
         let res: OKResponse = try await FocusedInputProbe.track(.enter, ref: nil) {
-            try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+            try await Self.recordingRefusal("/pressEnter") {
+                try await post("/pressEnter", body: OKResponse(), timeout: interactionTimeout)
+            }
         }
         lastActionNote = res.note
     }
@@ -154,10 +171,13 @@ extension BridgeClient {
                                    focusTapWhenImeHidden: Self.focusTapWhenImeHidden(for: mutable.withLock { $0.appUIFramework }, ref: ref),
                                    focusWaitMs: ref == nil ? FocusedInputProbe.current?.focusWaitMs : nil)
         let res: OKResponse = try await FocusedInputProbe.track(.clear, ref: ref) {
-            try await post("/clear", body: request,
-                           timeout: Self.clearTimeout(base: interactionTimeout,
-                                                      valueLength: ref.flatMap { r in mutable.withLock { $0.refValueLengths[r] } }))
+            try await Self.recordingRefusal("/clear") {
+                try await post("/clear", body: request,
+                               timeout: Self.clearTimeout(base: interactionTimeout,
+                                                          valueLength: ref.flatMap { r in mutable.withLock { $0.refValueLengths[r] } }))
+            }
         }
+        ClearedFieldScope.report(res.clearedField)
         appendActionNote(res.note)
     }
 
@@ -688,8 +708,14 @@ extension BridgeClient {
     public func restoreOrientationIfNeeded() async throws {
         guard let original = originalOrientation else { return }
         originalOrientation = nil
-        let _: RotateResponse = try await post(
-            "/rotate", body: RotateRequest(orientation: original), timeout: interactionTimeout)
+        do {
+            let response: RotateResponse = try await post(
+                "/rotate", body: RotateRequest(orientation: original), timeout: interactionTimeout)
+            OrientationRestoreFacts.record(port: port, original: original, answered: response.orientation)
+        } catch {
+            OrientationRestoreFacts.record(port: port, original: original, answered: nil)
+            throw error
+        }
     }
 
     public func press(ref: Int, duration: Double) async throws {

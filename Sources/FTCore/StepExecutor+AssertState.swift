@@ -208,6 +208,7 @@ extension StepExecutor {
             lastSnapshot = snapshot
             breakdown = LocatorResolver.unionByClause(chain, elements: snapshot.elements, screen: snapshot.screen)
             actual = breakdown.reduce(0) { $0 + $1.elements.count }
+            if expectedCount == 0 { for hit in breakdown where !hit.elements.isEmpty { noteAbsenceMatch(hit.clause) } }
             nestingHint = LocatorResolver.nestingHint(breakdown.flatMap(\.elements),
                                            in: snapshot.elements)
             // 要素 0 個の木で数えた 0 件は根拠にしない(`EmptyTreeAbsence.isEmpty`)。待って読み直す
@@ -229,7 +230,8 @@ extension StepExecutor {
                         continue
                     }
                     // 0 件は notExist と同じ「無い」の答え = 通す前に同じ照会を1回。1 以上はアプリの木の件数を答えるので見ない
-                    if try await systemUIMatch(step: step, typeOnlyInAlertsOnly: true, phase: &phase) != nil {
+                    if let inSystemUI = try await systemUIMatch(step: step, typeOnlyInAlertsOnly: true, phase: &phase) {
+                        noteAbsenceMatch(inSystemUI.usedFallback ?? step.locator)
                         if Date() >= deadline {
                             return .failed("count mismatch: expected 0, but it still exists in the system UI in front of the app"
                                 + " (such as a system alert): \(step.locatorSummary)")
@@ -300,6 +302,9 @@ extension StepExecutor {
         guard let screenshot = try await unfrozenScreenshot(phase: &phase) else {
             return blankScreenStatus(frozen: frozen)
         }
+        if shotIsMissing(screenshot) {
+            return .skipped("the screenshot could not be read, so the screen was not verified")
+        }
         // ステータスバーだけが残った黒(撮れていない・表示の凍結)を FM に渡すと必ず「一致しない」になる。
         // 可視性検証と同じく判定の根拠にしない(凍結の根拠にもしない = 回復は撃たない)
         if BlankFrameDetector.isBlackApartFromSystemBars(pngData: screenshot) {
@@ -323,8 +328,8 @@ extension StepExecutor {
         guard let retryShot = try await unfrozenScreenshot(phase: &phase) else {
             return blankScreenStatus(frozen: frozen)
         }
-        // 撮り直しだけが黒なら、1 枚目の不一致をそのまま返す(見送ると本物の不一致を黒い絵で消す)
-        if BlankFrameDetector.isBlackApartFromSystemBars(pngData: retryShot) {
+        // 撮り直しだけが黒・撮れなかったなら、1 枚目の不一致をそのまま返す(見送ると本物の不一致を消す)
+        if shotIsMissing(retryShot) || BlankFrameDetector.isBlackApartFromSystemBars(pngData: retryShot) {
             return .failed("the screen does not match the expectation: \(verdict.reason)")
         }
         guard let retryVerdict = await delegate.verifyScreen(expected: expected,

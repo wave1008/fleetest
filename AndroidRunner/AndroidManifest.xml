@@ -5,7 +5,9 @@
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
   <!-- ServerSocket の listen に必須 -->
   <uses-permission android:name="android.permission.INTERNET"/>
-  <application android:label="fleetest bridge">
+  <!-- usesCleartextTraffic: 端末の中の Flutter の VM サービス(http://127.0.0.1)を読む(FlutterSemanticsOrder)。targetSdk 28 以上の既定では
+       平文の HTTP を OS が断る(loopback も)。ブリッジが出す通信はこの loopback だけ -->
+  <application android:label="fleetest bridge" android:usesCleartextTraffic="true">
     <!-- キーボードを1度だけ出すための空の画面(ImeOnboarding.primeOnce)。shell の am start で起こすので exported -->
     <activity android:name=".KeyboardPrimerActivity" android:exported="true"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"/>

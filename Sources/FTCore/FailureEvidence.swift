@@ -20,9 +20,12 @@ public struct FailureEvidence: Codable, Equatable, Sendable {
         public var foregroundWindows: [String]
         /// アプリのプロセスが既に無かったことの表示行(Android のみ)
         public var appProcess: [String]
+        /// スクリーンショットを撮れなかった理由。欄が無い = 撮れたか、理由が分からない
+        public var screenshotMissing: String?
 
         public init(number: Int, title: String, elements: String?, screenshotFile: String?,
-                    screenshotBlank: Bool, foregroundWindows: [String], appProcess: [String]) {
+                    screenshotBlank: Bool, foregroundWindows: [String], appProcess: [String],
+                    screenshotMissing: String? = nil) {
             self.number = number
             self.title = title
             self.elements = elements
@@ -30,6 +33,7 @@ public struct FailureEvidence: Codable, Equatable, Sendable {
             self.screenshotBlank = screenshotBlank
             self.foregroundWindows = foregroundWindows
             self.appProcess = appProcess
+            self.screenshotMissing = screenshotMissing
         }
     }
 

@@ -45,7 +45,7 @@ public enum KeyboardDismissPoint {
     static let controlHitSlop: Double = 16
 
     /// 画面の短い辺がこれ以上なら iPad の大きさとして `largeScreenHitSlop` を使う(pt)。**根拠**: 最も小さい iPad(iPad mini)の短い辺が 744pt。
-    /// iPhone は 440pt 前後まで・開いた iPhone Duo は 669pt(951x669)なので、どちらも `edgeHitSlop` / `controlHitSlop` のまま
+    /// iPhone は 440pt 前後まで・開いた iPhone Duo は 669pt(951x669)なので、どちらも iPad の値は使わない
     static let largeScreenMinSide: Double = 744
 
     /// iPad の大きさの画面で `edgeHitSlop` と `controlHitSlop` の代わりに使う余白(pt)。iPhone で測った 16pt を流用しない。
@@ -54,14 +54,21 @@ public enum KeyboardDismissPoint {
     /// **尽きたとき**は iPhone と同じ(余白の外に空きが無ければ、呼び手が Done → 余白の中の空き → Enter へ進む)
     static let largeScreenHitSlop: Double = 28
 
+    /// iPhone の横向き(幅 > 高さで `largeScreenMinSide` 未満)で `controlHitSlop` の代わりに使う余白(pt)。
+    /// **根拠**: E2E-iOS(SwiftUI・XCUITest)の iPhone 18 Pro 横向き 874x402 で、キーボードの補助バーの上へ押し上がったタブ(枠の上端 y=93)が
+    /// 21pt 上(y=72)のタップで切り替わり、33pt 上(y=60)では切り替わらなかった(間は測っていない = 反応しなかった側を採る)。
+    /// **尽きたとき**は Done → `controlHitSlop` の外の空き → 余白の中の空き → Enter
+    static let landscapeControlHitSlop: Double = 33
+
     /// キーボードの縁の帯の余白(`edgeHitSlop`。iPad の大きさなら `largeScreenHitSlop`)
     static func edgeSlop(screen: FTRect) -> Double {
         isLargeScreen(screen) ? largeScreenHitSlop : edgeHitSlop
     }
 
-    /// 押せる部品の周りの余白(`controlHitSlop`。iPad の大きさなら `largeScreenHitSlop`)
+    /// 押せる部品の周りの余白(`controlHitSlop`。iPad の大きさなら `largeScreenHitSlop`、それ以外の横向きは `landscapeControlHitSlop`)
     static func controlSlop(screen: FTRect) -> Double {
-        isLargeScreen(screen) ? largeScreenHitSlop : controlHitSlop
+        if isLargeScreen(screen) { return largeScreenHitSlop }
+        return screen.width > screen.height ? landscapeControlHitSlop : controlHitSlop
     }
 
     static func isLargeScreen(_ screen: FTRect) -> Bool {
@@ -78,21 +85,31 @@ public enum KeyboardDismissPoint {
     /// 無ければ `candidatesIgnoringControlSlop` を試す(余白の中の空きを叩くのは、副作用の無い手段が尽きてから = Enter の手前)
     public static func candidates(elements: [ElementInfo], screen: FTRect, keyboard: FTRect,
                                   overlays: [FTRect]) -> [Choice] {
-        candidates(elements: elements, screen: screen, keyboard: keyboard, overlays: overlays,
-                   controlSlop: controlSlopRects(elements, screen: screen))
+        let found = candidates(elements: elements, screen: screen, keyboard: keyboard, overlays: overlays,
+                               controlSlop: controlSlopRects(elements, slop: controlSlop(screen: screen)))
+        guard !found.isEmpty, controlSlop(screen: screen) > controlHitSlop else { return found }
+        // 広い余白の外の点が全部断られた(当たり判定・木の最上段より上)ときの控え。後ろに足すだけなので先に選ばれない
+        return found + candidates(elements: elements, screen: screen, keyboard: keyboard, overlays: overlays,
+                                  controlSlop: controlSlopRects(elements, slop: controlHitSlop))
+            .filter { spot in !found.contains { $0.x == spot.x && $0.y == spot.y } }
     }
 
-    /// 押せる部品の余白を除かない空き(部品の枠の上とキーボードの縁の帯は除く)。`candidates` が空で Done も無いときだけ使う
+    /// 広い余白(`controlSlop(screen:)`)の中の空き。`candidates` が空で Done も無いときだけ使う。`controlHitSlop` の外に空きがあれば
+    /// それだけ、無ければ余白を除かない空き(部品の枠の上とキーボードの縁の帯は除く)
     public static func candidatesIgnoringControlSlop(elements: [ElementInfo], screen: FTRect, keyboard: FTRect,
                                                      overlays: [FTRect]) -> [Choice] {
-        candidates(elements: elements, screen: screen, keyboard: keyboard, overlays: overlays, controlSlop: [])
+        if controlSlop(screen: screen) > controlHitSlop {
+            let outside = candidates(elements: elements, screen: screen, keyboard: keyboard, overlays: overlays,
+                                     controlSlop: controlSlopRects(elements, slop: controlHitSlop))
+            if !outside.isEmpty { return outside }
+        }
+        return candidates(elements: elements, screen: screen, keyboard: keyboard, overlays: overlays, controlSlop: [])
     }
 
-    /// 周り全体に余白を持つ部品の枠を `controlSlop(screen:)` だけ広げた矩形。無効な部品・大きさ0の枠・キーボードの子孫は除く
+    /// 周り全体に余白を持つ部品の枠を `slop` だけ広げた矩形。無効な部品・大きさ0の枠・キーボードの子孫は除く
     /// (キーボードの上端より上のタッチはアプリへ届く = 予測変換のボタンの余白は上の行を潰すだけ)
-    static func controlSlopRects(_ elements: [ElementInfo], screen: FTRect) -> [FTRect] {
+    static func controlSlopRects(_ elements: [ElementInfo], slop: Double) -> [FTRect] {
         let keyboardRefs = keyboardSubtreeRefs(elements)
-        let slop = controlSlop(screen: screen)
         return elements.filter {
             !keyboardRefs.contains($0.ref) && slopControlTypes.contains($0.type) && $0.enabled
                 && $0.frame.width > 0 && $0.frame.height > 0

@@ -127,10 +127,13 @@ final class SlowDragAvoidsXCUITestUnderSystemAlertTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+ScrollSearch.swift"), encoding: .utf8)
         guard let r = source.range(of: "if slowDragRefusedBesidePressables {") else { return XCTFail("断りの分岐が無い") }
-        let after = source[r.upperBound...].prefix(1700)
-        let elseBranch = try XCTUnwrap(after.range(of: "else {"), "断った回の else が無い")
-        let send = try XCTUnwrap(after.range(of: "scrollTraceLastSend = \"clip-recovery-swipe\""), "寄せの払いの控えが無い")
-        XCTAssertLessThan(elseBranch.lowerBound, send.lowerBound, "寄せの払いは断りの else の中だけ")
+        // 分岐の終わりは字数でなく、次の段(寄せ切れなかった回の返し)の印で切る
+        let end = try XCTUnwrap(source.range(of: "if pastBudgetGap != nil, !nothingToScroll", range: r.upperBound..<source.endIndex), "次の段の印が無い")
+        let after = source[r.upperBound..<end.lowerBound]
+        let elseBranch = try XCTUnwrap(after.range(of: "} else {"), "断った回の else が無い")
+        let swipe = try XCTUnwrap(after.range(of: "swipeWithFallback("), "寄せの払いが無い")
+        XCTAssertNotNil(after.range(of: "scrollTraceLastSend = \"clip-recovery-swipe\""), "寄せの払いの控えが無い")
+        XCTAssertLessThan(elseBranch.lowerBound, swipe.lowerBound, "寄せの払いは断りの else の中だけ")
     }
 
     /// 寄せを断った探索は、見つかったにできなければ探索の払いへ進まずに止める(払いも始点を確かめない)。止めの文は1行目が事実・次の行が対処

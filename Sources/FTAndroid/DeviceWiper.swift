@@ -91,6 +91,13 @@ public enum DeviceWiper {
         }
     }
 
+    /// 起動し直さずに終えたときの行。途中の状態(起動中か停止中かは一覧から分からない)を「動いていなかった」と言わない
+    static func notRebootedLine(name: String, simulator: String, transitioning: Bool) -> String {
+        let why = transitioning ? "it was starting or shutting down when the wipe began, so it is left shut down"
+                                : "not running, so no reboot"
+        return "✅ \(name): Wipe Data finished (1/1, \(simulator); \(why))"
+    }
+
     /// iOS: ブリッジ停止 → simctl shutdown → simctl erase →(稼働中だったデバイスだけ)再ブート+ブリッジ供給。
     /// **erase は shutdown 済みでないと拒否される**ので停止は必須(shutdownOne が停止済みなら no-op)。
     /// 稼働中だったデバイスは、消す前に `AppleLanguages`/`AppleLocale` を読んでおき、
@@ -143,7 +150,7 @@ public enum DeviceWiper {
                 }
                 log("✅ \(spec.name): Wipe Data finished (1/1)")
             } else {
-                log("✅ \(spec.name): Wipe Data finished (1/1, \(sim.name); not running, so no reboot)")
+                log(notRebootedLine(name: spec.name, simulator: sim.name, transitioning: sim.transitioning))
             }
             status?("done")
         } catch {

@@ -33,7 +33,7 @@ extension FTDriveCore {
     /// `#id` が「解決できた」のか「否定側でしか使われていない」のかを覚える。
     /// notExist / countIs 0 は要素が**無い**ことで成功するので、解決の証拠にはならない
     func trackIDResolution(step: FlowStep, status: StepResult.Status, description: String, behindModal: Bool,
-                           resolvedByFingerprint: Bool = false) {
+                           resolvedByFingerprint: Bool = false, absenceMatched: [FlowLocator] = []) {
         // スコープ付き(`#容器 >> #id`)の否定は「容器の外にあること」の検証であり、
         // id が実在しても解決しない。typo 検出の対象から外す(誤検知になるため)
         let locators = ([step.locator] + (step.fallbacks ?? [])).compactMap { $0 }
@@ -54,12 +54,11 @@ extension FTDriveCore {
         // **スコープの容器の id と、スコープ付きの対象の id も、肯定の手順が通った回に解決している**(容器が木に無ければスコープ付きの
         // ロケータは何にも一致しない)。数えないと `tap("#list_rows >> #row_03")` が通った後の `notExist("#list_rows")` に「一度も
         // 解決しなかった・綴りを確かめろ」と提案した。否定は容器が無くても通るので数えない
-        if succeeded, !isNegative {
-            for locator in matched {
-                for id in (locator.scope ?? []).compactMap(\.id) + [locator.id].compactMap({ $0 }) {
-                    resolvedIDs.insert(id)
-                    negativeOnlyIDs[id] = nil
-                }
+        // 否定でも、消えるのを待つ間に木で一致した候補(`absenceMatched`)は解決している
+        for locator in (succeeded && !isNegative ? matched : []) + absenceMatched {
+            for id in (locator.scope ?? []).compactMap(\.id) + [locator.id].compactMap({ $0 }) {
+                resolvedIDs.insert(id)
+                negativeOnlyIDs[id] = nil
             }
         }
         guard !ids.isEmpty else { return }

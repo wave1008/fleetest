@@ -21,11 +21,12 @@ final class IfCanSelectInterruptionTests: XCTestCase {
     }
 
 
-    private static func element(_ type: String, id: String? = nil, label: String?,
-                                ref: Int) -> ElementInfo {
+    /// 枠は画面の中の実際の位置にする(原点に貼り付いた小さな枠は、描かれた位置が申告されていない要素として押さない)
+    private static func element(_ type: String, id: String? = nil, label: String?, ref: Int,
+                                frame: FTRect = FTRect(x: 40, y: 400, width: 320, height: 48), depth: Int = 0) -> ElementInfo {
         ElementInfo(ref: ref, type: type, identifier: id, label: label, value: nil,
                     placeholder: nil, enabled: true,
-                    frame: FTRect(x: 0, y: 0, width: 10, height: 10), depth: 0)
+                    frame: frame, depth: depth)
     }
 
     /// アプリ内メッセージが覆っている間は**背面が木に居ない**(実機の in-app ブリッジと同じ)。
@@ -49,8 +50,10 @@ final class IfCanSelectInterruptionTests: XCTestCase {
         func snapshot() async throws -> SnapshotResponse {
             snapshotCount += 1
             let elements: [ElementInfo] = covered
-                ? [element("other", id: "promo_modal", label: "カード登録へ", ref: 1),
-                   element("button", id: "btn_promo_close", label: "閉じる", ref: 2)]
+                ? [element("other", id: "promo_modal", label: "カード登録へ", ref: 1,
+                           frame: FTRect(x: 40, y: 200, width: 320, height: 400)),
+                   element("button", id: "btn_promo_close", label: "閉じる", ref: 2,
+                           frame: FTRect(x: 300, y: 216, width: 44, height: 44), depth: 1)]
                 : (targetEverAppears
                    ? [element("button", id: "tutorial_next", label: "いますぐ利用する", ref: 3)]
                    : [element("other", id: "home", label: "ホーム", ref: 4)])
@@ -67,7 +70,7 @@ final class IfCanSelectInterruptionTests: XCTestCase {
         func type(ref: Int?, text: String) async throws {}
         func swipe(_ direction: FTSwipeDirection) async throws {}
         func press(ref: Int, duration: Double) async throws {}
-        func screenshot() async throws -> Data { Data() }
+        func screenshot() async throws -> Data { Data([0]) }
         func terminate() async throws {}
     }
 

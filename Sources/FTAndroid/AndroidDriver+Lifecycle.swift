@@ -36,6 +36,7 @@ extension AndroidDriver {
         refCenters = [:]
         domBridgeRefs = [:]
         browserPage = nil
+        webNumberRefs = []
         if currentPackage == bundleID { currentPackage = nil }
         persistState()
     }
@@ -65,6 +66,7 @@ extension AndroidDriver {
         refCenters = [:]
         domBridgeRefs = [:]
         browserPage = nil
+        webNumberRefs = []
         if let package { currentPackage = package; lastTreeForegroundPackage = nil; departedTreePackage = nil }
         // package なしで配った事実を DSL の openURL へ運ぶ(`StepNote.openURLSentWithoutPackageMarker`。読まれたら消える)。配らなかった回は前の値を残さない
         pendingTypeNote = sentWithoutPackage ? StepNote.openURLSentWithoutPackageMarker : nil
@@ -286,6 +288,7 @@ extension AndroidDriver {
         refCenters = [:]
         domBridgeRefs = [:]
         browserPage = nil
+        webNumberRefs = []
         currentPackage = bundleID
         departedTreePackage = nil
         lastTreeForegroundPackage = nil  // 前の木の前面は launch した相手より古い(焦点なしの文の名指しは木の前面が先)

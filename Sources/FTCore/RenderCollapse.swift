@@ -115,6 +115,18 @@ public enum RenderCollapse {
         return measured >= minimum ? measured : nil
     }
 
+    /// 木の文字の要素の過半が絵に描かれているか(= 起動画面ではない)。起動画面のロゴが一部の文字の枠に重なっても過半にはならない。
+    /// nil = 言えない(絵の向きが違う・測れた文字が `minimum` 件未満)
+    static func mostTextIsDrawn(pngData: Data, elements: [ElementInfo], screen: FTRect, keyboard: FTRect?,
+                                inkThreshold: Double, minimum: Int) -> Bool? {
+        guard inkThreshold > 0,
+              let (_, texts) = material(pngData: pngData, elements: elements, screen: screen, keyboard: keyboard),
+              texts.count >= minimum, let image = RegionInk.decode(pngData) else { return nil }
+        let inks = texts.compactMap { RegionInk.luminanceStdDev(image: image, frame: $0.frame, screen: screen) }
+        guard inks.count >= minimum else { return nil }
+        return inks.filter { $0 >= inkThreshold }.count * 2 > inks.count
+    }
+
     /// アプリの領域。上はいちばん上の要素の上端(ステータスバーより下 = `StepExecutor.blankAppAreaFact` と同じ導き方)と
     /// 帯の最小の高さの大きいほう、下は下端の帯とキーボードの上端の小さいほう
     public static func appArea(elements: [ElementInfo], screen: FTRect, keyboard: FTRect?) -> FTRect? {

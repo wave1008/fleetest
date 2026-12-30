@@ -147,6 +147,13 @@ final class FakeAppDriver: AppDriver {
         defer { afterHitTestQuery?() }
         return query.identifier.flatMap { hitTestQueryByID[$0] } ?? hitTestQueryAnswer
     }
+    /// `hitTestWithPoint(query:)` が答えに添える押す点(nil = 点なし = AppDriver の既定実装と同じ)
+    var hitTestPoint: (x: Double, y: Double)?
+    func hitTestWithPoint(query: HitTestQuery) async -> HitTestDetail {
+        HitTestDetail(answer: await hitTest(query: query), pointX: hitTestPoint?.x, pointY: hitTestPoint?.y)
+    }
+    /// SnapshotResponse.coveredByFrontWindow(手前の別ウィンドウに覆われて落とした要素の申告。全 snapshot() に一律)
+    var coveredByFrontWindow: FrontWindowCover?
     /// `touchLands` の答え(既定 = 答えられない = AppDriver の既定実装と同じ)と、聞かれた点と ref
     var touchLandsAnswer: TouchLandsResponse?
     private(set) var touchLandsAsked: [(x: Double, y: Double, refs: [Int])] = []
@@ -204,6 +211,7 @@ final class FakeAppDriver: AppDriver {
                                 elements: elements, truncatedCount: truncatedCount, keyboardShown: keyboardShown,
                                 keyboardFrame: effectiveKeyboardFrame,
                                 overlayWindowFrames: overlayWindowFrames)
+        response.coveredByFrontWindow = coveredByFrontWindow
         if let windows = activeWindowFrames, !windows.isEmpty { response.activeWindowFrame = windows[min(sequenceIndex, windows.count - 1)] }
         if let bySends = modalScopeBySends, !bySends.isEmpty {
             response.modalScope = bySends[min(swipeDirections.count + dragCalls.count, bySends.count - 1)]
@@ -585,7 +593,8 @@ final class FakeAppDriver: AppDriver {
     private(set) var screenshotCallCount = 0
     func screenshot() async throws -> Data {
         defer { screenshotCallCount += 1 }
-        guard let screenshots, !screenshots.isEmpty else { return Data() }
+        // 既定は「撮れたが復号できない絵」。空(0 バイト)は「撮れなかった」で、判定の手前で抜ける
+        guard let screenshots, !screenshots.isEmpty else { return Data([0]) }
         return screenshots[min(screenshotCallCount, screenshots.count - 1)]
     }
 

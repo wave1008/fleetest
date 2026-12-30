@@ -299,7 +299,7 @@ public enum TypeReadback {
     /// Compose Multiplatform(iOS)の複数行は、焦点を取り戻すとカーソルが先頭へ戻り、叩く位置(右端でも)を変えても動かない
     /// (実測 E2EX-CMP: `type(欄,"L3"); type(別の欄,"p"); type(欄,"x")` が `xL3`・右端を2回叩いて `y` も `yL3`)。
     /// 打ち足しが先頭へ入り(読み返しは文字の集合しか見ず通る)、clearInput は先頭への delete が空振りして4周で不発になった。
-    /// Cmd+↓ は文書の末尾へ動かす(同じ実測で `L3y`)。1行の欄は叩いた位置で末尾に着く形なので送らない
+    /// Cmd+↓ は文書の末尾へ動かす(同じ実測で `L3y`)。1行の欄へは送らない(Web の number・候補の出る欄は下向きのキーで値や候補が動く)。途中へ入った回は `landedInsideLine` が言う
     public static func needsCursorAtEndAfterRefocus(_ element: ElementInfo) -> Bool {
         let value = normalizedValue(of: element)
         return !value.isEmpty && !isMaskedInput(element) && (element.type == "textView" || holdsLineBreak([value]))
@@ -324,6 +324,69 @@ public enum TypeReadback {
             at > prior.startIndex && at <= lastBreak && actual == read(prior[..<at] + typed + prior[at...])
         }
     }
+
+    /// 打った文字のうち値に残る分。1行の欄では末尾の改行1つは Return キーで、値に残らない(複数行の欄と、途中にも改行のある形は除かない)
+    public static func withoutReturnKey(_ typed: String, in target: ElementInfo) -> String {
+        guard target.type != "textView", typed.last?.isNewline == true, !typed.dropLast().contains(where: \.isNewline) else { return typed }
+        return String(typed.dropLast())
+    }
+
+    /// 本文を入れ切った後に Return だけ打てなかった回を、失敗でなく注記で返してよいか。欄から欄へ移りながら入れた後に、アプリが前面のまま
+    /// どこからも焦点を外した回だけ(落ちた・焦点を読めなかった回は、送信されたかが言えないので失敗)
+    public static func excusesUnsentReturn(note: String?, focusIsAbsent: Bool, appIsInFront: Bool) -> Bool {
+        note?.contains(carriedOnNote) == true && focusIsAbsent && appIsInFront
+    }
+
+    /// in-app ブリッジが Return を**送った後**の待ちで時間切れになったときの失敗文(504)
+    public static func busyAfterReturnMessage(textTyped: Bool, lineBreakPending: Bool) -> String {
+        "the Return key was already sent" + (textTyped ? " and the text is already in the field" : "")
+            + ", but the app's main thread was busy or blocked afterwards"
+            + (lineBreakPending ? "; the line break for the multi-line field may have gone in or may still go in once the main thread frees up" : "")
+            + ". Not re-sent so the app does not receive it twice — check the screen before typing or pressing Enter again"
+    }
+
+    /// 1行の欄へ末尾に打ち足したはずの文字が、前の値の**途中**へそのまま入ったか(長い値の中心を叩くと、そこにカーソルが立つ)。
+    /// 数字の後ろに単位か小数だけが残る形(`100円` に `5` で `1005円`)と、後ろに残った分が記号だけの形は、欄が付け直した飾りと見分けられないので言わない。
+    /// 呼び手は、自分で欄を叩いてから打った回だけ聞く(書き手が途中へ打つ操作を落とさない)
+    public static func landedInsideLine(prior: String, typed: String, actual: String) -> Bool {
+        guard !typed.isEmpty, actual.count == prior.count + typed.count, actual != prior + typed, actual != typed + prior,
+              !holdsLineBreak([prior, typed]) else { return false }
+        let split = prior.indices.dropFirst().first { actual == prior[..<$0] + typed + prior[$0...] }
+        guard let split else { return false }
+        let left = prior[split...]
+        if !left.contains(where: { $0.isLetter || $0.isNumber }) { return false }
+        let isAmount = typed.allSatisfy { !$0.isLetter } && prior[prior.index(before: split)].isNumber
+        return !isAmount || left.contains(where: \.isNumber) && left.first != "."
+    }
+
+    /// `landedInsideLine` のときの失敗文
+    public static let landedInsideLineMessage = "the text went into the middle of the field's existing content instead of after it."
+        + " It was already typed: clear the field before typing again, or type the whole text at once"
+
+    /// 1行の欄へ末尾に打ち足したはずの文字が、前の値の**途中の一続きと入れ替わった**か(`qrst uvwx abcd` に `de` で `qrst de abcd`)。
+    /// 言わない形 = 欄の加工・書式と見分けられないもの: 残りが金額の小数・単位だけ(`landedInsideLine` と同じ)・消えたのが同じ文字の並び
+    /// (`2026/MM/DD` の `MM`・`0000`)か1文字(`2026/月/日`)。先頭の語が消えた形(先頭に残りが無い)も言わない。
+    /// 呼び手は、自分で欄を叩いてから打った回だけ聞く(書き手が語を選んで置き換える操作は同じ形になる)
+    public static func replacedInsideLine(prior: String, typed: String, actual: String) -> Bool {
+        let rest = actual.count - typed.count
+        guard !typed.isEmpty, rest >= 2, rest < prior.count, !actual.hasPrefix(prior), !holdsLineBreak([prior, typed]) else { return false }
+        func isText(_ character: Character) -> Bool { character.isLetter || character.isNumber }
+        // 打った文字と前の値が重なると切り方が複数ある(`aab` の中の `a`)。どの切り方でも言えるときだけ言う
+        let cuts: [(removed: Substring, left: Substring)] = (1..<rest).compactMap { head in
+            let left = prior.suffix(rest - head)
+            guard actual == prior.prefix(head) + typed + left else { return nil }
+            return (prior.dropFirst(head).dropLast(left.count), left)
+        }
+        return !cuts.isEmpty && cuts.allSatisfy { removed, left in
+            guard Set(removed.filter(isText)).count > 1, left.contains(where: isText) else { return false }
+            let isAmount = !typed.contains(where: \.isLetter) && !removed.contains(where: \.isLetter)
+            return !isAmount || left.contains(where: \.isNumber) && left.first != "." && left.first != ","
+        }
+    }
+
+    /// `replacedInsideLine` のときの失敗文
+    public static let replacedInsideLineMessage = "the text replaced part of the field's existing content instead of going in after it."
+        + " It was already typed: clear the field before typing again, or type the whole text at once"
 
     /// どれかに改行がある = 1行の欄には無い形なので、型が textField でも複数行の欄として扱える
     public static func holdsLineBreak(_ values: [String]) -> Bool {
@@ -502,6 +565,71 @@ public enum TypeReadback {
             guard earlier.count == 1, let was = earlier.first else { return false }
             return normalizedValue(of: was) != normalizedValue(of: now)
         }
+    }
+
+    /// 欄に入らなかった残りが、続く入力欄へ移ったか。`.whole` = 残りが全部ある / `.partly` = すぐ次の欄(値)までは続きだが、残りが足りない
+    public enum CarriedText {
+        case whole
+        case partly(ElementInfo)
+    }
+
+    /// 打った文字の先頭だけが欄にあり、残りが**木の並びで続く入力欄へ順に**入っているか(1文字ごとにアプリが焦点を次の欄へ進める確認コード)。
+    /// 欄の値だけ見ると「残りが欠けた」と同じ形で、追送すると打ち終えた欄を壊す。nil = そう言えない(追送してよい)。
+    /// 続く欄が打つ前と同じ値の回(同じコードの打ち直し)は、2つ以上の欄が残りと一致したときだけ認める(1つだけの一致は偶然と見分けられない)。
+    /// 打つ前から値のあった欄は、値の前か後ろに増えた分が残りの続きなら入ったと読む(1文字に切り詰めない欄の打ち直し: `2` → `26`)。
+    /// 1行の欄では、打った文字の末尾の改行1つ(= Return キー。値に残らない)を除いて比べる
+    public static func carriedIntoFollowingFields(_ target: ElementInfo, expected: String, typed: String,
+                                                  before: [ElementInfo], after: [ElementInfo]) -> CarriedText? {
+        let body = withoutReturnKey(typed, in: target)
+        let expected = body != typed && expected.last?.isNewline == true ? String(expected.dropLast()) : expected
+        let typed = body
+        guard isTextInput(target), !isMaskedInput(target), let held = value(of: target, in: after), !held.isEmpty,
+              let goal = [expected, typed].first(where: {
+                  $0.hasPrefix(held) && $0.count > held.count && $0.count - held.count < typed.count
+              }),
+              let index = after.firstIndex(where: { sameField(target, $0) }) else { return nil }
+        /// 打つ前の値(同じ欄が1つに決まらなければ nil)
+        func priorValue(_ field: ElementInfo) -> String? {
+            let earlier = before.filter {
+                guard isTextInput($0) else { return false }
+                if let identifier = field.identifier, !identifier.isEmpty { return $0.identifier == identifier }
+                return sameUnidentifiedInput(field, $0)
+            }
+            return earlier.count == 1 ? normalizedValue(of: earlier[0]) : nil
+        }
+        var rest = goal.dropFirst(held.count)
+        var last: ElementInfo?
+        var used = 0
+        var changed = false
+        for field in after[after.index(after: index)...] where isTextInput(field) {
+            let value = normalizedValue(of: field)
+            guard !isMaskedInput(field), !value.isEmpty else { break }
+            let prior = priorValue(field)
+            let gained: [String] = rest.hasPrefix(value) ? [value] : prior.map { prior -> [String] in
+                guard !prior.isEmpty, value.count > prior.count else { return [] }
+                return [value.hasPrefix(prior) ? String(value.dropFirst(prior.count)) : nil,
+                        value.hasSuffix(prior) ? String(value.dropLast(prior.count)) : nil].compactMap { $0 }
+            } ?? []
+            guard let arrived = gained.first(where: { rest.hasPrefix($0) }) else { break }
+            rest = rest.dropFirst(arrived.count)
+            last = field
+            used += 1
+            if let prior, prior != value { changed = true }
+            if rest.isEmpty { return changed || used >= 2 ? .whole : nil }
+        }
+        guard changed, let last else { return nil }
+        return .partly(last)
+    }
+
+    /// `.whole` のときの注記(ランナーの応答と StepNote が共有。MCP はこの文で見分ける)
+    public static let carriedOnNote = "the app moved the focus on while typing, so the field holds only the first part"
+        + " and the rest went into the fields after it, in order"
+
+    /// `.partly` のときの失敗文
+    public static func carriedPartlyMessage(_ last: ElementInfo) -> String {
+        let name = last.identifier.map { "#\($0)" } ?? last.label.map { "\"\($0)\"" } ?? last.type
+        return "the app moved the focus on while typing, and only part of the text is in the field and the fields after it"
+            + " (matched up to \(name)); not re-sent so the fields do not receive it twice"
     }
 
     /// 打った後の欄が**打つ前の値のまま**(全文が欠けた)とき、**欄の外の画面が変わったか**。

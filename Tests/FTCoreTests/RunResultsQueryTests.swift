@@ -1300,6 +1300,22 @@ final class RunResultsQueryTests: XCTestCase {
         XCTAssertEqual(report.invalidCount, 1)
     }
 
+    /// 途中で止まった計測は、止まったことが行に載る(載らないと一部だけの合格数が最後まで走った計測に見える)
+    func testPerformanceReportCarriesHowTheRunStopped() {
+        var interrupted = makeMeta(runID: "R1", startedAt: "2026-01-01T00:00:00Z",
+                                   finishedAt: "2026-01-01T00:01:00Z", total: 1, performanceMode: true)
+        interrupted.interrupted = true
+        var aborted = makeMeta(runID: "R2", startedAt: "2026-01-02T00:00:00Z",
+                               finishedAt: "2026-01-02T00:01:00Z", total: 1, performanceMode: true)
+        aborted.abortReason = "no device joined"
+        let finished = makeMeta(runID: "R3", startedAt: "2026-01-03T00:00:00Z",
+                                finishedAt: "2026-01-03T00:01:00Z", total: 1, performanceMode: true)
+        let report = RunResultsQuery.performanceReport(records: [], runs: [interrupted, aborted, finished])
+        XCTAssertEqual(report.runs.map(\.runID), ["R3", "R2", "R1"])
+        XCTAssertEqual(report.runs.map(\.interrupted), [nil, nil, true])
+        XCTAssertEqual(report.runs.map(\.abortReason), [nil, "no device joined", nil])
+    }
+
     func testPerformanceReportComputesWallClockMsAndNilsOnMissingFinishedAt() {
         let runs = [
             makeMeta(runID: "R1", startedAt: "2026-01-01T00:00:00Z",

@@ -48,7 +48,7 @@ final class HeldValueAssertTests: XCTestCase {
         func type(ref: Int?, text: String) async throws {}
         func swipe(_ direction: FTSwipeDirection) async throws {}
         func press(ref: Int, duration: Double) async throws {}
-        func screenshot() async throws -> Data { Data() }
+        func screenshot() async throws -> Data { Data([0]) }
         func terminate() async throws {}
     }
 

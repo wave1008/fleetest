@@ -13,6 +13,10 @@ final class SystemAlertButtonTapTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        makeServer()
+    }
+
+    private func makeServer() {
         driver = FakeDriver()
         let fake = driver!
         server = MCPServer(write: { _ in }, makeDriver: { _ in fake }, recordSnapshot: { _, _, _ in })
@@ -25,7 +29,7 @@ final class SystemAlertButtonTapTests: XCTestCase {
     }
 
     /// アラートの枠: 中のボタン(ref 3・4 = y 626〜730)を囲む。縦向きの SpringBoard の形(ボタンがアラートの枠に収まる)。
-    /// ボタンと同じ 288x48 の枠にすると、枠の外のボタンを押さない確認(`SystemAlertDismissal.isWithinAlert`)に断られる
+    /// ボタンと同じ 288x48 の枠にすると、枠の外のボタンを押さない確認(`SystemAlertDismissal.pressableFrame`)に断られる
     private func alertElement(_ ref: Int, _ title: String) -> ElementInfo {
         ElementInfo(ref: ref, type: "alert", identifier: nil, label: title, value: nil, placeholder: nil,
                     enabled: true, frame: FTRect(x: 37, y: 540, width: 328, height: 220), depth: 1)
@@ -426,6 +430,26 @@ final class SystemAlertButtonTapTests: XCTestCase {
             XCTFail("押せないのに通った")
         } catch {
             XCTAssertFalse(driver.calls.contains("tap(x:100.0,y:200.0)"), "\(driver.calls)")
+        }
+    }
+
+    /// アラートの枠からはみ出したボタンは、縦向きなら見えている部分の中心を座標で押す(`/tap` の ref は枠全体の中心 = アラートの外を押す)。
+    /// 横向きの木では押さない
+    func testAButtonHangingOutOfItsAlertIsPressedOnItsVisiblePart() async throws {
+        for (width, pressed) in [(402.0, true), (874.0, false)] {
+            makeServer()
+            _ = try await server.call(tool: "ft_launch", args: ["bundleId": "com.apple.Maps"])
+            arrangeLocationAlert()
+            let hanging = ElementInfo(ref: 4, type: "button", identifier: nil, label: "許可しない", value: nil, placeholder: nil,
+                                      enabled: true, frame: FTRect(x: 57, y: 738, width: 288, height: 48), depth: 3)
+            driver.snapshotResponse = SnapshotResponse(
+                sessionBundleID: "com.apple.springboard", screen: FTRect(x: 0, y: 0, width: width, height: 874),
+                elements: [alertElement(2, "“マップ”に位置情報の使用を許可しますか?"), hanging], truncatedCount: 0)
+            var message = ""
+            do { _ = try await server.call(tool: "ft_tap", args: ["alertButton": "許可しない"]) } catch { message = error.localizedDescription }
+            let taps = driver.calls.filter { $0.hasPrefix("tap(") }
+            XCTAssertEqual(taps, pressed ? ["tap(x:201.0,y:749.0)"] : [], "\(driver.calls) \(message)")
+            XCTAssertEqual(message.contains("landscape"), !pressed, message)
         }
     }
 }

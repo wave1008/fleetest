@@ -594,7 +594,7 @@ public final class BridgeClient: AppDriver, Sendable {
         let (data, response) = try await request(path: "/screenshot", method: "GET", body: nil,
                                                  query: try await screenshotQuery(), timeout: sessionTimeout)
         try Self.check(response: response, data: data)
-        return data
+        return try UnreadableScreenshot.validated(data)
     }
 
     /// 画面が2枚以上の Simulator(Duo)は**表示中の画面を devicectl で確かめてから** `display=` を付ける。ランナーは

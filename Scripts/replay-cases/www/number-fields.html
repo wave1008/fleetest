@@ -1,0 +1,12 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>number fields</title>
+<style>input{font-size:22px;width:80%}p{margin:10px}</style>
+<p id="out">now=///3/ev0</p>
+<p><input id="plain" type="number"></p>
+<p><label for="named">人数</label><br><input id="named" type="number"></p>
+<p><input id="zero" type="number" placeholder="0"></p>
+<p><label for="filled">数量</label><br><input id="filled" type="number" value="3"></p>
+<script>
+let events = 0;
+document.addEventListener('input', () => { events++;
+  out.textContent = 'now=' + [plain, named, zero, filled].map(x => x.value).join('/') + '/ev' + (events > 0 ? '+' : '0'); });
+</script></html>

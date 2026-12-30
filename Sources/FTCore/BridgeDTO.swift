@@ -50,7 +50,7 @@ public enum BridgeAPI {
     /// - ソースの分割・コメントだけの変更は指紋の貼り替えだけでよい(版は据え置き)
     /// - **撤去した版の番号は再利用しない**(37・48 は欠番): その版が稼働中の環境を確実に入れ替えるため
     /// 各版で何を変えたかは `git log -L '/bridgeProtocolVersion =/,+1:Sources/FTCore/BridgeDTO.swift'` で引く
-    public static let bridgeProtocolVersion = 434
+    public static let bridgeProtocolVersion = 439
 
     /// `ErrorResponse.reason` の値: ref が指していた要素が、撃つ時点でもう同じ場所に居ない(古い ref)。
     /// **何も撃たずに断った**ことを保証する(422)。ホストは新しい木から引き直して撃ち直してよい。
@@ -76,6 +76,9 @@ public enum BridgeAPI {
     public static let scrollHeldPrefix = "the app has disabled scrolling"
     /// in-app の swipe が、指の下の手前の面に覆われて裏の一覧を動かさなかった 501 の本文の接頭辞。扱いは `scrollHeldPrefix` と同じ(この1回だけ XCUITest へ回す)
     public static let scrollCoveredPrefix = "another view covers the scroll view under the finger"
+    /// in-app の swipe が、指で送らないとアプリの状態が追いつかない SwiftUI の一覧(`SwiftUIScrollFinger`)を動かさなかった 501 の本文の接頭辞。
+    /// 扱いは `scrollHeldPrefix` と同じ(その一覧だけの事情 = 縦の一覧の送りまで XCUITest へ固定しない)
+    public static let scrollNeedsFingerPrefix = "this SwiftUI scroll view needs a real finger"
 
     /// `ErrorResponse.reason` の値: システムアラートが前面にあって、**撃たずに断った / XCTest が合成せずに諦めた**(422)。
     /// 付くのは届いていないと確定できる要求だけ(XCUITest ランナーの `/tap`。`InterruptionGuard.notDeliveredReason`)——
@@ -223,6 +226,18 @@ public enum BridgeAPI {
                                                  windowWidth: Double, windowHeight: Double) -> Bool {
         guard cardWidth > 0, cardHeight > 0 else { return false }
         return cardWidth < windowWidth - 1 || cardHeight < windowHeight - 1
+    }
+
+    /// `/systemui/tap` が押す枠。横向きで出た権限アラートは、縦へ戻した後もボタンの枠がアラートの下へはみ出す。中心がアラートの外に
+    /// 落ちるなら、アラートの中に見えている部分だけを返す(その中心を押せば閉じる)。重ならない・薄すぎる(8pt 未満)なら元の枠
+    public static func pressableSystemFrame(_ frame: FTRect, inAlert alert: FTRect) -> FTRect {
+        let centreX = frame.x + frame.width / 2, centreY = frame.y + frame.height / 2
+        if centreX >= alert.x, centreX <= alert.x + alert.width, centreY >= alert.y, centreY <= alert.y + alert.height { return frame }
+        let left = max(frame.x, alert.x), top = max(frame.y, alert.y)
+        let width = min(frame.x + frame.width, alert.x + alert.width) - left
+        let height = min(frame.y + frame.height, alert.y + alert.height) - top
+        guard width >= 8, height >= 8 else { return frame }
+        return FTRect(x: left, y: top, width: width, height: height)
     }
 
     /// **`accessibilityViewIsModal` の view が兄弟の中にあるとき、AX が見せる子の先頭の添字**(その view と、それより手前
@@ -842,6 +857,10 @@ public struct ElementInfo: Codable, Sendable {
     /// 追加 optional フィールドだが読み手が挙動を変えるので iOS は bridgeProtocolVersion・Android は AndroidBridge.expectedBridgeVersionCode を上げた
     public var inputEmpty: Bool?
 
+    /// Android の web ページの中の数値の欄(`<input type="number">`)。Chrome は値があるとき `value` を空に、空のとき欄の名前にするので、
+    /// `value` を中身の根拠にできない。読み手は `AndroidWebNumberField` だけ(省略 = 違う・分からない)
+    public var webNumber: Bool?
+
     /// **枠の縁で `frame` を見えている部分へ詰めた Web の要素の、詰める前の枠**(`WebViewDOM.javaScript` の `fit` が、中心の隠れた部品にだけ付ける。
     /// 省略 = 詰めていない)。`frame` は操作する点のための枠なので変えない。読み手は探索の見切れの判定(`TrimmedWebTarget`)だけ
     public var untrimmedFrame: FTRect?
@@ -855,7 +874,9 @@ public struct ElementInfo: Codable, Sendable {
                 inOverlayWindow: Bool? = nil, clickable: Bool? = nil, keptDepth: Int? = nil,
                 labelSource: String? = nil, renderer: String? = nil, renderHost: Int? = nil,
                 drawnTitle: String? = nil, scrollExtent: ScrollExtent? = nil, visibleFrame: FTRect? = nil,
-                inputEmpty: Bool? = nil, untrimmedFrame: FTRect? = nil, sentencePart: Bool? = nil) {
+                inputEmpty: Bool? = nil, untrimmedFrame: FTRect? = nil, sentencePart: Bool? = nil,
+                webNumber: Bool? = nil) {
+        self.webNumber = webNumber
         self.sentencePart = sentencePart
         self.untrimmedFrame = untrimmedFrame
         self.inputEmpty = inputEmpty
@@ -919,6 +940,7 @@ public struct ElementInfo: Codable, Sendable {
         drawnTitle = try container.decodeIfPresent(String.self, forKey: .drawnTitle)
         scrollExtent = try container.decodeIfPresent(ScrollExtent.self, forKey: .scrollExtent)
         visibleFrame = try container.decodeIfPresent(FTRect.self, forKey: .visibleFrame)
+        webNumber = try container.decodeIfPresent(Bool.self, forKey: .webNumber)
         inputEmpty = try container.decodeIfPresent(Bool.self, forKey: .inputEmpty)
         untrimmedFrame = try container.decodeIfPresent(FTRect.self, forKey: .untrimmedFrame)
         sentencePart = try container.decodeIfPresent(Bool.self, forKey: .sentencePart)
@@ -1012,7 +1034,8 @@ public struct SnapshotResponse: Codable, Sendable {
     /// 歩き、手前の窓の `hitTest` が中心を受ける要素を木から落とす(`InAppSnapshot.capture`)ので、ホストから見ると
     /// 「対象が木に無い」と区別できなかった。落とした物が無ければ nil。**`overlayWindowFrames` とは別の欄**(意味が逆):
     /// あちらは「木に載る要素へのタップが吸われる帯」で in-app は申告しない(要素の activate は手前の窓に吸われない)。
-    /// こちらは**タップ判定には使わない**。失敗の文で「手前の窓が覆っている」と名指すためだけの材料
+    /// in-app の木の要素へのタップの判定には使わない。読み手は、失敗の文で「手前の窓が覆っている」と名指す所と、
+    /// XCUITest の木から採った要素を押さない判定(`FrontWindowCoverMatch`。XCUITest は覆われた要素も押せると答える)
     public var coveredByFrontWindow: FrontWindowCover?
     /// **`accessibilityViewIsModal` の view があって、その外(奥の兄弟)を木から外した**申告。**in-app だけが申告する**
     /// (`InAppSnapshot.modalChildOnly`。XCUITest は OS が外した木をそのまま返すので外した事実を知らない)。
@@ -1128,13 +1151,28 @@ public struct SystemWindowReport: Codable, Sendable, Equatable {
 }
 
 /// `SnapshotResponse.coveredByFrontWindow` の中身。`droppedCount` = 手前の窓に覆われて落とした要素の数(0 より大きい)、
-/// `frames` = 実際に要素を覆った手前の窓の枠(画面座標・奥から手前の順)
+/// `frames` = 実際に要素を覆った手前の窓の枠(画面座標・奥から手前の順)、`elements` = 落としたネイティブの要素
+/// (WebView の中の要素は `coveredWebTexts` に載る = ここには載せない。`droppedCount` は両方の数)
 public struct FrontWindowCover: Codable, Sendable, Equatable {
+    public struct Element: Codable, Sendable, Equatable {
+        public let type: String
+        public let identifier: String?
+        public let label: String?
+        public let frame: FTRect
+        public init(type: String, identifier: String?, label: String?, frame: FTRect) {
+            self.type = type
+            self.identifier = identifier
+            self.label = label
+            self.frame = frame
+        }
+    }
     public let droppedCount: Int
     public let frames: [FTRect]
-    public init(droppedCount: Int, frames: [FTRect]) {
+    public let elements: [Element]
+    public init(droppedCount: Int, frames: [FTRect], elements: [Element] = []) {
         self.droppedCount = droppedCount
         self.frames = frames
+        self.elements = elements
     }
 }
 

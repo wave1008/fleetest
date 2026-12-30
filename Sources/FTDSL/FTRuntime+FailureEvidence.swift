@@ -49,14 +49,21 @@ extension FTDriveCore {
         // = 白でもデバイスの凍結の根拠にしない(`FrozenFrameJudgement`)
         let primaryRedrawsAppWindowOnly = executor.primaryCaptureOmitsSystemUI
         let shotFromAppWindowOnly = LockedValue(false)
+        let captureFailure = LockedValue<String?>(nil)
         let takeScreenshot: () async -> Data? = {
             if let wholeScreen, let shot = try? await wholeScreen.screenshot() {
                 shotFromAppWindowOnly.withLock { $0 = false }
                 return shot
             }
-            let shot = try? await driver.screenshot()
-            if shot != nil { shotFromAppWindowOnly.withLock { $0 = primaryRedrawsAppWindowOnly } }
-            return shot
+            do {
+                let shot = try await driver.screenshot()
+                shotFromAppWindowOnly.withLock { $0 = primaryRedrawsAppWindowOnly }
+                return shot
+            } catch {
+                let reason = error.localizedDescription.split(separator: "\n").first.map(String.init) ?? "unknown error"
+                captureFailure.withLock { $0 = reason }
+                return nil
+            }
         }
         // 背面で停止したアプリの木は読まない(StepExecutor.appStillInBackground。読むと 45 秒返らない)。絵は XCUITest が撮る
         let executor = self.executor
@@ -100,12 +107,16 @@ extension FTDriveCore {
             withState {
                 let index = sceneIndexForWriting()
                 record.scenes[index].failureScreenshot = FailureEvidenceImage.displayOriented(screenshot)
+                record.scenes[index].failureScreenshotMissing = screenshot == nil ? captureFailure.value : nil
                 record.scenes[index].evidenceBlank = evidenceBlank
                 record.scenes[index].failureUnderSystemAlert = underSystemAlert
                 record.scenes[index].evidenceFromAppWindowOnly = shotFromAppWindowOnly.value
                 record.scenes[index].failureElements = elementsText
                 record.scenes[index].failureWithScreenOff = screenOff
                 record.scenes[index].failureScreenshotNote = secureKeyboard ? .screenshotOmitsSecureKeyboard : nil
+            }
+            if screenshot == nil, let reason = captureFailure.value {
+                emit(.log("⚠️ No screenshot of the failure was saved: \(reason)"))
             }
             if secureKeyboard { emit(.log("⚠️ " + StepNote.screenshotOmitsSecureKeyboard.text)) }
             // 判定は FrozenFrameJudgement(純関数)。システムアラートに覆われている間の白は
@@ -115,6 +126,11 @@ extension FTDriveCore {
                                                      capturedFromAppWindowOnly: shotFromAppWindowOnly.value,
                                                      screenOff: screenOff) {
                 markDeviceFrozen()
+            }
+        } else {
+            withState {
+                let index = sceneIndexForWriting()
+                record.scenes[index].failureScreenshotMissing = "the capture did not finish in time"
             }
         }
         // **process が無いことは window の覆いより優先度が高い容疑**なので先に確かめる

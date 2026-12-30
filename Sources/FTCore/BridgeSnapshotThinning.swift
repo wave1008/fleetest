@@ -73,6 +73,18 @@ extension FocusLanding {
         return receiverNow.insetBy(dx: -t, dy: -t).contains(CGPoint(x: field.midX, y: field.midY))
     }
 
+    /// 受け口の中心を含む欄が1つに決まり、同じ行に同じ大きさの別の欄が並ぶとき、その欄(1桁ずつの欄の形)
+    public static func focusedRowField(receiver: CGRect, fields: [Int: CGRect]) -> Int? {
+        let centre = CGPoint(x: receiver.midX, y: receiver.midY), t = sameElementFrameTolerance
+        let focused = fields.filter { $0.value.contains(centre) }
+        guard focused.count == 1, let (ref, frame) = focused.first else { return nil }
+        let hasPeer = fields.contains { other, peer in
+            other != ref && abs(peer.minY - frame.minY) <= t && abs(peer.height - frame.height) <= t
+                && abs(peer.width - frame.width) <= t && !peer.insetBy(dx: t, dy: t).intersects(frame)
+        }
+        return hasPeer ? ref : nil
+    }
+
     /// 面積 0 に潰れた入力欄に焦点が立った形か: 受け口と叩いた欄の今の枠が、どちらも片辺が潰れていて同じ位置・大きさ(±`sameElementFrameTolerance`)。
     /// CMP の iOS 横向きではキーボードが出ると欄が高さ 0 へ詰められ(実測: 受け口 (78,154 718x0)・欄は木から消える)、受け口の中心が
     /// 撮った時点の枠に入らず「別の欄にある」と断っていた(焦点は立っていて、ロケータなしの type は入る)。呼び手は入力欄の ref だけに使う
@@ -97,6 +109,15 @@ extension FocusLanding {
         let band = min(field.maxY, keyboard.minY) - field.minY
         guard band >= minimumVisibleBand else { return nil }
         return CGPoint(x: centre.x, y: field.minY + band / 2)
+    }
+
+    /// 上の Web の欄の形。DOM の枠はページの縁で切れても詰めずに届く(ホストが「はみ出している = 送る」と読むため)ので、中心が
+    /// ページの見えている範囲(`page`)の外なら、見えている部分の中心を叩く(中心のままだとページの外のアプリの部品を叩く)
+    public static func focusTapPoint(centre: CGPoint, field: CGRect, page: CGRect, keyboard: CGRect?) -> CGPoint? {
+        guard !page.contains(centre), let part = visibleTouchPoint(frame: field, clip: page, window: page) else {
+            return focusTapPoint(centre: centre, field: field, keyboard: keyboard)
+        }
+        return focusTapPoint(centre: part, field: field.intersection(page), keyboard: keyboard)
     }
 
     /// ref の tap の中心が容器の描画域の外のときに代わりに押す点: 要素の枠・描画域・窓の交わりの中心。両辺が `minimumVisibleBand`

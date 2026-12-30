@@ -88,6 +88,16 @@ final class TapTargetAdvisoryTests: XCTestCase {
         XCTAssertTrue(note?.contains("behind it") == true, note ?? "")
     }
 
+    /// 枠は実機 iPhone SE3 の実測(横向きで出た写真の権限アラートを縦へ戻した後)。元の中心 y=523 はアラートの下端 521 の外
+    func testSystemButtonHangingOutOfItsAlertIsPressedInsideTheAlert() {
+        let alert = FTRect(x: 28, y: 146, width: 320, height: 375)
+        XCTAssertEqual(BridgeAPI.pressableSystemFrame(FTRect(x: 44, y: 499, width: 288, height: 48), inAlert: alert),
+                       FTRect(x: 44, y: 499, width: 288, height: 22))
+        let inside = FTRect(x: 44, y: 400, width: 288, height: 48), away = FTRect(x: 44, y: 600, width: 288, height: 48)
+        XCTAssertEqual(BridgeAPI.pressableSystemFrame(inside, inAlert: alert), inside)
+        XCTAssertEqual(BridgeAPI.pressableSystemFrame(away, inAlert: alert), away)
+    }
+
     /// **囲っている対話要素がタップを受け止めるなら黙る**(誤検知の抑制)
     func testEnclosingInteractiveAncestorSilencesIt() {
         let elements = [
@@ -1137,6 +1147,7 @@ private final class FixedSnapshotDriver: AppDriver {
     func swipe(_ direction: FTSwipeDirection) async throws {}
     func swipe(_ direction: FTSwipeDirection, intent: FTSwipeIntent, path: FTSwipePath?) async throws {}
     func doubleTap(x: Double, y: Double) async throws { doubleTaps += 1 }
+    func hold(x: Double, y: Double, duration: Double) async throws {}
     func snapshot() async throws -> SnapshotResponse {
         defer { reads += 1 }
         return responses[min(reads, responses.count - 1)]
@@ -1365,6 +1376,24 @@ final class TapAdvisoryWiringTests: XCTestCase {
         XCTAssertEqual(driver.coordinatePresses, 1, "覆われていない部分を座標で長押ししていない: \(outcome.status)")
         let note = outcome.driverFallback ?? ""
         XCTAssertTrue(note.contains("#overlay"), "長押しで overlayCovering の注記が出ていない: \(note) / \(outcome.status)")
+    }
+
+    /// 覆われていない部分を押した回は、「覆いに当たったかもしれない」を並べない。中心を押す回(塗り順の無い木)は言う
+    func testPressingTheUncoveredPartDoesNotSayTheCoverMayHaveBeenHit() async throws {
+        let steps = [FlowStep(action: "tap", locator: FlowLocator(id: "target"), duration: 0.5),
+                     FlowStep(action: "doubleTap", locator: FlowLocator(id: "target")),
+                     FlowStep(action: "holdStart", locator: FlowLocator(id: "target"), duration: 1)]
+        for step in steps {
+            func note(paintOrdered: Bool) async -> String {
+                let driver = FixedSnapshotDriver(overlayCoveringSnapshot(paintOrdered: paintOrdered))
+                return await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step).driverFallback ?? ""
+            }
+            let part = await note(paintOrdered: true), centre = await note(paintOrdered: false)
+            XCTAssertTrue(part.contains("not covered by #overlay"), "\(step.action ?? ""): \(part)")
+            XCTAssertFalse(part.contains("may have hit"), "\(step.action ?? ""): \(part)")
+            XCTAssertTrue(centre.contains("may have hit"), "\(step.action ?? ""): \(centre)")
+            XCTAssertFalse(centre.contains("not covered by #overlay"), "\(step.action ?? ""): \(centre)")
+        }
     }
 
     /// doubleTap(advisory() 経由)でも scrolledOut が出る

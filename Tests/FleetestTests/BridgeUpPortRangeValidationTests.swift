@@ -40,4 +40,15 @@ final class BridgeUpPortRangeValidationTests: XCTestCase {
     func testOneBelowTheLowerBoundIsRejected() {
         XCTAssertThrowsError(try Bridge.Up.validatePort(range.lowerBound - 1, in: range))
     }
+
+    /// Android は --device を読まない。黙って無視すると接続中の全台を起こし直す
+    func testIOSOnlyOptionsAreRefusedOnAndroid() {
+        for extra in [["--device", "Pixel 10 Pro"], ["--physical"], ["--with-sample-app"]] {
+            XCTAssertThrowsError(try Bridge.Up.parse(["--platform", "android"] + extra)) { error in
+                XCTAssertTrue(Bridge.Up.message(for: error).contains("--serial"), "\(extra)")
+            }
+        }
+        XCTAssertNoThrow(try Bridge.Up.parse(["--platform", "android", "--serial", "emulator-5554"]))
+        XCTAssertNoThrow(try Bridge.Up.parse(["--device", "iPhone 18 Pro"]))
+    }
 }

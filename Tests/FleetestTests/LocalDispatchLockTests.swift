@@ -344,8 +344,10 @@ final class LocalDispatchLockTests: XCTestCase {
         var interruptCheckCalls = 0
         XCTAssertThrowsError(try lock(pid: 7777, issuer: "bob", issuerHost: "mac-b", waitLock: 600)
             .acquire(interruptCheck: { interruptCheckCalls += 1; return true })) {
-            let text = message($0)
-            XCTAssertTrue(text.contains("interrupted while queued for the dispatch lock on this Mac"), text)
+            // 型が違うと終了コードが 1(シナリオの失敗)になる
+            XCTAssertTrue($0 is RunInterruptedBeforeStartError, "\($0)")
+            let text = $0.localizedDescription
+            XCTAssertTrue(text.contains("the wait in the queue for the dispatch lock on this Mac"), text)
         }
         XCTAssertGreaterThan(interruptCheckCalls, 0, "渡した interruptCheck が一度も呼ばれていない")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(

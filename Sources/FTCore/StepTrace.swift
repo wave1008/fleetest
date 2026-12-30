@@ -27,7 +27,8 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     case semanticsOrder = "semantics-order"
     /// 撃つ前の「覆いの文字が描かれている」確かめ(`coverDrawnOver`)の分かれ目(`reason`)。
     /// 値: ocr-not-ready / no-screenshot / budget-exhausted / unreadable / own-text-readable / no-cover-text-readable /
-    /// unexplained-line(読み違いの行が混じり決めなかった・`lines` `target` `window` = 対象の枠と容器の窓。窓が無ければ none)/ cover-text-readable(手前と読んだ・`lines` `target` `cover`) / clear-part-tapped(iOS で覆いの枠の外の帯を押した・`part`)。
+    /// unexplained-line(読み違いの行が混じり決めなかった・`lines` `target` `window` = 対象の枠と容器の窓。窓が無ければ none)/ cover-text-readable(手前と読んだ・`lines` `target` `cover`) /
+    /// cover-text-readable-in-cover-frame(対象の枠では決まらず、覆いの枠を読んで手前と読んだ・欄は同じ) / clear-part-tapped(iOS で覆いの枠の外の帯を押した・`part`)。
     /// 候補が無い回(ほとんどのタップ)と OCR の段を切った回は残さない。inapp-boost で確かめが黙る理由・断りが事実かを測る材料
     case coverDrawnCheck = "cover-drawn-check"
     /// 塗り順のある木の検証で「手前の要素に覆われている」の注記(`covered-by-front-element`)を立てた回の覆いと枠(`cover` `coverFrame` `target`)
@@ -86,6 +87,11 @@ public enum StepTraceStage: String, CaseIterable, Sendable {
     /// XCUITest ランナーが、押す前に画面が止まるのを木で待った時間(`ms`。`OKResponse.stableWaitMs`)。押すたびに1つ・XCTest の知らせで済んだ回は無い。
     /// 測る口(判定には使わない)
     case touchSettleWait = "touch-settle-wait"
+    /// in-app ブリッジが座標の tap をどこへ届けたか(`point`・`window` = 撃った窓の型名・`receiver` = 当たり判定が答えた view の型名(無ければ `none`)・
+    /// `delivery` = activate / syntheticTouch。`OKResponse.tapReceipt`)。緑なのに効かなかった tap の届き先を測る口(判定には使わない)
+    case coordinateTapReceipt = "coordinate-tap-receipt"
+    /// 入力の要求をブリッジが 409 / 422 で断った本文(`InputRefusalTrace`)。もう一方のブリッジで通った回にも残る。測る口(判定には使わない)
+    case inputRefused = "input-refused"
     /// type の読み返しの打ち直しの消去の前後(`before` = 消す前の値・`afterClear` = 消した後の値・`via` = in-app / xcuitest・`outcome` = cleared / residual。
     /// 値は先頭だけ)。打ち直しが欄を消し切ったかを測る口(DR-322)
     case typeRetypeClear = "type-retype-clear"
@@ -222,6 +228,18 @@ public enum StepTraceSink {
         let box = LockedValue<[StepTraceItem]>([])
         let result = await $current.withValue(box) { await operation() }
         return (result, box.value)
+    }
+}
+
+/// 足跡 `input-refused` の中身(`route`・`status`・`body`・`diagnostics`)。本文は長い対処の案内を挟んで末尾に診断が付くので、
+/// 値の上限(`StepTraceLimits.maxValueLength`)で診断が落ちないよう分けて載せる
+public enum InputRefusalTrace {
+    public static func facts(route: String, error: Error) -> [String: String]? {
+        guard case DriverError.badResponse(let status, let body)? = error as? DriverError, status == 409 || status == 422 else { return nil }
+        let parts = body.components(separatedBy: " Diagnostics: ")
+        var facts = ["route": route, "status": String(status), "body": parts[0]]
+        if parts.count > 1 { facts["diagnostics"] = parts.dropFirst().joined(separator: " ") }
+        return facts
     }
 }
 

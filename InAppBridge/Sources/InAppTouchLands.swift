@@ -13,11 +13,14 @@ extension FTInAppBridge {
         let answer: TouchLandsResponse = mainSync {
             let point = CGPoint(x: req.x, y: req.y)
             let axHit = self.axHitRef(at: point)
-            guard let (hit, _) = Self.topmostHitView(at: point) else {
+            guard let (hit, receiving) = Self.topmostHitView(at: point) else {
                 return TouchLandsResponse(receiver: nil, lands: [], unresolved: req.refs, axHit: axHit)
             }
             var lands: [Int] = []
             var unresolved: [Int] = []
+            var behindWindow: [Int] = []
+            let stacking = Self.backToFront(UIApplication.shared.windows)
+            let receivingRank = stacking.firstIndex { $0 === receiving }
             for ref in req.refs {
                 guard let node = self.nodes.object(forKey: NSNumber(value: ref)) as? NSObject,
                       let anchor = (node as? UIView) ?? Self.nearestView(of: node) else {
@@ -25,8 +28,11 @@ extension FTInAppBridge {
                     continue
                 }
                 if hit === anchor || hit.isDescendant(of: anchor) { lands.append(ref) }
+                if let own = Self.window(of: node), let ownRank = stacking.firstIndex(where: { $0 === own }),
+                   let receivingRank, receivingRank > ownRank { behindWindow.append(ref) }
             }
-            return TouchLandsResponse(receiver: String(describing: type(of: hit)), lands: lands, unresolved: unresolved, axHit: axHit)
+            return TouchLandsResponse(receiver: String(describing: type(of: hit)), lands: lands, unresolved: unresolved, axHit: axHit,
+                                      behindWindow: behindWindow.isEmpty ? nil : behindWindow)
         }
         return .json(answer)
     }

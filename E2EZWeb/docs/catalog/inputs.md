@@ -16,6 +16,7 @@
 | in_budget / in_nights | 欄の中の「円」・欄の外の「泊」 | `<id>:<値>` | |
 | in_code_1〜in_code_6 | 確認コード6欄(打つと次へ) | `code:<打った数字>` | |
 | in_pin | 見えない欄1つ+升目 | `pin:<数字>` | 欄は opacity:0 |
+| in_slow_1〜in_slow_4 | 受付番号4欄(打つと 0.3 秒後に次へ) | `slow:<打った数字>` | 罠: maxlength=1 で、満杯の欄に焦点が残る間がある |
 | in_card | カード番号 | `card:<4桁ごとに空白>` | 打った値と表示が違う |
 | in_half | 全角を半角の大文字へ | `code_half:<整えた値>` | 変換中は直さない |
 | in_nick | 8文字まで | `nick:<値>` | maxlength |

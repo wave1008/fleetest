@@ -91,6 +91,15 @@ public enum DeclaredScrollEdge {
         return inner
     }
 
+    /// 画面で切った枠が `window`(`ScrollTravel.movedRowsWindow` の答え)の、前の読みから同じ枠で居た縦の容器。無ければ nil
+    static func containerWithWindow(_ window: FTRect?, before: SnapshotResponse, in snapshot: SnapshotResponse) -> ElementInfo? {
+        guard let window else { return nil }
+        return ContainerGeometry.scrollContainers(in: snapshot, vertical: true).first { area in
+            ScrollGeometry.intersection(area.frame, snapshot.screen).map { ContainerGeometry.sameFrame($0, window) } == true
+                && before.elements.contains { $0.scrollable == true && $0.type == area.type && ContainerGeometry.sameFrame($0.frame, area.frame) }
+        }
+    }
+
     /// 払う前の木の申告から、`finger` へ送る払いが**既に効果が無い**と言えるか(scrollToEdge と、探索の上端の近道 `searchStartsAtDeclaredTop` が使う。行が降順の容器はここで外す = 反転チャット)。
     /// 容器を一意に決められない・申告が無い(iOS・旧ブリッジ)ときは false = 従来どおり撃って確かめる
     static func declaredAtEdge(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {

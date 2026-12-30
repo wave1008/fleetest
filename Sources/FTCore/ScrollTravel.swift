@@ -184,19 +184,152 @@ enum ScrollTravel {
             return abs(delta) > 1 ? (old.frame, element.frame) : nil
         }
         var best: (frame: FTRect, count: Int)?
+        var crossed: (frame: FTRect, count: Int)?  // 枠を丸ごと飛び越した行だけの容器(中心が入った容器が1つも無いときの補い)
         for container in ContainerGeometry.scrollContainers(in: after, vertical: vertical) {
             guard let frame = ScrollGeometry.intersection(container.frame, after.screen) else { continue }
             // 前か後のどちらかで中心が容器にあれば数える(払いで容器の外へ出た行 = 木に残る ghost 行も、出る前の容器を窓にして「薄い」と言える)
             let count = moved.filter {
                 frame.containsClosed(x: $0.new.centerX, y: $0.new.centerY) || frame.containsClosed(x: $0.old.centerX, y: $0.old.centerY)
             }.count
-            guard count > 0 else { continue }
+            guard count > 0 else {
+                let over = moved.filter { crossesWindow($0.old, $0.new, window: frame, vertical: vertical) }.count
+                if over > 0, over > (crossed?.count ?? 0) { crossed = (frame, over) }
+                continue
+            }
             if best == nil || count > best!.count
                 || (count == best!.count && frame.width * frame.height < best!.frame.width * best!.frame.height) {
                 best = (frame, count)
             }
         }
-        return best?.frame
+        return (best ?? crossed)?.frame
+    }
+
+    /// 1本で窓を丸ごと飛び越した要素か = 中心が払う前は窓の一方の外、後は反対側の外(直交する向きは窓の内)。低い一覧を画面全体の払いで送ると、
+    /// 前後に共通の行がこれだけになる(E2EY-CMP の横向き: 高さ 102 の一覧で中心 419 → 129)。同じ側の外から外へ動いた物は、窓の中身が
+    /// 動いた証拠にならないので数えない
+    static func crossesWindow(_ old: FTRect, _ new: FTRect, window: FTRect, vertical: Bool) -> Bool {
+        func along(_ f: FTRect) -> Double { vertical ? f.centerY : f.centerX }
+        func acrossInside(_ f: FTRect) -> Bool {
+            vertical ? f.centerX >= window.x && f.centerX <= window.x + window.width
+                : f.centerY >= window.y && f.centerY <= window.y + window.height
+        }
+        let low = vertical ? window.y : window.x, high = low + (vertical ? window.height : window.width)
+        guard acrossInside(old), acrossInside(new) else { return false }
+        return (along(old) < low && along(new) > high) || (along(old) > high && along(new) < low)
+    }
+
+    /// 1本で窓(`window`)の長さを超えて動き、通り過ぎた帯に、どちらの木にも居ない「見えた行が丸ごと入る」空きが残ったか(= 読んでいない行がありえる)。
+    /// 窓を超えて動いただけでは飛び越しと言わない: 窓の外の行も木に出す一覧(UITableView の先読み・Compose の ghost 行)は間の行も読めている。
+    /// 帯を埋める要素から動かなかった物(一覧の外の固定の帯)を外し、縁で切れて届いた行は見えた行の高さまで外へ延ばす。
+    /// 空きの下限は行の長さと、同じ読みの隣り合う行の間隔の大きい方(文字だけが木に出る一覧は、行を飛ばさなくても文字の間が文字より広い)
+    /// `needsText` = 対象を文字で探している(`needsText(_:)`)。Compose の iOS の木は、窓の外へ出た行を id と枠だけ残して文字を消す: `#id` なら
+    /// 一致するが文字では一致しないので、読めた行に数えない(`emptied`)
+    static func passedUnreadRows(before: SnapshotResponse, after: SnapshotResponse, window: FTRect, vertical: Bool,
+                                 needsText: Bool = false) -> Bool {
+        func start(_ f: FTRect) -> Double { vertical ? f.y : f.x }
+        func length(_ f: FTRect) -> Double { vertical ? f.height : f.width }
+        let low = start(window), high = low + length(window)
+        let index = uniquelyIdentified(before.elements)
+        let moved = uniquelyIdentified(after.elements).compactMap { key, now -> (delta: Double, length: Double)? in
+            guard let old = index[key], now.scrollable != true,
+                  window.containsClosed(x: old.frame.centerX, y: old.frame.centerY)
+                    || window.containsClosed(x: now.frame.centerX, y: now.frame.centerY)
+                    || crossesWindow(old.frame, now.frame, window: window, vertical: vertical) else { return nil }
+            let delta = start(now.frame) - start(old.frame)
+            return abs(delta) > 1 ? (delta, max(length(now.frame), length(old.frame))) : nil
+        }
+        guard !moved.isEmpty else { return false }
+        let delta = moved.map(\.delta).sorted()[moved.count / 2]
+        guard abs(delta) > length(window),
+              let row = moved.filter({ abs($0.delta - delta) <= rowDeltaTolerance }).map(\.length).max(), row > 0 else { return false }
+        let still = unmoved(before, after)
+        // 間隔は最小の組で量る(飛び越した所をまたぐ組は広い)。行の長さに満たない差は行の中の部品
+        func pitch(_ rows: [(from: Double, to: Double)]) -> Double {
+            let starts = rows.map(\.from).sorted()
+            return zip(starts, starts.dropFirst()).map { $1 - $0 }.filter { $0 >= row }.min() ?? 0
+        }
+        func inColumn(_ e: ElementInfo) -> Bool {
+            let across = vertical ? e.frame.centerX - window.x : e.frame.centerY - window.y
+            return across >= 0 && across <= (vertical ? window.width : window.height)
+        }
+        let textless = needsText ? emptiedRefs(before, after, vertical: vertical, fixed: still) { inColumn($0) && !still.contains(placeKey($0)) } : ([], [])
+        // 前の木の座標で並べる(後の木の要素は動いた分だけ戻す)。横に並ぶ別の区画は数えない
+        func spans(_ s: SnapshotResponse, shift: Double, unread: Set<Int>) -> [(from: Double, to: Double)] {
+            s.elements.compactMap { e -> (from: Double, to: Double)? in
+                guard e.scrollable != true, length(e.frame) > 0, !still.contains(placeKey(e)), inColumn(e), !unread.contains(e.ref) else { return nil }
+                var from = start(e.frame), to = from + length(e.frame)
+                if to - from < row {
+                    if abs(from - low) <= 1 { from = to - row } else if abs(to - high) <= 1 { to = from + row }
+                }
+                return (from - shift, to - shift)
+            }
+        }
+        let earlier = spans(before, shift: 0, unread: textless.0), later = spans(after, shift: delta, unread: textless.1)
+        let least = max(row, pitch(earlier), pitch(later)) - rowDeltaTolerance  // 枠の丸めの分
+        var cursor = delta < 0 ? high : high - delta
+        let end = delta < 0 ? low - delta : low
+        for span in (earlier + later).sorted(by: { $0.from < $1.from }) {
+            if min(span.from, end) - cursor >= least { return true }
+            cursor = max(cursor, span.to)
+        }
+        return end - cursor >= least
+    }
+
+    /// 種類・id・ラベル・枠がまったく同じ要素の鍵。両方の木に居る = 動かなかった物(一覧の外の固定の帯)
+    static func placeKey(_ e: ElementInfo) -> String {
+        "\(e.type)\u{1}\(e.identifier ?? "")\u{1}\(e.label ?? "")\u{1}\(e.frame.x),\(e.frame.y),\(e.frame.width),\(e.frame.height)"
+    }
+
+    /// 前後の木で同じ物と言える要素のどれかが動いたか(枠の丸めの分は除く)
+    static func anyRowMoved(_ a: SnapshotResponse, _ b: SnapshotResponse) -> Bool {
+        let index = uniquelyIdentified(a.elements)
+        return uniquelyIdentified(b.elements).contains { key, now in
+            index[key].map { abs(now.frame.x - $0.frame.x) > rowDeltaTolerance || abs(now.frame.y - $0.frame.y) > rowDeltaTolerance } ?? false
+        }
+    }
+
+    static func unmoved(_ a: SnapshotResponse, _ b: SnapshotResponse) -> Set<String> {
+        Set(a.elements.map(placeKey)).intersection(b.elements.map(placeKey))
+    }
+
+    /// 文字を消された行と見る要素の ref(前の木・後の木)。`fixed` = 動かなかった物の鍵(その文字は、裏を通り過ぎた行の枠に入っても行の文字ではない)。自分にも枠の中にも文字が無く、**払う軸と交わる向きに重なる同じ型の要素には文字がある**もの。
+    /// 同じ型のどれにも文字が無い列(アイコンだけのボタン・画像)は、元から無いのか消されたのかを言えるので読めた行のまま。文字のある行に混じる
+    /// アイコンだけの要素は区別できない = 読めなかった側へ倒す(飛び越しの注記と、以後の払いが一覧の大きさになる分の時間が増えるだけ)
+    static func emptiedRefs(_ before: SnapshotResponse, _ after: SnapshotResponse, vertical: Bool, fixed: Set<String> = [],
+                            where counted: (ElementInfo) -> Bool) -> (Set<Int>, Set<Int>) {
+        func ownText(_ e: ElementInfo) -> Bool { [e.label, e.value, e.placeholder].contains { !($0 ?? "").isEmpty } }
+        func split(_ s: SnapshotResponse) -> (with: [ElementInfo], without: [ElementInfo]) {
+            let texts = s.elements.filter { ownText($0) && !fixed.contains(placeKey($0)) }
+            var with: [ElementInfo] = [], without: [ElementInfo] = []
+            for e in s.elements where e.scrollable != true && counted(e) {
+                let holds = ownText(e) || texts.contains { TapTargetGeometry.contains(e.frame, $0.frame) }
+                if holds { with.append(e) } else { without.append(e) }
+            }
+            return (with, without)
+        }
+        let a = split(before), b = split(after)
+        let peers = a.with + b.with
+        func across(_ f: FTRect) -> (from: Double, to: Double) { vertical ? (f.x, f.x + f.width) : (f.y, f.y + f.height) }
+        func emptied(_ e: ElementInfo) -> Bool {
+            let own = across(e.frame)
+            return peers.contains { peer in
+                let other = across(peer.frame)
+                return peer.type == e.type && own.from < other.to && other.from < own.to
+            }
+        }
+        return (Set(a.without.filter(emptied).map(\.ref)), Set(b.without.filter(emptied).map(\.ref)))
+    }
+
+    /// 対象を見つけるのに文字(ラベル・値・プレースホルダ)が要る指定か。`||` は1つでも要れば true(その節だけが当たる行を読めない)・`#id&&文字` は true・
+    /// 相対は基準か絞り込み、範囲(`>>`)は外側のどれかが文字なら true。id・型・序数・状態だけなら false(文字の消えた行にも一致する)。
+    /// 構造の無い生の指定は分からないので true
+    static func needsText(_ step: FlowStep) -> Bool {
+        func reads(_ l: FlowLocator) -> Bool {
+            l.raw != nil || l.label != nil || l.value != nil || l.placeholder != nil
+                || (l.scope ?? []).contains(where: reads)
+                || (l.relative ?? []).contains { ($0.filter ?? []).contains(where: reads) }
+        }
+        return ([step.locator].compactMap { $0 } + (step.fallbacks ?? [])).contains(where: reads)
     }
 
     /// 突き合わせの鍵 → 要素。鍵は**木の中で1つだけの id**、id を共有する要素は **id とラベルの組がその木で1つだけ**のとき

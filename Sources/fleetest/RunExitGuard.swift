@@ -45,7 +45,7 @@ final class RunExitGuard {
             defer {
                 let code: Int32
                 if let exitCode = error as? ExitCode { code = exitCode.rawValue }
-                else if error is RunInterruptedBeforeStartError { code = 130 }
+                else if error is RunInterruptedBeforeStartError { code = RunInterruptedBeforeStartError.exitCode }
                 else { code = 1 }
                 JobMembership.finish(exitCode: code)
             }

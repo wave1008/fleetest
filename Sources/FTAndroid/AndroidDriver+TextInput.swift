@@ -11,11 +11,13 @@ extension AndroidDriver {
         beginAction()
         restoreStateIfNeeded()
         try refuseIfStepExpectationContradicts(ref)
+        let ref = try await confirmedFieldRef(ref)
         let target = bridgeRef(ref)
         // ref 無し = 焦点の欄を消す。解除画面(PIN)が焦点を持つと、その欄(空の PIN)を「消した」と読み返して成功を返し、
         // アプリの欄は残っていた。覆いが焦点を持つなら撃たない(ft_type と同じ理由・同じ文言)
         if ref == nil, shadeHoldsInputFocus() { throw Self.coveredFieldError() }
         if try await typedIntoBrowserPage(ref: ref, text: nil) { return }
+        if try await typedIntoNumberField(ref: ref, bridgeRef: target, text: nil) { return }
         do {
             pendingTypeNote = try await withoutStepExpectation { try await withBridge {
                 try await $0.clearInput(ref: target)
@@ -29,9 +31,14 @@ extension AndroidDriver {
 
     /// 入力フォーカス不在で落ちた直後の前面。**シェードはアプリ窓を覆うだけで最前面のアプリは下のまま**なので
     /// 窓の並びから覆いを見る(`topmostAppPackage` だけではシェードの下のアプリが返る)。照会は「フォーカス不在」の回だけ・不明は nil
+    /// **`noFocusTreePackage` を読む前に呼ぶ**(離れたアプリの控えからランチャーを落とす)
     private func noInputFocusFront(after error: DriverError) -> String? {
-        guard case .badResponse = error,
+        guard case .badResponse(let status, _) = error, status != 422,
               let result = try? adbAnswering(["shell", "dumpsys", "window", "windows"]), result.status == 0 else { return nil }
+        departedTreePackage = Self.departedForAdvice(departedTreePackage, last: lastTreeForegroundPackage) {
+            if case .value(let home) = homePackage() { return home }
+            return nil
+        }
         return shadeHoldsInputFocus(windows: result.output)
             ? "com.android.systemui" : AndroidForegroundWindows.topmostAppPackage(dumpsys: result.output)
     }
@@ -134,29 +141,32 @@ extension AndroidDriver {
         restoreStateIfNeeded()
         beginAction()
         try refuseIfStepExpectationContradicts(ref)
+        let ref = try await confirmedFieldRef(ref)
         let target = bridgeRef(ref)
         let (main, hasTrailingNewline) = Self.splitTrailingNewline(text)
         do {
-            if try await typedIntoBrowserPage(ref: ref, text: main) {
+            var onPage = try await typedIntoBrowserPage(ref: ref, text: main)
+            if !onPage { onPage = try await typedIntoNumberField(ref: ref, bridgeRef: target, text: main) }
+            if onPage {
                 noteInnerNewline(main)
                 typedSinceLastTap = true
                 if hasTrailingNewline { try await sendEnter() }
                 return
             }
             guard hasTrailingNewline else {
-                pendingTypeNote = try await withoutStepExpectation { try await withBridge {
+                pendingTypeNote = try await acceptingUnreadNumber { try await withoutStepExpectation { try await withBridge {
                     try await $0.type(ref: target, text: text)
                     return $0.lastActionNote
-                    } }
+                    } } }
                 noteInnerNewline(main)
                 typedSinceLastTap = true
                 return
             }
             // 本文が空でも ref があれば SET_TEXT を通し、対象ノードへのフォーカス確立を維持する
-            pendingTypeNote = try await withoutStepExpectation { try await withBridge {
+            pendingTypeNote = try await acceptingUnreadNumber { try await withoutStepExpectation { try await withBridge {
                 try await $0.type(ref: target, text: main)
                 return $0.lastActionNote
-                } }
+                } } }
             noteInnerNewline(main)
         } catch let error as DriverError {
             // 前面が systemui(通知シェード・クイック設定・ロック画面・アシスタント)ならそれが入力フォーカスを持っている。
@@ -177,6 +187,14 @@ extension AndroidDriver {
             try await sendEnter()
         } catch let error as DriverError {
             throw Self.enterAfterTypedBody(error)
+        }
+    }
+
+    /// 値を読ませない数値の欄(ブラウザのページ)への入力は、受理された事実だけで成功にする
+    private func acceptingUnreadNumber(_ type: () async throws -> String?) async throws -> String? {
+        do { return try await type() } catch {
+            guard let note = acceptedButUnreadNote(error) else { throw error }
+            return note
         }
     }
 

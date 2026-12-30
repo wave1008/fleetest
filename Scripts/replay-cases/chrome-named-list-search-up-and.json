@@ -1,0 +1,61 @@
+{
+  "id": "chrome-named-list-search-up-and",
+  "finding": "ページの中の一覧を scrollFrame で指して上へ探すと、途中に居るのに「先頭に居る」と断って、在る行が赤になる",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "中央に掛かる一覧: 途中から上へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inner-list-names.html?up",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "alpha",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo 'romeo' direction: .down scrollFrame: '#list'; scrollTo 'bravo' direction: .up scrollFrame: '#list'; tap 'bravo'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=bravo"
+      ]
+    },
+    {
+      "name": "中央に掛からない一覧(画面ちょうどのページ): 途中から上へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/exact-height-app.html?up",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "開く",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#open'; scrollTo '行20' direction: .down scrollFrame: '#list'; scrollTo '行03' direction: .up scrollFrame: '#list'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open",
+        "\"行03\""
+      ]
+    }
+  ],
+  "redConfirmed": true
+}

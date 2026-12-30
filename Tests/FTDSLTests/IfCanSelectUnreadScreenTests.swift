@@ -163,6 +163,31 @@ final class IfCanSelectUnreadScreenTests: XCTestCase {
         XCTAssertEqual(plain?.branchOutcomes["#absent"], false, "読めたうえでの不成立は従来どおり数える")
     }
 
+    /// 成立した id は「一度も解決しなかった」の提案から外す(前後の notExist が通っていても)。成立しなかった id・当たっていない候補には従来どおり言う
+    func testAMetConditionCountsAsResolvedForTheNeverResolvedSuggestion() {
+        func suggestions(_ body: @escaping () -> Void) -> [String] {
+            var core: FTDriveCore?
+            _ = run(FlakyDriver(failures: 0, elements: [Self.otherElement])) {
+                core = FTRuntime.requireCore(command: "test")
+                body()
+                for id in ["title", "absent"] {
+                    core?.trackIDResolution(step: FlowStep(assert: "notExists", locator: FlowLocator(id: id)), status: .passed,
+                                            description: "notExist", behindModal: false)
+                }
+            }
+            core?.warnAboutNeverResolvedIDs()
+            return core?.finalRecord.fixSuggestions.map(\.message) ?? []
+        }
+        let met = suggestions { ifCanSelect("#absent||#title", waitSeconds: 0) {} }
+        XCTAssertFalse(met.contains { $0.contains("`#title` never resolved") }, "\(met)")
+        XCTAssertTrue(met.contains { $0.contains("`#absent` never resolved") }, "\(met)")
+        let repeated = suggestions { repeatWhileCanSelect("#title", maxLoopCount: 1) {} }
+        XCTAssertFalse(repeated.contains { $0.contains("`#title` never resolved") }, "\(repeated)")
+        XCTAssertTrue(repeated.contains { $0.contains("`#absent` never resolved") }, "\(repeated)")
+        let plain = suggestions {}
+        XCTAssertTrue(plain.contains { $0.contains("`#title` never resolved") }, "\(plain)")
+    }
+
     /// 層の裏で読んだ不成立(`behindModal`)も、止めたアプリと同じく「毎回不成立 = セレクタが古い」の集計に数えない。成立・ただの不成立は数える
     func testNotMetBehindAModalIsNotCountedForTheNeverMatchedSuggestion() {
         typealias Outcome = FTDriveCore.CanSelectOutcome

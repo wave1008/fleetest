@@ -4,7 +4,7 @@ import Foundation
 extension StepExecutor {
     /// 見えていると確かめられなかったときに立つ注記(XCUITest の木で見つかっても採らない)
     static let unverifiedVisibilityNotes: Set<StepNote> = [
-        .visualTextCheckUnsupported, .visibilityGuardSkipped, .blankScreenshot, .webViewCaptureBlank,
+        .visualTextCheckUnsupported, .visibilityGuardSkipped, .blankScreenshot, .screenshotUnreadable, .webViewCaptureBlank,
         .underSoftKeyboardNotChecked, .frameTooShortForTextNotChecked,
     ]
 
@@ -84,9 +84,11 @@ extension StepExecutor {
         return element
     }
 
-    /// 見つけた物の場所に、ページの別の部品が見えている(`WebPageCover`)
+    /// 見つけた物の場所に、ページの別の部品が見えている(`WebPageCover`)か、手前の別ウィンドウがタッチを受ける(`FrontWindowCoverMatch`)。
+    /// `usesReport: false`(検証)は申告では決めない = どちらも画素で決める
     private func isCoveredByPage(_ element: ElementInfo, in tree: SnapshotResponse, page: SnapshotResponse?, usesReport: Bool = true) -> Bool {
-        guard let page, WebPageCover.cover(of: element, in: tree.elements, page: page, usesReport: usesReport) != nil else { return false }
+        guard let page, WebPageCover.cover(of: element, in: tree.elements, page: page, usesReport: usesReport) != nil
+                || (usesReport && FrontWindowCoverMatch.isCovered(element, page: page)) else { return false }
         noteCodesThisStep.insert(.xcuitestTreeUnverified)
         return true
     }

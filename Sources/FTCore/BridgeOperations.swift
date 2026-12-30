@@ -384,6 +384,14 @@ public enum KeyboardAccessoryFrame {
         }
         return FTRect(x: observed.x, y: top, width: observed.width, height: bottom - top)
     }
+
+    /// OS の入力補助バーの位置から言えるキーボードの枠(バーの上端から画面の下端まで)。バーだけの表示(ハードウェアキーボード)は
+    /// 下の安全領域のすぐ上に着くので、すき間がバー1本ぶんより大きいときだけ「下にキーがある」と言う
+    public static func keysUnderBar(_ bar: FTRect, screenBottom: Double, safeAreaBottom: Double) -> FTRect? {
+        guard bar.width > 0, bar.height > 0, bar.y >= 0,
+              screenBottom - safeAreaBottom - (bar.y + bar.height) > bar.height else { return nil }
+        return FTRect(x: bar.x, y: bar.y, width: bar.width, height: screenBottom - bar.y)
+    }
 }
 
 /// scrollFrame 無しのスクロールで、指を置く点(画面中央)に触れうる要素だけを対象にする判定
@@ -822,7 +830,8 @@ public struct OKResponse: Codable {
     /// **端送り(`SwipeRequest.edge`)で「もう端に着いていた」**(= 動かせなかった)なら true、
     /// **確かに動かした**なら false(v116〜。contentOffset を動かした経路だけ。AX の受理は端でも起きるので含めない)。位置を直接動かすブリッジだけが答えられる事実で、
     /// ホストは true で「署名が2回続けて不変」を待たずに切り上げ、false で「動いた」と数える
-    /// (`AppDriver.reachedEdgeOnLastSwipe`)。旧ブリッジ・答えられない経路は nil = 従来どおりの判定
+    /// (`AppDriver.reachedEdgeOnLastSwipe`)。答えられない経路は nil = 従来どおりの判定。
+    /// 探索の枠つきの送りでは、in-app の自前描画の容器が送りを断った回だけ true(`StepExecutor.refusedSearchSend`)
     public var atEdge: Bool?
     /// in-app の ref タップ(`/tap` の ref 指定)が立てる(v159〜)。XCUITest ランナーは `TapRequest.probeStaleRef` の
     /// 測定のときだけ `.movedBeforeFire` を立てる(v211〜)。`TapHitAreaMiss` の doc
@@ -836,8 +845,13 @@ public struct OKResponse: Codable {
     /// (`note` にも同じ事実が載る)。本文の末尾の改行も送っていない。ホストは改行のある手・Enter が続く手を失敗にし、以後の Enter を送らない
     /// (`BridgeClient.type`・`TypeClearFirstScope.leftoverSeen`)
     public var leftoverNotCleared: Bool?
+    /// in-app の `/clear` が消した欄(`ClearedFieldReport`)。他のブリッジ・中身を読めない欄は nil
+    public var clearedField: ClearedFieldReport?
+    /// in-app の座標タップ(`/tap` の x/y)がどこへ届いたか(`TapReceipt`)。測る口で、ホストは足跡に残すだけ(判定に使わない)
+    public var tapReceipt: TapReceipt?
     public init(ok: Bool = true, note: String? = nil, atEdge: Bool? = nil, hitAreaMiss: TapHitAreaMiss? = nil,
-                tapDelivery: TapDelivery? = nil, stableWaitMs: Int? = nil, leftoverNotCleared: Bool? = nil) {
+                tapDelivery: TapDelivery? = nil, stableWaitMs: Int? = nil, leftoverNotCleared: Bool? = nil,
+                clearedField: ClearedFieldReport? = nil, tapReceipt: TapReceipt? = nil) {
         self.ok = ok
         self.note = note
         self.atEdge = atEdge
@@ -845,6 +859,33 @@ public struct OKResponse: Codable {
         self.tapDelivery = tapDelivery
         self.stableWaitMs = stableWaitMs
         self.leftoverNotCleared = leftoverNotCleared
+        self.clearedField = clearedField
+        self.tapReceipt = tapReceipt
+    }
+}
+
+/// 消した欄の、消す直前の中身と受け口の枠(スクリーン座標 pt)。木に焦点を出さない構成(iOS の Compose)で、どの欄の何を消したかを
+/// ホストが知る唯一の口。伏せ字の欄・中身を読めない受け口(Flutter・Web)では作らない
+public struct ClearedFieldReport: Codable, Equatable, Sendable {
+    public var text: String
+    public var frame: FTRect
+    public init(text: String, frame: FTRect) {
+        self.text = text
+        self.frame = frame
+    }
+}
+
+/// in-app の座標タップの届き先(型名だけ。文字は載せない)
+public struct TapReceipt: Codable, Equatable, Sendable {
+    /// 撃った窓の型名
+    public var window: String
+    /// その点で当たり判定が答えた view の型名(どの窓も答えなければ nil)
+    public var receiver: String?
+    public var delivery: TapDelivery
+    public init(window: String, receiver: String?, delivery: TapDelivery) {
+        self.window = window
+        self.receiver = receiver
+        self.delivery = delivery
     }
 }
 
@@ -1085,11 +1126,17 @@ public struct TapProbeResponse: Codable, Sendable, Equatable {
 
 /// POST /pagefocus(in-app ブリッジだけ): Web の欄を**別の経路(XCUITest の座標タップ)で押す**前後に、ページの焦点を聞く。
 /// 点(画面座標)つき = 押す前に、その点の欄と今の焦点をページに覚えさせる / 点なし = 覚えた欄へ焦点が移るのを `FocusWait.waitSeconds` まで待って答える
-/// (移っていれば待たない)。in-app が自分で押す欄は `/type`・`/clear` の中で同じことを確かめている
+/// (移っていれば待たない)。in-app が自分で押す欄は `/type`・`/clear` の中で同じことを確かめている。
+/// `cursorToEnd` = 点なしの要求で、移ったと答える前にその欄のカーソルを末尾へ寄せる(続けて XCUITest が打つ。押した点 = 値の途中に立つ)
 public struct PageFocusRequest: Codable, Sendable, Equatable {
     public let x: Double?
     public let y: Double?
-    public init(x: Double? = nil, y: Double? = nil) { self.x = x; self.y = y }
+    public let cursorToEnd: Bool?
+    public init(x: Double? = nil, y: Double? = nil, cursorToEnd: Bool? = nil) {
+        self.x = x
+        self.y = y
+        self.cursorToEnd = cursorToEnd
+    }
 }
 
 public enum PageFocusAnswer: String, Codable, Sendable {
@@ -1125,14 +1172,18 @@ public struct TouchLandsResponse: Codable, Sendable, Equatable {
     /// 答えが無い・木の要素でない・セレクタが無いときは nil = 測っていない(DR-75)。**警告の材料だけ**: Compose の最小タッチ領域で
     /// 枠の少し外の要素を返すことがあるので、呼び手は拒否にも操作の変更にも使わない
     public let axHit: Int?
-    public init(receiver: String?, lands: [Int], unresolved: [Int], axHit: Int? = nil) {
+    /// 点のタッチを、その要素の窓より**手前の別ウィンドウ**が受ける ref(要素の窓が分かる ref だけ)。無ければ nil。
+    /// `lands` に無いだけでは断れない所(RN の文字は親が受ける)で「手前のウィンドウに当たる」と言い切る材料
+    public let behindWindow: [Int]?
+    public init(receiver: String?, lands: [Int], unresolved: [Int], axHit: Int? = nil, behindWindow: [Int]? = nil) {
         self.receiver = receiver
         self.lands = lands
         self.unresolved = unresolved
         self.axHit = axHit
+        self.behindWindow = behindWindow
     }
 
-    private enum CodingKeys: String, CodingKey { case receiver, lands, unresolved, axHit }
+    private enum CodingKeys: String, CodingKey { case receiver, lands, unresolved, axHit, behindWindow }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -1140,5 +1191,6 @@ public struct TouchLandsResponse: Codable, Sendable, Equatable {
         lands = try c.decode([Int].self, forKey: .lands)
         unresolved = try c.decode([Int].self, forKey: .unresolved)
         axHit = try c.decodeIfPresent(Int.self, forKey: .axHit)
+        behindWindow = try c.decodeIfPresent([Int].self, forKey: .behindWindow)
     }
 }

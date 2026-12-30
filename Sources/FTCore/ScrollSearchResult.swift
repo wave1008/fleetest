@@ -29,6 +29,11 @@ struct ScrollSearchResult {
     /// 上限の本数を使い切るまで中身が動いていた(= 端に着いていない)。`stoppedUnmoving` が偽の失敗文で
     /// 「上限を上げれば届くかもしれない」と言うための印(上げても無駄と言う枝と取り違えない)
     var exhaustedWhileMoving: Bool = false
+    /// 本数を使い切ったとき、対象が木に居て一覧の枠の外のままだった(対象の枠・一覧の見えている枠)。`exhaustedWhileMoving` と一緒に立てる
+    var targetLeftOutsideArea: (target: FTRect, area: FTRect)?
+    /// 本数を使い切った回に、送っていた Web ページ自身が「もうこの向きへ送れない」と答えた(中身 = まだ送れる、ページの中の枠の指し方)。
+    /// `exhaustedWhileMoving` とは同時に立てない(端に着いている)。失敗文だけが使う
+    var endedPageInnerAreas: [String]?
     /// 本数を使い切る間際に、キーボードが縦の一覧の下端を押さえていて閉じられなかった(一覧の高さ・試したこと)。
     /// 「still moving」の失敗文に添える(押さえられた一覧では maxSwipes を上げても払いは短いまま)
     var keyboardHeldAreaNotClosed: (extent: Double, tried: String)?
@@ -38,6 +43,12 @@ struct ScrollSearchResult {
     var keyboardClosedAndRecounted = false
     /// 前の読みと共通なのが動かない要素だけ(か共通の要素なし)で中身が入れ替わった回があった = 読み飛ばしがありうる(吸着するページャの1ページ送りも同じ形)
     var contentSkipped: Bool = false
+    /// 文字で探す探索が飛び越した行のうち、木に居たのに文字を一度も読めなかった行の id(`PassedTextlessRows`)
+    var passedTextlessRows: [String] = []
+    /// 文字で探す探索が一覧の窓の中で見た行の id(`PassedTextlessRows.seenInWindow`)。動かなくなって止まった回だけ入る
+    var readRowIDs: Set<String> = []
+    /// 飛び越しを見た後に払っていた一覧(枠は払いに使った値)。nil = 決まらず画面全体のまま払った・読み直しの途中で同じ一覧と言えなくなった
+    var passedRowsArea: ElementInfo?
     /// 枠なしの探索の終わりの、払う軸に動かせる容器の数(`sameAxisAreaCount`。名指しの探索は 0)・送った容器の枠・軸に合う候補のセレクタ
     var sameAxisAreas: Int = 0
     var sweptArea: FTRect? = nil
@@ -132,6 +143,8 @@ struct ScrollSearchResult {
     var swipeChangedScreen = false
     /// Web の頁の上端の申告が古いと分かって払わずに止めた(`staleDeclaredTopStop`)。扱いは `keyboardCloseChangedScreen` と同じ
     var staleDeclaredTop = false
+    /// Web のページの中に動く枠があるのに、払う枠を決められない・払えないまま終わった(`WebPageLane.heldByAreas`)。扱いは `keyboardCloseChangedScreen` と同じ
+    var pageAreasHeld = false
     /// 見切れの寄せを撃ったのに、見つけた対象が容器の縁をはみ出したままだった事実(found のときだけ。注記と、続く触る操作の失敗文が言う)
     var clipRecoveryUnresolved: String? = nil
     /// `scrollFrameMissing` のとき、同じ id の別の型の要素があれば書き方の案内(`scrollFrameTypeAdvice`)
@@ -144,9 +157,13 @@ struct ScrollSearchResult {
     var startedOnScrim: String? = nil, scrimStillOnScreen = false, scrimStartTreeHasList = true  // 2つ目 = 止めた時点の木にも全面の押せる要素が居る(閉じていない)/ 3つ目 = 探索の始めの木に送れる一覧があった
     /// 払う前に「その向きへまだ送れる」と申告していて、一度も送られなかった一覧の名指し(`SwipeSkippedLists`)。空でなければ端に着いたと言わない
     var listsNeverScrolled: [String] = []
+    var unsentFrontList: UnsentFrontList?  // 後ろの一覧だけを払って本数を使い切った回の、手前の一覧
     var targetShelf: String?  // 探索中の木で対象を窓の外に持っていた横の棚(`scrollSearchTargetShelf`)。あれば失敗文はその棚だけを名指す
     var horizontalShelves: [String] = []  // 縦の探索の終わりの木に居る横の棚(`horizontalOverflowingShelves`)。失敗文が横へ送る形を添える
     /// 横の探索の終わりの木に、中身が縁をはみ出す縦の一覧があるか(`overflowingVerticalList`)と、書けるセレクタ。失敗文が縦へ送る形を添える
     var verticalListOverflows = false
     var verticalListSelector: String?
+    /// 最後の読みで、書いた scrollFrame の外にだけ一致する要素が画面に見えていた(名指し)。枠の中の行とは数えない(`matchInsideScrollFrame`)が、
+    /// 固定の表示を枠の中で探している書き方がほとんどなので、失敗文がその事実を言う
+    var seenOutsideScrollFrame: String?
 }

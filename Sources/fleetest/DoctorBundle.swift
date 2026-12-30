@@ -207,7 +207,7 @@ enum DoctorBundle {
         } else {
             lines.append("xcodebuild -version: missing")
         }
-        if let result = try? Shell.run(["adb", "version"]), let out = result.outputIfSucceeded {
+        if let result = try? Shell.run(["adb", "version"], timeout: 15), let out = result.outputIfSucceeded {
             lines.append("adb version:\n" + out.trimmingCharacters(in: .whitespacesAndNewlines))
         } else {
             lines.append("adb version: missing (adb not found)")

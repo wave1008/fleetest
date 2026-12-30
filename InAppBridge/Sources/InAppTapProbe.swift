@@ -42,6 +42,12 @@ extension FTInAppBridge {
         return .json(answer)
     }
 
+    /// 座標タップの届き先(`OKResponse.tapReceipt`)。`hit` は撃つ前の当たり判定
+    static func tapReceipt(hit: (view: UIView, window: UIWindow)?, fallback: UIWindow, delivery: TapDelivery) -> TapReceipt {
+        TapReceipt(window: NSStringFromClass(type(of: hit?.window ?? fallback)),
+                   receiver: hit.map { NSStringFromClass(type(of: $0.view)) }, delivery: delivery)
+    }
+
     /// 前面のシーンのステータスバーの枠(スクリーン座標)
     private static func statusBarFrames() -> [CGRect] {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.statusBarManager?.statusBarFrame }

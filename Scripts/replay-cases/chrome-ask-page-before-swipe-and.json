@@ -1,0 +1,190 @@
+{
+  "id": "chrome-ask-page-before-swipe-and",
+  "finding": "Android の Chrome で、先頭にいるページへの上向きの探索がページを引っ張って再読み込みし、入力や押した結果が消える / ページの中の一覧を途中まで送った後の scrollToTop() が、1回も送らずに ✅ になる",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "redConfirmed": true,
+  "forms": [
+    {
+      "name": "短いページの先頭で上へ探す",
+      "allowErrors": true,
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/short-page.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "開く",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#open'; scrollTo '存在しない' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "out=open"
+      ]
+    },
+    {
+      "name": "長いページの先頭で上へ探す(ft_scroll_to)",
+      "allowErrors": true,
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/fixed-footer-list.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "有効にする",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '有効にする'"
+          }
+        ],
+        [
+          "ft_scroll_to",
+          {
+            "selector": "存在しない",
+            "direction": "up"
+          }
+        ]
+      ],
+      "expect": [
+        "n=1 last=en"
+      ]
+    },
+    {
+      "name": "長いページの途中から上へ探して先頭に着く",
+      "allowErrors": true,
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/fixed-footer-list.html?mid",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "有効にする",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '有効にする'; scrollDown; scrollTo '存在しない' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "n=1 last=en"
+      ]
+    },
+    {
+      "name": "ページの中の一覧を先頭へ戻す",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inner-list-full-height.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollDown; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "開いた影の木の中の一覧を先頭へ戻す",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inner-list-full-height.html?shadow",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollDown; scrollToTop"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "反例: 送りを自前で作る一覧は、上へ探すときに払う",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/inner-list-full-height.html?own",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 00",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollDown; scrollTo 'row 00' direction: .up"
+          }
+        ]
+      ],
+      "expect": [
+        "\"row 00\""
+      ]
+    },
+    {
+      "name": "反例: 先頭で引くと前の発言を足すページ(引っ張っても再読み込みされない)は、上へ探すときに払う",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/pull-loads-older.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "post 30",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo 'post 24' direction: .up; tap 'post 24'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=post 24"
+      ]
+    }
+  ]
+}

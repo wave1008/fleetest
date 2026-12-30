@@ -5,6 +5,9 @@
 // **戻すのは繰られた裏付けがある輪だけ**: 動いた先が撃つ前の木でその輪の隣の行に見えていて、かつ戻す先(前の値)が
 // 直後の木でその輪の隣の行に見えている(両向きで1行)。日の詰め(31 → 30 / 28)は直後の隣が 29 と 1 で 31 が見えない・
 // 連動する輪の入れ替え(国 → 都市)は動いた先が見えていないので戻さない(戻すと日の一周で月を繰る・アプリが決めた値を壊す)。
+// **1行でない輪が端を越えていたら、どの輪も戻さない**(`crossedEdge`): うるう年の2月29日から年を変えると OS は 3/1 へ送る(日 29 → 1・
+// 月 2 → 3)。月だけが1行の移動に見え、戻すと OS も人も作らない 2/1 になる。日の詰め(31 → 28)は端を越えないので、年の繰り上がりは戻す。
+// **合わせた輪自身が端を越えた回(59 → 00)は別**: 隣が動いたのはその輪が繰り上げたから = 従来どおり戻す(戻し切れなければ赤)。
 // **戻すこと自体がまた隣を繰る**(日付が前年の 12/31 へ戻ったとき、年を先に戻してから月を 12 → 1 へ戻すと 12 → 1 を越えて年が
 // また繰られる = 実機で 2027 になった)ので、戻した輪がまた動いたらもう一度戻す。1本につき `attemptsPerWheel` 回まで(輪の数で必ず終わる)。
 
@@ -25,7 +28,9 @@ public enum PickerCarryRepair {
 
     /// `after` = 合わせた直後に読んだ木。`read` = 木を読み直す。`set` = その木の要素(ref はその木のもの)を値へ合わせる。
     /// 合わせ直しの失敗(ドライバの 422 = 止まった)は投げずに `remaining` に残す。それ以外の失敗(ブリッジが居ない等)は投げる
-    public static func run(before: [ElementInfo], after: [ElementInfo], target: FTRect,
+    /// `targetCrossedEnd` = 送った途中で合わせた輪が端を越えた(`PickerValueOutcome.crossedEnd`)。入力欄へ打って境の値どうしを飛んだ回
+    /// (59 → 00)は送っていないので、撃つ前の木の隣の行から見る
+    public static func run(before: [ElementInfo], after: [ElementInfo], target: FTRect, targetCrossedEnd: Bool,
                            read: () async throws -> [ElementInfo],
                            set: (ElementInfo, String) async throws -> Void) async throws -> Report {
         var report = Report()
@@ -35,7 +40,14 @@ public enum PickerCarryRepair {
         func now(_ frame: FTRect, in tree: [ElementInfo]) -> ElementInfo? {
             PickerValueMatch.wheel(at: frame, shiftedBy: PickerValueMatch.wheelShift(before: before, after: tree), in: tree)
         }
-        while let change = PickerValueMatch.siblingWheelChanges(before: before, after: current, target: target)
+        let turned = PickerValueMatch.siblingWheelChanges(before: before, after: after, target: target)
+        let targetTurned = before.first { $0.type == "pickerWheel" && $0.frame == target }?.value.flatMap { was in
+            now(target, in: after)?.value.map { PickerValueMatch.WheelChange(frame: target, before: was, after: $0) }
+        }
+        let targetCarried = targetCrossedEnd || targetTurned.map { crossedEdge($0, before: before) } == true
+        let carriedTogether = !targetCarried && turned.contains { !movedOneRow($0, before: before, after: after) && crossedEdge($0, before: before) }
+        while !carriedTogether,
+              let change = PickerValueMatch.siblingWheelChanges(before: before, after: current, target: target)
                 .first(where: { wheel in tried.filter { $0 == wheel.frame }.count < attemptsPerWheel
                                 && movedOneRow(wheel, before: before, after: current) }) {
             tried.append(change.frame)
@@ -79,9 +91,24 @@ public enum PickerCarryRepair {
             && showsNeighbour(change.before, besides: change.after, in: moved, of: after)
     }
 
-    /// `box` の中の輪以外の要素に `text` と同じ行があり、それが現在の行(`current` = 入力欄の値)ではないか
+    /// 端を越えて隣の行へ動いたか: 動いた先が撃つ前の木でその輪の隣の行に見えていて、数の増減がその行の向きと逆(下の行なのに小さい・
+    /// 上の行なのに大きい)。日の詰め(31 → 30)は上の行で小さい = 当たらない。数で読めない輪は false
+    static func crossedEdge(_ change: PickerValueMatch.WheelChange, before: [ElementInfo]) -> Bool {
+        guard let was = PickerValueMatch.leadingInteger(change.before), let now = PickerValueMatch.leadingInteger(change.after),
+              was != now else { return false }
+        return neighbours(change.after, besides: change.before, in: change.frame, of: before).contains { row in
+            let below = row.frame.y + row.frame.height / 2 > change.frame.y + change.frame.height / 2
+            return below ? now < was : now > was
+        }
+    }
+
     private static func showsNeighbour(_ text: String, besides current: String, in box: FTRect, of elements: [ElementInfo]) -> Bool {
-        elements.contains { row in
+        !neighbours(text, besides: current, in: box, of: elements).isEmpty
+    }
+
+    /// `box` の中の輪以外の要素に `text` と同じ行があり、それが現在の行(`current` = 入力欄の値)ではないものを返す
+    private static func neighbours(_ text: String, besides current: String, in box: FTRect, of elements: [ElementInfo]) -> [ElementInfo] {
+        elements.filter { row in
             guard row.type != "pickerWheel",
                   row.frame.x >= box.x, row.frame.y >= box.y,
                   row.frame.x + row.frame.width <= box.x + box.width,

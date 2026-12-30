@@ -28,7 +28,7 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             else { return XCTFail("\(name) の範囲が見つかりません") }
             let body = bridge[start.upperBound..<end.lowerBound]
             let gate = body.range(of: "FocusLanding.skipsRetapBeforeText(")
-            let tap = body.range(of: "self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? self.nodeWindow(ref: ref) ?? window, point)")
+            let tap = body.range(of: "self.synthTap(try self.focusTapWindow(ref: ref, at: point, fallback: window, action:")
             XCTAssertNotNil(gate, "\(name) は叩き直しの判定を通る")
             XCTAssertNotNil(tap)
             if let gate, let tap { XCTAssertLessThan(gate.lowerBound, tap.lowerBound, "\(name) の合成タップは判定の後ろ") }
@@ -40,7 +40,7 @@ final class InAppRetapBeforeTextTests: XCTestCase {
             } else { XCTFail("\(name): Web の焦点の確かめが無い") }
             XCTAssertTrue(body.contains("page: page, action:"), "\(name): 枠の確かめを Web に当てない")
             // 焦点のタップの点はキーボードを避ける(中心のままキーを押して焦点の別の欄へ打鍵が入った。OI-163 ①)
-            XCTAssertTrue(body.contains("point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)\n                    self.synthTap(try self.pageTapWindow(ref: ref, at: point) ?? self.nodeWindow(ref: ref) ?? window, point)"),
+            XCTAssertTrue(body.contains("point = try self.focusTapPointOffKeyboard(ref: ref, centre: point)\n                    self.synthTap(try self.focusTapWindow(ref: ref, at: point, fallback: window, action:"),
                           "\(name) の焦点のタップがキーボードを避けていない")
         }
     }

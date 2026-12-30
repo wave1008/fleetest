@@ -452,6 +452,13 @@ public final class StepExecutor {
             || (primaryCaptureOmitsSystemUI && !swipedViaXCUITest && uiFramework == .compose)
     }
 
+    /// 見切れの寄せ・上端の寄せの遅いドラッグの後も、次のタップが届かないことがあるか = 空打ちを省かない(DR-347 の例外)。
+    /// xcuitest モードの Compose は、寄せの直後のタップが間を置かないと届かない。Flutter(空打ち自身が慣性を作る)と
+    /// inapp-boost へ広げない。空打ちで行を押さない砦は `settleAfterFind`(`EmptyDragGeometry`)側
+    var restingDragMayLoseNextTouch: Bool {
+        !isAndroid && !primaryCaptureOmitsSystemUI && uiFramework == .compose
+    }
+
     /// 掴んだ要素に対して空打ちを撃つか。アプリのフレームワークが判っていればそれ、
     /// 不明なら**要素のクラス名**(`AppUIFrameworkQuery.hostsOwnTouches`)。どちらも無ければ撃たない
     /// `renderer` = `emptyDragRenderer(for:)` の答え(同期の判定の前に聞いておく。聞かない構成は nil)
@@ -491,6 +498,8 @@ public final class StepExecutor {
     let fastReplace: Bool
     /// まとめた type を断られた後のやり直し中(`executeActionRetryingUndelivered` だけが立て、その手の終わりに戻す)= 消去を任せない
     var clearsBeforeTyping = false
+    /// 何も送らずに断られた手の途中で宣言済みの割り込みが見えたとき、閉じてやり直してよいか(`executeActionRetryingUndelivered` だけが立てる。1つの手で1回)
+    var mayResendAfterInterruption = false
     /// このステップの実効値(`RestingDrag.fastSwipeEffective`)。execute の入口で畳む。`execute` を通らずに slowDrag を撃つ口(`revealClippedAppIcon`)は自分で畳む
     var fastSwipeThisStep: Bool
     /// ロケータ無しの type の replace が消去を省いた回の、焦点の欄(`ReplaceClearSkip`。DR-361)。安全網の読み返しの相手。ステップごとに executeDirectUnfocusedType が捨てる
@@ -538,7 +547,8 @@ public final class StepExecutor {
         let start = clock.now
         let captured = try await judgmentCapture(wholeScreen: wholeScreen)
         phase.actionMs += DurationConversion.milliseconds(clock.now - start)
-        cachedScreenshot = captured.data
+        // 撮れなかった回の空は使い回さない(次の判定が撮り直しもせず、注記の無いまま素通りする)
+        cachedScreenshot = captured.data.isEmpty ? nil : captured.data
         cachedShotAt = clock.now
         cachedShotWholeScreen = captured.wholeScreen
         lastGuardShotSource = captured.wholeScreen ? "xcuitest" : "main"
@@ -851,6 +861,8 @@ public final class StepExecutor {
     /// 立てるのは探索の関所(`modalGateRefusal`)だけ。消すのはステップの始めと、同じステップの次の探索の最初の読みでモーダルの申告が消えたとき
     /// (`reconcileLiftedModal`。枠が変わっただけなら新旧の枠の和で残す = 関所を通る前の寄せでも撃たない側)
     var liftedModalFramesThisStep: [FTRect]?
+    /// このステップで、動いているページが止まるのを待った秒の合計(上限は `WebPageLane.motionLimitSeconds`)
+    var webPageMotionSecondsThisStep = 0.0
     /// 関所を外したときに聞いた背面の容器の枠(同じステップの次の探索を同じ容器へ固定し直す・押さない判定をその容器の子孫に絞る)。消すのは上と一緒
     var liftedContainerFrameThisStep: FTRect?
     /// このステップの失敗の素性。**最初に立てたものを残す**(内側の救済経路が後から
@@ -899,6 +911,8 @@ public final class StepExecutor {
     var ambiguousMatchCountThisStep: Int?
     /// `StepOutcome.ambiguousMatchReplaced` の元(`recordInteraction` が撃つ要素を決めた後に立てる)
     var ambiguousMatchReplacedThisStep = false
+    /// `StepOutcome.absenceMatchedLocators` の元(notExist・countIs 0 が消えるのを待つ間に一致した候補)
+    var absenceMatchedLocatorsThisStep: [FlowLocator] = []
 
     /// 天井の撮り直しで対象を拾ったステップの**後続読み**も天井にする per-step ラッチ。
     /// 立てるのは操作(StepExecutor+Actions)・割り込みの範囲・スクロール探索の撮り直し(Assert のループは
@@ -942,14 +956,14 @@ public final class StepExecutor {
 
     /// このステップで閉じた割り込み(execute が記録の注記に載せる)。
     /// **1ステップにつき1回だけ**発火させるための状態でもある(閉じても消えない相手に対して
-    /// アサーションのポーリングごとにタップし続けるのを防ぐ)
-    private var interruptNote: String?
+    /// アサーションのポーリングごとにタップし続けるのを防ぐ)。宣言の名前を閉じた順に1回につき1つ
+    var interruptClosedKeys: [String] = []
     /// 次の数え直しを1回だけ見送る(ステップの前に閉じようとして消えなかった相手を、そのステップの入口でまた押さない)
     var keepsInterruptScopeOnce = false
     /// 閉じるボタンを押した事実を、整定の読みが投げても失わないように押した時点で知らせる口(`closeDeclaredInterruptionsBeforeResolving` だけが使う)
     var onInterruptionPressed: ((String) -> Void)?
     /// このステップの相手そのものを先に押した宣言の鍵(押した要素が、押す前の木でステップのロケータにも一致した)。
-    /// 見つからない失敗(`.notFound`)のときだけ注記に出す。後から別の宣言が閉じると `interruptNote` は変わるので別に控える
+    /// 見つからない失敗(`.notFound`)のときだけ注記に出す。後から別の宣言が閉じても残すので別に控える
     private var interruptPressedStepTarget: String?
     /// 閉じる直前の木でこのステップの相手が解決でき、閉じて整定した木に居なくなった宣言の鍵(`closedWithInterruptionHint` が使う)。
     /// 検出の対象が残った回・整定した木が上限で間引かれた回は、一緒に消えたと言えないので控えない
@@ -976,6 +990,14 @@ public final class StepExecutor {
     public private(set) var interruptDismissUncertain: (key: String, error: String)?
     /// このスコープで、閉じるボタンをどのブリッジでも押せず(何も送っていない)残った割り込み。条件判定はこれも「判定できない」にする
     private(set) var interruptLeftOpen: (key: String, error: String)?
+    /// 閉じるボタンに触れる部分が無く、押さずに残している割り込み(注記用。後の読みで閉じた・消えたら nil)
+    private var interruptNotPressed: (key: String, reason: String)?
+    /// 閉じるボタンの中心以外を押した等の事実(注記用)
+    private var interruptPressNotes: [String] = []
+    /// 押せる部分が無いと読んで、落ち着いた木で選び直した割り込み(1スコープに1回だけ読み足す)
+    private var interruptRereadKeys: Set<String> = []
+    /// キーボードの下の閉じるボタンを要素へ直接押そうとして、何も送らずに断られた割り込み
+    var interruptDirectPressRefused: Set<String> = []
 
     /// 条件判定の読みが打ち切られて天井で撮り直したか(このスコープの次の周は最初から天井で読む)
     var conditionReadNeedsCeiling = false
@@ -1145,6 +1167,10 @@ public final class StepExecutor {
     var tapTargetBeforeThisStep: ElementInfo?
     /// このステップが始まる前の、tap のステップが叩いた要素だけ(type / clearInput が触った欄は含めない)
     var tapStepTargetBeforeThisStep: ElementInfo?
+    /// 撃つ前の当たり判定が「本物のタッチは対象でなく別の要素に届く」と答えた対象の ref とその要素の名指し(`touchLandsOnElementAtCentre`)。
+    /// `coveredTouchPlan` が毎回置き直し、ref の tap が in-app で押さずに本物のタッチへ回す
+    var realTouchElsewhereThisStep: (ref: Int, landed: String)?
+    var scrollSearchOutsideFrame: String?  // ScrollSearchResult.seenOutsideScrollFrame へ写す、直近の読みの控え
     /// 直近のスクロール探索で、覆いの下に潜ったまま見つかった対象の覆いの名指し / 最後の周で木に居て中心が画面の外だった対象の枠と画面(失敗文に足す)/ 探索の始めに開いていたモーダルとそのときの木(外した要素あり。`modalGone` の基準。足跡は上限で古いものから捨てるので判定に使わない)/ Android の同じ基準(`AndroidSearchCover`)/ 申告の無い iOS の木(XCUITest)のシートの暗幕(`SheetScrim`)/ 探索の始めの木に送れる一覧があったか(無ければ「scrollFrame: で名指せ」を言わない)。どれも探索の入口で捨てる
     var scrollSearchBuriedCover: String?, scrollSearchOffscreen: (frame: FTRect, screen: FTRect)?, modalAtSearchStart: (scope: ModalScopeCover, elements: [ElementInfo])?, androidCoverAtSearchStart: AndroidSearchCover?, scrimAtSearchStart: ElementInfo?, searchOpenCover: OpenCoverContent?, searchStartTreeHasList = true
     /// 直近のスクロール探索で、覆いの正体が外側の一覧による見切れ(`TapTargetGeometry.clippedByOuterScroller`)だったか / 対象を窓の外に持つ横の棚のセレクタ(探索中の木で見た。失敗時の木には居ないことがある)。探索の入口で捨てる
@@ -1337,9 +1363,11 @@ public final class StepExecutor {
     /// `failed` のときは**読み手が原因に辿り着けるように**割り込みの意味を書き足す
     func noteWithInterrupt(_ base: String?, failed: Bool = false, failureText: String? = nil) -> String? {
         var parts = [base, Self.droppingNote(pendingScrollFrameNote, carriedBy: failureText, from: scrollSearchNote), swipeBridgeNoteThisStep].compactMap { $0 }
-        if let interruptNote {
-            let times = interruptDismissalTotal > 1 ? " ×\(interruptDismissalTotal)" : ""
-            parts.append("dismissed the interruption \(interruptNote)\(times)")
+        if let interruptNote = interruptClosedSummary {
+            parts.append((["dismissed the interruption \(interruptNote)"] + interruptPressNotes).joined(separator: " — "))
+        }
+        if let left = interruptNotPressed {
+            parts.append("the declared interruption \(left.key) is on screen, but its close button was not pressed: \(left.reason)")
         }
         if interruptStuck {
             parts.append("the interruption is still on screen after being dismissed"
@@ -1375,27 +1403,6 @@ public final class StepExecutor {
         return parts.isEmpty ? nil : parts.joined(separator: " / ")
     }
 
-    /// 閉じるボタンの押し。このブリッジでは押せないと断られた相手(何も送っていない)は、XCUITest の木で引き直して押す(ref はドライバごとに別)。
-    /// 引き直した木に割り込みがもう無ければ押さず(背面の同じ名前のボタンを押す)、断られたエラーを返す。
-    /// `sentNothing` = 何も送っていないまま投げた(木を読めなかった。投げるのは読みのエラー = 不達・クラッシュの種別を保つ)
-    private func pressInterruptionDismiss(_ target: ElementInfo,
-                                          handler: InterruptHandler, sentNothing: inout Bool) async throws -> Error? {
-        do {
-            try await driver.tap(ref: target.ref)
-            return nil
-        } catch where DriverError.isBridgeIncapable(error) {
-            guard let td = typeDriver else { throw error }
-            sentNothing = true
-            let tree = try await td.snapshot()
-            guard handler.matchDetect(in: tree) != nil else { return error }
-            guard let again = ElementCorrespondence.sameElement(target, in: tree.elements) ?? handler.matchDismiss(in: tree)
-            else { throw error }
-            sentNothing = false
-            try await td.tap(ref: again.ref)
-            return nil
-        }
-    }
-
     /// 宣言された割り込み(アプリ内メッセージ等)が現在の画面に出ていれば閉じる。
     /// **アクションでも検証でも**呼ぶ(割り込みは待機中にこそ出るため、アクション側だけだと
     /// `exist`/`textIs` の待ち中に出たものを閉じられない)。
@@ -1417,7 +1424,10 @@ public final class StepExecutor {
         for (index, handler) in interruptHandlers.enumerated() {
             let key = handler.key
             guard (interruptDismissals[key] ?? 0) < InterruptDismissalLimit.maxPerStep else { continue }
-            guard handler.matchDetect(in: snapshot) != nil else { continue }
+            guard handler.matchDetect(in: snapshot) != nil else {
+                forgetNotPressed(key)
+                continue
+            }
             goneInterruptionKeys.remove(key)
             guard let target = handler.matchDismiss(in: snapshot) else {
                 interruptDismissUnresolved = key
@@ -1425,8 +1435,19 @@ public final class StepExecutor {
             }
             let start = clock.now
             var sentNothing = false
+            var rereads = false
             do {
-                if let refusal = try await pressInterruptionDismiss(target, handler: handler, sentNothing: &sentNothing) {
+                switch try await pressInterruptionDismiss(target, handler: handler, in: snapshot, phase: &phase, sentNothing: &sentNothing) {
+                case .pressed(let note):
+                    if let note, !interruptPressNotes.contains(note) { interruptPressNotes.append(note) }
+                case .noTouchablePart(let reason):
+                    // 何も送っていないので回数に数えず投げない(出てくる途中の覆いなら次の読みで押せる)
+                    phase.actionMs += DurationConversion.milliseconds(clock.now - start)
+                    interruptNotPressed = (key, reason)
+                    interruptLeftOpen = (key, reason)
+                    guard interruptRereadKeys.insert(key).inserted else { continue }
+                    rereads = true
+                case .goneOnOtherTree(let refusal):
                     // 主ドライバの木でも消えていれば、押さずに今の画面で続ける(閉じた数に入れない)
                     snapshot = try await settledSignature(phase: &phase).snapshot
                     guard handler.matchDetect(in: snapshot) != nil else {
@@ -1460,6 +1481,13 @@ public final class StepExecutor {
                 }
                 throw error
             }
+            if rereads {
+                // 出てくる途中の一瞬だけ押せない形かもしれない(次の読みが無い条件判定は、判定できないまま終わる)
+                snapshot = try await settledSignature(phase: &phase).snapshot
+                if handler.matchDetect(in: snapshot) == nil { goneInterruptionKeys.insert(key) }
+                return try await dismissInterruption(in: &snapshot, phase: &phase)
+            }
+            forgetNotPressed(key)
             onInterruptionPressed?("closed the declared interruption \(key)")
             // 押した要素が、同じ木でこのステップの相手でもあったか(見つからない失敗のときに言う)
             let stepTargetBefore = LocatorResolver.matchFirst(interruptStepLocators, in: snapshot)
@@ -1469,7 +1497,7 @@ public final class StepExecutor {
             if usedUp { interruptHandlers.remove(at: index) }
             phase.actionMs += DurationConversion.milliseconds(clock.now - start)
             // 閉じた事実は整定より前に残す(直後の読みが投げると、閉じたのに「閉じるものが無かった」と読まれる)
-            interruptNote = key
+            interruptClosedKeys.append(key)
             // 文言は動的なのでコードだけ立てる(StepNote.interruptionDismissed の doc)
             noteCodesThisStep.insert(.interruptionDismissed)
             interruptDismissals[key, default: 0] += 1
@@ -1497,6 +1525,13 @@ public final class StepExecutor {
         }
     }
 
+    /// 押せる部分が無くて残していた割り込みを、閉じた・消えたので忘れる(501 で残した `interruptLeftOpen` は消さない)
+    private func forgetNotPressed(_ key: String) {
+        guard interruptNotPressed?.key == key else { return }
+        interruptNotPressed = nil
+        interruptLeftOpen = nil
+    }
+
     /// 割り込みの数え直し(1ステップ = 1スコープ)。`execute` と、`perform` を通らない
     /// 条件判定の入口(`beginInterruptionScope`)が共有する
     /// `locators` = このステップの相手(条件判定の入口は渡さない)
@@ -1506,7 +1541,7 @@ public final class StepExecutor {
             interruptStepLocators = locators
             return
         }
-        interruptNote = nil
+        interruptClosedKeys = []
         interruptPressedStepTarget = nil
         interruptTookStepTarget = nil
         interruptStepLocators = locators
@@ -1518,6 +1553,10 @@ public final class StepExecutor {
         interruptDismissUnresolved = nil
         interruptDismissUncertain = nil
         interruptLeftOpen = nil
+        interruptNotPressed = nil
+        interruptPressNotes = []
+        interruptRereadKeys = []
+        interruptDirectPressRefused = []
         conditionReadNeedsCeiling = false
     }
 

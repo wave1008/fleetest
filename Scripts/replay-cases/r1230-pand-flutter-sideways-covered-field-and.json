@@ -1,0 +1,123 @@
+{
+  "id": "r1230-pand-flutter-sideways-covered-field-and",
+  "finding": "実機の Flutter の横向きで、下のタブに中心が覆われた欄への type / tap が断られず、タブを押して別の画面へ移る(アプリの塗り順が取れていない)",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [],
+  "reset": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2e.flutter"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2e.flutter"
+      }
+    ],
+    [
+      "ft_rotate",
+      {
+        "orientation": "landscape"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_input'"
+      }
+    ]
+  ],
+  "forms": [
+    {
+      "name": "断る",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_password' 'pw'"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyOnly": true,
+      "replyExpect": [
+        "covered by #tab_controls"
+      ],
+      "replyReject": [
+        "cannot clear the field"
+      ]
+    },
+    {
+      "name": "断った後も同じ画面",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_password' 'pw'"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "allowErrors": true,
+      "expect": [
+        "テキスト入力"
+      ]
+    },
+    {
+      "name": "tapも断る",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#field_password'"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyOnly": true,
+      "replyExpect": [
+        "covered by #tab_controls"
+      ]
+    },
+    {
+      "name": "反例 field_single",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_single' 'abc'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "hideKeyboard"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {
+            "waitFor": "single=abc"
+          }
+        ]
+      ],
+      "expect": [
+        "single=abc"
+      ]
+    }
+  ],
+  "redConfirmed": false,
+  "redNote": "直しの無い版の赤は実機 Pixel 4a・3a の探索(type 6/6・3/3)。Emulator は直しの無い版でも断れる = 実機で回す。このケースの形ではまだ回していない"
+}

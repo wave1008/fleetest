@@ -1636,6 +1636,9 @@ extension MCPServer {
             || (sessionActionCounts[key] ?? 0) > (refGenerations[key]?.last?.actionCount ?? 0)
         guard actedSinceTree, forceFresh || lastSnapshots[key] != nil else { return lastSnapshots[key] }
         guard let fresh = try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass) else { return lastSnapshots[key] }
+        // 直近の木の後の手で画面の向きが変わっていても、座標の範囲の判定(`coordinateScreen`)が今の大きさを使う
+        knownScreens[key] = fresh.screen
+        sessions[key, default: DeviceSession()].screenNewerThanTree = true
         // type はキーボードの表示を待たずに返る。出現待ちは ref の経路(verifiedRef)と同じ1箇所を通す
         return (try? await consumePendingTypeKeyboardCheck(fresh, driver: driver, args: args)) ?? fresh
     }
@@ -1832,15 +1835,23 @@ extension MCPServer {
     /// 座標の操作が画面の範囲を知るための screen。直近の木があればそれ(追加の読みは払わない)、
     /// 無ければ控え(`knownScreens`)、それも無ければ**1枚生読みして控える**(セッション最初の
     /// 座標操作だけ。読めなければ nil = 撃つ側)。**生読み = 世代を作らない**(knownScreens の doc)。
-    /// 回転は ft_rotate が木を記録するので lastSnapshots 側が勝つ
+    /// 回転・開閉を送った後は、次に木を採るまで直近の木の screen を使わない(`forgetScreenSize`)
     func coordinateScreen(_ driver: AppDriver, args: [String: Any]) async -> FTRect? {
         let key = Self.sessionKey(args)
-        if let screen = lastSnapshots[key]?.screen { return screen }
+        if sessions[key]?.screenNewerThanTree != true, let screen = lastSnapshots[key]?.screen { return screen }
         if let screen = knownScreens[key] { return screen }
         guard let screen = (try? await driver.snapshot(bypassingCache: driver.supportsCacheBypass))?.screen
         else { return nil }
         knownScreens[key] = screen
         return screen
+    }
+
+    /// 画面の大きさが変わりうる手(回転・開閉)を**送る前に**呼ぶ(届いたか分からない失敗・その後の木の読みの失敗でも、古い大きさで座標を
+    /// 判定しない)。木は残す(ref の当て直しと前後の比較に要る)
+    func forgetScreenSize(args: [String: Any]) {
+        let key = Self.sessionKey(args)
+        knownScreens[key] = nil
+        sessions[key, default: DeviceSession()].screenNewerThanTree = true
     }
 }
 

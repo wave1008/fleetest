@@ -85,7 +85,7 @@ enum ScrollSearchEvidence {
     }
 
     /// 飛び越し(`contentSkipped`)と数えた読みの材料(前後の読みの識別子の数と共通の数)。
-    /// `skip <読みの札> ids before=<前> after=<後> common=<共通> by=<replaced / no-common>`
+    /// `skip <読みの札> ids before=<前> after=<後> common=<共通> by=<replaced / no-common / past-window>`
     static func skipFacts(label: String, before: SnapshotResponse, after: SnapshotResponse, by: String) -> String {
         let previous = Set(before.elements.compactMap(\.identifier).filter { !$0.isEmpty })
         let current = Set(after.elements.compactMap(\.identifier).filter { !$0.isEmpty })

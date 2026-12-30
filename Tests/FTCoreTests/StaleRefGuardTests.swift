@@ -431,8 +431,10 @@ final class StaleRefRunnerWiringTests: XCTestCase {
         let condition = function[branchStart..<focusMatch]
         XCTAssertFalse(condition.contains("hasTrailingNewline"), "読み返しが末尾の改行のある形に限られている: \(condition)")
         let readback = try XCTUnwrap(function[focusMatch...].range(of: "performTypeReadback(")?.lowerBound)
-        let newline = try XCTUnwrap(function[readback...].range(of: "app.typeText(\"\\n\")")?.lowerBound,
+        let newline = try XCTUnwrap(function[readback...].range(of: "try sendReturn(app")?.lowerBound,
                                     "読み返しの後に改行を送っていない")
+        XCTAssertFalse(function.contains("typeText(\"\\n\")"), "読み返しを通らずに改行を送っている")
+        XCTAssertTrue(try body(of: "private func sendReturn(", in: input).contains("app.typeText(\"\\n\")"))
         XCTAssertLessThan(readback, newline)
     }
 

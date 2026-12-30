@@ -62,6 +62,7 @@ extension MCPServer {
         do {
             let outcome = try await FoldControl.apply(target, waitSeconds: wait,
                                                       send: { degrees in
+                                                          forgetScreenSize(args: args)
                                                           try await sendingStep("hinge \(degrees)", args: args, mayPrepareLaunch: true) {
                                                               try await foldDriver.setHingeAngle(degrees: degrees)
                                                           }

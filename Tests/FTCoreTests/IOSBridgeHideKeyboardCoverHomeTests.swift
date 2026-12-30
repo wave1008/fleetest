@@ -47,6 +47,8 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
     func testFrontWindowCoverIsReportedInSeparateFieldNotOverlayWindowFrames() throws {
         let snap = try source("InAppBridge/Sources/InAppSnapshot.swift")
         XCTAssertTrue(snap.contains("tally.record(covering)"))
+        XCTAssertTrue(snap.contains("tally.record(covering, element: makeInfo("), "落としたネイティブの要素を申告する(FrontWindowCoverMatch の材料)")
+        XCTAssertTrue(snap.contains("elements: a.elements + b.elements"), "合算で落とした要素の申告を失わない")
         XCTAssertTrue(snap.contains("frontWindowCover: tally.result"))
         let bridge = try source("InAppBridge/Sources/InAppBridge.swift")
         XCTAssertTrue(bridge.contains("var cover = base.frontWindowCover"))   // ネイティブの集計に DOM の分を足す
@@ -55,7 +57,8 @@ final class IOSBridgeHideKeyboardCoverHomeTests: XCTestCase {
     }
 
     func testFrontWindowCoverWireShapeRoundTrips() throws {
-        let cover = FrontWindowCover(droppedCount: 7, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)])
+        let cover = FrontWindowCover(droppedCount: 7, frames: [FTRect(x: 0, y: 0, width: 402, height: 874)], elements: [
+            .init(type: "button", identifier: "btn_back", label: nil, frame: FTRect(x: 0, y: 60, width: 80, height: 44))])
         let response = SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 402, height: 874),
                                         elements: [], truncatedCount: 0, coveredByFrontWindow: cover)
         let data = try JSONEncoder().encode(response)

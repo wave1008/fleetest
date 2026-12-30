@@ -27,7 +27,7 @@ extension StepExecutor {
             let uncovered = hit == nil && answer.hittable && LinkTextLocator.maybeWrapped(child)
                 ? LinkTextLocator.uncoveredPoint(of: child, paragraph: twin, in: tree.elements, scale: td.pointScale) : nil
             let found = hit.map { LinkTextLocator.Point(x: $0.x, y: $0.y, source: .tree) } ?? uncovered ?? LinkTextLocator.centrePoint(of: child)
-            if let refusal = Self.linkTextPointCoverRefusal(x: found.x, y: found.y, snapshot: snapshot) {
+            if let refusal = await linkTextPointRefusal(x: found.x, y: found.y, element: element, snapshot: snapshot) {
                 return StepOutcome(status: failed(.notFound,
                     "cannot tap the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)): \(refusal)"))
             }
@@ -143,7 +143,7 @@ extension StepExecutor {
                     + " no descendant in the tree has that label, and the text was not found in the element's pixels"
                     + " (\(read); \(ocrAttempts) OCR pass\(ocrAttempts == 1 ? "" : "es"))"))
         }
-        if let refusal = Self.linkTextPointCoverRefusal(x: point.x, y: point.y, snapshot: snapshot) {
+        if let refusal = await linkTextPointRefusal(x: point.x, y: point.y, element: element, snapshot: snapshot) {
             return StepOutcome(status: failed(.notFound,
                 "cannot tap the link text \"\(linkText)\" inside \(TapTargetGeometry.describe(element)): \(refusal)"))
         }
@@ -181,8 +181,22 @@ extension StepExecutor {
                                tapped.driverFallback, waitedFact, unsettledFact))
     }
 
+    /// 決めた点を押さない理由(無ければ nil)。in-app は手前の別ウィンドウを木で申告しない(`linkTextPointCoverRefusal` では分からない)ので、点のタッチが
+    /// 要素の窓より手前の窓へ届くかをアプリに聞く。`lands` に無いことでは断らない(RN の文字のタッチは親が受ける)
+    func linkTextPointRefusal(x: Double, y: Double, element: ElementInfo, snapshot: SnapshotResponse) async -> String? {
+        if let refusal = Self.linkTextPointCoverRefusal(x: x, y: y, snapshot: snapshot) { return refusal }
+        guard !isAndroid, primaryCaptureOmitsSystemUI, !actsOnFallbackTreeThisStep,
+              await driver.touchLands(x: x, y: y, refs: [element.ref])?.behindWindow?.contains(element.ref) == true else { return nil }
+        return "the link lies under another window in front of the app, which would take the touch (nothing was touched)"
+            + FailureTextLayout.remedyLine("Close that window first")
+    }
+
     /// linkText は tap 本線の reachPastKeyboard を通らないのでここで断る。木で決めた点・OCR で決めた点の両方に掛ける
     static func linkTextPointCoverRefusal(x: Double, y: Double, snapshot: SnapshotResponse) -> String? {
+        guard TapTargetGeometry.isPointOnScreen(x: x, y: y, screen: snapshot.screen) else {
+            return "the point to press (\(Int(saturating: x.rounded())), \(Int(saturating: y.rounded()))) is outside the screen (nothing was touched)"
+                + FailureTextLayout.remedyLine("Bring the link into view first (scroll: / scrollTo)")
+        }
         switch PointCover.at(x: x, y: y, in: snapshot) {
         case .keyboard: return "the link lies under the software keyboard"
             + FailureTextLayout.remedyLine("Close it first (hideKeyboard()), then tap again")

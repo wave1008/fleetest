@@ -166,6 +166,7 @@ extension MCPServer {
                 refGenerations[key] = generations
                 lastSnapshots[key] = remapped
                 launchBaselineStale.remove(key)
+                sessions[key]?.screenNewerThanTree = false
                 return remapped
             }
         }
@@ -188,6 +189,7 @@ extension MCPServer {
         nextRefBase = base + maxNativeRef + 1
         lastSnapshots[key] = remapped
         launchBaselineStale.remove(key)
+        sessions[key]?.screenNewerThanTree = false
         return remapped
     }
 
@@ -1709,6 +1711,8 @@ extension MCPServer {
                 + RefGuard.overlapWarning(found: found, in: fresh.elements, screen: fresh.screen,
                                         naming: occluderNaming.withOS(isAndroid: Self.platformName(args) == "android"),
                                         operation: operation)
+                + RefGuard.wrappedLinkWarning(found, in: fresh.elements, isAndroid: Self.platformName(args) == "android",
+                                              scale: driver.pointScale, operation: operation)
                 // 貼り付く見出しの下(DSL は送って外す。判定は TapTargetGeometry.pinnedBandNote)
                 + (TapTargetGeometry.pinnedBandNote(for: found, in: fresh.elements, operation: "touch") ?? "")
                 + underChrome + screenProbe

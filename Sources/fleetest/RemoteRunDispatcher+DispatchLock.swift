@@ -261,9 +261,8 @@ extension RemoteRunDispatcher {
             // ロックはまだ取れていないので外す物は無い ―― 消すのはチケットだけ
             guard !interruptFlag.interrupted else {
                 dequeueTicket(layout: layout, ticket: ticket)
-                throw RemoteDispatchError.remoteSetupFailed(
-                    "interrupted while queued for the dispatch lock on \(host.sshTarget)"
-                    + " (waited \(elapsed)s) — left the queue")
+                throw RunInterruptedBeforeStartError(
+                    phase: "the wait in the queue for the dispatch lock on \(host.sshTarget), after \(elapsed)s")
             }
             guard WaitLockPolling.decide(elapsedSeconds: elapsed,
                                          limitSeconds: limitSeconds) == .retry else {

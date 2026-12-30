@@ -47,12 +47,15 @@ final class OrientationRestoreRequestsTests: XCTestCase {
         var finished = ScenarioEvent(kind: "scenarioFinished")
         finished.passed = true
         finished.orientationRestoreFailure = "failed to restore original orientation: 422"
+        finished.orientationRestoreFacts = ["bridge port 8123: asked for portrait"]
         builder.consume(finished)
         let record = builder.build(passed: true, timedOut: false, startedAt: Date(), durationMs: 1, packageRoot: nil)
         XCTAssertEqual(record.orientationRestoreFailure, "failed to restore original orientation: 422")
         XCTAssertTrue(record.passed)
         let data = try JSONEncoder().encode(record)
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("orientationRestoreFailure"))
+        XCTAssertEqual(try JSONDecoder().decode(ScenarioRunRecord.self, from: data).orientationRestoreFacts,
+                       ["bridge port 8123: asked for portrait"])
     }
 
     func testScenarioEndFailureMessageSaysTheToolRestoresIt() {

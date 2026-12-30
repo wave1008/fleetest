@@ -1,0 +1,51 @@
+{
+  "id": "oi1018-flutter-sideways-empty-drag-tabs-ios",
+  "finding": "OI-1018: Flutter の横向きで、一覧の行を見つけた後の空のドラッグ(横 379pt)が TabBarView を隣のタブへ送る",
+  "platform": "ios",
+  "setup": [],
+  "reset": [
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.flutter"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "rotateTo .portrait; tap '#nav_tab_header' scroll: .down; rotateTo .landscape; tap '#tab_media'"
+      }
+    ]
+  ],
+  "teardown": [
+    [
+      "ft_rotate",
+      {
+        "orientation": "portrait"
+      }
+    ]
+  ],
+  "rounds": 15,
+  "forms": [
+    {
+      "name": "scrollTo #media_20",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo '#media_20' direction: .down"
+          }
+        ]
+      ],
+      "expect": [
+        "tab=media",
+        "#media_20"
+      ],
+      "reject": [
+        "tab=posts"
+      ]
+    }
+  ],
+  "redConfirmed": true,
+  "redNote": "直す前の作業ツリー(iOS のブリッジ 421)で赤 1/5(2026-12-28・MCP)。毎回は出ないので、周回を減らすと緑でも効き目を示さない"
+}

@@ -67,6 +67,12 @@ public enum ScrollGeometry {
     /// Compose・View・Flutter で同じ)。低い一覧(横向きの 104px)では刻みの半分が消え、探索が maxSwipes に届いた
     public static let androidTouchSlopDp: Double = 8
 
+    /// iOS のタッチの遊び(pt)。Simulator の本物の指で、0.7 秒の 14 / 18 / 24pt に中身は 4 / 8 / 14pt 動いた(各3回・Web の一覧)。
+    /// 足すのは短い軌跡だけ(`iosSlopShareLimit` 倍未満)。長い軌跡では刻みに対して小さく、in-app の contentOffset の送り(遊びが無い)を動かしすぎる
+    public static let iosTouchSlopPt: Double = 10
+    /// 遊びを足す軌跡の上限(遊びの何倍か)。この長さで遊びが刻みの 1/3 を占める
+    public static let iosSlopShareLimit: Double = 3
+
     /// Flutter のタッチの遊び(`kTouchSlop`。論理 px = iOS の pt)。これ以下の指の動きはタップになる
     public static let flutterTouchSlopPt: Double = 18
 
@@ -156,8 +162,9 @@ public enum ScrollGeometry {
     /// 外側 = 枠の中心の x を含み・枠と縦に重なり、枠より高く、枠そのものでない最小の scrollable
     /// (**中心の y は求めない** —— 半分を切って見えている枠は、中心が外側の容器の縁の外に出ている。
     /// E2EY-iOS の `#shelf_9`: 中心 y=887・外側の一覧の下端 873 で外側が見つからず、送らずに探索した)
+    /// `sentHeight` = 直前にこの送りを撃ったときの枠の高さ(詰めた枠の判定だけが使う。伸びていなければ元から薄い枠 = もう送らない)
     public static func bringIntoView(frame: FTRect, screen: FTRect,
-                                     elements: [ElementInfo]) -> (outer: FTRect, jump: Double)? {
+                                     elements: [ElementInfo], sentHeight: Double? = nil) -> (outer: FTRect, jump: Double)? {
         guard frame.height > 0, screen.height > 0 else { return nil }
         // 木の上の最も近い送れる祖先が枠を切っているなら、その祖先を外の容器として動かす。幾何の重なりで外の容器を
         // 選ぶと固定ヘッダの中の棚まで巻き込むので、祖先の連鎖だけで決める
@@ -166,6 +173,8 @@ public enum ScrollGeometry {
             let visible = intersection(frame, reach)?.height ?? 0
             let jump = frame.centerY - (screen.y + screen.height * 0.4)
             if visible / frame.height < minVisibleRatioForCrossAxisSearch, abs(jump) > 1 { return (reach, jump) }
+            if sentHeight.map({ frame.height > $0 + 1 }) ?? true,
+               let jump = clampedFrameJump(frame, clipper: clipper, reach: reach, in: elements) { return (reach, jump) }
         }
         let visibleHeight = intersection(frame, screen)?.height ?? 0
         // **画面の上端・下端に付いた枠も送る**: Android の Flutter は画面の外にはみ出した枠を見えている部分へ切り詰めて
@@ -185,6 +194,45 @@ public enum ScrollGeometry {
         let jump = frame.centerY - (screen.y + screen.height * 0.4)
         guard abs(jump) > 1 else { return nil }
         return (reach, jump)
+    }
+
+    /// 外側の一覧の縁で**見えている分だけに詰めて報告された**枠を窓へ入れる送り(Compose の iOS の木は高さ 120 の棚を、4 だけ見えていれば高さ 4 と言う =
+    /// 見えている割合は 1)。詰めたと言うのは、同じ一覧の同じ型・同じ左端と幅の棚に、この枠の倍を超える高さの物があるときだけ(薄さの絶対値では決めない)。
+    /// 下端は指を上へ動かすので、元から薄い枠でも害は無い(末尾では動かない)。上端は指を下へ動かし、一覧の先頭では引っ張って更新が走るので、
+    /// 一覧がまだ戻せると申告しているときだけ
+    static func clampedFrameJump(_ frame: FTRect, clipper: ElementInfo, reach: FTRect, in elements: [ElementInfo]) -> Double? {
+        guard let (atBottom, _) = clampedShelf(frame, clipper: clipper, reach: reach, in: elements) else { return nil }
+        let jump = frame.centerY - (reach.y + reach.height * 0.4)
+        return abs(jump) > 1 && (jump > 0) == atBottom ? jump : nil
+    }
+
+    /// 詰めて報告された棚(`clampedFrameJump` と同じ判定)の、詰められる前の枠の推定。棚を探す探索が見切れの寄せに使う
+    /// (使わないと 4 だけ見えた棚で「見つかった」にし、続く横の探索が 4 の帯を払う)。詰めたと言えなければ nil
+    static func clampedShelfEstimate(_ element: ElementInfo, viewport: FTRect, in elements: [ElementInfo]) -> ElementInfo? {
+        guard element.scrollable == true, let clipper = clippingAncestor(of: element.frame, in: elements),
+              let reach = intersection(clipper.frame, viewport),
+              let (atBottom, height) = clampedShelf(element.frame, clipper: clipper, reach: reach, in: elements) else { return nil }
+        var estimate = element
+        if !atBottom { estimate.frame.y -= height - element.frame.height }
+        estimate.frame.height = height
+        estimate.visibleFrame = nil  // 申告の可視域は元の枠に対するもの
+        return estimate
+    }
+
+    /// 詰められた棚なら、付いている縁(下端 = true)と、比べた棚のうち最も高い物の高さ
+    private static func clampedShelf(_ frame: FTRect, clipper: ElementInfo, reach: FTRect,
+                                     in elements: [ElementInfo]) -> (atBottom: Bool, height: Double)? {
+        let atBottom = abs(frame.y + frame.height - (reach.y + reach.height)) < 1
+        let atTop = abs(frame.y - reach.y) < 1
+        guard atBottom != atTop, atBottom || ContainerRedirect.declaresItCanMove(clipper, finger: .down),
+              let own = elements.first(where: { $0.scrollable == true && $0.frame == frame }) else { return nil }
+        let tallest = elements.filter {
+            $0.scrollable == true && $0.ref != own.ref && $0.type == own.type
+                && abs($0.frame.x - frame.x) < 1 && abs($0.frame.width - frame.width) < 1
+                && clippingAncestor(of: $0.frame, in: elements)?.ref == clipper.ref
+        }.map(\.frame.height).max()
+        guard let tallest, frame.height / tallest < minVisibleRatioForCrossAxisSearch else { return nil }
+        return (atBottom, tallest)
     }
 
     /// `frame` と同じ枠の要素の、木の上で最も近い送れる祖先(`ContainerGeometry.nearestScrollableAncestor`)。枠より高く、

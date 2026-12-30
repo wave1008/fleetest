@@ -26,8 +26,10 @@ public struct SemanticsOrderResponse: Codable, Sendable, Equatable {
     /// 答えられない理由(語彙はブリッジ側に固定: no-snapshot / no-virtual-nodes / multiple-hosts / no-pid / no-vm-service /
     /// dump-failed / timeout / empty-dump)
     public let reason: String?
-    public init(dump: String?, nodes: [Node]?, reason: String?) {
-        self.dump = dump; self.nodes = nodes; self.reason = reason
+    /// `dump-failed` の失敗した段と例外(足跡だけが使う。判定に使わない)
+    public let detail: String?
+    public init(dump: String?, nodes: [Node]?, reason: String?, detail: String? = nil) {
+        self.dump = dump; self.nodes = nodes; self.reason = reason; self.detail = detail
     }
 }
 

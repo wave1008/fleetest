@@ -38,7 +38,7 @@ public enum ElementCorrespondence {
     }
 
     /// 動いた後でも引ける `sameElement`: 同じ枠に居ればそれ、居なければ、id(無ければ型+ラベル)が一致する唯一の要素。決まらなければ nil
-    static func sameElementMoved(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
+    public static func sameElementMoved(_ element: ElementInfo, in elements: [ElementInfo]) -> ElementInfo? {
         if let id = element.identifier, !id.isEmpty {
             let byID = elements.filter { $0.identifier == id }
             if byID.count == 1 { return byID[0] }

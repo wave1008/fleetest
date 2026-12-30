@@ -53,6 +53,41 @@ final class AndroidPhysicalWakeTests: XCTestCase {
         XCTAssertEqual(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: output), false)
     }
 
+    // MARK: - 前面のアプリの切り替え中(点灯したまま resume 済みの行が一瞬無い)
+
+    private static let noResumed = "  mWakefulness=Awake\n"
+    private static let resumed = "  mWakefulness=Awake\n    topResumedActivity=ActivityRecord{1 u0 a/.B t1}\n"
+
+    /// `outputs` を順に返す(尽きたら最後を繰り返す)。時計は読みの間の pause ごとに 0.5 秒進む
+    private func confirm(_ outputs: [String?], seconds: TimeInterval = 1.5) -> (answer: Bool?, reads: Int) {
+        var reads = 0
+        var clock = Date(timeIntervalSince1970: 0)
+        let answer = AndroidPhysicalDevice.confirmedAwakeAndUnlocked(
+            confirmSeconds: seconds, now: { clock }, pause: { clock.addTimeInterval(0.5) },
+            read: { defer { reads += 1 }; return outputs[min(reads, outputs.count - 1)] })
+        return (answer, reads)
+    }
+
+    func testAnAppSwitchIsNotReadAsALockedScreen() {
+        let switching = confirm([Self.noResumed, Self.noResumed, Self.resumed])
+        XCTAssertEqual(switching.answer, true)
+        XCTAssertEqual(switching.reads, 3)
+    }
+
+    /// 行が無いままなら従来どおりロック中(消灯・解除済み・読めないは1回で答える)
+    func testALockedOrDarkScreenIsStillReported() {
+        let locked = confirm([Self.noResumed])
+        XCTAssertEqual(locked.answer, false)
+        XCTAssertEqual(locked.reads, 4, "上限まで読み直す")
+        XCTAssertEqual(confirm([Self.noResumed], seconds: 0).reads, 1, "解除を待ち切れた端末は読み直さない")
+        let dark = confirm(["  mWakefulness=Dozing\n", Self.resumed])
+        XCTAssertEqual(dark.answer, false)
+        XCTAssertEqual(dark.reads, 1)
+        XCTAssertEqual(confirm([Self.resumed]).reads, 1)
+        XCTAssertNil(confirm([Self.noResumed, nil]).answer)
+        XCTAssertEqual(AndroidPhysicalDevice.noResumedActivityConfirmSeconds, 1.5)
+    }
+
     /// 取れなかったときは起こさない(確かめられないのに撃たない)
     func testUnreadableOutputIsUnknown() {
         XCTAssertNil(AndroidPhysicalDevice.awakeAndUnlocked(checkOutput: ""))

@@ -224,6 +224,9 @@ public struct StepOutcome: Sendable {
     public let ambiguousMatchCount: Int?
     /// true = 撃った要素が一致の先頭ではない(先頭が覆われていて別の候補へ替えた。`AmbiguousMatch.pressedIsFirstMatch`)。`ambiguousMatchCount` があるときだけ意味を持つ
     public let ambiguousMatchReplaced: Bool
+    /// notExist・countIs 0 が、消えるのを待つ間に**一度でも木で一致した候補**(`||` は一致した側だけ)。結果 JSON には載せない ——
+    /// 呼び手の「一度も解決しなかった id」の集計が、通った否定でも綴りは正しいと知るために運ぶ
+    public let absenceMatchedLocators: [FlowLocator]
     /// true = 掴めず空要素を返した select の skipped(`selectNotFound` を立てるのは Actions の select の3箇所だけ)。呼び手は skip の文言でなくこれで判定する
     public let selectNotFound: Bool
     /// 応答時間計測(計測モードで、画面を動かす操作のステップだけ。それ以外は nil)
@@ -249,6 +252,7 @@ public struct StepOutcome: Sendable {
                evidenceSource: EvidenceImageSource? = nil,
                imageMatches: [FindImage.Match]? = nil,
                ambiguousMatchCount: Int? = nil, ambiguousMatchReplaced: Bool = false,
+               absenceMatchedLocators: [FlowLocator] = [],
                selectNotFound: Bool = false,
                response: ResponseMeasurementRecord? = nil,
                readyUpdateForPreviousStep: ResponseReadyUpdate? = nil,
@@ -261,6 +265,7 @@ public struct StepOutcome: Sendable {
         self.imageMatches = imageMatches
         self.ambiguousMatchCount = ambiguousMatchCount
         self.ambiguousMatchReplaced = ambiguousMatchReplaced
+        self.absenceMatchedLocators = absenceMatchedLocators
         self.selectNotFound = selectNotFound
         self.failureKind = failureKind
         self.thrownDriverError = thrownDriverError

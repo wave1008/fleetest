@@ -4,16 +4,16 @@
 import Foundation
 
 enum StepActionTraits {
-    /// DSL で `scroll:` を書ける操作(tap・hold・type)
+    /// DSL で `scroll:` を書ける操作(tap・hold・type・clearInput)
     static func acceptsScrollArgument(_ action: String?) -> Bool {
-        coveredTouchAcceptsScroll(action) || action == "type"
+        coveredTouchAcceptsScroll(action) || action == "type" || action == "clearInput"
     }
 
     static func isFindImageAction(_ action: String) -> Bool {
         action == "findImage" || action == "findImages" || action == "existImage"
     }
 
-    /// DSL で `scroll:` を書ける触る操作(tap・hold = holdStart)。断り文の対処(`Add scroll:`)はこれだけに出す
+    /// DSL で `scroll:` を書ける触る操作(tap・hold = holdStart)。シート・パネルの覆いを探索が避けるのはこれだけ(`searchTouchBlock`)
     static func coveredTouchAcceptsScroll(_ action: String?) -> Bool {
         action == "tap" || action == "holdStart"
     }

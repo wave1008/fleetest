@@ -77,6 +77,7 @@ final class ScrollSearchAxisHintTests: XCTestCase {
         XCTAssertTrue(m.contains("scrolls horizontally"), m)
         XCTAssertTrue(m.contains("direction: .left / .right"), m)
         XCTAssertFalse(m.contains("direction: .up"), m)
+        XCTAssertFalse(m.contains("opposite direction"), m)
     }
 
     /// 申告した軸が縦横比に勝つ: 2282x411 の縦の一覧(横向き)も縦の探索の候補になる

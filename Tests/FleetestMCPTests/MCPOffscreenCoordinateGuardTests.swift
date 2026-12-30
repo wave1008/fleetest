@@ -15,6 +15,10 @@ final class MCPOffscreenCoordinateGuardTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        makeServer()
+    }
+
+    private func makeServer() {
         driver = FakeDriver()
         let fake = driver!
         server = MCPServer(write: { _ in }, makeDriver: { _ in fake },
@@ -241,5 +245,56 @@ final class MCPOffscreenCoordinateGuardTests: XCTestCase {
         let text = try XCTUnwrap(result.first?["text"] as? String)
         XCTAssertTrue(text.contains("sent"), text)
         XCTAssertTrue(driver.calls.contains { $0.hasPrefix("drag(") }, "\(driver.calls)")
+    }
+
+    // MARK: - 画面の大きさが変わった後
+
+    private func sideways() {
+        driver.snapshotResponse.screen = FTRect(x: 0, y: 0, width: 844, height: 390)
+    }
+
+    private func message(_ tool: String, _ args: [String: Any]) async -> String? {
+        do { _ = try await server.call(tool: tool, args: args); return nil } catch { return error.localizedDescription }
+    }
+
+    /// ft_batch の中で回した後の座標は、回した後の大きさで判定する(正しい点を断らない・画面に無い点を撃たない)
+    func testABatchJudgesCoordinatesAfterARotationByTheNewScreen() async throws {
+        for (steps, refused) in [("rotateTo .landscape; tap x: 600 y: 300", false), ("rotateTo .landscape; tap x: 100 y: 700", true),
+                                 ("rotateTo .landscape; swipePointToPoint startX: 700 startY: 300 endX: 700 endY: 100", false)] {
+            makeServer()
+            try await takeSnapshot()
+            driver.onRotate = { [self] in sideways() }
+            let error = await message("ft_batch", ["steps": steps])
+            XCTAssertEqual(error?.contains("outside the screen (844x390") == true, refused, "\(steps): \(error ?? "ok")")
+            if !refused { XCTAssertNil(error, steps) }
+        }
+    }
+
+    /// 回転でなくても、前の手で向きが変わった画面(横専用の画面を開いた等)なら今の大きさで判定する
+    func testABatchJudgesCoordinatesByTheScreenAnEarlierStepOpened() async throws {
+        try await takeSnapshot()
+        driver.onTap = { [self] in sideways() }
+        let error = await message("ft_batch", ["steps": "tap x: 100 y: 700; tap x: 600 y: 300"])
+        XCTAssertNil(error)
+        XCTAssertTrue(driver.calls.contains("tap(x:600.0,y:300.0)"), "\(driver.calls)")
+    }
+
+    /// 単発の回転・開閉の後に木を読めなかった回も、古い大きさで判定しない
+    func testSingleCallsForgetTheOldScreenEvenWhenTheTreeCouldNotBeReadAfterwards() async throws {
+        for tool in ["ft_rotate", "ft_fold"] {
+            makeServer()
+            let target: [String: Any] = tool == "ft_fold" ? ["platform": "android"] : [:]
+            _ = try await server.call(tool: "ft_snapshot", args: target)
+            driver.failing = ["snapshot"]
+            driver.scriptedFoldObservations = [.state(.folded), .state(.unfolded)]
+            let change: [String: Any] = tool == "ft_fold" ? ["state": "unfold"] : ["orientation": "landscape"]
+            _ = try await server.call(tool: tool, args: target.merging(change) { $1 })
+            driver.failing = []
+            sideways()
+            let inside = await message("ft_tap", target.merging(["x": 600.0, "y": 300.0]) { $1 })
+            XCTAssertNil(inside, tool)
+            let outside = await message("ft_tap", target.merging(["x": 100.0, "y": 700.0]) { $1 })
+            XCTAssertTrue(outside?.contains("outside the screen") == true, "\(tool): \(outside ?? "ok")")
+        }
     }
 }

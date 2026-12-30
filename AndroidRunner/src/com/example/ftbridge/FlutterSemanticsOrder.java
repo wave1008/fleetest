@@ -24,7 +24,8 @@ import java.util.regex.Pattern;
  * POST /semanticsorder の中身。直近の /snapshot の木の仮想ノードについて、Flutter の VM サービスから
  * セマンティクスのダンプ(逆ヒットテスト順)を素の HTTP GET で取って返す。**読むだけ**なので1回撃ち直してよい。
  * ブリッジはダンプを解析しない(並びの解析はホストの FTCore `FlutterSemanticsDump`。Sources/FTCore/SemanticsPaintOrder.swift)。
- * 契約: 成功 {dump, nodes:[{ref, semanticsId, cx, cy}]} / 答えられない {reason}(語彙は REASON_*)。
+ * 契約: 成功 {dump, nodes:[{ref, semanticsId, cx, cy}]} / 答えられない {reason, detail}(reason の語彙は REASON_*。
+ * detail は失敗した段と例外 = 足跡だけが使う。段が分からない理由では省く)。
  */
 final class FlutterSemanticsOrder {
     private FlutterSemanticsOrder() {}
@@ -58,7 +59,15 @@ final class FlutterSemanticsOrder {
 
     private static final class Failure extends Exception {
         final String reason;
-        Failure(String reason) { super(reason); this.reason = reason; }
+        /** 失敗した段と例外(英語)。URI の合言葉を載せない。null = 理由だけで分かる */
+        final String detail;
+        Failure(String reason) { this(reason, null); }
+        Failure(String reason, String detail) { super(reason); this.reason = reason; this.detail = detail; }
+
+        static Failure dump(String stage, Exception e, String secret) {
+            String text = stage + ": " + e;
+            return new Failure(REASON_DUMP_FAILED, secret == null ? text : text.replace(secret, "<vm-service>"));
+        }
     }
 
     static JSONObject answer(UiAutomation ua, String pkg, Map<Integer, Integer> virtualIds,
@@ -71,7 +80,7 @@ final class FlutterSemanticsOrder {
         try {
             dump = fetchDump(ua, pkg);
         } catch (Failure f) {
-            return reason(f.reason);
+            return f.detail == null ? reason(f.reason) : reason(f.reason).put("detail", f.detail);
         }
         if (dump.trim().isEmpty()) return reason(REASON_EMPTY_DUMP);
         JSONArray nodes = new JSONArray();
@@ -130,7 +139,7 @@ final class FlutterSemanticsOrder {
             try {
                 log = BridgeRouter.rawShell(ua, "logcat -d --pid=" + pid + " -s flutter:I");
             } catch (RuntimeException e) {
-                throw new Failure(REASON_DUMP_FAILED);
+                throw Failure.dump("logcat", e, null);
             }
             Matcher m = VM_URI.matcher(log);
             while (m.find()) uri = m.group(1);
@@ -150,7 +159,7 @@ final class FlutterSemanticsOrder {
         if (id == null && isolates.length() > 0 && isolates.optJSONObject(0) != null) {
             id = isolates.optJSONObject(0).optString("id", null);
         }
-        if (id == null || id.isEmpty()) throw new Failure(REASON_DUMP_FAILED);
+        if (id == null || id.isEmpty()) throw new Failure(REASON_DUMP_FAILED, "getVM: no isolate");
         String dump = dumpOf(uri, id, deadline);
         synchronized (cacheLock) { isolateByPid.put(pid, id); }
         return dump;
@@ -158,35 +167,38 @@ final class FlutterSemanticsOrder {
 
     private static JSONArray isolates(String uri, long deadline) throws Failure {
         try {
-            JSONObject result = new JSONObject(get(uri + "getVM", deadline)).getJSONObject("result");
+            JSONObject result = new JSONObject(get("getVM", uri, "getVM", deadline)).getJSONObject("result");
             return result.getJSONArray("isolates");
         } catch (JSONException e) {
-            throw new Failure(REASON_DUMP_FAILED);
+            throw new Failure(REASON_DUMP_FAILED, "getVM: unexpected answer");
         }
     }
 
     private static String dumpOf(String uri, String isolateId, long deadline) throws Failure {
         try {
-            String url = uri + "ext.flutter.debugDumpSemanticsTreeInInverseHitTestOrder?isolateId="
+            String path = "ext.flutter.debugDumpSemanticsTreeInInverseHitTestOrder?isolateId="
                     + URLEncoder.encode(isolateId, "UTF-8");
-            JSONObject result = new JSONObject(get(url, deadline)).getJSONObject("result");
+            JSONObject result = new JSONObject(get("dump", uri, path, deadline)).getJSONObject("result");
             return result.getString("data");
         } catch (JSONException | java.io.UnsupportedEncodingException e) {
-            throw new Failure(REASON_DUMP_FAILED);
+            throw new Failure(REASON_DUMP_FAILED, "dump: unexpected answer");
         }
     }
 
-    private static String get(String url, long deadline) throws Failure {
+    private static String get(String stage, String uri, String path, long deadline) throws Failure {
         long remaining = deadline - android.os.SystemClock.uptimeMillis();
         if (remaining <= 0) throw new Failure(REASON_TIMEOUT);
         int timeout = (int) Math.min(HTTP_TIMEOUT_MS, remaining);
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn = (HttpURLConnection) new URL(uri + path).openConnection(java.net.Proxy.NO_PROXY); // 端末のプロキシへ 127.0.0.1 と URI の合言葉を渡さない
             conn.setConnectTimeout(timeout);
             conn.setReadTimeout(timeout);
             conn.setRequestMethod("GET");
-            if (conn.getResponseCode() != 200) throw new Failure(REASON_DUMP_FAILED);
+            conn.setInstanceFollowRedirects(false); // 平文の許可はプロセス全体に効く。loopback の外へ出さない
+
+            int status = conn.getResponseCode();
+            if (status != 200) throw new Failure(REASON_DUMP_FAILED, stage + ": HTTP " + status);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (InputStream in = conn.getInputStream()) {
                 byte[] buf = new byte[8192];
@@ -201,7 +213,7 @@ final class FlutterSemanticsOrder {
         } catch (SocketTimeoutException e) {
             throw new Failure(REASON_TIMEOUT);
         } catch (java.io.IOException e) {
-            throw new Failure(REASON_DUMP_FAILED);
+            throw Failure.dump(stage, e, uri);
         } finally {
             if (conn != null) conn.disconnect();
         }

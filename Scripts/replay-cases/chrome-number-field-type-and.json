@@ -1,0 +1,157 @@
+{
+ "id": "chrome-number-field-type-and",
+ "finding": "Chrome の数値の欄への type が、正しく入っても 500 の赤・名前つきの欄は 409 で入力もできず・placeholder=\"0\" の空欄への継ぎ足しが 056 になる",
+ "platform": "android",
+ "serveWeb": true,
+ "setup": [],
+ "reset": [],
+ "rounds": 3,
+ "forms": [
+  {
+   "name": "置き換え(名前なし・ラベル・プレースホルダー・初期値)",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/number-fields.html?replace",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "now=///3/ev0",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#plain",
+      "text": "12",
+      "snapshotAfter": true
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#named",
+      "text": "34",
+      "snapshotAfter": true
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#zero",
+      "text": "56",
+      "snapshotAfter": true
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#filled",
+      "text": "78",
+      "snapshotAfter": true
+     }
+    ]
+   ],
+   "expect": [
+    "\"now=12/34/56/78/ev+\""
+   ],
+   "reject": [
+    "read-back never showed",
+    "still there"
+   ]
+  },
+  {
+   "name": "継ぎ足し(replace: false)と打ち直し",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/number-fields.html?append",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "now=///3/ev0",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#zero",
+      "text": "56",
+      "snapshotAfter": true,
+      "replace": false
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#filled",
+      "text": "4",
+      "snapshotAfter": true,
+      "replace": false
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#named",
+      "text": "1",
+      "snapshotAfter": true
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "selector": "#named",
+      "text": "20",
+      "snapshotAfter": true
+     }
+    ]
+   ],
+   "expect": [
+    "\"now=/20/56/34/ev+\""
+   ],
+   "reject": [
+    "read-back never showed",
+    "still there"
+   ]
+  },
+  {
+   "name": "欄を押してから名指しなしの type",
+   "steps": [
+    [
+     "ft_open_url",
+     {
+      "url": "http://127.0.0.1:18799/number-fields.html?focused",
+      "bundleId": "com.android.chrome",
+      "snapshotAfter": true,
+      "waitFor": "now=///3/ev0",
+      "waitSeconds": 10
+     }
+    ],
+    [
+     "ft_tap",
+     {
+      "selector": "#named"
+     }
+    ],
+    [
+     "ft_type",
+     {
+      "text": "7",
+      "snapshotAfter": true
+     }
+    ]
+   ],
+   "expect": [
+    "\"now=/7//3/ev+\""
+   ],
+   "reject": [
+    "read-back never showed",
+    "still there"
+   ]
+  }
+ ],
+ "redConfirmed": true
+}

@@ -570,6 +570,24 @@ final class ScenarioReportWriterTests: XCTestCase {
         XCTAssertTrue(markdown.contains("src=\"\(file)\""), "md が参照する絵と証跡の名前が食い違う")
     }
 
+    /// 絵が撮れなかった失敗は、画像を置かず、撮れなかった理由をレポートと証跡に残す
+    func testFailureWithoutAScreenshotSaysWhy() throws {
+        var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample", app: "com.example.app", platform: "ios")
+        var scene = SceneRecordData(number: 1, title: "s")
+        scene.steps = [DSLStepRecord(index: 1, section: "action", description: "tap \"#a\"",
+                                     status: .failed("element not found"), file: "", line: 0)]
+        scene.failureScreenshotMissing = "empty screenshot (0 bytes)"
+        record.scenes = [scene]
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = try ScenarioReportWriter.write(record: record, to: dir)
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("empty screenshot (0 bytes)"))
+        let written = try XCTUnwrap(FailureEvidence.read(forReport: url)?.scenes.first)
+        XCTAssertNil(written.screenshotFile)
+        XCTAssertEqual(written.screenshotMissing, "empty screenshot (0 bytes)")
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: dir.path).contains { $0.hasSuffix(".png") })
+    }
+
     /// 証跡の無い(通った)レポートには置かない
     func testPassingReportWritesNoEvidence() throws {
         var record = ScenarioRecordData(id: "Sample.testCase", title: "Sample",

@@ -5,6 +5,8 @@ import XCTest
 @testable import FTCore
 
 final class AbsenceUnverifiedTests: XCTestCase {
+    private static var remedy: ScrollFrameRemedy { ScrollFrameRemedy(action: "notExist", finger: .up) }
+
     private typealias Result = ScrollSearchResult
     private func result(stopped: Bool = true, moved: Bool = true) -> Result {
         Result(found: false, fallback: nil, viaXCUITest: false, hintJumps: 0, swipes: 3,
@@ -32,7 +34,7 @@ final class AbsenceUnverifiedTests: XCTestCase {
         // 申告の上端で払わずに止めた(引っ張って更新を避ける)= 払っていないので「動かなかった」と言わず、申告に拠ったと言う
         var declaredTop = pager; declaredTop.stoppedAtDeclaredTop = true
         XCTAssertEqual(ScrollSearchVerdict.absenceCaveats(declaredTop, hasScrollFrame: false), [.declaredTop], "申告だけに拠ったと言う")
-        let note = StepExecutor.absenceCaveatNote([.declaredTop]) ?? ""
+        let note = StepExecutor.absenceCaveatNote([.declaredTop], remedy: Self.remedy) ?? ""
         XCTAssertTrue(note.contains("no swipe was sent"), note)
         XCTAssertFalse(note.contains("maxSwipes"), "払っていない回に maxSwipes を上げろと言った: \(note)")
         // 送れる容器が0(中身が画面に収まる)は緑・注記なし
@@ -57,11 +59,12 @@ final class AbsenceUnverifiedTests: XCTestCase {
         // 容器が複数でも上限切れは「送り切った」ではない = 赤にしない
         var several = result(stopped: false); several.sameAxisAreas = 3
         XCTAssertNil(ScrollSearchVerdict.absenceUnverified(several, hasScrollFrame: false))
-        let note = StepExecutor.absenceCaveatNote([.swipeLimit, .contentSkipped]) ?? ""
+        let note = StepExecutor.absenceCaveatNote([.swipeLimit, .contentSkipped], remedy: Self.remedy) ?? ""
         XCTAssertTrue(note.contains("swipe limit"), note)
         XCTAssertTrue(note.contains("raise maxSwipes"), note)
-        XCTAssertTrue(note.contains("scrollFrame:"), note)
-        XCTAssertNil(StepExecutor.absenceCaveatNote([]))
+        // notExist は scrollFrame: を取らない(書くとコンパイルエラー)= 包む書き方を言う
+        XCTAssertTrue(note.contains("wrapping the step in withScrollDown(scrollFrame: …) { }"), note)
+        XCTAssertNil(StepExecutor.absenceCaveatNote([], remedy: Self.remedy))
     }
 
     /// id の無い画面は量れない(入れ替わったとは言えない)= contentSkipped を立てない材料

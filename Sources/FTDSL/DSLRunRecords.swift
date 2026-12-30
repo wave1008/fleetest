@@ -86,6 +86,8 @@ public struct SceneRecordData: Sendable {
     /// 打ち切りで本体を飛ばした scene で、シナリオの関数のソースに日本語があったか(飛ばした本体はステップを記録しない = `ReportLanguage.of` の材料)
     public var skippedBodyHasJapanese = false
     public var failureScreenshot: Data?
+    /// 失敗時の絵が撮れなかった理由(英語。`failureScreenshot` が nil のときだけ)
+    public var failureScreenshotMissing: String?
     /// 失敗時証跡スクショが白フレームでエビデンス無効。ScenarioReportWriter が警告表示する。
     public var evidenceBlank: Bool = false
     /// その失敗が前面のシステムアラート(`StepNote.systemAlertPresent`)を伴っていたか。
@@ -115,7 +117,7 @@ public struct SceneRecordData: Sendable {
 
     /// 失敗の証跡(スクリーンショット・要素一覧・手前の窓・プロセス)を1つでも持つか。レポートは証跡のある scene の見出しを省かない
     var hasFailureEvidence: Bool {
-        failureScreenshot != nil || failureElements != nil || !failureForegroundWindows.isEmpty || !failureAppProcess.isEmpty
+        failureScreenshot != nil || failureScreenshotMissing != nil || failureElements != nil || !failureForegroundWindows.isEmpty || !failureAppProcess.isEmpty
             || failureUnderSystemAlert
     }
 

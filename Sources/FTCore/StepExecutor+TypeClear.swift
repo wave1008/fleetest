@@ -137,7 +137,7 @@ extension StepExecutor {
 
         while true {
             rounds += 1
-            guard let (actual, liveRef) = try await awaitTypeCommit(driver, element: element, expected: expected,
+            guard let (actual, liveRef, carried) = try await awaitTypeCommit(driver, element: element, expected: expected,
                                                                      typedOnly: typedOnly, otherFieldBaseline: otherFieldBaseline,
                                                                      deadline: deadline, phase: &phase) else {
                 return nil   // 読めない/曖昧 = 検証不能なので受理する(TypeReadback.value 参照)
@@ -169,7 +169,10 @@ extension StepExecutor {
                 }
                 return nil
             case .unverifiable:
-                return nil
+                let prior = String(expected.prefix(priorCount))
+                return retypes == 0 && valueAtLastResend == nil
+                    && TypeReadback.landedInsideLine(prior: prior, typed: TypeReadback.withoutReturnKey(typedOnly, in: element),
+                                                     actual: actual) ? TypeReadback.landedInsideLineMessage : nil
             case .whitespaceAltered:
                 noteCodesThisStep.insert(.typeWhitespaceAltered)
                 return nil
@@ -186,6 +189,14 @@ extension StepExecutor {
                     + (screenCheckFact.map { "; before re-sending, the screen was checked for the"
                         + " typed text: \($0)" } ?? "")
             case .resend(let missing):
+                switch valueAtLastResend == nil && retypes == 0 ? carried : nil {
+                case .whole?:
+                    noteCodesThisStep.insert(.typeCarriedToNextFields)
+                    return nil
+                case .partly(let last)?:
+                    return TypeReadback.carriedPartlyMessage(last)
+                case nil: break
+                }
                 if !consumptionBaseline.isEmpty, valueAtLastResend == nil, missing == typedOnly || missing == target {
                     let start = clock.now
                     let afterSnapshot = try await driver.snapshot()
@@ -504,11 +515,11 @@ extension StepExecutor {
     /// 値が期待値になる/変わらなくなる(stableSeconds)/期限切れ、のいずれかまで snapshot を撮り直して
     /// 読む。awaitCommit(BridgeRouter)と同じ二重終了条件だが、取得手段がスナップショット1枚
     /// (0.3〜0.6s)なのでポーリング間隔は typePollSeconds(0.05s)より粗い typeVerifyPollSeconds を使う。
-    /// 戻り値 nil = 読めない/複数候補(検証不能。TypeReadback.value 参照)
+    /// 戻り値 nil = 読めない/複数候補(検証不能。TypeReadback.value 参照)。`carried` は返す値と同じ木で見た答え
     private func awaitTypeCommit(_ driver: AppDriver, element: ElementInfo, expected: String,
                                  typedOnly: String, otherFieldBaseline: [ElementInfo],
                                  deadline: Date, phase: inout PhaseAccumulator) async throws
-        -> (value: String, liveRef: Int)? {
+        -> (value: String, liveRef: Int, carried: TypeReadback.CarriedText?)? {
         let clock = ContinuousClock()
         // 正規化(readbackTarget と同じ理由・同じ関数)。呼び出し側(verifyTypedText)は既に
         // 正規化済みを渡すが、ここでも掛け直す(冪等なので害はない) —— これが無いと下の早期終了
@@ -516,7 +527,7 @@ extension StepExecutor {
         let expected = FlowMatchMode.normalizeInvisibleCharacters(expected)
         let typedOnly = FlowMatchMode.normalizeInvisibleCharacters(typedOnly)
         /// 値と、最後に撮った木でのその欄の ref(追送・打ち直しはこの ref で撃つ)
-        func read() async throws -> (value: String, liveRef: Int)? {
+        func read() async throws -> (value: String, liveRef: Int, carried: TypeReadback.CarriedText?)? {
             // one-shot なので毎回 arm し直す(elementLimitCeilingLatchedThisStep の doc)。
             // 無いと、上限で間引かれて撮り直した木で解決した対象を、この読み返しがまた
             // 既定上限で撮って見失う
@@ -531,21 +542,25 @@ extension StepExecutor {
             // 焦点で secure に変わった欄(Flutter)は読み返しの材料にしない(isMaskedInput)
             guard let field = TypeReadback.match(of: element, in: snap.elements),
                   !TypeReadback.isMaskedInput(field) else { return nil }
-            return (FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: field)), field.ref)
+            return (FlowMatchMode.normalizeInvisibleCharacters(TypeReadback.normalizedValue(of: field)), field.ref,
+                    TypeReadback.carriedIntoFollowingFields(element, expected: expected, typed: typedOnly,
+                                                            before: otherFieldBaseline, after: snap.elements))
         }
-        guard var (lastValue, liveRef) = try await read() else { return nil }
+        guard var (lastValue, liveRef, carried) = try await read() else { return nil }
         var lastChange = Date()
         while true {
             // **撃った文字だけになった形も「着いた」**(下の readbackTarget)。これが無いと
             // ヒントを value に載せる欄では毎回 stableSeconds ぶん待たされる
-            if lastValue == expected || lastValue == typedOnly { return (lastValue, liveRef) }
-            if Date() >= deadline { return (lastValue, liveRef) }
-            if Date().timeIntervalSince(lastChange) >= Self.typeVerifyStableSeconds { return (lastValue, liveRef) }
+            if lastValue == expected || lastValue == typedOnly { return (lastValue, liveRef, carried) }
+            if case .whole? = carried { return (lastValue, liveRef, carried) }
+            if Date() >= deadline { return (lastValue, liveRef, carried) }
+            if Date().timeIntervalSince(lastChange) >= Self.typeVerifyStableSeconds { return (lastValue, liveRef, carried) }
             let waitStart = clock.now
             try? await Task.sleep(for: .seconds(Self.typeVerifyPollSeconds))
             phase.waitMs += DurationConversion.milliseconds(clock.now - waitStart)
             guard let current = try await read() else { return nil }
             liveRef = current.liveRef
+            carried = current.carried
             if current.value != lastValue { lastChange = Date(); lastValue = current.value }
         }
     }
@@ -591,6 +606,7 @@ extension StepExecutor {
         let start = clock.now
         let xcTree = try await td.snapshot()
         phase.snapshotMs += DurationConversion.milliseconds(clock.now - start)
+        try yieldToDeclaredInterruption(in: xcTree)
         // id の一致は、in-app の側でも1つのときだけ(XCUITest の木に片方しか出ないと別の行になる)
         if !(element.identifier ?? "").isEmpty,
            !ElementCorrespondence.isTheOnlyOne(element, in: inApp.elements) { return nil }
@@ -663,7 +679,10 @@ extension StepExecutor {
         if body.hasPrefix(Self.runnerFocusRefusalPrefix) {
             let rest = body.dropFirst(Self.runnerFocusRefusalPrefix.count)
             return DriverError.badResponse(status: 422, body: "tapping \(step.locatorSummary) did not move keyboard focus to it" + rest + staticFact
-                + (isStatic ? FailureTextLayout.remedyLine(pointAtField) : ""))
+                + FailureTextLayout.remedyLine(isStatic ? pointAtField
+                    : "If the target is a text field, it may be under a bar at the edge of the screen or under the soft keyboard:"
+                    + " close the keyboard first (hideKeyboard()), or scroll before this step until the whole field is in view."
+                    + " Otherwise point the selector at the input field itself"))
         }
         // 「nothing has keyboard focus, so …. If you passed a ref, …」: 後半は ref を渡した呼び手向けで DSL では従えない(43周目 im4 F3)。
         // 最初の文の事実だけ残し、何を叩いたかをロケータで言う

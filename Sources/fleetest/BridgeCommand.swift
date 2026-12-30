@@ -21,8 +21,9 @@ struct Bridge: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Start the bridge and keep it resident (iOS: a simulator runner / Android: an on-device server)")
 
-        @Option(help: "Simulator device name (iOS only)")
-        var device: String = "iPhone 17 Pro"
+        @Option(help: "Simulator device name (iOS only; default \(defaultDevice). On Android pass --serial)")
+        var device: String?
+        static let defaultDevice = "iPhone 17 Pro"
 
         @Flag(help: "Also build and install SampleApp (iOS only)")
         var withSampleApp = false
@@ -37,6 +38,10 @@ struct Bridge: AsyncParsableCommand {
             try driverOptions.rejectDeviceTargetMismatch()
             if driverOptions.resolvedPlatform != "android" {
                 try Self.validatePort(driverOptions.port, in: BridgeDiscovery.portRange)
+            } else if device != nil || physical || withSampleApp {
+                // 黙って無視すると、1台のつもりが接続中の全台(他のセッションが使う台を含む)を起こし直す
+                throw ValidationError("--device, --physical and --with-sample-app are iOS only; on Android pass --serial <serial>"
+                    + " (without --serial every connected device is started)")
             }
         }
 
@@ -135,6 +140,7 @@ struct Bridge: AsyncParsableCommand {
                 return
             }
             let root = try RepoRoot.find()
+            let device = self.device ?? Self.defaultDevice
             let resolvedUDID = try Self.resolveDeviceUDID(device: device, physical: physical,
                                                           devices: SimulatorCatalog.devices)
             let launcher = BridgeLauncher(repoRoot: root, device: resolvedUDID, port: driverOptions.resolvedPort,

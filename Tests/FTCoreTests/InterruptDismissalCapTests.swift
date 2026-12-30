@@ -214,6 +214,16 @@ final class InterruptDismissalCapTests: XCTestCase {
         XCTAssertTrue(note.contains("×2"), "閉じた回数が読めない: \(note)")
     }
 
+    /// 種類の違う割り込みを閉じた回数は名前ごとに言う(合計を最後の名前に付けない)
+    func testNoteCountsEachDeclarationSeparately() {
+        let executor = executor(InterruptingDriver(appearances: 0))
+        XCTAssertNil(executor.interruptClosedSummary)
+        executor.interruptClosedKeys = ["text=promo", "text=confirm", "text=promo"]
+        XCTAssertEqual(executor.interruptClosedSummary, "text=promo ×2, text=confirm")
+        executor.interruptClosedKeys = ["text=promo", "text=confirm"]
+        XCTAssertEqual(executor.interruptClosedSummary, "text=promo, text=confirm")
+    }
+
     /// **閉じるタップがシステムアラートに届けずに断られても、ステップを赤にしない**。
     /// その回は見送り、次の読みで割り込みをもう一度閉じる(断られたタップは数えない = 届いていない)
     func testDismissalBlockedByASystemAlertIsRetriedOnTheNextRead() async throws {

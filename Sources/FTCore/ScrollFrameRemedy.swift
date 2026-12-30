@@ -18,6 +18,11 @@ public struct ScrollFrameRemedy: Equatable {
         scrollCommand = "scroll" + String(block.dropFirst("withScroll".count))
     }
 
+    /// `step` が `scroll:` で探す向きの対処(向きの無いステップは既定の探索 = 指が上)
+    init(searching step: FlowStep) {
+        self.init(action: step.action, finger: FTSwipeDirection(rawValue: step.direction ?? "") ?? .up)
+    }
+
     static let actionsTakingScrollFrame: Set<String> = ["scrollTo", "scroll", "scrollToEdge", "flick"]
 
     static func withScrollBlock(finger: FTSwipeDirection) -> String {

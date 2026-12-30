@@ -178,7 +178,7 @@ public enum ScenarioReportWriter {
                 md += "\n```\n</details>\n"
             }
             let failureImageName = scene.failureScreenshot.map { _ in "\(baseName)-\(sceneStem).png" }
-            if scene.failureElements != nil || failureImageName != nil
+            if scene.failureElements != nil || failureImageName != nil || scene.failureScreenshotMissing != nil
                 || !scene.failureForegroundWindows.isEmpty || !scene.failureAppProcess.isEmpty {
                 // 白フレームは凍結でもアラート中でも証跡として無効 = 判定を挟まず evidenceBlank をそのまま渡す
                 evidenceScenes.append(FailureEvidence.Scene(
@@ -186,7 +186,13 @@ public enum ScenarioReportWriter {
                     elements: scene.failureElements.flatMap { $0.isEmpty ? nil : secrets.redact($0) },
                     screenshotFile: failureImageName, screenshotBlank: scene.evidenceBlank,
                     foregroundWindows: scene.failureForegroundWindows,
-                    appProcess: scene.failureAppProcess))
+                    appProcess: scene.failureAppProcess,
+                    screenshotMissing: scene.failureScreenshotMissing.map { secrets.redact($0) }))
+            }
+            if scene.failureScreenshot == nil, let reason = scene.failureScreenshotMissing {
+                md += gapBeforeHeading(md) + lang.pick("### Screenshot at failure\n", "### 失敗時のスクリーンショット\n")
+                md += lang.pick("> ⚠️ No screenshot was saved: \(reason)\n",
+                                "> ⚠️ スクリーンショットは撮れませんでした: \(reason)\n")
             }
             if let screenshot = scene.failureScreenshot, let imageName = failureImageName {
                 screenshots.append((imageName, screenshot))

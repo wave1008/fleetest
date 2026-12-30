@@ -338,19 +338,9 @@ extension StepExecutor {
         // **触れない形(覆いの下・外側の一覧に切り取られた。`TapTargetGeometry.touchBlock` = 探索・撃つ前の断りと同じ判定)の先頭の
         // 一致も同じく替える**(ヘッダの裏で人に見えない行を押して緑・見えているカードがあるのに断った。11周目の探索 ilocal F5・F9)
         var swappedFrom: ElementInfo?  // 足跡用: 触れない先頭の一致を替えたときの元の一致
-        func untouchable(_ candidate: ElementInfo) -> Bool {
-            guard step.containerInference ?? true else { return false }
-            return ContainerGeometry.isOutsideContainer(candidate, in: snapshot.elements, screen: snapshot.screen)
-                || TapTargetGeometry.touchBlock(candidate, in: snapshot.elements, screen: snapshot.screen,
-                                                safeAreaTop: snapshot.safeAreaTop, scale: driver.pointScale,
-                                                inferring: true, searchFinger: nil,
-                                                paintOrderIsReal: paintOrderIsReal(snapshot.elements)) != nil
-        }
-        if let first = resolved?.0, untouchable(first), let locator = step.locator, resolved?.1 == nil, locator.index == nil,
-           locator.relative?.isEmpty ?? true,
-           let inside = LocatorResolver.candidates(locator, elements: snapshot.elements, screen: snapshot.screen)?.first(where: { !untouchable($0) }) {
-            swappedFrom = first
-            resolved = (inside, nil)
+        if let swap = touchableSwap(of: resolved, step: step, in: snapshot) {
+            swappedFrom = swap.first
+            resolved = (swap.match, nil)
         }
         if let refusal = liftedEdgeRefusal(resolved?.0, ghost: grabbedGhost(resolved), action: action, step: step, in: snapshot) { return StepOutcome(status: failedWithoutKind(refusal)) }
         let initiallyOutside = grabbedGhost(resolved)  // 足跡用(判定には使わない): 救済の前に容器の外と読んだか・そのときの枠
@@ -1025,17 +1015,27 @@ extension StepExecutor {
             let heightBeforeNudge = element.frame.height
             snapshot = refreshed
             element = moved
+            // 寄せの指が隠れていた帯を出し、対象がその下に入ることがある(SwiftUI のスクロールで隠れるバー)。帯の外までもう1本だけ送る
+            switch try await clearingBandRevealedByNudge(element, container: container, in: snapshot, step: step, phase: &phase) {
+            case .none: break
+            case .lost(let after):
+                return StepOutcome(status: failed(.notFound, Self.nudgeLostMessage(step)
+                    + (await leftForegroundSuffix(after.sessionBundleID))))
+            case .moved(let again, let after)?:
+                element = again
+                snapshot = after
+            }
             resolvedElementThisStep = element
             // **収束を確かめてから「fully inside」と言う**(実機 Pixel 4a の WebView: 寄せは 131px しか動かず、
             // 行はまだ枠の上端をまたいでいたのに「fully inside」と出た)。1回で収まらなければ見えている部分を撃つ。
             // **包含を直接見る**(straddlingContainerEdge の nil は「収まった」だけでなく、行き過ぎて外へ出た・容器が引けない・
             // 容器より高い、も含む)
             let fullyInside = ContainerGeometry.clippingContainer(
-                of: moved, in: refreshed.elements, inferring: true
-            ).map { TapTargetGeometry.contains($0, moved.frame) } ?? false
+                of: element, in: snapshot.elements, inferring: true
+            ).map { TapTargetGeometry.contains($0, element.frame) } ?? false
             // 寄せたのに枠の高さが縮んだ = 重なる別の面(タブ列等)で切られた木の枠。包含を満たしても
             // 全体は見えていない(実測 SE3 CMP: 高さ 48 → 27・中心は当たり判定の外)
-                && moved.frame.height >= heightBeforeNudge - Self.nudgeHeightShrinkTolerance
+                && element.frame.height >= heightBeforeNudge - Self.nudgeHeightShrinkTolerance
             straddleNote = fullyInside
                 ? "nudged the element fully inside its container before touching it"
                 : "nudged the element toward the inside of its container, but it is not fully inside"
@@ -1247,7 +1247,7 @@ extension StepExecutor {
                                                actingDriver: actingDriver, in: snapshot.elements,
                                                keyboardWitness: snapshot.keyboardFrame, phase: &phase) {
             case .cleared(let fallback, _):
-                driverFallback = Self.joinNotes(driverFallback, fallback)
+                driverFallback = Self.joinNotes(driverFallback, fallback, isAndroid ? actingDriver.lastActionNote : nil)
             case .failed(let message), .unemptied(let message):
                 return StepOutcome(status: .failed(message))
             }
@@ -1260,10 +1260,8 @@ extension StepExecutor {
             // pinch / gesture は中心がキーボードの下ならそう言う(注記のみ。swipeBy は容器の枠がキーボードの下まで伸びるのが通常で、
             // 中心が下でも払いは画面の中で切られるので言わない = 毎回の注記にしない)
             let touched = action == "doubleTap" ? nestedSwitchToTouch(element, in: snapshot) ?? element : element
-            let doubleTapAdvisory = action == "doubleTap" ? await doubleTapAdvisoryResult(touched, in: snapshot) : nil
-            if doubleTapAdvisory?.namingSuppressed == true { noteCodesThisStep.insert(.occluderNamingSuppressed) }
-            let gestureAdvisory = action == "doubleTap"
-                ? Self.joinNotes(doubleTapAdvisory?.text, duplicateRegionAdvisory(element, in: snapshot))
+            var gestureAdvisory: String? = action == "doubleTap"
+                ? nil  // 押す点が決まってから足す(下)
                 : (["pinchOut", "pinchIn", "gesture"].contains(action)
                     ? KeyboardOcclusion.resolve(reported: snapshot.keyboardFrame, in: snapshot.elements,
                                                 screen: snapshot.screen)
@@ -1291,6 +1289,9 @@ extension StepExecutor {
                     gestureTarget = rect
                     coverPartNote = note
                 }
+                let advisory = await doubleTapAdvisoryResult(touched, in: snapshot, centreTouched: coverPartNote == nil)
+                if advisory.namingSuppressed { noteCodesThisStep.insert(.occluderNamingSuppressed) }
+                gestureAdvisory = Self.joinNotes(advisory.text, duplicateRegionAdvisory(element, in: snapshot))
             }
             let outcome = try await DoubleTapTargetScope.$ref.withValue(action == "doubleTap" ? touched.ref : nil) {
                 try await performGesture(action, step: step, target: gestureTarget, identifier: element.identifier,
@@ -1364,6 +1365,7 @@ extension StepExecutor {
                 if isAndroid, !shifted.isEmpty {
                     let report = try await PickerCarryRepair.run(
                         before: snapshot.elements, after: settled.snapshot.elements, target: element.frame,
+                        targetCrossedEnd: picked?.crossedEnd ?? false,
                         read: { try await settledSignature(phase: &phase).snapshot.elements },
                         set: { wheel, value in
                             _ = try await driver.setPickerValue(ref: wheel.ref, frame: wheel.frame, identifier: wheel.identifier,

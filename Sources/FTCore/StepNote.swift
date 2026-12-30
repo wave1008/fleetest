@@ -58,6 +58,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// (`BlankFrameDetector.isBlackApartFromSystemBars`)。絵が撮れていない・表示が凍結した回で、FM も OCR も
     /// 「何も描かれていない」「一致しない」と読むので、判定不能として素通りする(赤にしない)
     case blankScreenshot = "blank-screenshot"
+    /// 画像判定(テキストの可視性検証・画像検索・分類・screenLooksLike)の絵が、空か途中で切れた画像だった(`UnreadableScreenshot`)。
+    /// 可視性検証は判定せずに素通りし、画像検索は撮り直しを続ける
+    case screenshotUnreadable = "screenshot-unreadable"
     /// テキストの可視性検証の対象の枠が、下の一覧の半分隠れた行のタッチ範囲(一覧の上端を越えて申告される)で削られていたので、
     /// 切り抜きに使う枠をその一覧の上端まで戻した(`TouchOverhangFrameRestore`。Compose の枠の性質)。木の枠は変えていない
     case a11yFrameRestored = "a11y-frame-restored"
@@ -309,6 +312,9 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     /// 打った後に欄が打つ前の値のままで、欄の外の画面が変わった = アプリの消費と読んで追送しなかった(6 桁で送信して欄を空にする等)
     case typeConsumedByApp = "type-consumed-by-app"
 
+    /// 打つ間にアプリが焦点を次の欄へ進め、残りの文字が続く欄へ順に入っていた(`TypeReadback.carriedIntoFollowingFields`)。追送しない
+    case typeCarriedToNextFields = "type-carried-to-next-fields"
+
     /// 打った後に対象が木から居なくなり、読み返せなかった(読み取り専用の欄の候補一覧・打ち終えて自動送信した画面)。赤にしない
     case typeTargetLeftTree = "type-target-left-tree"
 
@@ -344,7 +350,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
     case visibilityGuardSkipped = "visibility-guard-skipped"
 
     /// 可視性照合が通ったが、**描かれた文字を読む段が無かった**(OCR は macOS 27+ だけ・FM の段も使えない構成。macOS 26 など)。
-    /// 通った根拠は木にいること・幾何・領域のインク量だけで、文字が読めたことは確かめていない
+    /// 通った根拠は木にいることと幾何だけ(領域が空白でも通る)で、文字が読めたことは確かめていない
     case visualTextCheckUnsupported = "visual-text-check-unsupported"
 
     /// 可視性照合が描かれた文字を確かめずに通した(絵を撮る前の型の足切り・段なし・退化枠と、FM も OCR も判定できなかった出口)要素の中心を、
@@ -813,6 +819,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "the screenshot looked stale (the tree changed but the image did not), but the expected text was already drawn in it, so it was treated as current"
         case .blankScreenshot:
             return "the screenshot was black apart from the system bars, so the visual check was skipped"
+        case .screenshotUnreadable:
+            return "a screenshot for the visual check could not be read as an image (empty or cut off), so nothing was judged on it"
         case .a11yFrameRestored:
             return "the element's accessibility frame was cut short where a half-hidden row of the list below reports"
                 + " touch bounds above the list's top edge, so the visual check cropped up to that edge instead"
@@ -934,6 +942,8 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " that field by itself, the text there was lost; check it"
         case .typeTargetLeftTree:
             return TypeReadback.targetLeftTreeNote
+        case .typeCarriedToNextFields:
+            return TypeReadback.carriedOnNote
         case .typeConsumedByApp:
             return "when read back right after typing, the field did not show the typed text, while the screen outside it changed —"
                 + " taken as the app consuming the input (e.g. submitting a complete code or starting a search); not re-sent."
@@ -1005,7 +1015,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
                 + " reaches the target and none of the elements suspected to cover it, so it was touched"
         case .visualTextCheckUnsupported:
             return "no stage of the text visibility check could read the drawn text (\(OCRSupport.requirement), and the FM stage is off or unavailable),"
-                + " so this passed without confirming the text is drawn (only geometry and a blank region fail)"
+                + " so this passed without confirming the text is drawn (only geometry can fail it; a blank region passes too)"
         case .underSoftKeyboardNotChecked:
             return "the soft keyboard covers this element's centre and the text visibility check passed it without reading the text there,"
                 + " so this passed on tree presence alone — hideKeyboard() and check again"
@@ -1077,7 +1087,7 @@ public enum StepNote: String, Sendable, Codable, CaseIterable {
             return "this replaced the text the previous type entered: input focus had not moved to another field in between"
                 + " — if the text was meant for the next field, tap that field first or name it in type(\"<field>\", …)"
         case .relativeLeftTheList:
-            return "the element this selector is relative to is in a list that can still scroll this way, but the match is outside that list"
+            return "the element this selector is relative to is in (or over) a list that can still scroll this way, but the match is outside that list"
                 + " — if you meant the next row, name it (its label or #id), or scroll the list further first"
         case .actedViaXCUITestTree:
             return "not in the in-app tree, but found in the app's XCUITest tree, reported hittable there, and acted on through XCUITest"

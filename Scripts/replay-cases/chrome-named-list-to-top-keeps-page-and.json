@@ -1,0 +1,127 @@
+{
+  "id": "chrome-named-list-to-top-keeps-page-and",
+  "finding": "ページの中の一覧を scrollFrame で指した scrollToTop が、先頭に着いた後も払ってページを再読み込みさせ、押した結果が消える。枠なしで末尾まで探した失敗文が「まだ動いている」と言う",
+  "platform": "android",
+  "serveWeb": true,
+  "setup": [],
+  "reset": [],
+  "rounds": 3,
+  "forms": [
+    {
+      "name": "普通の一覧: 末尾から先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/list-in-long-page.html",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'row 01'; scrollToBottom scrollFrame: '#list'; scrollToTop scrollFrame: '#list'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=row 01",
+        "\"row 00\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "普通の一覧: 途中から先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/list-in-long-page.html?b",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo 'row 12' scrollFrame: '#list'; tap 'row 12'; scrollToTop scrollFrame: '#list'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=row 12",
+        "\"row 00\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "逆向きに積む一覧: 先頭へ",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/list-in-long-page.html?reversed",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 39",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap 'row 39'; scrollToTop scrollFrame: '#list'"
+          }
+        ]
+      ],
+      "expect": [
+        "out=row 39",
+        "\"row 00\""
+      ],
+      "reject": [
+        "out=-"
+      ]
+    },
+    {
+      "name": "枠なしの探索の失敗文",
+      "steps": [
+        [
+          "ft_open_url",
+          {
+            "url": "http://127.0.0.1:18799/list-in-long-page.html?c",
+            "bundleId": "com.android.chrome",
+            "snapshotAfter": true,
+            "waitFor": "row 01",
+            "waitSeconds": 10
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "scrollTo 'row 39'"
+          }
+        ]
+      ],
+      "allowErrors": true,
+      "replyOnly": true,
+      "replyExpect": [
+        "the web page reached its end",
+        "#list"
+      ],
+      "replyReject": [
+        "still moving",
+        "Raise maxSwipes"
+      ]
+    }
+  ],
+  "redConfirmed": true
+}

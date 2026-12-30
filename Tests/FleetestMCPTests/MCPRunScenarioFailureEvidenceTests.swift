@@ -78,6 +78,20 @@ final class MCPRunScenarioFailureEvidenceTests: XCTestCase {
         XCTAssertTrue(note.contains("blank frame"), note)
     }
 
+    /// 撮れなかった回は、絵が無いことと理由を言う(黙ると「絵を載せ忘れた」と区別できない)
+    func testAMissingScreenshotIsSaidWithItsReason() throws {
+        let reason = try XCTUnwrap(UnreadableScreenshot(byteCount: 0).errorDescription)
+        let evidence = FailureEvidence(scenes: [
+            .init(number: 2, title: "", elements: "[1] Text \"x\"", screenshotFile: nil,
+                  screenshotBlank: false, foregroundWindows: [], appProcess: [], screenshotMissing: reason),
+        ])
+        let content = MCPServer.failureEvidenceContent(evidence: evidence) { _ in nil }
+        XCTAssertEqual(content.count, 2)
+        XCTAssertFalse(content.contains { $0["type"] as? String == "image" })
+        XCTAssertEqual(content.last?["text"] as? String,
+                       "Screenshot at failure — scene 2: none was saved (\(reason))")
+    }
+
     /// 手前の別ウィンドウ・消えたプロセスは要素一覧に出ない事実なので、木と一緒に言う
     func testForegroundWindowAndMissingProcessAreSaidWithTheElementList() throws {
         let evidence = FailureEvidence(scenes: [

@@ -191,11 +191,27 @@ final class EdgeOscillationTests: XCTestCase {
         XCTAssertFalse((outcome.driverFallback ?? "").contains("stopped at the limit"),
                        outcome.driverFallback ?? "")
         XCTAssertLessThanOrEqual(driver.swipes, 6, "上端で送り続けた(\(driver.swipes) 回)")
+        XCTAssertGreaterThan(driver.drags, 0, "本物の指の送りの確かめは短いドラッグ")
+    }
+
+    /// in-app の送り(本物の指でない)は短いドラッグで確かめない = 前の状態に戻ったことだけで止まる
+    func testInAppScrollToTopStopsWhenTheTreeOscillatesAtTheTop() async throws {
+        let driver = OscillatingTopDriver()
+        let outcome = await StepExecutor(driver: driver, primaryCaptureOmitsSystemUI: true, isAndroid: false, tunables: RunTunables())
+            .execute(FlowStep(action: "scrollToEdge", direction: "down", maxSwipes: 20))
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertFalse((outcome.driverFallback ?? "").contains("stopped at the limit"), outcome.driverFallback ?? "")
+        XCTAssertLessThanOrEqual(driver.swipes, 6, "上端で送り続けた(\(driver.swipes) 回)")
+        XCTAssertEqual(driver.drags, 0)
     }
 }
 
 private final class OscillatingTopDriver: AppDriver {
     private(set) var swipes = 0
+    /// XCUITest は座標のドラッグを受ける。更新の閾値に届かない短いドラッグでは木は変わらない
+    private(set) var drags = 0
+    func drag(fromX: Double, fromY: Double, toX: Double, toY: Double,
+              pressSeconds: Double, durationSeconds: Double) async throws { drags += 1 }
     func status() async throws -> StatusResponse {
         StatusResponse(ready: true, device: "fake", osVersion: "-", sessionBundleID: nil)
     }

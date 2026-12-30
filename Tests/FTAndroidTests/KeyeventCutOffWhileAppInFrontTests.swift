@@ -46,6 +46,13 @@ final class KeyeventCutOffWhileAppInFrontTests: XCTestCase {
         XCTAssertTrue(error.localizedDescription.contains("com.app is in front"), error.localizedDescription)
     }
 
+    /// 代行の時間切れは期限いっぱいかかってから 127 で返る。端末のシェルの「コマンドが無い」127 は即座に返る
+    func testOnlyASlow127IsABrokerTimeout() {
+        XCTAssertTrue(AndroidDriver.brokerCutItOff(status: 127, elapsed: 15.01, timeout: 15))
+        XCTAssertFalse(AndroidDriver.brokerCutItOff(status: 127, elapsed: 0.2, timeout: 15))
+        XCTAssertFalse(AndroidDriver.brokerCutItOff(status: 1, elapsed: 15.01, timeout: 15))
+    }
+
     func testOtherFailuresStayUnreachable() async throws {
         let cut = SandboxBroker.didNotCompleteStatus
         for (exit, front, dumpsys) in [(cut, "com.other", 0), (cut, "com.app", 1), (1, "com.app", 0), (255, "com.app", 0)] {

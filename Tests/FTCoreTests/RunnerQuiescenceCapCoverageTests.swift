@@ -16,6 +16,8 @@ final class RunnerQuiescenceCapCoverageTests: XCTestCase {
     private static let wrappedByCaller: [String: String] = [
         "typeAndReadBack": "inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }",
         "performTypeReadback": "inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }",
+        // typeAndReadBack の中からだけ呼ぶ
+        "sendReturn": "inputQuiescence(skipPostEvent: true) { try typeAndReadBack(body) }",
         "clearFocusedInput": "inputQuiescence(skipPostEvent: false) { try clearFocusedInput(body) }",
         // clearFocusedInput の中からだけ呼ぶ(チャンクごとに打ち切り予算を見る delete の送り)
         "typeDeletes": "inputQuiescence(skipPostEvent: false) { try clearFocusedInput(body) }",

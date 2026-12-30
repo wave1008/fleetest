@@ -30,8 +30,8 @@ extension StepExecutor {
         "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(target)), which sits outside the visible window of its"
             + " scroll container \(StepTraceFormat.rect(container)) (across the search direction), so none of it is drawn on the screen (nothing was touched)."
             + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
-            + FailureTextLayout.remedyLine("Scroll the container that holds it sideways (or up/down) until it is drawn, for example"
-                + " withScrollRight(scrollFrame: <that container>) { } (or withScrollLeft), and then touch it")
+            + FailureTextLayout.remedyLine("Scroll the container that holds it toward it until it is drawn, for example"
+                + " \(blockToward(target, container: container))(scrollFrame: <that container>) { }, and then touch it")
     }
 
     /// 救済の送りの後も、容器の窓の外へ探索の軸の向きに外れたままの対象に撃たない断り(送っても窓へ入らなかった。窓の外は描かれない)
@@ -39,8 +39,17 @@ extension StepExecutor {
         "did not touch \(step.locatorSummary): it resolved to \(TapTargetGeometry.describe(target)), which is still outside the visible window of its"
             + " scroll container \(StepTraceFormat.rect(container)) (along the search direction) after the rescue swipes, so none of it is drawn on the screen (nothing was touched)."
             + (trace.isEmpty ? "" : " [rescue: " + trace.joined(separator: "; ") + "]")
-            + FailureTextLayout.remedyLine("Scroll that container toward it until it is drawn, for example withScrollLeft(scrollFrame: <that container>) { }"
-                + " (or withScrollRight / withScrollUp / withScrollDown), and then touch it")
+            + FailureTextLayout.remedyLine("Scroll that container toward it until it is drawn, for example"
+                + " \(blockToward(target, container: container))(scrollFrame: <that container>) { }, and then touch it")
+    }
+
+    /// 窓と交わらない対象へ近づく向きの `withScroll…`。向きは枠が窓から離れている軸で決める(両方の軸で離れていれば離れの大きい方)
+    static func blockToward(_ target: ElementInfo, container: FTRect) -> String {
+        let f = target.frame
+        let right = f.x - (container.x + container.width), left = container.x - (f.x + f.width)
+        let below = f.y - (container.y + container.height), above = container.y - (f.y + f.height)
+        let finger: FTSwipeDirection = max(right, left) > max(below, above) ? (right > left ? .left : .right) : (below > above ? .up : .down)
+        return ScrollFrameRemedy.withScrollBlock(finger: finger)
     }
 
     /// 撃たずに断る場面か: 救済の後も対象の枠が容器の窓と交わらない(見えている幅・長さ 0)。軸と直交する向きの外(`acrossAxisLeftoverRefusal`)と
@@ -200,7 +209,9 @@ extension StepExecutor {
         let answer = PaintRankAnswer.make(response: response, elements: elements)
         if answer == nil {
             if notingUnavailable { noteCodesThisStep.insert(.semanticsOrderUnavailable) }
-            traceThisStep.append(.semanticsOrder, ["outcome": "unavailable", "reason": Self.unavailableReason(response)])
+            var facts = ["outcome": "unavailable", "reason": Self.unavailableReason(response)]
+            facts["detail"] = response?.detail
+            traceThisStep.append(.semanticsOrder, facts: facts)
             // ブリッジが答えられないと言い、その答えを控えた回だけ控える(木の食い違い・1回目の一時的な理由は控えない)
             if let reason = response?.reason,
                semanticsOrderCache?.signature == signature || SemanticsOrderReason.lasting.contains(reason) { paintRanksCache = (signature, nil) }

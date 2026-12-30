@@ -21,16 +21,16 @@ public enum OCROnlyVisibility {
 
     /// FM が判定を返さない run の occlusion-guard を説明する但し書き(括弧つき・先頭空白つき)。CLI の警告・
     /// FMHealth・doctor・ft_status が共有する。**ocrTextVisibilityCheck を知らない呼び手でも真になる形**
-    /// (off なら読みが無く judge は常に判定不能 = 素通り)
+    /// (off なら読みが無く judge は常に判定不能 = 領域が空白でも通る。幾何の段(画面の外・手前の要素の覆い)は残る)
     public static let fmFallbackCaveat =
-        " (text that OCR cannot judge passes unchecked; with ocrTextVisibilityCheck off the guard passes through)"
+        " (text that OCR cannot judge passes unchecked; with ocrTextVisibilityCheck off, only geometry can fail it)"
 
     /// FM の判定が無い run の occlusion-guard が何で判定するかの句(「the occlusion-guard … 」の述語)。**OCR が使えない機械では
     /// OCR でも読めない**(macOS 26 = OCRSupport)ので、「OCR だけで判定する」と言わない(M4Max で doctor と食い違った)
     public enum Tense { case present, past, gerund }
 
     public static func fmFallbackGuardPhrase(ocrSupported: Bool, tense: Tense = .present) -> String {
-        let unsupportedTail = " (note visual-text-check-unsupported; only geometry and a blank region fail)"
+        let unsupportedTail = " (note visual-text-check-unsupported; only geometry can fail it)"
         switch (ocrSupported, tense) {
         case (true, .present): return "judges from on-device OCR alone" + fmFallbackCaveat
         case (true, .past): return "judged from on-device OCR alone" + fmFallbackCaveat

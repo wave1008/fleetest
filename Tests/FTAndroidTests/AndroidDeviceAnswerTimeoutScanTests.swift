@@ -77,6 +77,37 @@ final class AndroidDeviceAnswerTimeoutScanTests: XCTestCase {
                              "走査の前提(素の adb の呼び出し)が見つからない")
     }
 
+    /// ブリッジの供給が素の `adb(`(上限 10 分)で撃つのは、長さの読めない install / uninstall だけ
+    func testBridgeSetupUsesTheLongCeilingOnlyForInstallAndUninstall() throws {
+        let text = try Self.source("AndroidBridge.swift")
+        let regex = try NSRegularExpression(pattern: #"(?<![A-Za-z])adb\([^\n]*"#)
+        let ns = text as NSString
+        let calls = regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+        XCTAssertFalse(calls.isEmpty, "走査の前提(install の呼び出し)が見つからない")
+        XCTAssertEqual(calls.filter { !$0.hasPrefix(#"adb(["install""#) && !$0.hasPrefix(#"adb(["uninstall""#) }, [],
+                       "短い命令は adbAnswering を通す(最初の門の後に端末が凍ると、1回ごとに 10 分待つ)")
+    }
+
+    /// 答えない端末を「ブリッジが入っていない」と読むと、続けて install(上限 10 分)を撃つ
+    func testTheInstalledVersionThrowsWhenTheDeviceDoesNotAnswer() throws {
+        let text = try Self.source("AndroidBridge.swift")
+        XCTAssertTrue(text.contains("func installedBridgeVersionCode() throws -> Int?"))
+        XCTAssertTrue(text.contains("var installed = try installedBridgeVersionCode()"))
+    }
+
+    /// 期限で切れた force-stop は後から届いて、続けて起こした instrumentation を止めうる = 握りつぶさず、起こす前に断る
+    func testAStopThatDidNotCompleteIsNotFollowedByAStart() throws {
+        let text = try Self.source("AndroidBridge.swift")
+        XCTAssertFalse(text.contains(#"try? adbAnswering(["shell", "am", "force-stop""#), "期限切れを握りつぶしている")
+        let start = try XCTUnwrap(text.range(of: #"let stopped = try adbAnswering(["shell", "am", "force-stop", Self.bridgePackage])"#))
+        let launch = try XCTUnwrap(text.range(of: "Self.instrumentCommand(ttl:", range: start.upperBound..<text.endIndex))
+        let between = text[start.upperBound..<launch.lowerBound]
+        XCTAssertTrue(between.contains("} catch let noAnswer as DriverError {"), "期限切れを投げていない")
+        XCTAssertTrue(between.contains("throw noAnswer\n"), "期限切れを投げていない")
+        XCTAssertTrue(between.contains("stopped.status == SandboxBroker.didNotCompleteStatus"),
+                      "サンドボックスの中の期限切れ(代行の終了コード)を見ていない")
+    }
+
     /// `AndroidBridge.swift` も `extension AndroidDriver` だが名前が `AndroidDriver` で始まらないので上の走査に載らない。
     /// 停止はコールド起動の門を通らない経路なので、ここで期限なしの adb を持たないことを見る
     func testStopBridgeUsesOnlyBoundedAdbCalls() throws {

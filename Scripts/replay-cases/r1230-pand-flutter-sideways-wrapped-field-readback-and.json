@@ -1,0 +1,121 @@
+{
+  "id": "r1230-pand-flutter-sideways-wrapped-field-readback-and",
+  "finding": "Flutter の Android の横向きで、キーボードで木から消えた欄(id は入れ物に付き、中の編集欄は id なし)へ type / 消去すると、文字は入っているのに 500 / 409 の赤になる",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [],
+  "reset": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2ex.flutter"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ex.flutter"
+      }
+    ],
+    [
+      "ft_rotate",
+      {
+        "orientation": "landscape"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_inputs' scroll: .down"
+      }
+    ]
+  ],
+  "forms": [
+    {
+      "name": "入力",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_bottom' 'xyz' scroll: .down"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "hideKeyboard"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {
+            "waitFor": "bottom=xyz"
+          }
+        ]
+      ],
+      "expect": [
+        "bottom=xyz"
+      ]
+    },
+    {
+      "name": "入っている欄の消去",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_bottom' 'xyz' scroll: .down; hideKeyboard; clearInput '#field_bottom'"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "hideKeyboard"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {}
+        ]
+      ],
+      "reject": [
+        "bottom=xyz"
+      ]
+    },
+    {
+      "name": "入っている欄への打ち足し",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_bottom' 'xyz' scroll: .down; hideKeyboard; type '#field_bottom' '!' replace: false"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "hideKeyboard"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {
+            "waitFor": "bottom=xyz!"
+          }
+        ]
+      ],
+      "expect": [
+        "bottom=xyz!"
+      ],
+      "reject": [
+        "bottom=xyz!!"
+      ]
+    }
+  ],
+  "redNote": "直しの無い版の赤は実機 Pixel 4a の探索(DSL 1/1・MCP 1/3)。このケースの形ではまだ回していない"
+}

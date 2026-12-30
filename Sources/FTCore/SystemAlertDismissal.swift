@@ -83,14 +83,15 @@ public struct SystemAlertWatchlist: Sendable {
 
     /// この木で押すべきボタン(登録順・先に成立したもの)。枚数は減らさない ——
     /// タップは失敗し得るので、**押せたと確定してから** `notePressed` で減らす
-    public func buttonToTap(in elements: [ElementInfo]) -> (button: ElementInfo, index: Int, alert: ElementInfo)? {
-        SystemAlertDismissal.ruleToApply(in: elements, rules: rules)
+    /// `screen` を渡さないと、中心がアラートの外のボタンは候補に入らない(`SystemAlertDismissal.pressableFrame`)
+    public func buttonToTap(in elements: [ElementInfo], screen: FTRect? = nil) -> (button: ElementInfo, index: Int, alert: ElementInfo)? {
+        SystemAlertDismissal.ruleToApply(in: elements, rules: rules, screen: screen)
             .map { ($0.button, $0.ruleIndex, $0.alert) }
     }
 
     /// `SystemAlertDismissal.matchedButtonOutsideFrame` の台帳版
-    public func matchedButtonOutsideFrame(in elements: [ElementInfo]) -> ElementInfo? {
-        SystemAlertDismissal.matchedButtonOutsideFrame(in: elements, rules: rules)
+    public func matchedButtonOutsideFrame(in elements: [ElementInfo], screen: FTRect? = nil) -> ElementInfo? {
+        SystemAlertDismissal.matchedButtonOutsideFrame(in: elements, rules: rules, screen: screen)
     }
 
     /// 押せたことを記録し、残りの枚数を減らす。使い切った登録は台帳から外す
@@ -111,38 +112,60 @@ public enum SystemAlertDismissal {
     /// アラートを閉じ得る)。押すボタンは**題名が一致したアラートの枠の中**から選ぶ ——
     /// アラートが重なっているとき(位置情報の直後に ATT など)、木の全ボタンから選ぶと
     /// 「題名は A に一致したのに B のボタンを押す」= `alert:` を必須にした意味が消える
-    public static func ruleToApply(in elements: [ElementInfo], rules: [SystemAlertRule])
+    public static func ruleToApply(in elements: [ElementInfo], rules: [SystemAlertRule], screen: FTRect? = nil)
         -> (button: ElementInfo, ruleIndex: Int, alert: ElementInfo)? {
         guard !rules.isEmpty else { return nil }
         let alerts = elements.filter { $0.type == "alert" && !($0.label ?? "").isEmpty }
         guard !alerts.isEmpty else { return nil }
         for (index, rule) in rules.enumerated() {
             for alert in alerts where ValuePattern.patternMatches(rule.alert, value: alert.label) {
-                let scoped = elements.filter { isWithinAlert($0, alert: alert) }
+                let inside = descendantRefs(of: alert, in: elements)
+                let scoped = elements.filter {
+                    pressableFrame(of: $0, inAlert: alert, isDescendant: inside.contains($0.ref), screen: screen) != nil
+                }
                 if let hit = buttonToTap(in: scoped, pattern: rule.button) { return (hit, index, alert) }
             }
         }
         return nil
     }
 
-    /// 要素の枠がアラートの枠に収まっているか。DSL(`ruleToApply`)と MCP(`ft_tap alertButton`)が同じ関数で押せるボタンを選ぶ
-    /// (横向きの SpringBoard は縦の座標のまま回った枠を返し、ボタンがアラートの枠の外へはみ出す = 押しても届かない)
-    public static func isWithinAlert(_ element: ElementInfo, alert: ElementInfo) -> Bool {
-        alert.frame.contains(element.frame)
+    /// アラートのボタンを押す枠(その中心を押す)。押せなければ nil。DSL(`ruleToApply`)と MCP(`ft_tap alertButton`)が同じ関数で選ぶ。
+    /// - 枠の中心がアラートの中なら、そのまま(`FTRect.contains` は中心の判定)
+    /// - 中心が外なら、`/systemui/tap` が押すのと同じ見えている部分(`BridgeAPI.pressableSystemFrame`)。**アラートの子孫だけ**(ランナーが
+    ///   直すのも子孫だけ・重なった別のアラートのボタンを拾わない)で、**縦長の画面だけ**(横向きの SpringBoard は縦の座標のまま回った枠を
+    ///   返すので、交わっていても押す点が合わない)
+    ///
+    /// ランナーは `/systemui/snapshot` の ref に直した枠を控えている。その ref で押す呼び手は、この枠の中心へ直さない
+    public static func pressableFrame(of element: ElementInfo, inAlert alert: ElementInfo, isDescendant: Bool,
+                                      screen: FTRect?) -> FTRect? {
+        if alert.frame.contains(element.frame) { return element.frame }
+        guard isDescendant, let screen, screen.height > screen.width else { return nil }
+        let frame = BridgeAPI.pressableSystemFrame(element.frame, inAlert: alert.frame)
+        return alert.frame.contains(FTRect(x: frame.centerX, y: frame.centerY, width: 0, height: 0)) ? frame : nil
+    }
+
+    /// 木の順で、アラートより深い続きの要素(ランナーの `handleSystemUISnapshot` と同じ取り方)
+    private static func descendantRefs(of alert: ElementInfo, in elements: [ElementInfo]) -> Set<Int> {
+        guard let start = elements.firstIndex(where: { $0.ref == alert.ref }) else { return [] }
+        return Set(elements[(start + 1)...].prefix { $0.depth > alert.depth }.map(\.ref))
     }
 
     /// 題名もボタンのラベルも登録に一致するのに、**ボタンの枠がアラートの枠からはみ出して**候補(`ruleToApply`)から落ちた形の
-    /// ボタン(横向きの SpringBoard は縦の座標のまま回ったボタンの枠を返す。実測 iOS 27.2)。押す手には渡さない(横向きは押せない)。
+    /// ボタン(横向きの SpringBoard は縦の座標のまま回ったボタンの枠を返す。実測 iOS 27.2。縦向きでは見えている部分が薄すぎる形)。押す手には渡さない。
     /// 失敗文が「登録のどれも一致しない」と誤らないための事実の取り出し口。**アラートが1枚のときだけ**(重なっていると
     /// 別のアラートのボタンを拾いうる)・枠が交わるものだけ(無関係な位置の同名ボタンを拾わない)
-    public static func matchedButtonOutsideFrame(in elements: [ElementInfo], rules: [SystemAlertRule]) -> ElementInfo? {
+    public static func matchedButtonOutsideFrame(in elements: [ElementInfo], rules: [SystemAlertRule], screen: FTRect? = nil) -> ElementInfo? {
         let alerts = elements.filter { $0.type == "alert" && !($0.label ?? "").isEmpty }
         guard alerts.count == 1, let alert = alerts.first else { return nil }
         func intersects(_ a: FTRect, _ b: FTRect) -> Bool {
             a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
         }
         for rule in rules where ValuePattern.patternMatches(rule.alert, value: alert.label) {
-            let outside = elements.filter { !isWithinAlert($0, alert: alert) && intersects(alert.frame, $0.frame) }
+            let inside = descendantRefs(of: alert, in: elements)
+            let outside = elements.filter {
+                pressableFrame(of: $0, inAlert: alert, isDescendant: inside.contains($0.ref), screen: screen) == nil
+                    && intersects(alert.frame, $0.frame)
+            }
             if let hit = buttonToTap(in: outside, pattern: rule.button) { return hit }
         }
         return nil

@@ -15,10 +15,12 @@ enum SheetScrim {
     static let edgeTolerance = 1.0
 
     /// 暗幕の要素。無ければ nil。押せる(button の型・clickable)・送れる容器でない要素のうち次のどちらか:
-    /// 形A(縦)= 左端・上端が画面の縁・画面の幅いっぱい・高さが下限以上で画面全体より低く、枠の中に他の要素が無く、それを包む入れ物を除く
-    /// 他の要素が全部その下端より下から始まる(暗幕の下にシートの中身。下端より下へ続く行の並びが上へはみ出した分は数えない = `continuesBelow`)。
+    /// 形A(縦)= 左端・上端が画面の縁・画面の幅いっぱい・高さが下限以上で画面全体より低く、それを包む入れ物を除く他の要素が
+    /// 全部その下端より下から始まる(暗幕の下にシートの中身。下端より下へ続く行の並びが上へはみ出した分は、枠の中に丸ごと入った行も含めて
+    /// 数えない = `continuesBelow`)。
     /// 形B(横)= 画面全体を覆い、木の順で後ろにその枠の中の要素が無い(子が無い。シートの中身は木の順で前に並び、暗幕の枠の中に重なる)。
-    /// 反例の確かめ: フィクスチャ 84 枚と全 SUT・両 OS・両モードの失敗の記録の要素一覧 4304 枚で、当たり 72 件は全部本物の暗幕・閉じる幕
+    /// 反例の確かめ: フィクスチャ 84 枚と全 SUT・両 OS・両モードの失敗の記録の要素一覧 4304 枚で、当たり 72 件は全部本物の暗幕・閉じる幕。
+    /// `continuesBelow` で広げた分は別の 4752 枚で当たりが 8 枚増え、全部本物の暗幕
     static func find(in snapshot: SnapshotResponse) -> ElementInfo? { find(in: snapshot.elements, screen: snapshot.screen) }
 
     /// **`find` が控えられない暗幕が、1回の払いの前後の読みで消えたか**。消えた要素を返す。次の2つの形:
@@ -69,9 +71,12 @@ enum SheetScrim {
             }
             guard f.height >= screen.height * minimumHeightRatio else { continue }
             let others = elements.enumerated().filter { $0.offset != index && hasArea($0.element) }.map(\.element)
-            if others.contains(where: { $0.frame != f && TapTargetGeometry.contains(f, $0.frame) }) { continue }
             let rest = others.filter { !TapTargetGeometry.contains($0.frame, f) }
             let bottom = f.y + f.height
+            // 中を送ったシートでは、切り取られない行が暗幕の枠に丸ごと入って木に残る(下へ続く並びの行だけ許す)
+            if others.contains(where: {
+                $0.frame != f && TapTargetGeometry.contains(f, $0.frame) && !continuesBelow($0, in: rest, bottom: bottom)
+            }) { continue }
             guard !rest.isEmpty, rest.allSatisfy({ $0.frame.y >= bottom - tol || continuesBelow($0, in: rest, bottom: bottom) }) else { continue }
             return e
         }
@@ -83,11 +88,15 @@ enum SheetScrim {
     /// 行が切り取られない枠で木に残り暗幕の下端より上から始まる(xcuitest の E2EX-CMP で `row_sheet_08` 16,319 が暗幕 0,0 402x368 の下端より上)。
     /// 同じ要素かは前後の読みの突き合わせで、特定の語は見ない(DR-3)。ラベルの無い暗幕は形だけで見る
     static func persists(_ start: ElementInfo, in snapshot: SnapshotResponse) -> Bool {
-        if find(in: snapshot) != nil { return true }
-        guard let label = start.label, !label.isEmpty else { return false }
+        find(in: snapshot) != nil || remaining(start, in: snapshot) != nil
+    }
+
+    /// `start` と同じ型・同じラベル(空でない)の押せる要素で、左端・上端の縁から画面の幅いっぱいに残っているもの(`persists` の突き合わせ)
+    private static func remaining(_ start: ElementInfo, in snapshot: SnapshotResponse) -> ElementInfo? {
+        guard let label = start.label, !label.isEmpty else { return nil }
         let screen = snapshot.screen
         let type = ElementInfo.normalizedType(start.type)
-        return snapshot.elements.contains { e in
+        return snapshot.elements.first { e in
             e.label == label && ElementInfo.normalizedType(e.type) == type && isPressable(e) && e.scrollable != true
                 && atTopLeft(e.frame, screen)
                 && e.frame.width >= screen.width - 2 * edgeTolerance && e.frame.height > 0
@@ -119,12 +128,15 @@ enum SheetScrim {
     }
 
     /// 開いた面の範囲(既定の始点が面の上でも返す)。戻しの遅いドラッグ用: 渡した領域の縁の近くから掴むので、画面全体を渡すと電話の幅でも
-    /// 上の暗幕を掴んで面を閉じる
-    static func panelRegion(in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> FTRect? {
+    /// 上の暗幕を掴んで面を閉じる。`knownScrim` = 探索の始めに控えた暗幕。送った後の木で形だけの判定(`find`)が崩れても、同じ要素が
+    /// 残っていれば(`remaining`)その下端から下を面とする(画面より低い形Aだけ。全面の形Bは枠から面の側を言えない)
+    static func panelRegion(in snapshot: SnapshotResponse, finger: FTSwipeDirection, knownScrim: ElementInfo? = nil) -> FTRect? {
         let screen = snapshot.screen
         guard finger == .up || finger == .down, screen.width > 0, screen.height > 0 else { return nil }
         let region: FTRect
-        if let scrim = find(in: snapshot) {
+        let known = knownScrim.flatMap { remaining($0, in: snapshot) }
+            .flatMap { $0.frame.height < screen.height - 2 * edgeTolerance ? $0 : nil }
+        if let scrim = find(in: snapshot) ?? known {
             let content = snapshot.elements.filter {
                 $0.ref != scrim.ref && hasArea($0) && !TapTargetGeometry.contains($0.frame, scrim.frame)
             }

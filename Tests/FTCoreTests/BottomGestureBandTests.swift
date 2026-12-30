@@ -240,6 +240,63 @@ final class BottomGestureBandTests: XCTestCase {
                                                   elements: [element(2, "shelf", shelf, scrollable: true)]))
     }
 
+    /// Compose の iOS の木は棚を見えている分へ詰める(E2EY-CMP 横向きの実物: 一覧 62,122 750x260 の下端で、高さ 120 の棚が 4)
+    func testBringIntoViewMovesAShelfClampedAtTheEdgeOfTheOuterList() throws {
+        let screen = FTRect(x: 0, y: 0, width: 874, height: 402)
+        func reach(_ y: Double, _ height: Double, peer: Double? = 120, sent: Double? = nil, actions: [String]? = nil) -> (outer: FTRect, jump: Double)? {
+            func nested(_ ref: Int, _ id: String, _ f: FTRect) -> ElementInfo {
+                var e = element(ref, id, f, scrollable: true); e.depth = 1
+                return e
+            }
+            var list = element(4, "list_nested", FTRect(x: 62, y: 122, width: 750, height: 260), scrollable: true)
+            list.scrollActions = actions
+            let shelf = FTRect(x: 62, y: y, width: 750, height: height)
+            let others = peer.map { [nested(19, "shelf_2", FTRect(x: 62, y: 218, width: 750, height: $0))] } ?? []
+            return ScrollGeometry.bringIntoView(frame: shelf, screen: screen, elements: [list] + others + [nested(32, "shelf_3", shelf)], sentHeight: sent)
+        }
+        XCTAssertGreaterThan(try XCTUnwrap(reach(378, 4)).jump, 0, "指を上へ")
+        XCTAssertNotNil(reach(332, 50, sent: 4), "伸びたがまだ半分に満たない")
+        XCTAssertNil(reach(378, 4, sent: 4), "送っても伸びなかった = 元から薄い棚")
+        XCTAssertNil(reach(262, 120), "十分に見えている棚が縁に付いている")
+        XCTAssertNil(reach(342, 40, peer: 60), "半分より高い")
+        XCTAssertNil(reach(378, 4, peer: nil), "比べる棚が無い")
+        XCTAssertNil(reach(350, 4), "縁に付いていない")
+        XCTAssertNil(reach(122, 40), "上端: 先頭なら引っ張って更新になる")
+        XCTAssertNil(reach(122, 40, actions: ["forward", "down"]))
+        XCTAssertLessThan(try XCTUnwrap(reach(122, 40, actions: ["backward", "up", "forward"])).jump, 0)
+    }
+
+    /// 棚そのものを探す `scrollTo` も、見えている 4 へ詰められた枠で「見つかった」にせず、棚が入るまで寄せる(同じ画面の実物)
+    func testScrollToAShelfClampedAtTheListEdgeBringsItIn() async {
+        func tree(_ shelf: FTRect, y second: Double) -> [ElementInfo] {
+            var two = element(19, "shelf_2", FTRect(x: 62, y: second, width: 750, height: 120), scrollable: true)
+            var three = element(32, "shelf_3", shelf, scrollable: true)
+            two.depth = 1; three.depth = 1
+            return [element(4, "list_nested", FTRect(x: 62, y: 122, width: 750, height: 260), scrollable: true), two, three]
+        }
+        func search(_ trees: [[ElementInfo]]) async -> (StepOutcome, Int) {
+            let driver = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: trees)
+            driver.advancesOnSends = true
+            driver.screenOverride = FTRect(x: 0, y: 0, width: 874, height: 402)
+            let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables(defaultTimeout: 0.3))
+                .execute(FlowStep(action: "scrollTo", locator: FlowLocator(id: "shelf_3"), direction: "up", maxSwipes: 8, occlusionGuard: false))
+            return (outcome, driver.dragCalls.count + driver.swipePaths.count)
+        }
+        let clamped = tree(FTRect(x: 62, y: 378, width: 750, height: 4), y: 218)
+        let (found, sent) = await search([clamped, tree(FTRect(x: 62, y: 240, width: 750, height: 120), y: 122)])
+        XCTAssertTrue(found.status.isSuccess, found.status.failureMessage ?? "")
+        XCTAssertEqual(sent, 1)
+        XCTAssertEqual(found.resolvedElement?.frame.height, 120)
+        // 押せる厚み(44pt)が見えていると、縁に付いた薄い要素の寄せは働かない = 詰められた枠の推定だけが寄せる
+        let (apart, moved) = await search([tree(FTRect(x: 62, y: 332, width: 750, height: 50), y: 172),
+                                           tree(FTRect(x: 62, y: 240, width: 750, height: 120), y: 122)])
+        XCTAssertEqual(apart.resolvedElement?.frame.height, 120)
+        XCTAssertEqual(moved, 1)
+        let (still, tries) = await search([clamped])
+        XCTAssertTrue(still.status.isSuccess, "動かない末尾の薄い棚は今までどおり見つかった")
+        XCTAssertLessThan(tries, 8, "本数を使い切らない")
+    }
+
     // MARK: - StepExecutor(画面は FakeAppDriver の 400x800)
 
     func testPointToPointStartInsideTheBottomGestureBandIsMovedAboveIt() async throws {

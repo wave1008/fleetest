@@ -133,8 +133,10 @@ extension TapTargetGeometry {
     }
     /// 上端の帯のドラッグを撃ってよいか。**縦に送れる容器の中身だけ**(外に固定された要素は動かず、引っ張って更新・シートを閉じる)。
     /// `swiped` = この探索がもう送った。まだなら、容器が上端に居ないと木から言えるときだけ(申告で戻れる・容器より上に中身がある・
-    /// 中心がステータスバーの高さ = 上の安全領域か上端のバーより上)。上端と申告した容器では撃たない
-    static func topEdgeDragAllowed(_ element: ElementInfo, in snapshot: SnapshotResponse, swiped: Bool) -> Bool {
+    /// 中心がステータスバーの高さ = 上の安全領域か上端のバーより上)。上端と申告した容器では撃たない。
+    /// `countsStatusStrip` = false は中心がステータスバーの高さに居ることを数えない(画面の上端から始まる一覧の先頭は、上端に居てもその高さに来る)
+    static func topEdgeDragAllowed(_ element: ElementInfo, in snapshot: SnapshotResponse, swiped: Bool,
+                                   countsStatusStrip: Bool = true) -> Bool {
         let cx = element.frame.centerX, cy = element.frame.centerY, screen = snapshot.screen
         let barLimit = screen.y + screen.height * topBarMaximumBottomRatio
         let aboveTopBar = snapshot.elements.contains { bar -> Bool in
@@ -147,7 +149,7 @@ extension TapTargetGeometry {
             let inside = LocatorResolver.scopeDescendants(of: container, in: snapshot.elements)
             guard inside.contains(where: { $0.ref == element.ref }) else { return false }
             if let actions = container.scrollActions { return !ScrollActionAvailability.atEdge(scrollActions: actions, forSwipe: .down) }
-            return swiped || inStatusStrip
+            return swiped || (countsStatusStrip && inStatusStrip)
                 || inside.contains { $0.frame.height > 0 && $0.frame.y + $0.frame.height <= container.frame.y }
         }
     }
@@ -386,6 +388,17 @@ extension TapTargetGeometry {
         return jump
     }
 
+    /// `topEdgeCentreLift` の下端版(正 = 内容を上へ)。中心が容器の下端より下・欄の一部はまだ中。
+    /// `bottomEdgeClip` は枠が容器の下端で切られた木だけを拾うので、枠が下端の外まで伸びる木(iOS の React Native)はこちらで見る。
+    /// 容器より背の高い欄は送っても収まらないので送らない
+    public static func bottomEdgeCentreLift(_ element: ElementInfo, container: FTRect) -> Double? {
+        guard element.frame.height <= container.height,
+              element.frame.centerY > container.y + container.height,
+              element.frame.y < container.y + container.height,
+              let jump = straddleJump(for: element, container: container), jump > 0 else { return nil }
+        return jump
+    }
+
     /// **容器の縁にまたがった(一部が容器の外へ出ている)タップ対象**と、その容器・寄せ量。
     /// DSL(`StepExecutor` の寄せ)と MCP(`ft_tap` の警告)が共有する唯一の判定。
     /// 容器と全く交差しないもの(`outsideDeclaredScroller` / ghost の側)は含めない
@@ -556,6 +569,13 @@ extension TapTargetGeometry {
         guard x.isFinite, y.isFinite else { return false }
         return x >= screen.x && x < screen.x + screen.width
             && y >= screen.y && y < screen.y + screen.height
+    }
+
+    /// 画面の外の点の側へ探す `scroll:` の向き(上の外なら `.up`)。縦を先に見る
+    static func scrollTowardPoint(x: Double, y: Double, screen: FTRect) -> String {
+        if y < screen.y { return ".up" }
+        if y >= screen.y + screen.height { return ".down" }
+        return x < screen.x ? ".left" : ".right"
     }
 
     /// 点が画面の**上の外**(y < screen.y)か。`isPointOnScreen` と同じ screen(分からなければ false・非有限は false)。

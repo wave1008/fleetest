@@ -25,6 +25,9 @@ final class ClearFocusRefusalWordingTests: XCTestCase {
                                                             step: step, element: element("textField"))
         guard case DriverError.badResponse(422, let fieldBody) = field else { return XCTFail("\(field)") }
         XCTAssertFalse(fieldBody.contains("staticText"), fieldBody)
+        let split = FailureTextLayout.splitRemedy(fieldBody)
+        XCTAssertFalse(split.fact.contains("hideKeyboard"), split.fact)
+        XCTAssertTrue(fieldBody.contains("hideKeyboard()") && fieldBody.contains("under a bar"), "欄の赤に対処が無い: \(fieldBody)")
     }
 
     /// ランナーの「nothing has keyboard focus … If you passed a ref」も DSL の言葉に直す(43周目 im4 F3)

@@ -104,13 +104,14 @@ extension StepExecutor {
         let hold = step.duration ?? FlowStep.defaultTapHoldSeconds
         if hold > 0 {
             aimAtNestedSwitch()
-            // 長押しは press(ref:) = ブリッジが frame の中心へ解決するので、座標に依る
-            // チェーン(画面外・遮蔽・中身外し等)が言える。**keyboard/disabled はここでは
-            // 足さない**(上ですでに1回付けている。ここで足すと同文が2回付く)
-            adviseTarget(await occlusionAdvisoryNoted(for: element, in: snapshot))
             // 操作可能な帯に中心を覆われたままなら、覆われていない見えている部分を座標で押す(薄ければ撃たない)
             switch await coveredTouchPlan(element, in: snapshot, step: step) {
-            case .none: break
+            case .none:
+                // 長押しは press(ref:) = ブリッジが frame の中心へ解決するので、座標に依る
+                // チェーン(画面外・遮蔽・中身外し等)が言える。**見えている部分を押す回(`.part`)には言わない**
+                // (中心を押していないのに「覆いに当たったかもしれない」と並ぶ)。**keyboard/disabled はここでは
+                // 足さない**(上ですでに1回付けている。ここで足すと同文が2回付く)
+                adviseTarget(await occlusionAdvisoryNoted(for: element, in: snapshot))
             case .refuse(let message): return StepOutcome(status: failedWithoutKind(message))
             case .part(let rect, let note):
                 let band = await bandClearedTap(for: rect, snapshot: snapshot)
@@ -344,6 +345,7 @@ extension StepExecutor {
             // 抑止の事実は、注記を実際に出す所(下の2か所)でだけ残す
             func adviseCentre() {
                 adviseTarget(centreAdvisory)
+                adviseTarget(wrappedLinkAdvisory(for: element, in: snapshot))
                 if centreResult.namingSuppressed { noteCodesThisStep.insert(.occluderNamingSuppressed) }
             }
             var centreCoverOnly = false
@@ -388,6 +390,10 @@ extension StepExecutor {
                     driverFallback = Self.joinNotes(driverFallback, try await tapDeclaredVisiblePart(part, snapshot: snapshot, driver: actingDriver))
                     lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil
                 } else {
+                    // 撃つ前の当たり判定が別の要素に届くと答えた回は、in-app で押さずに下の catch から本物のタッチへ回す(まだ何も送っていない)
+                    if typeDriver != nil, !switchedToFallbackDriver, let elsewhere = realTouchElsewhereThisStep, elsewhere.ref == element.ref {
+                        throw DriverError.realTouchElsewhere(detail: "lands on \(elsewhere.landed)")
+                    }
                     // XCUITest へ回せる(typeDriver がある)ときだけ、in-app に「別の view に当たるなら押さずに断れ」と頼む
                     try await RefExpectationScope.firing(element) {
                         try await RealTouchHandOffScope.firing(when: typeDriver != nil) { try await actingDriver.tap(ref: element.ref) }
@@ -420,6 +426,11 @@ extension StepExecutor {
                             driverFallback = Self.joinNotes(driverFallback, StepNote.staleRefAtTap.text + " (at \(centre))")
                         }
                     }
+                    // 本物のタッチは別の要素に届くと分かっていたのに、回す先(XCUITest のブリッジ)が無く in-app で押した回
+                    if typeDriver == nil, let elsewhere = realTouchElsewhereThisStep, elsewhere.ref == element.ref,
+                       noteCodesThisStep.insert(.inAppTapOutsideHitArea).inserted {
+                        driverFallback = Self.joinNotes(driverFallback, StepNote.inAppTapOutsideHitArea.text + " (\(elsewhere.landed))")
+                    }
                     // activate で押した = 座標を撃っていない = 撃つ前の判定や当たり判定の申告から立った「覆いかも」の疑いは失敗後の案内に使わない
                     if pressedByActivate { lastInteraction?.coverSuspect = nil; lastInteraction?.axHitSuspect = nil }
                 }
@@ -438,6 +449,15 @@ extension StepExecutor {
         // **代入ではなく合流**: 上書きすると直前に積んだ注記(無効な要素・中身外し)が、activate 不発のような**まさに飲まれた場面**で消える
         driverFallback = Self.joinNotes(driverFallback, actingDriver.lastActionNote)
         return nil
+    }
+
+    /// 折り返した文中リンクの中心が同じ段落の別の文字に落ちるときの、`linkText:` の案内(判定は `LinkTextLocator.androidParagraphOfMissedLink`)
+    func wrappedLinkAdvisory(for element: ElementInfo, in snapshot: SnapshotResponse) -> String? {
+        guard isAndroid, let label = element.label,
+              let paragraph = LinkTextLocator.androidParagraphOfMissedLink(element, in: snapshot.elements, scale: driver.pointScale) else { return nil }
+        let holder = paragraph.identifier.flatMap { SelectorNaming.isWritableIdentifier($0) ? "#\($0)" : nil } ?? "<the paragraph>"
+        return "the target is a link that wraps onto another line, so the centre of its frame falls on other text of the same paragraph"
+            + " — write tap(\"\(holder)\", linkText: \"\(label)\") to press the link's own text"
     }
 
     /// 撃つ点を決めた木(`snapshot`)で、その点を含む要素を木の順の後ろ(= 手前に描かれる側に多い。塗り順ではない)から最大5件、足跡へ残す。

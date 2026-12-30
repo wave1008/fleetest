@@ -128,7 +128,7 @@ extension StepExecutor {
         // 打ち切ったときは**実際の回数**を出す(上限を名乗ると「8回も振ったのに」と読めてしまう)
         // 回数切れも実数: 容器に満たない払いは動いた割合だけ数えるので、払った本数は上限を超えうる(ScrollSearchBudget.weight)
         let swipes = result?.stoppedUnmoving == true || result?.appLeftForeground != nil || result?.screenResized == true
-            || result?.exhaustedWhileMoving == true
+            || result?.exhaustedWhileMoving == true || result?.endedPageInnerAreas != nil
             ? (result?.swipes ?? limit) : limit
         if let scope = result?.scopeHint, !scope.isEmpty, result?.appLeftForeground == nil {
             // 容器が木に無くて止まった回は stoppedUnmoving 等の印が立たず、上限を名乗ると記録(1回)と食い違う
@@ -141,6 +141,13 @@ extension StepExecutor {
         var stoppedRemedy = ""
         // 事実の節の後ろへ足す、事実と分けた対処の行(`remedyLine` 済み)
         var extraRemedyLines = ""
+        func endedPageRemedy(_ areas: [String]) -> String {
+            "Raising maxSwipes will not help" + (areas.first.map {
+                "; the page has \(areas.count == 1 ? "a scroll area" : "\(areas.count) scroll areas") of its own (\(areas.prefix(4).joined(separator: ", "))) that the swipes did not"
+                    + " take to the end — to search inside it, \(ScrollFrameRemedy(action: step.action, finger: direction).naming($0))"
+            } ?? "") + "."
+        }
+        let endedPage = " (the web page reached its end — the page reports that swiping it moves nothing further this way)"
         if let front = result?.appLeftForeground {
             // 端とも「何も動かなかった」とも言わない: 前面が別のアプリになった間の払いは、木が変わらないだけで端の証拠にならない
             stopped = " (the app was not in the foreground when the search stopped — \(front) was in front — so the"
@@ -158,6 +165,9 @@ extension StepExecutor {
                 let note = ScrollSearchVerdict.listsNeverScrolledNote(lists, remedy: ScrollFrameRemedy(action: step.action, finger: direction))
                 stopped = " (the content stopped moving, but \(note.fact))"
                 stoppedRemedy = "Raising maxSwipes will not help; " + note.remedy
+            } else if result?.contentEverMoved == true, let areas = result?.endedPageInnerAreas {
+                stopped = endedPage
+                stoppedRemedy = endedPageRemedy(areas)
             } else if result?.contentEverMoved == true {
                 stopped = " (the scroll area reached its end — the content stopped moving)"
                 stoppedRemedy = "Raising maxSwipes will not help."
@@ -168,32 +178,37 @@ extension StepExecutor {
             } else {
                 // 何も動かなかったとき、スワイプが領域に届いていないのか、既にその向きの端なのかは
                 // ツールには区別できない(どちらも木が変わらない)。帰属を断定せず両方を事実として言う
-                // 反対側は探していないので、向きを名指しして書き直せるようにする。`direction` は指の向き =
-                // 反対の**スクロールの向き**はその rawValue そのもの。引数名はコマンドで違う(scrollTo = `direction:` /
-                // tap・exist 等 = `scroll:`。MCP の ft_scroll_to は `direction`、ft_batch は DSL の行なので同じ名前で通じる)
-                let oppositeArgument = step.action == "scrollTo" ? "direction" : "scroll"
-                // **渡した容器が別の軸にしか動かないなら、逆向きを勧めない**(横の一覧に縦の逆向きを勧めても動かない)。
+                // **逆の向きを探せとは言わない**: 1本も動いていない回は対象がどちら側に居るかの材料が無く、払いが一覧の外に落ちただけの回では
+                // 従っても見つからない。探していない事実だけを言い、端か・外れたかを画面で見分けさせる。
+                // 引数名はコマンドで違う(scrollTo = `direction:` / tap・exist 等 = `scroll:`。MCP の ft_scroll_to は `direction`、ft_batch は DSL の行)
+                let axisArgument = step.action == "scrollTo" ? "direction" : "scroll"
+                // 渡した容器が別の軸にしか動かないなら、その軸を案内する
                 // 軸の向きは一覧の並びから言うだけで、どちらへ送るかは対象の側による
                 let tail = result?.scrollFrameOtherAxis == true
                     ? "the scrollFrame container scrolls \(vertical ? "horizontally" : "vertically"), not \(vertical ? "vertically" : "horizontally"),"
-                        + " so search along its own axis with \(oppositeArgument): \(vertical ? ".left / .right" : ".up / .down")"
-                    : "the opposite direction was not searched — if the element"
-                        + " is on that side, search with \(oppositeArgument): .\(direction.rawValue)"
+                        + " so search along its own axis with \(axisArgument): \(vertical ? ".left / .right" : ".up / .down")"
+                    : "look at the screen: if the list was already at that end, the element is not on this side;"
+                        + " if it could still scroll, the swipes may have started outside it (a header or a bar over the list) — scroll it with a swipe that starts on a row"
                 // 記録が「moved N」と言っているなら、同じ文で「何も動かなかった」と言い切らない(読んだ中身が動かなかったことだけを言う)
                 let shift = result?.measuredShiftWhileUnmoving ?? 0
                 let nothing = shift > 0
                     ? "nothing the search was reading moved during the search (the \"moved N of M\" in [search] is"
                         + " the largest shift of some other element, up to \(Int(saturating: shift.rounded())))"
                     : "nothing moved at all during the search"
+                let dialog = result?.coverHint == nil && !frontAlert ? ownDialog() : nil
+                // 逆の側を見ても届かない回(覆いの下・アラートの裏・送れる一覧の無いダイアログ・別の軸の容器)では、逆の側に触れない
+                let namesUnsearchedSide = !frontAlert && !targetStayedCovered && result?.scrollFrameOtherAxis != true
+                    && (dialog == nil || treeHasScrollArea)
                 stopped = result?.coverHint != nil
                     ? " (\(nothing))"
                     : " (\(nothing) — either the swipes did not reach a"
-                    + " scrolling area or it was already at its end in this direction; the tool cannot tell which)"
+                    + " scrolling area or it was already at its end in this direction; the tool cannot tell which"
+                    + (namesUnsearchedSide ? "; the opposite direction was not searched)" : ")")
                 if result?.coverHint == nil, !frontAlert {
                     stoppedRemedy = "Raising maxSwipes will not help; " + tail + "."
                     // 上下いっぱいの自前のダイアログ窓(RN の Modal)は浮いた窓の関所(`ScrollStartCover.floatingWindow`)に掛からず、払いは窓の中へ撃たれる。
                     // 窓の申告があれば事実と閉じ方を先に言う(対象が窓の中の一覧に居る場合もあるので、他の案内は消さない。OI-609)
-                    if let dialog = ownDialog() {
+                    if let dialog {
                         stopped += FailureTextLayout.splitRemedy(dialog).fact
                         stoppedRemedy = "If the target is behind it, close the dialog first — swipes do not reach what is behind it.\n"
                             + (treeHasScrollArea ? stoppedRemedy : "Raising maxSwipes will not help.")
@@ -204,10 +219,16 @@ extension StepExecutor {
             stopped = " (the screen size changed during the search — the device was probably rotated — so the layout and"
                 + " the scroll area moved; nothing is known about the end of the list)"
             stoppedRemedy = "Take a fresh snapshot and search again."
+        } else if let areas = result?.endedPageInnerAreas {
+            stopped = endedPage
+            stoppedRemedy = endedPageRemedy(areas)
         } else if result?.exhaustedWhileMoving == true, result?.scrollFrameOtherAxis != true {
             // 天井では「上げろ」と言わない(MCP の入口が断る)
             // 上限より多く払ったときは理由を言う(「maxSwipes 8 なのに 16 回」を不具合と読ませない)
             let shortSwipes = swipes <= limit ? ""
+                : result?.targetLeftOutsideArea != nil
+                ? " swipes that moved the content only part of the way count for that part, and a few more were sent to bring the target into view,"
+                    + " so \(swipes) were sent for maxSwipes \(limit);"
                 : result?.keyboardClosedAndRecounted == true
                 ? " the soft keyboard was closed during the search and the swipe count restarted, so \(swipes) were sent for maxSwipes \(limit);"
                 : " swipes that moved the content less than the scroll area's length count only for the part they moved, so"
@@ -217,7 +238,10 @@ extension StepExecutor {
                 "; the soft keyboard held the scroll area to a height of \(Int(saturating: $0.extent.rounded())) and could not be closed"
                     + " without side effects (\($0.tried))"
             } ?? ""
-            stopped = " (the content was still moving when the last swipe was used, so the end was not reached" + (shortSwipes.isEmpty ? "" : " —" + shortSwipes.dropLast()) + held + ")"
+            let outside = result?.targetLeftOutsideArea.map {
+                " (the target is in the tree at \(StepTraceFormat.rect($0.target)), still outside the visible part \(StepTraceFormat.rect($0.area)) of its scroll area)"
+            } ?? ""
+            stopped = outside + " (the content was still moving when the last swipe was used, so the end was not reached" + (shortSwipes.isEmpty ? "" : " —" + shortSwipes.dropLast()) + held + ")"
             stoppedRemedy = !held.isEmpty
                 ? "Close the keyboard before this step (hideKeyboard(); it sends Enter when tapping outside does not close it, which fires the field's action), then search again."
                 : Double(limit) >= ArgumentBounds.swipeCountCeiling
@@ -243,6 +267,7 @@ extension StepExecutor {
                 stoppedRemedy = note.remedy.prefix(1).uppercased() + note.remedy.dropFirst()
             }
         }
+        UnsentFrontList.add(result, step: step, finger: direction, stopped: &stopped, remedy: &stoppedRemedy)
         // シート展開のヒント: 半開ボトムシート内のリストは容器が動いても中身は動かず、「動かなくなった」だけではシートの状態に気付けない。
         // 条件(全画面リストの末尾到達・横の探索・覆いの下のままの対象には出さない)は `ScrollSearchVerdict.sheetCollapsed`
         let sheetHint = ScrollSearchVerdict.sheetCollapsed(
@@ -260,8 +285,8 @@ extension StepExecutor {
         // **動いた末に止まった(端まで送った)なら勧めない**: 全画面スワイプが送っていたのは多くがその容器自身で、
         // 包んでも同じ端に着く。動かなかった(届いていないのか既に端なのか区別できない)ときだけ勧める
         let sweptToItsEnd = result?.stoppedUnmoving == true && result?.contentEverMoved == true
-        let multiAreaHint = result?.stoppedAtDeclaredTop == true ? nil : ScrollSearchVerdict.multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
-        let scrollFrameHint = (multiAreaHint != nil || sweptToItsEnd || targetStayedCovered || result?.targetShelf != nil ? nil : result?.directionMatchedScrollFrameCandidate).map {
+        let multiAreaHint = result?.stoppedAtDeclaredTop == true || result?.endedPageInnerAreas?.isEmpty == false ? nil : ScrollSearchVerdict.multiAreaHintParts(result, takesScrollFrame: takesScrollFrame, withScrollBlock: withScrollBlock)
+        let scrollFrameHint = (multiAreaHint != nil || sweptToItsEnd || result?.endedPageInnerAreas != nil || targetStayedCovered || result?.targetShelf != nil ? nil : result?.directionMatchedScrollFrameCandidate).map {
             FailureTextLayout.remedyLine(takesScrollFrame
                 ? "A scroll area matching this direction is declared on screen (scrollFrame: \(ScenarioCodeGen.literal($0)))"
                     + " — consider passing scrollFrame: to search inside it instead of the whole screen."
@@ -285,6 +310,11 @@ extension StepExecutor {
             } else {
                 keyboardRemedy = FailureTextLayout.remedyLine("Pass scrollFrame or close the keyboard.")
             }
+        } else if result?.stoppedUnmoving == true, result?.contentEverMoved == true, direction == .down,
+                  result?.keyboardFrame.map({ $0.height > 0 }) == true {
+            // 上へ送り切っても、キーボードの下(画面の下側)に隠れた要素は木に出ない(WebView は隠れた部分を木から外す)
+            keyboardRemedy = FailureTextLayout.remedyLine("The soft keyboard is still up, and this search went towards the top:"
+                + " an element behind the keyboard is not found this way — close it first with hideKeyboard(), and leave out the search if the element was on the screen before.")
         }
         // 逆走査を撃った失敗だけ(数に入らない遅いドラッグが走り、画面が戻されていることを見せる)。順方向の事実を言う語
         // 「reached its end」「not reaching a scrolling area」を含めない。逆走査は探索を始めた位置で止める(DR-189)= その手前は探していない
@@ -323,6 +353,13 @@ extension StepExecutor {
             extraRemedyLines += FailureTextLayout.remedyLine(
                 "Search along its own axis with \(step.action == "scrollTo" ? "direction" : "scroll"): \(vertical ? ".left / .right" : ".up / .down")")
         }
+        // 逆向き・本数の案内より先に置く(従っても枠の外の要素は見つからない)
+        let outside = result?.appLeftForeground == nil && result?.screenResized != true ? result?.seenOutsideScrollFrame : nil
+        let outsideNote = outside.map {
+            " (\($0) matches and is on the screen, but outside the scrollFrame: a search with scrollFrame looks only inside it)"
+        } ?? ""
+        let outsideRemedy = outside == nil ? "" : FailureTextLayout.remedyLine("If that is the element you mean, it needs no scrolling: "
+            + (takesScrollFrame ? "act on it without scrollTo." : "write this step outside the withScroll… block (or with scroll: .noScroll)."))
         let ownerNote = result?.ownerChangedDuringSearch.map { " (\(ownerChangeFact($0)))" } ?? ""
         let startedNote = result?.startedOnOtherApp.map { " (\(startedOnOtherAppFact($0)))" } ?? ""
         // 上限を超えた本数を言う回は、なぜ超えたかを添える(数えるのは撃った本数で、maxSwipes が数えるのは中身を動かした払い)
@@ -333,12 +370,13 @@ extension StepExecutor {
         // iOS のアラートが前面なら名指し(MCP は呼び手が名指す = nil)と閉じる案内だけ(対象は裏 = 逆向き・scrollFrame:・キーボード・待ち・容器の数は届かない)。前面を離れた・回転した・動いたまま使い切った(アラートの中の一覧を送った)回は除く
         let alertOwnsText = frontAlert && result?.appLeftForeground == nil && result?.screenResized != true && result?.exhaustedWhileMoving != true
         if alertOwnsText { stoppedRemedy = ""; extraRemedyLines = "" }
-        return "\(headline) after \(swipes) scroll(s)\(overLimitNote)\(stopped)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
+        return "\(headline) after \(swipes) scroll(s)\(overLimitNote)\(stopped)\(outsideNote)\(otherAxisNote)\(sweepNote)\(ownerNote)\(startedNote): \(step.locatorSummary)"
             + (alertOwnsText ? "" : keyboardFact + (multiAreaHint?.fact ?? ""))  // 数えた容器はアラート自身の枠(r4 ilocal F2)
             // 覆いの下のままだった回は、覆いは呼び手の文が名指す(モーダルの申告の「閉じよ」・読み込み待ちの案内は重ねない)。
             // 覆いの案内は事実 + 対処の行なので、他の対処の行より先に置く(その事実が1行目に載る)
             + (targetStayedCovered ? "" : (result?.coverHint ?? ""))
             + (alertOwnsText && !targetStayedCovered && result?.coverHint == nil ? (ownDialog() ?? "") : "")
+            + (alertOwnsText ? "" : outsideRemedy)
             + (stoppedRemedy.isEmpty || ScrollSearchVerdict.coveredStopDropsDirectionAdvice(covered: targetStayedCovered, result) ? "" : FailureTextLayout.remedyLine(stoppedRemedy))
             + extraRemedyLines
             + (alertOwnsText ? "" : sheetHint + (targetStayedCovered ? "" : keyboardRemedy + (multiAreaHint?.remedy ?? "")) + scrollFrameHint)

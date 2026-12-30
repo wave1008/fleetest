@@ -203,13 +203,14 @@ public struct LocalConfig: Codable, Sendable, Equatable {
               let raw = try? JSONSerialization.jsonObject(with: existing) as? [String: Any],
               let decoded = try? JSONDecoder().decode(LocalConfig.self, from: existing),
               let known = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(decoded)) as? [String: Any],
-              case let unknown = unknownKeys(raw, known: known), !unknown.isEmpty,
+              case let unknown = unknownKeys(raw, known: known), case let hostExtras = unknownHostKeys(raw, known: known),
+              !unknown.isEmpty || !hostExtras.isEmpty,
               let output = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { return encoded }
-        return try JSONSerialization.data(withJSONObject: adding(unknown, to: output),
+        return try JSONSerialization.data(withJSONObject: addingHostKeys(hostExtras, to: adding(unknown, to: output)),
                                           options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
-    /// `raw` にあって、型を通した `known` に無いもの(オブジェクトの中も辿る。配列の中は辿らない)
+    /// `raw` にあって、型を通した `known` に無いもの(オブジェクトの中も辿る。配列の中は `unknownHostKeys`)
     private static func unknownKeys(_ raw: [String: Any], known: [String: Any]) -> [String: Any] {
         var unknown: [String: Any] = [:]
         for (key, value) in raw {
@@ -223,6 +224,32 @@ public struct LocalConfig: Codable, Sendable, Equatable {
             }
         }
         return unknown
+    }
+
+    /// `remoteHosts` の要素の未知のキー(マシン名ごと)。並びは書き直しで変わるので、位置でなく登録簿の一意の鍵 `machine` で対にする
+    /// = 消したマシンの分は残さない
+    private static func unknownHostKeys(_ raw: [String: Any], known: [String: Any]) -> [String: [String: Any]] {
+        func byMachine(_ object: [String: Any]) -> [String: [String: Any]] {
+            let hosts = (object["remoteHosts"] as? [[String: Any]] ?? []).compactMap { host in
+                (host["machine"] as? String).map { ($0, host) }
+            }
+            return Dictionary(hosts, uniquingKeysWith: { first, _ in first })
+        }
+        let knownHosts = byMachine(known)
+        return byMachine(raw).reduce(into: [:]) { result, entry in
+            guard let knownHost = knownHosts[entry.key] else { return }
+            let extra = unknownKeys(entry.value, known: knownHost)
+            if !extra.isEmpty { result[entry.key] = extra }
+        }
+    }
+
+    private static func addingHostKeys(_ extras: [String: [String: Any]], to output: [String: Any]) -> [String: Any] {
+        guard !extras.isEmpty, let hosts = output["remoteHosts"] as? [[String: Any]] else { return output }
+        var result = output
+        result["remoteHosts"] = hosts.map { host in
+            (host["machine"] as? String).flatMap { extras[$0] }.map { adding($0, to: host) } ?? host
+        }
+        return result
     }
 
     private static func adding(_ unknown: [String: Any], to output: [String: Any]) -> [String: Any] {

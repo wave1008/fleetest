@@ -66,6 +66,22 @@ final class CoveredTargetSearchMessageTests: XCTestCase {
         XCTAssertTrue(openKB.contains("Pass scrollFrame or close the keyboard"), openKB)
     }
 
+    /// 上へ送り切ったときにキーボードが出たままなら、キーボードの下に隠れた要素の探し方を言う。下への探索・キーボード無しでは言わない
+    func testSearchTowardsTheTopNamesTheOpenKeyboard() {
+        var reachedTop = unmoving()
+        reachedTop.contentEverMoved = true
+        reachedTop.keyboardFrame = FTRect(x: 0, y: 470, width: 402, height: 404)
+        func message(_ finger: String, _ result: ScrollSearchResult) -> String {
+            StepExecutor.scrollNotFoundMessage(FlowStep(action: "tap", locator: FlowLocator(id: "btn"), direction: finger),
+                                               result, defaultMaxSwipes: 8)
+        }
+        let advice = "an element behind the keyboard is not found this way"
+        XCTAssertTrue(message("down", reachedTop).contains(advice), message("down", reachedTop))
+        XCTAssertFalse(message("up", reachedTop).contains(advice), message("up", reachedTop))
+        reachedTop.keyboardFrame = nil
+        XCTAssertFalse(message("down", reachedTop).contains(advice), message("down", reachedTop))
+    }
+
     /// 同じ注記を何度足しても1回だけ(払わずに読み直す周で「under the soft keyboard」が10回並んだ)
     func testTraceNoteIsAppendedOnce() {
         var line = "round 3: (16,632 370x56)"

@@ -18,6 +18,7 @@
 // run・dispatch.lock が全部残る(受け手報告。子は別のプロセスグループなので、端末の Ctrl-C も
 // 親にだけ届き、子へはこの relay が送る)。ソースは登録が 0→1 で立て、1→0 で戻す。
 
+import ArgumentParser
 import Foundation
 import FTCore
 import Synchronization
@@ -323,8 +324,10 @@ final class RunInterruptState: @unchecked Sendable {
 /// run-setup.sh・供給(ブリッジ起動等)・ビルドのいずれか(= まだ `RunRecorder` が無いか、
 /// シナリオが1本も始まっていない段階)で中断が来たときに投げる。**既存の早期失敗と同じ出口**
 /// (ビルド失敗等と同じく、NDJSON は1行も出さず `RunExitGuard` で後始末して stderr + 非0 exit で終わる)。
-/// 利用者向け文言は英語のみ
+/// 利用者向け文言は英語のみ。プロセスの終了コードは `Fleetest.main` が `exitCode` で終える
+/// (ArgumentParser の `exit(withError:)` に渡すと 1 = シナリオの失敗と同じになる)
 struct RunInterruptedBeforeStartError: Error, LocalizedError {
+    static let exitCode: Int32 = 130
     let phase: String
     var errorDescription: String? {
         "interrupted before the run could start (during \(phase)) — cleaned up and exiting"
@@ -336,5 +339,13 @@ struct RunInterruptedBeforeStartError: Error, LocalizedError {
     static func mappingBuildError(_ error: Error) -> Error {
         if case ScenarioHostError.buildInterrupted = error { return RunInterruptedBeforeStartError(phase: "the scenario build") }
         return error
+    }
+
+    /// 供給の途中の失敗を、中断を受けた後のものなら中断へ写す。中断は供給の子(adb・xcodebuild)も止めるので、止められた子の失敗が
+    /// 「デバイスを用意できなかった」に化ける(run.json の interrupted・終了コード・JUnit の失敗)。写したときは元の失敗を `log` へ残す
+    static func mappingSupplyError(_ error: Error, interrupted: Bool, log: (String) -> Void) -> Error {
+        guard interrupted, !(error is RunInterruptedBeforeStartError), !(error is ExitCode) else { return error }
+        log("→ Device supply stopped after the interruption: \(error.localizedDescription)")
+        return RunInterruptedBeforeStartError(phase: "device supply")
     }
 }

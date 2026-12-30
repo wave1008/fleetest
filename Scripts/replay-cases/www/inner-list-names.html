@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inner list of names</title>
+<style>body{margin:0;font-size:18px}#out{position:sticky;top:0;margin:0;height:30px;background:#fff}#list{height:70vh;overflow:auto;border:1px solid #888}.flat #list{height:auto;overflow:visible}button{display:block;width:96%;height:64px;margin:6px;text-align:left}</style>
+<p id="out">out=-</p><div id="list"></div>
+<script>
+// ?ticking = 名前の後の秒数が動き続ける / ?parts = 各行に同じ名前の add と、id だけの欄 / ?flat = 一覧でなくページ自身を送る
+const mode = location.search.slice(1);
+if (mode === 'flat') document.documentElement.className = 'flat';
+const names = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliett', 'kilo', 'lima', 'mike', 'november', 'oscar', 'papa', 'quebec', 'romeo', 'sierra', 'tango'];
+let seconds = 0;
+function draw() {
+  seconds++;
+  [...list.children].forEach((b, i) => { b.textContent = mode === 'ticking' ? names[i] + ' ' + (seconds + i) + 's' : names[i]; });
+}
+if (mode === 'parts') names.forEach(n => {
+  const row = document.createElement('div');
+  row.innerHTML = `<span>${n}</span><button style="display:inline-block;width:30%;margin:6px">add</button><input id="qty_${n}" size="4">`;
+  row.children[1].onclick = () => { out.textContent = 'out=add ' + n; };
+  row.children[2].oninput = e => { out.textContent += ' qty ' + n + '=' + e.target.value; };
+  list.append(row);
+});
+else names.forEach(n => {
+  const b = document.createElement('button');
+  b.onclick = () => { out.textContent = 'out=' + n; };
+  list.append(b);
+});
+if (mode !== 'parts') draw();
+if (mode === 'ticking') setInterval(draw, 250);
+</script>

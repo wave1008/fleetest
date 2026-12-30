@@ -1,6 +1,17 @@
 // 条件判定(ifCanSelect / repeatWhileCanSelect)が使う割り込みの閉じ方の入口(`perform` を通らない経路)
 
 extension StepExecutor {
+    /// 閉じた割り込みの注記の文言(「A ×2, B」)。種類の違う割り込みを続けて閉じても、名前ごとの回数で言う
+    var interruptClosedSummary: String? {
+        guard !interruptClosedKeys.isEmpty else { return nil }
+        var order: [String] = []
+        for key in interruptClosedKeys where !order.contains(key) { order.append(key) }
+        return order.map { key in
+            let count = interruptClosedKeys.filter { $0 == key }.count
+            return count > 1 ? "\(key) ×\(count)" : key
+        }.joined(separator: ", ")
+    }
+
     /// `perform` を通らない条件判定(`ifCanSelect` / `repeatWhileCanSelect`)が
     /// **判定1回を1ステップとして**扱うための起点。呼ばないと直前のステップの回数を引き継ぎ、
     /// 上限に達していると1回も閉じられない
@@ -10,8 +21,10 @@ extension StepExecutor {
     public struct InterruptDismissal: Sendable {
         /// 検出セレクタの要約(ステップの注記に出す文言と同じもの)
         public let key: String
-        /// このスコープで閉じた回数(注記の ×N)。0 = 押す前に自分で消えた(木だけ新しい)
+        /// このスコープで閉じた回数。0 = 押す前に自分で消えた(木だけ新しい)
         public let count: Int
+        /// 注記に出す文言(perform 経路と同じ `interruptClosedSummary`。閉じていなければ key)
+        public let summary: String
         /// 整定を待って撮り直した木
         public let snapshot: SnapshotResponse
     }
@@ -31,7 +44,8 @@ extension StepExecutor {
             goneInterruptionKeys.contains($0.key) && $0.matchDetect(in: snapshot) != nil && $0.matchDetect(in: current) == nil
         })?.key else { return nil }
         current = (try? await untruncated(current, bypassingCache: driver.supportsCacheBypass)) ?? current
-        return InterruptDismissal(key: key, count: closed ? interruptDismissalTotal : 0, snapshot: current)
+        return InterruptDismissal(key: key, count: closed ? interruptDismissalTotal : 0,
+                                  summary: (closed ? interruptClosedSummary : nil) ?? key, snapshot: current)
     }
 
     /// 宣言された割り込みがこの木に写っていて、閉じるボタンもあるか(照合だけ。木は読まない・押さない)。
@@ -69,6 +83,26 @@ extension StepExecutor {
                 guard interruptDismissalTotal > before else { return }
             }
         } catch where DriverError.isNoReadableWindow(error) || DriverError.isRetryableStaleRef(error) {}
+    }
+
+    /// 置き換えの消去の後、**まだ1文字も送っていない間に**消した欄が木に無いとき、宣言された割り込みが覆っていれば閉じて、撃つ側の
+    /// ドライバで撮り直した木を返す(nil = 覆っていない・閉じられなかった)。打鍵を送った後には呼ばない(DR-136)。
+    /// `tree` = 撃つ側の最後の木。押すのは主ドライバなので、撃つ側が別(`actingIsPrimary` = false)なら主の木を読む
+    func treeAfterClosingInterruptionOverClearedField(_ tree: SnapshotResponse, actingDriver: any AppDriver, actingIsPrimary: Bool,
+                                                      phase: inout PhaseAccumulator) async throws -> SnapshotResponse? {
+        guard !interruptHandlers.isEmpty else { return nil }
+        var seen = actingIsPrimary ? tree : try await freshSnapshot(.afterOwnMove)
+        func covered() -> Bool { interruptHandlers.contains { $0.matchDetect(in: seen) != nil } }
+        guard covered() else { return nil }
+        let closedBefore = interruptDismissalTotal
+        // 続けて出る2枚目も閉じる。回数は宣言ごとの上限(InterruptDismissalLimit)が抑える
+        while true {
+            let before = interruptDismissalTotal
+            try await dismissInterruption(in: &seen, phase: &phase)
+            guard interruptDismissalTotal > before, covered() else { break }
+        }
+        guard interruptDismissalTotal > closedBefore || !covered() else { return nil }
+        return try await readActing(actingDriver, bypassingCache: actingDriver.supportsCacheBypass, phase: &phase)
     }
 
     /// 欄を指定しない入力(type / clearInput / pressEnter)の前に、宣言された割り込みを閉じる。欄を指定する手は対象の解決が

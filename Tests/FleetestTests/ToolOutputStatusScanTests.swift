@@ -84,8 +84,8 @@ final class ToolOutputStatusScanTests: XCTestCase {
     }
 
     // `adb(`/`rawAdb(` は `AndroidDriver` が Shell.Result を返す包み(MN-56.10 の掃討漏れ:
-    // `Shell.run` を直接呼ばない関数はこの包み越しに素の `.output` を読んでいても元の走査に映らなかった)
-    private static let shellCall = #"Shell\.run(Data)?\s*\(|\b(?:adb|rawAdb)\("#
+    // `Shell.run` を直接呼ばない関数はこの包み越しに素の `.output` を読んでいても元の走査に映らなかった)。期限つきの包みも同じ
+    private static let shellCall = #"Shell\.run(Data)?\s*\(|\b(?:adb|rawAdb|adbAnswering|adbProbe)\("#
     /// 素の出力の読み(`outputIfSucceeded` は語が続くので当たらない・`.data(` はメソッド呼び出しなので外す)
     private static let rawOutputRead = #"\.(output|data)\b(?!\s*\()"#
     private static let statusCheck = #"\.status\b|\bstatus\s*[!=]=|\(status,|\bstatus:"#
@@ -99,11 +99,8 @@ final class ToolOutputStatusScanTests: XCTestCase {
         "ServicesStubRelay.probeFromEmulator",
         // コマンドが `|| true` で終わる(status は常に 0)。出力は表示だけで判断に使わない
         "RemoteCommands.printDiskByIssuer",
-        // 起動の失敗の後の診断: 出力に「system_server が起動中」の目印の文字列があるときだけ文言を替える(無ければ従来の失敗)。
-        // 失敗の出力から確定値を作っていない
-        "AndroidBridge.startBridge",
-        // `dumpsys package` の失敗出力は `versionCode=(\d+)` に一致しないため、素通りせず nil(不明)に倒す
-        "AndroidBridge.installedBridgeVersionCode",
+        // `.output` を読むのは pid の表示だけで、`bridgeRunningVerdict`(終了コードを見る)が真のときに限る
+        "AndroidBridge.bridgeDoctorReport",
         // `adb forward` 系: 失敗の出力は UInt16 変換に失敗して throw する / 期待する
         // 「<serial> tcp:<port> tcp:<port>」の3トークン行形式に一致せず「対象なし」に倒す。
         // どちらも失敗の出力から確定値を作っていない

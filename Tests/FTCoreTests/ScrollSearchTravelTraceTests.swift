@@ -7,12 +7,12 @@ import XCTest
 final class ScrollSearchTravelTraceTests: XCTestCase {
 
     /// 読むたびに一覧の行が 50 ずつ上へ動く(`shift` = 読みの番号)。`sameIDs` が false なら行は毎回別の id・容器は id 無し(共通要素が無い)
-    private func screens(sameIDs: Bool, pinnedHeaders: Int = 0) -> [[ElementInfo]] {
+    private func screens(sameIDs: Bool, pinnedHeaders: Int = 0, rows: Int = 12) -> [[ElementInfo]] {
         (0..<30).map { shift in
             var elements = [ElementInfo(ref: 1, type: "collectionView", identifier: sameIDs ? "list" : nil, label: nil, value: nil,
                                         placeholder: nil, enabled: true,
                                         frame: FTRect(x: 0, y: 100, width: 400, height: 300), depth: 0, scrollable: true)]
-            for row in 0..<12 {
+            for row in 0..<rows {
                 let y = 100 + Double(row) * 50 - Double(shift) * 50
                 elements.append(ElementInfo(ref: 10 + row, type: "staticText",
                                             identifier: sameIDs ? "row_\(row)" : "row_\(shift)_\(row)",
@@ -132,7 +132,8 @@ final class ScrollSearchTravelTraceTests: XCTestCase {
 
     /// 飛び越しの無い探索の終端には `skips` も `containerSwitch` も無い(言えないときは欄ごと省く)
     func testSearchEndHasNoSkipFactsWhenNothingWasSkipped() async {
-        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: screens(sameIDs: true))
+        // 最後の読みまで一覧の終わりを越えない行数(越えると、通り過ぎた帯に行の無い空きが残り、飛び越しに数える)
+        let driver = FakeAppDriver(name: "d", log: CallLog(), snapshotElements: screens(sameIDs: true, rows: 40))
         var step = FlowStep(action: "scrollTo", locator: FlowLocator(id: "missing"), direction: "up", maxSwipes: 2)
         step.scrollFrame = FlowLocator(id: "list")
         let outcome = await StepExecutor(driver: driver, isAndroid: true, tunables: RunTunables(), uiFramework: .androidView).execute(step)

@@ -7,15 +7,18 @@ import Foundation
 enum RelativeUnits {
     /// 1. 基準の中にある、基準自身の文字は隣ではない(`isOwnText`)。ほかの子孫は残す
     ///    (`通知:rightSwitch` の基準がスイッチごと包む押せる行のことも、行の題名の `:below` で中の説明文を読むこともある)
-    /// 2. 裏に隠れた候補は最後(`isBehindTheAnchorsLayer`・`isUnderItsRow`・`isBackdrop`)
+    /// 2. 裏に隠れた候補は最後(`isBehindTheAnchorsLayer`・`isUnderItsRow`・`isBackdrop`)。`:left` / `:right` では基準の入れ物(`isHolder`)を見えている候補の後
     /// 3. 同じラベルの親子は1つと数え、先に並んだほうを残す(1番目に選ぶ要素は変えない)
-    static func arranged(_ ordered: [ElementInfo], anchor: ElementInfo, in pool: [ElementInfo], screen: FTRect?) -> [ElementInfo] {
+    static func arranged(_ ordered: [ElementInfo], anchor: ElementInfo, direction: FlowDirection, in pool: [ElementInfo], screen: FTRect?) -> [ElementInfo] {
         let others = ordered.filter { !isOwnText($0, of: anchor, in: pool) }
         let hidden = Set(others.filter {
             isBehindTheAnchorsLayer($0, anchor: anchor, candidates: others, in: pool, screen: screen) || isUnderItsRow($0, candidates: others, in: pool)
                 || isBackdrop($0, of: anchor, candidates: others, in: pool, screen: screen)
         }.map(\.ref))
-        let arranged = others.filter { !hidden.contains($0.ref) } + others.filter { hidden.contains($0.ref) }
+        let shown = others.filter { !hidden.contains($0.ref) }
+        let holders = direction == .left || direction == .right ? Set(shown.filter { isHolder($0, of: anchor, in: pool) }.map(\.ref)) : []
+        let arranged = shown.filter { !holders.contains($0.ref) } + shown.filter { holders.contains($0.ref) }
+            + others.filter { hidden.contains($0.ref) }
         var units: [ElementInfo] = []
         for candidate in arranged where !units.contains(where: {
             isSameUnitInside(candidate, of: $0, in: pool) || isSameUnitInside($0, of: candidate, in: pool)
@@ -58,6 +61,14 @@ enum RelativeUnits {
         guard (anchor.label ?? "").isEmpty, inner.type == "staticText" else { return false }
         let inside = LocatorResolver.scopeDescendants(of: anchor, in: pool).filter { $0.sentencePart != true && (!($0.label ?? "").isEmpty || $0.type != "other") }
         return inside.count == 1 && inside[0].ref == inner.ref
+    }
+
+    /// 基準の文字だけを中に持つ押せる部品(Compose の選択中の区分は `switch`(ラベル無し)と中の文字に分かれ、枠の中心が文字からずれる)= 隣ではなく基準自身。
+    /// **候補から除かず後ろへ回す**: 行ごと切り替わる部品(`switch` の中の文字「通知」)を `通知:rightSwitch` で指す書き方は、ほかに候補が無いので今までどおり選べる。
+    /// **`:above` / `:below` では回さない**: 文字が1つだけの行を `住所:above(.clickable)` で指す書き方が、隣の行へずれる。
+    /// **入力欄は入れ物に数えない**: 枠の中に見出しの文字だけを持つ欄を `メール:rightInput` で指す書き方が、次の欄へずれる
+    static func isHolder(_ candidate: ElementInfo, of anchor: ElementInfo, in pool: [ElementInfo]) -> Bool {
+        !FlowTypeAlias.matches("input", candidate) && candidate.type != "textView" && isOwnText(anchor, of: candidate, in: pool)
     }
 
     static func isSameUnitInside(_ inner: ElementInfo, of outer: ElementInfo, in pool: [ElementInfo]) -> Bool {

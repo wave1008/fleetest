@@ -534,6 +534,7 @@ public final class HybridFallbackDriver: AppDriver, AppProcessAnswering {
     }
     // ページに聞けるのは in-app だけ(押すのが XCUITest でも primary へ)
     public func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { await primary.pageFocus(request) }
+    public func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? { await active.webPageEdge(toward: finger, motionSeconds: motionSeconds) }
     public func semanticsOrder() async -> SemanticsOrderResponse? { await active.semanticsOrder() }
     // in-app の状態は primary(in-app)だけが答える(XCUITest 側は nil)
     public func inAppApplicationState() async -> String? { await primary.inAppApplicationState() }

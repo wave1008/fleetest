@@ -76,6 +76,15 @@ public enum ScrollSearchBudget {
         return min(1, max(travelRatio, strokeRatio, 0.01))
     }
 
+    /// 払いを容器の大きさへ縮めた後の重み = 縮める前の1本が使った予算を、進んだ距離で割って数える(`costPerPoint`)。縮めた払いが同じ
+    /// maxSwipes で縮める前と同じ距離まで届く(刻みの比の下限 0.5 を掛けると、画面全体の約 1/4 しか進まない低い一覧で末尾の行に届かない)。
+    /// 下限は送った軌跡の長さ(`stroke`)のうちタッチの遊びで欠けない分(`iosSlopShareLimit`)。揺れだけの払いで本数が際限なく増えない。
+    /// 本数の上限は `maxSwipes` × 縮める前に比べた長さ ÷ (軌跡 × 2/3)。固定の下限(0.25 等)を置くと、低い一覧で縮める前に届いた行へ届かなくなる(DR-263)
+    public static func weight(moved: Double, costPerPoint: Double, stroke: Double) -> Double {
+        let least = max(stroke, ScrollGeometry.minUsableDistance) * (1 - 1 / ScrollGeometry.iosSlopShareLimit)
+        return min(1, max(moved, least) * costPerPoint)
+    }
+
     /// 動いた払いの端数を貯め、1本ぶん貯まったら `attempt` を1つ戻す。`credit` は探索ごとに 0 から
     public static func attemptAfterMovedSwipe(attempt: Int, weight: Double, credit: inout Double) -> Int {
         credit += 1 - weight

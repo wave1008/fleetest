@@ -137,8 +137,7 @@ final class AndroidWebViewEdgeJumpGateTests: XCTestCase {
 
     // MARK: - 位置と大きさを持つページ(画面 100x100。後ろに書いた箱ほど手前)
 
-    /// `times` 回撃って、毎回動いた箱の id(動かなければ端 = edge / 言い切らない = none)を返す
-    private func jumps(_ boxes: String, pageRoom: Int = 0, toEnd: Bool = true, times: Int = 1, setup: String = "") throws -> [String] {
+    private func pageOf(_ boxes: String, pageRoom: Int, setup: String) throws -> JSContext {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("""
         function box(o) {
@@ -156,7 +155,7 @@ final class AndroidWebViewEdgeJumpGateTests: XCTestCase {
         var specs = \(boxes), all = specs.map(box);
         all.forEach(function (e, i) { e.parentElement = all.filter(function (p) { return p.id === specs[i].parent; })[0] || body; });
         var window = { innerWidth: 100, innerHeight: 100, visualViewport: { offsetTop: 0, offsetLeft: 0, width: 100, height: 100 },
-          getComputedStyle: function (e) { return { overflowY: e.overflow, overflowX: "visible", position: e.position, transform: e.transform, touchAction: e.touchAction || "auto", overscrollBehaviorY: e.keeps }; } };
+          getComputedStyle: function (e) { return { overflowY: e.overflow, overflowX: "visible", display: e.display, flexDirection: e.flexDirection, writingMode: e.writingMode, position: e.position, transform: e.transform, touchAction: e.touchAction || "auto", overscrollBehaviorY: e.keeps }; } };
         var document = { visibilityState: "visible", scrollingElement: root, documentElement: root, body: body,
           querySelectorAll: function () { return [root, body].concat(all); },
           elementFromPoint: function (x, y) {
@@ -166,6 +165,13 @@ final class AndroidWebViewEdgeJumpGateTests: XCTestCase {
             return body; } };
         \(setup)
         """)
+        XCTAssertNil(context.exception)
+        return context
+    }
+
+    /// `times` 回撃って、毎回動いた箱の id(動かなければ端 = edge / 言い切らない = none)を返す
+    private func jumps(_ boxes: String, pageRoom: Int = 0, toEnd: Bool = true, times: Int = 1, setup: String = "") throws -> [String] {
+        let context = try pageOf(boxes, pageRoom: pageRoom, setup: setup)
         let js = AndroidWebViewDOM.edgeJavaScript(axis: "v", toEnd: toEnd, visibleTabOnly: true)
         return try (0..<times).map { _ in
             context.evaluateScript("var before = [root].concat(all).map(function (e) { return e.scrollTop; });")
@@ -254,6 +260,224 @@ final class AndroidWebViewEdgeJumpGateTests: XCTestCase {
         XCTAssertEqual(try toTop(plain, setup: "all[0].tagName = 'CANVAS';"), ["none"])
         XCTAssertEqual(try toTop(plain, setup: "all[0].touchAction = 'none';"), ["none"])
         XCTAssertEqual(try toTop(plain, setup: "window.visualViewport.offsetTop = 30; window.visualViewport.height = 50;"), ["none"], "拡大中")
+    }
+
+    // MARK: - 払う前に聞く(`asksOnly`)
+
+    /// 聞いた答え。位置は1つも変わらないこと
+    private func asks(_ boxes: String, pageRoom: Int = 0, toEnd: Bool = false, setup: String = "") throws -> String? {
+        let context = try pageOf(boxes, pageRoom: pageRoom, setup: setup)
+        let places = "[root].concat(all).map(function (e) { return e.scrollTop; }).join()"
+        let before = context.evaluateScript(places)?.toString()
+        let reply = context.evaluateScript(AndroidWebViewDOM.edgeJavaScript(axis: "v", toEnd: toEnd, visibleTabOnly: true, asksOnly: true))?.toString()
+        XCTAssertNil(context.exception)
+        XCTAssertEqual(context.evaluateScript(places)?.toString(), before, "聞くだけで位置を変えた")
+        return reply?.split(separator: "@").first.map(String.init)
+    }
+
+    func testAskingSaysWhetherTheFingerMovesAnything() throws {
+        let rows = "{ id: \"rows\", l: 0, t: 0, w: 100, h: 400 }"
+        XCTAssertEqual(try asks("[\(rows)]", pageRoom: 300), "still", "長いページの先頭")
+        XCTAssertEqual(try asks("[\(rows)]", pageRoom: 300, toEnd: true), "moves")
+        XCTAssertEqual(try asks("[{ id: \"rows\", l: 0, t: -40, w: 100, h: 400 }]", pageRoom: 300, setup: "root.scrollTop = 40;"), "moves")
+        XCTAssertEqual(try asks("[{ id: \"text\", l: 0, t: 0, w: 100, h: 60 }]"), "still", "短いページ")
+        XCTAssertEqual(try asks("[{ id: \"text\", l: 0, t: 0, w: 100, h: 60 }]", toEnd: true), "none", "末尾の側は言い切らない")
+        let list = "{ id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500, at: AT }"
+        func inner(_ at: Int) -> String { "[" + list.replacingOccurrences(of: "AT", with: "\(at)") + "]" }
+        XCTAssertEqual(try asks(inner(200), pageRoom: 300), "inside", "ページは先頭でも、中の一覧がまだ動く")
+        XCTAssertEqual(try asks(inner(0), pageRoom: 300, setup: "root.scrollTop = 30;"), "outside", "中の一覧は先頭で、動くのはページ")
+        XCTAssertEqual(try asks(inner(0), pageRoom: 300), "still")
+        XCTAssertEqual(try asks(inner(200)), "inside")
+        let nested = "{ id: \"outer\", l: 0, t: 0, w: 100, h: 100, room: 300, at: 40 }, { id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500, at: 200, parent: \"outer\" }"
+        XCTAssertEqual(try asks("[\(nested)]"), "moves", "中央を含む枠が2つなら、どちらが動くかは言わない")
+        XCTAssertEqual(try asks(inner(0)), "still")
+    }
+
+    /// 末尾へ送る回: 送れるページが末尾に居るときだけ「端」。まだ動く物がある・ページに余地が無い・中を読めない・拡大中は言わない
+    func testThePageSaysItIsAtItsEndOnlyWhenItScrolledThere() throws {
+        let text = "[{ id: \"text\", l: 0, t: 0, w: 100, h: 60 }]", atEnd = "root.scrollTop = 300;"
+        XCTAssertEqual(try asks(text, pageRoom: 300, toEnd: true, setup: atEnd), "end")
+        XCTAssertEqual(try asks(text, pageRoom: 300, toEnd: true, setup: "root.scrollTop = 200;"), "moves")
+        XCTAssertEqual(try asks("[{ id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500 }]", pageRoom: 300, toEnd: true, setup: atEnd), "inside")
+        XCTAssertEqual(try asks("[{ id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500, at: 500 }]", pageRoom: 300, toEnd: true), "outside")
+        XCTAssertEqual(try asks(text, pageRoom: 300, toEnd: true, setup: atEnd + "all[0].tagName = 'IFRAME';"), "none")
+        XCTAssertEqual(try asks(text, pageRoom: 300, toEnd: true, setup: atEnd + "window.visualViewport.height = 50;"), "none")
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer("end"), .pageAtEnd)
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer("outside"), .canMoveOutside)
+    }
+
+    /// 答えに付ける位置は、ページと中央を含む枠のどれが動いても変わる
+    func testTheReplyCarriesThePositionsThatCanMove() throws {
+        let boxes = "[{ id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500, at: 200 }]"
+        let context = try pageOf(boxes, pageRoom: 300, setup: "")
+        let js = AndroidWebViewDOM.pageEdgeJavaScript(toEnd: false)
+        func ask() -> String { context.evaluateScript(js)?.toString() ?? "" }
+        let first = ask()
+        XCTAssertTrue(first.hasPrefix("inside@0,10,100,80|"), first)
+        XCTAssertEqual(ask(), first)
+        context.evaluateScript("all[0].scrollTop = 150;")
+        let moved = ask()
+        XCTAssertNotEqual(moved, first)
+        context.evaluateScript("root.scrollTop = 9;")
+        XCTAssertNotEqual(ask(), moved)
+        XCTAssertNil(context.exception)
+        // 画面と、はみ出しを隠す外側の箱で切る。px へ直す
+        let clipped = try pageOf("[{ id: \"hide\", l: 0, t: 20, w: 100, h: 60, overflow: \"hidden\" }, { id: \"list\", l: 0, t: 10, w: 100, h: 300, room: 500, parent: \"hide\" }]",
+                                 pageRoom: 300, setup: "window.devicePixelRatio = 3; root.scrollTop = 30;")
+        let outside = clipped.evaluateScript(js)?.toString() ?? ""
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer(outside), .canMoveOutside, outside)
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAreas(outside), [FTRect(x: 0, y: 60, width: 300, height: 180)])
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAreas("still|0,0"), [])
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAreas("inside@1,2|0"), [])
+    }
+
+    /// 動いている間の「まだ動く」を信じない(信じて払うと、着いた先頭でページを引っ張って再読み込みさせる)
+    func testAMovingPageIsAskedAgainUntilItStops() async {
+        func settled(_ replies: [String?], polls: Int = 100) async -> (String, asked: Int) {
+            var rest = Array(replies.dropFirst()), asked = 0, left = polls
+            let word = await AndroidWebViewDOM.settledPageReply(first: replies[0]!, pause: { moving in if moving { left -= 1 }; return left >= 0 },
+                                                                ask: { asked += 1; return rest.isEmpty ? nil : rest.removeFirst() })
+            return (String(word.prefix { $0 != "|" }), asked)
+        }
+        let coasting = await settled(["inside|0,300", "inside|0,120", "still|0,0", "inside|9,9"])
+        XCTAssertEqual(coasting.0, "still")
+        XCTAssertEqual(coasting.asked, 2, "端と答えたら聞き直さない")
+        let resting = await settled(["inside|0,300", "inside|0,300", "still|0,0"])
+        XCTAssertEqual(resting.0, "inside")
+        XCTAssertEqual(resting.asked, 1)
+        for word in ["still|0", "end|300", "none|0"] {
+            let answer = await settled([word, "inside|1"])
+            XCTAssertEqual(answer.asked, 0, word)
+        }
+        let endless = await settled(["moves|1", "moves|2", "moves|3", "moves|4"], polls: 2)
+        XCTAssertEqual(endless.0, "moves", "止まらないページは最後の答えを使う")
+        XCTAssertEqual(AndroidWebViewDOM.pageMotionProbeSeconds, 0.05)
+        // 待てる秒が尽きていても、最初の1回の確かめはする
+        let spent = await settled(["inside|0,9", "still|0,0"], polls: 0)
+        XCTAssertEqual(spent.0, "still")
+    }
+
+    /// 動くのが中央に無い枠だけなら分けて答える(中央を払うと、その枠でなくページを引っ張る)
+    func testAFrameOutsideTheCentreIsAnsweredApart() throws {
+        let boxes = "[{ id: \"head\", l: 0, t: 0, w: 100, h: 40 }, { id: \"below\", l: 0, t: 70, w: 100, h: 30, room: 500, at: 80 }]"
+        XCTAssertEqual(try asks(boxes, pageRoom: 300), "aside")
+        XCTAssertEqual(try asks(boxes, pageRoom: 300, setup: "root.scrollTop = 30;"), "moves")
+        // 動く枠の位置を全部付ける(中央の枠の箱では切らない)
+        func places(_ boxes: String) throws -> [FTRect] {
+            let reply = try pageOf(boxes, pageRoom: 300, setup: "").evaluateScript(AndroidWebViewDOM.pageEdgeJavaScript(toEnd: false))?.toString() ?? ""
+            XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer(reply), .canMoveAside, reply)
+            return AndroidWebViewDOM.pageEdgeAreas(reply)
+        }
+        let centre = "{ id: \"clip\", l: 0, t: 45, w: 100, h: 10, overflow: \"hidden\" }", below = "{ id: \"below\", l: 0, t: 70, w: 100, h: 30, room: 500, at: 80 }"
+        XCTAssertEqual(try places("[\(centre), \(below)]"), [FTRect(x: 0, y: 70, width: 100, height: 30)])
+        XCTAssertEqual(Set(try places("[\(centre), \(below), { id: \"above\", l: 0, t: 0, w: 100, h: 40, room: 500, at: 80 }]").map(\.y)), [0, 70])
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAreas("aside@0,0,1,1@0,x,1,1|3"), [], "読めない枠を黙って減らさない")
+    }
+
+    /// 中央の縦線に掛からず、いちばん大きくもない一覧だけが途中でも、先頭へ送る回はその枠を言う(言わないと既定の払いがページを引っ張る)
+    func testAMovedListBesideTheCentreIsAlwaysReported() throws {
+        func reply(_ boxes: String, toEnd: Bool = false, setup: String = "") throws -> String {
+            try pageOf(boxes, pageRoom: 0, setup: setup).evaluateScript(AndroidWebViewDOM.pageEdgeJavaScript(toEnd: toEnd))?.toString() ?? ""
+        }
+        func lists(_ left: Int, _ right: Int) -> String {
+            "[{ id: \"kou\", l: 0, t: 55, w: 52, h: 45, room: 500, at: \(left) }, { id: \"otsu\", l: 52, t: 55, w: 48, h: 45, room: 500, at: \(right) }]"
+        }
+        let rightOnly = try reply(lists(0, 80))
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer(rightOnly), .canMoveAside, rightOnly)
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAreas(rightOnly), [FTRect(x: 52, y: 55, width: 48, height: 45)])
+        XCTAssertEqual(Set(AndroidWebViewDOM.pageEdgeAreas(try reply(lists(80, 80))).map(\.x)), [0, 52], "両方途中なら両方")
+        // サイドバーだけが途中で、中央の本文は先頭
+        let side = "[{ id: \"side\", l: 0, t: 0, w: 30, h: 100, room: 500, at: 80 }, { id: \"main\", l: 30, t: 0, w: 70, h: 100, room: 500 }]"
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAreas(try reply(side)), [FTRect(x: 0, y: 0, width: 30, height: 100)])
+        // 脇の枠が動いている間は答えが変わる(変わらないと、惰性の途中を止まったと読む)
+        XCTAssertNotEqual(try reply(lists(0, 80)), try reply(lists(0, 60)))
+        XCTAssertEqual(try reply(lists(0, 80)), rightOnly)
+        // 末尾へ送る回は足さない
+        XCTAssertNotEqual(AndroidWebViewDOM.pageEdgeAnswer(try reply(lists(500, 80), toEnd: true)), .canMoveAside)
+        // 中央を払っても引っ張らない・払わないと動かない作り(拡大中・中央が IFRAME・引っ張りを切ったページ)は脇の枠を先にしない
+        for setup in ["window.visualViewport.offsetTop = 30; window.visualViewport.height = 50;", "all[1].tagName = 'IFRAME';",
+                      "all[1].keeps = 'contain';", "window.navigator = { userAgent: 'Chrome/146.0.0.0' }; root.keeps = 'contain';"] {
+            XCTAssertNotEqual(AndroidWebViewDOM.pageEdgeAnswer(try reply(side, setup: setup)), .canMoveAside, setup)
+        }
+        // 端送りはその枠を動かさず、もう動かないと答える(引っ張らない)
+        XCTAssertEqual(try jumps(lists(0, 80), pageRoom: 0, toEnd: false)[0], "edge")
+    }
+
+    /// 答えたとおりに端送りが動く(聞いた相手と動かす相手が割れない)
+    func testAskingAgreesWithTheEdgeJump() throws {
+        for (boxes, room) in [("[{ id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500, at: 200 }]", 300),
+                              ("[{ id: \"side\", l: 0, t: 0, w: 30, h: 100, room: 500, at: 9 }, { id: \"below\", l: 30, t: 70, w: 70, h: 30, room: 500, at: 80 }]", 0)] {
+            XCTAssertTrue(try ["moves", "inside", "aside"].contains(asks(boxes, pageRoom: room)), boxes)
+            XCTAssertFalse(try ["edge", "none"].contains(jumps(boxes, pageRoom: room, toEnd: false)[0]), boxes)
+        }
+    }
+
+    /// スクリプトが指で動かしうる作り・動いた跡のある作りは「動かない」と言わない(言うと、払えば届いた物を探さずに終える)
+    func testAskingDoesNotClaimTheTopWhenAScriptMayMoveIt() throws {
+        let text = "[{ id: \"text\", l: 0, t: 0, w: 100, h: 60 }]"
+        XCTAssertEqual(try asks(text, pageRoom: 300, setup: "all[0].touchAction = 'pan-x';"), "none")
+        XCTAssertEqual(try asks(text, pageRoom: 300, setup: "all[0].tagName = 'CANVAS';"), "none")
+        XCTAssertEqual(try asks(text, pageRoom: 300, setup: "all[0].tagName = 'IFRAME';"), "none")
+        XCTAssertEqual(try asks(text, pageRoom: 300, setup: "window.visualViewport.offsetTop = 30; window.visualViewport.height = 50;"), "none", "拡大中")
+        XCTAssertEqual(try asks("[{ id: \"custom\", l: 0, t: 0, w: 100, h: 60, overflow: \"hidden\", room: 500 }]", pageRoom: 300), "none", "隠れてはみ出す箱")
+        XCTAssertEqual(try asks("[{ id: \"custom\", l: 0, t: 20, w: 100, h: 60, overflow: \"hidden\" }, { id: \"moved\", l: 0, t: 5, w: 100, h: 75, parent: \"custom\" }]",
+                                pageRoom: 300), "none", "切り抜いた枠の上へ出た中身")
+        XCTAssertEqual(try asks("[{ id: \"up\", l: 0, t: -50, w: 100, h: 100 }]", pageRoom: 300), "none", "画面の上へ出た中身")
+        // 送りの向きが変わる枠: 裏返しは枠の末尾側が画面の上・逆積みは 0 が下端
+        let flipped = "[{ id: \"list\", l: 0, t: 0, w: 100, h: 100, room: 500, at: AT, flip: true }]"
+        XCTAssertEqual(try asks(flipped.replacingOccurrences(of: "AT", with: "0")), "inside")
+        XCTAssertEqual(try asks(flipped.replacingOccurrences(of: "AT", with: "500")), "still")
+        XCTAssertEqual(try asks("[{ id: \"chat\", l: 0, t: 0, w: 100, h: 100, room: 500 }]",
+                                setup: "all[0].display = 'flex'; all[0].flexDirection = 'column-reverse';"), "inside", "逆積みの 0 は下端")
+        XCTAssertEqual(try asks(text, pageRoom: 300, setup: "root.writingMode = 'vertical-rl';"), "none")
+    }
+
+    /// 画面の上の外に置いた「本文へ移動」は、送って出てくる物ではない。同じ位置の区画・行き先の無いリンクは言い切らない
+    func testASkipLinkAboveTheScreenIsNotContentToScrollTo() throws {
+        func reply(_ setup: String) throws -> String? {
+            try asks("[{ id: \"up\", l: 0, t: -40, w: 60, h: 30, position: \"absolute\" }, { id: \"text\", l: 0, t: 0, w: 100, h: 60 }]", pageRoom: 300, setup: setup)
+        }
+        func link(_ href: String) -> String {
+            "all[0].tagName = 'A'; all[0].getAttribute = function () { return '\(href)'; }; document.getElementById = function (id) { return id === 'text' ? all[1] : null; };"
+        }
+        XCTAssertEqual(try reply(link("#text")), "still")
+        XCTAssertEqual(try reply(link("#/next")), "none")
+        XCTAssertEqual(try reply(link("/next")), "none")
+        XCTAssertEqual(try reply(link("#text") + "all[0].position = 'static';"), "none")
+        XCTAssertEqual(try reply(""), "none", "1画面ずつ動かす区画が、ちょうど上の外に居る形")
+    }
+
+    /// 引っ張っても再読み込みにならないページは払う(引くと前の発言を足す作りは、払わないと届かない)。
+    /// Chrome 140 からは html の指定だけ、それより前は html の overflow が visible なら body の指定が効く
+    func testAPageThatIsNotReloadedByAPullIsSwiped() throws {
+        func reply(chrome: Int?, html: String = "auto", body: String = "auto", at: Int = 0) throws -> String? {
+            let agent = chrome.map { "window.navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 10; K) Chrome/\($0).0.0.0 Mobile Safari/537.36' };" } ?? ""
+            return try asks("[{ id: \"text\", l: 0, t: 0, w: 100, h: 60 }]", pageRoom: 300,
+                            setup: "\(agent) root.keeps = '\(html)'; body.keeps = '\(body)'; root.scrollTop = \(at);")
+        }
+        XCTAssertEqual(try reply(chrome: 149, html: "contain"), "none")
+        XCTAssertEqual(try reply(chrome: 149, html: "none"), "none")
+        XCTAssertEqual(try reply(chrome: 149), "still")
+        XCTAssertEqual(try reply(chrome: 149, body: "contain"), "still", "body の指定はページに効かない")
+        XCTAssertEqual(try reply(chrome: 139, body: "contain"), "none")
+        XCTAssertEqual(try reply(chrome: 139, html: "contain"), "still")
+        XCTAssertEqual(try reply(chrome: nil, html: "contain"), "still", "版が読めなければ払わない")
+        XCTAssertEqual(try reply(chrome: 149, html: "contain", at: 40), "moves")
+        // 画面の中央の枠が引っ張りを止める形も、ページは再読み込みにならない
+        let list = "[{ id: \"list\", l: 0, t: 10, w: 100, h: 80, room: 500, at: AT, keeps: true }]"
+        XCTAssertEqual(try asks(list.replacingOccurrences(of: "AT", with: "0"), pageRoom: 300), "none")
+        XCTAssertEqual(try asks(list.replacingOccurrences(of: "AT", with: "200"), pageRoom: 300), "inside")
+        XCTAssertEqual(try asks("[{ id: \"head\", l: 0, t: 0, w: 100, h: 40 }, { id: \"below\", l: 0, t: 70, w: 100, h: 30, room: 500, keeps: true }]", pageRoom: 300),
+                       "still", "中央に無い枠の指定は効かない")
+    }
+
+    func testOnlyACertainReplyBecomesAnAnswer() {
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer("moves"), .canMove)
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer("inside"), .canMoveInside)
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer("aside"), .canMoveAside)
+        XCTAssertEqual(AndroidWebViewDOM.pageEdgeAnswer("still"), .atEdge)
+        XCTAssertNil(AndroidWebViewDOM.pageEdgeAnswer("none"))
+        XCTAssertNil(AndroidWebViewDOM.pageEdgeAnswer("hidden"))
     }
 
     /// 答えない裏のタブに評価の締切を払わず、アドレス欄の値で表のタブを先に試す(`readFromTabs`・`AndroidPageInput` と同じ)

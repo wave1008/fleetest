@@ -93,6 +93,27 @@ enum ContainerRedirect {
         return moved
     }
 
+    /// 縦の払い直しの始点を、一覧の中ほどの見えている行へ移した軌跡(終点はそのまま)。移す材料が無ければ nil。
+    /// XCUITest の Compose の木は一覧の枠を画面全体(0,0 874x402)と申告し、上の固定領域を枠で除けないので、縁の近くの始点が見出しに落ちる。
+    /// 移すのは **枠が画面の端から端まで・始点に文字のある行が無い・中ほどには文字のある行がある** ときだけ
+    /// (文字の無い行は、窓の外へ出て id と枠だけ残った行のことがある)。手前に何が居るかは言わない
+    static func startingOnVisibleRow(_ path: FTSwipePath, container: ElementInfo, in snapshot: SnapshotResponse) -> FTSwipePath? {
+        let screen = snapshot.screen, f = container.frame, t = SnapshotDedupe.frameTolerance
+        guard path.fromX == path.toX, f.y <= screen.y + t, f.y + f.height >= screen.y + screen.height - t else { return nil }
+        let inside = LocatorResolver.descendants(of: container, in: snapshot.elements)
+        func rowShown(_ y: Double) -> Bool {
+            inside.contains {
+                AmbiguousMatch.isPressable($0) && !($0.label ?? "").isEmpty && $0.frame.containsClosed(x: path.fromX, y: y)
+            }
+        }
+        let middle = screen.y + screen.height / 2
+        guard (path.toY - path.fromY) * (path.toY - middle) > 0, abs(path.toY - middle) >= ScrollGeometry.minimumDragDistance,
+              !rowShown(path.fromY), rowShown(middle) else { return nil }
+        var moved = path
+        moved.fromY = middle
+        return moved
+    }
+
     private static func candidate(in snapshot: SnapshotResponse, step: FlowStep, vertical: Bool, alreadyTried: Bool,
                                   liftedModal: Bool, onlySole: Bool, isAndroid: Bool) -> ElementInfo? {
         guard !alreadyTried, !liftedModal, step.scrollFrame == nil, step.scrollFrameRect == nil,

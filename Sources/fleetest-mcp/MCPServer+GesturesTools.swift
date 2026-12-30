@@ -213,6 +213,7 @@ extension MCPServer {
             throw MCPError("orientation must be \"portrait\" or \"landscape\"")
         }
         let rotateDriver = try await driver(args)
+        forgetScreenSize(args: args)
         let settled = try await sendingStep("rotateTo .\(orientation.rawValue)", args: args, mayPrepareLaunch: true) { try await rotateDriver.rotate(to: orientation) }
         var rotateStep = FlowStep(action: "rotateTo")
         rotateStep.direction = settled.rawValue
@@ -221,8 +222,7 @@ extension MCPServer {
         // **アプリの窓で確かめられなかった回し**(アプリが止まっている・前面にいない): 端末は回したが、アプリの UI が従ったかは
         // 言えない。背面・停止中のアプリの木は読みに行かない(DSL の rotateTo と同じ)。DSL と同じ事実(ランナーの理由)を言う
         if let unconfirmed = rotateDriver.consumeRotationUnconfirmed() {
-            lastSnapshots[Self.sessionKey(args)] = nil  // 回転前の木と画面の控えを残さない(座標の判定が古い向きで引く)
-            knownScreens[Self.sessionKey(args)] = nil
+            lastSnapshots[Self.sessionKey(args)] = nil  // 回転前の木を残さない
             return text("Rotated the device to \(settled.rawValue), but " + unconfirmed + ". No tree was read —"
                 + " launch the app (ft_launch) and take an ft_snapshot to see how its screen looks in \(settled.rawValue)"
                 + " (it stays that way until you ft_rotate it back)")
@@ -577,6 +577,8 @@ extension MCPServer {
                     + " (to go back as well, call ft_navigate back again)"
             } else if BackEffect.shouldWarn(before: before, afterObservations: observations) {
                 backIneffectiveNote = ". note: " + BackEffect.note(advice: BackEffect.mcpAdvice)
+                    + (FrontModalWatch.stillInFront(before: before, after: observations.last, isAndroid: isAndroidBack)
+                        .map { " — \($0.describe) was in front when back was sent; close it first" } ?? "")
             }
         }
         // **「画面が変わった」と断言しない**: iOS の back は
@@ -713,7 +715,7 @@ extension MCPServer {
                 let after = try await freshSnapshot(pickerDriver, args: args).elements
                 if !PickerValueMatch.siblingWheelChanges(before: before, after: after, target: element.frame).isEmpty {
                     let report = try await PickerCarryRepair.run(
-                        before: before, after: after, target: element.frame,
+                        before: before, after: after, target: element.frame, targetCrossedEnd: outcome.crossedEnd,
                         read: { try await freshSnapshot(pickerDriver, args: args).elements },
                         set: { wheel, value in
                             _ = try await pickerDriver.setPickerValue(ref: nativeRef(wheel.ref, args: args), frame: wheel.frame,

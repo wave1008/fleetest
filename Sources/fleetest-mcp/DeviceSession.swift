@@ -66,6 +66,9 @@ struct DeviceSession {
     /// (`coordinateScreen`)—— 生読みで採り、世代(`lastSnapshot` / `refGenerations`)は作らない。
     /// 作ると settle-lite の「操作前の木」がこの読みになり、呼び手が撮っていない木を基準に待つ
     var knownScreen: FTRect?
+    /// 直近の木より後に画面の大きさが変わりうる手(回転・開閉)を送ったか、控え(`knownScreen`)を新しく読んだ。立っている間は木の screen を使わない
+    /// (`forgetScreenSize`)。木を採る(`adoptSnapshot`)と下りる
+    var screenNewerThanTree = false
     /// scroll_to の空打ちゲート用 uiFramework。**成功だけ**記憶する —
     /// 失敗(nil)を覚えると、suspend 中の1回のタイムアウトで判定がセッション全体に固定される。
     /// **判定したアプリの bundleID と組で持つ** —— 同じ端末で別のアプリへ替えた後に前のアプリの判定を使うと、

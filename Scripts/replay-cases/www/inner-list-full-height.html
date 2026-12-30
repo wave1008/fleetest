@@ -1,0 +1,18 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>inner list</title></head>
+<body style="margin:0;height:100vh;overflow:hidden;font-size:18px"><h1 style="margin:0;height:60px;font-size:20px">見出し</h1><div id="host"></div>
+<script>
+  // ?shadow = 一覧を開いた影の木の中に置く。?own = 送りを touchmove で自前に作る(ページに聞いても位置が分からない形)
+  const kind = location.search.slice(1), root = kind.startsWith("shadow") ? host.attachShadow({ mode: "open" }) : host;
+  const rows = Array.from({ length: 60 }, (_, i) => `<p style="margin:0;height:50px">row ${String(i).padStart(2, "0")}</p>`).join("");
+  const own = kind.startsWith("own");
+  root.innerHTML = `<div id="list" style="height:calc(100vh - 60px);overflow:${own ? "hidden" : "auto"}"><div id="rows">${rows}</div></div>`;
+  if (own) {
+    const list = root.querySelector("#list"), inner = root.querySelector("#rows"); let at = 0, from = 0;
+    list.addEventListener("touchstart", (e) => { from = e.touches[0].clientY; }, { passive: true });
+    list.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      const y = e.touches[0].clientY; at = Math.max(list.clientHeight - inner.offsetHeight, Math.min(0, at + y - from)); from = y;
+      inner.style.transform = `translateY(${at}px)`;
+    }, { passive: false });
+  }
+</script></body></html>

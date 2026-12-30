@@ -48,6 +48,24 @@ extension TapTargetGeometry {
         return clippedEdgeRecoveryDirection(for: frame, container: container, vertical: vertical) != nil
     }
 
+    /// 探索軸で `viewport` より大きい(= `isClippedByViewport` が寄せから外す)対象が、押す側の床(`thinVisibleSliver`)に届かない厚みしか
+    /// 見えていないか。丸ごとは収まらなくても、送れば押せる厚みは出る(高さ 47pt の一覧の 48pt の行が 6pt だけ見えた所で止まり、押す側が断った)。
+    /// 直交する向きで薄いだけなら false(探索軸の送りでは増えない)。**探索軸で `viewport` と全く重ならない対象も true**(2〜3 行外の行で
+    /// 止まり、scrollTo が描かれていない行で通った = E2E-CMP の横向き・高さ 48 の一覧の 56 の行)
+    static func isThinSliverOfOversizedTarget(_ element: ElementInfo, viewport: FTRect, vertical: Bool, in elements: [ElementInfo],
+                                              inferring: Bool, scale: Double) -> Bool {
+        let f = element.frame
+        guard vertical ? f.height > viewport.height : f.width > viewport.width else { return false }
+        let along = vertical ? min(f.y + f.height, viewport.y + viewport.height) - max(f.y, viewport.y)
+            : min(f.x + f.width, viewport.x + viewport.width) - max(f.x, viewport.x)
+        let across = vertical ? min(f.x + f.width, viewport.x + viewport.width) - max(f.x, viewport.x)
+            : min(f.y + f.height, viewport.y + viewport.height) - max(f.y, viewport.y)
+        if along <= 0 { return across > 0 }
+        guard let thin = thinVisibleSliver(for: element, in: elements, inferring: inferring, scale: scale),
+              let visible = ScrollGeometry.intersection(f, viewport) else { return false }
+        return (vertical ? visible.height : visible.width) < thin.floor
+    }
+
     /// スクロール探索の「見つかった」ゲートの画面外判定(`offscreenScrollGateCentre`)に、**縦の探索で横にだけ画面からはみ出し、
     /// tap が見えている部分を押せる対象を外と言わない**例外を重ねる。押せるかは tap と同じ物差し(`visibleTapRect` = 包む容器との重なりが床以上)
     /// と、画面との重なりが床以上の両方で見る(画面だけで測ると、容器の外で画面に入っただけの対象を見つかったにし、tap は中心 = 画面の外を撃つ)。

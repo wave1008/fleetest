@@ -434,7 +434,15 @@ public extension AndroidWebViewDOM {
     /// 出ないので、余地だけでは分からない)
     /// 先頭へは負の値を入れる(逆向きに積む枠は終わりの側が 0 で先頭が負。普通の枠は 0 で止まる)。
     /// 枠か祖先が裏返し(scaleY(-1) 等)なら、画面での向きと逆へ動くので始まりと終わりを入れ替える
-    static func edgeJavaScript(axis: String, toEnd: Bool, visibleTabOnly: Bool) -> String {
+    /// `asksOnly` = 位置を変えずに聞く(縦だけ)。答え = hidden / moves(画面の中央を払えば動く)/ inside(moves のうち、中央を含む枠がただ1つでその枠自身が動く)/ aside(動くのは中央の外の枠だけ)/ outside(中央を含む枠はただ1つで、もう動かない。動くのは外側のページ)/ still(先頭へ送る回だけ: 払っても動く物が無い)/ end(末尾へ送る回だけ: 送れるページが末尾に着いている)/ none(言えない)。
+    /// inside・outside・aside には、その枠の見えている部分を `@左,上,幅,高さ`(px)で付ける(aside は動く枠の全部。木のどの枠かをホストが確かめる)。
+    /// 引っ張っても再読み込みにならないページ(`overscroll-behavior-y: contain / none`。画面の中央の枠がそこで止める形も)には still と答えない = 払っても失う物が無く、
+    /// 引くと前の発言を足す作りでは払わないと届かない。ページに効くのは Chrome 140 から `html` の指定だけで、
+    /// それより前は `html` の overflow が visible なら `body` の指定(Chromium の `PropagateOverscrollBehaviorFromRoot`)
+    /// 動かす相手の選び方は端送りと同じ式 = moves・inside・aside と答えた回の端送りは、その相手を動かす。例外は先頭へ送る回の aside: 見えていて動く枠を
+    /// 全部言う(中央の縦線に掛からない枠だけが途中に居ると none になり、既定の払いがページを引っ張って再読み込みさせた)。端送りはその枠を動かさず
+    /// 「もう動かない」と答えるだけ。末尾へ送る回は引っ張りが無く、足すと枠を選べない赤(`heldByAreas`)が増えるだけなので足さない
+    static func edgeJavaScript(axis: String, toEnd: Bool, visibleTabOnly: Bool, asksOnly: Bool = false) -> String {
         """
         (function(){
           var axis = "\(axis)", toEnd = \(toEnd);
@@ -520,24 +528,104 @@ public extension AndroidWebViewDOM {
           } else {
             targets = chain.concat(shown.slice(0, 1), column);
           }
-          function nothingMoves(){
-            var all = document.querySelectorAll("*"), at = under[0];
+          function fingerIsFree(all){
+            var at = under[0];
             if (all.length > 2000 || !at || /^(CANVAS|EMBED|OBJECT|VIDEO)$/.test(at.tagName) || unreadable(at) || pans()) return false;
-            if (under.some(function(e){ return !/^(auto|manipulation)?$/.test(window.getComputedStyle(e).touchAction || ""); })) return false;
+            return !under.some(function(e){ return !/^(auto|manipulation)?$/.test(window.getComputedStyle(e).touchAction || ""); });
+          }
+          function nothingMoves(){
+            var all = document.querySelectorAll("*");
+            if (!fingerIsFree(all)) return false;
             return !Array.prototype.slice.call(all).concat(under).some(function(e){
               var r = e.getBoundingClientRect();
               return room(e) > 4 || (r.width > 0 && r.height > 0 && (r.top < -1 || r.bottom > window.innerHeight + 1));
             });
           }
-          if (\(visibleTabOnly) && axis === "v" && !toEnd && nothingMoves()) return "0|0";
-          if (targets.length === 0) return "none";
           function offset(e){ return axis === "v" ? e.scrollTop : e.scrollLeft; }
-          function jump(e){
-            var before = offset(e), end = toEnd;
+          function endOf(e){
+            var end = toEnd;
             for (var p = e; p; p = p.assignedSlot || p.parentElement || (p.getRootNode && p.getRootNode().host)) {
               var m = (window.getComputedStyle(p).transform || "").replace(/^[^(]*\\(/, "").split(",").map(parseFloat);
               if ((m.length === 16 ? m[axis === "v" ? 5 : 0] : m[axis === "v" ? 3 : 0]) < 0) end = !end;
             }
+            return end;
+          }
+          if (\(asksOnly)) {
+            if (axis !== "v") return "none";
+            var known = [page].concat(frames);
+            if (known.some(function(e){ return !/^(horizontal-tb)?$/.test(window.getComputedStyle(e).writingMode || ""); })) return "none";
+            function stacksBack(e){
+              var s = window.getComputedStyle(e);
+              return e !== page && /flex$/.test(s.display || "")
+                && (/^column-reverse/.test(s.flexDirection || "") || (/^row/.test(s.flexDirection || "") && s.flexWrap === "wrap-reverse"));
+            }
+            function moves(e){
+              var at = offset(e);
+              if (at < 0 || stacksBack(e)) at += room(e);
+              return endOf(e) ? room(e) - at >= 2 : at >= 2;
+            }
+            function jumpsInPage(e){
+              for (; e; e = e.parentElement) {
+                if (e.tagName !== "A" || !/^(absolute|fixed)$/.test(window.getComputedStyle(e).position)) continue;
+                var to = /^#(.+)$/.exec(e.getAttribute("href") || "");
+                return !!to && !!document.getElementById(to[1]);
+              }
+              return false;
+            }
+            function pullKeepsThePage(){
+              var root = document.documentElement, style = window.getComputedStyle(root);
+              var version = /Chrome\\/(\\d+)/.exec((window.navigator && window.navigator.userAgent) || "");
+              if (!version) return false;
+              var plain = style.overflowX === "visible" && style.overflowY === "visible";
+              var holder = +version[1] < 140 && plain && document.body ? document.body : root;
+              return /contain|none/.test(window.getComputedStyle(holder).overscrollBehaviorY || "");
+            }
+            function nothingAbove(){
+              var all = Array.prototype.slice.call(document.querySelectorAll("*"));
+              if (!fingerIsFree(all)) return false;
+              all = all.concat(under);
+              var pageHolds = room(page) > 4 && pageScrolls();
+              var clips = all.filter(function(e){
+                return e !== document.documentElement && e !== document.body && known.indexOf(e) < 0
+                  && /^(hidden|clip)$/.test(overflowOf(e)) && e.clientWidth >= 2 && e.clientHeight >= 2;
+              });
+              return !all.some(function(e){
+                if (e === page || e === document.documentElement || (e === document.body && !bodyScrollsItself())) return false;
+                var r = e.getBoundingClientRect(), drawn = r.width > 0 && r.height > 0;
+                if (drawn && r.bottom <= 0 && jumpsInPage(e)) return false;
+                if (drawn && r.top < -1) return true;
+                if (drawn && clips.some(function(c){ return c !== e && c.contains(e) && r.top < c.getBoundingClientRect().top - 1; })) return true;
+                var held = pageHolds || frames.some(function(f){ return f !== e && f.contains(e); });
+                if (drawn && !held && r.bottom > window.innerHeight + 1) return true;
+                if (known.indexOf(e) >= 0 || e.clientWidth < 2 || e.clientHeight < 2) return false;
+                return room(e) > 4 && !(held && overflowOf(e) === "visible");
+              });
+            }
+            function placeOf(e){
+              var r = e.getBoundingClientRect(), l = Math.max(r.left, 0), t = Math.max(r.top, 0);
+              var right = Math.min(r.right, window.innerWidth), bottom = Math.min(r.bottom, window.innerHeight);
+              for (var p = e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host); p; p = p.assignedSlot || p.parentElement || (p.getRootNode && p.getRootNode().host)) {
+                if (p === document.body || p === document.documentElement || overflowOf(p) === "visible") continue;
+                var c = p.getBoundingClientRect();
+                l = Math.max(l, c.left); t = Math.max(t, c.top); right = Math.min(right, c.right); bottom = Math.min(bottom, c.bottom);
+              }
+              var zoom = (window.devicePixelRatio || 1) * ((window.visualViewport && window.visualViewport.scale) || 1);
+              return "@" + [l, t, right - l, bottom - t].map(function(n){ return Math.round(n * zoom); }).join();
+            }
+            if (chain.length === 1 && targets.indexOf(chain[0]) >= 0 && moves(chain[0])) return "inside" + placeOf(chain[0]);
+            if (chain.length === 1 && stop < 0 && targets.indexOf(chain[0]) >= 0 && targets.indexOf(page) >= 0 && moves(page)) return "outside" + placeOf(chain[0]);
+            if (targets.some(function(e){ return (e === page || chain.indexOf(e) >= 0) && moves(e); })) return "moves";
+            var wouldPull = !toEnd && !layer && stop < 0 && !pullKeepsThePage() && !pans() && !mainIsFrame(under);
+            var offered = wouldPull ? targets.concat(shown) : targets;
+            var beside = offered.filter(function(e, i){ return offered.indexOf(e) === i && moves(e); });
+            if (beside.length > 0) return "aside" + beside.map(placeOf).join("") + "|" + beside.map(offset).join();
+            if (toEnd && room(page) > 4 && pageScrolls() && stop < 0 && !pans() && !mainIsFrame(under)) return "end";
+            return !toEnd && !known.some(moves) && stop < 0 && !pullKeepsThePage() && nothingAbove() ? "still" : "none";
+          }
+          if (\(visibleTabOnly) && axis === "v" && !toEnd && nothingMoves()) return "0|0";
+          if (targets.length === 0) return "none";
+          function jump(e){
+            var before = offset(e), end = endOf(e);
             var to = end ? room(e) : -room(e);
             if (axis === "v") { e.scrollTop = to; } else { e.scrollLeft = to; }
             return { moved: Math.abs(offset(e) - before) > 1, reply: before + "|" + offset(e) };
@@ -552,6 +640,84 @@ public extension AndroidWebViewDOM {
           return first.reply;
         })()
         """
+    }
+
+    /// 答えと、画面の中央を含む枠とページの位置。`<答え>|<位置の並び>`。`aside` は脇の枠の位置も載せる(載せないと、脇の一覧が惰性で動く間を
+    /// 止まったと読んで払い、着いた頃には先頭に居て、ページを引っ張って再読み込みさせる。`settledPageReply`)
+    static func pageEdgeJavaScript(toEnd: Bool) -> String {
+        """
+        (function(){
+          var reply = \(edgeJavaScript(axis: "v", toEnd: toEnd, visibleTabOnly: true, asksOnly: true));
+          var x = window.innerWidth / 2, y = window.innerHeight / 2, e = document.elementFromPoint(x, y);
+          var at = [(document.scrollingElement || document.documentElement).scrollTop];
+          while (e && e.shadowRoot) { var i = e.shadowRoot.elementFromPoint(x, y); if (!i || i === e) break; e = i; }
+          for (; e; e = e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host)) at.push(e.scrollTop);
+          return reply + "|" + at.join();
+        })()
+        """
+    }
+
+    /// 止まったかを聞き直す間隔(秒)。60fps で3コマ
+    static let pageMotionProbeSeconds: Double = 0.05
+
+    /// まだ動くと答えた回は、位置が2回続けて同じになるまで聞き直す。惰性で動いている間の「まだ動く」で払うと、指が着く頃には先頭に
+    /// 着いていて、ページを引っ張って再読み込みさせる。`pause` の引数 = 動いているのを1度でも見たか(false = 最初の確かめ)
+    static func settledPageReply(first: String, pause: (_ moving: Bool) async -> Bool, ask: () async -> String?) async -> String {
+        func mayMove(_ reply: String) -> Bool { ["moves", "inside", "aside", "outside"].contains(pageEdgeWord(reply)) }
+        var last = first, moving = false
+        while mayMove(last), await pause(moving), let again = await ask(), again != last { last = again; moving = true }
+        return last
+    }
+
+    private static func pageEdgeWord(_ reply: String) -> String { String(reply.prefix { $0 != "|" && $0 != "@" }) }
+
+    /// `@左,上,幅,高さ` の並び。1つでも読めなければ空(動く枠が減って見えると、選ぶ相手を取り違える)
+    static func pageEdgeAreas(_ reply: String) -> [FTRect] {
+        let places = reply.prefix(while: { $0 != "|" }).split(separator: "@").dropFirst()
+        let areas = places.compactMap { place -> FTRect? in
+            let numbers = place.split(separator: ",").compactMap { Double($0) }
+            return numbers.count == 4 ? FTRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]) : nil
+        }
+        return areas.count == places.count ? areas : []
+    }
+
+    /// 払う前に、前面のタブへ「`finger` へ払って動く物があるか」を聞く(位置は変えない)。nil = 答えられない・言い切れない
+    static func pageEdge(serial: String, packageID: String, route: Route, finger: FTSwipeDirection, motionSeconds: Double, urlBarValue: String?,
+                         adb: (_ args: [String]) throws -> String) async -> WebPageEdgeReply? {
+        guard case .browser = route, finger == .up || finger == .down else { return nil }
+        let javaScript = pageEdgeJavaScript(toEnd: finger == .up)
+        return await withRankedTabs(serial: serial, packageID: packageID, route: route, webViewLabel: nil, urlBarValue: urlBarValue, adb: adb) { tabs in
+            for webSocket in tabs {
+                guard await evaluate(webSocket: webSocket, javaScript: livenessJavaScript, timeout: livenessTimeout) != nil,
+                      let value = await evaluate(webSocket: webSocket, javaScript: javaScript), !value.hasPrefix("hidden") else { continue }
+                let clock = ContinuousClock()
+                var movingSince: ContinuousClock.Instant?
+                let last = await settledPageReply(first: value, pause: { moving in
+                    if moving {
+                        let since = movingSince ?? clock.now
+                        movingSince = since
+                        guard clock.now - since < .seconds(motionSeconds) else { return false }
+                    }
+                    try? await Task.sleep(for: .seconds(pageMotionProbeSeconds))
+                    return true
+                }, ask: { await evaluate(webSocket: webSocket, javaScript: javaScript) })
+                return WebPageEdgeReply(answer: pageEdgeAnswer(last), areas: pageEdgeAreas(last),
+                                        motionSeconds: movingSince.map { (clock.now - $0) / .seconds(1) } ?? 0)
+            }
+            return nil
+        }
+    }
+
+    static func pageEdgeAnswer(_ reply: String) -> WebPageEdgeAnswer? {
+        switch pageEdgeWord(reply) {
+        case "moves": return .canMove
+        case "inside": return .canMoveInside
+        case "aside": return .canMoveAside
+        case "outside": return .canMoveOutside
+        case "still": return .atEdge
+        case "end": return .pageAtEnd
+        default: return nil
+        }
     }
 
     /// CDP で端へ飛ばした結果。`.jumped(moved: false)` = **もう端に着いていた**

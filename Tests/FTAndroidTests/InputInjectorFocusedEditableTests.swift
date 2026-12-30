@@ -18,7 +18,7 @@ final class InputInjectorFocusedEditableTests: XCTestCase {
 
     func testFindFocusResultIsRefreshedBeforeItIsTrusted() throws {
         let text = try source()
-        guard let start = text.range(of: "private static AccessibilityNodeInfo focusedEditable("),
+        guard let start = text.range(of: "static AccessibilityNodeInfo focusedEditable("),
               let end = text[start.upperBound...].range(of: "\n    /**") else {
             return XCTFail("focusedEditable が見つからない(改名したら走査も直す)")
         }

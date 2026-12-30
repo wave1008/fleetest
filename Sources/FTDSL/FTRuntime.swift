@@ -1112,7 +1112,8 @@ public final class FTDriveCore {
         // 指紋で掴んだが書き戻せなかった回(注記 heal-fingerprint-match)は .passed のまま来る = 元のロケータは一致していない
         trackIDResolution(step: step, status: status, description: description,
                           behindModal: outcome?.notes.contains(.absenceBehindModal) == true,
-                          resolvedByFingerprint: outcome?.notes.contains(.healFingerprintMatch) == true)
+                          resolvedByFingerprint: outcome?.notes.contains(.healFingerprintMatch) == true,
+                          absenceMatched: outcome?.absenceMatchedLocators ?? [])
         trackCheckedObservation(step: step, status: status, outcome: outcome,
                                 selectorText: selectorText, description: description)
 

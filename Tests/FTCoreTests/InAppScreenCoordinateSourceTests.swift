@@ -47,7 +47,8 @@ final class InAppScreenCoordinateSourceTests: XCTestCase {
     /// ref 付きの type / clear の焦点のタップは、欄の載っている窓へ
     func testTypeAndClearTapTheWindowOfTheField() throws {
         let code = try Self.source("InAppBridge.swift")
-        XCTAssertEqual(code.components(separatedBy: "?? self.nodeWindow(ref: ref) ?? window, point)").count - 1, 2)
+        XCTAssertEqual(code.components(separatedBy: "try self.focusTapWindow(ref: ref, at: point, fallback: window,").count - 1, 2)
+        XCTAssertTrue(code.contains("return nodeWindow(ref: ref) ?? fallback"))
     }
 
     /// 秒数を持つジェスチャは、その秒数を待ちの予算へ渡す(渡さないと実行中に 504「実行していない」)

@@ -45,11 +45,12 @@ extension StepExecutor {
         gestureDeliveredThisStep = false
         actsOnFallbackTreeThisStep = false
         noteCodesThisStep = []
+        realTouchElsewhereThisStep = nil
         otherFieldWatch = OtherFieldLoss.Watch()
         nestedSwitchRefThisStep = nil
         undeliveredRetryThisStep = nil
         scrollFrameViaXCUITestTreeThisStep = nil
-        liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil
+        liftedModalFramesThisStep = nil; liftedContainerFrameThisStep = nil; webPageMotionSecondsThisStep = 0
         rendererAsksThisStep = [:]; touchLandsAskedThisStep = nil
         absenceReadWhileStoppedThisStep = nil
         landedOnForeignAppThisStep = nil; searchReportedAppGoneThisStep = false
@@ -65,7 +66,7 @@ extension StepExecutor {
         classifierFailureThisStep = nil
         imageMatchesThisStep = nil
         ambiguousMatchCountThisStep = nil
-        ambiguousMatchReplacedThisStep = false
+        ambiguousMatchReplacedThisStep = false; absenceMatchedLocatorsThisStep = []
         frontPressableNotRefusedThisStep = nil
         keyboardClosedBeforeSwipe = nil
         namedScrollFrameThisStep = NamedScrollFrame(step)
@@ -141,6 +142,8 @@ extension StepExecutor {
                     }
                 }
                 if outcome.status.isSuccess { await noteCoverOpenedBySwipe(action: action) }
+                // XCUITest ランナーは自分で読み返し、続く欄へ移った事実を応答の注記の文だけで返す(in-app の回は読み返したホストが立てる)
+                if outcome.driverFallback?.contains(TypeReadback.carriedOnNote) == true { noteCodesThisStep.insert(.typeCarriedToNextFields) }
                 // 止めたまま(Android)の `select` は前面の別アプリの木で空を返す = 「無い」で通る側。注記は検証と同じ
                 // **何も見つけなかった select だけ**(`outcome.selectNotFound`。実際の欄を読んで確かめたものには付けない)
                 if action == "select", outcome.selectNotFound, appUnderTestStopped,
@@ -239,7 +242,8 @@ extension StepExecutor {
                                    scrollSwipes: scrollSwipesThisStep, slowDrags: slowDragsThisStep, reverseSweep: reverseSweepSpentThisStep,
                                    failureKind: failureKind(for: status),
                                    evidenceImage: failureEvidenceImage(status),
-                                   evidenceSource: failureEvidenceSource(status))
+                                   evidenceSource: failureEvidenceSource(status),
+                                   absenceMatchedLocators: absenceMatchedLocatorsThisStep)
             }
             return StepOutcome(status: .skipped("step has neither an action nor an assertion"))
         } catch let thrown {

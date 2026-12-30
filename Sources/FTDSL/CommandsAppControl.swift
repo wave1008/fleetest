@@ -404,8 +404,10 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
     let observer = core.driver
     let executor = core.executor
     var observedNote: StepNote?
+    var frontNamed: String?
     var backGate: BackGestureGate?
     core.performCustom(description: "back", command: "back", file: file, line: line, note: { observedNote },
+                       noteText: { frontNamed.flatMap { front in observedNote.map { "\($0.text) / \(front)" } } },
                        trace: { backGate?.firedFacts.traceFacts.map { [StepTraceEntry(stage: StepTraceStage.backFired.rawValue, facts: $0)] } ?? [] }) {
         // 動いていない対象アプリへの back は撃たない(notRunningAppBackRefusal)
         if let refusal = await notRunningAppBackRefusal(core: core) { throw refusal }
@@ -455,6 +457,7 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
         // 戻る身振りが無い・戻る先が無いので撃たなかった。読みの注記より優先する
         if gate.skippedDrag {
             observedNote = .backNoGesture
+            frontNamed = before.flatMap { executor.frontNamedAfterBack(note: .backNoGesture, before: $0, after: nil) }
             return
         }
         // 左端のドラッグの道筋に空きが無く、押せる要素を横切る高さで撃った(BridgeClient.back)。他の注記の判定の前に決める
@@ -499,6 +502,7 @@ public func back(settle: Bool = true, file: StaticString = #filePath, line: UInt
                                              stacksAfter: await observer.inAppBackGesture()) {
             observedNote = .backClosedLayer
         }
+        frontNamed = executor.frontNamedAfterBack(note: observedNote, before: before, after: after)
     }
 }
 
@@ -1153,8 +1157,7 @@ private func validationError(_ selector: FTSelector) -> String? {
 /// 読み手にとって別物で、後者を黙って返すのは不具合
 private func interruptNote(_ outcome: FTDriveCore.CanSelectOutcome) -> String? {
     guard let dismissed = outcome.dismissed else { return nil }
-    let times = dismissed.count > 1 ? " ×\(dismissed.count)" : ""
-    return "dismissed the interruption \(dismissed.key)\(times)"
+    return "dismissed the interruption \(dismissed)"
 }
 
 /// 読めなかった不成立が「止めたアプリだから」のとき、その事実を記録に残す(「本当に無い」と区別できる)

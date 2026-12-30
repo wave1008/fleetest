@@ -631,6 +631,22 @@ final class SemanticsOrderWireSyncTests: XCTestCase {
                       "聞き直さない理由の語がブリッジと割れた = 控えるはずの答えを毎回聞き直す: \(SemanticsOrderReason.lasting.subtracting(bridgeReasons))")
     }
 
+    /// 端末の中の VM サービスは平文の HTTP。targetSdk 28 以上は、宣言が無いと OS が断り、塗り順が1度も取れない(実機の Android 12・13)
+    func testTheBridgeMayReadPlainHTTP() throws {
+        let manifest = try source("AndroidRunner/AndroidManifest.xml")
+        XCTAssertTrue(manifest.contains("android:usesCleartextTraffic=\"true\""))
+    }
+
+    /// 取れなかった段と例外が応答に載る。古い形(detail なし)も読める
+    func testAFailedDumpSaysWhichStageFailed() throws {
+        let java = try source("AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java")
+        XCTAssertFalse(java.contains("new Failure(REASON_DUMP_FAILED)"), "段を言わない dump-failed がある")
+        XCTAssertTrue(java.contains(".put(\"detail\", f.detail)"))
+        let said = try JSONDecoder().decode(SemanticsOrderResponse.self, from: Data(#"{"reason":"dump-failed","detail":"getVM: HTTP 403"}"#.utf8))
+        XCTAssertEqual(said.detail, "getVM: HTTP 403")
+        XCTAssertNil(try JSONDecoder().decode(SemanticsOrderResponse.self, from: Data(#"{"reason":"no-pid"}"#.utf8)).detail)
+    }
+
     func testBudgetsArePinned() throws {
         XCTAssertEqual(PaintRankAnswer.centreTolerance, 1.0)
         let java = try source("AndroidRunner/src/com/example/ftbridge/FlutterSemanticsOrder.java")

@@ -241,6 +241,10 @@ public protocol AppDriver {
     /// Web の欄を座標で押す前後に、ページの焦点を聞く(in-app ブリッジの POST /pagefocus。契約は `PageFocusRequest`)。
     /// 答えられない(in-app でない・通信断)は nil。**プロトコル要件として宣言すること**(touchLands と同じ理由)
     func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer?
+    /// 前面のブラウザのページに、指を `finger` へ払って動く物があるか(Android の Chrome の CDP)。**位置は変えない**。
+    /// `motionSeconds` = ページが動いている間、止まるのを待ってよい残り。
+    /// 答えられないは nil。**包むドライバは素通しすること**・**プロトコル要件として宣言すること**(touchLands と同じ理由)
+    func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply?
     /// 直近の木について、Android の Flutter のアプリの VM サービスが答えた塗り順(Android ブリッジの POST /semanticsorder。DR-235)。
     /// 答えられない(Android でない・旧ブリッジ・通信断)は nil(答えられない理由はブリッジが `reason` で返す)。**包むドライバは素通しすること**・
     /// **プロトコル要件として宣言すること**(touchLands と同じ理由)。**名指しの出口と合否を変えない注記だけが使う**(判定と撃ち方には使わない)
@@ -770,10 +774,10 @@ public enum DriverError: Error, LocalizedError {
         return status == 501 || (status == 404 && body.hasPrefix("not found:"))
     }
 
-    /// 501 のうち、その時の画面だけの断り(アプリが今だけ止めている一覧・手前の面に覆われた一覧)か(ブリッジの能力ではないので、以後の送りまで XCUITest へ固定しない)
+    /// 501 のうち、その時の画面だけの断り(アプリが今だけ止めている一覧・手前の面に覆われた一覧・指で送る SwiftUI の一覧)か(ブリッジの能力ではないので、以後の送りまで XCUITest へ固定しない)
     static func isOneOffScrollRefusal(_ error: Error) -> Bool {
         guard case .badResponse(501, let body)? = error as? DriverError else { return false }
-        return body.hasPrefix(BridgeAPI.scrollHeldPrefix) || body.hasPrefix(BridgeAPI.scrollCoveredPrefix)
+        return [BridgeAPI.scrollHeldPrefix, BridgeAPI.scrollCoveredPrefix, BridgeAPI.scrollNeedsFingerPrefix].contains(where: body.hasPrefix)
     }
 
     /// ブリッジが「アクティブウィンドウの a11y 根が無い」と申告した応答か。
@@ -862,6 +866,7 @@ public extension AppDriver {
     func tapProbe(x: Double, y: Double) async -> TapProbeResponse? { nil }
     func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? { nil }
     func pageFocus(_ request: PageFocusRequest) async -> PageFocusAnswer? { nil }
+    func webPageEdge(toward finger: FTSwipeDirection, motionSeconds: Double) async -> WebPageEdgeReply? { nil }
     func semanticsOrder() async -> SemanticsOrderResponse? { nil }
     func inAppApplicationState() async -> String? { nil }
     func inAppBackGesture() async -> BackGestureFactsResponse? { nil }

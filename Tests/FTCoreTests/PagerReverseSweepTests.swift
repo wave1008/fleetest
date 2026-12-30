@@ -122,6 +122,26 @@ final class PagerReverseSweepTests: XCTestCase {
         XCTAssertTrue(message.contains("round 2: only outside scrollFrame (8,640 200x20)"), message)
     }
 
+    /// 最後の読みで枠の外に見えている対象は、失敗文がその事実と書き直し方を言う(逆向き・本数の案内だけだと、一覧を送り直しても見つからない)。
+    /// 途中の読みでだけ見えた対象(見出し 2)には言わない
+    func testTheFailureSaysTheTargetIsVisibleOutsideTheFrame() async {
+        for (label, says) in [("見出し 3", true), ("見出し 2", false)] {
+            let driver = PagerOverMapDriver()
+            driver.showsHeading = true
+            let message = await execute(label, on: driver).status.failureMessage ?? ""
+            XCTAssertEqual(message.contains("is on the screen, but outside the scrollFrame"), says, message)
+            XCTAssertEqual(message.contains("act on it without scrollTo"), says, message)
+        }
+        // withScroll… の中の select は空要素を返す(緑)。理由の文に同じ事実が載る
+        let driver = PagerOverMapDriver()
+        driver.showsHeading = true
+        var step = FlowStep(action: "select", locator: FTSelector.parse("見出し 3").primary, direction: "left", maxSwipes: 8)
+        step.scrollFrame = FTSelector.parse(".scrollView&&#pager").primary
+        let outcome = await StepExecutor(driver: driver, isAndroid: false, tunables: RunTunables()).execute(step)
+        guard case .skipped(let reason) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(reason.contains("write this step outside the withScroll"), reason)
+    }
+
     /// 後ろの地図も一緒に動く画面で、逆走査は指定した枠の中をなぞる(動いた範囲の推測 = 画面全体を使うと地図を動かす)
     func testTheSweepStaysInsideTheGivenFrame() async {
         let driver = PagerOverMapDriver()

@@ -32,6 +32,50 @@ final class ThinUncoveredRefusalRemedyTests: XCTestCase {
         XCTAssertFalse(written.contains("add scroll:"), written)
         let noArgument = StepExecutor.uncoverRemedy(cover: "#bar", step: FlowStep(action: "doubleTap", locator: FlowLocator(id: "x")))
         XCTAssertTrue(noArgument.contains("this command has no scroll: argument"), noArgument)
+        // type・clearInput は `scroll:` を受ける。覆いの下では探索が止まるので足せとも言わない
+        for action in ["type", "clearInput"] {
+            let text = StepExecutor.uncoverRemedy(cover: "#bar", step: FlowStep(action: action, locator: FlowLocator(id: "x")))
+            XCTAssertFalse(text.contains("no scroll: argument") || text.contains("add scroll:"), text)
+            XCTAssertTrue(text.contains("scroll the list before this step"), text)
+            XCTAssertTrue(StepActionTraits.acceptsScrollArgument(action))
+            let clipped = StepExecutor.clippedOffTreeRefusal(FlowStep(action: action, locator: FlowLocator(id: "x")), verb: action)
+            XCTAssertTrue(clipped.contains("add scroll:"), clipped)
+        }
+    }
+}
+
+/// 覆いが据え付けのバーのとき、閉じる案内(従えない)も `scroll:` の案内(探索が送らない)もせず、前の手で送る向きを言う
+final class FixedBarRemedyTests: XCTestCase {
+    private let step = FlowStep(action: "type", locator: FlowLocator(id: "x"), direction: "up")
+
+    func testABarIsNotSomethingToClose() {
+        for (type, scroll) in [("navigationBar", "scrollUp()"), ("tabBar", "scrollDown()"), ("toolbar", "scrollUp() / scrollDown()")] {
+            for step in [nil, step] {
+                let text = StepExecutor.uncoverRemedy(cover: "#bar", coverType: type, step: step)
+                XCTAssertFalse(text.contains("sheet or panel") || text.contains("add scroll:"), text)
+                XCTAssertTrue(text.contains("before this step (\(scroll))"), text)
+            }
+        }
+    }
+
+    func testTheFactAboutTheSearchStaysOnTheFactLine() {
+        let sent = StepExecutor.uncoverRemedy(cover: "#bar", coverType: "navigationBar", step: step)
+        XCTAssertTrue(FailureTextLayout.splitRemedy(sent).fact.contains("did not bring the target out."), sent)
+        let notSent = StepExecutor.uncoverRemedy(cover: "#bar", coverType: "navigationBar", step: step, searchMovedContent: false)
+        XCTAssertTrue(FailureTextLayout.splitRemedy(notSent).fact.contains("The search never moved the content"), notSent)
+    }
+
+    func testOtherCoversKeepTheSheetAdvice() {
+        for type in ["button", "other", nil] {
+            XCTAssertTrue(StepExecutor.uncoverRemedy(cover: "#bar", coverType: type, step: nil).contains("sheet or panel"))
+        }
+    }
+
+    /// 名指した要素の型が案内まで届く(断りの経路を通す)
+    func testTheHitTestRefusalPassesTheTypeOfTheNamedCover() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Sources/FTCore/StepExecutor+PreTouch.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "coverType: named.type").count - 1, 2)
     }
 }
 

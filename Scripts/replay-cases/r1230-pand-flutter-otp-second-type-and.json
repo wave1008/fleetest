@@ -1,0 +1,135 @@
+{
+  "id": "r1230-pand-flutter-otp-second-type-and",
+  "finding": "Flutter の Android で、自動送信して空へ戻った OTP の欄(pinput)へもう一度 type すると、アプリには届かないのに注記なしの ✅(エンジンが受け手の無い ACTION_SET_TEXT に true を返し、木の値だけを差し替える)。直し = 欄が ACTION_SET_TEXT を申告していない間は書かず、空の欄ならキー入力で1回打つ",
+  "platform": "android",
+  "rounds": 3,
+  "setup": [],
+  "reset": [
+    [
+      "$adb",
+      {
+        "args": [
+          "shell",
+          "am",
+          "force-stop",
+          "com.ftester.e2ey.flutter"
+        ],
+        "seconds": 0.3
+      }
+    ],
+    [
+      "ft_launch",
+      {
+        "bundleId": "com.ftester.e2ey.flutter"
+      }
+    ],
+    [
+      "ft_batch",
+      {
+        "steps": "tap '#nav_pin' scroll: .down; tap '#otp_box_1'; type '123456'"
+      }
+    ],
+    [
+      "ft_snapshot",
+      {
+        "waitFor": "otp=123456"
+      }
+    ]
+  ],
+  "forms": [
+    {
+      "name": "欄を名指しして2回目",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_otp' '654321'"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {
+            "waitFor": "otp=654321"
+          }
+        ]
+      ],
+      "expect": [
+        "otp=654321"
+      ]
+    },
+    {
+      "name": "箱を押して欄を指定せず2回目",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#otp_box_1'; type '654321'"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {
+            "waitFor": "otp=654321"
+          }
+        ]
+      ],
+      "expect": [
+        "otp=654321"
+      ]
+    },
+    {
+      "name": "分けて打つ",
+      "steps": [
+        [
+          "ft_batch",
+          {
+            "steps": "type '#field_otp' '654'; type '321' replace: false"
+          }
+        ],
+        [
+          "ft_snapshot",
+          {
+            "waitFor": "otp=654321"
+          }
+        ]
+      ],
+      "expect": [
+        "otp=654321"
+      ]
+    },
+    {
+      "name": "反例: 1回目は従来どおり書く(キー入力の注記が付かない)",
+      "steps": [
+        [
+          "$adb",
+          {
+            "args": [
+              "shell",
+              "am",
+              "force-stop",
+              "com.ftester.e2ey.flutter"
+            ],
+            "seconds": 0.3
+          }
+        ],
+        [
+          "ft_launch",
+          {
+            "bundleId": "com.ftester.e2ey.flutter"
+          }
+        ],
+        [
+          "ft_batch",
+          {
+            "steps": "tap '#nav_pin' scroll: .down; type '#field_otp' '246810'"
+          }
+        ]
+      ],
+      "replyOnly": true,
+      "replyReject": [
+        "typed as key events"
+      ]
+    }
+  ],
+  "redNote": "直しを外した版(ブリッジ 188)の赤は探索 r1 pand で 13/13(実機 Pixel 4a / 3a)。このケースの形ではまだ回していない"
+}

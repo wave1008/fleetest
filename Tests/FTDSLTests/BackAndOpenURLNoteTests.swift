@@ -10,6 +10,9 @@ final class BackAndOpenURLNoteTests: XCTestCase {
     private final class ScriptedDriver: AppDriver, @unchecked Sendable {
         var noteAfterOpenURL: String?
         var ownerAfterBack: String?
+        /// 入れると、back() の前後ともこの木を返す(戻らない画面)
+        var fixedElements: [ElementInfo]?
+        var modalScope: ModalScopeCover?
         private var backed = false
         private(set) var lastActionNote: String?
         func status() async throws -> StatusResponse {
@@ -20,7 +23,11 @@ final class BackAndOpenURLNoteTests: XCTestCase {
         func isAppForeground(bundleID: String) async throws -> Bool { true }
         func launch(bundleID: String) async throws {}
         func snapshot() async throws -> SnapshotResponse {
-            SnapshotResponse(sessionBundleID: backed ? ownerAfterBack : "com.example.app",
+            if let fixedElements {
+                return SnapshotResponse(sessionBundleID: "com.example.app", screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                                        elements: fixedElements, truncatedCount: 0, modalScope: modalScope)
+            }
+            return SnapshotResponse(sessionBundleID: backed ? ownerAfterBack : "com.example.app",
                              screen: FTRect(x: 0, y: 0, width: 400, height: 800),
                              elements: [ElementInfo(ref: 1, type: "button", identifier: backed ? "b" : "a", label: nil,
                                                     value: nil, placeholder: nil, enabled: true,
@@ -62,6 +69,49 @@ final class BackAndOpenURLNoteTests: XCTestCase {
         let events = run(platform: "ios", driver: driver) { openURL("myapp://x") }
         let step = events.first { $0.kind == "step" }
         XCTAssertEqual(step?.notes, [StepNote.openURLSessionNotRestored.rawValue])
+    }
+
+    /// 戻らなかった back() は、前面に残っていた宣言済みの割り込み・モーダルを名指す(閉じない・合否は変えない)
+    func testBackThatDidNotLeaveNamesWhatIsInFront() throws {
+        func step(declares: Bool, id: String = "promo", modal: Bool = false) throws -> ScenarioEvent {
+            let driver = ScriptedDriver()
+            driver.fixedElements = [ElementInfo(ref: 1, type: "button", identifier: id, label: nil, value: nil, placeholder: nil,
+                                                enabled: true, frame: FTRect(x: 10, y: 300, width: 100, height: 40), depth: 0)]
+            if modal { driver.modalScope = ModalScopeCover(droppedCount: 3, frames: [FTRect(x: 20, y: 200, width: 360, height: 300)]) }
+            let events = run(platform: "ios", driver: driver) {
+                if declares { irregularHandler("#promo") }
+                back()
+            }
+            return try XCTUnwrap(events.last { $0.kind == "step" })
+        }
+        let declared = try step(declares: true), other = try step(declares: true, id: "other")
+        let modal = try step(declares: false, modal: true), plain = try step(declares: false)
+        for event in [declared, other, modal, plain] {
+            XCTAssertEqual(event.notes, [StepNote.backIneffective.rawValue])
+            XCTAssertTrue((event.note ?? "").contains(StepNote.backIneffective.text), event.note ?? "nil")
+        }
+        XCTAssertTrue((declared.note ?? "").contains("the declared interruption id=promo was on screen"), declared.note ?? "nil")
+        XCTAssertTrue((modal.note ?? "").contains("a modal at") && (modal.note ?? "").contains("was in front"), modal.note ?? "nil")
+        for event in [other, plain] { XCTAssertEqual(event.note, StepNote.backIneffective.text) }
+    }
+
+    /// 名指すのは前後の両方の木に出ているものだけ。back() の後に出たもの・消えたもの、戻った回では言わない
+    func testFrontIsNamedOnlyWhenItWasThereBeforeAndAfterBack() {
+        func tree(_ id: String) -> SnapshotResponse {
+            SnapshotResponse(sessionBundleID: nil, screen: FTRect(x: 0, y: 0, width: 400, height: 800),
+                             elements: [ElementInfo(ref: 1, type: "button", identifier: id, label: nil, value: nil, placeholder: nil,
+                                                    enabled: true, frame: FTRect(x: 10, y: 300, width: 100, height: 40), depth: 0)],
+                             truncatedCount: 0)
+        }
+        let executor = StepExecutor(driver: ScriptedDriver(), isAndroid: false, tunables: RunTunables())
+        executor.interruptHandlers = [.init(detect: FlowLocator(id: "promo"), dismiss: FlowLocator(id: "promo"))]
+        let shown = tree("promo"), clean = tree("other")
+        XCTAssertNotNil(executor.frontNamedAfterBack(note: .backIneffective, before: shown, after: shown))
+        XCTAssertNotNil(executor.frontNamedAfterBack(note: .backNoGesture, before: shown, after: nil))
+        XCTAssertNil(executor.frontNamedAfterBack(note: .backStayedOnScreen, before: shown, after: clean))
+        XCTAssertNil(executor.frontNamedAfterBack(note: .backStayedOnScreen, before: clean, after: shown))
+        XCTAssertNil(executor.frontNamedAfterBack(note: .backClosedLayer, before: shown, after: shown))
+        XCTAssertNil(executor.frontNamedAfterBack(note: nil, before: shown, after: shown))
     }
 
     /// 確かめが走らなかった回(注記が別の操作のもの・無い)には立てない

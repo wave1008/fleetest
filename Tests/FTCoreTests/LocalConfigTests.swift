@@ -168,6 +168,24 @@ final class LocalConfigIssuerIdTests: XCTestCase {
         XCTAssertEqual(raw["myNote"] as? Int, 1)
         XCTAssertEqual((raw["sandbox"] as? [String: Any])?["denyReads"] as? [String], ["/x"])
     }
+
+    /// `remoteHosts` の要素の未知のキーも残る。並びが変わっても別のマシンへ付かず、知っている欄を消す変更は効き、消したマシンの分は残らない
+    func testSaveKeepsUnknownKeysOfEachRemoteHost() throws {
+        let url = tempConfigURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try #"{"remoteHosts": [{"machine": "A", "host": "a", "note": 1, "fmConcurrency": 2}, {"machine": "B", "host": "b", "note": 2}, {"machine": "C", "host": "c", "note": 3}]}"#
+            .write(to: url, atomically: true, encoding: .utf8)
+        var config = try LocalConfig.loadForUpdate(from: url)
+        config.remoteHosts = [RemoteHostEntry(machine: "D", host: "d"), RemoteHostEntry(machine: "B", host: "b2"),
+                              RemoteHostEntry(machine: "A", host: "a")]
+        try config.save(to: url)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let hosts = try XCTUnwrap(raw["remoteHosts"] as? [[String: Any]])
+        XCTAssertEqual(hosts.map { $0["machine"] as? String }, ["D", "B", "A"])
+        XCTAssertEqual(hosts.map { $0["note"] as? Int }, [nil, 2, 1])
+        XCTAssertEqual(hosts[1]["host"] as? String, "b2")
+        XCTAssertNil(hosts[2]["fmConcurrency"])
+    }
 }
 
 /// `LocalConfig.save` の原子性。読み手(`FMCallSlots.concurrency` → `load`)は別プロセスから随時読むので、

@@ -54,10 +54,11 @@ final class InputInjectorClearRefindSourceTests: XCTestCase {
 
     /// web の数値の欄の空の読みは「消えている」の根拠にしない = "" を送ってから、確かめられないと言う
     func testAnEmptyReadOfAWebNumberFieldIsNotReportedAsAlreadyClear() throws {
-        for body in [try clearBody(), try clearFocusedBody()] {
-            XCTAssertTrue(body.contains("if (accepted == 0 && isWebNumberField("))
-            XCTAssertTrue(body.contains("if (!unverifiableEmpty) return null;"))
-            XCTAssertTrue(body.contains("if (unverifiableEmpty && accepted > 0) return UNVERIFIABLE_CLEAR_NOTE;"))
+        for (body, empty, unknown) in [(try clearBody(), "hiddenBefore.note()", "joinNotes(WebNumberField.UNVERIFIABLE_CLEAR_NOTE, hiddenBefore.note())"),
+                                       (try clearFocusedBody(), "null", "WebNumberField.UNVERIFIABLE_CLEAR_NOTE")] {
+            XCTAssertTrue(body.contains("if (accepted == 0 && WebNumberField.matches("))
+            XCTAssertTrue(body.contains("if (!unverifiableEmpty) return \(empty);"))
+            XCTAssertTrue(body.contains("if (unverifiableEmpty && accepted > 0) return \(unknown);"))
         }
     }
 
@@ -70,7 +71,7 @@ final class InputInjectorClearRefindSourceTests: XCTestCase {
         }
         XCTAssertTrue(try read("AndroidRunner/src/com/example/ftbridge/BridgeRouter.java").contains("note = InputInjector.clearFocused("))
         XCTAssertTrue(try read("Sources/FTBridgeClient/BridgeClient+Gestures.swift")
-            .contains("refValueLengths[r] } }))\n        }\n        appendActionNote(res.note)"))
+            .contains("ClearedFieldScope.report(res.clearedField)\n        appendActionNote(res.note)"))
         XCTAssertTrue(try read("Sources/FTAndroid/AndroidDriver+TextInput.swift")
             .contains("try await $0.clearInput(ref: target)\n                return $0.lastActionNote"))
     }

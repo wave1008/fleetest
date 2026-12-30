@@ -70,6 +70,9 @@ final class RealTouchHandOffTests: XCTestCase {
             coordinateTaps.append((x, y))
             if let coordinateTapError { throw coordinateTapError }
         }
+        /// `/touchlands` の答え(nil = 答えられない)
+        var lands: TouchLandsResponse?
+        func touchLands(x: Double, y: Double, refs: [Int]) async -> TouchLandsResponse? { lands }
         func type(ref: Int?, text: String) async throws {}
         func swipe(_ direction: FTSwipeDirection) async throws {}
         func press(ref: Int, duration: Double) async throws {}
@@ -82,6 +85,47 @@ final class RealTouchHandOffTests: XCTestCase {
     private func tap(_ inApp: Fake, typeDriver: Fake?) async -> StepOutcome {
         await StepExecutor(driver: inApp, typeDriver: typeDriver, isAndroid: false, tunables: RunTunables()).execute(
             FlowStep(action: "tap", locator: FlowLocator(id: "row"), timeout: 1))
+    }
+
+    /// 行(ref 1)の中心を、行の親でも子でもないバー(ref 20)が覆う木(塗り順なし = SwiftUI の inapp-boost)
+    private func tapUnderBar(lands: [Int]?, unresolved: [Int] = [], typeDriver: Fake?) async -> (StepOutcome, Fake) {
+        let inApp = Fake()
+        func el(_ ref: Int, _ type: String, _ id: String, _ frame: FTRect) -> ElementInfo {
+            ElementInfo(ref: ref, type: type, identifier: id, label: nil, value: nil, placeholder: nil, enabled: true, frame: frame, depth: 0)
+        }
+        inApp.scripted = [[el(1, "button", "row", FTRect(x: 100, y: 400, width: 200, height: 44)),
+                           el(20, "button", "bar", FTRect(x: 0, y: 380, width: 402, height: 90))]]
+        inApp.lands = lands.map { TouchLandsResponse(receiver: "HostingView", lands: $0, unresolved: unresolved) }
+        let outcome = await StepExecutor(driver: inApp, primaryCaptureOmitsSystemUI: true, typeDriver: typeDriver, isAndroid: false,
+                                         tunables: RunTunables(), uiFramework: .swiftUI)
+            .execute(FlowStep(action: "tap", locator: FlowLocator(id: "row"), timeout: 1))
+        return (outcome, inApp)
+    }
+
+    /// 撃つ前の当たり判定が「対象でなく中心を覆うバーに届く」と答えたら、in-app では押さず(行のアクションが走る)本物のタッチを1回送り、注記で言う
+    func testATouchThatLandsOnTheBarOverTheTargetIsSentAsARealTouch() async {
+        let td = Fake()
+        let (outcome, inApp) = await tapUnderBar(lands: [20], typeDriver: td)
+        guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertEqual(inApp.refTaps, 0)
+        XCTAssertEqual(td.coordinateTaps.map(\.1), [422])
+        XCTAssertTrue(outcome.notes.contains(.realTouchAfterInAppHitMiss), "\(outcome.notes)")
+    }
+
+    /// 反例: 対象にも届く(自前描画)・何にも届かない(木に無い透明な欄)・対象の view を引けない・答えなし・回す先が無い形は、従来どおり in-app が押す
+    func testOtherAnswersStillPressThroughTheInAppBridge() async {
+        for (lands, unresolved) in [([1, 20], []), ([], []), ([20], [1]), (nil, [])] as [([Int]?, [Int])] {
+            let td = Fake()
+            let (outcome, inApp) = await tapUnderBar(lands: lands, unresolved: unresolved, typeDriver: td)
+            XCTAssertEqual(inApp.refTaps, 1, "\(String(describing: lands)) \(unresolved): \(outcome.status)")
+            XCTAssertTrue(td.coordinateTaps.isEmpty)
+        }
+        let (outcome, inApp) = await tapUnderBar(lands: [20], typeDriver: nil)
+        XCTAssertEqual(inApp.refTaps, 1, "\(outcome.status)")
+        XCTAssertTrue(outcome.notes.contains(.inAppTapOutsideHitArea), "回す先が無い回は、別の要素に届くことを注記で言う: \(outcome.notes)")
+        XCTAssertTrue((outcome.driverFallback ?? "").contains("#bar"), outcome.driverFallback ?? "")
+        let (reached, _) = await tapUnderBar(lands: [1, 20], typeDriver: nil)
+        XCTAssertFalse(reached.notes.contains(.inAppTapOutsideHitArea), "\(reached.notes)")
     }
 
     func testScopeDefaultsToOff() {
@@ -119,6 +163,15 @@ final class RealTouchHandOffTests: XCTestCase {
         let outcome = await tap(inApp, typeDriver: td)
         guard case .passed = outcome.status else { return XCTFail("\(outcome.status)") }
         XCTAssertEqual(td.coordinateTaps.first?.1, 522)
+    }
+
+    /// 読み直した枠の中心が画面の外なら送らない(上の外はステータスバーのタップになり、一覧が先頭へ戻る)
+    func testACentreOutsideTheScreenIsNotSent() async {
+        let td = Fake(rowY: -30)
+        let outcome = await tap(Fake(refTapError: refusal, rowY: 400), typeDriver: td)
+        guard case .failed(let message) = outcome.status else { return XCTFail("\(outcome.status)") }
+        XCTAssertTrue(message.contains("its centre was outside the screen"), message)
+        XCTAssertTrue(td.coordinateTaps.isEmpty)
     }
 
     /// 日のマスの形(id 無し・ラベルだけ)で、読むたびに枠が変わる木

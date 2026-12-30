@@ -203,9 +203,26 @@ public enum BackEffect {
         + " first screen, or in front of a dialog that ignores back, there may be nothing for back() to go back to)"
 
     public static func note(advice: String) -> String { "\(summary); \(advice)" }
+
+    /// 前面の覆いを名指してよい注記(= 画面が戻っていない形)。戻った・層を閉じた・アプリを抜けた形では言わない
+    static let notesNamingFront: [StepNote] = [.backIneffective, .backStayedOnScreen, .backNoGesture, .backCrossedTappables]
 }
 
 extension StepExecutor {
+    /// 画面が戻らなかった back() の注記に足す、前面の割り込み・モーダルの名指し(閉じない・合否は変えない)。
+    /// 言うのは撃つ前と撃った後の**両方**の木に出ているものだけ(撃たなかった回は `after` = nil で前の木だけ)。宣言済みの割り込みが先
+    public func frontNamedAfterBack(note: StepNote?, before: SnapshotResponse, after: SnapshotResponse?) -> String? {
+        guard let note, BackEffect.notesNamingFront.contains(note) else { return nil }
+        let trees = [before] + (after.map { [$0] } ?? [])
+        if let handler = interruptHandlers.first(where: { handler in trees.allSatisfy { handler.matchDetect(in: $0) != nil } }) {
+            return "the declared interruption \(handler.key) was on screen when back() was called"
+                + " (back() does not close declared interruptions; close it before back())"
+        }
+        return FrontModalWatch.stillInFront(before: before, after: after, isAndroid: isAndroid).map {
+            "\($0.describe) was in front when back() was called; close it before back()"
+        }
+    }
+
     /// 直前が back() のときの before の読みの前に、木が2回続けて同じになるまで待つ(`settledSignature` = 上限つきの既存の整定。
     /// 新しい待ちの定数は足さない)。読めなければ待たずに進む(判定材料が無いのに止めない)
     public func settleBeforeBackObservation() async {

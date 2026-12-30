@@ -54,10 +54,10 @@ extension RemoteRunDispatcher {
     /// **戻り値 = この回収で実際に転送された scenario JSON の相対パス**(rsync
     /// `--out-format=%n` の出力から拾う。一部だけ転送できた回もその分は返す。何も転送されなかったときは空配列 ——
     /// `collectedScenarioTexts` はこの一覧しか読まないので、そのときは何も読めない)
-    /// 転送された run.json と superseded の記録の相対パスも併せて返す(どちらも回収先へのパスの向け直しに使う)
+    /// 転送された run.json・superseded の記録・events の記録の相対パスも併せて返す(どれも回収先へのパスの向け直しに使う)
     @discardableResult
     func collectArtifacts(project: TestProject, layout: RemoteLayout, stamp: String)
-        -> (scenarioJSONs: [String], runJSONs: [String], supersededJSONs: [String]) {
+        -> (scenarioJSONs: [String], runJSONs: [String], supersededJSONs: [String], eventLogs: [String]) {
         let localResults = project.rootURL.appendingPathComponent("results")
         try? FileManager.default.createDirectory(at: localResults, withIntermediateDirectories: true)
         let localProjectsDir = project.rootURL.deletingLastPathComponent().path
@@ -71,11 +71,11 @@ extension RemoteRunDispatcher {
         } catch {
             log("warning: could not list the run directories on \(host.sshTarget) (\(describe(error)))"
                 + " — recordings and run logs are left there (`fleetest remote clean` removes them later)")
-            return ([], [], [])
+            return ([], [], [], [])
         }
         guard !runDirs.isEmpty else {
             log("note: the remote produced no recordings or run logs")
-            return ([], [], [])
+            return ([], [], [], [])
         }
         let listFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("fleetest-collect-\(stamp)-\(UUID().uuidString).txt")
@@ -84,7 +84,7 @@ extension RemoteRunDispatcher {
             try (runDirs.joined(separator: "\n") + "\n").write(to: listFile, atomically: true, encoding: .utf8)
         } catch {
             log("warning: could not write the list of run directories to collect (\(describe(error)))")
-            return ([], [], [])
+            return ([], [], [], [])
         }
         let args = ["rsync"] + RemoteArtifactCollection.resultsRsyncArgs(
             project: project.name, layout: layout, sshTarget: host.sshTarget,
@@ -99,24 +99,29 @@ extension RemoteRunDispatcher {
         // 一部だけ転送できた回も、転送できた分は読む(collectRsyncCapturingOutput が出力を返す)
         return (RemoteArtifactCollection.transferredScenarioJSONPaths(rsyncOutput: output),
                 RemoteArtifactCollection.transferredRunJSONPaths(rsyncOutput: output),
-                RemoteArtifactCollection.transferredSupersededJSONPaths(rsyncOutput: output))
+                RemoteArtifactCollection.transferredSupersededJSONPaths(rsyncOutput: output),
+                RemoteArtifactCollection.transferredEventLogPaths(rsyncOutput: output))
     }
 
-    /// 回収した results の `reportPath` を、回収先(ローカルの `TestProjects/<project>/reports/`)へ
+    /// 回収した results の `reportPath` と記録(`eventLogPaths`)の中のパスを、回収先(ローカルの `TestProjects/<project>/reports/`)へ
     /// 向け直す。リモートは**ディスパッチ単位の隔離先**を記録しており、そこは回収後に消えるので、
     /// 直さないと**リモート実行の結果だけ results からレポートへ飛べない**(規則は
     /// `RemoteReportLink`)。`texts` は `collectedScenarioTexts` の結果を呼び出し側と共有したもの
     /// (同じ走査を2回行わない)。失敗は warn のみ(run の成否は変えない)
     func relinkCollectedReports(project: TestProject, stamp: String,
-                                        texts: [(url: URL, text: String)], runJSONPaths: [String]) {
+                                        texts: [(url: URL, text: String)], runJSONPaths: [String], eventLogPaths: [String]) {
         let reportsFromRepoRoot = "\(RemoteLayout.projectsDirName)/\(project.name)/reports"
         var relinked = 0
         for (url, text) in texts {
-            guard let recorded = Self.recordedField(in: text, key: "reportPath"),
-                  let rewritten = RemoteReportLink.rewrittenReportPath(
-                    recorded: recorded, stamp: stamp,
-                    projectReportsPathFromRepoRoot: reportsFromRepoRoot) else { continue }
-            let rewrittenText = text.replacingOccurrences(of: recorded, with: rewritten)
+            // reportPath は手元の run と同じリポジトリルート基準の形へ。他の欄(可視性検証の `cropDump` 等)は絶対パスのまま回収先へ
+            var rewrittenText = text
+            if let recorded = Self.recordedField(in: text, key: "reportPath"),
+               let rewritten = RemoteReportLink.rewrittenReportPath(
+                recorded: recorded, stamp: stamp, projectReportsPathFromRepoRoot: reportsFromRepoRoot) {
+                rewrittenText = text.replacingOccurrences(of: recorded, with: rewritten)
+            }
+            rewrittenText = RemoteReportLink.rewriteCollectedReportText(rewrittenText, stamp: stamp, localReportsDir: project.reportsDir.path)
+            guard rewrittenText != text else { continue }
             if (try? rewrittenText.write(to: url, atomically: true, encoding: .utf8)) != nil { relinked += 1 }
         }
         // run の要約(run.json の `summaryPath`。DR-282)も隔離先を指すので同じ規則で向け直す。run.json は scenarios/ の1つ上
@@ -132,6 +137,13 @@ extension RemoteRunDispatcher {
                     projectReportsPathFromRepoRoot: reportsFromRepoRoot) else { continue }
             if (try? text.replacingOccurrences(of: recorded, with: rewritten)
                 .write(to: url, atomically: true, encoding: .utf8)) != nil { relinked += 1 }
+        }
+        // `fleetest results log` が読む記録。手元の run の記録と同じく絶対パスで持つ
+        for relative in eventLogPaths {
+            let url = localResults.appendingPathComponent(relative)
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let rewritten = RemoteReportLink.rewriteCollectedReportText(text, stamp: stamp, localReportsDir: project.reportsDir.path)
+            if rewritten != text, (try? rewritten.write(to: url, atomically: true, encoding: .utf8)) != nil { relinked += 1 }
         }
         if relinked > 0 { log("==> relinked \(relinked) report path(s) to the collected copies") }
     }

@@ -444,3 +444,29 @@ private final class TestHTTPServer: @unchecked Sendable {
         for client in held.withLock({ $0 }) { close(client) }
     }
 }
+
+/// UTF-8 として読めない本文を "" にしない("" だと「含まない」「空である」の検証が本文を読まずに通る)
+final class UnreadableBodyTextTests: XCTestCase {
+    /// 本文を文字列で読む4つの口の答え(同じはず)
+    private func texts(_ body: Data) -> [String] {
+        let request = AppRequest(raw: StubHTTPRequest(method: "POST", target: "/a", headers: [], body: body))
+        var response = ServerResponse.status(200)
+        response.body = body
+        return [HTTPResponse(status: 200, headers: [:], data: body).text, request.text, response.text,
+                AppMessage(request: request, event: .data(body)).text]
+    }
+
+    func testEveryTextKeepsTheReadablePart() {
+        XCTAssertEqual(texts(Data([0x41, 0x42, 0xFF, 0x43])), Array(repeating: "AB\u{FFFD}C", count: 4))
+    }
+
+    /// 先頭の BOM は本文に数えない(読めないバイトが混ざる本文でも同じ)。Swift の比較は BOM を無視しないので `==` が外れる
+    func testAByteOrderMarkIsNotPartOfTheText() {
+        XCTAssertEqual(texts(Data([0xEF, 0xBB, 0xBF, 0x4F, 0x4B])), Array(repeating: "OK", count: 4))
+        XCTAssertEqual(texts(Data([0xEF, 0xBB, 0xBF, 0x4F, 0xFF, 0x4B])), Array(repeating: "O\u{FFFD}K", count: 4))
+    }
+
+    func testAnEmptyBodyIsStillEmpty() {
+        XCTAssertEqual(HTTPResponse(status: 204, headers: [:], data: Data()).text, "")
+    }
+}

@@ -210,9 +210,8 @@ final class LocalDispatchLock {
             }
             guard !isInterrupted() else {
                 dequeue(ticket)
-                throw LocalDispatchLockError(
-                    message: "interrupted while queued for the dispatch lock on this Mac"
-                        + " (waited \(elapsed)s) — left the queue")
+                throw RunInterruptedBeforeStartError(
+                    phase: "the wait in the queue for the dispatch lock on this Mac, after \(elapsed)s")
             }
             guard WaitLockPolling.decide(elapsedSeconds: elapsed,
                                          limitSeconds: limitSeconds) == .retry else {

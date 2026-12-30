@@ -904,11 +904,12 @@ struct RunScenario: AsyncParsableCommand {
         // failure here is cleanup, not a scenario assertion, so it doesn't fail the run.
         var orientationRestoreFailure: String?
         var orientationRestoreNotice: ReportNotice?
+        let orientationRestoreFacts = LockedValue<[String]>([])
         do {
             if keepOrientation, core.finalRecord.passed, !core.stoppedByUser, core.notApplicableReason == nil {
                 try await core.returnToProfileOrientation()
             } else {
-                try await core.restoreOrientationIfNeeded()
+                try await OrientationRestoreFacts.$current.withValue(orientationRestoreFacts) { try await core.restoreOrientationIfNeeded() }
             }
         } catch {
             let reason = OrientationRestoreRequests.reason(for: error)
@@ -1062,10 +1063,11 @@ struct RunScenario: AsyncParsableCommand {
         let remainingActions = actionCounter.take()
         if remainingActions > 0 { finished.actions = remainingActions }
         finished.stubUsage = core.stubUsage
+        finished.orientationRestoreFailure = orientationRestoreFailure
+        if !orientationRestoreFacts.value.isEmpty { finished.orientationRestoreFacts = orientationRestoreFacts.value }
+        if !appLossNotices.isEmpty { finished.appLossNotices = appLossNotices }
         // ロックの待ちで止まっていた時間(結果 JSON の `lockWaitMs`)。待たなかったシナリオは載せない
         if core.runLocks.totalWaitedMs > 0 { finished.lockWaitMs = core.runLocks.totalWaitedMs }
-        finished.orientationRestoreFailure = orientationRestoreFailure
-        if !appLossNotices.isEmpty { finished.appLossNotices = appLossNotices }
         emit(finished)
 
         // FM 失敗は各呼び出し箇所が nil を返して素通りさせる契約のため、結果からは見えない。

@@ -1065,6 +1065,10 @@ extension MCPServer {
             SlowCallWatchdog.mark("step \(index + 1)" + (plan.step.action.map { " \($0)" } ?? ""))
             let start = clock.now
             let treeBeforeStep = lastSnapshots[Self.sessionKey(args)]
+            // キーボードの中の座標の手は撃つが警告する(断らない = キーを押す意図もありうる。撃つ前の木で見る)。
+            // **画面の外の判定より先に呼ぶ**: 前の手がある回はここで読み直した木の大きさで判定する(前の手で画面の向きが変わりうる)
+            let keyboardCoordinateWarning = await batchKeyboardCoordinateWarning(
+                plan.step, driver: batchDriver, args: args, actedEarlierInBatch: index > 0 || args["launch"] != nil)
             // 画面の外の座標は撃たずに断る(ft_tap / ft_double_tap の座標形と同じ判定 `offscreenCoordinateError`)。
             // 画面外の座標が木に残る別画面の要素に当たると、緑のまま別の物を押す
             // swipePointToPoint は始点と終点の両方(ft_drag と同じ。終点が外のドラッグも前面のアプリを追い出す)
@@ -1076,9 +1080,6 @@ extension MCPServer {
                 throw MCPError(lines.joined(separator: "\n")
                     + "\n\nStopped at step \(index + 1) of \(plans.count) — later steps were not run.")
             }
-            // キーボードの中の座標の手は撃つが警告する(断らない = キーを押す意図もありうる。撃つ前の木で見る)
-            let keyboardCoordinateWarning = await batchKeyboardCoordinateWarning(
-                plan.step, driver: batchDriver, args: args, actedEarlierInBatch: index > 0 || args["launch"] != nil)
             // 座標の手は前面のアプリも撃つ前に確かめて警告する(ft_tap の座標形と同じ `coordinateFrontAppWarning`。断らない)
             let frontAppWarning = Self.hasCoordinateTarget(plan.step)
                 ? await coordinateFrontAppWarning(batchDriver, args: args) : ""
@@ -1101,6 +1102,7 @@ extension MCPServer {
             if performed.action == "select", performed.timeout == nil {
                 performed.timeout = executionDefaults(args).tunables.defaultTimeout
             }
+            if performed.action == "rotateTo" { forgetScreenSize(args: args) }
             let outcome = await TypeClearFirstScope.$returnFollows.withValue(returnFollows) { await executor.execute(performed) }
             Self.splitReverseSweepPhase("step \(index + 1)", outcome)
             noteAnsweredAlerts()

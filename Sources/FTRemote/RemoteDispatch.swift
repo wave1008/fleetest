@@ -647,6 +647,13 @@ extension RemoteArtifactCollection {
             .filter { $0.contains("/superseded/") && $0.hasSuffix(".json") }
     }
 
+    /// 同じ出力から、転送された実行の記録(`<run>/events/*.ndjson`)の相対パス。使うのは記録の中のパスの向け直しだけ
+    public static func transferredEventLogPaths(rsyncOutput: String) -> [String] {
+        rsyncOutput.split(separator: "\n", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.contains("/events/") && $0.hasSuffix(".ndjson") }
+    }
+
     /// 同じ出力から、転送された run.json(`<run>/run.json`)の相対パス。記録が1本も無い run(供給の失敗・始まる前の中断)の
     /// 要約のパス(`summaryPath`)も向け直すため(scenario JSON から run.json を引くだけでは拾えない)
     public static func transferredRunJSONPaths(rsyncOutput: String) -> [String] {
@@ -1576,14 +1583,15 @@ public enum RemoteReportLink {
 }
 
 extension RemoteReportLink {
-    /// 回収したレポート本文(.md / .failure.json)に残るリモートの絶対パスを回収先の絶対パスへ直す。
+    /// 回収したレポート本文(.md / .failure.json)と記録(events の NDJSON・scenario JSON の reportPath 以外の欄)に残るリモートの絶対パスを回収先の絶対パスへ直す。
     /// 隔離先(`<リモートの workDir>/.fleetest/dispatch/<stamp>/reports/`)は回収後に消えるので、残すと実体の無い
     /// パスを指す。**この stamp のものだけ**(他の run の記録に触らない)。`localReportsDir` は `TestProject.reportsDir`。
     public static func rewriteCollectedReportText(_ text: String, stamp: String, localReportsDir: String) -> String {
         let marker = ".fleetest/dispatch/\(stamp)/reports/"
         guard text.contains(marker),
               let regex = try? NSRegularExpression(
-                pattern: "[^\\s\\[\\]\"']*" + NSRegularExpression.escapedPattern(for: marker)) else { return text }
+                // 絶対パスの先頭から(相対で書かれた記録は目印から)。JSON の中の改行は `\n` の2文字で空白ではない(直前の語まで置き換えない)
+                pattern: "(?:/[^\\s\\[\\]\"'\\\\]*)?" + NSRegularExpression.escapedPattern(for: marker)) else { return text }
         var dir = localReportsDir
         while dir.hasSuffix("/") { dir.removeLast() }
         return regex.stringByReplacingMatches(
