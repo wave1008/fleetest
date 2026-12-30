@@ -63,6 +63,23 @@ final class EmptyDragRendererTests: XCTestCase {
         XCTAssertEqual(noDrag.asked, 0, "空打ちの無い構成")
     }
 
+    /// XCUITest の木の Web の部品には `web` の印が付かない。WebView の中なら撃たない
+    /// (E2EZ-Flutter の xcuitest: 26pt の横の空打ちがリンクの click になり、押す前にページが移った)
+    func testAPartInsideAWebViewIsNotDragged() async {
+        func drags(container: String) async -> Int {
+            let holder = ElementInfo(ref: 9, type: container, identifier: "holder", label: nil, value: nil, placeholder: nil, enabled: true,
+                                     frame: FTRect(x: 0, y: 100, width: 402, height: 700), depth: 1)
+            let primary = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[], [], [holder, row()]])
+            let executor = StepExecutor(driver: primary, releasesScrollTouch: true, isAndroid: false, tunables: RunTunables(), uiFramework: .flutter)
+            let step = FlowStep(action: "tap", locator: FlowLocator(id: "row_40"), direction: "up", maxSwipes: 2)
+            guard case .passed = await executor.execute(step).status else { XCTFail("見つかるはず"); return -1 }
+            return primary.dragCalls.count
+        }
+        let web = await drags(container: "webView"), native = await drags(container: "other")
+        XCTAssertEqual(web, 0)
+        XCTAssertEqual(native, 1)
+    }
+
     /// 同じステップの同じ対象は答えが出たら聞き直さない。答えが無かった(古い ref で断られた)ときは、ref が変わった撮り直しの木でだけ聞き直す
     func testPerStepCacheKeysOnTheTargetAndRetriesOnlyANewRef() async {
         let primary = FakeAppDriver(name: "primary", log: CallLog(), snapshotElements: [[row()]])

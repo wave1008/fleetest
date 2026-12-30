@@ -39,11 +39,8 @@ enum BlankAreaTravel {
     static func holdsWeb(step: FlowStep, in snapshot: SnapshotResponse, finger: FTSwipeDirection) -> Bool {
         guard let area = DeclaredScrollEdge.scrollContainerElement(step: step, in: snapshot, vertical: finger == .up || finger == .down)
         else { return false }
-        if area.web == true || area.type == "webView" { return true }
-        if LocatorResolver.scopeDescendants(of: area, in: snapshot.elements).contains(where: { $0.type == "webView" || $0.web == true }) { return true }
-        return snapshot.elements.contains { page in
-            page.type == "webView" && LocatorResolver.scopeDescendants(of: page, in: snapshot.elements).contains { $0.ref == area.ref }
-        }
+        if area.type == "webView" || WebContent.contains(area, in: snapshot.elements) { return true }
+        return LocatorResolver.scopeDescendants(of: area, in: snapshot.elements).contains { $0.type == "webView" || $0.web == true }
     }
 
     /// 容器の見えている部分に中身が1つも掛かっていないか。間引かれた木は言えない(false)。

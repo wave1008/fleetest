@@ -5,9 +5,9 @@ import XCTest
 
 final class VisibleUnitTests: XCTestCase {
 
-    private func element(_ ref: Int, _ type: String, _ label: String?, depth: Int, web: Bool? = nil,
+    private func element(_ ref: Int, _ type: String, _ label: String?, depth: Int, web: Bool? = nil, identifier: String? = nil,
                          x: Double = 0, y: Double = 0, width: Double = 100, height: Double = 20) -> ElementInfo {
-        ElementInfo(ref: ref, type: type, identifier: nil, label: label, value: nil, placeholder: nil, enabled: true,
+        ElementInfo(ref: ref, type: type, identifier: identifier, label: label, value: nil, placeholder: nil, enabled: true,
                     frame: FTRect(x: x, y: y, width: width, height: height), depth: depth, web: web)
     }
     private func snapshot(_ elements: [ElementInfo]) -> SnapshotResponse {
@@ -301,8 +301,8 @@ final class VisibleUnitTests: XCTestCase {
         let row = element(3, "cell", "行", depth: 1, x: 0, y: 90, width: 400, height: 200)
         let above = element(4, "textField", nil, depth: 1, x: 16, y: 40, width: 300, height: 40)
         let all = [label, field, row, above]
-        XCTAssertEqual(LocatorResolver.directionalCandidates(all, anchor: label, direction: .below).map(\.ref), [2])
-        XCTAssertEqual(LocatorResolver.directionalCandidates(all, anchor: label, direction: .above).map(\.ref), [4])
+        XCTAssertEqual(LocatorResolver.directionalCandidates(all, anchor: label, direction: .below, inWebPage: label.web == true).map(\.ref), [2])
+        XCTAssertEqual(LocatorResolver.directionalCandidates(all, anchor: label, direction: .above, inWebPage: label.web == true).map(\.ref), [4])
     }
 
     /// 横も同じ: 低い見出しの右の背の高い欄は「右」。離れた列(基準の高さに掛からない)は入らない
@@ -310,10 +310,10 @@ final class VisibleUnitTests: XCTestCase {
         let label = element(1, "staticText", "要望", depth: 1, x: 16, y: 100, width: 40)
         let area = element(2, "textView", nil, depth: 1, x: 80, y: 95, width: 200, height: 120)
         let lower = element(3, "textView", nil, depth: 1, x: 80, y: 115, width: 200, height: 120)
-        XCTAssertEqual(LocatorResolver.directionalCandidates([label, area, lower], anchor: label, direction: .right).map(\.ref), [2])
+        XCTAssertEqual(LocatorResolver.directionalCandidates([label, area, lower], anchor: label, direction: .right, inWebPage: label.web == true).map(\.ref), [2])
         let leftArea = element(4, "textView", nil, depth: 1, x: 100, y: 95, width: 200, height: 120)
         let rightLabel = element(5, "staticText", "要望", depth: 1, x: 320, y: 100, width: 40)
-        XCTAssertEqual(LocatorResolver.directionalCandidates([leftArea], anchor: rightLabel, direction: .left).map(\.ref), [4])
+        XCTAssertEqual(LocatorResolver.directionalCandidates([leftArea], anchor: rightLabel, direction: .left, inWebPage: rightLabel.web == true).map(\.ref), [4])
     }
 
     /// Web のカードの名前の上のボタンは、カード自身ではなくカードの中のボタン。中に無ければカード。
@@ -323,7 +323,7 @@ final class VisibleUnitTests: XCTestCase {
             let card = element(1, "button", "花霞の離れ", depth: 1, web: web, x: 0, y: 100, width: 300, height: 300)
             let heart = element(2, "button", nil, depth: 2, web: web, x: 120, y: 110, width: 44, height: 44)
             let name = element(3, "staticText", "花霞の離れ", depth: 2, web: web, x: 100, y: 330, width: 100)
-            return LocatorResolver.directionalCandidates([card, heart].filter { keep.contains($0.ref) }, anchor: name, direction: .above).map(\.ref)
+            return LocatorResolver.directionalCandidates([card, heart].filter { keep.contains($0.ref) }, anchor: name, direction: .above, inWebPage: name.web == true).map(\.ref)
         }
         XCTAssertEqual(picked(web: true, [1, 2]), [2, 1])
         XCTAssertEqual(picked(web: true, [1]), [1])
@@ -336,10 +336,67 @@ final class VisibleUnitTests: XCTestCase {
             let label = element(1, "staticText", "氏名", depth: 1, web: web, x: 16, y: 100, width: 40)
             let wide = element(2, "textField", nil, depth: 1, web: web, x: 16, y: 130, width: 300, height: 40)
             let narrow = element(3, "textField", nil, depth: 1, web: web, x: 16, y: 200, width: 40, height: 40)
-            return LocatorResolver.directionalCandidates([wide, narrow], anchor: label, direction: .below).map(\.ref)
+            return LocatorResolver.directionalCandidates([wide, narrow], anchor: label, direction: .below, inWebPage: label.web == true).map(\.ref)
         }
         XCTAssertEqual(below(web: false), [3, 2])
         XCTAssertEqual(below(web: true), [2, 3])
+    }
+
+    /// XCUITest の木の Web の部品には `web` の印が付かない。WebView の中に居ることで Web の並びにする
+    /// (E2EZ の xcuitest: `招待コード:belowInput` が、真下の広い欄を飛ばして3つ下の1文字の欄へ打った)
+    func testAFieldInsideAWebViewWithoutTheWebMarkIsPickedByDistance() {
+        func picked(_ container: String) -> Int? {
+            let page = [element(1, container, nil, depth: 1, y: 100, width: 402),
+                        element(2, "staticText", "招待コード", depth: 2, x: 32, y: 493, width: 70),
+                        element(3, "textField", "招待コード", depth: 2, x: 32, y: 518, width: 338, height: 47),
+                        element(4, "textField", "受付番号", depth: 2, x: 32, y: 780, width: 52, height: 53)]
+            return match("招待コード:belowInput", page)
+        }
+        XCTAssertEqual(picked("webView"), 3)
+        XCTAssertEqual(picked("scrollView"), 4, "アプリの並びは変えない")
+    }
+
+    /// Web の中かは、スコープや scrollFrame で絞る前の木で見る(絞った一覧には WebView 自身が居ない)
+    func testNarrowingToAScopeKeepsTheWebRules() {
+        let outside = element(9, "staticText", "招待コード", depth: 1, x: 32, y: 40, width: 70)
+        let page = [outside,
+                    element(1, "webView", nil, depth: 1, y: 100, width: 402, height: 700),
+                    element(2, "other", nil, depth: 2, identifier: "form", y: 140, width: 402, height: 600),
+                    element(3, "staticText", "招待コード", depth: 3, x: 32, y: 193, width: 70),
+                    element(4, "other", nil, depth: 3, x: 32, y: 218, width: 338, height: 47),
+                    element(5, "textField", "広い欄", depth: 4, x: 32, y: 218, width: 338, height: 47),
+                    element(6, "other", nil, depth: 3, x: 32, y: 480, width: 52, height: 53),
+                    element(7, "textField", "狭い欄", depth: 4, x: 32, y: 480, width: 52, height: 53)]
+        XCTAssertEqual(match("#form >> 招待コード:belowInput", page), 5)
+        XCTAssertEqual(match("#form >> 招待コード:below(.other) >> .input", page), 5, "2段目のスコープ")
+        func insideFrame(_ selector: String, _ page: [ElementInfo]) -> Int? {
+            var step = FlowStep(action: "assert", assert: "exists", locator: FTSelector.parse(selector).primary)
+            step.scrollFrame = FTSelector.parse(".webView").primary
+            return ScrollFrameResolution.matchInsideScrollFrame(step, matched: outside, in: snapshot(page))?.match?.0.ref
+        }
+        XCTAssertEqual(insideFrame("招待コード:belowInput", page), 5, "scrollFrame の中")
+        XCTAssertEqual(insideFrame("招待コード:below(.other) >> .input", page), 5, "scrollFrame の中のスコープ")
+        let memo = [outside, element(1, "webView", nil, depth: 1, y: 100, width: 402, height: 700),
+                    element(2, "textView", "要望", depth: 2, x: 32, y: 172, width: 338, height: 105)]
+        XCTAssertEqual(insideFrame(".input", memo), 2, "型だけの指定")
+    }
+
+    /// WebView の中の複数行の欄は、`web` の印が無くても `.input`(E2EZ の xcuitest: `要望:belowInput` がカード番号の欄を選んだ)。
+    /// ネイティブの `textView` は読むだけの文字のことがあるので入れない
+    func testAMultilineFieldInsideAWebViewWithoutTheWebMarkIsAnInput() {
+        func picked(_ container: String, _ selector: String) -> Int? {
+            let page = [element(1, container, nil, depth: 1, y: 100, width: 402),
+                        element(2, "other", nil, depth: 2, identifier: "form", y: 140, width: 402),
+                        element(3, "staticText", "要望", depth: 3, x: 32, y: 149, width: 28),
+                        element(4, "textView", "要望", depth: 3, x: 32, y: 172, width: 338, height: 105),
+                        element(5, "textField", "カード番号", depth: 3, x: 33, y: 761, width: 303, height: 44)]
+            return match(selector, page)
+        }
+        XCTAssertEqual(picked("webView", "要望:belowInput"), 4)
+        XCTAssertEqual(picked("webView", "#form >> 要望:belowInput"), 4)
+        XCTAssertEqual(picked("webView", "#form >> 要望:below(要望:belowInput)"), 4, "入れ子の相対指定")
+        XCTAssertNil(picked("webView", "#form >> 要望&&!.staticText&&!.input"), "否定の型")
+        XCTAssertEqual(picked("scrollView", "要望:belowInput"), 5)
     }
 
     /// 状態の検証は、同じ名前の文字ではなく部品を見る

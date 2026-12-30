@@ -621,8 +621,9 @@ public enum FlowTypeAlias {
     /// 要素がこの型名に当たるか。**Web の複数行の欄(`textView`)は `input` / `widget` に含める** —— 外すと `ご要望:belowInput` が
     /// すぐ下の欄を飛ばして次の欄へ打つ。Web の `textView` は必ず打てる欄(`WebViewDOM.typeName`)。ネイティブの `textView` は
     /// 読むだけの文字(`UITextView`。iOS のマップの場所の画面)と見分ける材料が木に無いので含めない
-    public static func matches(_ type: String, _ element: ElementInfo) -> Bool {
-        expand(type).contains(element.type) || (table[type] != nil && element.web == true && element.type == "textView")
+    /// `elements` = スコープで絞る前の木(`WebContent.contains`: XCUITest の木の Web の欄には `web` の印が付かない)
+    static func matches(_ type: String, _ element: ElementInfo, in elements: [ElementInfo]) -> Bool {
+        expand(type).contains(element.type) || (table[type] != nil && element.type == "textView" && WebContent.contains(element, in: elements))
     }
 }
 

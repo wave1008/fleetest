@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | 着手可 |  | 原因を観測していて(MN-108)、次の手が決まっているもの | 0 |  |
 | 要測定 | コードを読む | 判定のコードが未読。デバイスは要らない | 0 |  |
-|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 4 | OI-1000・OI-1057・OI-1072・OI-1074 |
+|  | デバイスで採る | 手順は再現済み。今の記録(木・trace)を採れば原因が分かる見込み | 5 | OI-1000・OI-1057・OI-1072・OI-1074・OI-1083 |
 |  | 測る口を足す | 今の記録に原因の材料が残らない。先に記録の欄(ブリッジの申告を含む)を足す | 10 | OI-378・OI-1024・OI-1054・OI-1055・OI-1059・OI-1060・OI-1069・OI-1073・OI-1077・OI-1081 |
 |  | 反例と見分ける | 原因はほぼ分かっている。直す条件が別の形と区別できるかを既存の画面の全数で確かめる(MN-108) | 10 | OI-982・OI-1003・OI-1019・OI-1031・OI-1048・OI-1067・OI-1068・OI-1075・OI-1080・OI-1082 |
 |  | 再現待ち | 手順では出ないか環境側。出た回を待つか soak で回す | 8 | OI-820・OI-988・OI-999・OI-1018・OI-1023・OI-1043・OI-1045・OI-1056 |
@@ -108,6 +108,19 @@
 - 観測: E2E-Flutter `#field_single`・横向きで 3/3 が 422「the text went into the middle of the field's existing content」(run 20261230-014650Z-23fb7d76)。SwiftUI・RN・CMP の普通の欄は末尾に入る
 - 原因の観測: in-app ブリッジのカーソルを末尾へ動かす処理が Flutter の欄を除いている(コードの読み)
 - 次の一手: 入力の受け口の選択範囲を末尾へ書き、直後の入力が末尾へ入るか・Dart から遅れて届く位置が上書きしないか・書式を整える欄と伏せ字の欄で値が変わらないかを見る
+
+### OI-1083 XCUITest の木の WebView の中の要素に、`web` の印だけを見る残りの判定が当たらない
+- 状態: 推測
+- 確認: 184f06d07+未コミット(2026-12-30)
+- 属性: 要測定・デバイスで採る
+- 運用: 回避可 — inapp-boost モードのアプリの WebView では印が付く
+- 優先度: 低 — DOM で読まない経路(xcuitest モード・Safari・Android の Chrome 等)だけ。症状は観測していない
+- 費用: 軽 — 見込み: 判定を `WebContent.contains` に替える
+
+出典: E2EZ の xcuitest モードの直し(`:belowInput` と空のドラッグ)の後の掃討とレビュー(2026-12-30・コードの読み)
+- 形: XCUITest の木の Web の部品には `web` の印が付かない。次の判定は印だけを見る —— 切る枠の推定(`ContainerGeometry.clippingContainer`)・見えない名前の部品と、文字で名前を付けた部品(`LocatorResolver.isNamed` / `controlNamed`)・消去の間に動いた欄の引き直し(`ClearedFieldRelocation`)。ほかに `OcclusionEligibility`・`HeldElementAssert`・`ScrolledOutVisibility`・`TapTargetGeometry+TypeTarget`・`CheckState`・`RowStatePart`・`DeclaredScrollEdge`・`WebPageCover`・`AppUIFrameworkQuery.hostsOwnTouches` を直に呼ぶ `pagesPerSwipe`・`WebPageLane.tookByInnerArea`・`isWebSentence` / `pressableInside`・`SwipeSkippedLists`・`ScrolledContentMemory` なども印を見る(印の無い経路で当てるべきかは未確認)
+- 原因の観測: 材料不足。印の無い木でどれが外れるかをデバイスで見ていない。`isNamed` 等は DOM の読みが作る名前の付き方を前提にしていて、XCUITest の名前に当ててよいかも確かめていない
+- 次の一手: E2EZ の xcuitest モードで不通過のシナリオを、判定ごとに替えた版と並べ、変わるものを見る
 
 ### 次の一手: 反例と見分ける
 

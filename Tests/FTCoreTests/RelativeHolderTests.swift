@@ -72,13 +72,13 @@ final class RelativeHolderTests: XCTestCase {
         var changedForPlainLabels: [String] = []
         for file in files {
             let elements = try JSONDecoder().decode(SnapshotResponse.self, from: Data(contentsOf: file)).elements
-            let widgets = elements.filter { FlowTypeAlias.matches("widget", $0) }
+            let widgets = elements.filter { FlowTypeAlias.matches("widget", $0, in: elements) }
             var seen: Set<String> = []
             for anchor in elements {
                 guard let label = anchor.label, !label.isEmpty, anchor.type != "image" else { continue }
                 let isFirst = seen.insert(label).inserted
                 for direction in [FlowDirection.right, .left] {
-                    let ordered = LocatorResolver.directionalCandidates(widgets, anchor: anchor, direction: direction)
+                    let ordered = LocatorResolver.directionalCandidates(widgets, anchor: anchor, direction: direction, inWebPage: WebContent.contains(anchor, in: elements))
                     guard let first = ordered.first(where: { !RelativeUnits.isOwnText($0, of: anchor, in: elements) }),
                           RelativeUnits.isHolder(first, of: anchor, in: elements),
                           ordered.contains(where: {

@@ -68,7 +68,7 @@ enum RelativeUnits {
     /// **`:above` / `:below` では回さない**: 文字が1つだけの行を `住所:above(.clickable)` で指す書き方が、隣の行へずれる。
     /// **入力欄は入れ物に数えない**: 枠の中に見出しの文字だけを持つ欄を `メール:rightInput` で指す書き方が、次の欄へずれる
     static func isHolder(_ candidate: ElementInfo, of anchor: ElementInfo, in pool: [ElementInfo]) -> Bool {
-        !FlowTypeAlias.matches("input", candidate) && candidate.type != "textView" && isOwnText(anchor, of: candidate, in: pool)
+        !FlowTypeAlias.matches("input", candidate, in: pool) && candidate.type != "textView" && isOwnText(anchor, of: candidate, in: pool)
     }
 
     static func isSameUnitInside(_ inner: ElementInfo, of outer: ElementInfo, in pool: [ElementInfo]) -> Bool {

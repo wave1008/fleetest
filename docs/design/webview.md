@@ -232,6 +232,8 @@ scrollY=11・pageTop=10.66・offsetTop=10.66 で枠が 11pt 上へずれた。�
   貼り付く帯の下に入ったボタンを「見えている」と読んでいた。ネイティブの位置と合うまで 1/60 秒おきに最大 12 回読み直す
 - **名前と違う文字が見えていれば、その文字も子の `staticText` で載せる**。`aria-label` が「貸切風呂プランを削除」のボタンを、見えている「削除」でも押せる
 - **Web の相対セレクタは、基準を囲むカードを最後に回す**(`directionalCandidates`)。押せるカードの中の名前から `:aboveButton` を引くと、カード自身でなく中のハートに当たる
+- **Web の中かは `WebContent.contains` で決める**(`web` の印か、`webView` の子孫)。XCUITest の木の部品には印が付かず、印だけを見ると xcuitest モードで
+  アプリの規則が当たる(`招待コード:belowInput` が真下の広い欄を飛ばして下の1文字の欄へ打つ・`要望:belowInput` が複数行の欄を飛ばす・探した後の横の空打ちがリンクの click になる = E2EZ の 07・08)
 - **窓の外の塊は中を調べずに飛ばす**(`isOutside`)。in-app の評価には 1500ms の期限があり、長い記事で効く(3000 段落で 98ms → 8ms。2026-12-27)
 - **折り返したリンクの枠**は、囲む矩形の中心が自分の文字に当たらないときだけ、一番大きい行の枠にする(`frameOf`)
 - **`alt` の無い画像は `src` のファイル名を名前にする**(`logo_small.svg` → `logo_small`)。
@@ -254,7 +256,7 @@ scrollY=11・pageTop=10.66・offsetTop=10.66 で枠が 11pt 上へずれた。�
 - **二度押し(iOS)**: XCUITest の合成は1本目と2本目の間が 2ms しか無く、WebKit が click 1回にする。ネイティブの WebView の上では in-app の合成を使い、
   ランナーが押すとき(Compose・Flutter・React Native の WebView と xcuitest モード)は、間の休みを保って2本を送る(`synthesizeKeepingIdleGaps`)
 - **続けて別の場所を押す(iOS の in-app)**: 直前のタップから 0.4 秒以内・60pt 以内だと、WebKit が二度押しの2本目と見なして click を出さない。間を空けてから押す(`synthTap`)
-- **払いの慣性を止める空のドラッグは、Web の部品には撃たない**(`hostsOwnTouches`)。WebKit が click にするので、直後のタップと合わせて2回押すことになる
+- **払いの慣性を止める空のドラッグは、Web の部品には撃たない**(`hostsOwnTouches`・印の無い XCUITest の木は `shouldEmptyDrag` の `WebContent.contains`)。WebKit が click にするので、直後のタップと合わせて2回押すことになる
 - **スクロール(Compose・Flutter・React Native の WebView)**: in-app が WebView の中の UIScrollView を直接送る。指の下に内側の送れる枠があり、その向きに余地があればそちらを選ぶ(`webContentScrollView`)
 - **置き換えの入力(iOS)**: 消去の間にページが自分で送られて欄が画面の外へ出たら、送られた向きを両方の木から読み、戻してから打つ(`ClearedFieldRelocation.fingerBack`)
 - **つまみ(iOS の `input type=range`)**: XCUITest の `adjust` は帯の左端から引き、つまみを掴まない(WebKit は位置の割合を常に 0 と答える)。ランナーがつまみを引く。

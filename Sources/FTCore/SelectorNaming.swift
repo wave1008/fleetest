@@ -394,7 +394,7 @@ public struct SelectorNaming {
         for anchor in anchors.prefix(Self.relativeAnchorLimit) {
             for (name, direction) in FTSelector.directions
             where !LocatorResolver.directionalCandidates([element], anchor: anchor.element,
-                                                         direction: direction).isEmpty {
+                                                         direction: direction, inWebPage: false).isEmpty {  // 有無だけを見る(並びに効かない)
                 let step = typeShorthand.map { ":\(name)\($0)" } ?? ":\(name)(.\(element.type))"
                 out.append(anchor.name + step)
             }

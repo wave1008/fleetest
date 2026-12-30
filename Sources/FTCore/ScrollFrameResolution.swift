@@ -253,7 +253,7 @@ extension ScrollFrameResolution {
         var local = step
         local.locator = step.locator.map { droppingOuterScopes($0, container: container, in: snapshot) }
         local.fallbacks = step.fallbacks?.map { droppingOuterScopes($0, container: container, in: snapshot) }
-        if let match = LocatorResolver.resolve(step: local, in: scoped, strictForAssert: true) {
+        if let match = LocatorResolver.resolve(step: local, in: scoped, strictForAssert: true, tree: snapshot.elements) {
             // 呼び手へ返す代替のロケータは書かれたとおりの形
             let used = match.1.map { found in
                 local.fallbacks?.firstIndex(of: found).flatMap { step.fallbacks?[$0] } ?? found
@@ -270,7 +270,7 @@ extension ScrollFrameResolution {
         guard var scope = locator.scope else { return locator }
         var pool = snapshot.elements
         while let first = scope.first,
-              let (outer, _) = LocatorResolver.matchDetailed(first, elements: pool, screen: snapshot.screen) {
+              let (outer, _) = LocatorResolver.matchDetailed(first, elements: pool, screen: snapshot.screen, tree: snapshot.elements) {
             let below = LocatorResolver.scopeDescendants(of: outer, in: snapshot.elements)
             guard outer.ref == container.ref || below.contains(where: { $0.ref == container.ref }) else { break }
             scope.removeFirst()

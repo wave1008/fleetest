@@ -462,8 +462,9 @@ public final class StepExecutor {
     /// 掴んだ要素に対して空打ちを撃つか。アプリのフレームワークが判っていればそれ、
     /// 不明なら**要素のクラス名**(`AppUIFrameworkQuery.hostsOwnTouches`)。どちらも無ければ撃たない
     /// `renderer` = `emptyDragRenderer(for:)` の答え(同期の判定の前に聞いておく。聞かない構成は nil)
-    func shouldEmptyDrag(for element: ElementInfo, renderer: String?) -> Bool {
-        guard ProcessInfo.processInfo.environment["FT_EMPTY_DRAG"] != "off", releasesScrollTouch else { return false }
+    func shouldEmptyDrag(for element: ElementInfo, in elements: [ElementInfo], renderer: String?) -> Bool {
+        guard ProcessInfo.processInfo.environment["FT_EMPTY_DRAG"] != "off", releasesScrollTouch,
+              !WebContent.contains(element, in: elements) else { return false }  // Web の指は WebKit が受け、横の短い空打ちはリンクの click になる
         return AppUIFrameworkQuery.hostsOwnTouches(element, app: uiFramework, renderer: renderer) == true
     }
 

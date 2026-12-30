@@ -207,6 +207,9 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   - **Compose の in-app の送り(inapp-boost モード)で見つけたときも撃たない**(アクセシビリティの scroll で指を使わない = 吸う慣性が無い。
     `StepExecutor.searchSendLeavesNoInertia`)。ただし送りが一覧の枠ごと動かした回(シートを途中まで引っ張った)は撃ってシートを確定させる
     (E2EY-CMP のシート S0020。DR-349。確かめた環境: 2026-12-20・Simulator iPhone 18 Pro / iOS 27.3・CMP の 26 シナリオ × 新旧3周)
+  - **WebView の中の部品には撃たない**(どのフレームワークの殻でも)。指は WebKit が受け、横の短いドラッグはリンクのクリックになる。
+    Web の中かは `web` の印でなく `WebContent.contains` で決める(xcuitest モードの木には印が付かない。2026-12-30 E2EZ の xcuitest で
+    リンクが先に押され、直しの後は該当の 8 本が緑。払いの直後のタップは Simulator の E2EZ-CMP で 64/64 届いた)
   - **整定(探索の後・署名)は Flutter では完全に止まるまで待つ**(`StepExecutor.restsWithinThreshold`)。Compose の尾の這い
     (1 周 2pt 以内)は中心を撃てば届くので止まったとみなすが、Flutter は這っている間も操作を塞ぐ(XCUITest へ落ちた送りの後の空打ちで
     568.2 → 564.2pt と這う最中に撃って同じ赤になった)
