@@ -36,7 +36,7 @@ httpRequest(_ url: String, method: String = "GET", headers: [String: String] = [
 | `status: Int` | The HTTP status code |
 | `headers: [String: String]` | Response headers (**names are lower-case**) |
 | `data: Data` | The body |
-| `text: String` | The body read as UTF-8 (`""` if it cannot be read) |
+| `text: String` | The body read as UTF-8. Bytes that are not UTF-8 become `�` (U+FFFD); read a body in another encoding from `data` |
 | `json: Any?` | The body read as JSON (`nil` if it cannot be read) |
 
 ## Example

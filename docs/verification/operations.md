@@ -408,8 +408,8 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
   M1Ultra 12.9 分・M1Max 16.7 分で手元が最後だった。iOS ネイティブは手元で約3分なので、M1Ultra へ移した(2026-12-29 の実測: 手元 13.5 分・M1Ultra 17.3 分・M1Max 15.6 分)。
   Android の組は M1Ultra へ移さない(CMP の Android は手元 252 秒・M1Ultra 412 秒。M1Ultra は Emulator が6台しか起動しなかった)
   1本だけ `fleetest run` で回すときは、先に `Scripts/e2ez.sh --serve` を別に起こしておく
-- **`e2e.sh` / `e2ex.sh` / `e2ey.sh` / `e2ez.sh` は引数に関係なく「スイート全体」として `Scripts/test-scope-guard.py` が断る**(全実施を頼まれたときだけ
-  `FT_FULL_TEST=1`)。絞った確認は `fleetest run --project <P> --profile <prof> --scenario <クラス>` で通るシナリオを名指しする
+- **`e2e.sh` / `e2ex.sh` / `e2ey.sh` / `e2ez.sh` は「スイート全体」として `Scripts/test-scope-guard.py` が断る**(全実施を頼まれたときだけ
+  `FT_FULL_TEST=1`。何も回さない `--build-only` と `e2ez.sh --serve` だけは通る。スイートを絞る指定は通らない)。絞った確認は `fleetest run --project <P> --profile <prof> --scenario <クラス>` で通るシナリオを名指しする
 - **回帰の分担(DR-127。`Scripts/regress.py` を使わないときの形)**: E2E はこの Mac(M2Ultra)で `Scripts/e2e.sh --local`、
   E2EX は `Scripts/e2ex.sh --on M1Ultra`(ssh でランナーのクローン `~/fleetest-runner/fleetest` に入り、
   **そこで SUT をビルドして**そこのデバイスで回す。残りの引数はそのまま渡す)を**同時に**起こす。向こうで動くのは

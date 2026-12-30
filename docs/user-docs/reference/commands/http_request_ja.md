@@ -36,7 +36,7 @@ httpRequest(_ url: String, method: String = "GET", headers: [String: String] = [
 | `status: Int` | HTTP のステータスコード |
 | `headers: [String: String]` | 応答ヘッダ(**名前は小文字**) |
 | `data: Data` | 本文 |
-| `text: String` | 本文を UTF-8 として読んだ文字列(読めなければ `""`) |
+| `text: String` | 本文を UTF-8 として読んだ文字列。UTF-8 として読めないバイトは `�`(U+FFFD)になります。別の文字コードの本文は `data` から読んでください |
 | `json: Any?` | 本文を JSON として読んだもの(読めなければ `nil`) |
 
 ## 例

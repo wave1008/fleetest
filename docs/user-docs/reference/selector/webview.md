@@ -128,9 +128,25 @@ This applies to Chrome (`com.android.chrome`) only.
   physical devices). fleetest then reads it directly from the page.
 - **Typing**: text typed into a field that was read from the page is sent to the page directly. The page's input events and
   input checks run as they do when a person types.
+- **Current limitation**: Chrome does not expose the value of a number field (`<input type="number">`), so `valueIs` and similar checks
+  read it as empty even when it holds a value. `type` and `clearInput` do work on it: fleetest enters the text through the page and
+  checks the value there. If the page cannot be reached, the step passes with a note that the result could not be verified. To check
+  the value, use another element that shows it (such as a total) or a screenshot.
 - **Scroll areas inside a page**: at the top of a page, a search back toward the top (`scroll: .up`) without
   `scrollFrame:` swipes inside the page's scroll area when there is exactly one (so that the swipe does not pull the page to
   reload it).
+- **The top of a page**: before each swipe of a search back toward the top without `scrollFrame:`, fleetest asks the page whether
+  anything can still move. If nothing can, the search ends without a swipe. If only a list away from the center of the screen can move,
+  it swipes inside that list. A search with `scrollFrame:` naming a list inside the page asks too. `scrollToTop()` asks the same question, so when only a
+  list inside the page is part way down, it returns that list to its top.
+- **Current limitation**: if two or more such lists can move and fleetest cannot decide which one to swipe, a search back toward the top does
+  not swipe and the step fails (`notExist` too). Name the list with `scrollFrame:`.
+- **Current limitation**: `scrollUp()` at the top of a page reloads it. `scrollUp()` and `swipe` swipe as written. On a page that is already at its
+  top, that pulls the page down and reloads it, and anything typed into it is lost. Use `scrollToTop()` to return to the top.
+- **Pages that cannot answer**: for example, when a closed shadow DOM, an `iframe` from another site, a `canvas`, or a part whose
+  script handles the finger's movement is at the center of the screen, or when a part is drawn partly or wholly above the top of the
+  page. A search can then still swipe at the top and reload the page,
+  and `scrollToTop()` can pass without returning an inner list. Check the first element with `exist` after `scrollToTop()`.
 - **Current limitation**: a downward search without `scrollFrame:` makes a large first swipe, so it can skip rows in a small
   scroll area inside a page. With a small area, the default 8 swipes may also not reach the row. Name the area with
   `scrollFrame:` (use the area's `id`) or raise `maxSwipes:`.

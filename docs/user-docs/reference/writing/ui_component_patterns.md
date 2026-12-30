@@ -235,6 +235,10 @@ tap("OK")
 | Android View | `MaterialDatePicker`. OK/Cancel are the library's internal buttons (their id cannot be overridden); target by the label set via `setPositiveButtonText` etc |
 | SwiftUI (iOS) | `.sheet` + `DatePicker(.graphical)`. iOS's `DatePicker` always holds a value, so **`date=null` never occurs** |
 
+**Current limitation**: on Compose Multiplatform for iOS, days of the previous and next month that are not drawn on the screen are
+also in the tree, so `exist` and `waitForDisplay` pass on them without a note. Check that the month changed with the month and year
+in the header or the app's echo. Tapping such a day with the MCP tool `ft_tap` can land outside the dialog and dismiss it.
+
 ## Navigation drawer
 
 - Opening with a button and closing by pressing an item work on every framework
@@ -284,7 +288,7 @@ tap("OK")
   **whose rows have no `#id`**, or a **short list (one swipe reaches the end) whose rows do not come to rest flush with the list's frame**, it
   cannot switch to that check, and `scrollToTop()` at the top of the list **can run one extra refresh**
   (the swipe that confirms the edge becomes a pull). It does not happen with the default iOS mode
-- **On Flutter's iOS, `scrollToTop()` back to the top can also trigger a refresh** (under investigation)
+- **On Flutter's iOS, `scrollToTop()` on a list that is already at the top can also trigger a refresh**
 - Same workaround for both: in scenarios that verify the refresh count, do not read the count
   **after** `scrollToTop()` (verify the count before it)
 - It does not happen on Android with any framework once the list is determined (`scrollToTop()` / `scrollToBottom()` move the list
@@ -653,6 +657,9 @@ select("#txt_focus_echo").textIs("focus=second")
 - **Android refuses `ACTION_SET_TEXT` on some fields** (observed on Material's `SearchView` and some
   Flutter fields). Android's `type` writes with `ACTION_SET_TEXT`, so `type` fails on such a field; there is no
   workaround (the exception is a field on a page in the browser)
+- **On Android Flutter, `type` uses key events for an empty field whose app is not accepting a direct write** (for example,
+  an OTP field after it submitted itself). The step carries the note `typed as key events`. Text with Japanese characters
+  or line breaks cannot be typed this way, and the step fails
 - **On React Native's iOS (inapp-boost mode), a suggestion shown right below the field may not be tappable** (under
   investigation). The keyboard stays up after `pressEnter()`, so the suggestion stays hidden beneath it. Workaround:
   lay the screen out so suggestions are not covered by the keyboard, or check the committed value through the app's own echo

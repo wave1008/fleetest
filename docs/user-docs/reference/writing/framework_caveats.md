@@ -31,6 +31,9 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On iOS, `type` generally clears the field itself first, even when it is empty (Android skips this when the field is known to be empty)](../commands/type.md#notes)
 - [On iOS, the value of a Material 3 SearchBar does not mirror the input](../commands/type.md#notes) — check the suggestions or the result, not `valueIs`. The tool confirms `type` with OCR, so the step fails on macOS 26 or with OCR off.
 - [On iOS in inapp-boost mode without the software keyboard, a screen that moves to the next field after each character cannot take consecutive `type("2")` calls](../commands/type.md#notes) — name the field, as in `type(sel, "2")`.
+- [On iOS in inapp-boost mode, a whole code typed at once may stay in the first field](../commands/type.md#notes) — when each field takes several characters or focus moves with a delay. Type into each field separately.
+- [In landscape on Android, if the field you typed into leaves the element tree while the keyboard is up, the keyboard is closed and the value is read again](../commands/type.md#notes) — the keyboard stays closed after the step passes.
+- [In the number input of a date or time picker, the next `type` can overwrite the previous field](ui_component_patterns.md#date-picker) — `tap` the next field before typing, and check the confirmed value.
 - [On iOS, `text` of an empty field returns the placeholder](../commands/value_assertion.md#notes) — use the `value*` assertions.
 - [On iOS a password field may not be recognizable by its type; a value of only `•` is treated as masked](../commands/value_assertion.md#notes) — negative `value*` checks fail, so check the length of the mask; negative `text*` checks pass without reading the content.
 - [On Android, an image can appear as a text element and match a label selector](../selector/selector_expression.md#notes)
@@ -58,10 +61,13 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [The drawing order is not known, so a covered element may still be pressed at its centre](../commands/tap.md#notes) — check the result afterwards. On iOS, the step may instead fail without pressing when the cover is detected on screen.
 - [In an Android debug build whose app reports the drawing order, an element whose centre is covered fails without being pressed unless it can be scrolled clear](../commands/tap.md#notes)
 - [In iOS inapp-boost mode, `tap` may pass without a note even where a real touch would land on another view](../commands/tap.md#notes) — check the result afterwards.
+- [A `tap` by the text of an inline link that wraps onto two lines may miss it](../commands/tap.md#notes) — tap the paragraph with `linkText:`.
 - [On Android, typing letters into a number-keyboard field adds no note](../commands/type.md#notes)
 - [`type` generally clears the field itself first, even when it is empty](../commands/type.md#notes) — you do not need `clearInput` before it.
 - [On Android, the step can fail when none of the typed characters is drawn](../commands/type.md#notes) — this needs OCR on macOS 27 or later, and a field that stays blank does not fail. Check a value the app displays to confirm the input.
 - [On iOS in inapp-boost mode without the software keyboard, a screen that moves to the next field after each character cannot take consecutive `type("2")` calls](../commands/type.md#notes) — name the field, as in `type(sel, "2")`.
+- [In landscape on Android, if the field you typed into leaves the element tree while the keyboard is up, the keyboard is closed and the value is read again](../commands/type.md#notes) — the keyboard stays closed after the step passes.
+- [On iOS, appending to a regular field can land in the middle of the value and fail, even in the inapp-boost mode](../commands/type.md#notes) — this happens in a field with a long value. Empty it with `clearInput`, then type the whole value at once.
 - [On iOS, `text` of an empty field returns the placeholder](../commands/value_assertion.md#notes) — use the `value*` assertions.
 - [On iOS a password field may not be recognizable by its type; a value of only `•` is treated as masked](../commands/value_assertion.md#notes) — negative `value*` checks fail, so check the length of the mask; negative `text*` checks pass without reading the content.
 - [In iOS xcuitest mode, taps land in the wrong place once a dialog or tooltip has been shown](ui_component_patterns.md#while-a-modal-is-open-the-screen-behind-it-drops-out-of-the-tree) — move to another screen and back first.
@@ -70,6 +76,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On iOS, an element hidden with `AnimatedOpacity` stays in the tree (it drops out on Android)](ui_component_patterns.md#animation-fade-switch) — `notExist` fails on iOS, so check a state the app displays (such as `visible=false`).
 - [On Android, autocomplete options are reported at the wrong position, so `tap` passes without selecting one](ui_component_patterns.md#types-of-input-fields) — always check the selected value.
 - [On Android, some fields refuse `ACTION_SET_TEXT`, so `type` fails on them](ui_component_patterns.md#types-of-input-fields)
+- [On Android, `type` uses key events for an empty field whose app is not accepting a direct write, such as an OTP field after it submitted itself](ui_component_patterns.md#types-of-input-fields) — text with Japanese characters or line breaks fails.
 - [On iOS, a bar hidden with `AnimatedSlide` is reported at its original place, so an invisible button may be pressed](ui_component_patterns.md#bars-that-hide-on-scroll) — the tree cannot tell you, so check the result afterwards.
 - [On iOS, `setPickerValue` cannot set a `CupertinoPicker`](ui_component_patterns.md#framework-native-components) — turn it with `swipeBy` or `gesture`.
 
@@ -127,6 +134,7 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [A slider may not move with `swipeBy`](../commands/gestures.md#notes) — set it with `setSliderValue`.
 - [In SwiftUI, `hideKeyboard()` closes the keyboard with Enter, which may also run a search or submit](../commands/press_enter_hide_keyboard.md#notes) — in a multi-line field it inserts a new line instead of closing the keyboard.
 - [In inapp-boost mode, one scroll moves about half as far as in xcuitest mode](../commands/scroll.md#notes) — use `scrollTo` or `tap(..., scroll:)`.
+- [In inapp-boost mode, a scroll may leave the current item of a view synced with `scrollPosition(id:)` behind](../commands/scroll.md#notes) — use `flick` for a row or `.viewAligned` view (a paging one is fine).
 - [A scroll while an action sheet or alert is open can close it](../commands/scroll.md#notes) — the note `modal-gone-after-scroll` is added.
 - [A checkbox built from a SwiftUI `Button` reports no state](../commands/state_assertion.md#notes) — check it with `textIs`, or expose the state in the app.
 - [In UIKit the drawing order is known in inapp-boost mode, so checks keep a covered element from being pressed by mistake (not for MCP operations)](../commands/tap.md#notes)
@@ -186,14 +194,19 @@ Caveats that apply to every framework are in [Known caveats](known_caveats.md), 
 - [On iOS in inapp-boost mode, `hideKeyboard()` closes the keyboard by releasing it from the field](../commands/press_enter_hide_keyboard.md#notes) — in xcuitest mode it taps the background, then sends Enter.
 - [On an iPad in xcuitest mode and in MCP, `hideKeyboard()` fails](../commands/press_enter_hide_keyboard.md#notes)
 - [When the target is under the keyboard, the keyboard is closed before the action](../commands/press_enter_hide_keyboard.md#notes)
+- [In inapp-boost mode on iOS, `pressEnter()` adds one line break to a multi-line field](../commands/press_enter_hide_keyboard.md#notes) — when the field cannot be read, the step passes with a note, so check the value.
 - [On Android, a WebView screen may be missing from a screenshot](../commands/screenshot.md#notes) — check the screen with `exist` / `notExist`.
 - [With the WebView cache in play, the request you want to replace with `stub` is not sent](../commands/stub.md#notes) — start from a state without the cache before verifying.
 - [With the WebView cache in play, the request a `fake` should answer is not sent](../commands/fake.md#notes) — start from a state without the cache before verifying.
 - [In a WebView field, `type` generally clears the field itself first, even when it is empty](../commands/type.md#notes)
 - [On Android, `type` without a selector may get the note `type-focus-not-reported`](../commands/type.md#notes) — check that the text was entered.
 - [A small scroll area in a Chrome page on Android can be skipped over or not reached](../selector/webview.md#chrome-on-android) — name the area with `scrollFrame:` or raise `maxSwipes:`.
+- [In Chrome on Android, the value of a number field is read as empty](../selector/webview.md#chrome-on-android) — check another element that shows the value, or a screenshot.
+- [On Android, before searching back toward the top, the tool asks the page whether anything can still move](../selector/webview.md#chrome-on-android) — if nothing can, it ends without swiping.
+- [In Chrome on Android, a search back toward the top fails without swiping when it cannot tell which list on the page to move](../selector/webview.md#chrome-on-android) — name the list with `scrollFrame:`.
 - [On iOS, the element list in MCP can differ from the one a run sees](../selector/webview.md#the-list-you-see-through-the-mcp-server-differs-from-the-list-during-a-run-ios) — the MCP reply gives the reason.
 - [In iOS inapp-boost mode, `type` without a selector fails when no field has focus](../commands/type.md#notes) — `tap` the field first, or pass its selector.
+- [In inapp-boost mode on iOS, typing a whole one-time code at once can leave all of it in the first field](../commands/type.md#notes) — this happens when the page moves the focus late. Type into each field separately.
 - [In Android release builds, text typed into a rich text field does not reach the page](../selector/webview.md#fields-that-accept-formatting)
 
 ### Components: WebView and browsers

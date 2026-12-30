@@ -64,7 +64,7 @@ paths:
   フレームワークを推定しない**(実アプリの 10/22 画面が Compose と同形・RN は Flutter と同形。
   docs/verification/)。クラス名は非公開属性なので `Tests/Fixtures/AXClass/` の等号テストで Xcode の版の
   変化を検出し、取れなければ nil = 撃たない側へ縮退する
-  **探索の動きが慣性を残さなかったとき(Flutter の in-app の送り = `swipeLeavesNoInertia`・探索の中の Compose の in-app の送り = `searchSendLeavesNoInertia`(一覧の枠が動いた回を除く。DR-349)・探索の3種の寄せ(見切れ・先頭・画面へ入れる)のゆっくりのドラッグ = DR-347。ghost の救済と見つけた後の戻しのドラッグの後は従来どおり撃つ)は撃たない** —— 空打ち自身が
+  **探索の動きが慣性を残さなかったとき(Flutter の in-app の送り = `swipeLeavesNoInertia`・探索の中の Compose の in-app の送り = `searchSendLeavesNoInertia`(一覧の枠が動いた回を除く。DR-349)・探索の3種の寄せ(見切れ・先頭・画面へ入れる)のゆっくりのドラッグ = DR-347(xcuitest モードの Compose の見切れ・上端の寄せは除く = `restingDragMayLoseNextTouch`)。ghost の救済と見つけた後の戻しのドラッグの後は従来どおり撃つ)は撃たない** —— 空打ち自身が
   慣性を作り、流れている間 Flutter は操作を塞ぐ(FD-2.2)。送りを足す経路は `leftInertia` / `ghostLeftInertia` を立てる
   同じ理由で**整定の 2pt のしきい値(`restsWithinThreshold`)を Flutter には使わない**(這いの最中のタップは届かない = Android と同じ扱い)
 - **アプリの UI フレームワークは `FTCore.AppUIFrameworkQuery` だけで決める**(語彙 `AppUIFramework` =
@@ -97,6 +97,7 @@ paths:
   (in-app の contentOffset・Android の CDP)。**AX の scroll の受理は含めない** —— Compose は端でも受理し、含めた版は
   端送りが毎回 maxSwipes まで回った(緑のまま)→ MN-36
 - **送る前の申告で端と確定する(`DeclaredScrollEdge.declaredAtEdge`)のは scrollToEdge と、探索の Android の上端(`searchStartsAtDeclaredTop`)だけ**(RN の反転チャットが上端の一覧と同じ `["forward","down"]` を申告し、過去の行を1本も払わず赤になった = 0c4d59381。申告だけでは上端と反転を見分けられない。探索の上端は**行が読みの順に増える3行以上**・同じ軸の容器が1つ・木が間引かれていない・キーボードが無い・対象が木に無いときだけ = 反転チャットは降順で外れる。待ちの間は払わずに読み直す。上端で払うと引っ張って更新が走る。DR-265)。端と申告した容器の**直接の子**に同じ列でその向きへ送れる一覧があれば端と言わない(`nestedScrollableMoves`。枠の中の全要素で見ると FAB で列が崩れる)
+- **端に居る一覧の文字だけの変化(動いているタイマー)を「動いた」と数えないのは `DeclaredEndStill` だけ**(探索の本線・逆走査)。緩めるときの反例 = 行の高さの揃った再利用の一覧は、送っても位置と id が同じで文字だけ変わる。**払う前と後の両方の読みで端の申告**と、動かずに残った名前を必須にする。iOS・Web・降順の容器は従来どおり動いた側
 - **端を申告しない iOS の構成の上端(scrollToTop)の確かめは、送りが本物の指(XCUITest で撃った送り)だったときだけ短いドラッグ(`FTCore.EdgeProbe`。30pt・1 秒)**
   (inapp-boost モードの in-app の送り = Compose / Flutter のアクセシビリティの scroll は端で撃っても引っ張りにならず、本物のドラッグに替えると逆に更新が走った): 全力の送りの後、中身の先頭が
   動かない枠の縁へ揃った・基準(指の移動量か1本前の送り)より動かなかったら切り替える。確かめの全力の送りは上端で引っ張って更新に

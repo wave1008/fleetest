@@ -139,7 +139,7 @@ left. FM judges those. Where FM is unavailable, they pass unverified.
   from the next phase on).
 - When the screenshot is black everywhere except the top edge (the status bar) and the bottom edge (the home indicator or navigation bar),
   the picture was not captured or the display is frozen, so the check is skipped (the result JSON note
-  `blank-screenshot`).
+  `blank-screenshot`). When the device returns an empty or cut-off picture, the check is skipped too (note `screenshot-unreadable`).
 - When the text sits inside a WebView, nothing covers it in the element tree, and its area of the
   screenshot is a single colour, the screenshot missed the WebView layer (seen on iOS), so the check is
   skipped (the result JSON note `webview-capture-blank`). Text that the page hides by drawing over it

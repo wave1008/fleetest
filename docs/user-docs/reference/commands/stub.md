@@ -149,7 +149,7 @@ The block's argument `request` gives you the request the app sent.
 | `query: [String: String]` | The query names and values |
 | `headers` | The headers, read by name as in `request.headers["Authorization"]`. Upper and lower case are the same; a missing name is `nil` |
 | `pathComponents` | The path split at `/`. `request.pathComponents.last` gives an ID at the end |
-| `body: Data` / `text` / `json: JSONValue` | The body (bytes, string, JSON) |
+| `body: Data` / `text` / `json: JSONValue` | The body (bytes, string, JSON). In `text`, bytes that are not UTF-8 become `�` (U+FFFD) |
 | `forward()` | Sends the request to the real server and returns its response (`ServerResponse`). Available only in a `stub` block |
 
 ### The response (ServerResponse)

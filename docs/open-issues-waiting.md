@@ -152,6 +152,7 @@
 - 検証の所要(12/5): 測定(Flutter・CMP 各1回)と直した後の確かめ(Flutter 2回)で約25分
 - 追記(2026-12-08・探索 r3 ilocal F2): 原形(E2EY-CMP の iOS の `#field_title`・inapp-boost・手元 -01〜-03・4/4)で、`type("#field_title", "x")` → `hideKeyboard()` ❌ の失敗文に「— the focused field's value changed after Enter …」が付かない(失敗時の要素一覧は `textView "タイトル" id=field_title value="x "` = 改行が入っている)= 運用の行の「失敗文は Enter の後に欄の値が変わったと事実を言う」は CMP では成り立たない。失敗の直後の in-app の `GET /snapshot` は keyboardFrame (0,573 402x301) なのに、どの要素にも `focused` が無い(`field_title` は `value: 'x\n'`)。`focusedValueChanged`(Sources/FTCore/StepExecutor+DirectActions.swift:1135-1136・1193-1201)は Enter の前の木の `focused == true` の要素を控えるので、控えが nil → 常に「変わっていない」。in-app の focused は `(node as? UIResponder)?.isFirstResponder`(InAppBridge/Sources/InAppSnapshot.swift:526)で、CMP の欄はアクセシビリティ要素なので立たない(11/25 の「CMP と Flutter の木は焦点を出さない」の再確認)。運用の行の言い方を CMP では値の変化を言えない形に直すか、Enter の前後で焦点の欄の代わりに同じ id の値を比べる
 - 再発(2026-12-21・探索的テスト(2026-12-21・版 277728cb7・`_work/explore-20261221/`)の r2 pios・r2 im4・r2 iultra): 複数行の欄への `hideKeyboard` が閉じられず赤 — 実機 iPhone SE3 の DSL で inapp-boost・xcuitest とも 2/2、MCP の ft_hide_keyboard 4/4。M4Max・M1Ultra の Simulator でも同じ形
+- 再発(2026-12-30・版 5a8d29205+未コミット・r1・r2 iultra・M1Ultra・inapp-boost): 近い形。E2EY-iOS の反転チャットで、補助のバーが付いたキーボードを `hideKeyboard()` が閉じられず赤(各 1/1)。欄の値が変わったかは見ていない。CMP の xcuitest は Return で閉じて緑(1/1)
 
 ### OI-163 キーボードの下の欄への clearInput の時間切れ・タブの下の行への tap ほか
 - 状態: 再現済み
@@ -270,6 +271,7 @@
 E2E-RN の iOS(inapp-boost モード)を `orientation=landscape` で全台(8台)へ配ると、ホームの `tap("#nav_gesture")` の寄せが「not fully inside」(収まりきらない)になった2台だけで、遷移したジェスチャ画面の最初の `tap("#btn_tap_counter")` が飲まれた(`tap=1` / `tap=2`。どちらも in-app の合成タッチで「the screen looked the same when it settled」の注記付き = 誤った成功ではなく後の確かめで赤)。寄せが収まった6台では 0 件。寄せの払いの慣性・跳ね返りが残ったまま遷移し、最初のタッチが RN の応答者の切り替えに使われた疑い(未確認)。次に見るもの: 寄せの後に整定を待っているか・飲まれた回の木の動き
 - 11/4: 手元の 8 台・横向きで 2 周とも 4/8
 - 11/7: 再現せず 0/6(寄せが毎回収まった)
+- 関係する測定(2026-12-30・r2 im4・別の SUT): 縦の E2EY-RN では、タブを替えてから約 1.5〜2 秒の間、最初のタップが XCUITest の指でも飲まれる(OI-1062)。RN の一覧は慣性が続く間のタッチを自分で取る作りで、この項目も同じ理由の可能性がある(推測。横向きの元の形は回していない)
 
 ### OI-405 iOS Simulator で表示条件がアプリへ届かない事象が、907252fa2 の直しの後にも出る(xcuitest モードは検知の口が無く後続の確かめで赤)
 - 状態: 再現済み
@@ -313,3 +315,17 @@ E2E-RN の iOS(inapp-boost モード)を `orientation=landscape` で全台(8台)
 - 検証の所要(11/30): ログの数え上げ 約5分
 
 ## 環境側
+
+### OI-1046 M1Max の Simulator(iPhone 18 Pro -04)で画面が撮れない状態になり、同じシナリオが続けて赤になるのに、ツールは台の異常を言わない
+- 状態: 再現済み
+- 確認: 5a8d29205+未コミット(2026-12-30)
+- 属性: 環境側
+- 運用: 回避可 — その台を起動し直す
+- 優先度: 低 — 特定の台の1回の起動だけ・赤になる側
+- 費用: 軽 — 見込み: 撮影の失敗が続いた台を警告で名指す
+
+出典: 回帰の後の確認(2026-12-30)
+- 観測: 4 回目の起動の後、`simctl io screenshot` が「Timeout waiting for screen surfaces」。その台で WebView のシナリオが 5/5、同じ手順(`#btn_back` の `tap` が効かない)で赤
+- 直した範囲(2026-12-30): 失敗の絵が 0 バイトの png で保存される形。空の絵は保存せず、注記 `screenshot-unreadable` を付ける(空になる状態は作れておらず、デバイスでは未確認)
+- 原因の観測: Simulator の画面の出力の側。きっかけは材料不足
+- 次の一手: 次に出たら、注記 `screenshot-unreadable` が同じ台に集まるかを見る

@@ -226,6 +226,10 @@ tap("OK")
 | Android View | `MaterialDatePicker`。OK/キャンセルはライブラリ内部のボタン(id 上書き不可)で、ラベル(`setPositiveButtonText` 等で明示設定した文字列)で指す |
 | SwiftUI(iOS) | `.sheet` + `DatePicker(.graphical)`。iOS の `DatePicker` は必ず値を持つため**`date=null` は発生しない** |
 
+**現時点の制約**: Compose Multiplatform の iOS では、画面に描かれていない前月・翌月の日もツリーに出るため、`exist` や
+`waitForDisplay` が注記なしで成功する。月を移したことは、見出しの年月かアプリの echo で確認する。MCP の `ft_tap` でその日を
+押すと、ダイアログの外に当たって閉じることがある。
+
 ## ドロワー
 
 - ボタンで開く・項目を押して閉じる形は全フレームワークで問題なし
@@ -274,7 +278,7 @@ tap("OK")
   端に着いたことを短くゆっくりしたドラッグで確認します(引っ張りにならない)。ただし**行に `#id` が無い一覧**や、
   **1回の送りで端に着く短い一覧のうち、行が一覧の枠の縁に揃わないもの**ではこの確認に切り替えられず、一覧の上端で `scrollToTop()` を
   使うと**更新が1回余分に走ることがあります**(確認の送りが「引っ張る」になる)。既定の iOS モードでは起きない
-- **Flutter の iOS でも、`scrollToTop()` で上端へ戻すと更新が走ることがあります**(調査中)
+- **Flutter の iOS でも、一覧がすでに上端にあるときに `scrollToTop()` を使うと、更新が走ることがあります**
 - 回避策はどちらも共通: 更新の回数を検証するシナリオでは、`scrollToTop()` の**後に回数を読まない**
   (回数の検証はそれより前に済ませる)
 - Android は、スクロールする一覧を特定できていれば全フレームワークで起きません(`scrollToTop()` / `scrollToBottom()` は一覧を
@@ -636,6 +640,8 @@ select("#txt_focus_echo").textIs("focus=second")
 - **Android は一部の入力欄で `ACTION_SET_TEXT` を拒否します**(Material の `SearchView`・
   一部の Flutter の入力欄で確認)。Android の `type` は `ACTION_SET_TEXT` で書き込むので、こうした欄では
   `type` が失敗する。回避策は無い(ブラウザのページ上の欄は別の方法で入力できる)
+- **Android の Flutter で、アプリが書き込みを受け付けていない空の欄には、`type` がキー入力で入力します**(自動送信した後の OTP の欄など)。
+  ステップに `typed as key events` の注記が付く。日本語・改行を含む文字列はこの方法では打てず、失敗になる
 - **React Native の iOS(inapp-boost モード)で、欄の直下に出る候補を押せないことがあります**(調査中)。
   `pressEnter()` の後もキーボードが残り、その下の候補がキーボードに隠れたままになる。回避策: 候補が
   キーボードに隠れない位置に出る画面構成にするか、確定後の値をアプリ自身の echo で確認する

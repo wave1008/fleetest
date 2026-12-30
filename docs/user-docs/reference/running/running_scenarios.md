@@ -64,7 +64,7 @@ in `Package.swift` (profiles, reports and self-healing are borrowed from an exis
 
 ## Exit code and failure semantics
 
-`fleetest run` exits `0` when everything passed, `1` if anything failed. When a run that spans several machines or several targets is interrupted (Ctrl-C) and scenarios or targets are left unrun, it exits `130`. When a runner machine cannot be reached over ssh and its run never starts, it exits `122`;
+`fleetest run` exits `0` when everything passed, `1` if anything failed. When a run that spans several machines or several targets is interrupted (Ctrl-C) and scenarios or targets are left unrun, it exits `130`. A run interrupted before its first scenario starts (while it waits in the queue for another run, prepares devices, or builds) also exits `130`. When a runner machine cannot be reached over ssh and its run never starts, it exits `122`;
 when a runner machine is refused because it does not match this Mac (for example, a different fleetest), it exits `125`
 (in a run that spans several machines, even if everything on the other machines passed). Inside a scenario, a
 failing command aborts the rest of that scenario (all remaining scenes and steps are skipped) —

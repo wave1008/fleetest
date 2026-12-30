@@ -34,8 +34,15 @@ func beforeEach() {
   text or Enter is sent as it is and nothing is closed. Because an interruption can appear
   slightly after the tap that caused it, the tool waits up to 1.5 seconds while no input field is on screen yet.
   On Android, when an interruption appears just as one of these three is sent and nothing has reached the field yet, the tool closes it and sends the input again.
-- **It does not close before coordinate operations or gestures without a target** (`swipe`, `scroll`, `flick` and so on). If an
-  interruption may be showing, put an assertion such as `exist`, or an operation with a selector, before them.
+- **It does not close before coordinate operations, gestures without a target** (`swipe`, `scroll`, `flick` and so on) **or `back()`**. If an
+  interruption may be showing, put an assertion such as `exist`, or an operation with a selector, before them. When `back()` did not
+  leave the screen and an interruption or modal was in front, the step's note names it.
+- **The close button is pressed where a person could press it.** As with `tap`, when its centre is under another element or in the
+  gesture band at the edge of the screen, the visible part is pressed instead, and the step's note says so. If no part of it can be touched
+  (it is hidden, or under the soft keyboard), it is not pressed: the note gives the reason, and the tool tries again the next time it reads the
+  screen. The tool does not scroll or close the keyboard to reach it. The one exception is iOS in `inapp-boost` mode: a button
+  entirely under the soft keyboard is pressed inside the app, without touching the keyboard, and the note says so. In `xcuitest` mode,
+  on Android, and for a button in a web page, close the keyboard with `hideKeyboard()` first.
 - **Conditions close interruptions before answering.** `ifCanSelect` and
   `repeatWhileCanSelect` close a declared interruption first, then judge — otherwise a covered
   target would silently read as "not found" and the scenario would take a wrong branch instead

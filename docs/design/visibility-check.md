@@ -101,7 +101,8 @@ launch storyboard(全画素同一)ということが起きる。負荷の高い�
 一度きり立て、**最初に FM か OCR だけの判定(`OCROnlyVisibility`)が可視・不可視を決めた回**で消費する(可視でも消費 = 描画済みなら猶予は
 要らない)。不可視かつ crop の `RegionInk.luminanceStdDev` が **`StepExecutor.firstFrameBlankStdDevCeiling`
 (= 1.0。8-bit 輝度の量子化1段階未満 = ディザ・圧縮の揺らぎしか無く構造が無い、の定義であって
-調整値ではない)未満**なら、そのステップの deadline を
+調整値ではない)未満**で、かつ画面のほかの文字の過半が描けている(`RenderCollapse.mostTextIsDrawn`。文字の要素が少なくて言えない画面は
+描けていない側に数える)のではないなら、そのステップの deadline を
 **一度だけ**同じ式(`step.timeout ?? tunables.defaultTimeout`)で延ばして待ち直し、
 `first-frame-pending` を立てる。延ばしても一様色のままなら従来どおり赤にして `first-frame-timeout`
 を添える。**通る経路は増やさない**(flip は返し続ける) —— 変えるのは待つ長さだけなので、

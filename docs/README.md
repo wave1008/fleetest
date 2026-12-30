@@ -26,6 +26,7 @@
 | [decisions/271-320.md](decisions/271-320.md) | 正典 | ユーザーの決定を変えたく/緩めたくなったとき・同じ論点を提案する前(DR-271〜320) |
 | [decisions/321-360.md](decisions/321-360.md) | 正典 | ユーザーの決定を変えたく/緩めたくなったとき・同じ論点を提案する前(DR-321〜360) |
 | [decisions/361-400.md](decisions/361-400.md) | 正典 | ユーザーの決定を変えたく/緩めたくなったとき・同じ論点を提案する前(DR-361〜400) |
+| [decisions/401-440.md](decisions/401-440.md) | 正典 | ユーザーの決定を変えたく/緩めたくなったとき・同じ論点を提案する前(DR-401〜440) |
 | [design/bridge.md](design/bridge.md) | 正典 | ブリッジの挙動・エンドポイントを変える前 |
 | [design/webview.md](design/webview.md) | 正典 | WebView / ブラウザの読み取りを変える前 |
 | [design/dsl-syntax.md](design/dsl-syntax.md) | 正典 | DSL の記述・語彙・セレクタ・検証・スクロールを変える前 |

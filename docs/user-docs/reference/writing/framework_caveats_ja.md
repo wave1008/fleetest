@@ -31,6 +31,9 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [iOS の `type` は、欄が空でも原則として自動で消してから入力します(Android では、空と分かれば省きます)](../commands/type_ja.md#注意点)
 - [iOS の Material 3 の SearchBar は、値が入力を映しません](../commands/type_ja.md#注意点) — 入力は `valueIs` ではなく、候補や確定後の結果で確認します。`type` はツールが画面の文字の読み取り(OCR)で確認するので、macOS 26 や OCR がオフのときは失敗します。
 - [iOS の inapp-boost モードでソフトウェアキーボードを表示していないときは、1文字ごとに次の欄へ進む画面で続けて `type("2")` と書けません](../commands/type_ja.md#注意点) — `type(sel, "2")` で欄を指定します。
+- [iOS の inapp-boost モードでは、確認コード全体を1回で入力すると、文字が最初の欄に残ることがあります](../commands/type_ja.md#注意点) — 1つの欄に数文字ずつ入れる作りや、フォーカスが遅れて移る作りのときです。欄ごとに分けて入力します。
+- [横向きの Android では、入力した欄がキーボードの表示中だけ画面の要素から消えると、キーボードを閉じて値を読み直します](../commands/type_ja.md#注意点) — 成功した後もキーボードは閉じたままです。
+- [日付・時刻ピッカーの数字入力では、続く `type` が前の欄を上書きすることがあります](ui_component_patterns_ja.md#日付ピッカー) — 次の欄を `tap` してから入力し、決まった値を検証します。
 - [iOS の空の入力欄は、`text` がプレースホルダーを返します](../commands/value_assertion_ja.md#注意点) — `value*` で確認します。
 - [iOS のパスワード欄は型で分からないことがありますが、値が `•` だけなら伏せ字の欄として扱います](../commands/value_assertion_ja.md#注意点) — `value*` の否定の検証は失敗するので、伏せ字の長さで確認します。`text*` の否定は中身を見ずに成功します。
 - [Android では、画像が文字の要素として現れ、ラベル指定に一致することがあります](../selector/selector_expression_ja.md#注意点)
@@ -58,10 +61,13 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [重なりの順が分からないので、覆われた要素でも中心を押すことがあります](../commands/tap_ja.md#注意点) — 押した後に結果を確認します。iOS では、覆われていると画面から読み取れれば、押さずに失敗することもあります。
 - [Android のデバッグビルドでは、アプリが重なりの順を答えれば、中心を覆われた要素は、スクロールして外せないかぎり押さずに失敗します](../commands/tap_ja.md#注意点)
 - [iOS の inapp-boost モードでは、指では別の部品に当たる位置でも `tap` が成功し、注記も付かないことがあります](../commands/tap_ja.md#注意点) — 押した後に結果を確認します。
+- [2行に折り返した文中のリンクは、リンクの文字で `tap` しても押せないことがあります](../commands/tap_ja.md#注意点) — 段落と `linkText:` で押します。
 - [Android では、数字キーボードの欄に英字を入力しても注記が付きません](../commands/type_ja.md#注意点)
 - [`type` は、欄が空でも原則として自動で消してから入力します](../commands/type_ja.md#注意点) — 先に `clearInput` を書く必要はありません。
 - [Android では、入力した文字が1文字も描かれていないと失敗することがあります](../commands/type_ja.md#注意点) — macOS 27 以降で画面の文字の読み取り(OCR)がオンのときだけで、欄が空のままなら失敗しません。入力できたかは、アプリが画面に出す値で確認します。
 - [iOS の inapp-boost モードでソフトウェアキーボードを表示していないときは、1文字ごとに次の欄へ進む画面で続けて `type("2")` と書けません](../commands/type_ja.md#注意点) — `type(sel, "2")` で欄を指定します。
+- [横向きの Android では、入力した欄がキーボードの表示中だけ画面の要素から消えると、キーボードを閉じて値を読み直します](../commands/type_ja.md#注意点) — 成功した後もキーボードは閉じたままです。
+- [iOS の inapp-boost モードでも、通常の欄への追記は値の途中に入って失敗することがあります](../commands/type_ja.md#注意点) — 長い値の欄で起きます。`clearInput` で空にしてから、値全体を1回で入力します。
 - [iOS の空の入力欄は、`text` がプレースホルダーを返します](../commands/value_assertion_ja.md#注意点) — `value*` で確認します。
 - [iOS のパスワード欄は型で分からないことがありますが、値が `•` だけなら伏せ字の欄として扱います](../commands/value_assertion_ja.md#注意点) — `value*` の否定の検証は失敗するので、伏せ字の長さで確認します。`text*` の否定は中身を見ずに成功します。
 - [iOS の xcuitest モードでは、ダイアログやツールチップを一度出すとタップの位置がずれます](ui_component_patterns_ja.md#モーダルが開いている間背後の画面はツリーから消える) — 別の画面へ移って戻ってから操作します。
@@ -70,6 +76,7 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [iOS では、`AnimatedOpacity` で隠した要素がツリーに残ります(Android では消えます)](ui_component_patterns_ja.md#アニメーションフェード切り替え) — `notExist` は iOS で失敗するので、アプリが画面に出す状態(`visible=false` など)で確認します。
 - [Android のオートコンプリートは候補の位置がずれ、選べていないのに `tap` が成功します](ui_component_patterns_ja.md#入力の種類) — 選んだ値を必ず確認します。
 - [Android の一部の入力欄は `ACTION_SET_TEXT` を拒否するので、`type` が失敗します](ui_component_patterns_ja.md#入力の種類)
+- [Android では、アプリが書き込みを受け付けていない空の欄(自動送信した後の OTP の欄など)に、`type` がキー入力で入力します](ui_component_patterns_ja.md#入力の種類) — 日本語・改行を含む文字列は失敗します。
 - [iOS では、`AnimatedSlide` で隠したバーが元の位置にあると報告され、見えないボタンを押すことがあります](ui_component_patterns_ja.md#スクロールで隠れるバー) — ツリーでは見分けられないので、押した後に結果を確認します。
 - [iOS の `CupertinoPicker` は `setPickerValue` で合わせられません](ui_component_patterns_ja.md#フレームワーク固有部品) — `swipeBy` か `gesture` で回します。
 
@@ -127,6 +134,7 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [スライダーは `swipeBy` では動かないことがあります](../commands/gestures_ja.md#注意点) — `setSliderValue` で合わせます。
 - [SwiftUI の `hideKeyboard()` は Enter で閉じるので、検索や送信も実行されることがあります](../commands/press_enter_hide_keyboard_ja.md#注意点) — 複数行の欄では、閉じずに改行が入ります。
 - [inapp-boost モードでは、1回のスクロールで進む距離が xcuitest モードの約半分です](../commands/scroll_ja.md#注意点) — `scrollTo` か `tap(..., scroll:)` を使います。
+- [inapp-boost モードでは、スクロールしても `scrollPosition(id:)` に同期した「今の項目」が変わらないことがあります](../commands/scroll_ja.md#注意点) — 横の列や `.viewAligned` では `flick` を使います(1ページずつ止まる作りでは起きません)。
 - [アクションシートやアラートを開いたままスクロールすると、閉じてしまうことがあります](../commands/scroll_ja.md#注意点) — 注記 `modal-gone-after-scroll` が付きます。
 - [SwiftUI の `Button` で自作したチェックボックスは、状態を報告しません](../commands/state_assertion_ja.md#注意点) — `textIs` で確認するか、アプリ側で状態を公開します。
 - [UIKit は inapp-boost モードで重なりの順が分かるので、覆われた要素を誤って押さないための確認が働きます(MCP の操作では働きません)](../commands/tap_ja.md#注意点)
@@ -186,14 +194,19 @@ UI フレームワークごとに、シナリオの書き方や結果が変わ�
 - [iOS の `hideKeyboard()` は、inapp-boost モードでは入力欄からキーボードを外して閉じます](../commands/press_enter_hide_keyboard_ja.md#注意点) — xcuitest モードでは背景のタップ、続けて Enter になります。
 - [iPad の xcuitest モードと MCP では、`hideKeyboard()` が失敗します](../commands/press_enter_hide_keyboard_ja.md#注意点)
 - [対象がキーボードの下にあると、キーボードを閉じてから操作します](../commands/press_enter_hide_keyboard_ja.md#注意点)
+- [iOS の inapp-boost モードでは、`pressEnter()` は複数行の欄に改行を1つ入れます](../commands/press_enter_hide_keyboard_ja.md#注意点) — 欄を読めないときは注記付きで成功するので、値を検証します。
 - [Android では、スクリーンショットに WebView の画面が写らないことがあります](../commands/screenshot_ja.md#注意点) — 画面の確認には `exist` / `notExist` を使います。
 - [WebView のキャッシュが効くと、`stub` で差し替えたい通信のリクエストが出ません](../commands/stub_ja.md#注意点) — キャッシュが無い状態にしてから検証します。
 - [WebView にキャッシュがあると、`fake` にリクエストが届かないことがあります](../commands/fake_ja.md#注意点) — キャッシュを消してからテストします。
 - [WebView の欄では、`type` は欄が空でも原則として自動で消してから入力します](../commands/type_ja.md#注意点)
 - [Android では、セレクタの無い `type` に注記 `type-focus-not-reported` が付くことがあります](../commands/type_ja.md#注意点) — 入力できたかを確認します。
 - [Android の Chrome の小さいスクロール領域は、枠を指定しないと行を飛び越す・届かないことがあります](../selector/webview_ja.md#android-の-chrome) — ページの中の領域は `scrollFrame:` で指定するか、`maxSwipes:` を増やします。
+- [Android の Chrome では、数値の入力欄の値が空と読まれます](../selector/webview_ja.md#android-の-chrome) — その値を表示する別の要素か、スクリーンショットで確認します。
+- [Android では、上へ戻る向きに探す前に、まだ動かせるものがあるかをページに問い合わせます](../selector/webview_ja.md#android-の-chrome) — 何も動かないと分かれば、スワイプせずに終えます。
+- [Android の Chrome では、上へ戻る向きに探すときに、動く一覧を1つに決められないとスワイプせずに失敗します](../selector/webview_ja.md#android-の-chrome) — `scrollFrame:` で一覧を指定します。
 - [iOS の MCP では、一覧が実行のときと違うことがあります](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — 理由は MCP の応答に出ます。
 - [iOS の inapp-boost モードでは、どの欄にもフォーカスが無いと、セレクタなしの `type` は失敗します](../commands/type_ja.md#注意点) — 欄を `tap` するか、セレクタを渡します。
+- [iOS の inapp-boost モードでは、確認コード全体を1回で入力すると、文字が最初の欄に残ることがあります](../commands/type_ja.md#注意点) — ページが遅れてフォーカスを移す作りのときです。欄ごとに分けて入力します。
 - [書式を付けられる入力欄は、Android のリリースビルドでは入力がページに伝わりません](../selector/webview_ja.md#書式を付けられる入力欄)
 
 ### WebView・ブラウザの部品の書き方

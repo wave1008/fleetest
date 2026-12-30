@@ -32,11 +32,12 @@ not the card.
 Some elements are left out, or come after the other candidates, even when they are close:
 
 - An element inside the anchor that carries the same text as the anchor (the text inside a button) is never a candidate. A switch inside the anchor's row can still be chosen, as in `Notification:rightSwitch`.
+- For `:left` / `:right` (typed forms included), a button or switch that holds only the anchor's text (such as a selected segment) comes after the other candidates. With the segment `Month` selected, `Month:left` means the segment to its left, not the frame of `Month` itself. Input fields are not affected: a field that holds only its caption can still be reached from that caption. Where switches that hold their own text stand in two columns, `Notification:rightSwitch` can point at the switch in the next column, so name the switch itself, as in `Notification&&.switch`. `:above` / `:below` are not affected: `Address:above(.clickable)` can still point at the row that holds the text.
 - A button hidden under a row of the same list, such as one that a swipe reveals, comes after that row.
 - When the anchor is on a sheet, menu, dialog or mini player, what is hidden behind it (rows of the list, the dimmed backdrop) comes after the other candidates.
 
 Without a type, only `.widget` elements are candidates, so a row whose type is `other` (some rows in React Native on iOS) is skipped. Check the type with `ft_snapshot` and name the target, as in `Fruit:below(Apple)` or `:below(.other&&Apple)`.
-With `scroll:`, an anchor that is the last visible row of a list can match an element below the list instead of the next row. On Android the step then gets the note `relative-left-the-list` (not on iOS, nor with `scrollFrame:`). On either OS, point at the next row by its text or `#id`.
+With `scroll:`, an anchor that is the last visible row of a list can match an element below the list instead of the next row. The same happens with a sticky section header as the anchor: `Header:above` can match a button outside the list. On Android the step then gets the note `relative-left-the-list` (not on iOS, nor with `scrollFrame:`). On either OS, point at the next row by its text or `#id`.
 
 ## Ordinal
 

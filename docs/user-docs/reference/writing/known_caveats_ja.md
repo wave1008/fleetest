@@ -149,7 +149,8 @@
 - [`times:` を書かなければシナリオの終わりまで何度でも閉じる](../commands/irregular_handler_ja.md#注意点) — 残しても遅くなりません。1回で外すなら `times: 1` を指定します。
 - [`times:` とは別に、1ステップで閉じるのは最大10回まで](../commands/irregular_handler_ja.md#注意点) — 2回(`times: 1` なら1回)閉じても残れば諦め、「完全には閉じられなかった」と記録します。
 - [欄を指定しない `type` / `clearInput` と `pressEnter` の前でも閉じる](../commands/irregular_handler_ja.md#注意点) — 入力中の欄があれば閉じずに送ります。入力できる欄がまだ画面に無い間は、遅れて出る割り込みを最大 1.5 秒待ちます。
-- [座標の操作や対象を指定しない `swipe` / `scroll` / `flick` の前では閉じない](../commands/irregular_handler_ja.md#注意点) — 先に検証か、対象を指定した操作を置きます。
+- [座標の操作、対象を指定しない `swipe` / `scroll` / `flick`、`back()` の前では閉じない](../commands/irregular_handler_ja.md#注意点) — 先に検証か、対象を指定した操作を置きます。
+- [閉じるボタンに押せる部分が無ければ押さない](../commands/irregular_handler_ja.md#注意点) — 隠れているかソフトキーボードの下にある場合です。理由を注記に残し、次に画面を読んだときに閉じ直します。スクロールやキーボードを閉じる操作はしません。iOS の `inapp-boost` モードだけは、キーボードの下のボタンも押します(Web ページの中は除く)。
 - [条件判定も割り込みを閉じてから答える](../commands/irregular_handler_ja.md#注意点) — 閉じないと覆われた対象が気づかないうちに「無い」と読まれ、誤った分岐になります。
 - [OS のシステムダイアログ(権限の許可等)には効かない](../commands/irregular_handler_ja.md#注意点) — 別プロセスが描画するため対象外です。`iosAlertHandler` を使います。
 - [閉じるタップの直前に iOS のシステムアラートが出てもステップは失敗しない](../commands/irregular_handler_ja.md#注意点) — タップは届いていないので見送り、アラートを `iosAlertHandler` の登録で閉じてから閉じ直します。登録が無ければアラートの失敗になります。
@@ -215,6 +216,7 @@
 
 ### pressEnter, hideKeyboard
 - [pressEnter が改行か確定アクションかはフィールドが決める](../commands/press_enter_hide_keyboard_ja.md#注意点) — コマンド側では選べません。`type` の末尾 `\n` も同じです。
+- [WebView の複数行の欄の `pressEnter()` は改行を入れる(iOS・inapp-boost モード)](../commands/press_enter_hide_keyboard_ja.md#注意点) — 入らなければ失敗します。別オリジンの iframe の中など、欄を読めないときは注記だけなので、値を検証します。
 - [Android の View の検索・移動・送信キーの欄は `pressEnter()` で確定しないことがある](../commands/press_enter_hide_keyboard_ja.md#注意点) — アクション ID だけを見るリスナーは動きません。ステップの注記を見て、結果を検証します。
 - [欄にほかの中身が残った `type` の直後の `pressEnter()` は失敗する(iOS・xcuitest モード)](../commands/press_enter_hide_keyboard_ja.md#注意点) — `type` の注記にそう出たときは Enter を送りません。欄をタップして入力し直します。
 - [キーボードを閉じた後の pressEnter は Android では欄へ届く](../commands/press_enter_hide_keyboard_ja.md#注意点) — フォーカスが欄に残っていれば確定アクションが発火します。iOS はフォーカスのある欄が無いと言って失敗します。
@@ -255,11 +257,13 @@
 
 ### screenshot
 - [スクリーンショットは撮ったステップの直後にレポートへ入る](../commands/screenshot_ja.md#注意点) — 見たい位置に呼び出しを置きます。
+- [読めない画像しか撮れなければ失敗する](../commands/screenshot_ja.md#注意点) — 空の画像や途中で切れた画像は1回だけ撮り直します。それも読めなければ `screenshot` は失敗します。
 - [Android の WebView 画面は写らないことがある](../commands/screenshot_ja.md#注意点) — 間欠的で、補完は WebView のデバッグが有効なときだけです。画面の到達確認は `exist` / `notExist` で行います。
 
 ### スクロール(scrollTo, scrollDown, withScrollDown, scrollFrame, …)
 
 - [iOS の inapp-boost モードの送りは慣性を持たない](../commands/scroll_ja.md#注意点) — 1回の送りは xcuitest(MCP)より短く(SwiftUI・UIKit・React Native で約半分)、scrollDown() の後に見えている前提で書いた tap・exist はモードで分かれます。行き先は scrollTo か tap(scroll:) で書きます(探索は進んだ距離で数えるので、作成時に届けば本番でも届きます)。キーボードは先に閉じます。
+- [iOS の inapp-boost モードでは、スクロールしても SwiftUI の画面の「今の項目」が変わらないことがある](../commands/scroll_ja.md#注意点) — `scrollPosition(id:)` に同期する横の列や `.viewAligned` は、画面が動いても状態が前の項目のまま残ります(1ページずつ止まる作りでは起きません)。`flick` でスクロールし、結果を確認します。
 - [scrollToBottom() の後に非同期で足される末尾の行](../commands/scroll_ja.md#注意点) — 端は画面が動かなくなった時点で決まるので、その後に足された行(読み込み失敗・再試行ボタン等)は窓の下に残ることがあります。`exist(..., scroll: .down)` や `tap(..., waitSeconds: 5, scroll: .down)` で探します(`tap` は `waitSeconds:` が無いと端で待ちません)。
 - [Android で横にしか動かないと申告する `scrollFrame:` を縦に送る・探すとスワイプせずに失敗する](../commands/scroll_ja.md#注意点) — 縦にスワイプすると項目のタップになるためです。その領域の軸(`scroll: .left / .right`)で送るか、縦に動く領域を指定します。
 - [指定した `scrollFrame:` にスワイプできる余地が無いと、スワイプせずに失敗する](../commands/scroll_ja.md#注意点) — 領域が画面の外にある、見えている部分がごく細い、マージンで幅が残らない場合です。先に領域を見える位置へ出します(シートを広げる等)。
@@ -269,6 +273,7 @@
 - [前面のダイアログやシートが、素のスクロール・スワイプ・フリックで閉じることがある(`modal-gone-after-scroll`)](../commands/scroll_ja.md#注意点) — スクロールは止めずにそのまま送り、送った後にダイアログが消えていれば注記を付けて成功にします。ダイアログの中の一覧をスクロールするなら `scrollFrame:` を指定します。xcuitest モードの Compose のダイアログは検知できません。
 - [戻したときだけ現れる要素は反対の向きの探索では見つからない](../commands/scroll_ja.md#注意点) — 少しずつ戻して探し直すのは、スワイプが行を飛ばしたか対象を通り過ぎたときだけです。出てくる向きで探します(`tap("#bar_button", scroll: .up)`)。
 - [`withScroll*` の入れ子は使えない](../commands/scroll_ja.md#注意点) — 内側のブロックだけが効き、外側のブロックは画面外の内側の `scrollFrame` を画面に出しません。先に `scrollTo("#内側", scrollFrame: "#外側")` で画面に出します。
+- [`withScroll*(scrollFrame:)` の中では領域の外に見えている要素は見つからない](../commands/scroll_ja.md#注意点) — 固定された表示を読もうとすると一覧を最後まで送ってしまいます。ブロックの外に書くか `scroll: .noScroll` を付けます。
 - [Android でダイアログを開いたまま枠なしでスワイプするとダイアログが閉じることがある](ui_component_patterns_ja.md#ダイアログアラート入力つきアクションシート全画面トースト) — スワイプの始点がダイアログの窓の外になり、窓の外へのタッチで閉じることがあります(人が同じようにスワイプしても閉じることがあります)。ステップに「the swipe started outside the window in front」の注記が付きます。ダイアログの中をスクロールするときは `scrollFrame:` で中の一覧を指定します。`scroll:` を付けた探索は窓の外からスワイプせず、そのステップを失敗にします(裏を探すなら先に閉じます)。
 
 ### select, lastElement
@@ -334,7 +339,7 @@
 - [スクロールで隠れた対象がナビバーの下にあると scroll: が必要](../commands/tap_ja.md#注意点) — `scroll:` が無いと何も押さず失敗し、向きを案内します。`scroll: .up` 等を書きます。
 - [xcuitest モードでは、キーボードで縮んだメニューの台の外の項目に scroll: が必要](../commands/tap_ja.md#注意点) — 台の縁で一部だけ見える項目は見えている部分を押し、台の外の項目は押さずに失敗します。`scroll: .down` 等を書きます(inapp-boost では不要)。
 - [xcuitest モードでは、入れ物の縁で切れた対象は見えている部分を押す](../commands/tap_ja.md#注意点) — 中心が XCUITest の報告する見えている部分の外のときです(holdSeconds: なしの tap・hold・MCP の ft_tap だけ。ほかのタッチは中心)。ヘッダに重なっているだけの行はこの対象ではありません。
-- [対象が見つからず手前の窓やモーダルがツリーから外しているときは失敗文が名前を挙げる](../commands/tap_ja.md#注意点) — 失敗文が窓やモーダルの名前を挙げても、`waitSeconds:` を伸ばして待つのは無駄です(閉じるまで対象は戻りません)。前のステップで閉じるか `irregularHandler` で宣言します。
+- [対象が見つからず手前の窓やモーダルがツリーから外しているときは失敗文が名前を挙げる](../commands/tap_ja.md#注意点) — 手前の窓に隠れた要素は押しません。失敗文が窓やモーダルの名前を挙げても、`waitSeconds:` を伸ばして待つのは無駄です(閉じるまで対象は戻りません)。前のステップで閉じるか `irregularHandler` で宣言します。
 - [モーダルが開いたまま送りの探索を始めると、モーダルの中を送れなければ探索しない](../commands/tap_ja.md#注意点) — iOS の inapp-boost モードで、モーダルの中にスクロール領域が無い・`scrollFrame:` の枠がモーダルの外なら失敗します。送りでモーダルが閉じたときもそこで止めて失敗します。中の一覧は `scrollFrame:` で指定します。背面を操作できる折りたたんだシートで、背面の一覧に指が届くとアプリへの問い合わせで確認できたときは、その一覧の中で探索します(その一覧を送るだけで、シートの下・一覧の縁にまたがる対象は押しません)。
 - [アクションシート・確認ダイアログの外の対象は `scroll:` で探さない(XCUITest の要素の一覧)](../commands/tap_ja.md#注意点) — 一覧を送らずに失敗します。先にシートを閉じるか、`scrollFrame:` でシートの中の一覧を指定します。
 - [折りたたんだシートの裏を探した `exist(…, scroll:)` は、シートの下の要素では通らない](../commands/existence_assertion_ja.md#注意点) — iOS の inapp-boost モードで、背面を操作できるシートの裏を探した後、見つけた要素の中心がシートの下にあれば失敗します。
@@ -352,9 +357,10 @@
 - [座標タップは最後の手段](../commands/tap_ja.md#注意点) — アプリが要素を公開しないときだけ使い、長く使うシナリオではセレクタを優先します。
 - [SwiftUI のリンクは MCP では要素に見えてもシナリオでは見えない](../commands/tap_ja.md#注意点) — `tap(要素, linkText:)` と書きます。
 - [linkText: にはリンクの文字列だけを渡す](../commands/tap_ja.md#注意点) — 周りの文を含めると文字列の中心を押すので、デバイスでリンクに当たったり外れたりします。
+- [折り返した文中のリンクは段落と linkText: で押す](../commands/tap_ja.md#注意点) — リンクのラベルで押すと、枠の中心が同じ段落の別の文字に当たることがあります。
 - [左上隅の小さな四角として報告された要素は押さない](../commands/tap_ja.md#注意点) — そこを押すとステータスバーに当たるので、隣の要素を指します。
 - [settle: false はそのコマンド1回だけ操作後の待ちを省く](../commands/tap_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見て位置がずれることがあります。
-- [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり押せて覆われていないときだけ押し、注記が付きます。序数だけのセレクタは調べません。
+- [アプリの要素の一覧に無い tap の対象は XCUITest の一覧から押すことがある(iOS の inapp-boost)](../commands/tap_ja.md#注意点) — 1つに決まり、押せて、覆われておらず、押す位置が画面の中にあるときだけ押し、注記が付きます。序数だけのセレクタは調べません。
 - [inapp-boost の実行ではタップの行に `activate did not fire -> synthetic touch` / `fell back to XCUITest` の注記が付くことがある](../commands/tap_ja.md#注意点) — どちらもステップは成功のままで、作成時の MCP では出ません。押した結果は後続の検証で確認します。
 - [iOS で XCUITest を使って押すときは、アプリが落ち着くのを待ってから押す(知らせが来なければ画面の要素が 0.65 秒変わらなくなるまで)](../commands/tap_ja.md#注意点) — 切り替えのアニメーションが長いアプリでタップが効かないときは、アプリプロファイルの `stableBeforeTouchSeconds` を上げます。
 - [Compose Multiplatform の半分のシートの裏で描かれていない行は、押せていないのに成功することがある(iOS の xcuitest モード・MCP)](../commands/tap_ja.md#注意点) — 多くは押さずに失敗しますが、行の一部が見えていると OS が報告しているときは見分けられません。押した後に結果を確認します。
@@ -379,18 +385,21 @@
 - [Android で欄が候補一覧などの下にあると入力する前に失敗する](../commands/type_ja.md#注意点) — フォーカスを当てるタップが候補を選んでしまうので、先に一覧を閉じます。
 - [入力欄でない要素(ボタン等)を指すと入力する前に失敗する](../commands/type_ja.md#注意点) — 事前タップで送信・購入ボタンを押す事故を防ぐための失敗です。入力欄を指して書きます。
 - [1000 文字を超える type は入力する前に失敗する](../commands/type_ja.md#注意点) — 長い打鍵がランナーの見張りを超えてブリッジごと落ちるのを防ぐ上限です。何回かの `type` に分け、2回目以降に `replace: false` を付けます。
+- [iOS では、1行の欄への打ち足しが値の途中に入ると失敗する](../commands/type_ja.md#注意点) — `xcuitest` モードと MCP、`inapp-boost` モードの Flutter の通常の欄では、長い値の欄をタップするとカーソルが文の途中に置かれます。文字は入力済みなので、`clearInput` で空にしてから値全体を1回で入力します。
 - [値のある複数行の欄への打ち足しは、途中の行に入ると失敗する(iOS の XCUITest ブリッジ)](../commands/type_ja.md#注意点) — 文字は入力済みなので、入力し直す前に `clearInput` で空にします。最後の行の途中に入った場合や、元の値が改行で終わる場合などは検出できないので、位置が大事なときは `valueIs` で値全体を確認します。
 - [値の入っている欄への `type(replace: false)` は追記で、失敗しない](../commands/type_ja.md#注意点) — 置き換えるつもりなら `replace: false` を外します。Android のパスワード欄は例外で、中身があると追記は失敗します。
 - [Web ページでどの欄にもフォーカスが無いと、セレクタなしの `type` は失敗する](../commands/type_ja.md#注意点) — iOS の inapp-boost モードです。欄を `tap` するか、セレクタを渡します。
 - [改行(\n)は OS 既定の挙動になる](../commands/type_ja.md#注意点) — iOS は Return キーで、単一行なら確定アクションが発火します。Android は文中の改行を文字として書きます。確定には `pressEnter()` を使います。iOS では(どちらのモードでも)、文中に改行のある文は読み返して確認しません。
 - [次の操作がソフトキーボードの表示を待つ](../commands/type_ja.md#注意点) — `type` はキーボードが出る前に返ることがあるため、次の操作は最大 1.5 秒待ちます。
 - [tap(入力欄) → type("文字列") の書き方に対応している](../commands/type_ja.md#注意点) — Android でフォーカスが当たらなかったときだけ、`type` が入力欄を指定して入れ直します。
-- [1文字ごとに次の欄へ進む画面では、続けて type を書ける](../commands/type_ja.md#注意点) — アプリがフォーカスを移した先へ入力します。間に `hideKeyboard()` を挟むと最初にタップした欄へ戻ることがあるので、欄を指定して続けます。時刻ピッカー(Android と、iOS の Compose Multiplatform)は「時」に入力しても「分」へ進まないことがあるので(Android では結果 JSON に注記 `typed-over-previous-type` が付く)、「分」の欄をタップしてから入力します。
+- [1文字ごとに次の欄へ進む画面では、続けて type を書ける](../commands/type_ja.md#注意点) — アプリがフォーカスを移した先へ入力します。間に `hideKeyboard()` を挟むと最初にタップした欄へ戻ることがあるので、欄を指定して続けます。時刻ピッカー(Android と、iOS の Compose Multiplatform)は「時」に入力しても「分」へ進まないことがあるので(結果 JSON に注記 `typed-over-previous-type` が付く)、「分」の欄をタップしてから入力します。
+- [iOS で、桁ごとに分かれた欄へコード全体を1回で入力できる](../commands/type_ja.md#注意点) — 続く欄に順に入っていれば注記 `type-carried-to-next-fields` 付きで成功し、途中までなら失敗します。フォーカスが遅れて移る画面や、1つの欄に数文字ずつ入れる画面では、欄ごとに入力します。
 - [Android のセレクタなし type は入力した先を確認し、フォーカスが出ないと注記が付く](../commands/type_ja.md#注意点) — 注記 `type-focus-not-reported` が出たら、文字がどこにも入っていない可能性があります。欄のセレクタを渡します。
 - [Android で別のアプリが前面のままセレクタなしで入力すると注記が付く](../commands/type_ja.md#注意点) — 文字が別のアプリへ入った可能性があります。欄のセレクタを渡して確実に入力します。
 - [伏せ字の欄は ASCII でない文字を受け付けないことがある](../commands/type_ja.md#注意点) — 伏せ字の数が足りなければ `type` が失敗します。パスワードは英数字と記号で書きます。
 - [入った値は読み返して直す](../commands/type_ja.md#注意点) — 欠けは追送、二重は削除、途中の欠落は全文を入力し直し(1回まで)ます。アプリの加工は受け入れるので、値は `valueIs` で確認します。
 - [Android で末尾が欄に残らなかったときは説明にそう書くが合否は変わらない](../commands/type_ja.md#注意点) — 上限のある欄では緑のまま末尾が落ちます。`textIs` / `valueIs` で全部入ったか確認します。
+- [Android で欄がキーボードの表示中に消えると、閉じて値を読み直す](../commands/type_ja.md#注意点) — 横向きの Compose・Flutter で起きます。成功した後もキーボードは閉じたままです。
 - [値が1文字も動かないときは先に画面を見る](../commands/type_ja.md#注意点) — OCR(macOS 27+)で描かれていれば受け入れ、描かれていなければ追送します。追送は1回までで、なお動かなければ失敗します。macOS 26 では画面を読めないので、追送せずに失敗します。
 - [iOS の xcuitest モードでは欄の値を先頭の 512 単位までしか読めない](../commands/type_ja.md#注意点) — 長い文は読めた先頭の一致で受け入れ、残りは確認しません。全文はアプリの表示を `textIs` で見ます。
 - [settle: false は操作後の落ち着き待ちを省く](../commands/type_ja.md#注意点) — 早く戻る代わりに、次のステップが動いている最中の画面を見ることがあります。
@@ -460,7 +469,10 @@
 - [iOS の WebView は、アプリが検査を許可していないと、MCP の一覧と inapp-boost モードの実行で見えるものが違う](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — デバッグ版に `webView.isInspectable = true` を足します。許可しない間は Web の `#id` と空の日付欄が一覧に出ず、画面の外の文字が残ることがあります。`ft_run_scenario` に `profile` を渡して確認します。
 - [キーボードの上の「次へ」は、MCP の一覧に出ても inapp-boost モードの実行では見つからない](../selector/webview_ja.md#mcp-サーバーで見た一覧と実行のときの一覧の違いios) — 次の欄を直接指します。
 - [Android のリリースビルドの WebView では、書式を付けられる欄への入力がページに伝わらない](../selector/webview_ja.md#書式を付けられる入力欄) — 画面の文字は変わるので、ページ側の変化も検証します。
+- [Android の Chrome では、数値の入力欄の値が空と読まれる](../selector/webview_ja.md#android-の-chrome) — その値を表示する別の要素か、スクリーンショットで確認します。
 - [Android の Chrome の小さいスクロール領域は、枠を指定しないと行を飛び越す・届かないことがある](../selector/webview_ja.md#android-の-chrome) — ページの中の領域は `scrollFrame:` で指定するか、`maxSwipes:` を増やします。
+- [Android の Chrome では、先頭にいるページで `scrollUp()` を使うと再読み込みになる](../selector/webview_ja.md#android-の-chrome) — 先頭へ戻すときは `scrollToTop()` を使い、先頭の要素を `exist` で確認します。
+- [Android の Chrome で上へ戻る向きに探すとき、ページの中の動く一覧を1つに決められないと、スワイプせずに失敗する](../selector/webview_ja.md#android-の-chrome) — `scrollFrame:` で一覧を指定します。
 
 ## テストデータとクラスを1か所で・順番に流す指定
 
@@ -508,10 +520,13 @@
 ### 選択式の入力欄(読み取り専用ドロップダウン)
 - [候補の行に id が無く、ラベルで選ぶ](ui_component_patterns_ja.md#選択式の入力欄読み取り専用ドロップダウン) — Android View の `MaterialAutoCompleteTextView` と Flutter の `DropdownMenu` は、候補をラベルで指します。
 
+### 日付ピッカー
+- [Compose Multiplatform の iOS は、描かれていない前月・翌月の日への exist が通る](ui_component_patterns_ja.md#日付ピッカー) — その日はツリーにだけあります。月を移したことは、見出しの年月かアプリの echo で確認します。
+
 ### 引っ張って更新
 - [SwiftUI の .refreshable と RN の iOS RefreshControl は長く引かないと始まらない](ui_component_patterns_ja.md#引っ張って更新) — 実測約 470pt 必要です。短い `swipeElementToElement` では反応しないので、画面比率で大きく引く生ジェスチャを使います。
 - [iOS の xcuitest モードでは scrollToTop() で更新が1回余分に走ることがある](ui_component_patterns_ja.md#引っ張って更新) — `#id` の無い一覧などで起きます。更新回数の検証は `scrollToTop()` より前に済ませます。
-- [Flutter の iOS でも scrollToTop() で更新が走ることがある](ui_component_patterns_ja.md#引っ張って更新) — 更新が走ることがあり、調査中です。更新回数を検証するシナリオでは、回数を読むのを `scrollToTop()` より前に済ませます。
+- [Flutter の iOS でも scrollToTop() で更新が走ることがある](ui_component_patterns_ja.md#引っ張って更新) — 一覧がすでに上端にあるときに起きます。更新回数を検証するシナリオでは、回数を読むのを `scrollToTop()` より前に済ませます。
 - [更新回数を検証するシナリオは scrollToTop() の後に回数を読まない](ui_component_patterns_ja.md#引っ張って更新) — 上の2件に共通の回避策で、回数の検証はそれより前に済ませます。
 - [Android はスクロールする一覧が特定できていれば全フレームワークで起きない](ui_component_patterns_ja.md#引っ張って更新) — `scrollToTop()` / `scrollToBottom()` は a11y のスクロール操作で送るので、端を越えた引っ張りにならないためです。上端の一覧への `scroll: .up` の探索も、一覧が上端と申告し行が上から順に並べば1本もスワイプしません(一覧と一緒に縮むヘッダはこの申告に含まれないので、ヘッダの下のタブを替えた後などに縮んだまま残っていれば、先に `scrollUp()` で開きます)。途中から上へ探して上端に着くと、最後のスワイプの余りで更新が走ることがあります(CMP と RN)。ボトムシートを開いたままスクロールする一覧を特定できない `scrollToTop()` / `scrollUp()` / `swipe` は、画面中央がシートの暗幕なので、スワイプするとシートが閉じることがあります(ステップに「the swipe started on … a full-screen touchable」の注記が付きます。暗幕がツリーに無いシートでも、始点が取っ手など広げる・閉じる操作を持つ要素の上なら「which reports it can expand / dismiss」の注記が付きます)。中の一覧を `scrollFrame:` で指定します。
 
@@ -528,6 +543,7 @@
 - [Android は非フォーカスのポップアップの中身がツリーに現れないことがある](ui_component_patterns_ja.md#入力の種類) — オートコンプリート候補やツールチップは見えない画面があります。候補を直接検証できないときはアプリの echo で確定後の値を確認します。
 - [Android の Flutter のオートコンプリートは候補の位置がずれ、tap が選ばずに緑になる](ui_component_patterns_ja.md#入力の種類) — 候補を押した後は必ず選んだ値を `textIs` などで確認します。
 - [Android は一部の入力欄で ACTION_SET_TEXT を拒否する](ui_component_patterns_ja.md#入力の種類) — Material の `SearchView` などで起きます。こうした欄では `type` が失敗し、回避策はありません。
+- [Android の Flutter で、アプリが書き込みを受け付けていない空の欄には、`type` がキー入力で入力する](ui_component_patterns_ja.md#入力の種類) — 自動送信した後の OTP の欄などです。日本語・改行を含む文字列は失敗になります。
 - [RN の iOS(inapp-boost)で欄の直下の候補を押せないことがある](ui_component_patterns_ja.md#入力の種類) — 調査中です。候補がキーボードに隠れない画面構成にするか、確定後の値をアプリの echo で確認します。
 
 ### FAB(フローティングアクションボタン)

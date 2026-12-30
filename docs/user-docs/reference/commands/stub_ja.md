@@ -145,7 +145,7 @@ stub("POST /api/v1/orders") { request in
 | `query: [String: String]` | クエリの名前と値 |
 | `headers` | ヘッダ。`request.headers["Authorization"]` のように名前で読みます。大文字と小文字は区別しません。無い名前は `nil` です |
 | `pathComponents` | パスを `/` で区切った配列。末尾の ID は `request.pathComponents.last` で読めます |
-| `body: Data` / `text` / `json: JSONValue` | 本文(データ・文字列・JSON) |
+| `body: Data` / `text` / `json: JSONValue` | 本文(データ・文字列・JSON)。`text` では、UTF-8 として読めないバイトは `�`(U+FFFD)になります |
 | `forward()` | リクエストを本物のサーバーに送り、応答(`ServerResponse`)を返します。`stub` のブロックの中だけで使えます |
 
 ### 応答(ServerResponse)

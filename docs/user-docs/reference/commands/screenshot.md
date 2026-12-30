@@ -22,6 +22,8 @@ screenshot("after_login.png")
 
 - The screenshot is embedded in the report immediately after the step that took it, so place
   the call right where you want the picture in the sequence.
+- If the device returns an empty or incomplete image, the tool waits briefly and captures once
+  more. **If the second image cannot be read either, the step fails**, like any other capture failure.
 - On Android, a **WebView screen can be missing from the device capture** (the underlying
   capture layer sometimes drops the WebView layer). When this happens, the tool detects the
   blank band and fills it in from a separate page image (CDP) instead — this is automatic and

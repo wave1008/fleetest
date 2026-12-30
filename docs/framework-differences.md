@@ -185,6 +185,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 | Flutter / SwiftUI(折り返した文中リンク・大きい文字サイズ。SwiftUI は iOS だけ) | 折り返したリンクの子の枠(2行の外接矩形)に XCTest が返す押す点が割れる。SwiftUI は字の上の点を返し、Flutter は外接矩形の中心をそのまま返す | A | 押す点が中心から外れていればそれを押す(DR-257)・中心と同じなら段落の前後の文字の片を引いた1行目の片を押す(DR-257 の追補・`LinkTextLocator.uncoveredPoint`)。2026-12-03 に M2Ultra の E2EY-Flutter の iOS で hitPoint = 中心を測った。Android の Flutter も子の枠が2行の外接矩形で、押す点の照会が無いので、段落の片を引いた残りが決まればそこを押す(`LinkTextLocator.androidWrappedPoint`) |
 | Flutter(Android の折り返した文中リンク) | 折り返した後ろの文字の片の枠(2行の外接矩形)がリンクの中心を含み、塗り順でも手前と出る。debug / profile のビルドだけ VM サービスのダンプで同じ段落の片と分かる | B | debug / profile で、名指しを抑える組(Android の Flutter と分かっている・同じ仮想の描画ホスト)のときは、同じ段落の折り返した片が1行の片を覆う形を覆いと言わない(段落は字の位置で当たりを決める。1行の高さは他の片から取るので、片が2つだけの段落は従来どおり。DR-235・`PaintRankAnswer.coverIsWrappedTextOfSameRun`)。release・答えの無い回は DR-230 の名指さない注意(合否は変えない) |
 | React Native(iOS。寄せのドラッグが XCUITest へ回る経路) | 容器の縁をまたいだ行へのタップの前の寄せ(押して 0.15 秒 → ゆっくり送るドラッグ)を、押せる行の上から始めると、その行の押下になって遷移することがある(2026-11-03 E2E-RN の横向き: 始点が隣の「WebView」の行に乗り 3/3 で遷移) | A | 寄せの始点が押せる要素(ボタン・行・入力欄)に乗るなら、行と行の隙間へずらす(`TapTargetGeometry.dragStartOffPressables`。隙間が無い一覧では今までどおり)。直した後は 8/8 で押せた。寄せの後に対象を引けなければ撃たずに失敗にする(全フレームワーク)。寄せが収まりきらなかった回の次の画面の最初のタップが飲まれる形は残る(OI-146) |
+| View/XML(Android) | 送れる容器の無い画面で払うと、始点の下の押せる行がそれを押下として受ける(E2EY-Android の横向き・Pixel 3a: 縁で 4px 切れた行への寄せで別の行が押された 5/5) | A | 木が実体の View だけで、スクロールする容器・WebView・伸縮するパネルの申告が1つも無ければ寄せず、見えている部分を押す(`NothingToScroll`)。Compose・Flutter・出どころの申告が無い木は従来どおり寄せる |
 
 ### FD-2.2 スクロール探索の直後のタップ(空打ち)
 
@@ -196,7 +197,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   - **RN・SwiftUI・UIKit・Android では撃たない**(RN は横4pt の抜きが `pressRetentionOffset` 内でクリックになり、
     Android は 2pt ドラッグがクリックとして発火する)。**不明なら撃たない**
   - 殺しスイッチ `FT_EMPTY_DRAG=off`(保守者向け)
-  - **探索がゆっくりのドラッグ(見切れ・先頭・画面へ入れる寄せ)で終わったときも撃たない**(止まってから離す形で慣性が無い。DR-347)
+  - **探索がゆっくりのドラッグ(見切れ・先頭・画面へ入れる寄せ)で終わったときも撃たない**(止まってから離す形で慣性が無い。DR-347。xcuitest モードの Compose の見切れ・上端の寄せの後だけは撃つ)
   - **Flutter の in-app の送り(inapp-boost モード)だけで見つけたときは撃たない**(`StepExecutor.swipeLeavesNoInertia`)。
     in-app ブリッジは Flutter をセマンティクスの scroll で送り、Flutter はそれを速度 0 のドラッグとして処理する = 吸う慣性が無い。
     撃つと空打ち(本物の合成ドラッグ)自身が慣性を作り、流れている間 Flutter は一覧の中の操作を全部塞ぐ(Scrollable の
@@ -222,7 +223,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 |---|---|---|---|
 | SwiftUI / UIKit / RN | 合成タッチのドラッグをジェスチャ認識器が受理しない | `contentOffset` を直接動かす。端送りは1回で端へ寄せる | C |
 | Compose / Flutter | `UIScrollView` を持たず、合成ドラッグも受理されない | UIAccessibility の scroll(VoiceOver と同じ経路)で送る。**1回 = 1ページで刻み幅は選べない** | C |
-| Flutter(縮むヘッダの下の一覧・横向き) | 途中の位置でも AX の scroll を受け付けず、「もう端」と区別できない(Compose は端でも受理する) | `scrollToBottom(scrollFrame:)` の「もう端」は、確定の前に XCUITest の本物の指へ切り替えて確かめる(本当に端なら最大2本。動いたら残りも指で送る)。先頭側は引っ張って更新が走るので確かめない(探索は未対応 = OI-1019) | C |
+| Flutter(縮むヘッダの下の一覧・横向き) | 途中の位置でも AX の scroll を受け付けず、「もう端」と区別できない(Compose は端でも受理する) | `scrollToBottom(scrollFrame:)` の「もう端」は、確定の前に XCUITest の本物の指へ切り替えて確かめる(本当に端なら最大2本。動いたら残りも指で送る)。先頭側は引っ張って更新が走るので確かめない。探索(`scroll:`・`scrollTo`)も、断られて打ち切る前に末尾側だけ1回、指の払いで確かめる(足跡 `refused-send-by-finger`) | C |
 | 自前描画の WebView | interop がタッチと入力を横取りする | 中の `WKScrollView` の `contentOffset` を動かす | C |
 | 全部(ゆっくりのドラッグ = 探索の寄せ・切れの回復・逆走査 等。両 OS・両モード) | 慣性を残さずに終える形の短さの限界が割れる(PT-22): 速い区間 0.1 秒で Compose は従来と同じだけ動き、RN・SwiftUI は移動量が 0.66 まで落ちる回があった。Android は遅い尾がタッチのしきい値(22px)より短いと、一覧の端に当たる寄せで View/XML が端の手前で止まった | 「スワイプを高速化する」(`fastSwipe`・既定 ON)の間、形をフレームワークと OS で選ぶ(`RestingDrag.Shape.fast(for:android:)`: 速い区間 Compose 0.2 秒・他 0.3 秒、遅い尾 iOS 10pt を 60pt/s・Android 40px を 120px/s。UIKit・不明は従来の形。DR-348。確かめた環境: 2026-12-20・Simulator iPhone 18 Pro / iOS 27.3(in-app とランナーの両方の送り)・Emulator の 4 台・E2E の各 SUT) | C |
 
@@ -268,7 +269,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 
 | フレームワーク | `type` | `pressEnter` | `clearInput` |
 |---|---|---|---|
-| Compose | 別ウィンドウにある本物の受け口(`IntermediateTextInputUIView`)を探して `insertText` | `insertText("\n")` が IME アクションになる(完全一致の `"\n"` だけ。keyboardType を読めないので Return の無いキーボードの断りは無い = 数字だけの欄に改行が入る) | 全範囲を空に置換 → 残れば deleteBackward |
+| Compose | 別ウィンドウにある本物の受け口(`IntermediateTextInputUIView`)を探して `insertText`。同じ大きさの欄が横に並ぶとき(1桁ずつの欄)は先頭の1文字を入れて整定を待ち、受け口が隣の欄へ移った間だけ1文字ずつ入れる | `insertText("\n")` が IME アクションになる(完全一致の `"\n"` だけ。keyboardType を読めないので Return の無いキーボードの断りは無い = 数字だけの欄に改行が入る) | 全範囲を空に置換 → 残れば deleteBackward |
 | UIKit / SwiftUI / RN | `insertText` | `textFieldShouldReturn:` + EditingDidEndOnExit を再現(SwiftUI の `onSubmit` もこの経路)。**Return の無いキーボード(数字・電話・小数のパッド)の欄には撃たず 422 で断る**(keyboardType を読める UITextField / UITextView だけ) | 置換後に EditingChanged と通知を補う |
 | Flutter | `insertText` | Flutter engine の私有 API(`flutterTextInputView:performAction:withClient:`)へ配送。欠けていれば 409 | **in-app では非対応** → XCUITest へ |
 
@@ -281,7 +282,7 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
 - **Compose(iOS)の複数行は、別の欄を挟んで焦点を取り戻すとカーソルが先頭へ戻り、叩く位置を変えても動かない**(実測 2026-11-01 E2E-CMP・
   XCUITest: `type(欄,"L3"); type(別の欄,"p"); type(欄,"x")` が `xL3`・右端を2回叩いても `yL3`。読み返しは文字の集合しか見ず通っていた。
   clearInput は先頭への delete が空振りして4周で不発)。**XCUITest ランナーは、叩いて焦点を取り戻した値のある複数行の欄(型 `textView`)で、
-  焦点が立ってから Cmd+↓ を続けて2回送ってカーソルを末尾へ送る**(`TypeReadback.needsCursorAtEndAfterRefocus`・v240。1行の欄は送らない。2回送るのと、打った文字が末尾より前に入っていれば 422 で失敗にするのは v396 = 仮想のキーボードをつないだ直後の1回目はアプリへ届かないことがある)。iPad の clearInput だけは先に送らず、消え残ったときに送る(`CursorKeyPolicy`・v394。送ると以後の数字の欄が吹き出しになる = OI-982)。
+  焦点が立ってから Cmd+↓ を続けて2回送ってカーソルを末尾へ送る**(`TypeReadback.needsCursorAtEndAfterRefocus`・v240。1行の欄は送らない = Web の number・候補の出る欄では下向きのキーが値や候補を動かす。代わりに、欄を叩いた回の文字が値の途中へ入っていれば 422 = `landedInsideLine`、途中の一続きと入れ替わっていれば 422 = `replacedInsideLine`(RN の普通の欄で観測)。2回送るのと、打った文字が末尾より前に入っていれば 422 で失敗にするのは v396 = 仮想のキーボードをつないだ直後の1回目はアプリへ届かないことがある)。iPad の clearInput だけは先に送らず、消え残ったときに送る(`CursorKeyPolicy`・v394。送ると以後の数字の欄が吹き出しになる = OI-982)。
   in-app の type / clear はこの形に手を入れていない(UIKit の受け口で別経路)
 - **Flutter(iOS in-app)の値入りの欄は、木で `other`・木の枠が欄の箱より小さくずれ、受け口は動かない 1x1**。`tap(A); tap(B); type("x")` の救済(ref 付き
   /type)が「焦点は別の欄」と断られていた。**直前の ref の tap が受け口を動かし、いま叩き直す要素がその tap の対象の中にあるときだけ着地と読む**
@@ -311,6 +312,10 @@ Flutter・React Native)によって、**木の見え方と操作の効き方が�
   Compose は inputType を申告しないが接続はあり、Flutter は EditText を名乗るが書いた直後は接続が無いと読める(どちらも人は打てる)
   入力接続は `dumpsys input_method` の欄で読み、**欄の名前が OS で違う**(実測: Android 17 の Emulator は `mServedInputConnection=` / Android 12 の Pixel 3a は
   `mServedInputConnectionWrapper=`。13〜16 は未確認。v134 は前者だけ探して Android 12 の Pixel 3a で「不明」= 注記が黙って出なかった → v135 で両方を読む)
+- **Android の Flutter の `ACTION_SET_TEXT`**: アプリ側に受け手が無くても、エンジンは true を返して木の値だけを書いた文字列へ差し替える
+  (エンジンの AccessibilityBridge の performSetText)。焦点も、外れた後の欄を焦点と答え続ける(`inputFocusedSemanticsNode` を消さない)。受け手が無いのは、
+  焦点を失った欄と、焦点が戻っても欄を作り直さない部品(pinput 7.0.0 が自動送信した後)。受け手の有無は欄の `ACTION_SET_TEXT` の申告に出る
+  → 申告が無い間は書かない。空の欄で入力接続が生きていればキー入力で1回打ち、注記で言う(`UnofferedSetText.java`。他のフレームワークも、書ける欄は申告する = 端末では未測定。無効・読み取り専用の欄は申告しない)。**A**
 - **Android の入力**: Flutter は `findFocus` が半分の確率で入れ物(FlutterView)を返す → 木から編集可能な欄を探し直す(A)。
   Compose は焦点の無い欄への `ACTION_SET_TEXT` が true を返して反映しない → 焦点が立つまで撃たない(A)
 
@@ -451,7 +456,7 @@ Android の4 SUT と RN iOS は、どの部品もオン/オフとも a11y が判
 | Android | a11y + debuggable なら CDP で DOM | 実タッチ | C |
 
 - interop かどうかは **WKWebView ごとに祖先のクラス名で**決める(アプリ単位で決めない。add-to-app で混ざるため)
-- iOS in-app の改行キー: `insertText("\n")` ではページの `keydown` が動かず、Enter で検索・送信する欄が反応しない → ページへキーのイベントを送る(`ftWebPressReturn`)
+- iOS in-app の改行キー: `insertText("\n")` ではページの `keydown` が動かず、Enter で検索・送信する欄が反応しない → ページへキーのイベントを送る(`ftWebPressReturn`)。キーのイベントだけでは複数行の欄に改行が入らないので、ページが断らず書かれてもいないと答えたときだけ改行を1回入れる(`finishReturn`)。Enter を断らずに自分で段落を足す編集器があるので、キーの後は整定を待たずに聞き、中身が変わっていたら入れない。1行の欄は先頭の1文字だけを入れて焦点が次の欄へ進むかを見て、進む欄(確認コード)だけ続きも同じように分けて入れる(`typingRoomJavaScript`)。maxlength まで埋まった欄と、続きで焦点がどこにも無い間(欄を作り直す・焦点を外してから遅れて移すページ)は、焦点が移るのを `FocusWait` の上限まで待ち、焦点が戻らなければ残りを入れずに 422。欄から欄へ移った回は、入れ終えた後に受けた欄の値をつなぎ、余りを捨てていれば 422(`droppedText`。月・日の先頭の 0 だけを落とすページでは言わない)。欄から欄へ移った回は最後の1片の後に WebKit がページを先頭へ動かすので、焦点の欄が見えなくなっていれば、Enter を送る前に元の位置へ戻す(`keepTypedFieldOnScreen`。先頭以外の位置はページが自分で送った先なので触らない)。叩いてから打つ回は、WKContentView が文書の範囲を返さないので、ページの側で焦点の欄のカーソルを末尾へ寄せる(`moveCursorToEndJavaScript`。email / number は setSelectionRange が例外になるので選択の移動)。Compose・Flutter・RNCWebView の Web の欄は XCUITest が座標で叩いて打つので、`/pagefocus` の `cursorToEnd` で、焦点が移ったのを確かめた後に同じ寄せをする。Flutter の普通の欄は寄せない(`ftMoveCursorToEnd` が Flutter を除く)ので、途中へ入ったらホストの読み返しが失敗にする
 - Web のつまみ(`input type=range`): DOM の番号はブリッジの番号ではないので値の口に渡せない → 帯の上のタップで合わせる(両 OS)
 - Web の書式の付く欄(contenteditable): Android の `SET_TEXT` は input イベントを出さない → CDP で打つ(debuggable な WebView だけ)。iOS は in-app の入力で届く
 - iOS の Web の二度押し・つまみ: XCUITest の二度押しは WebKit が click 1回にし、`adjust` はつまみを掴まない → 二度押しは in-app、つまみはランナーが引く
@@ -518,7 +523,7 @@ Android の4 SUT と RN iOS は、どの部品もオン/オフとも a11y が判
 | 画面の最下端の要素への `tap` / 長押し / `doubleTap` が Android のホーム操作に取られアプリが離脱する(E2EY-Flutter のミニプレーヤー `#txt_mini_title` = 中心 y=2340 が帯 2340〜2424 の上端ちょうど。負荷下でランチャーへ抜けた)→ 要素の中心が帯の中で要素が帯より上へ出ていれば、上に出ている部分の中心を座標で撃って注記(判定は `BottomGestureBandTap` = DSL・MCP の ft_tap / ft_long_press / ft_double_tap・ライブ操作の ref の tap / doubleTap が共有。中心が下端の 48dp より上なら帯を問い合わせない)。全体が帯の中なら中心のまま押し、警告の注記(`the element lies entirely inside the Android bottom gesture band`。断らない・`BottomGestureBandTap.placement` の `.entirelyInBand`)を付ける。帯の上端ちょうども帯の中(半開区間)。失敗時はアプリの窓が見えず別アプリが前面ならその名前を「Another window is in front」に載せる(`AndroidForegroundWindows.frontAppWhileHidden`) | Android |
 | スクロール探索が、画面の端から少しだけ出た要素で止まり、その細い部分(Android の端の戻るの帯の中)を撃って押下が飲まれる → **Flutter(Android)は画面の外にはみ出した要素の枠を見えている部分へ切り詰めて報告する**ので見切れと分からない(E2EY-Flutter の `#card_0_14` が 368px 幅のところ 18px)。進む先の縁にぴったり付き、見えている厚みが指で押せる大きさ(44pt/dp)未満の要素は、容器の半分の距離を慣性の出ない遅いドラッグで1回だけ送り直してから見つかったとする(`ScrollGeometry.touchesLeadingEdge`。in-app の1ページ送りは除く)。横の探索の枠そのものが画面の上端・下端に付いているとき(同じ切り詰め)も、外側の縦の一覧を先に送る(`ScrollGeometry.bringIntoView`) | Flutter(Android) |
 | 半開きシートを広げるドラッグの始点が Android の下端のジェスチャ帯の中でランチャーへ抜ける → 始点の床を iOS の空白帯(48)と Android の帯の高さの大きいほうに(`SheetGeometry.sheetExpandDrag`) | Android |
-| 横の探索の scrollFrame が画面に半分未満しか見えず(縦の一覧の中の横の一覧が下端で切れる)払いが画面の縁に乗って数枚しか進まない → 探索の前に外側の縦の容器を送って枠を窓へ入れる(`ScrollGeometry.bringIntoView`・上限2回) | iOS(E2EY-iOS)・Flutter |
+| 横の探索の scrollFrame が画面に半分未満しか見えず(縦の一覧の中の横の一覧が下端で切れる)払いが画面の縁に乗って数枚しか進まない → 探索の前に外側の縦の容器を送って枠を窓へ入れる(`ScrollGeometry.bringIntoView`・上限2回)。Compose の iOS の木は枠を見えている分だけに詰めて報告するので、同じ一覧の同じ幅の棚の半分に満たない高さで一覧の下端に付いた枠も送る(`clampedFrameJump`。上端は一覧がまだ戻せると申告したときだけ) | iOS(E2EY-iOS)・Flutter・CMP |
 | `scrollToTop` の確認の払いが更新を撃つ → Android ブリッジ(v74)の `scrollActions` で送らずに端を確定(`DeclaredScrollEdge.declaredAtEdge`。**scrollToEdge と、探索の上端(`searchStartsAtDeclaredTop` = 先頭側へ探す最初の読みで、行が読みの順に増える3行以上の容器だけ)が使う** —— RN の反転チャットが上端の一覧と同じ申告を出し、申告だけで止めた版は過去の行を1本も払わずに赤になった(0c4d59381。反転チャットは行が降順で外れる)。探索の上端で払うと引っ張って更新が走っていた = Android の 4 SUT で 14/14。払わずに止めた回の文言は「動かなかった」と言わない)。**容器は画面中央を含む最小のもの**(入れ子の SwipeRefreshLayout で効かなかった)。端と申告した容器の**直接の子**に、同じ列でその向きへ送れる一覧があれば端と言わない(`nestedScrollableMoves`。枠の中の全要素で見ると FAB で列が崩れた)。ブリッジ側の対は `/scrollAction` の `nestedSenderInColumn`(v127) | Android |
 | スクロール探索が、末尾で続きを読み込む一覧を途中で打ち切る → 探索の打ち切りにも `edgeClaimGraceAfterMove` | 全モード |
 | フォーカスを取らない別ウィンドウ(ExposedDropdown・Spinner の候補)の中身が木に無い → Android ブリッジ(v75)が同じアプリの手前の窓の中身を足す(`inOverlayWindow`。覆いの判定から除外) | Android |
@@ -537,8 +542,9 @@ Android の4 SUT と RN iOS は、どの部品もオン/オフとも a11y が判
 | SwiftUI の `Text` + `onTapGesture`・ミニプレーヤー・OTP の箱を in-app で押すと、activate が不発のあと合成タッチ(UIGestureRecognizer が受理しない)に落ちて 200 のまま空振りする → SwiftUI の a11y ノード(UIView でない要素)だけ 501 を返し、ホストが XCUITest で今の枠の中心を座標タップする(`AppUIFramework.rejectsSyntheticTap(nodeIsView:)`・v146。**SwiftUI のアプリでも UIView の要素 = `.alert` の UIAlertController のボタン・UIKit 部品は合成タッチのまま** —— v145 は SwiftUI 全体を回して、XCUITest のランナーが「アラートが手前」で断りダイアログの E2E が退行した。RN・Compose・Flutter・UIKit も従来の合成タッチ。E2EY-iOS) | iOS in-app |
 | 上と同じ空振りが座標の経路に残っていた(行の中のリンクの脇・覆われていない部分・キーボードの外の点)→ activate が不発の点が SwiftUI の a11y ノードなら 501 を返し、ホストが同じ点を XCUITest でタップする(`CoordinateActivation.notActivated`・`StepExecutor.tapPoint`・v432。注記は `fell back to XCUITest`。撮った後に解放された ref の要素も同じく断る) | iOS in-app |
 | アプリが `isScrollEnabled = false` で止めた一覧を contentOffset で送っていた(人の指では動かないのに中身が動く。引いて更新の間・自前のスワイプ部品)→ 止めた一覧は送る相手にしない。指の下にそれしか無ければ 501 で XCUITest の実際の指へ回す(`isHeldWithHiddenContent`・v432。E2E-iOS の36番) | iOS in-app(UIKit の `UIScrollView` を持つもの = SwiftUI・UIKit・RN・WebView) |
-| WebView の DOM から読んだ要素に、手前の別ウィンドウに覆われた物が残っていた(ネイティブの要素は落とす)→ 中心を覆われた DOM の要素も落として `coveredByFrontWindow` に数え、ref での操作の直前にも手前のウィンドウ・別の WebView がタッチを受けないか確かめる(`droppingCovered`・`pageTapWindow`・v432。E2E-iOS の15番 S0060) | iOS in-app(WebView) |
+| WebView の DOM から読んだ要素に、手前の別ウィンドウに覆われた物が残っていた(ネイティブの要素は落とす)→ 中心を覆われた DOM の要素も落として `coveredByFrontWindow` に数え、ref での操作の直前にも手前のウィンドウ・別の WebView がタッチを受けないか確かめる(`droppingCovered`・`pageTapWindow`・v432。E2E-iOS の15番 S0060)。WebView の中心ごと覆われて WebView が木から消えたページは、文字を `coveredWebTexts` に申告して、XCUITest の木から採って裏の要素を押すのを断る(`textsBehindFrontWindows`)。落としたネイティブの要素も `coveredByFrontWindow.elements` に申告し、同じく断る(`FrontWindowCoverMatch`)。文中リンクの点は `/touchlands` の `behindWindow` で断る | iOS in-app(WebView・別ウィンドウ) |
 | `scrollViewDidEndDragging` 等の「止まった」で位置を確定する UIKit アプリ(反転チャットの `at_bottom`・ページ送り・末尾の追加読み込み)が、in-app の contentOffset 送りで反応しない(`scrollViewDidScroll` しか呼ばれない)→ アプリ自身の delegate へ WillBeginDragging → WillEndDragging → DidEndDragging(減速なし)を合成する。SwiftUI の内部 delegate・WKScrollView は呼ばない(`ScrollDelegateNotification`・v145。E2EY-iOS) | iOS in-app |
+| SwiftUI のページ単位で止まる `ScrollView`(`.scrollTargetBehavior(.paging)`)を in-app の contentOffset で送ると、画面は次のページになるのに `scrollPosition(id:)` で同期した状態が前のまま残り、タブを押しても戻れない(E2EY-iOS の「折りたたみヘッダとタブ」)→ 動かす前に 501 で断り、その払いだけ XCUITest の本物の指へ回す(`SwiftUIScrollFinger`)。対象は `HostingScrollView` の `isPagingEnabled` だけ(縦横とも)。普通の横の列と `.viewAligned` は UIScrollView の公開の値から見分けられず、全部を指へ回すと慣性で1本が約2倍進み所要も数倍になるので in-app のまま = `scrollPosition(id:)` に同期する画面では状態が残りうる(user-docs は flick を案内する)。端に着いた後の払いは in-app が「端」と答える | iOS in-app(SwiftUI の `ScrollView`。`List`・`TabView(.page)` は従来どおり) |
 | 段に吸着する容器(gorhom の半分のシート)の中の探索が Android で「1度も動かなかった」で落ちる(ブリッジの払いは ACTION_UP を実時計で送り離す瞬間の速度 ≒ 0 = 伸ばした分を元の段へ戻される)→ **探索がまだ1度も動かせず、直前の1本も何も動かさなかったときだけ**次の1本を fling 付きで撃つ(`FTSwipeIntent.searchFling`。一度でも動いた後は掛けない = 木の公開の遅れで慣性を足すと飛び越す。E2EY-RN) | Android |
 | scrollToTop が1本も払わずに終わり、縮んだヘッダが開かない(同じ枠に横のページャ「forward・right」と縦の一覧が重なり、ホストがページャの申告を縦の端と読んだ。RN は汎用の forward だけの容器が先頭)→ 端の判定の容器は**軸の違う向きだけを申告した容器を外し、同じ大きさなら軸の向きを申告した容器を採る**(`scrollContainerElement(vertical:)`。ブリッジの `smallestScrollableOnAxis` と同じ考え方。E2EY-CMP・RN) | Android |
 | 探索の直後のタップが払う前の座標を撃つ(縮むヘッダのタブ・一覧の行。読み直しの `refresh()` はキャッシュを更新せず、Compose は親の配置だけがずれた変化をイベントで知らせない = 次の素取得が払う前の木を返し続けた)→ 読み直しのときに `UiAutomation.clearCache()`(API 34+・Android ブリッジ v86)。34 未満はホストが、読み直しの後の素取得を直近の読み直しと比べ、食い違えば読み直して確かめる(`A11yCacheStalenessGuard`。Pixel 3a で直す前 0/4 → 4/4。E2EY-CMP) | Android |
