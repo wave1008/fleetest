@@ -4,24 +4,24 @@
 # 各 SUT の実機用プロファイルを --broadcast で流す = 同じシナリオを**全実機で1回ずつ**回し、機種の差
 # (画面の高さ・性能・ホームボタンの有無)をシナリオ単位で並べる。分配はしない。
 #
-#   E2E-iOS     ios-device      iPhone SE3(この Mac)+ iPhone 13(M1Ultra)。xcuitest モード(実機は inapp-boost モード不可)
+#   E2E-iOS     ios-device      iPhone 13(この Mac)。xcuitest モード(実機は inapp-boost モード不可)
 #   E2E-Android android-device  Pixel 4a + Pixel 3a(この Mac)
 #   E2E-CMP / E2E-Flutter / E2E-RN  ios-device + android-device  同上(iOS は各 SUT の dist/ios-device の実機用アプリ)
 # iPhone wave は個人の端末なので ios-device で無効のまま(有効にしない)。
 #
 # 使い方:
-#   Scripts/e2e-devices.sh              # 全部(iOS 実機 2 台 × 4 SUT + Android 実機 2 台 × 4 SUT)
+#   Scripts/e2e-devices.sh              # 全部(iOS 実機 1 台 × 4 SUT + Android 実機 2 台 × 4 SUT)
 #   Scripts/e2e-devices.sh --ios        # OS を絞る(--android も同様)
 #   Scripts/e2e-devices.sh --cmp        # SUT を絞る(--ios-native / --android-native / --flutter / --rn も同様。併記可)
-#   Scripts/e2e-devices.sh --local      # この Mac の実機だけ(M1Ultra の iPhone 13 を外す)
+#   Scripts/e2e-devices.sh --local      # この Mac の実機だけ(プロファイルに他の機械の実機があれば外す)
 #   Scripts/e2e-devices.sh --rebuild    # 実機用の SUT を必ずビルドし直す
 #   Scripts/e2e-devices.sh --record     # 録画する(既定は録画しない = `--set record=false`)
 #   Scripts/e2e-devices.sh --cmp --ios --scenario 画像で要素を探す.S0030   # シナリオを絞る(繰り返し可。Class か Class.method)
 #     **全実施を頼まれたとき以外は --scenario で絞る**(絞らない起動は Scripts/test-scope-guard.py が断る。全実施は FT_FULL_TEST=1)
 #
 # 前提: 実機がつながっていてロックが解除されていること(iOS は「このコンピュータを信頼」・Developer Mode・
-# 証明書の信頼)。iPhone 13 は M1Ultra につながっているので、M1Ultra がこの clone と同じコミットでないと
-# 適合チェックで落ちる(揃えるのは Scripts/align.sh。ここでは揃えない = push を伴うので指示があるときだけ)。
+# 証明書の信頼)。実機は全部この Mac につながっている(他の機械へつなぎ替えたら、その機械は先に
+# Scripts/align.sh で揃える。ここでは揃えない)。
 # 陽性対照(e2e-negative.sh)と、ブリッジの検証済みの印(.fleetest/*-e2e-verified)には触らない
 # —— 実機のスイートは利用者の既定(inapp-boost モード)の経路を通らないので、その印の根拠にならない。
 set -euo pipefail

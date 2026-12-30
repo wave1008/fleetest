@@ -440,7 +440,7 @@ for sut in $SUTS; do
         echo "→ SUT ios-native を再ビルドします..."; sut_build_lock && "$APP/scripts/build-ios.sh"
         record_sdk "$APP/dist/ios-simulator/FTE2EIOS.app"
       fi
-      # **実機用の成果物も揃える**(実機プロファイル ios-iphonese3 / ios-iphone13 が使う。このスイートは
+      # **実機用の成果物も揃える**(実機プロファイル ios-device / ios-iphone13 が使う。このスイートは
       # 実機を回さないので、ここで作り直さないと古いアプリのまま実機で走り、足したばかりの #id が
       # 「element not found」で赤になる = 2026-09-16 に SE3 で踏んだ)。実機用を一度も作っていない
       # 機械では作らない(署名の Team ID が要る)。失敗は警告だけでスイートの合否は変えない

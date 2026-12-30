@@ -4,15 +4,6 @@
     {
       "platform": "ios",
       "machine": "local",
-      "name": "iPhone SE3(実機)",
-      "kind": "physical",
-      "model": "iPhone SE (3rd generation)",
-      "osVersion": "iOS 26.6",
-      "udid": "00008110-000260242EEB801E"
-    },
-    {
-      "platform": "ios",
-      "machine": "M1Ultra",
       "name": "iPhone 13(実機)",
       "kind": "physical",
       "model": "iPhone 13",

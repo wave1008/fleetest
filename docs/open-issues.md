@@ -13,6 +13,8 @@
 
 先頭の属性が「据え置き」の項目は [open-issues-deferred.md](open-issues-deferred.md)(理由が「材料が無い」のものは [open-issues-no-material.md](open-issues-no-material.md))に、「木に材料なし」「低頻度」「環境側」の項目は [open-issues-waiting.md](open-issues-waiting.md) に置く(大きさの上限 = docs/README.md「大きさ」。属性の表はこのファイルの表が4つのファイルの項目を数える)。
 
+**iPhone SE3(実機)は 2026-12-30 に廃棄した。** 本文の SE3 の観測は当時の記録として残す。次の一手が SE3 を挙げる項目は、iPhone 13(実機・手元の Mac)か iPhone SE (3rd generation) の Simulator で再現を確かめ直してから進める(どちらでも出なければ、その項目を消してよいかを判断する)。
+
 ## 目次
 
 - 属性ごとの一覧

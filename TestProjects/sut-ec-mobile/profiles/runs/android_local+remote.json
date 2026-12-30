@@ -147,23 +147,13 @@
     },
     {
       "platform": "ios",
-      "machine": "M1Ultra",
+      "machine": "local",
       "name": "iPhone 13",
       "enabled": false,
       "kind": "physical",
       "model": "iPhone 13",
       "osVersion": "iOS 26.6.1",
       "udid": "00008110-001460910E0A201E"
-    },
-    {
-      "platform": "ios",
-      "machine": "local",
-      "name": "iPhone SE3",
-      "enabled": false,
-      "kind": "physical",
-      "model": "iPhone SE (3rd generation)",
-      "osVersion": "iOS 26.6",
-      "udid": "00008110-000260242EEB801E"
     },
     {
       "platform": "ios",

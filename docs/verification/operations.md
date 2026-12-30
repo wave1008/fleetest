@@ -210,7 +210,7 @@ fleetest monitor resume
 
 E2E(5 SUT の共通契約)を**実機に `--broadcast` で流す**入口。仮想デバイスのスイート(`e2e.sh`)とは別に回す
 —— 実機は機種ごとに同じシナリオを1回ずつ回して差を並べるのが目的で、分配しない。使う実機用プロファイル:
-E2E-iOS・CMP・Flutter・RN の `ios-device`(SE3 = この Mac・iPhone 13 = M1Ultra。iPhone wave は個人の端末なので無効のまま)/
+E2E-iOS・CMP・Flutter・RN の `ios-device`(iPhone 13 = この Mac。iPhone SE3 は 2026-12-30 に廃棄。iPhone wave は個人の端末なので無効のまま)/
 E2E-Android・CMP・Flutter・RN の `android-device`(Pixel 4a + Pixel 3a)。iOS の実機用アプリは各 SUT の
 `scripts/build-ios-device.sh` が `dist/ios-device/` に作る(ソースが新しければこのスクリプトが作り直す)。
 Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter の道具なしでは実機で起動できない・RN の Debug は Metro が前提)。
@@ -222,9 +222,9 @@ Flutter と RN の実機用は **Release 構成**(Flutter の Debug は flutter 
 - **全実施を頼まれたとき以外は `--scenario <Class か Class.method>`(繰り返し可)で絞る**(絞らない起動は
   `Scripts/test-scope-guard.py` が断る)。直したシナリオの確かめは、SUT と OS も絞って
   `Scripts/e2e-devices.sh --cmp --ios --scenario 画像で要素を探す.S0030` の形で回す
-- iPhone 13 の分は M1Ultra がこの clone と同じコミットでないと適合チェックで落ちる(`Scripts/align.sh`)。
-  手元の実機だけなら `--local`
-- 所要の目安: iOS 56 本 × 2 台で約 21 分(並行)・Android は 1 SUT あたり 15〜17 分(2 台並行)
+- 小さい画面(375x667)の実機はもう無い。その高さで確かめるときは iPhone SE (3rd generation) の Simulator で代える
+  (キーボードの高さと指の慣性は実機と違う。前者は judgment.md の 2026-12-08 の記録)
+- 所要の目安: iOS 56 本で約 21 分(2 台で並行していたときの値)・Android は 1 SUT あたり 15〜17 分(2 台並行)
 
 ## 低頻度の項目の反復(`Scripts/soak.py`)
 
